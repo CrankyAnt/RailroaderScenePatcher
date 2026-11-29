@@ -9,14 +9,18 @@ namespace RailroaderScenePatcher.Core {
     public enum ReferenceKind { Node, Segment, Span, Marker }
 
     public sealed class ReferenceCheckException : InvalidOperationException {
-        public ReferenceCheckException(string diagnostic, string windowMessage) : base(diagnostic) { WindowMessage = windowMessage; }
+        public ReferenceCheckException(string diagnostic, string windowMessage, Exception inner = null) : base(diagnostic, inner) { WindowMessage = windowMessage; }
         public string WindowMessage { get; }
     }
 
     public static class ReferenceReadout {
         public static string WindowReason(Exception exception) {
-            var cause = exception.GetBaseException();
-            return (cause as ReferenceCheckException)?.WindowMessage ?? (cause as InvalidPatchDefinitionException)?.WindowMessage;
+            for (var cause = exception; cause != null; cause = cause.InnerException) {
+                var message = (cause as ReferenceCheckException)?.WindowMessage ?? (cause as InvalidPatchDefinitionException)?.WindowMessage
+                    ?? (cause as AttemptFailure)?.WindowMessage;
+                if (message != null) return message;
+            }
+            return null;
         }
 
         public static string Id(ReferenceKind kind, string id, ReferenceStatus status, bool captionNamesKind = false) {

@@ -206,6 +206,9 @@ static class StarterTrackLocationTests {
         foreach (var car in world.CarLengths.Keys.ToArray()) world.CarLengths[car] += 0.1234;
         var outcome = new PatchEngine(scene).Apply(Doc(Starter("short", HopperPath, At("S1", "a", 10)))).Outcomes["short"];
         Check(!outcome.Applied && System.Text.RegularExpressions.Regex.IsMatch(outcome.Error, @", \d+\.\d{3} m\) does not fit"), "The cut length reads to three decimals: " + outcome.Error);
+        Check(outcome.WindowError?.Contains("with its front at Segment S1 / end a / 10 m. Not enough track.") == true
+            && outcome.Error.Contains("with its front at S1 / a / 10: Not enough track."),
+            "The cut refusal sends the shared location to the window and the original location to diagnostics.");
     }
     static void TheWholeCutMustPassTheGamesRule() {
         Refused(Starter("short", HopperPath, At("S1", "a", 10)), "short", "does not fit with its front at S1 / a / 10: Not enough track.", "A cut that runs off the end of the track is refused");

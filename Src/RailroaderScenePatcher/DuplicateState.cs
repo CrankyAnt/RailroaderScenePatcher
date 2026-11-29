@@ -199,7 +199,7 @@ namespace RailroaderScenePatcher {
             var outcome = place(Source, new Placement(point, Source.Rotation.ToArray()));
             if (outcome == null || !outcome.Applied) {
                 Step = DuplicateStep.Blank; Ghost = null;
-                Message = outcome?.Error ?? "The object could not be placed.";
+                Message = outcome?.WindowError ?? outcome?.Error ?? "The object could not be placed.";
                 return null;
             }
             var placed = outcome.Target;

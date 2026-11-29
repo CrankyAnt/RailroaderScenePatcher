@@ -116,18 +116,19 @@ namespace RailroaderScenePatcher {
         const float AnyPoint = 100000f;
         public double DistanceFromA(string segmentId, double[] position) {
             var shared = Native.Read(graph, "Shared") ?? throw new InvalidOperationException("The track graph is unavailable");
-            var segment = Native.Call(shared, "GetSegment", segmentId) ?? throw new InvalidOperationException("Segment " + segmentId + " is missing");
+            var segment = Native.Call(shared, "GetSegment", segmentId) ?? throw MissingSegment(segmentId);
             var project = graph.GetMethod("TryGetLocationFromPoint", Native.Flags, null, new[] { segmentType, typeof(Vector3), typeof(float), location.MakeByRefType() }, null)
                 ?? throw new MissingMethodException(GraphType, "TryGetLocationFromPoint");
             var args = new object[] { segment, new Vector3((float)position[0], (float)position[1], (float)position[2]), AnyPoint, null };
-            if (!(bool)project.Invoke(shared, args)) throw new InvalidOperationException("The game found no point of segment " + segmentId + " near the gizmo");
+            if (!(bool)project.Invoke(shared, args)) throw new ReferenceCheckException("The game found no point of segment " + segmentId + " near the gizmo",
+                "The game found no point near the gizmo on " + ReferenceReadout.Id(ReferenceKind.Segment, segmentId, ReferenceStatus.Observed));
             var distance = (double)(float)Native.Read(args[3], "distance");
             return Convert.ToString(Native.Read(args[3], "end")) == "A" ? distance : (float)Native.Call(segment, "GetLength") - distance;
         }
         // The location on the segment nearest to a world position, measured from end a, sampled every half metre.
         internal TrackLocation Nearest(string segmentId, Vector3 world) {
             var shared = Native.Read(graph, "Shared") ?? throw new InvalidOperationException("The track graph is unavailable");
-            var segment = Native.Call(shared, "GetSegment", segmentId) ?? throw new InvalidOperationException("Segment " + segmentId + " is missing");
+            var segment = Native.Call(shared, "GetSegment", segmentId) ?? throw MissingSegment(segmentId);
             var length = (float)Native.Call(segment, "GetLength");
             var target = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "WorldToGame", world);
             double best = 0, distance = Double.PositiveInfinity;
@@ -140,8 +141,12 @@ namespace RailroaderScenePatcher {
             }
             return new TrackLocation(segmentId, "a", Math.Round(best, 3));
         }
+        static ReferenceCheckException MissingSegment(string segmentId) => new ReferenceCheckException("Segment " + segmentId + " is missing",
+            ReferenceReadout.Id(ReferenceKind.Segment, segmentId, ReferenceStatus.Missing));
         static TrackPose Pose(Vector3 p, Quaternion q, TrackAnchor anchor) {
-            if (Single.IsNaN(p.x + p.y + p.z + q.x + q.y + q.z + q.w) || Single.IsInfinity(p.x + p.y + p.z)) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
+            if (Single.IsNaN(p.x + p.y + p.z + q.x + q.y + q.z + q.w) || Single.IsInfinity(p.x + p.y + p.z))
+                throw new ReferenceCheckException("Track anchor " + anchor + " has no finite native pose",
+                    ReferenceReadout.Anchor(anchor, ReferenceStatus.Observed) + " has an invalid position or rotation");
             return new TrackPose(new double[] { p.x, p.y, p.z }, new double[] { q.x, q.y, q.z, q.w });
         }
     }

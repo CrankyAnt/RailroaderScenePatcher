@@ -66,8 +66,8 @@ static partial class CoverageTests {
         Assert(findings.Length == 2 && findings.All(x => x.Problems.Count == 0 && x.Notes.Count == 0), "No finding of the controller is a problem: " + Lines(findings));
         var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(information.Length == 2
-            && information.Any(line => line.StartsWith("Circuit Pipr Island span Pipr has no track route between its two ends", StringComparison.Ordinal))
-            && information.Any(line => line.StartsWith("Circuit P6id Approach A span Pdlh has its upper end outside its track segment: the end lies 390 m from end a of segment Sother, which is 380 m long.", StringComparison.Ordinal)),
+            && information.Any(line => line.StartsWith("Circuit Span ID Pipr Island Span ID Pipr has no track route between its two ends", StringComparison.Ordinal))
+            && information.Any(line => line.StartsWith("Circuit Span ID P6id Approach A Span ID Pdlh has its upper end outside its track segment. Segment Sother / end a / 390 m is outside the segment's 380 m length.", StringComparison.Ordinal)),
             "The spans are read and both faults are listed as information: " + Lines(findings));
         Assert(information.All(line => line.EndsWith("The patcher cannot repair it, because crossing coverage editing is unavailable for this controller: " + reason + ".", StringComparison.Ordinal)
             && line.IndexOf("Edit circuit", StringComparison.Ordinal) < 0 && line.IndexOf("Edit detection addition", StringComparison.Ordinal) < 0 && line.IndexOf("Connections tab", StringComparison.Ordinal) < 0),
@@ -108,7 +108,7 @@ static partial class CoverageTests {
             new FakeCrossingInspection(f.World).Discover().ToArray();
             var findings = Judge(f.World, f.Crossing, CrossingCoverageScene.Structure, null, new DetectionRouteCache(DetectionTrack(f.World)));
             var lines = Lines(findings);
-            Assert(findings.SelectMany(x => x.Problems).Count() == 1 && lines.Contains("Circuit P6id Approach A span Pdlh has its upper end outside its track segment"), "The inspection lists the problem: " + lines);
+            Assert(findings.SelectMany(x => x.Problems).Count() == 1 && lines.Contains("Circuit Span ID P6id Approach A Span ID Pdlh has its upper end outside its track segment"), "The inspection lists the problem: " + lines);
             if (first == null) first = lines; else Assert(lines == first, "A second inspection gives the same findings");
         }
 

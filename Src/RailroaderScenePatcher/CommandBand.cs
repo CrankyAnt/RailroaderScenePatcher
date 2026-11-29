@@ -493,11 +493,15 @@ namespace RailroaderScenePatcher {
         }
         // The Use in the game text for an entry of the Scene object or Child object family: for a part, its group's entry gives
         // the category; group is null for a top scene object or a part whose group is not in the inventory.
-        internal static string UseInGame(SceneObservation selected, SceneObservation group) {
+        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false) {
             var isPart = selected.GroupPath != null;
-            var use = UseInGame(isPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings);
+            var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
+            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(isPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings);
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }
+        internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
+            "The construction state of " + Prose.Join(segments.Select(segment => ReferenceReadout.Id(ReferenceKind.Segment, segment.Id,
+                ReferenceReadout.Current(segment.Status, stale)))) + " decides which parts of this bridge the game shows.";
         // A road bridge is decorative, and its road is native map data: moving the bridge does not move
         // the road.
         internal const string RoadBridgeDecorative = "The bridge is decorative. Its road is native map data that the Map Editor edits.";
@@ -555,9 +559,6 @@ namespace RailroaderScenePatcher {
         internal static string UseInGame(bool part, string category, string storage, IEnumerable<string> bindings) {
             var lines = (bindings ?? Enumerable.Empty<string>()).Where(line => line != null).ToArray();
             var shown = storage ?? "industry's storage";
-            var segments = ConstructionSegments(lines);
-            if (segments.Count != 0)
-                return "The construction state of track segment" + (segments.Count == 1 ? " " : "s ") + Prose.Join(segments) + " decides which parts of this bridge the game shows.";
             var interactive = Interactive(part, lines);
             if (interactive != null) return interactive;
             if (lines.Contains(LogPondSelf))
@@ -604,29 +605,29 @@ namespace RailroaderScenePatcher {
         // graph could not be read: then the segments that could not be checked give one inspection note
         // (BindingRules.IsNote), and an empty segment ID stays a problem. ids is null without a controller.
         const string ConstructionRecovery = " On the Connections tab, select the segments of the bridge's track and click Set.";
-        internal static IReadOnlyList<string> ConstructionSegmentProblems(IEnumerable<string> ids, ICollection<string> known, string graphError) {
+        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) ConstructionSegmentFindings(IEnumerable<string> ids, ICollection<string> known, string graphError) {
             var all = (ids ?? Enumerable.Empty<string>()).ToArray();
-            if (all.Length == 0) return Array.Empty<string>();
             var problems = all.Where(id => String.IsNullOrWhiteSpace(id) || (known != null && !known.Contains(id)))
-                .Select(id => (String.IsNullOrWhiteSpace(id) ? "A construction segment has no ID." : "Construction segment " + id + " no longer exists.") + ConstructionRecovery);
-            return (known == null ? problems.Concat(new[] { "Construction segment validity unknown: " + graphError }) : problems).Distinct(StringComparer.Ordinal).ToArray();
+                .Select(id => (String.IsNullOrWhiteSpace(id) ? "A construction segment has no ID."
+                    : "Construction segment " + ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing, captionNamesKind: true) + ".") + ConstructionRecovery)
+                .Distinct(StringComparer.Ordinal).Select(text => new InspectionProblem(text, InspectionProblemKind.ConstructionSegments)).ToArray();
+            return (problems, all.Length != 0 && known == null ? "Construction segment validity unknown: " + graphError : null);
         }
         // The construction segment problems of an inventory entry, only where the patcher can repair them: the top scene object
         // of an editable rail bridge group and the editable Ela controller, by the structure the entry is observed with. A
         // part, a refused object or one that shares its path (no structure) shows the remark without a problem.
-        internal static IReadOnlyList<string> RepairableConstructionProblems(string structure, IEnumerable<string> ids, ICollection<string> known, string graphError) =>
-            structure == SceneObjects.Structure || structure == ConstructionSceneryScene.Structure ? ConstructionSegmentProblems(ids, known, graphError) : Array.Empty<string>();
+        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) RepairableConstructionFindings(string structure, IEnumerable<string> ids, ICollection<string> known, string graphError) =>
+            structure == SceneObjects.Structure || structure == ConstructionSceneryScene.Structure ? ConstructionSegmentFindings(ids, known, graphError) : (Array.Empty<InspectionProblem>(), null);
         // The repair a problem offers on the Object tab: a construction segment problem opens the Connections tab of the
         // construction, where its segments are set; no guided task sets construction segments. Another problem that
         // concerns a segment, a binding or a track location offers the guided track binding task.
         internal const string RepairConstructionSegments = "Repair construction segments";
         internal const string RepairConstructionSegmentsTip = "Open the Connections tab to select the segments of the bridge's track.";
-        static bool ConstructionProblem(string problem) => problem != null && problem.EndsWith(ConstructionRecovery, StringComparison.Ordinal);
-        internal static bool OffersConstructionRepair(IEnumerable<string> problems) => (problems ?? Enumerable.Empty<string>()).Any(ConstructionProblem);
+        internal static bool OffersConstructionRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem => problem.Kind == InspectionProblemKind.ConstructionSegments);
         // The track-binding guided task, for a problem of a binding; a construction or crossing detection problem names
         // its own repair route instead.
-        internal static bool OffersBindingRepair(IEnumerable<string> problems) => (problems ?? Enumerable.Empty<string>()).Any(problem => problem != null && !ConstructionProblem(problem) && !CircuitSpanProblems.IsDetectionProblem(problem)
-            && (problem.IndexOf("segment", StringComparison.OrdinalIgnoreCase) >= 0 || problem.IndexOf("binding", StringComparison.OrdinalIgnoreCase) >= 0 || problem.IndexOf("track location", StringComparison.OrdinalIgnoreCase) >= 0));
+        internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem =>
+            problem.Kind == InspectionProblemKind.MarkerBinding || problem.Kind == InspectionProblemKind.SpanBinding);
         internal const string ConstructionDependency = "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
         // The binding lines of a construction controller's segment ids, checked against the segment ids the track graph
         // holds; known is null when the track graph could not be read. An empty id is a segment that does not exist.
@@ -702,10 +703,10 @@ namespace RailroaderScenePatcher {
         // named by the bound segment, then the two routes that repair it. Every other problem keeps its text, also a
         // track location problem whose segment exists. repairedId is the duplicate marker ID the replacement ID
         // repaired, or null; segment is the marker's bound segment, empty when it has none.
-        internal static string ProblemText(string problem, string repairedId, string segment, bool enabled, BindingNeed need) {
-            if (repairedId == null || problem == null || problem != BindingRules.Problem(need, enabled, "Marker", segment, false)) return problem;
-            return "Duplicate marker ID " + repairedId + " is repaired, but this is a different problem: "
-                + (String.IsNullOrWhiteSpace(segment) ? "the marker has no track binding." : "the track binding names segment " + segment + ", which doesn't exist.")
+        internal static string ProblemText(InspectionProblem problem, string repairedId, string segment) {
+            if (repairedId == null || problem.Kind != InspectionProblemKind.MarkerBinding) return problem.Text;
+            return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Unverified) + " was the duplicate ID before the repair. "
+                + (String.IsNullOrWhiteSpace(segment) ? "The marker has no track binding." : "The track binding names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ".")
                 + " Click Repair with guided task, or set an existing track on the Connections tab.";
         }
         // What to enter in a Replacement ID field, on the Connections tab and in the guided task, shown as text beside the
@@ -1011,7 +1012,8 @@ namespace RailroaderScenePatcher {
         // edited, by typing or by dragging a crossing pad's distance gizmo.
         internal static string MarkedEnds(bool fieldEdited, bool dragging, string segment) =>
             (fieldEdited || dragging) && !String.IsNullOrWhiteSpace(segment) ? segment.Trim() : null;
-        internal static string EndMark(string end, string segment) => "End " + (end ?? "").ToUpperInvariant() + " of " + segment;
+        internal static string EndMark(string end, string segment) =>
+            "End " + (end ?? "").ToUpperInvariant() + " of " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed);
         // A crossing pad's distance gizmo stands on the pad while its Connections tab is open and its binding can be set.
         internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending, bool guided) =>
             pad && connections && editable && !choicePending && !guided;

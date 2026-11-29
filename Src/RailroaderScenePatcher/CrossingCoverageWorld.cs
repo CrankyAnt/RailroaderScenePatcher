@@ -141,7 +141,10 @@ namespace RailroaderScenePatcher {
                 upper.SetValue(created, Serializable(range.To));
                 invalidate.Invoke(created, null);
                 go.SetActive(true);
-                if (!ReferenceEquals(Lookup(id), created)) throw new InvalidOperationException("The owned span " + id + " did not register");
+                var registered = Lookup(id);
+                if (!ReferenceEquals(registered, created)) throw new ReferenceCheckException("The owned span " + id + " did not register",
+                    "The game could not register the patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id,
+                        registered == null ? ReferenceStatus.Missing : ReferenceStatus.Ambiguous) + ".");
                 return created;
             } catch {
                 go.SetActive(false);

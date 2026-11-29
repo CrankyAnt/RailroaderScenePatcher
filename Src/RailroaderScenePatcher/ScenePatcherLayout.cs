@@ -697,7 +697,8 @@ namespace RailroaderScenePatcher {
             var count = selected.Problems.Count == 0 ? null : selected.Problems.Count == 1 ? "1 problem" : selected.Problems.Count + " problems";
             if (count != null) text.Add(count);
             plain = String.Join("; ", text);
-            if (!IsAddedEquipment(selected)) plain += "\n" + selected.Identity.Path;
+            if (!IsAddedEquipment(selected)) plain += "\n" + ReferenceReadout.Target(selected.Identity,
+                ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true));
             var parts = CommandBand.StateParts(Literal(CommandBand.ShownFamily(selected)), selected.Active ? null : "Inactive", badges.Select(badge => badge.Markup),
                 selected.InspectionOnly == null ? null : "Inspection only", count == null ? null : "<color=" + Red + ">" + count + "</color>");
             return String.Join("   ", parts);
@@ -808,9 +809,8 @@ namespace RailroaderScenePatcher {
             }
             // After a replacement ID, a track binding problem that remains says that it is another problem.
             var repaired = selected.Problems.Count != 0 ? RepairedMarkerId() : null;
-            var boundSegment = CommandBand.BindingSlotSegments(selected.Bindings).FirstOrDefault();
-            // A generic track marker's binding is optional (BindingRules.Need), the one need a repaired marker has.
-            foreach (var problem in selected.Problems) builder.AddLabel(Tint(Red, CommandBand.ProblemText(problem, repaired, boundSegment, selected.Enabled, BindingNeed.Optional)));
+            foreach (var problem in selected.ProblemDetails)
+                builder.AddLabel(Tint(Red, CommandBand.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)));
             if (selected.Problems.Count != 0) DrawProblemTasks(builder);
             // An inactive holder of a duplicate marker ID has no problem, and its explanation still offers the repair here.
             DrawDuplicateIdTasks(builder);
@@ -830,7 +830,7 @@ namespace RailroaderScenePatcher {
             // track spans, and a storage pile names the storage it shows.
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 Section(builder, "Use in the game");
-                PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(inventory, selected) : null));
+                PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(inventory, selected) : null, inventory?.IsStale == true));
             }
             // A duplicated spawn point has a teleport name of its own: the name players reach it by.
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
@@ -1093,7 +1093,7 @@ namespace RailroaderScenePatcher {
             Section(builder, "Crossing coverage");
             CrossingCoverage current = null;
             if (attachment != null) try { current = attachment.Session.Coverage(identity); }
-                catch (Exception e) { builder.AddLabel(Tint(Red, "Coverage unavailable: " + e.GetBaseException().Message)); }
+                catch (Exception e) { builder.AddLabel(Tint(Red, "Coverage unavailable: " + (ReferenceReadout.WindowReason(e) ?? e.GetBaseException().Message))); }
             if (current != null) {
                 foreach (var circuit in current.Circuits) {
                     var key = circuit.Key; var value = circuit.Value;

@@ -57,7 +57,7 @@ static class DetectionCheckTests {
         var findings = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null);
         Assert(findings.Problems.Count == 1, "One end off its segment is one problem: " + String.Join(" | ", findings.Problems));
         var problem = findings.Problems[0];
-        Assert(problem.StartsWith("Circuit PI Approach A span PA has its upper end outside its track segment: the end lies 50 m from end a of segment S1, which is 40 m long.", StringComparison.Ordinal),
+        Assert(problem.StartsWith("Circuit Span ID PI Approach A Span ID PA has its upper end outside its track segment. Segment S1 / end a / 50 m is outside the segment's 40 m length.", StringComparison.Ordinal),
             "The problem names the circuit, the span, the segment, the stored distance and the segment's length: " + problem);
         Assert(problem.EndsWith("On the controller's Connections tab, click Edit circuit PI and select tracks for this circuit or detach it.", StringComparison.Ordinal),
             "A native circuit's repair route is Edit circuit on the Connections tab: " + problem);
@@ -69,7 +69,7 @@ static class DetectionCheckTests {
         track.Segment("S1", 40.5);
         var spans = new[] { new DetectionSpan("PA", At("S1", "a", 10), At("S1", "a", 50.12345678)), Valid()[1], Valid()[2] };
         var problem = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null).Problems.Single();
-        Assert(problem.Contains("the end lies 50.123 m from end a of segment S1, which is 40.5 m long."), "The problem's distances read to three decimals: " + problem);
+        Assert(problem.Contains("Segment S1 / end a / 50.123 m is outside the segment's 40.5 m length."), "The problem's distances read to three decimals: " + problem);
     }
     // An end is valid as the game's Location.IsValid judges it: from 0 to the segment's length, each within 0.0001 m.
     static void EndToleranceFollowsTheGame() {
@@ -90,9 +90,9 @@ static class DetectionCheckTests {
         spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 150));
         var findings = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null);
         var existing = CircuitSpanProblems.Unresolved("PI", "approachA", "PA", "S2", "Sgone", Ids(track));
-        Assert(existing != null && findings.Problems.Count(p => p.Contains("Sgone")) == 1 && findings.Problems.Contains(existing),
+        Assert(existing != null && findings.Problems.Count(p => p.Contains("Track segment Sgone (missing)")) == 1 && findings.Problems.Contains(existing),
             "The missing segment is reported once, in the existing check's words: " + Lines(findings));
-        Assert(findings.Problems.Count == 2 && findings.Problems.Any(p => p.StartsWith("Circuit PI Approach B span PB has its upper end outside its track segment", StringComparison.Ordinal)),
+        Assert(findings.Problems.Count == 2 && findings.Problems.Any(p => p.StartsWith("Circuit Span ID PI Approach B Span ID PB has its upper end outside its track segment", StringComparison.Ordinal)),
             "The spans whose segments exist are still checked: " + Lines(findings));
         Assert(findings.Information.Count == 0 && findings.Notes.Count == 0, "Nothing else is listed: " + Lines(findings));
     }
@@ -103,7 +103,7 @@ static class DetectionCheckTests {
         var spans = Valid();
         track.NoRoutes.Add(FakeDetectionTrack.Key(spans[2].Lower, spans[2].Upper));
         var findings = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null);
-        Assert(findings.Problems.Count == 1 && findings.Problems[0].StartsWith("Circuit PI Approach B span PB has no track route between its two ends", StringComparison.Ordinal),
+        Assert(findings.Problems.Count == 1 && findings.Problems[0].StartsWith("Circuit Span ID PI Approach B Span ID PB has no track route between its two ends", StringComparison.Ordinal),
             "A span without a route is a problem of its span: " + Lines(findings));
         Assert(findings.Problems[0].EndsWith("click Edit circuit PI and select tracks for this circuit or detach it.", StringComparison.Ordinal), "It names the repair route: " + findings.Problems[0]);
         // The game routes a span also when an end lies off its segment, so both faults stand together.
@@ -118,7 +118,7 @@ static class DetectionCheckTests {
         track.Segment("S1", 40);
         var key = DetectionAddition.Key("crankyant/maptest", "siding");
         var findings = CircuitSpanChecks.Findings(0, key, spans, Ids(track), track, null);
-        Assert(findings.Problems.Count == 1 && findings.Problems[0].StartsWith("Detection addition siding Approach A span PA ", StringComparison.Ordinal)
+        Assert(findings.Problems.Count == 1 && findings.Problems[0].StartsWith("Detection addition siding Approach A Span ID PA ", StringComparison.Ordinal)
             && findings.Problems[0].EndsWith("On the controller's Connections tab, click Edit detection addition siding and select other tracks for this addition or delete it.", StringComparison.Ordinal),
             "A detection addition's repair route is Edit detection addition: " + Lines(findings));
         track = Track();
@@ -167,7 +167,7 @@ static class DetectionCheckTests {
         var findings = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track.Inner), track, null);
         Assert(findings.Notes.Count == 1 && BindingRules.IsNote(findings.Notes[0]) && findings.Notes[0].Contains("PB") && findings.Notes[0].Contains("route unavailable"),
             "A route search that fails is one inspection note naming the span: " + Lines(findings));
-        Assert(findings.Problems.Count == 1 && findings.Problems[0].Contains("span PA"), "The other spans are still checked: " + Lines(findings));
+        Assert(findings.Problems.Count == 1 && findings.Problems[0].Contains("Span ID PA"), "The other spans are still checked: " + Lines(findings));
     }
     // Information stands on the Object tab: a change in it marks an inspection stale, names itself in the stale reason,
     // and a search finds its text, as for problems and notes.
@@ -175,9 +175,9 @@ static class DetectionCheckTests {
         var handle = new object();
         SceneObservation Entry(params string[] information) => new SceneObservation(handle, new TargetIdentity("s", "World/Crossing", CrossingCoverageScene.ComponentType),
             "Grade crossing controller", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "none", information: information);
-        var before = Entry("Circuit PI Approach A span PA has its upper end outside its track segment.");
-        var after = Entry("Circuit PI Approach A span PA has no track route between its two ends.");
-        Assert(before.Information.SequenceEqual(new[] { "Circuit PI Approach A span PA has its upper end outside its track segment." }) && before.Problems.Count == 0, "The observation keeps its information apart from its problems");
+        var before = Entry("Circuit Span ID PI Approach A Span ID PA has its upper end outside its track segment.");
+        var after = Entry("Circuit Span ID PI Approach A Span ID PA has no track route between its two ends.");
+        Assert(before.Information.SequenceEqual(new[] { "Circuit Span ID PI Approach A Span ID PA has its upper end outside its track segment." }) && before.Problems.Count == 0, "The observation keeps its information apart from its problems");
         Assert(before.Difference(after).StartsWith("information: ", StringComparison.Ordinal), "A changed finding names itself in the stale reason: " + before.Difference(after));
         Assert(before.Matches(Entry(before.Information.ToArray())) && !before.Matches(after), "A changed finding is part of what an inspection pins");
         Assert(before.MatchesItself("no track route") == false && after.MatchesItself("no track route"), "A search finds the information text");
@@ -256,7 +256,7 @@ static class DetectionCheckTests {
         Assert(stale.Problems.Count == 0, "Before the clear the cached routes stand");
         cache.Clear();
         var fresh = CircuitSpanChecks.Findings(0, "PI", Valid(), Ids(inner.Inner), cache, null);
-        Assert(inner.Routes > routes && fresh.Problems.Count == 1 && fresh.Problems[0].Contains("span PB has no track route"), "After the clear the problem follows the changed track: " + Lines(fresh));
+        Assert(inner.Routes > routes && fresh.Problems.Count == 1 && fresh.Problems[0].Contains("Span ID PB has no track route"), "After the clear the problem follows the changed track: " + Lines(fresh));
         // Another span end is another key.
         var moved = Valid(); moved[2] = new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 60));
         var before = inner.Routes;
@@ -320,7 +320,8 @@ static class DetectionCheckTests {
         // The node at S1's far end moves 60 m along the track, without a cache clear yet: S1 is now 40 m long.
         inner.Segment("S1", 40);
         var moved = CircuitSpanChecks.Findings(0, "PI", spans, Ids(inner), cache, null);
-        Assert(moved.Problems.Count == 1 && moved.Problems[0].Contains("40 m long"), "The end now outside S1 is reported at once: " + Lines(moved));
+        Assert(moved.Problems.Count == 1 && moved.Problems[0].Contains("Segment S1 / end a / 50 m is outside the segment's 40 m length."),
+            "The end now outside S1 is reported at once: " + Lines(moved));
         // Moved back, and the cache cleared as Graph.NodeDidChange clears it: nothing is reported.
         inner.Segment("S1", 100);
         cache.Clear();

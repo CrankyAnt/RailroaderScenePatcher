@@ -49,9 +49,13 @@ namespace RailroaderScenePatcher.Core {
     }
     // A modification of the edited scene patch file that is not applied, with its failure kind and reason.
     public sealed class NotAppliedModification {
-        public NotAppliedModification(FailureKind kind, string reason) { Kind = kind; Reason = reason; }
+        public NotAppliedModification(FailureKind kind, string reason) : this(kind, reason, null) { }
+        internal NotAppliedModification(FailureKind kind, string reason, string windowReason) {
+            Kind = kind; Reason = reason; WindowReason = windowReason ?? reason;
+        }
         public FailureKind Kind { get; }
         public string Reason { get; }
+        internal string WindowReason { get; }
     }
     internal enum EquipmentCleanupContext { None, EditUndone, Recheck, WorldLoad }
     internal sealed class EmptyEquipmentObjectException : InvalidOperationException {
@@ -69,10 +73,12 @@ namespace RailroaderScenePatcher.Core {
     }
     // A failure after a mutation started, with what it left behind.
     internal sealed class AttemptFailure : InvalidOperationException {
-        internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false, EquipmentCleanupContext equipmentCleanup = EquipmentCleanupContext.None) : base(message) {
+        internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false,
+            EquipmentCleanupContext equipmentCleanup = EquipmentCleanupContext.None, string windowMessage = null) : base(message) {
             Kind = kind; Remaining = remaining ?? Array.Empty<string>(); WasGuarded = wasGuarded;
-            EquipmentCleanup = equipmentCleanup;
+            EquipmentCleanup = equipmentCleanup; WindowMessage = windowMessage;
         }
+        internal string WindowMessage { get; }
         internal EquipmentCleanupContext EquipmentCleanup { get; }
         internal bool WasGuarded { get; }
         internal FailureKind Kind { get; }

@@ -66,7 +66,12 @@ namespace RailroaderScenePatcher.Core {
             if (!Read(need, enabled)) return null;
             var anyway = need == BindingNeed.ReadAnyway ? "; a new-game setup reads this marker whatever its activity" : "";
             if (Empty(segment)) return need == BindingNeed.Optional ? null : role + " has an empty segment binding" + anyway;
-            return resolves == false ? role + " broken binding: missing segment " + segment + anyway : null;
+            return resolves == false ? role + " broken binding: " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + anyway : null;
+        }
+
+        public static InspectionProblem MarkerProblem(BindingNeed need, bool enabled, string segment, bool? resolves) {
+            var text = Problem(need, enabled, "Marker", segment, resolves);
+            return text == null ? null : new InspectionProblem(text, InspectionProblemKind.MarkerBinding, need == BindingNeed.ReadAnyway);
         }
 
         // The inspection failure of a binding whose segment could not be checked, or null: only where a missing segment
@@ -83,7 +88,7 @@ namespace RailroaderScenePatcher.Core {
                 if (need == BindingNeed.Optional) return "Empty; this kind needs no track binding" + (followsGroup ? ", but it does not follow a track group while unbound" : "");
                 return enabled || need == BindingNeed.ReadAnyway ? null : "Empty; a problem once the object is enabled";
             }
-            if (resolves == false && !Read(need, enabled)) return "Names missing segment " + segment + "; a problem once the object is enabled";
+            if (resolves == false && !Read(need, enabled)) return "Names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ". The binding becomes a problem when the object is enabled.";
             return null;
         }
     }

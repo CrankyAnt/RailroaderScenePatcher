@@ -638,14 +638,16 @@ static class CommandBandTests {
         var segments = new System.Collections.Generic.HashSet<string>(track.Segments.Keys, StringComparer.Ordinal);
         TrackLocation At(string segment, double distance) => new TrackLocation(segment, "a", distance);
         DetectionSpan[] Circuit(string first) => new[] { new DetectionSpan("PA", At("S2", 50), At(first, 50)), new DetectionSpan("PI", At("S2", 50), At("S2", 70)), new DetectionSpan("PB", At("S2", 70), At("S3", 50)) };
-        var native = CircuitSpanChecks.Findings(0, "PI", Circuit("S1"), segments, track, null).Problems;
-        var addition = CircuitSpanChecks.Findings(0, DetectionAddition.Key("mod", "north"), Circuit("S1"), segments, track, null).Problems;
-        var unresolved = CircuitSpanChecks.Findings(0, "PI", Circuit("Sgone"), segments, track, null).Problems;
+        var native = CircuitSpanChecks.Findings(0, "PI", Circuit("S1"), segments, track, null).ProblemDetails;
+        var addition = CircuitSpanChecks.Findings(0, DetectionAddition.Key("mod", "north"), Circuit("S1"), segments, track, null).ProblemDetails;
+        var unresolved = CircuitSpanChecks.Findings(0, "PI", Circuit("Sgone"), segments, track, null).ProblemDetails;
         Check(native.Count == 1 && addition.Count == 1 && unresolved.Count == 1, "Each circuit has one detection problem: " + String.Join(" | ", native.Concat(addition).Concat(unresolved)));
         foreach (var problem in native.Concat(addition).Concat(unresolved))
-            Check(!CommandBand.OffersBindingRepair(new[] { problem }), "A crossing detection problem offers no track-binding guided task: " + problem);
-        Check(CommandBand.OffersBindingRepair(new[] { "Duplicate marker ID Mg6m is repaired, but this is a different problem: the track binding names segment z5w8si, which doesn't exist. Click Repair with guided task, or set an existing track on the Connections tab." })
-            && CommandBand.OffersBindingRepair(new[] { native[0], "Marker broken binding: missing segment S9" }), "A binding problem still offers the track-binding guided task");
+            Check(problem.Kind == InspectionProblemKind.CrossingDetection && !CommandBand.OffersBindingRepair(new[] { problem }),
+                "A crossing detection problem offers no track-binding guided task: " + problem);
+        var broken = BindingRules.MarkerProblem(BindingNeed.Optional, true, "S9", false);
+        Check(CommandBand.OffersBindingRepair(new[] { broken }) && CommandBand.OffersBindingRepair(new[] { native[0], broken }),
+            "A binding problem still offers the track-binding guided task");
         // The entry icon's tooltip says what a click on the icon does now; a reload requirement keeps its own text.
         Check(CommandBand.EntryStatus(false, null) == ("Scene Patcher", "Open the Scene Patcher window.") && CommandBand.EntryStatus(true, null) == ("Scene Patcher", "Close the Scene Patcher window."),
             "The entry tooltip opens a closed window and closes an open one: " + CommandBand.EntryStatus(true, null));
@@ -1059,14 +1061,16 @@ static class CommandBandTests {
             feedback.Refuse("Track binding", "Set distance to 20", "the track segment is unavailable");
             queue.WaitForTerrain();
         });
-        Check(queue.RefuseBusyInput("Track binding", "Set distance to 100"), "A second submission cannot enter the queue");
+        var diagnostic = CommandBand.BindingAction("S377", "a", 100);
+        var windowAction = "Track binding to " + ReferenceReadout.Location(new TrackLocation("S377", "a", 100), ReferenceStatus.Unverified);
+        Check(queue.RefuseBusyInput("Track binding", diagnostic, windowAction), "A second submission cannot enter the queue");
         queue.Run();
         queue.ObserveTerrain(true);
         queue.ShowBusyRefusals();
         Check(feedback.Messages.Count == 1, "The second submission waits for the result of the edit already in progress");
         queue.ObserveTerrain(false);
         queue.ShowBusyRefusals();
-        Check(feedback.Messages.Any(m => m.Text == "Set distance to 100 refused. Another edit is still running."),
+        Check(feedback.Messages.Any(m => m.Text == "Track binding to Segment S377 / end a / 100 m (unverified) refused. Another edit is still running."),
             "The value that could not be applied is visible after the busy state ends");
         Check(feedback.Messages.Any(m => m.Text.Contains("the track segment is unavailable", StringComparison.OrdinalIgnoreCase)),
             "The earlier edit's refusal stays readable beside the second submission");

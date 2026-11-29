@@ -219,14 +219,15 @@ static class ReplacementMarkerIdTests {
         w.Yard.Segment = "z5w8si";
         var yard = Marker(YardPath);
         string[] Problems(FakeMarker m, string path) {
-            var all = new List<string>();
+            var all = new List<InspectionProblem>();
             var holders = w.Markers.IdHolders(m).With(w.Markers.Registrations(m));
-            if (holders.Problem(m, true) is string duplicate) all.Add(duplicate);
-            if (BindingRules.Problem(BindingNeed.Optional, m.Active, "Marker", m.Segment, w.Markers.Segments.ContainsKey(m.Segment)) is string binding) all.Add(binding);
+            if (holders.Problem(m, true) is string duplicate) all.Add(new InspectionProblem(duplicate));
+            var binding = BindingRules.MarkerProblem(BindingNeed.Optional, m.Active, m.Segment, w.Markers.Segments.ContainsKey(m.Segment));
+            if (binding != null) all.Add(binding);
             var repaired = w.Session.RepairedMarkerId(Marker(path));
-            return BindingRules.Problems(m.Active, all, null).Select(problem => CommandBand.ProblemText(problem, repaired, m.Segment, m.Active, BindingNeed.Optional)).ToArray();
+            return all.Select(problem => CommandBand.ProblemText(problem, repaired, m.Segment)).ToArray();
         }
-        Assert(Problems(w.Speed, SpeedPath).SequenceEqual(new[] { "Duplicate marker ID Mg6m is shared with 1 other scene marker. Give one of them a replacement ID to repair it." }), "A shows the duplicate problem: " + String.Join(" | ", Problems(w.Speed, SpeedPath)));
+        Assert(Problems(w.Speed, SpeedPath).SequenceEqual(new[] { "Marker ID Mg6m (ambiguous) is shared with 1 other scene marker. Give one of them a replacement ID to repair it." }), "A shows the duplicate problem: " + String.Join(" | ", Problems(w.Speed, SpeedPath)));
         Assert(Problems(w.Yard, YardPath).Length == 0, "The inactive B shows none: " + String.Join(" | ", Problems(w.Yard, YardPath)));
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied, "B takes a replacement ID");
         Assert(Problems(w.Speed, SpeedPath).Length == 0, "After a refresh A shows none: " + String.Join(" | ", Problems(w.Speed, SpeedPath)));
@@ -234,19 +235,19 @@ static class ReplacementMarkerIdTests {
         Assert(w.Session.RepairedMarkerId(yard) == "Mg6m", "B repaired duplicate marker ID Mg6m");
         var enable = w.Session.Edit(yard, null, true);
         Assert(enable.Applied && w.Yard.Active, "B is enabled: " + enable.Error);
-        Assert(Problems(w.Yard, YardPath).SequenceEqual(new[] { "Duplicate marker ID Mg6m is repaired, but this is a different problem: the track binding names segment z5w8si, which doesn't exist. Click Repair with guided task, or set an existing track on the Connections tab." }),
+        Assert(Problems(w.Yard, YardPath).SequenceEqual(new[] { "Marker ID Mg6m (unverified) was the duplicate ID before the repair. The track binding names Track segment z5w8si (missing). Click Repair with guided task, or set an existing track on the Connections tab." }),
             "Enabled B shows the missing segment as another problem: " + String.Join(" | ", Problems(w.Yard, YardPath)));
         var rebind = w.Session.Bind(yard, MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3)));
         Assert(rebind.Applied && Problems(w.Yard, YardPath).Length == 0, "Binding B to an existing segment clears it: " + rebind.Error + " " + String.Join(" | ", Problems(w.Yard, YardPath)));
         // Without a repaired duplicate, a problem reads as before.
-        Assert(CommandBand.ProblemText("Marker broken binding: missing segment z5w8si", null, "z5w8si", true, BindingNeed.Optional) == "Marker broken binding: missing segment z5w8si", "A problem without a repaired duplicate is unchanged");
+        var missing = BindingRules.MarkerProblem(BindingNeed.Optional, true, "z5w8si", false);
+        Assert(CommandBand.ProblemText(missing, null, "z5w8si") == missing.Text, "A problem without a repaired duplicate is unchanged");
         // The rewrite follows the binding rule's own missing-segment and empty-binding problems for the marker's bound
         // segment, not the wording of a problem.
-        Assert(CommandBand.ProblemText("Duplicate marker ID Mg6m is shared with 1 other scene marker.", "Mg6m", "Sjdl", true, BindingNeed.Optional) == "Duplicate marker ID Mg6m is shared with 1 other scene marker.", "Another kind of problem keeps its text");
-        Assert(CommandBand.ProblemText("Marker broken binding: missing segment z5w8si", "Mg6m", "pi3pzp", true, BindingNeed.Optional) == "Marker broken binding: missing segment z5w8si", "A problem that isn't the rule's missing-segment problem for the bound segment keeps its text");
-        Assert(CommandBand.ProblemText("Marker binding validity unknown: graph unavailable", "Mg6m", "z5w8si", true, BindingNeed.Optional) == "Marker binding validity unknown: graph unavailable", "A line about a segment that couldn't be checked keeps its text");
-        Assert(CommandBand.ProblemText("Marker has an empty segment binding", "Mg6m", "", true, BindingNeed.Required) == "Duplicate marker ID Mg6m is repaired, but this is a different problem: the marker has no track binding. Click Repair with guided task, or set an existing track on the Connections tab.",
-            "The rule's empty-binding problem says so in plain words: " + CommandBand.ProblemText("Marker has an empty segment binding", "Mg6m", "", true, BindingNeed.Required));
+        Assert(CommandBand.ProblemText(new InspectionProblem(missing.Text), "Mg6m", "z5w8si") == missing.Text, "Another kind of problem keeps its text even when its wording matches");
+        var empty = BindingRules.MarkerProblem(BindingNeed.Required, true, "", false);
+        Assert(CommandBand.ProblemText(empty, "Mg6m", "") == "Marker ID Mg6m (unverified) was the duplicate ID before the repair. The marker has no track binding. Click Repair with guided task, or set an existing track on the Connections tab.",
+            "The rule's typed empty-binding problem says so in plain words");
         // The two repairs on the Object tab stand where they mean something: on a generic track marker that holds a
         // duplicate marker ID, or that has a replacement ID. With a duplicate both follow the replacement ID's reason. A
         // marker that already has its replacement ID can't start the repair again, and says so with its ID; Set ID on

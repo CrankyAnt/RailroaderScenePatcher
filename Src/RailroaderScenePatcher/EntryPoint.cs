@@ -476,7 +476,7 @@ namespace RailroaderScenePatcher {
                     }
                     foreach (var item in result.Outcomes) {
                         if (!item.Value.Applied) {
-                            var error = Describe(mod, item.Key + ": " + item.Value.Error);
+                            var error = Describe(mod, item.Key + ": " + (item.Value.WindowError ?? item.Value.Error));
                             if (item.Value.MapEditorOnly) EditedScenePatchFileDiagnostic(mod, error);
                         }
                         else ReconcileMarkerWarning(mod, item.Key, item.Value);
@@ -1024,7 +1024,7 @@ namespace RailroaderScenePatcher {
                         selection?.ClearSurface();
                     }
                     else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error)) {
-                        diagnostics.Add(item.Key + " could not follow its track: " + item.Value.Error);
+                        diagnostics.Add(item.Key + " could not follow its track: " + (item.Value.WindowError ?? item.Value.Error));
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     }
             } catch (Exception e) { if (reported.Add("follow/" + e.GetBaseException().Message)) PatcherLog.Warning("Track-following updates failed for scene objects: " + e.GetBaseException().Message + ". Report this to the patcher maintainer."); }
@@ -1346,7 +1346,7 @@ namespace RailroaderScenePatcher {
                         try { preparedSnap = snap.Prepare(identity, pin(selected), confirmed, choice); }
                         catch (Exception e) {
                             EndWorldEditAction();
-                            feedback.Refuse(SnapPlace, "Snap target", e.GetBaseException().Message);
+                            feedback.Refuse(SnapPlace, "Snap target", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
                         }
                     }, EndWorldEditAction);
                 }
@@ -1392,11 +1392,12 @@ namespace RailroaderScenePatcher {
                 if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
                 var offset = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
                 var at = trackPoses.Nearest(segment, point.Value + offset);
-                if (at == null || at.Segment != segment) throw new InvalidOperationException("the click gave no distance on segment " + segment);
+                if (at == null || at.Segment != segment) throw new ReferenceCheckException("the click gave no distance on segment " + segment,
+                    "The click gave no distance on " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed));
                 coverageForm.Pick(role, to, at);
             } catch (Exception e) {
                 coverageForm.PickSegment(role, to, segment);
-                feedback.Refuse(CoveragePlace, action, e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
+                RefuseClickLocation(CoveragePlace, action, e);
             }
         }
         // Fills a marker's complete track location from where the confirmed segment was clicked. The segment is
@@ -1412,7 +1413,12 @@ namespace RailroaderScenePatcher {
                 var at = trackPoses.Nearest(picked.Identity.Identifier, point.Value + offset);
                 if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
                 pickedTrackLocation = at;
-            } catch (Exception e) { feedback.Refuse(BindingPlace, action, e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.EnterByHand); }
+            } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
+        }
+        void RefuseClickLocation(string place, string action, Exception exception) {
+            var reason = ReferenceReadout.WindowReason(exception);
+            feedback.Refuse(place, action, exception.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.EnterByHand,
+                reason == null ? null : reason.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
         }
         // Editing needs a mutation adapter; the inventory marks each supported pattern with its structure.
         bool Editable => selected != null && CommandBand.EditableStructure(selected.Identity.Structure) && selected.Handle is GameObject;
@@ -1572,7 +1578,7 @@ namespace RailroaderScenePatcher {
                     OwnChange(); RefreshAfterEdit(drafts);
                 }
                 completed?.Invoke(applied);
-            }, () => completed?.Invoke(false));
+            }, () => completed?.Invoke(false), actionReadout?.Invoke(ReferenceStatus.Unverified));
         }
         // Runs an edit or a preview for the object that is inspected now, once the snapshot is known to agree with the
         // scene. When it was compared since the last foreign change, that is the next frame. Otherwise the comparison
@@ -1580,13 +1586,13 @@ namespace RailroaderScenePatcher {
         // the message area says "In progress..." meanwhile. A pass that finds a difference marks the inventory stale, and
         // the request is refused with that reason. Either way the pin it gets observes the target at every validation,
         // so a change of the target up to the mutation is refused.
-        void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null) {
-            void Refuse(string reason) { feedback.Refuse(place, action, reason); refused?.Invoke(); }
-            if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
+        void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, string windowAction = null) {
+            void Refuse(string reason) { feedback.Refuse(place, action, reason, windowAction: windowAction); refused?.Invoke(); }
+            if (Requests.RefuseBusyInput(place, action, windowAction)) { refused?.Invoke(); return; }
             var blocked = selection?.Pending != null ? "a world selection is pending. " + WindowGuidance.ConfirmOrCancelChoice
                 : gizmo?.Active == true || PadGizmoDragging ? "the gizmo is active. " + WindowGuidance.CompleteOrCancelGizmo
                 : attachment == null ? "editing is unavailable" : null;
-            if (blocked != null) { feedback.Run(place, action, blocked, inventory, selected, null); refused?.Invoke(); return; }
+            if (blocked != null) { Refuse(blocked); return; }
             ResetSnapState();
             if (CommandBand.ClearsConnectionsPreviewOnQueue(place)) ResetConnectionsPreview();
             var inspected = selected;
@@ -1600,7 +1606,7 @@ namespace RailroaderScenePatcher {
                 if (inventory == null) { Refuse("Inspection is unavailable"); return; }
                 var passes = queuedPasses; var compared = queuedCompared;
                 run(entry => compared ? inventory.PinCompared(entry) : inventory.PinAfterPass(entry, passes, true));
-            });
+            }, windowAction);
             ShowEditBusy();
         }
         // The preview compares the scene as an edit does: without a blocking scan.
@@ -1608,7 +1614,7 @@ namespace RailroaderScenePatcher {
             Queue(CoveragePlace, "Coverage preview", pin => {
                 CoveragePreview preview;
                 try { preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected)); }
-                catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message); preparedCoverage = null; return; }
+                catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); preparedCoverage = null; return; }
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview };
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
@@ -1851,7 +1857,9 @@ namespace RailroaderScenePatcher {
                     // The gizmo comes back for the next drag once the object was observed again.
                     gizmoArmKey = null;
                     if (outcome?.Applied == true && !outcome.Unchanged) ResetConnectionsPreview();
-                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without a move; nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : "Gizmo placement refused: " + outcome?.Error));
+                    const string refusal = "Gizmo placement refused: ";
+                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without a move; nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + (outcome?.WindowError ?? outcome?.Error)),
+                        message == null && outcome?.Applied == false && outcome.WindowError != null ? refusal + outcome.Error : null);
                     OwnChange(); RefreshAfterEdit(drafts);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
@@ -1862,8 +1870,9 @@ namespace RailroaderScenePatcher {
         // reaches the footer and the debug log; any other exception is a patcher failure, written as a player error.
         void GizmoUnavailable(Exception e) {
             var reason = e is EditRefusal ? e.Message : e.GetBaseException().Message;
-            if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, selected?.Identity.Path);
-            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason);
+            var windowReason = ReferenceReadout.WindowReason(e);
+            if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, selected?.Identity.Path, windowReason);
+            feedback.Report(GizmoPlace, "Gizmo unavailable: " + (windowReason ?? reason), windowReason == null ? null : "Gizmo unavailable: " + reason);
         }
         // A crossing pad's geometry is generated along its track binding: a placement moves the pad object and nothing
         // the player sees, and its result says so.

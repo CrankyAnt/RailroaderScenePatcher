@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher {
     // A colocated TrackRelativePosition whose activity follows the track group subscribes to the graph's group event for
     // the bound segment's group. This adapter observes the group again after a rebinding and holds an explicitly disabled
     // object inactive by replacing the relative position's activation callback, so a group activation cannot reach it.
-    internal class TrackMarkerWorld : ITrackMarkerWorld, IDisableRefusal, ITrackMarkerDiagnostics, ITargetConfirmation, IPlacementPattern, IMarkerIdWorld, IModObjectMarkers {
+    internal class TrackMarkerWorld : ITrackMarkerWorld, IDisableRefusal, ITrackMarkerDiagnostics, IMarkerDependentReadouts, ITargetConfirmation, IPlacementPattern, IMarkerIdWorld, IModObjectMarkers {
         readonly NativeMarkerWarnings warningHistory = new NativeMarkerWarnings();
         readonly NativeCurrentWarnings currentWarnings = new NativeCurrentWarnings();
         internal const string MarkerType = "Track.TrackMarker";
@@ -335,14 +335,20 @@ namespace RailroaderScenePatcher {
             var builder = Builder();
             foreach (var label in Labels(target).ToArray()) { removeLabel.Invoke(builder, new object[] { label }); addLabel.Invoke(builder, new object[] { label }); }
         }
-        public string DependentProblem(object target) {
+        public string DependentProblem(object target) => DependentProblem(target, out _);
+        public string DependentProblem(object target, out string windowReason) {
+            windowReason = null;
             var builder = Builder() as UnityEngine.Object;
             if (builder == null) return null;
             var registered = (IDictionary)Field(builder, "_mapLabels");
             foreach (var label in Labels(target)) {
                 var cached = registered[label] as string;
                 var current = labelGroup.Invoke(null, new object[] { label }) as string;
-                if (cached != current) return "the map label " + BoardScene.PathOf(label.transform) + " is dimmed by track group " + (cached ?? "none") + " instead of " + (current ?? "none");
+                if (cached != current) {
+                    var details = " is dimmed by track group " + (cached ?? "none") + " instead of " + (current ?? "none");
+                    windowReason = "the map label " + ReferenceReadout.TargetPath(Name(label.gameObject), MapLabelType, ReferenceStatus.Observed) + details;
+                    return "the map label " + BoardScene.PathOf(label.transform) + details;
+                }
             }
             return null;
         }

@@ -109,7 +109,8 @@ namespace RailroaderScenePatcher.Core {
             var holder = Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, self));
             if (!repairable || !Duplicate || holder == null || !holder.Registers) return null;
             var others = Holders.Count - 1;
-            return "Duplicate marker ID " + Id + " is shared with " + (others == 1 ? "1 other scene marker" : others + " other scene markers") + ". " + ReplacementMarkerIds.Offer;
+            return ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous) + " is shared with "
+                + (others == 1 ? "1 other scene marker" : others + " other scene markers") + ". " + ReplacementMarkerIds.Offer;
         }
         // The state of a holder that does not match its location and activity, such as its registration or a dependent
         // cache, which only a rewrite of its registration would correct. Loading the scene again registers the holders
@@ -335,6 +336,9 @@ namespace RailroaderScenePatcher.Core {
         // Must leave uncertain warning rows intact and must not throw or alter the verified scene state.
         void AfterVerifiedState(object marker);
     }
+    public interface IMarkerDependentReadouts {
+        string DependentProblem(object marker, out string windowReason);
+    }
     // The id of a generic track marker and the ids a replacement ID must not take.
     public interface IMarkerIdWorld {
         string MarkerId(object marker);
@@ -372,6 +376,10 @@ namespace RailroaderScenePatcher.Core {
         // rules of a replacement ID, differs from the source's and no scene marker, registration or map object uses it.
         string NewMarkerIdRefusal(object source, string id);
     }
+    internal interface IMarkerIdReadouts {
+        string MarkerIdRefusal(object target, string id, out string windowReason);
+        string NewMarkerIdRefusal(object source, string id, out string windowReason);
+    }
     // The rules of a replacement ID, which repairs a duplicate marker ID: one holder takes an id that is not empty,
     // does not begin with a prefix the game uses for its own registrations, and that no other scene marker, graph
     // registration or map object of the map context uses. Lua scripts and third-party mods that look a marker up by id
@@ -403,9 +411,31 @@ namespace RailroaderScenePatcher.Core {
         public static string DependentRefusal(IReadOnlyList<string> dependents) => "This marker's replacement ID can't be cleared because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name")
             + " its modification in dependsOn. Another holder's activity, binding, or track-following settings need this ID. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst);
         public static string Shared(string id) => "Replacement ID " + id + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
+        internal static string WindowShared(string id) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Ambiguous)
+            + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
         // Clearing the replacement ID would return a duplicate marker ID while the modification still changes the
         // marker's activity, binding or track-following placement.
         public static string ClearRefusal(string id, string user) => "Marker ID " + id + " is also used by " + user + ", so this marker's activity, binding, and track-following settings need its replacement ID. " + WindowGuidance.ClearSettingsFirst;
+        static string UserReadout(string user) => user == ForeignOwner ? user : ReferenceReadout.TargetPath(user, "Track.TrackMarker", ReferenceStatus.Observed);
+        internal static string WindowUsedBy(string id, string user) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Observed)
+            + " is already used by " + UserReadout(user) + ". " + WindowGuidance.ChooseIdNoMarkerUses;
+        internal static string WindowUsedByMapObject(string id) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Observed)
+            + " is already used by a map object in the map context. " + WindowGuidance.ChooseAnotherId;
+        internal static string WindowMapObjectsUnknown(string id) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Unverified)
+            + " couldn't be checked because the game hasn't loaded the map objects in the map context. " + WindowGuidance.TryAfterMapLoaded;
+        internal static string WindowClearRefusal(string id, string user) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Observed)
+            + " is also used by " + UserReadout(user) + ", so this marker's activity, binding, and track-following settings need its replacement ID. " + WindowGuidance.ClearSettingsFirst;
+
+        internal static string CheckUse(IMarkerIdScene scene, object target, string id, out string windowReason) {
+            if (scene is IMarkerIdReadouts readouts) return readouts.MarkerIdRefusal(target, id, out windowReason);
+            windowReason = null;
+            return scene == null ? NotSupported : scene.MarkerIdRefusal(target, id);
+        }
+        internal static string CheckNewUse(IMarkerIdScene scene, object source, string id, out string windowReason) {
+            if (scene is IMarkerIdReadouts readouts) return readouts.NewMarkerIdRefusal(source, id, out windowReason);
+            windowReason = null;
+            return scene == null ? NotSupported : scene.NewMarkerIdRefusal(source, id);
+        }
 
         // A generated replacement ID: letters and digits only, so it passes Problem, in GeneratedLength characters. With
         // 62^10 possible IDs a draw that is already used is rare, and the next draw follows; the attempts end the search.
@@ -441,7 +471,7 @@ namespace RailroaderScenePatcher.Core {
     // Repairs, replaces and detaches the location relationship of a Generic track marker together with its graph
     // registration, and places or enables the marker object. A relationship edit never moves the object:
     // placement stays a separate, independently set value.
-    public sealed class TrackMarkerScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IFramedScene, IRecordedPlacementScene, IRetainedScene {
+    public sealed class TrackMarkerScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IMarkerIdReadouts, IFramedScene, IRecordedPlacementScene, IRetainedScene {
         public const string Structure = "track-marker-v1", RequiredVersion = "0.5.0";
         readonly MarkerRelationship relationship;
         // The scene ground masks at and below a marker object, such as the Hemingway station, whose track marker stands
@@ -478,8 +508,10 @@ namespace RailroaderScenePatcher.Core {
         }
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
         public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
-        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id);
-        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id);
+        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
         public DependentOutput Output(object target) => masks.Output(target);
         public void RetryOutput(object target) => masks.RetryOutput(target);
         public IEnumerable<string> MapIds => relationship.MapIds;
@@ -568,35 +600,55 @@ namespace RailroaderScenePatcher.Core {
         IMarkerIdWorld Ids(object target) => ids != null && replaceable(target) ? ids : null;
         // Why a new scene marker made from the source cannot hold the id, or null: the id passes the rules of a
         // replacement ID, differs from the source's own, and no scene marker, registration or map object uses it.
-        internal string NewMarkerIdRefusal(object source, string id) {
+        internal string NewMarkerIdRefusal(object source, string id, out string windowReason) {
+            windowReason = null;
             if (ids == null) return ReplacementMarkerIds.NotSupported;
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
-            return id == ids.MarkerId(source) ? ReplacementMarkerIds.UsedBy(id, world.IdHolders(source)?.Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, source))?.Name ?? ReplacementMarkerIds.ForeignOwner) : Unavailable(ids, source, id);
+            if (id != ids.MarkerId(source)) return Unavailable(ids, source, id, out windowReason);
+            var user = world.IdHolders(source)?.Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, source))?.Name ?? ReplacementMarkerIds.ForeignOwner;
+            windowReason = ReplacementMarkerIds.WindowUsedBy(id, user);
+            return ReplacementMarkerIds.UsedBy(id, user);
         }
         // The refusal for a holder of a duplicate marker ID; a marker that takes a replacement ID offers it.
         string Refused(MarkerIdHolders holders, object target) => Ids(target) == null ? holders.Refusal(target) : holders.Refusal(target) + " " + ReplacementMarkerIds.Offer;
-        string Mismatched(MarkerIdHolders holders, object target, string difference) => Ids(target) == null ? holders.Mismatch(target, difference) : holders.Mismatch(target, difference) + " " + ReplacementMarkerIds.Offer;
+        ReferenceCheckException Mismatched(MarkerIdHolders holders, object target, string difference, string windowDifference) {
+            var offer = Ids(target) != null;
+            var diagnostic = holders.Mismatch(target, difference) + (offer ? " " + ReplacementMarkerIds.Offer : "");
+            var window = "The marker's state does not match its location and activity (" + windowDifference + "). " + holders.WindowRefusal(target, offer);
+            return new ReferenceCheckException(diagnostic, window);
+        }
         internal IReadOnlyList<string> IdUsers(object target, string id) => Ids(target)?.IdUsers(id, target) ?? Array.Empty<string>();
         // The settings CheckRelationships refuses for a holder of a duplicate marker ID, read as a setting rather than a
         // change: a value equal to the current one counts too, so a later load in another order still finds it.
         internal bool RewritesRegistration(object target, ObjectState state) =>
             state != null && (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null || world.DependentProblem(target) != null);
         // Why the marker cannot take this replacement ID, or null; its own ID is no change, as CheckRelationships treats it.
-        internal string MarkerIdRefusal(object target, string id) {
-            if (Ids(target) == null) return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
-            return id == Ids(target).MarkerId(target) ? null : Unavailable(Ids(target), target, id);
+        internal string MarkerIdRefusal(object target, string id, out string windowReason) {
+            windowReason = null;
+            var currentIds = Ids(target);
+            if (currentIds == null) return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
+            return id == currentIds.MarkerId(target) ? null : Unavailable(currentIds, target, id, out windowReason);
         }
         // Why the marker cannot take this replacement ID in the world as it is, or null.
-        string Unavailable(IMarkerIdWorld ids, object target, string id) {
+        string Unavailable(IMarkerIdWorld ids, object target, string id, out string windowReason) {
+            windowReason = null;
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
             var user = ids.IdUsers(id, target).FirstOrDefault();
-            if (user != null) return ReplacementMarkerIds.UsedBy(id, user);
+            if (user != null) {
+                windowReason = ReplacementMarkerIds.WindowUsedBy(id, user);
+                return ReplacementMarkerIds.UsedBy(id, user);
+            }
             // Unread map objects fail closed: an ID the check could not cover is not taken.
             var mapObjects = ids.MapObjectIds;
-            if (mapObjects == null) return ReplacementMarkerIds.MapObjectsUnknown(id);
-            return mapObjects.Contains(id, StringComparer.Ordinal) ? ReplacementMarkerIds.UsedByMapObject(id) : null;
+            if (mapObjects == null) {
+                windowReason = ReplacementMarkerIds.WindowMapObjectsUnknown(id);
+                return ReplacementMarkerIds.MapObjectsUnknown(id);
+            }
+            if (!mapObjects.Contains(id, StringComparer.Ordinal)) return null;
+            windowReason = ReplacementMarkerIds.WindowUsedByMapObject(id);
+            return ReplacementMarkerIds.UsedByMapObject(id);
         }
         // Gives the marker another id: its own registration moves to the new id, and no other holder of the old id loses its registration.
         void Rename(object target, string id) {
@@ -616,21 +668,38 @@ namespace RailroaderScenePatcher.Core {
         internal void PreflightPlacement(object target) {
             var problem = world is IPlacementPattern placement ? placement.PlacementProblem(target) : world.PatternProblem(target);
             if (problem != null) throw new InvalidOperationException(problem);
-            var difference = Coherence(target, true);
-            if (difference != null) throw new InvalidOperationException(Incoherent(target, difference));
+            CheckCoherence(target);
         }
         internal void Preflight(object target) {
             var problem = world.PatternProblem(target);
             if (problem != null) throw new InvalidOperationException(problem);
-            var difference = Coherence(target, true);
-            if (difference != null) throw new InvalidOperationException(Incoherent(target, difference));
+            CheckCoherence(target);
         }
         // The refusal of a registration that does not match the location and activity. A holder of a duplicate marker ID
         // gets its explanation instead of advice to reload, which registers the holders under the same marker ID again.
-        string Incoherent(object target, string difference) {
+        void CheckCoherence(object target) {
+            var difference = Coherence(target, true, out var mismatched);
+            if (difference == null) return;
+            var windowDifference = RegistrationReadout(difference, mismatched);
             var holders = Holders(target);
-            return holders != null && holders.Duplicate ? Mismatched(holders, target, difference)
-                : "The game's track information for this marker is out of sync. " + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing;
+            if (holders?.Duplicate == true) throw Mismatched(holders, target, difference, windowDifference);
+            const string prefix = "The game's track information for this marker is out of sync. ";
+            throw new ReferenceCheckException(prefix + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing,
+                prefix + windowDifference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing);
+        }
+        string LocationReadout(TrackLocation location) {
+            int? count = null;
+            try { if (!String.IsNullOrEmpty(location?.Segment)) count = world.SegmentLengths(location.Segment)?.Count; } catch { }
+            var status = !count.HasValue ? ReferenceStatus.Unverified : count == 0 ? ReferenceStatus.Missing : count > 1 ? ReferenceStatus.Ambiguous : ReferenceStatus.Observed;
+            return ReferenceReadout.Location(location, status);
+        }
+        string RegistrationReadout(string difference, (TrackLocation Listed, TrackLocation Expected)? registration) =>
+            registration.HasValue ? RegistrationDifference(
+                LocationReadout(registration.Value.Listed), ReferenceReadout.Location(registration.Value.Expected, ReferenceStatus.Observed)) : difference;
+        string DependentProblem(object target, out string windowReason) {
+            if (world is IMarkerDependentReadouts readouts) return readouts.DependentProblem(target, out windowReason);
+            windowReason = null;
+            return world.DependentProblem(target);
         }
         internal void CheckRelationships(object target, ObjectState state) {
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
@@ -641,17 +710,18 @@ namespace RailroaderScenePatcher.Core {
             var renames = false;
             if (state?.MarkerId != null) {
                 if (Ids(target) == null) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported);
-                var unavailable = MarkerIdRefusal(target, state.MarkerId);
-                if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable);
+                var unavailable = MarkerIdRefusal(target, state.MarkerId, out var windowReason);
+                if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable, windowReason);
                 renames = state.MarkerId != Ids(target).MarkerId(target);
             }
             // Before mutation, what the write would refuse for a holder of a duplicate marker ID: a change of its activity,
             // binding or track-following placement, and a dependent cache the write would correct by re-registering it.
-            var dependent = renames || Changes(target, state) ? null : world.DependentProblem(target);
+            string dependentReadout = null;
+            var dependent = renames || Changes(target, state) ? null : DependentProblem(target, out dependentReadout);
             if (!renames && (Changes(target, state) || dependent != null)) {
                 var holders = Holders(target);
                 if (holders != null && holders.Duplicate) {
-                    if (dependent != null) throw new InvalidOperationException(Mismatched(holders, target, dependent));
+                    if (dependent != null) throw Mismatched(holders, target, dependent, dependentReadout ?? dependent);
                     throw new InvalidPatchDefinitionException(Refused(holders, target), holders.WindowRefusal(target, Ids(target) != null));
                 }
             }
@@ -720,8 +790,9 @@ namespace RailroaderScenePatcher.Core {
             var heldBefore = world.GroupActivity(target)?.Held;
             var idBefore = Ids(target)?.MarkerId(target);
             var relationshipWritten = Write(target, location, state.Placement?.Position, state.Placement?.Rotation, active, !TrackLocation.Same(before, location), following, true, state.MarkerId);
-            var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId);
-            if (difference != null) throw new InvalidOperationException("Applied marker state did not verify: " + difference);
+            var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId, out var windowReason);
+            if (difference != null) throw new ReferenceCheckException("Applied marker state did not verify: " + difference,
+                "Applied marker state did not verify: " + (windowReason ?? difference));
             // Fixed placement alone cannot change the warning; preserve the existing row without running the native check.
             var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore);
             if (!unchangedBrokenBinding && (!followUpdate || relationshipWritten || world.Active(target) != activeBefore)) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
@@ -741,7 +812,7 @@ namespace RailroaderScenePatcher.Core {
                 var heldBefore = world.GroupActivity(target)?.Held;
                 var active = !heldBefore.HasValue ? captured.Active : (captured.Held ? false : (bool?)null);
                 Write(target, captured.Location, captured.Position, captured.Rotation, active, !TrackLocation.Same(before, captured.Location), false, false, captured.Id);
-                var verified = Verify(target, captured.Location, new Placement(captured.Position, captured.Rotation), active, false, false, captured.Id) == null
+                var verified = Verify(target, captured.Location, new Placement(captured.Position, captured.Rotation), active, false, false, captured.Id, out _) == null
                     && (consumer == null || consumer.Restored(target, captured.Consumer) == null);
                 // Restoring only a placement preview leaves the marker's warning as it was.
                 if (verified && !SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore)) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
@@ -765,7 +836,7 @@ namespace RailroaderScenePatcher.Core {
             var group = world.GroupActivity(target);
             if (rebind || ActivityChanges(target, active, group) || Coherence(target) != null || world.DependentProblem(target) != null) {
                 var holders = Holders(target);
-                if (holders != null && holders.Duplicate) throw new InvalidOperationException(Refused(holders, target));
+                if (holders?.Duplicate == true) throw new ReferenceCheckException(Refused(holders, target), holders.WindowRefusal(target, Ids(target) != null));
             }
             if (group != null && active == false) {
                 if (!group.Held) world.HoldDisabled(target, true);
@@ -789,13 +860,30 @@ namespace RailroaderScenePatcher.Core {
             consumer?.Refresh(target, Resolvable(world.Location(target)), following, explicitApply);
             return written || renamed;
         }
-        string Verify(object target, TrackLocation location, Placement placement, bool? active, bool following, bool explicitApply, string markerId = null) {
-            if (Ids(target) != null && markerId != null && Ids(target).MarkerId(target) != markerId) return "the marker ID is " + Ids(target).MarkerId(target) + ", expected " + markerId;
-            if (!TrackLocation.Same(world.Location(target), location)) return "the serialized location is " + (world.Location(target)?.ToString() ?? "detached") + ", expected " + (location?.ToString() ?? "detached");
+        string Verify(object target, TrackLocation location, Placement placement, bool? active, bool following, bool explicitApply, string markerId, out string windowReason) {
+            windowReason = null;
+            var currentIds = markerId == null ? null : Ids(target);
+            var currentId = currentIds?.MarkerId(target);
+            if (currentIds != null && currentId != markerId) {
+                windowReason = "The object has " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed)
+                    + ". It should have " + ReferenceReadout.Id(ReferenceKind.Marker, markerId, ReferenceStatus.Unverified) + ".";
+                return "the marker ID is " + currentId + ", expected " + markerId;
+            }
+            var current = world.Location(target);
+            if (!TrackLocation.Same(current, location)) {
+                windowReason = "The stored track binding is " + (current == null ? ReferenceReadout.Binding(MarkerBinding.Detached, ReferenceStatus.Observed) : LocationReadout(current))
+                    + ". It should be " + (location == null ? ReferenceReadout.Binding(MarkerBinding.Detached, ReferenceStatus.Observed) : LocationReadout(location)) + ".";
+                return "the serialized location is " + (current?.ToString() ?? "detached") + ", expected " + (location?.ToString() ?? "detached");
+            }
             var group = world.GroupActivity(target);
             if (group == null ? world.Active(target) != active : group.Held != (active == false)) return "activity differs";
             if (placement != null && (!Near(world.Position(target), placement.Position) || !SameRotation(world.Rotation(target), placement.Rotation))) return "placement differs";
-            return Coherence(target) ?? world.DependentProblem(target) ?? GroupProblem(target) ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
+            var difference = Coherence(target, false, out var registration);
+            if (difference != null) {
+                windowReason = RegistrationReadout(difference, registration);
+                return difference;
+            }
+            return DependentProblem(target, out windowReason) ?? GroupProblem(target) ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
         }
         // The subscription and activity the native observation holds for the current location: one handler for the
         // location's group, none without a group or a resolvable location; activity from the group, or inactive under the
@@ -818,7 +906,11 @@ namespace RailroaderScenePatcher.Core {
         // on it in the graph until each marker is enabled again, which a Map Editor reload does. The game finds no
         // track for them, and the edit's write removes them with the native unregistration step and registers the
         // marker anew, as that reload would: the edit needs no reload first. Its verification counts every entry.
-        string Coherence(object target, bool leftBehind = false) {
+        static string RegistrationDifference(string listed, string expected) =>
+            "The game lists " + listed + " as the track location for this marker. The marker uses " + expected + ".";
+        string Coherence(object target) => Coherence(target, false, out _);
+        string Coherence(object target, bool leftBehind, out (TrackLocation Listed, TrackLocation Expected)? mismatched) {
+            mismatched = null;
             var location = world.Location(target);
             // Another holder's registration under the same marker ID is never a registration of this marker.
             var entries = (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Where(e => e.Owner == null || ReferenceEquals(e.Owner, target))
@@ -828,7 +920,10 @@ namespace RailroaderScenePatcher.Core {
             if (entries.Count != 1) return "The game lists " + entries.Count + " track locations for this marker. It should list one.";
             var entry = entries[0];
             if (!entry.HoldsMarker) return "This marker ID points to another object.";
-            if (entry.Bucket != location.Segment || !TrackLocation.Same(entry.Location, location)) return "The game lists " + entry.Location + " as the track location for this marker. The marker uses " + location + ".";
+            if (entry.Bucket != location.Segment || !TrackLocation.Same(entry.Location, location)) {
+                mismatched = (entry.Location, location);
+                return RegistrationDifference(entry.Location?.ToString(), location.ToString());
+            }
             return null;
         }
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) {

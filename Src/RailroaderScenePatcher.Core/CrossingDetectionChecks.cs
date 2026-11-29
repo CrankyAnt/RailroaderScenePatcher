@@ -49,9 +49,11 @@ namespace RailroaderScenePatcher.Core {
     // What the inspection found for one circuit of a crossing controller. A problem has a repair route on the
     // controller's Connections tab; information has none and stands on the Object tab; a note says what could not be checked.
     public sealed class DetectionFindings {
-        internal DetectionFindings(IEnumerable<string> problems, IEnumerable<string> information, IEnumerable<string> notes) {
-            Problems = problems.ToArray(); Information = information.ToArray(); Notes = notes.ToArray();
+        internal DetectionFindings(IEnumerable<InspectionProblem> problems, IEnumerable<string> information, IEnumerable<string> notes) {
+            ProblemDetails = problems.ToArray(); Problems = ProblemDetails.Select(problem => problem.Text).ToArray();
+            Information = information.ToArray(); Notes = notes.ToArray();
         }
+        public IReadOnlyList<InspectionProblem> ProblemDetails { get; }
         public IReadOnlyList<string> Problems { get; }
         public IReadOnlyList<string> Information { get; }
         public IReadOnlyList<string> Notes { get; }
@@ -106,10 +108,12 @@ namespace RailroaderScenePatcher.Core {
             }
             if (refusal != null) {
                 var reason = " The patcher cannot repair it, because crossing coverage editing is unavailable for this controller: " + refusal.TrimEnd('.') + ".";
-                return new DetectionFindings(Enumerable.Empty<string>(), missing.Select(m => m + ".").Concat(existing).Concat(faults).Select(f => f + reason), notes);
+                return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), missing.Select(m => m + ".").Concat(existing).Concat(faults).Select(f => f + reason), notes);
             }
             var recovery = named ? " " + CircuitSpanProblems.Recovery(circuit) : "";
-            return new DetectionFindings(missing.Concat(existing.Concat(faults).Select(f => f + recovery)), Enumerable.Empty<string>(), notes);
+            var problems = missing.Concat(existing.Concat(faults).Select(f => f + recovery))
+                .Select(text => new InspectionProblem(text, InspectionProblemKind.CrossingDetection));
+            return new DetectionFindings(problems, Enumerable.Empty<string>(), notes);
         }
         // Faults (a) and (b) of one span. The game routes a span whenever both its segments exist, also when an end lies
         // outside its segment, so both faults can stand together.
@@ -119,8 +123,9 @@ namespace RailroaderScenePatcher.Core {
             foreach (var end in new[] { new KeyValuePair<string, TrackLocation>("lower", span.Lower), new KeyValuePair<string, TrackLocation>("upper", span.Upper) }) {
                 var at = end.Value;
                 if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length)) continue;
-                found.Add(name + " has its " + end.Key + " end outside its track segment: the end lies " + Metres(at.Distance) + " from end " + at.End + " of segment " + at.Segment
-                    + ", which is " + Metres(length) + " long. The game detects no train on a span with an end outside its segment.");
+                found.Add(name + " has its " + end.Key + " end outside its track segment. "
+                    + ReferenceReadout.Location(at, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(length)
+                    + " length. The game detects no train on a span with an end outside its segment.");
             }
             if (!Measurable(span.Lower, segments, track, out _) || !Measurable(span.Upper, segments, track, out _)) return found;
             if (!track.HasRoute(span.Lower, span.Upper))
@@ -141,7 +146,7 @@ namespace RailroaderScenePatcher.Core {
             var at = (float)distance;
             return at >= -EndTolerance && at <= (float)length + EndTolerance;
         }
-        static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " could not be checked against the track: " + e.GetBaseException().Message;
-        static string Metres(double value) => ShownNumber.Text(value) + " m";
+        static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " could not be checked against the track: "
+            + (ReferenceReadout.WindowReason(e) ?? e.GetBaseException().Message);
     }
 }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher;
 
 static class ReferenceReadoutTests {
     internal static void Run() {
@@ -29,6 +30,30 @@ static class ReferenceReadoutTests {
         Expect("Unknown", ObservedReference.MarkerRegistrations(null, null).Single().Display());
         DisabledYardLimitKeepsItsBindingAndTheOtherMarkersRegistration();
         ShortDependenciesUseTheRecordedHierarchy();
+        CheckRepairRoutes();
+    }
+
+    static void CheckRepairRoutes() {
+        var construction = new InspectionProblem("Choose a replacement.", InspectionProblemKind.ConstructionSegments);
+        var binding = new InspectionProblem("Choose a replacement.", InspectionProblemKind.MarkerBinding);
+        var span = new InspectionProblem("Choose a replacement.", InspectionProblemKind.SpanBinding);
+        var detection = new InspectionProblem("Choose a replacement.", InspectionProblemKind.CrossingDetection);
+        var unrelated = new InspectionProblem("Track binding and construction segment are mentioned here.");
+        if (!CommandBand.OffersConstructionRepair(new[] { construction }) || CommandBand.OffersBindingRepair(new[] { construction }))
+            throw new Exception("Only the construction repair applies to a missing construction segment.");
+        if (!CommandBand.OffersBindingRepair(new[] { binding }) || !CommandBand.OffersBindingRepair(new[] { span }))
+            throw new Exception("A marker binding or span endpoint problem offers the track binding repair.");
+        if (CommandBand.OffersBindingRepair(new[] { detection, unrelated }) || CommandBand.OffersConstructionRepair(new[] { binding, detection, unrelated }))
+            throw new Exception("Detection and unrelated problems do not offer either repair.");
+        var starter = BindingRules.MarkerProblem(BindingNeed.ReadAnyway, enabled: false, segment: "Sgone", resolves: false);
+        SceneObservation Observe(bool enabled, string inspectionOnly = null) =>
+            new SceneObservation(new object(), new TargetIdentity("Map", "World/Marker", "Track.TrackMarker"),
+                "Generic track marker", enabled, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(),
+                Array.Empty<string>(), "Track binding", inspectionOnly: inspectionOnly, problemDetails: new[] { construction, starter });
+        if (Observe(false).ProblemDetails.Single().Kind != InspectionProblemKind.MarkerBinding
+            || !CommandBand.OffersConstructionRepair(Observe(true).ProblemDetails)
+            || Observe(true, "Inspection only").ProblemDetails.Count != 0)
+            throw new Exception("The disabled observation keeps the starter binding problem and inspection-only observations offer no repair.");
     }
 
     static void DisabledYardLimitKeepsItsBindingAndTheOtherMarkersRegistration() {

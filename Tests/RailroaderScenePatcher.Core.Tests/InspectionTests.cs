@@ -290,10 +290,10 @@ static class InspectionTests {
         public SceneObservation Observe(object handle, TargetIdentity identity) => Current;
     }
 
-    static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad") =>
+    static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad", double? length = null) =>
         new SceneObservation(handle, new TargetIdentity("BushnellWhittier-MapManager", path, "Track.TrackMarker", CrossingPadScene.Structure),
             SceneFamilies.CrossingPad, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { location },
-            Array.Empty<string>(), Array.Empty<string>(), "Bind", markerLocation: new TrackLocation(segment, "a", distance));
+            Array.Empty<string>(), Array.Empty<string>(), "Bind", markerLocation: new TrackLocation(segment, "a", distance), markerSegmentLength: length);
 
     static void FreshnessConfirmsAChangedPadBinding() {
         var handle = new object();
@@ -302,12 +302,13 @@ static class InspectionTests {
         var changed = PadAt(handle, "Sbye", 80, "Marker segment=Sbye; end=A; distance=80; segment length=99.15");
         const string whittier = "World/Roads Whittier/Crossing Unprotected - Wye (2)/Crossing Pad";
         var whittierPad = new object();
-        var lengthScene = new PadInspection { Scanned = original, Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=109.8501", whittier) };
+        var lengthScene = new PadInspection { Scanned = original, Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=109.8501", whittier, 109.8501) };
         var lengthInventory = new SceneInventory(lengthScene); lengthInventory.Refresh();
-        lengthScene.Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=200.1753", whittier);
+        lengthScene.Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=200.1753", whittier, 200.1753);
         lengthInventory.CheckFreshness();
         Check(lengthInventory.IsStale && lengthScene.Discoveries == 2, "A length-only change does not trigger another discovery");
-        Check(lengthInventory.StaleReason == "BushnellWhittier-MapManager/World/Roads Whittier/Crossing Unprotected - Wye (2)/Crossing Pad [Track.TrackMarker] changed (bindings: Marker segment=Spx4; segment length=109.8501)",
+        Check(lengthInventory.StaleReason.StartsWith("BushnellWhittier-MapManager/World/Roads Whittier/Crossing Unprotected - Wye (2)/Crossing Pad [Track.TrackMarker] changed (binding: Segment Spx4 / end a / ", StringComparison.Ordinal)
+            && lengthInventory.StaleReason.EndsWith("(unverified). Segment length 109.85 m)", StringComparison.Ordinal),
             "A changed pad is identified by its path when another pad has the same name: " + lengthInventory.StaleReason);
         foreach (var stepped in new[] { false, true }) {
             SceneInventory Compare(SceneObservation retried) {
@@ -649,7 +650,7 @@ static class InspectionTests {
         Check(segments.Sum() > 252 && segments.Sum() - (77.88f + 12) + (49.56f + 12) > 252, "At the earlier width of 252 neither Problems nor the shorter Issues fits beside the other three");
         Check(RailroaderScenePatcher.CommandBand.WordsFit(RailroaderScenePatcher.CommandBand.OutlinerWidth), "The lamps' words fit the band at that width");
         // A disabled object triggers no problem of any kind, and stays reachable through the Disabled filter.
-        var every = new[] { "Marker broken binding: missing segment Sgone", "Missing script in inspected hierarchy", "Lower broken binding: missing segment S9", "Inspection unavailable: no graph" };
+        var every = new[] { "Marker broken binding: Track segment Sgone (missing)", "Missing script in inspected hierarchy", "Lower broken binding: missing segment S9", "Inspection unavailable: no graph" };
         Check(BindingRules.Problems(true, every, new string[0]).SequenceEqual(every), "An enabled object keeps every problem");
         Check(BindingRules.Problems(false, every, new string[0]).Count == 0 && BindingRules.Problems(false, every, null).Count == 0, "A disabled object triggers no problem of any kind");
         Check(BindingRules.Problems(false, every, new[] { every[0] }).SequenceEqual(new[] { every[0] }), "What the game reads whatever the activity stays listed for a disabled object");
@@ -1167,17 +1168,17 @@ static class InspectionTests {
                 "A disabled object has no binding problem: " + need);
         // A required binding: a problem when enabled and empty or dangling.
         Check(Problem(BindingNeed.Required, true, "", false) == "Marker has an empty segment binding" && Problem(BindingNeed.Required, true, " ", false) == "Marker has an empty segment binding", "An enabled pad without a binding is a problem");
-        Check(Problem(BindingNeed.Required, true, "Sgone", false) == "Marker broken binding: missing segment Sgone", "An enabled pad whose segment is gone is a problem");
+        Check(Problem(BindingNeed.Required, true, "Sgone", false) == "Marker broken binding: Track segment Sgone (missing)", "An enabled pad whose segment is gone is a problem");
         Check(Problem(BindingNeed.Required, true, "S1", true) == null, "A resolving binding is no problem");
         // A referenced starter marker: a problem whatever its own activity.
         foreach (var enabled in new[] { true, false }) {
             Check(Problem(BindingNeed.ReadAnyway, enabled, "", false) == "Marker has an empty segment binding; a new-game setup reads this marker whatever its activity", "A referenced starter marker without a binding is a problem, enabled " + enabled);
-            Check(Problem(BindingNeed.ReadAnyway, enabled, "Sgone", false) == "Marker broken binding: missing segment Sgone; a new-game setup reads this marker whatever its activity", "A referenced starter marker with a missing segment is a problem, enabled " + enabled);
+            Check(Problem(BindingNeed.ReadAnyway, enabled, "Sgone", false) == "Marker broken binding: Track segment Sgone (missing); a new-game setup reads this marker whatever its activity", "A referenced starter marker with a missing segment is a problem, enabled " + enabled);
             Check(Problem(BindingNeed.ReadAnyway, enabled, "S1", true) == null, "A referenced starter marker with a resolving binding is no problem");
         }
         // An optional binding: empty is information, dangling is a problem when enabled.
         Check(Problem(BindingNeed.Optional, true, "", false) == null, "An enabled sign without a binding is no problem");
-        Check(Problem(BindingNeed.Optional, true, "Sgone", false) == "Marker broken binding: missing segment Sgone", "An enabled sign whose stored segment is gone is a problem");
+        Check(Problem(BindingNeed.Optional, true, "Sgone", false) == "Marker broken binding: Track segment Sgone (missing)", "An enabled sign whose stored segment is gone is a problem");
         Check(Problem(BindingNeed.Never, true, "", false) == null && Problem(BindingNeed.Never, true, "Sgone", false) == null, "A kind without a binding has no binding problem");
         // An unreadable graph is reported only where a missing segment would be a problem.
         Check(BindingRules.Unknown(BindingNeed.Optional, true, "Marker", "S1", null, "no graph") == "Marker binding validity unknown: no graph" && Problem(BindingNeed.Optional, true, "S1", null) == null, "An unreadable graph is an inspection failure, not a broken binding");
@@ -1186,7 +1187,7 @@ static class InspectionTests {
         // What is no problem still says what it is.
         Check(BindingRules.Note(BindingNeed.Optional, true, "", false, false) == "Empty; this kind needs no track binding", "An empty optional binding is information");
         Check(BindingRules.Note(BindingNeed.Optional, false, "", false, true) == "Empty; this kind needs no track binding, but it does not follow a track group while unbound", "The note names the one effect an unbound sign loses");
-        Check(BindingRules.Note(BindingNeed.Required, false, "", false, false) == "Empty; a problem once the object is enabled" && BindingRules.Note(BindingNeed.Optional, false, "Sgone", false, false) == "Names missing segment Sgone; a problem once the object is enabled",
+        Check(BindingRules.Note(BindingNeed.Required, false, "", false, false) == "Empty; a problem once the object is enabled" && BindingRules.Note(BindingNeed.Optional, false, "Sgone", false, false) == "Names Track segment Sgone (missing). The binding becomes a problem when the object is enabled.",
             "A disabled object says what enabling it would make a problem");
         Check(BindingRules.Note(BindingNeed.Required, true, "", false, false) == null && BindingRules.Note(BindingNeed.Optional, true, "Sgone", false, false) == null && BindingRules.Note(BindingNeed.Optional, true, "S1", true, true) == null
             && BindingRules.Note(BindingNeed.Never, true, "", false, false) == null && BindingRules.Note(BindingNeed.ReadAnyway, false, "", false, false) == null, "A problem and a sound binding have no note");
@@ -1203,7 +1204,7 @@ static class InspectionTests {
         var none = new string[0];
         const string reason = "Not yet supported: the patcher has no edit for the Milepost family yet";
         var fixture = new Fixture();
-        fixture.Objects.Add(Entry("World/Sign", "Generic track marker", new[] { "Marker broken binding: missing segment Sgone" }));
+        fixture.Objects.Add(Entry("World/Sign", "Generic track marker", new[] { "Marker broken binding: Track segment Sgone (missing)" }));
         fixture.Objects.Add(Entry("World/Post 1", "Milepost", new[] { "Marker broken binding: missing segment S9" }, reason));
         fixture.Objects.Add(Entry("World/Board", "Location sign", none, null, true, new[] { "Direct-reference scan incomplete: 2 unreadable fields" }));
         fixture.Objects.Add(Entry("World/Span", "Track span", none, "Not yet supported: the patcher has no edit for the Track span family yet", false));
@@ -1225,7 +1226,7 @@ static class InspectionTests {
         // Which lines are notes: what the inspection could not read or check.
         foreach (var line in new[] { "Direct-reference scan incomplete: 3 unreadable fields", "Inspection unavailable: no graph", "Marker binding validity unknown: no graph", "Lower binding validity unknown: no graph", "Construction segment validity unknown: no graph", "Missing script in inspected hierarchy" })
             Check(BindingRules.IsNote(line), "An inspection failure is a note: " + line);
-        foreach (var line in new[] { "Marker broken binding: missing segment Sgone", "Marker has an empty segment binding", "Lower broken binding: missing segment S9", "Missing circuit 0 island", "Construction segment S4 no longer exists. On the Connections tab, select the segments of the bridge's track and click Set.", "Missing construction-scenery target" })
+        foreach (var line in new[] { "Marker broken binding: Track segment Sgone (missing)", "Marker has an empty segment binding", "Lower broken binding: missing segment S9", "Missing circuit 0 island", "Construction segment S4 no longer exists. On the Connections tab, select the segments of the bridge's track and click Set.", "Missing construction-scenery target" })
             Check(!BindingRules.IsNote(line), "A defect of the object is a problem: " + line);
         Check(!BindingRules.IsNote(null), "No line is no note");
         // A refused object of a supported family is not inspection only and has no problem.

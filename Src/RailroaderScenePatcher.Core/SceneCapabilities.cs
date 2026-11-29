@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core {
     public interface ITargetLiveness {
         bool IsLive(object target, TargetIdentity identity);
     }
-    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingEquipmentScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
+    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingEquipmentScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
         // Supplied by the host: what builds and removes mod objects. Without it no mod object is built.
         public IModObjectScene ModObjectWorld { get; set; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) =>
@@ -145,12 +145,15 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
         public bool RewritesRegistration(object target, ObjectState state) => Owner(target) is IMarkerIdScene ids && ids.RewritesRegistration(target, state);
         public string MarkerIdRefusal(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
+        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) =>
+            ReplacementMarkerIds.CheckUse(Owner(target) as IMarkerIdScene, target, id, out windowReason);
         // An identical instance that stands in for a missing original was resolved by no capability: the marker ID
         // capabilities read the ids of every scene marker alike, so the first of them checks it.
-        public string NewMarkerIdRefusal(object source, string id) {
-            var ids = source != null && owners.TryGetValue(source, out var owner) ? owner as IMarkerIdScene : capabilities.OfType<IMarkerIdScene>().FirstOrDefault();
-            return ids == null ? ReplacementMarkerIds.NotSupported : ids.NewMarkerIdRefusal(source, id);
-        }
+        IMarkerIdScene NewMarkerIdScene(object source) =>
+            source != null && owners.TryGetValue(source, out var owner) ? owner as IMarkerIdScene : capabilities.OfType<IMarkerIdScene>().FirstOrDefault();
+        public string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out _);
+        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) =>
+            ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out windowReason);
         public void Apply(object target, ObjectState state) { Owner(target).Apply(target, state); }
         public bool Restore(object target, object snapshot) => Owner(target).Restore(target, snapshot);
         // Relationships belong to the adapter that resolved the object; an adapter without them refuses any relationship.

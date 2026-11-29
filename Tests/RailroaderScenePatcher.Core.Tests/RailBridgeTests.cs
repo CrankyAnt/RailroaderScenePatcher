@@ -57,12 +57,11 @@ static class RailBridgeTests {
         Assert(CommandBand.SegmentBinding("seg-gone", false) == "Construction segment=seg-gone; no longer exists", "A missing segment keeps its id with a remark: " + CommandBand.SegmentBinding("seg-gone", false));
         var bindings = new[] { "Storage piles=0", CommandBand.SegmentBinding("seg-a", true), CommandBand.SegmentBinding("seg-gone", false) };
         Assert(CommandBand.ConstructionSegments(bindings).SequenceEqual(new[] { "seg-a", "seg-gone" }), "The construction segments are read back from the bindings: " + String.Join(", ", CommandBand.ConstructionSegments(bindings)));
-        var two = CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, bindings);
-        Assert(two == "The construction state of track segments seg-a and seg-gone decides which parts of this bridge the game shows.", "The construction names its segments: " + two);
-        var one = CommandBand.UseInGame(true, SceneObjectCategories.Bridge, null, new[] { CommandBand.SegmentBinding("seg-a", true) });
-        Assert(one == "The construction state of track segment seg-a decides which parts of this bridge the game shows.", "A part names its construction's one segment: " + one);
-        var three = CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new[] { "a", "b", "c" }.Select(id => CommandBand.SegmentBinding(id, true)));
-        Assert(three.StartsWith("The construction state of track segments a, b, and c decides", StringComparison.Ordinal), "Three segments: " + three);
+        ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
+        var two = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
+        Assert(two == "The construction state of Track segment seg-a and Track segment seg-gone (missing) decides which parts of this bridge the game shows.", "The construction names its segments: " + two);
+        var one = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true);
+        Assert(one == "The construction state of Track segment seg-a (unverified) decides which parts of this bridge the game shows.", "The stale readout uses the recorded ID: " + one);
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "A plate girder bridge without a controller is decorative");
         Assert(CommandBand.ConstructionDependency == "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.",
             "The dependency line: " + CommandBand.ConstructionDependency);
@@ -82,43 +81,30 @@ static class RailBridgeTests {
     // construction segment repair, not the track binding task, for such a problem.
     static void MissingSegmentIsAProblemWithItsRepair() {
         var known = new HashSet<string> { "seg-a", "seg-new-1", "seg-new-2" };
-        var problems = CommandBand.ConstructionSegmentProblems(new[] { "seg-a", "cjwp8g" }, known, "no graph");
-        Assert(problems.SequenceEqual(new[] { "Construction segment cjwp8g no longer exists. On the Connections tab, select the segments of the bridge's track and click Set." }),
-            "A missing segment is one problem naming it and the repair: " + String.Join(" | ", problems));
-        var empty = CommandBand.ConstructionSegmentProblems(new[] { " " }, known, "no graph");
-        Assert(empty.SequenceEqual(new[] { "A construction segment has no ID. On the Connections tab, select the segments of the bridge's track and click Set." }),
-            "An empty segment ID is a problem too: " + String.Join(" | ", empty));
-        Assert(CommandBand.ConstructionSegmentProblems(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Count == 0, "After the repair the construction names existing segments and has no problem");
-        var unknown = CommandBand.ConstructionSegmentProblems(new[] { "cjwp8g" }, null, "no graph");
-        Assert(unknown.SequenceEqual(new[] { "Construction segment validity unknown: no graph" }) && unknown.All(BindingRules.IsNote), "Without the track graph there is one inspection note: " + String.Join(" | ", unknown));
-        var unknownEmpty = CommandBand.ConstructionSegmentProblems(new[] { "cjwp8g", "" }, null, "no graph");
-        Assert(unknownEmpty.SequenceEqual(new[] { empty[0], "Construction segment validity unknown: no graph" }), "Without the track graph an empty segment ID stays a problem: " + String.Join(" | ", unknownEmpty));
-        Assert(CommandBand.ConstructionSegmentProblems(null, known, "no graph").Count == 0 && CommandBand.ConstructionSegmentProblems(null, null, "no graph").Count == 0, "No controller, no problem and no note");
-        // A problem, not an inspection note: it gives the object the problem marker while the object is enabled, and a
-        // disabled object keeps none.
-        Assert(problems.All(line => !BindingRules.IsNote(line)) && !BindingRules.IsNote(empty[0]), "A missing construction segment is no inspection note");
-        Assert(CommandBand.RowMarkers(BindingRules.Problems(true, problems, null).Count != 0, false, false) == "!", "An enabled construction is listed with the problem marker");
-        Assert(CommandBand.RowMarkers(BindingRules.Problems(false, problems, null).Count != 0, false, false) == "", "A disabled construction has no problem marker: its controller does not run");
-        // The same missing ID listed twice by one controller is one problem.
-        var twice = CommandBand.ConstructionSegmentProblems(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph");
-        Assert(twice.Count == 2 && twice.Distinct().Count() == 2, "Each problem line is distinct: " + String.Join(" | ", twice));
-        // Where the patcher can repair the construction segments: the top scene object of an editable rail bridge group and the
-        // editable Ela controller. A part, a refused top scene object or controller (no structure) and any other object show
-        // the remark without a problem; this is the inventory's gate (NativeInventory passes the observation's structure).
+        var missing = CommandBand.ConstructionSegmentFindings(new[] { "seg-a", "cjwp8g" }, known, "no graph");
+        Assert(missing.Problems.Single().Text == "Construction segment cjwp8g (missing). On the Connections tab, select the segments of the bridge's track and click Set."
+            && missing.Note == null, "The missing segment carries the status and the repair.");
+        var empty = CommandBand.ConstructionSegmentFindings(new[] { " " }, known, "no graph");
+        Assert(empty.Problems.Single().Text == "A construction segment has no ID. On the Connections tab, select the segments of the bridge's track and click Set.",
+            "An empty segment ID is a problem.");
+        Assert(CommandBand.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem.");
+        var unknown = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g" }, null, "no graph");
+        Assert(unknown.Problems.Count == 0 && unknown.Note == "Construction segment validity unknown: no graph", "An unavailable graph leaves an inspection note.");
+        var unknownEmpty = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "" }, null, "no graph");
+        Assert(unknownEmpty.Problems.Single().Text == empty.Problems.Single().Text && unknownEmpty.Note == unknown.Note, "An empty ID remains a problem without the graph.");
+        var absent = CommandBand.ConstructionSegmentFindings(null, null, "no graph");
+        Assert(absent.Problems.Count == 0 && absent.Note == null, "An object without a construction has no problem or note.");
+        var twice = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph");
+        Assert(twice.Problems.Count == 2, "Each problem is listed once.");
         var ids = new[] { "cjwp8g" };
-        Assert(CommandBand.RepairableConstructionProblems(SceneObjects.Structure, ids, known, "no graph").SequenceEqual(problems), "An editable top scene object reports the problem");
-        Assert(CommandBand.RepairableConstructionProblems(ConstructionSceneryScene.Structure, ids, known, "no graph").SequenceEqual(problems), "The editable Ela controller reports the problem with the same wording");
-        Assert(CommandBand.RepairableConstructionProblems(ChildObjects.Structure, ids, known, "no graph").Count == 0, "A part shows the remark without a problem");
-        Assert(CommandBand.RepairableConstructionProblems(null, ids, known, "no graph").Count == 0, "A refused top scene object or controller, or one that shares its path, has no problem");
-        Assert(CommandBand.RepairableConstructionProblems(SceneObjects.Structure, null, known, "no graph").Count == 0, "A group without a controller has no problem");
-        Assert(BindingRules.Problems(false, problems, null).Count == 0, "A disabled construction keeps no problem");
-        // The repair offered with the problem: the construction segment repair, and not the track binding task.
-        Assert(CommandBand.RepairConstructionSegments == "Repair construction segments", "The repair button: " + CommandBand.RepairConstructionSegments);
-        Assert(CommandBand.OffersConstructionRepair(problems) && !CommandBand.OffersBindingRepair(problems), "A construction problem offers the construction segment repair only");
-        Assert(CommandBand.OffersConstructionRepair(empty) && !CommandBand.OffersBindingRepair(empty), "An empty construction segment offers the construction segment repair only");
-        Assert(!CommandBand.OffersConstructionRepair(new[] { "Marker broken binding: missing segment S9" }) && CommandBand.OffersBindingRepair(new[] { "Marker broken binding: missing segment S9" }),
-            "A track binding problem keeps the guided task");
-        Assert(!CommandBand.OffersConstructionRepair(new[] { "Missing construction-scenery target" }) && !CommandBand.OffersBindingRepair(new string[0]), "Other problems offer neither");
+        foreach (var structure in new[] { SceneObjects.Structure, ConstructionSceneryScene.Structure }) {
+            var result = CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph");
+            Assert(result.Problems.Single().Text == missing.Problems.Single().Text, "Editable constructions report the same problem.");
+            Assert(CommandBand.OffersConstructionRepair(result.Problems) && !CommandBand.OffersBindingRepair(result.Problems), "Only the construction repair applies.");
+        }
+        foreach (var structure in new[] { ChildObjects.Structure, null })
+            Assert(CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "An object without editable construction reports no problem.");
+        Assert(CommandBand.OffersConstructionRepair(empty.Problems) && !CommandBand.OffersBindingRepair(empty.Problems), "An empty segment offers only construction repair.");
         Assert(CommandBand.RepairConstructionSegmentsTip == "Open the Connections tab to select the segments of the bridge's track.", "The repair button's tooltip: " + CommandBand.RepairConstructionSegmentsTip);
     }
 

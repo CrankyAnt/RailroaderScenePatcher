@@ -148,6 +148,7 @@ namespace RailroaderScenePatcher.Core {
         public TrackLocation MarkerLocation { get; }
         public string MarkerType { get; }
         public ReferenceStatus MarkerLocationStatus { get; }
+        public double? MarkerSegmentLength { get; }
         public IReadOnlyList<ObservedReference> ConnectionReferences { get; }
         public IReadOnlyList<ObservedReference> DependencyReferences { get; }
         public IReadOnlyList<HierarchyReference> HierarchyDependencies { get; }
@@ -166,6 +167,7 @@ namespace RailroaderScenePatcher.Core {
             .Where(id => !String.IsNullOrWhiteSpace(id));
         public IReadOnlyList<string> Dependencies { get; }
         public IReadOnlyList<string> Problems { get; }
+        public IReadOnlyList<InspectionProblem> ProblemDetails { get; }
         public string Operations { get; }
         // State the game switches while it runs, such as the enabled flag of a culled child behaviour. It is shown, and
         // it is no part of what an inspection pins: a change here alone does not mark a snapshot stale.
@@ -227,10 +229,12 @@ namespace RailroaderScenePatcher.Core {
             string markerType = null, ReferenceStatus markerLocationStatus = ReferenceStatus.Unverified, IEnumerable<ObservedReference> connectionReferences = null,
             IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
-            IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed) {
+            IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
+            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null) {
             MarkerLocation = markerLocation;
             MarkerType = markerType;
             MarkerLocationStatus = markerLocationStatus;
+            MarkerSegmentLength = markerSegmentLength;
             ConnectionReferences = Array.AsReadOnly((connectionReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
             DependencyReferences = Array.AsReadOnly((dependencyReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
             HierarchyDependencies = Array.AsReadOnly((hierarchyDependencies ?? Enumerable.Empty<HierarchyReference>()).ToArray());
@@ -245,14 +249,20 @@ namespace RailroaderScenePatcher.Core {
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
             InspectionOnly = inspectionOnly;
             var noted = (notes ?? Array.Empty<string>()).ToArray();
-            if (inspectionOnly != null) { noted = noted.Concat(problems).ToArray(); problems = Array.Empty<string>(); }
+            var findings = problems.Select(text => new InspectionProblem(text))
+                .Concat((problemDetails ?? Enumerable.Empty<InspectionProblem>()).Where(problem => Enabled || problem.ReadsWhenDisabled)).ToArray();
+            if (inspectionOnly != null) {
+                noted = noted.Concat(findings.Select(problem => problem.Text)).ToArray();
+                findings = Array.Empty<InspectionProblem>();
+            }
             Notes = Array.AsReadOnly(noted);
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
             Identity = identity ?? throw new ArgumentNullException(nameof(identity)); Family = family; Active = active;
             DisplayName = displayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
             Position = Array.AsReadOnly(position.ToArray()); Rotation = Array.AsReadOnly(rotation.ToArray());
             Bindings = Array.AsReadOnly(bindings.ToArray()); Dependencies = Array.AsReadOnly(dependencies.ToArray());
-            Problems = Array.AsReadOnly(problems.ToArray()); Operations = operations;
+            ProblemDetails = Array.AsReadOnly(findings);
+            Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray()); Operations = operations;
             RuntimeState = Array.AsReadOnly((runtimeState ?? Array.Empty<string>()).ToArray());
         }
         // The game keeps positions relative to a moving origin in single precision, so the same map position reads a few
@@ -275,6 +285,11 @@ namespace RailroaderScenePatcher.Core {
             if (InspectionOnly != other.InspectionOnly) return "inspection only";
             if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
                 return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus);
+            if (MarkerId != other.MarkerId && (markerId != null || other.markerId != null))
+                return "marker ID: " + ReferenceReadout.Id(ReferenceKind.Marker, MarkerId, MarkerIdStatus, captionNamesKind: true);
+            if (MarkerSegmentLength != other.MarkerSegmentLength)
+                return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "
+                    + (MarkerSegmentLength.HasValue ? ReferenceReadout.Metres(MarkerSegmentLength.Value) : "Unknown");
             foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { Bindings, other.Bindings }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("problems", new[] { Problems, other.Problems }),
@@ -286,9 +301,10 @@ namespace RailroaderScenePatcher.Core {
             }
             return JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references";
         }
-        JArray ReferenceFingerprint => new JArray(MarkerId, (int)MarkerIdStatus, MarkerLocation?.ToString(), (int)MarkerLocationStatus,
+        JArray ReferenceFingerprint => new JArray(MarkerId, (int)MarkerIdStatus, MarkerLocation?.ToString(), (int)MarkerLocationStatus, MarkerSegmentLength,
             new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
-            new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)));
+            new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
+            new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
         internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Active,
             new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);

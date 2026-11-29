@@ -130,17 +130,17 @@ namespace RailroaderScenePatcher {
                     feedback.View(GuidedFeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
-                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e.GetBaseException().Message); }
+                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); }
                 presentation?.RequestRefresh();
             });
         }
         // A problem offers only a matching supported task. The ordinary task list keeps unavailable operations visible.
         // A construction segment problem has no guided task: its repair opens the Connections tab of the construction.
         void DrawProblemTasks(UIPanelBuilder builder) {
-            if (CommandBand.OffersConstructionRepair(selected.Problems))
+            if (CommandBand.OffersConstructionRepair(selected.ProblemDetails))
                 Button(builder, CommandBand.RepairConstructionSegments, () => inspectorTab.Value = ConnectionsTab)
                     .Tooltip(CommandBand.RepairConstructionSegments, CommandBand.RepairConstructionSegmentsTip);
-            if (!CommandBand.OffersBindingRepair(selected.Problems)) return;
+            if (!CommandBand.OffersBindingRepair(selected.ProblemDetails)) return;
             var kind = IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
             var reason = GuidedBlock(kind);
             Button(builder, "Repair with guided task", () => StartGuided(kind)).Inactive(reason != null)
@@ -303,10 +303,15 @@ namespace RailroaderScenePatcher {
                     guidedInspection.Validate(capabilities, guided.Target.Identity, guided.Target.Handle);
                     // Review refuses a replacement ID that Apply would refuse, such as one another scene marker uses.
                     guided.Review();
-                    var refusal = guided.CheckReview(attachment == null ? null : (Func<TargetIdentity, string, string>)attachment.Session.MarkerIdRefusal, GuidedValuesRecovery);
-                    if (refusal != null) feedback.Refuse(GuidedPlace, "Review", refusal);
+                    string diagnostic = null, windowReason = null;
+                    var session = attachment?.Session;
+                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)((target, id) => {
+                        diagnostic = session.MarkerIdRefusal(target, id, out windowReason);
+                        return windowReason ?? diagnostic;
+                    }), GuidedValuesRecovery);
+                    if (refusal != null) feedback.Refuse(GuidedPlace, "Review", diagnostic, windowReason);
                 } catch (Exception e) {
-                    feedback.Refuse(GuidedPlace, "Review", e.GetBaseException().Message);
+                    feedback.Refuse(GuidedPlace, "Review", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
                     guided.Review(null, GuidedRecovery);
                 }
                 presentation?.RequestRefresh();
@@ -377,27 +382,32 @@ namespace RailroaderScenePatcher {
         void ApplyGuided() {
             string place, action; bool consumes;
             var location = EnteredEditValues.TrackLocation(guidedFields);
+            var markerId = guided.Kind == GuidedTaskKind.MarkerId ? guidedFields[0] : null;
             switch (guided.Kind) {
                 case GuidedTaskKind.Snap: place = SnapPlace; action = "Physical snap"; consumes = true; break;
                 case GuidedTaskKind.Activity: place = ActivityPlace; action = guidedFields[0] == "Yes" ? "Enable" : "Disable"; consumes = false; break;
                 case GuidedTaskKind.DetachBinding: place = BindingPlace; action = "Track detachment"; consumes = false; break;
-                case GuidedTaskKind.MarkerId: place = MarkerIdPlace; action = "Set marker ID " + guidedFields[0]; consumes = false; break;
+                case GuidedTaskKind.MarkerId: place = MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
                 case GuidedTaskKind.Wreck: place = WreckPlace; action = CommandBand.WreckAction(guidedFields[0] == "Yes"); consumes = false; break;
                 case GuidedTaskKind.Binding: place = BindingPlace; location = StoredBinding(location); action = location == null ? "Track binding" : CommandBand.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 case GuidedTaskKind.StarterPlacement: place = BindingPlace; action = location == null ? "Track location" : CommandBand.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 default: place = PlacementPlace; action = "Placement"; consumes = false; break;
             }
-            var block = GuidedValuesBlock();
-            if (block != null) { feedback.Refuse(place, action, block); guided.Complete(false, null, GuidedValuesRecovery); return; }
-            guided.Complete(false, null, null);
-            var checkedTarget = false;
             Func<ReferenceStatus, string> actionReadout = null;
             if (location != null && guided.Kind == GuidedTaskKind.Binding)
                 actionReadout = status => "Track binding to " + ReferenceReadout.Location(location, status);
             if (location != null && guided.Kind == GuidedTaskKind.StarterPlacement)
                 actionReadout = status => "Track location to " + ReferenceReadout.Location(location, status);
             if (guided.Kind == GuidedTaskKind.MarkerId)
-                actionReadout = status => "Set " + ReferenceReadout.Id(ReferenceKind.Marker, guidedFields[0], status);
+                actionReadout = status => String.IsNullOrWhiteSpace(markerId) ? "Set marker ID" : "Set " + ReferenceReadout.Id(ReferenceKind.Marker, markerId, status);
+            var block = GuidedValuesBlock();
+            if (block != null) {
+                feedback.Refuse(place, action, block, windowAction: actionReadout?.Invoke(ReferenceStatus.Unverified));
+                guided.Complete(false, null, GuidedValuesRecovery);
+                return;
+            }
+            guided.Complete(false, null, null);
+            var checkedTarget = false;
             Edit(place, action, (session, inspection) => {
                 guidedInspection.Validate(capabilities, guided.Target.Identity, guided.Target.Handle);
                 checkedTarget = true;

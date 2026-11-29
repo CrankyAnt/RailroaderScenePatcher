@@ -112,8 +112,8 @@ namespace RailroaderScenePatcher.Core {
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
             var unresolved = Unresolved(track.Location, out var readout);
             if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
-            var problem = CutProblem(setups, reader, marker, track.Location);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem);
+            var problem = CutProblem(setups, reader, marker, track.Location, out var windowReason);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem, windowReason);
             // The marker rules before any mutation, such as the refusal for a holder of a duplicate marker ID, whose
             // registration the game removes by marker ID from every holder.
             relationship.CheckRelationships(target, new ObjectState(null, null, track));
@@ -141,7 +141,8 @@ namespace RailroaderScenePatcher.Core {
         }
         // The whole cut at the new location, with the setup's other cuts at their markers' current locations, under the
         // game's placement rule.
-        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) {
+        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location, out string windowReason) {
+            windowReason = null;
             var cuts = new List<StarterCut>();
             foreach (var placement in setups.Placements(reader.Setup)) {
                 var own = ReferenceEquals(placement.Marker, marker);
@@ -157,7 +158,7 @@ namespace RailroaderScenePatcher.Core {
                 catch (Exception) { front = null; }
                 cuts.Add(new StarterCut(placement, front, length));
             }
-            return StarterCutRule.Problem(world, cuts, marker);
+            return StarterCutRule.Problem(world, cuts, marker, out windowReason);
         }
         // The positions of the cut that the marker's car placement places at the location, front first, every half
         // metre: what the world shows for the inspected marker. Empty when the cut's length or path is unavailable.

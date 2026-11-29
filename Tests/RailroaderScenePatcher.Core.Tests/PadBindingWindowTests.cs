@@ -32,7 +32,7 @@ static class PadBindingWindowTests {
         Check(CommandBand.MarkedEnds(false, true, "S0ys") == "S0ys", "a distance gizmo drag edits the fields and marks the segment");
         Check(CommandBand.MarkedEnds(false, false, "S0ys") == null, "without an edit nothing is marked");
         Check(CommandBand.MarkedEnds(true, false, "") == null && CommandBand.MarkedEnds(true, false, null) == null, "no segment entered marks nothing");
-        Check(CommandBand.EndMark("a", "S0ys") == "End A of S0ys" && CommandBand.EndMark("b", "S0ys") == "End B of S0ys", "the end marks name the end and the segment");
+        Check(CommandBand.EndMark("a", "S0ys") == "End A of Track segment S0ys" && CommandBand.EndMark("b", "S0ys") == "End B of Track segment S0ys", "the end marks name the end and the segment");
     }
     static void TheDistanceGizmoStandsOnlyOnAnEditablePadsConnectionsTab() {
         Check(CommandBand.ShowsPadGizmo(true, true, true, false, false), "an editable pad on Connections without a pending choice shows the gizmo");

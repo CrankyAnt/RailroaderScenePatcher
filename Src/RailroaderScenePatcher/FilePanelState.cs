@@ -57,10 +57,11 @@ namespace RailroaderScenePatcher {
         // applied modifications and those that did not apply by failure kind, and names each with its reason. A refused
         // modification stays in the scene patch file but is not applied; the other kinds keep their own label, so an
         // incomplete cleanup never reads as kept but not applied.
-        internal static string FileVersionApplied(ScenePatchFileResult result) =>
+        internal static string FileVersionApplied(ScenePatchFileResult result, bool diagnostic = false) =>
             result == null ? FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string)>>())
             : FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0,
-                (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o => new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray());
+                (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
+                    new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, diagnostic ? o.Value.Error : o.Value.WindowError ?? o.Value.Error))).ToArray());
         internal static string FileVersionApplied(string fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string Reason)>> failed) {
             string Plain(string text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();
             if (fileError != null) return "File version applied. Its modifications weren't applied: " + Plain(fileError) + ".";

@@ -165,7 +165,8 @@ namespace RailroaderScenePatcher {
         // The world pose of a location: its point on the track, turned along the segment as seen from end a, so the
         // gizmo does not turn round when the nearer end changes.
         KeyValuePair<Vector3, Quaternion> Pose(TrackLocation location) {
-            var length = PadDistance.Length(track, location.Segment) ?? throw new InvalidOperationException("Segment " + location.Segment + " is missing");
+            var length = PadDistance.Length(track, location.Segment) ?? throw new ReferenceCheckException("Segment " + location.Segment + " is missing",
+                ReferenceReadout.Location(location, ReferenceStatus.Missing));
             var fromA = location.End == "a" ? location.Distance : length - location.Distance;
             var pose = track.TrackPose(TrackAnchor.At(new TrackLocation(location.Segment, "a", Math.Max(0, Math.Min(length, fromA)))));
             var map = new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);

@@ -49,29 +49,28 @@ namespace RailroaderScenePatcher.Core {
         // circuit's tracks or detaches it, or that sets an addition's tracks or deletes it.
         internal static string Recovery(string circuit) {
             var addition = DetectionAddition.Id(circuit);
-            return addition == null ? RecoveryStart + "circuit " + circuit + " and select tracks for this circuit or detach it."
+            return addition == null ? RecoveryStart + "circuit " + ReferenceReadout.Id(ReferenceKind.Span, circuit, ReferenceStatus.Observed, captionNamesKind: true) + " and select tracks for this circuit or detach it."
                 : RecoveryStart + "detection addition " + addition + " and select other tracks for this addition or delete it.";
         }
         const string RecoveryStart = "On the controller's Connections tab, click Edit ";
         // The problem of a crossing that no train triggers: no circuit of it detects. A duplicated crossing starts so,
         // until detection is added on its controller's Connections tab.
         public const string NoDetection = "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
+        public static InspectionProblem NoDetectionProblem() => new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
         public static string Undetected(CrossingCoverage coverage) => coverage != null && coverage.Circuits.All(c => c.Value.Kind == CircuitKind.Detached) ? NoDetection : null;
-        // Whether a problem is a crossing detection problem: it carries the circuit's recovery (Recovery), so its repair
-        // route is Edit circuit or Edit detection addition, never another guided task.
-        public static bool IsDetectionProblem(string problem) => problem != null && (problem == NoDetection || problem.IndexOf(" " + RecoveryStart, StringComparison.Ordinal) >= 0);
         // What Unresolved reports, without its recovery.
         internal static string UnresolvedFault(string circuit, string role, string span, string lower, string upper, ISet<string> segments) {
             var name = SpanName(circuit, role, span);
             if (String.IsNullOrWhiteSpace(lower) || String.IsNullOrWhiteSpace(upper)) return name + " has an end with no track segment assigned.";
             if (segments == null) return null;
             var missing = new[] { lower, upper }.Where(id => !segments.Contains(id)).Distinct(StringComparer.Ordinal).ToArray();
-            return missing.Length == 0 ? null : name + " refers to track that no longer exists. Missing segment IDs: " + String.Join(", ", missing) + ".";
+            return missing.Length == 0 ? null : name + " refers to track that no longer exists. "
+                + String.Join(", ", missing.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing))) + ".";
         }
         // A circuit's span as the Connections tab names it: the circuit or addition, the span's role caption and its ID.
         internal static string SpanName(string circuit, string role, string span) {
-            var addition = DetectionAddition.Id(circuit);
-            return (addition == null ? "Circuit " + circuit : "Detection addition " + addition) + " " + CircuitCoverage.RoleCaption(role) + " span " + span;
+            return ReferenceReadout.Circuit(circuit, ReferenceStatus.Observed) + " " + CircuitCoverage.RoleCaption(role) + " "
+                + ReferenceReadout.Id(ReferenceKind.Span, span, ReferenceStatus.Observed);
         }
         // The one inspection note of a controller whose circuit spans could not be checked against the track graph.
         public static string Unknown(string graphError) => "Circuit span validity unknown. The track graph could not be read: " + graphError;
@@ -380,7 +379,9 @@ namespace RailroaderScenePatcher.Core {
                 if (spans.Any(s => (world.SpanId(s) ?? "").StartsWith(OwnedPrefix, StringComparison.Ordinal))) throw new InvalidOperationException("A circuit of this crossing uses spans an earlier patcher state created, so its native coverage is unknown. " + WindowGuidance.ReloadBeforeEditing);
                 var key = world.SpanId(spans[1]);
                 if (String.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("The island span of a circuit has no ID; the circuit cannot be identified");
-                if (baseline.Circuits.Any(c => c.Key == key || ReferenceEquals(c.Set, set))) throw new InvalidOperationException("Two circuits of this crossing share island span " + key + "; they cannot be told apart");
+                if (baseline.Circuits.Any(c => c.Key == key || ReferenceEquals(c.Set, set)))
+                    throw new ReferenceCheckException("Two circuits of this crossing share island span " + key + "; they cannot be told apart",
+                        "Two circuits of this crossing share their island " + ReferenceReadout.Id(ReferenceKind.Span, key, ReferenceStatus.Ambiguous) + ".");
                 baseline.Circuits.Add(new Circuit { Key = key, Set = set, Original = spans });
             }
             // A duplicated crossing starts without a circuit: its detection is what its mod adds.
@@ -426,8 +427,12 @@ namespace RailroaderScenePatcher.Core {
             var problem = world.PatternProblem(target);
             if (problem != null) throw new InvalidOperationException(problem);
             var baseline = BaselineOf(target);
-            var difference = Coherence(target, baseline, false);
-            if (difference != null) throw new InvalidOperationException("The crossing's circuits differ from their native or patched coverage: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
+            var difference = Coherence(target, baseline, false, out var readout);
+            if (difference != null) {
+                const string context = "The crossing's circuits differ from their native or patched coverage: ";
+                throw new ReferenceCheckException(context + difference + ". " + WindowGuidance.ReloadBeforeEditing,
+                    context + (readout ?? difference) + ". " + WindowGuidance.ReloadBeforeEditing);
+            }
         }
         // The equipment an application converges on, or null when it leaves the additions as they are. An operation that leaves
         // them alone neither checks nor touches them, so a faulty addition does not block coverage edits of the same crossing.
@@ -469,9 +474,11 @@ namespace RailroaderScenePatcher.Core {
             foreach (var circuit in coverage.Circuits) {
                 var own = baseline.Circuits.FirstOrDefault(c => c.Key == circuit.Key);
                 if (circuit.Value.Kind == CircuitKind.Added) { if (own != null) throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " shares its name with a native circuit of this crossing"); }
-                else if (own == null) throw new InvalidOperationException("Circuit " + circuit.Key + " is not a circuit of this crossing; the reference is obsolete or names another map");
+                else if (own == null) throw new ReferenceCheckException("Circuit " + circuit.Key + " is not a circuit of this crossing; the reference is obsolete or names another map",
+                    ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Missing) + " is absent from this crossing.");
                 if (circuit.Value.Kind == CircuitKind.Native && (!allowNative || !circuit.Value.SpanIds.SequenceEqual(own.Original.Select(world.SpanId), StringComparer.Ordinal)))
-                    throw new InvalidOperationException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach");
+                    throw new ReferenceCheckException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach",
+                        ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + " needs selected tracks or an explicit detach.");
                 if (circuit.Value.Ranges == null) continue;
                 for (var i = 0; i < 3; i++) {
                     var problem = Unresolved(circuit.Value.Ranges[i], out var readout);
@@ -526,7 +533,8 @@ namespace RailroaderScenePatcher.Core {
             if (circuit.Original == null) return owned ? CircuitCoverage.Added(world.Range(spans[0]), world.Range(spans[1]), world.Range(spans[2])) : throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " uses spans this patcher does not own");
             if (spans.Length == 3 && spans.Zip(circuit.Original, ReferenceEquals).All(x => x)) return CircuitCoverage.Native(circuit.Original.Select(world.SpanId).ToArray(), NativeRanges(circuit.Original));
             if (owned) return CircuitCoverage.Tracks(world.Range(spans[0]), world.Range(spans[1]), world.Range(spans[2]));
-            throw new InvalidOperationException("Circuit " + circuit.Key + " uses spans other than the map's own detection spans for this circuit or spans this patcher owns");
+            const string mismatch = " uses spans other than the map's own detection spans for this circuit or spans this patcher owns";
+            throw new ReferenceCheckException("Circuit " + circuit.Key + mismatch, ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + mismatch);
         }
         // The track the map's own spans cover, or null when a span's ends cannot be read.
         SpanRange[] NativeRanges(object[] spans) {
@@ -543,8 +551,9 @@ namespace RailroaderScenePatcher.Core {
                 var desired = Effective(target, baseline, state.Coverage);
                 Validate(target, baseline, state.Coverage, true);
                 Write(target, baseline, desired);
-                var difference = Verify(target, baseline, desired);
-                if (difference != null) throw new InvalidOperationException("Applied crossing coverage did not verify: " + difference);
+                var difference = Verify(target, baseline, desired, out var readout);
+                if (difference != null) throw new ReferenceCheckException("Applied crossing coverage did not verify: " + difference,
+                    "Applied crossing coverage did not verify: " + (readout ?? difference));
             }
             // A complete set replaces the additions; a mod's set adds or replaces its own and leaves the others.
             var change = EquipmentChange(target, baseline, state.Equipment);
@@ -578,7 +587,7 @@ namespace RailroaderScenePatcher.Core {
                     catch { restored = false; }
                 }
                 Write(target, baseline, captured.Coverage);
-                var coverageRestored = Verify(target, baseline, captured.Coverage) == null;
+                var coverageRestored = Verify(target, baseline, captured.Coverage, out _) == null;
                 // Preserve the typed failure only when coverage and all other equipment checks passed.
                 if (coverageRestored && leftover != null) throw leftover;
                 return coverageRestored && restored;
@@ -658,21 +667,32 @@ namespace RailroaderScenePatcher.Core {
             for (var n = 2; world.IdRegistered(id); n++) id = stem + "." + n;
             return id;
         }
-        string Verify(object target, Baseline baseline, CrossingCoverage coverage) {
+        string Verify(object target, Baseline baseline, CrossingCoverage coverage, out string readout) {
+            readout = null;
             CrossingCoverage observed;
-            try { observed = Observed(target, baseline); } catch (InvalidOperationException e) { return PatcherLog.Reason(e); }
-            foreach (var circuit in coverage.Circuits)
-                if (!CircuitCoverage.Same(observed[circuit.Key], circuit.Value)) return DetectionAddition.Name(circuit.Key) + " is " + (observed[circuit.Key]?.ToString() ?? "absent") + ", expected " + circuit.Value;
+            try { observed = Observed(target, baseline); } catch (InvalidOperationException e) { readout = ReferenceReadout.WindowReason(e); return PatcherLog.Reason(e); }
+            string Show(CircuitCoverage circuit) => ReferenceReadout.Coverage(circuit, _ => ReferenceStatus.Unverified, _ => ReferenceStatus.Unverified);
+            foreach (var circuit in coverage.Circuits) {
+                var actual = observed[circuit.Key];
+                if (CircuitCoverage.Same(actual, circuit.Value)) continue;
+                readout = ReferenceReadout.Circuit(circuit.Key, actual == null ? ReferenceStatus.Missing : ReferenceStatus.Observed)
+                    + " shows " + Show(actual) + ". Expected " + Show(circuit.Value);
+                return DetectionAddition.Name(circuit.Key) + " is " + (actual?.ToString() ?? "absent") + ", expected " + circuit.Value;
+            }
             var left = observed.Circuits.FirstOrDefault(c => coverage[c.Key] == null);
-            if (left.Key != null) return DetectionAddition.Name(left.Key) + " remains on the crossing";
-            return Coherence(target, baseline, true);
+            if (left.Key != null) {
+                readout = ReferenceReadout.Circuit(left.Key, ReferenceStatus.Observed) + " remains on the crossing";
+                return DetectionAddition.Name(left.Key) + " remains on the crossing";
+            }
+            return Coherence(target, baseline, true, out readout);
         }
         // Null when the controller evaluates only its own circuits in native order, each holding the map's own detection spans or owned
         // spans, followed by the additions the patcher owns in key order, every one of the map's own detection spans stays registered, and exactly the
         // owned spans in use are registered and cover track.
         // Residue left by an incomplete cleanup does not refuse an edit: the next application removes it, and until then the
         // observed coverage differs from any scene patch file so a recheck applies it.
-        string Coherence(object target, Baseline baseline, bool residue) {
+        string Coherence(object target, Baseline baseline, bool residue, out string readout) {
+            readout = null;
             var members = world.Circuits(target) ?? Array.Empty<object>();
             if (members.Any(m => !baseline.Circuits.Concat(baseline.Added).Any(c => ReferenceEquals(c.Set, m)))) return "the crossing evaluates a circuit that is not one of its own";
             if (members.Distinct(new ByReference()).Count() != members.Count) return "the crossing evaluates a circuit twice";
@@ -683,15 +703,32 @@ namespace RailroaderScenePatcher.Core {
                 var member = members.Any(m => ReferenceEquals(m, circuit.Set));
                 // An addition outside the controller is one a failed application left behind; its spans count as residue below.
                 if (circuit.Original == null && !member) continue;
-                try { Classify(circuit, members, baseline); } catch (InvalidOperationException e) { return PatcherLog.Reason(e); }
+                try { Classify(circuit, members, baseline); } catch (InvalidOperationException e) { readout = ReferenceReadout.WindowReason(e); return PatcherLog.Reason(e); }
                 if (member) inUse.AddRange((world.Spans(circuit.Set) ?? Array.Empty<object>()).Where(s => baseline.Owned.Any(o => ReferenceEquals(o, s))));
                 var lost = circuit.Original?.FirstOrDefault(s => !world.Registered(s));
-                if (lost != null) return "detection span " + world.SpanId(lost) + " from the map is no longer registered";
+                if (lost != null) {
+                    var id = world.SpanId(lost);
+                    readout = "The map's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Missing) + " has no registration";
+                    return "detection span " + id + " from the map is no longer registered";
+                }
             }
             foreach (var span in baseline.Owned) {
-                if (!inUse.Any(u => ReferenceEquals(u, span))) { if (residue) return "owned span " + world.SpanId(span) + " remains without a circuit"; continue; }
-                if (!world.Registered(span)) return "owned span " + world.SpanId(span) + " is not registered";
-                if (!world.Covers(span)) return "owned span " + world.SpanId(span) + " covers no track";
+                if (!inUse.Any(u => ReferenceEquals(u, span))) {
+                    if (!residue) continue;
+                    var id = world.SpanId(span);
+                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Unverified) + " remains without a circuit";
+                    return "owned span " + id + " remains without a circuit";
+                }
+                if (!world.Registered(span)) {
+                    var id = world.SpanId(span);
+                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Missing) + " has no registration";
+                    return "owned span " + id + " is not registered";
+                }
+                if (!world.Covers(span)) {
+                    var id = world.SpanId(span);
+                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Observed) + " covers no track";
+                    return "owned span " + id + " covers no track";
+                }
             }
             return null;
         }

@@ -42,7 +42,9 @@ namespace RailroaderScenePatcher {
                 // behind to be applied.
                 ReadPlacement();
                 if (useFile) ReplaceOpenEquipment();
-                feedback.Report(RecoveryPlace, useFile ? FilePanelState.FileVersionApplied(session.LastVersionApplication) : "Editor version kept.");
+                if (useFile) feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(session.LastVersionApplication),
+                    FilePanelState.FileVersionApplied(session.LastVersionApplication, diagnostic: true));
+                else feedback.Report(RecoveryPlace, "Editor version kept.");
             }
             // The choice may close the file panel: the window's controls and the title bar follow it.
             VersionChanged(); attachment.RefreshChrome();
@@ -69,7 +71,7 @@ namespace RailroaderScenePatcher {
             string mod;
             try { mod = ModScenePatchFiles.EditedModId(); } catch { mod = "Edited mod"; }
             var messages = applied.Error != null ? new[] { mod + " scene patch file not applied. " + CommandBand.Sentence(applied.Error) }
-                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + CommandBand.Sentence(o.Value.Error));
+                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + CommandBand.Sentence(o.Value.WindowError ?? o.Value.Error));
             foreach (var message in messages) { MapEditorDiagnostic(message); editedDiagnostics.Add(message); }
         }
         // What the panel's look depends on, for the rebuild key.
@@ -144,7 +146,7 @@ namespace RailroaderScenePatcher {
         }
         void Recover(string action, Outcome outcome) {
             recoveryStep = RecoveryStep.None;
-            if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
+            if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error, windowReason: outcome.WindowError); return; }
             var session = attachment.Session;
             editingStatus = "Editing ready for " + CommandBand.ShownPath(attachment.PatchPath, GameFolder);
             if (session.FreshStartPending) {

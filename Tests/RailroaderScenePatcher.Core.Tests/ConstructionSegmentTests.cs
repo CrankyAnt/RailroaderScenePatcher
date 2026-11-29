@@ -50,9 +50,11 @@ static class ConstructionSegmentTests {
                 "Use file version refuses " + relationship + " before mutation with the reason: " + outcome?.Error + " writes " + f.World.SegmentWrites + " now " + Now());
             // The footer names the refused modification with its reason, and the Changes tab marks it as refused.
             var footer = FilePanelState.FileVersionApplied(session.LastVersionApplication);
-            Assert(footer == "File version applied. No modifications applied, 1 modification refused. Kept in the scene patch file but not applied: bad (" + outcome.Error.TrimEnd('.') + ").",
+            var windowReason = relationship.Contains("detach") ? ConstructionSegmentRule.NoDetach : "Track segment S-gone (missing)";
+            Assert(footer == "File version applied. No modifications applied, 1 modification refused. Kept in the scene patch file but not applied: bad (" + windowReason.TrimEnd('.') + ").",
                 "The footer states the refusal: " + footer);
-            Assert(session.Changes(GroupId(Bryson)).SequenceEqual(new[] { "Refused. " + outcome.Error.TrimEnd('.') + "." }), "The Changes tab marks the modification as refused: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
+            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication, diagnostic: true).Contains(outcome.Error.TrimEnd('.')), "The diagnostic keeps the original reason");
+            Assert(session.Changes(GroupId(Bryson)).SequenceEqual(new[] { "Refused. " + windowReason.TrimEnd('.') + "." }), "The Changes tab marks the modification as refused: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
             // Remove modification of the refused modification, then Undo and Redo: nothing incomplete, the object unchanged.
             var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
             var removed = session.Remove(GroupId(Bryson));
