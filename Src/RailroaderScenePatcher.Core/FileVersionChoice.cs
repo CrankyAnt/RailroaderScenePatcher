@@ -52,6 +52,7 @@ namespace RailroaderScenePatcher.Core {
                 var fingerprint = (storage as IVersionBackupStorage)?.VersionFingerprint();
                 if (storage is IVersionBackupStorage) observedVersion = fingerprint;
                 var text = storage.ReadScenePatchFile();
+                CancelCleanupIfFileChanged(text);
                 if (storage is IVersionBackupStorage checkedStorage && checkedStorage.VersionFingerprint() != fingerprint) {
                     observedVersion = null;
                     throw new InvalidOperationException("The file changed while it was being read. " + WindowGuidance.RefreshToCheck);
@@ -79,6 +80,7 @@ namespace RailroaderScenePatcher.Core {
                 if (VersionState == FileVersionState.Repair) Import = null;
                 else if (Import != null && observedVersion != Import.Fingerprint) { Import = null; ImportOutdated = true; }
             } catch (Exception e) {
+                CancelPendingCleanup();
                 VersionState = FileVersionState.Repair; Import = null;
                 var diagnosis = e is DecoderFallbackException encodingError ? InvalidUtf8Diagnostic(encodingError)
                     : ScenePatchFileDiagnostic.Create(null, "", PatcherLog.Reason(e), "A readable scene patch file");

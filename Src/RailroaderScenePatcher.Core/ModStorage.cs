@@ -62,6 +62,10 @@ namespace RailroaderScenePatcher.Core {
             try { patchWritten?.Invoke(text); } catch { }
         }
         public void WriteModInfo(string text) { Publish(InfoPath, text); }
+        public void DeleteScenePatchFile() {
+            files.Delete(PatchPath);
+            try { patchWritten?.Invoke(null); } catch { }
+        }
         // The digest of the bytes each backup of this storage secured, by backup path.
         readonly Dictionary<string, byte[]> backups = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         public string ReserveVersionBackup() => PatchPath + ".backup-" + Guid.NewGuid().ToString("N");

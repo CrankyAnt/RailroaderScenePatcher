@@ -153,11 +153,14 @@ namespace RailroaderScenePatcher.Core {
         }
         // Takes the mod object out of the scene and its entries out of the scene patch file, and returns those entries,
         // the mod object's own first, so a later step can put them back.
-        List<KeyValuePair<string, JObject>> Withdraw(string key, TargetIdentity identity) {
-            var below = identity.Path + "/";
-            var inside = scenePatchFile.Modifications.Properties()
+        List<string> ModObjectChildKeys(string key, string path) {
+            var below = path + "/";
+            return scenePatchFile.Modifications.Properties()
                 .Where(p => p.Name != key && p.Value is JObject item && item["target"] is JObject target && target["path"]?.Type == JTokenType.String && ((string)target["path"]).StartsWith(below, StringComparison.Ordinal))
                 .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        }
+        List<KeyValuePair<string, JObject>> Withdraw(string key, TargetIdentity identity) {
+            var inside = ModObjectChildKeys(key, identity.Path);
             // A modification elsewhere that names it in dependsOn would stop taking effect.
             var dependents = Dependents(key).Where(d => !inside.Contains(d, StringComparer.Ordinal)).ToList();
             if (dependents.Count != 0)

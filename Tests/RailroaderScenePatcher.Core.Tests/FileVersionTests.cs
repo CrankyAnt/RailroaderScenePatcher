@@ -27,6 +27,7 @@ static class FileVersionTests {
         public Action BeforeBackup;
         public string ReadScenePatchFile() => Patch;
         public void WriteScenePatchFile(string text) { Patch = text; }
+        public void DeleteScenePatchFile() { Patch = null; }
         public string ReadModInfo() => "{\"dependencies\":{\"required\":[]}}";
         public void WriteModInfo(string text) { }
         public string ReserveVersionBackup() => "Data/scene-patches.json.backup-test";
