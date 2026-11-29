@@ -197,7 +197,7 @@ namespace RailroaderScenePatcher {
             var changed = IsChanged(selected);
             var shownFailure = FailureOf(selected);
             var badge = ChangesBadge(changed, shownFailure);
-            Line(builder, "<style=FieldLabel>THIS MOD</style> " + badge, "Object state", "Whether this mod added the object or changed an existing object.", LineHeight);
+            Line(builder, "<style=FieldLabel>THIS MOD</style> " + badge, "Object state", ChangesStateTip, LineHeight);
             if (changed && attachment != null) CompactChangedSettings(builder);
             else CompactHonestPlacement(builder);
             if (!HasTerrain) return;

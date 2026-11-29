@@ -192,6 +192,10 @@ static class OutlinerGroupingTests {
             Check(OutlinerGrouping.Summary(tree, inventory.Entries) == "3 of 6 objects", "the Changed count line counts the added light and bell (got " + OutlinerGrouping.Summary(tree, inventory.Entries) + ")");
             Check(new[] { light, bell, theirLight, longer }.All(r => InventoryPresentationState.IsAdded(r, "crankyant/scene-patcher")) && !InventoryPresentationState.IsAdded(mast, "crankyant/scene-patcher"),
                 "every added light, gate or bell keeps its +, whichever mod added it");
+            bool AddedHere(SceneObservation row, string scope) => InventoryPresentationState.IsAddedByEditedMod(row, "crankyant/scene-patcher", scope);
+            Check(AddedHere(light, edited) && AddedHere(bell, edited) && !AddedHere(theirLight, edited)
+                && !AddedHere(longer, edited) && !AddedHere(light, null) && AddedHere(theirLight, secondMod),
+                "the Changes badge attributes added equipment to its exact scene patch file scope");
             // Edited by the second mod, its light is listed and the first mod's are not.
             var second = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, "crankyant/scene-patcher", secondMod), null);
             Check(second.SequenceEqual(new[] { theirLight }), "for the second mod only its own added light is listed under Changed (got " + Paths(second) + ")");

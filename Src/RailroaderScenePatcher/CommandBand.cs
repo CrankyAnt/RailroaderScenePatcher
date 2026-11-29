@@ -1187,7 +1187,8 @@ namespace RailroaderScenePatcher {
         // object, "×" instead of "*" for an object whose modification in this mod is not applied (failure is the
         // shown failure, ShownFailure), and "+" for an added object. "*" never means unsaved. If a game font lacks the
         // multiplication sign, an "x" is the documented fallback.
-        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) => (problem ? "!" : "") + (failure != null ? "×" : changed && !added ? "*" : "") + (added ? "+" : "");
+        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) => (problem ? "!" : "") + (failure != null ? "×" : ShowsChanged(changed, added) ? "*" : "") + (added ? "+" : "");
+        static bool ShowsChanged(bool changed, bool added) => changed && !added;
         // The failure an object shows: only an object that this mod changes can show that its modification is not applied.
         internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
         // The row tooltip's line for an object whose modification in this mod is refused or otherwise not applied.
@@ -1221,7 +1222,7 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
             var badges = new List<Badge>();
             if (failure != null) badges.Add(failure == FailureKind.Refused ? Refused : NotApplied);
-            else if (changed && !added) badges.Add(Changed);
+            else if (ShowsChanged(changed, added)) badges.Add(Changed);
             if (added) badges.Add(Added);
             return badges;
         }

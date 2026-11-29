@@ -1655,7 +1655,7 @@ namespace RailroaderScenePatcher {
                 equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
                 return;
             }
-            equipmentSource = candidate.Source; preparedEquipment = null; equipmentOwn = null; equipmentEdited = null;
+            equipmentSource = candidate.Source; preparedEquipment = null; equipmentPlacement = null; equipmentEdited = null;
             equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
             var path = candidate.Source.Path ?? candidate.Source.Definition;
             var name = candidate.Name ?? path.Substring(path.LastIndexOf('/') + 1);
@@ -1673,7 +1673,7 @@ namespace RailroaderScenePatcher {
         void ReadEquipment(EquipmentAddition addition, string name) {
             CloseCoverageForm(); feedback.ClearPlace(LightGatePlace); feedback.ClearPlace(BellPlace);
             revealEquipmentForm = true;
-            equipmentSource = addition.Source; preparedEquipment = null; equipmentOwn = null;
+            equipmentSource = addition.Source; preparedEquipment = null; equipmentPlacement = null;
             equipmentLabel = name;
             equipmentFields[0] = addition.Id; equipmentEdited = addition.Id;
             FillStoredEquipment(addition);
@@ -1681,8 +1681,18 @@ namespace RailroaderScenePatcher {
         // The exact placement the form was filled from: a field the modder leaves as it shows keeps that value, and a
         // rotation whose three angles are unchanged keeps its quaternion, so an untouched Apply changes nothing and a
         // change of one axis rewrites only that axis.
-        Placement equipmentOwn;
-        double[] equipmentAngles, equipmentShownPosition;
+        sealed class EquipmentFormPlacement {
+            internal readonly Placement Stored;
+            internal readonly double[] ShownPosition, Angles;
+
+            internal EquipmentFormPlacement(Placement stored, double[] shownPosition) {
+                Stored = stored;
+                ShownPosition = shownPosition ?? stored.Position;
+                var angles = new Quaternion((float)stored.Rotation[0], (float)stored.Rotation[1], (float)stored.Rotation[2], (float)stored.Rotation[3]).eulerAngles;
+                Angles = new double[] { angles.x, angles.y, angles.z };
+            }
+        }
+        EquipmentFormPlacement equipmentPlacement;
         void FillStoredEquipment(EquipmentAddition addition, bool keepDraft = false) {
             var placement = addition.Placement;
             if (placement?.Position == null || placement.Rotation == null) return;
@@ -1696,17 +1706,13 @@ namespace RailroaderScenePatcher {
             FillEquipment(placement, keepDraft, PatchEditingSession.SamePosition(placement.Position, observed) ? observed : null);
         }
         void FillEquipment(Placement placement, bool keepDraft = false, double[] shownPosition = null) {
-            var previous = equipmentShownPosition;
-            var previousAngles = equipmentAngles;
-            equipmentOwn = placement;
-            equipmentShownPosition = shownPosition ?? placement.Position;
-            var angles = new Quaternion((float)placement.Rotation[0], (float)placement.Rotation[1], (float)placement.Rotation[2], (float)placement.Rotation[3]).eulerAngles;
-            equipmentAngles = new double[] { angles.x, angles.y, angles.z };
+            var previous = equipmentPlacement;
+            equipmentPlacement = new EquipmentFormPlacement(placement, shownPosition);
             for (var i = 0; i < 3; i++) {
-                if (!keepDraft || previous == null || equipmentFields[i + 1] == CommandBand.Number(previous[i]))
-                    equipmentFields[i + 1] = CommandBand.Number(equipmentShownPosition[i]);
-                if (!keepDraft || previousAngles == null || equipmentFields[i + 4] == CommandBand.Number(previousAngles[i]))
-                    equipmentFields[i + 4] = CommandBand.Number(equipmentAngles[i]);
+                if (!keepDraft || previous == null || equipmentFields[i + 1] == CommandBand.Number(previous.ShownPosition[i]))
+                    equipmentFields[i + 1] = CommandBand.Number(equipmentPlacement.ShownPosition[i]);
+                if (!keepDraft || previous == null || equipmentFields[i + 4] == CommandBand.Number(previous.Angles[i]))
+                    equipmentFields[i + 4] = CommandBand.Number(equipmentPlacement.Angles[i]);
             }
         }
         // The ID of the addition the open form edits, or null for a new addition from Use.
@@ -1720,7 +1726,7 @@ namespace RailroaderScenePatcher {
                 if (entry == null) return;
                 preparedEquipment = null;
                 if (!keepDraft) {
-                    equipmentSource = entry.Addition.Source; equipmentOwn = null; equipmentFields[0] = entry.Addition.Id;
+                    equipmentSource = entry.Addition.Source; equipmentPlacement = null; equipmentFields[0] = entry.Addition.Id;
                     var copies = EquipmentCopies();
                     IReadOnlyList<SourceCandidate> candidates = null;
                     if (entry.Built == null) try { candidates = attachment.Session.EquipmentSourceDetails(selected.Identity); } catch { }
@@ -1739,20 +1745,20 @@ namespace RailroaderScenePatcher {
                 try { held = attachment.Session.EquipmentEntries(selected.Identity).Any(e => e.Addition.Id == equipmentEdited); } catch (Exception) { }
             if (held) ReadOpenEquipment(); else CloseEquipmentForm();
         }
-        void CloseEquipmentForm() { revealEquipmentForm = false; equipmentEdited = null; equipmentSource = null; equipmentLabel = null; preparedEquipment = null; equipmentOwn = null; equipmentAngles = equipmentShownPosition = null; for (var i = 0; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0"; }
+        void CloseEquipmentForm() { revealEquipmentForm = false; equipmentEdited = null; equipmentSource = null; equipmentLabel = null; preparedEquipment = null; equipmentPlacement = null; for (var i = 0; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0"; }
         EquipmentAddition ParseEquipment(out string problem) {
             var id = (equipmentFields[0] ?? "").Trim();
             problem = EquipmentAddition.IdProblem(id);
             if (problem != null) return null;
-            var position = new double[3]; var angles = new double[3]; var turned = equipmentOwn == null;
+            var position = new double[3]; var angles = new double[3]; var turned = equipmentPlacement == null;
             for (var i = 0; i < 3; i++) {
-                var ok = equipmentOwn == null ? Double.TryParse(equipmentFields[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out position[i]) : CommandBand.Entered(equipmentFields[i + 1], equipmentOwn.Position[i], out position[i], equipmentShownPosition[i]);
-                ok &= equipmentOwn == null ? Double.TryParse(equipmentFields[i + 4], NumberStyles.Float, CultureInfo.InvariantCulture, out angles[i]) : CommandBand.Entered(equipmentFields[i + 4], equipmentAngles[i], out angles[i]);
+                var ok = equipmentPlacement == null ? Double.TryParse(equipmentFields[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out position[i]) : CommandBand.Entered(equipmentFields[i + 1], equipmentPlacement.Stored.Position[i], out position[i], equipmentPlacement.ShownPosition[i]);
+                ok &= equipmentPlacement == null ? Double.TryParse(equipmentFields[i + 4], NumberStyles.Float, CultureInfo.InvariantCulture, out angles[i]) : CommandBand.Entered(equipmentFields[i + 4], equipmentPlacement.Angles[i], out angles[i]);
                 if (!ok) { problem = "enter the position and rotation as numbers with a decimal point"; return null; }
-                if (equipmentOwn != null && angles[i] != equipmentAngles[i]) turned = true;
+                if (equipmentPlacement != null && angles[i] != equipmentPlacement.Angles[i]) turned = true;
             }
             double[] rotation;
-            if (!turned) rotation = (double[])equipmentOwn.Rotation.Clone();
+            if (!turned) rotation = (double[])equipmentPlacement.Stored.Rotation.Clone();
             else { var q = Quaternion.Euler((float)angles[0], (float)angles[1], (float)angles[2]); rotation = new double[] { q.x, q.y, q.z, q.w }; }
             return new EquipmentAddition(id, equipmentSource.IsDefinition ? EquipmentAddition.BellPattern : EquipmentAddition.LightGatePattern, equipmentSource, new Placement(position, rotation));
         }

@@ -84,6 +84,7 @@ static class ModObjectTests {
         EditsOfTheFamilyApplyToAModObject();
         AModObjectCanBeDuplicatedAgain();
         APartIsDuplicatedAsAStandaloneModObject();
+        ChangesShowAnIndependentMoveOfAnAddedPart();
         ALocationSignCopyRebuildsItsGroundMaskWhereItStands();
         ABridgeCopyStandsFullyBuilt();
         TheElaBridgeIsDuplicated();
@@ -310,6 +311,24 @@ static class ModObjectTests {
         var result = next.Engine.Apply(store.Patch, "author/pack");
         Assert(result.Outcomes.Values.All(o => o.Applied) && next.At(standalone) != null && Near(next.At(next.At(standalone)), new[] { 4500.0, 12, 5400 }) && next.Building.Parts.Count == parts,
             "Each load builds the part's copy beside the group: " + String.Join("; ", result.Outcomes.Where(o => !o.Value.Applied).Select(o => o.Key + " " + o.Value.Error)));
+    }
+
+    static void ChangesShowAnIndependentMoveOfAnAddedPart() {
+        var world = new Loaded();
+        var session = Session(world, out _, out _);
+        var copy = session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
+        Assert(copy.Applied && session.Changes(copy.Target).Count == 0, "A fresh copy has no placement change");
+        var part = PartId(copy.Target.Path + "/Mask");
+        var mask = world.At(copy.Target.Path).Parts[0];
+        world.World.PartsAt[part.Path] = new List<object> { mask };
+        Assert(session.Changes(part).Count == 0, "A fresh part has no placement change");
+
+        var start = world.World.ObservePart(mask).Part.Placement.Position;
+        var moved = session.Edit(part, new Placement(new[] { start[0] + 10, start[1], start[2] }, Upright), null);
+        Assert(moved.Applied, "Moving the copied part succeeds: " + moved.Error);
+        var changes = session.Changes(part);
+        Assert(changes.SequenceEqual(new[] { "Position: from 4493, 12, 5420 to 4503, 12, 5420" }),
+            "Changes describes the move from the copied part's own position: " + String.Join(" | ", changes));
     }
 
     // What builds a location sign's copy in the controlled board world: a board at the placement that enables there,

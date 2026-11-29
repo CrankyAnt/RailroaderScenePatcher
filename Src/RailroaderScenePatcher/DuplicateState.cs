@@ -76,9 +76,8 @@ namespace RailroaderScenePatcher {
         internal const string StarterMarker = "New game setups can't use mod objects.",
             InspectionOnly = "You can only inspect this object.",
             OtherFamily = "This family can't be duplicated.", HoldsOtherFamily = "It contains objects that can't be duplicated.";
-        internal const string MastEquipmentRoute = "To add a light or gate, use the crossing controller's Connections tab.";
-        internal const string DepotPartsScope = "The Bryson Depot group contains the mounted parts, such as clocks and signs. The building is the Prop br-depot in the Map Editor.";
-        internal static bool DepotParts(SceneObservation entry) => entry?.Identity.Path == "World/Large Scenery/Bryson/Bryson Depot";
+        internal const string ConnectionsLabel = "Connections";
+        internal const string MastEquipmentRoute = "To add a light or gate, use the crossing controller's " + ConnectionsLabel + " tab.";
         // The families whose objects a copy rebuilds soundly: a scene object with what stands below it, a part, which
         // becomes an object of its own, a station map icon, a location sign, which registers its own ground mask at its
         // place, and the Ela bridge. A copy of a bridge stands fully built and no construction controller switches it.

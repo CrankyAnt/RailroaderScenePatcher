@@ -387,9 +387,11 @@ namespace RailroaderScenePatcher {
         // or null while no mod is edited.
         string EditedScenePatchFileKey { get { try { return attachment?.Session.ScenePatchFileKey; } catch { return null; } } }
         bool IsAdded(SceneObservation entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
-        // The Changes tab uses the same badges as the state line in both window layouts.
+        const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
+        // Both Changes views attribute additions to the edited mod.
         string ChangesBadge(bool changed, FailureKind? failure) =>
-            String.Join(" ", CommandBand.Badges(changed, IsAdded(selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
+            String.Join(" ", CommandBand.Badges(changed, InventoryPresentationState.IsAddedByEditedMod(selected, EditedModId, EditedScenePatchFileKey), failure)
+                .Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
         bool IsChanged(SceneObservation entry) {
             try { return attachment != null && attachment.Session.IsChanged(entry.Identity); } catch { return false; }
         }
@@ -819,7 +821,6 @@ namespace RailroaderScenePatcher {
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 Section(builder, "Use in the game");
                 PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(inventory, selected) : null));
-                if (DuplicateState.DepotParts(selected)) PlainLabel(builder, DuplicateState.DepotPartsScope);
             }
             // A duplicated spawn point has a teleport name of its own: the name players reach it by.
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
@@ -837,7 +838,10 @@ namespace RailroaderScenePatcher {
             if (FollowsGroup) Field(builder, "Track group", CommandBand.TrackGroup(Editable));
             // The edits that the controls offer and why each other one is not available, from the controls' own rules.
             FieldLabel(builder, "Supported edits");
-            foreach (var line in SupportedEdits.Lines(InspectedEdits())) PlainLabel(builder, line);
+            foreach (var line in SupportedEdits.Lines(InspectedEdits())) {
+                if (line.Contains(DuplicateState.MastEquipmentRoute.TrimEnd('.'))) builder.AddLabel(MastEquipmentMarkup(Literal(line)));
+                else PlainLabel(builder, line);
+            }
             // A mast or bell that does not conform to its pattern links to the guide's refusal reasons.
             if (IsRefusedEquipment)
                 Button(builder, CommandBand.EquipmentGuide[0], () => Application.OpenURL(GuideRoot + CommandBand.EquipmentGuide[1])).Tooltip(CommandBand.EquipmentGuide[0], "Open the guide's refusal reasons in your browser.");
@@ -886,7 +890,12 @@ namespace RailroaderScenePatcher {
         }
         // A button for one action slot outside an action row: inactive with its reason, which its tooltip gives.
         IConfigurableElement ActButton(UIPanelBuilder row, Act act) =>
-            Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, act.Reason));
+            Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, ActionTooltip(act.Tip, act.Reason));
+        static string ActionTooltip(string tip, string reason) {
+            var text = CommandBand.Tooltip(tip, reason);
+            return reason == DuplicateState.MastEquipmentRoute ? MastEquipmentMarkup(text) : text;
+        }
+        static string MastEquipmentMarkup(string text) => text.Replace(DuplicateState.ConnectionsLabel, "<b>" + DuplicateState.ConnectionsLabel + "</b>");
         // The inspected object's Enabled value as the Object tab shows it.
         string EnabledText() {
             var own = OwnActivity(selected);
@@ -1390,8 +1399,7 @@ namespace RailroaderScenePatcher {
             var changed = IsChanged(selected);
             var shownFailure = FailureOf(selected);
             FieldMarkup(builder, "Object", ChangesBadge(changed, shownFailure))
-                .Tooltip("Object state", "Whether this mod added the object or changed an existing object.");
-            // An added object carries its own placement, shown on the Placement tab.
+                .Tooltip("Object state", ChangesStateTip);
             if (changed && attachment != null) {
                 IReadOnlyList<string> lines = null;
                 try { lines = attachment.Session.Changes(selected.Identity); } catch { }
@@ -1586,7 +1594,7 @@ namespace RailroaderScenePatcher {
                     var act = slot;
                     var reason = blocked ?? act.Reason;
                     var button = Button(row, act.Label, act.Run);
-                    if (act.Live == null) button.Inactive(reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, reason));
+                    if (act.Live == null) button.Inactive(reason != null).Tooltip(act.Title ?? act.Label, ActionTooltip(act.Tip, reason));
                     else {
                         // The state and the tooltip's reason are read from the fields as they are typed.
                         var live = act.Live; var title = act.Title ?? act.Label; var tip = act.Tip;
@@ -2072,7 +2080,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Runtime state", "Shows whether the game switches parts of the object on or off while it runs. These changes don't make the inventory stale. As with Dependencies, click the triangle beside the heading to switch between the short view and the full lines." },
                     new[] { "Copy ID", "Copies the object's ID, placement, and the map ID needed by the scene patch file." },
                     new[] { "Duplicate", "Creates a mod object from this object. Click Place to show a ghost that follows the pointer, then left-click the ground to place the mod object. To keep it unplaced, click Release or press Esc to hide the ghost. Click Cancel to discard it. If you select another object in the outliner before placing it, the window asks whether to cancel Duplicate. After placing it, you can edit it like any other object. Click Remove modification to remove it. The original stays as it is." },
-                    new[] { SceneFamilies.CrossingMast, DuplicateState.MastEquipmentRoute } },
+                    new[] { SceneFamilies.CrossingMast, MastEquipmentMarkup(DuplicateState.MastEquipmentRoute) } },
                 Guides = new[] { new[] { "Inspecting objects", "inspect-scene-objects.md" }, new[] { "Following a track and group activity", "following-track.md" }, new[] { "Duplicating objects", "duplicating-scene-objects.md" } } },
             [PlacementTab] = new HelpText { Title = "Placement", Intro = "Move or rotate the object without changing its logical binding.",
                 Terms = new[] {
@@ -2081,7 +2089,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Snap", "Moves the object onto a track or endpoint once. Click Track or Node, click in the world, then click Confirm and Apply. Click Discard to drop a prepared snap. The object keeps its rotation and binding. Save records fixed coordinates." },
                     new[] { "Follow", "Keeps the object's current placement relative to a track or endpoint. Click Track or Node, click in the world, then click Confirm and Start. The object moves with the track until you click Stop." },
                     new[] { "Bridges and location signs", "Moving a bridge moves the whole bridge. Its track scenery stays in place. Moving a location sign or an object that has a scene ground mask regenerates its terrain output." },
-                    new[] { "Groups and parts", "A part with a fixed placement moves and rotates with its group. It keeps the same position and rotation relative to the group, and its own Enabled setting. A track binding still places a part such as a crossing pad." },
+                    new[] { "Groups and parts", "A part with a fixed placement moves and rotates with its group. It keeps the same position and rotation relative to the group and keeps its own <b>Enabled</b> setting. A track binding still places a part such as a crossing pad." },
                     new[] { "Spawn points", "The game uses a spawn point's current location whenever a player starts, is rescued, or teleports. The game offers a disabled spawn point only through a start setup that names it. A duplicated spawn point has lower priority than the map's spawn points. Enter a name in Teleport name on the Object tab and click Set so players can find the spawn point and teleport there." } },
                 Guides = new[] { new[] { "Fixed placement", RecoveryGuidance.NumericPlacementGuide }, new[] { "Transform gizmos", "using-transform-gizmos.md" }, new[] { "Snapping", "snapping-to-track.md" },
                     new[] { "Following a track", "following-track.md" }, new[] { "Bridges", "placing-bridges.md" }, new[] { "Location signs", "moving-location-signs.md" }, new[] { "Groups and parts", "moving-scene-objects.md" }, new[] { "Spawn points", "moving-spawn-points.md" },

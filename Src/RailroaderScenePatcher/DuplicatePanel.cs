@@ -182,7 +182,6 @@ namespace RailroaderScenePatcher {
             var view = presentation.Scroll(builder, TabBodyMinimumHeight, content => {
                 content.ConfigureLayout(4f);
                 PlainLabel(content, duplicate.Instruction);
-                if (DuplicateState.DepotParts(source)) PlainLabel(content, DuplicateState.DepotPartsScope);
                 if (duplicate.Message != null) PlainLabel(content, duplicate.Message);
                 Field(content, "Source", source.DisplayName);
                 Field(content, "Family", CommandBand.ShownFamily(source));

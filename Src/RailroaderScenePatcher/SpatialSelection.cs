@@ -285,12 +285,12 @@ namespace RailroaderScenePatcher {
         readonly struct PickResult {
             internal readonly SpatialCandidate[] Candidates;
             internal readonly SelectionCandidate[] Hits;
-            internal readonly bool ListRow, IsCrossingSetup;
+            internal readonly bool HitChoiceListRow, IsCrossingSetup;
 
-            internal PickResult(SpatialCandidate[] candidates, SelectionCandidate[] hits, bool listRow, bool isCrossingSetup) {
+            internal PickResult(SpatialCandidate[] candidates, SelectionCandidate[] hits, bool hitChoiceListRow, bool isCrossingSetup) {
                 Candidates = candidates;
                 Hits = hits;
-                ListRow = listRow;
+                HitChoiceListRow = hitChoiceListRow;
                 IsCrossingSetup = isCrossingSetup;
             }
         }
@@ -303,7 +303,7 @@ namespace RailroaderScenePatcher {
 
         void AcceptPick(PendingSelection pending, Vector2 pointer, PickResult pick, SelectionCandidate[] bound) {
             if (!ReferenceEquals(Pending, pending)) return;
-            if (pick.ListRow && pick.Hits.Length == 1) {
+            if (pick.HitChoiceListRow && pick.Hits.Length == 1) {
                 var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(pick.Hits[0]));
                 if (offered != null) { pending.Choose(offered); return; }
             }
