@@ -198,6 +198,7 @@ namespace RailroaderScenePatcher {
             return followedMark;
         }
         internal PendingSelection Pending => session.Pending;
+        internal WorldPickShield WorldInput => session.WorldInput;
         // The last confirmation, until a later choice is cancelled: after Cancel nothing is chosen, so the panel shows no
         // earlier target as confirmed beside fields that were cleared.
         bool withdrawn;
@@ -234,13 +235,11 @@ namespace RailroaderScenePatcher {
             var current = scene.Scan(Pending.Kind).Where(c => c.Points.Length != 0 && left.Contains(c.Choice.Identity)).ToArray();
             return current.Length == 0 ? null : overlay.Pick(current, camera, WorldOffset(), pointer, covered, null, out _, out _);
         }
-        bool inspectOnly;
         IReadOnlyList<SelectionIdentity> excluded;
         internal void Begin(SelectionKind kind, SceneObservation origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity> excluded = null, string purpose = null) {
             if (Pending != null) return;
             if (Camera.main == null) throw new InvalidOperationException("The Map Editor camera is unavailable. Report this to the patcher maintainer.");
             WorldOffset();
-            this.inspectOnly = inspectOnly;
             this.excluded = excluded;
             var current = Offered(kind, inspectOnly);
             var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
@@ -259,26 +258,48 @@ namespace RailroaderScenePatcher {
         }
 
         internal void Pick(Vector2 pointer, IReadOnlyList<Rect> covered) {
-            if (Pending == null) return;
+            var pending = Pending;
+            if (pending == null || pending.InspectOnly) return;
             // A UI click never replaces the pending offers, even if input bounds changed this frame.
             if (covered.Any(rect => rect.Contains(pointer))) return;
             var camera = Camera.main;
             if (camera == null) {
-                Pending.Offer(Array.Empty<SelectionCandidate>());
+                pending.Offer(Array.Empty<SelectionCandidate>());
                 return;
             }
-            var current = Offered(Pending.Kind, inspectOnly);
-            var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, Pending.Candidate, out var listRow, out var isCrossingSetup);
+            var (current, hits, listRow, isCrossingSetup) = ResolvePick(pending, camera, pointer, covered);
+            // A click that met nothing offered may have met the slot's current binding, which the choice leaves out.
+            var bound = hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
+            AcceptPick(pending, pointer, current, hits, listRow, isCrossingSetup, bound);
+        }
+
+        internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
+            var pending = Pending;
+            if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
+            var camera = Camera.main;
+            if (camera == null) return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
+            var (current, hits, listRow, isCrossingSetup) = ResolvePick(pending, camera, pointer, covered);
+            return (hits.Length != 0, () => AcceptPick(pending, pointer, current, hits, listRow, isCrossingSetup, null));
+        }
+
+        (SpatialCandidate[] Candidates, SelectionCandidate[] Hits, bool ListRow, bool IsCrossingSetup) ResolvePick(
+            PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
+            var current = Offered(pending.Kind, pending.InspectOnly);
+            var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup);
+            return (current, hits, listRow, isCrossingSetup);
+        }
+
+        void AcceptPick(PendingSelection pending, Vector2 pointer, SpatialCandidate[] current, SelectionCandidate[] hits,
+            bool listRow, bool isCrossingSetup, SelectionCandidate[] bound) {
+            if (!ReferenceEquals(Pending, pending)) return;
             if (listRow && hits.Length == 1) {
-                var offered = Pending.Offers.FirstOrDefault(offer => offer.Matches(hits[0]));
-                if (offered != null) { Pending.Choose(offered); return; }
+                var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(hits[0]));
+                if (offered != null) { pending.Choose(offered); return; }
             }
             candidates = current;
             lastPointer = pointer;
-            // A click that met nothing offered may have met the slot's current binding, which the choice leaves out:
-            // the footer then names it as the reason.
-            var bound = hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
-            Pending.Offer(hits, isCrossingSetup, bound);
+            overlay.PlaceChoiceListAt(pointer);
+            pending.Offer(hits, isCrossingSetup, bound);
         }
         // The pointer of the last click that offered candidates, in GUI coordinates.
         Vector2? lastPointer;
@@ -314,9 +335,9 @@ namespace RailroaderScenePatcher {
             return selected;
         }
 
-        internal void Cancel() {
+        internal void Cancel(bool windowClosed = false) {
             if (session.Pending != null) { withdrawn = true; confirmedMark = null; }
-            session.Cancel();
+            session.Cancel(windowClosed);
             ClearMarks();
         }
 
@@ -341,8 +362,6 @@ namespace RailroaderScenePatcher {
 
         // The surface under the objects may have changed; their frames are cut at it anew.
         internal void ClearSurface() { overlay.ClearSurface(); }
-
-        internal bool OverLabel(Vector2 pointer, IReadOnlyList<Rect> uiBounds) => overlay.OverLabel(pointer, uiBounds);
 
         internal void Release() {
             Cancel();

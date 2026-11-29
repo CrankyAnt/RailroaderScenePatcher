@@ -701,12 +701,16 @@ namespace RailroaderScenePatcher.Core {
             var active = follower ? (disabled ? false : (bool?)null) : state.Active ?? world.Active(target);
             var following = state.Placement?.Following != null;
             var activeBefore = world.Active(target);
+            var heldBefore = world.GroupActivity(target)?.Held;
+            var idBefore = Ids(target)?.MarkerId(target);
             var relationshipWritten = Write(target, location, state.Placement?.Position, state.Placement?.Rotation, active, !TrackLocation.Same(before, location), following, true, state.MarkerId);
             var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId);
             if (difference != null) throw new InvalidOperationException("Applied marker state did not verify: " + difference);
-            // The native warning depends on the binding's validity and the marker's activity. A track-following update that
-            // changes neither skips the reconciliation and its search of every marker; an explicit application always runs it.
-            if (!followUpdate || relationshipWritten || world.Active(target) != activeBefore) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
+            // Fixed placement alone cannot change the warning; preserve the existing row without running the native check.
+            var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && TrackLocation.Same(before, world.Location(target))
+                && idBefore == Ids(target)?.MarkerId(target) && world.Active(target) == activeBefore && heldBefore == world.GroupActivity(target)?.Held
+                && !Resolvable(before);
+            if (!unchangedBrokenBinding && (!followUpdate || relationshipWritten || world.Active(target) != activeBefore)) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
         }
         // Why the object's derived state disagrees with the desired state although its placement may already agree, or null.
         internal string DerivedProblem(object target, ObjectState desired) =>

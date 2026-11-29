@@ -362,9 +362,6 @@ namespace RailroaderScenePatcher {
             labels.Clear();
         }
 
-        internal bool OverLabel(Vector2 pointer, IReadOnlyList<Rect> uiBounds) =>
-            labels.Any(label => label.Candidate != null && label.Label.Contains(pointer)) && !uiBounds.Any(bounds => bounds.Contains(pointer));
-
         internal SelectionCandidate[] Pick(SpatialCandidate[] candidates, Camera camera, Vector3 origin, Vector2 pointer,
             IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup) {
             listRow = false;
@@ -374,7 +371,6 @@ namespace RailroaderScenePatcher {
             budget.Begin();
             BeginPass(camera);
             if (covered.Any(r => r.Contains(pointer))) return Array.Empty<SelectionCandidate>();
-            lastPick = pointer;
             var labelHits = labels.Where(s => s.Candidate != null && s.Label.Contains(pointer)).ToArray();
             var shapes = ProjectAll(candidates, camera, origin, out var measured);
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
@@ -394,6 +390,7 @@ namespace RailroaderScenePatcher {
         }
         // Where the last click fell: the list of the candidates of one spot opens beside it.
         Vector2 lastPick;
+        internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; }
         // The candidates a click at the pointer selects (WorldPick.Resolve): the rule of the click and of the hover.
         // A complex that shows as one takes part with its square marker and frame as one object, and
         // stands for its objects. A candidate that is not in view has no marker and no frame to meet the pointer.

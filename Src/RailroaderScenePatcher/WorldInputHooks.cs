@@ -10,11 +10,13 @@ namespace RailroaderScenePatcher {
         const string HookId = "CrankyAnt.ScenePatcher.WorldInput";
         static Harmony hooks;
         static int owners;
+        static bool editOpen;
 
-        internal static bool EditOpen { get; set; }
+        internal static bool EditOpen {
+            get => editOpen;
+            set => CommandBand.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
+        }
         internal static bool OverlayShielded { get; set; }
-        // A world choice is pending: the click in the world is the choice's, so the game's own click targets take none.
-        internal static bool ChoicePending { get; set; }
 
         internal static void Acquire() {
             if (owners != 0) { owners++; return; }
@@ -49,14 +51,14 @@ namespace RailroaderScenePatcher {
         }
 
         static bool BlockWorldClick(ref bool __result) {
-            if (!EditOpen) return true;
+            if (!EditOpen && !GizmoController.IsShown && !PadDistanceGizmo.Blocking) return true;
             __result = false;
             return false;
         }
 
         static bool FindPickable(PickableActivation? __1, ref IPickable __2, ref float __3, ref bool __result) {
             // The picker can activate a world object directly before it falls back to the track context menu.
-            if (!CommandBand.BlocksPickable(GizmoController.IsShown || PadDistanceGizmo.Blocking, __1.HasValue, EditOpen, OverlayShielded, ChoicePending)) return true;
+            if (!CommandBand.BlocksPickable(GizmoController.IsShown || PadDistanceGizmo.Blocking, __1.HasValue, EditOpen, OverlayShielded)) return true;
             __2 = null;
             __3 = float.MaxValue;
             __result = false;
@@ -70,7 +72,14 @@ namespace RailroaderScenePatcher {
             __result = true;
         }
 
-        static bool UpdateBoxSelect() => !GizmoController.IsShown && !PadDistanceGizmo.Blocking;
+        static bool UpdateBoxSelect() => !CommandBand.BlocksBoxSelect(EditOpen, GizmoController.IsDragging, PadDistanceGizmo.Blocking);
+
+        static void CancelBoxDrag() {
+            var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as Behaviour;
+            if (controller == null) return;
+            var box = Native.Read(controller, "_boxSelectTool");
+            if (box != null && (bool)Native.Read(box, "IsDragging")) Native.Call(box, "Cancel");
+        }
 
         static bool RenderGizmo(TransformGizmo __instance) => !GizmoController.RestingNativeGizmo(__instance) && !PadDistanceGizmo.RestingNativeGizmo(__instance);
     }

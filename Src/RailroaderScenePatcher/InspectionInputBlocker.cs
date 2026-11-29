@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Reflection;
+using RailroaderScenePatcher.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -10,7 +11,8 @@ namespace RailroaderScenePatcher {
     // Native input has separate EventSystem and WindowManager hit-test gates. A world click follows the native picker's
     // gates too: a press on a popup blocker, such as the one behind an open context menu, is no world click, and neither
     // is a press the native map editor claims for itself. The claim is made after this component's Update, so a candidate
-    // press is confirmed in LateUpdate and published as WorldClick in the next frame.
+    // press for an edit is confirmed in LateUpdate and published as WorldClick in the next frame. Inspection owns
+    // only candidate hits, and carries the press-time result into that next frame.
     [DefaultExecutionOrder(-20000)]
     public sealed class InspectionInputBlocker : MonoBehaviour {
         GameObject canvasRoot;
@@ -24,19 +26,24 @@ namespace RailroaderScenePatcher {
         internal bool WorldPicking { get; set; }
         internal bool WorldInspecting {
             get => inspecting;
-            set { inspecting = value; if (worldHooks) WorldInputHooks.ChoicePending = value; }
+            set {
+                if (inspecting == value) return;
+                inspecting = value;
+                if (!value) StopInspectionInput();
+            }
         }
         bool inspecting;
+        WorldPickShield inspectShield;
         internal bool WorldEditing {
             get => WorldInputHooks.EditOpen;
             set { if (worldHooks) WorldInputHooks.EditOpen = value; }
         }
         internal bool GizmoShown { get; set; }
         internal Action RefreshRegions { get; set; }
-        internal Func<Vector2, bool> OverWorldLabel { get; set; }
+        internal Func<Vector2, (bool Hit, Action Apply)> ResolveInspectionClick { get; set; }
+        internal Action InspectionClick { get; private set; }
         internal Vector2? WorldClick { get; private set; }
         Vector2? candidate, confirmed;
-        bool candidateInspectOnly;
         MethodInfo overUiPoint;
         FieldInfo pressInput, primaryState, pressClaimed, pressStarted;
         // The UI gate's problem, kept until the gate answers again, and the press claim's, kept until the claim reads again.
@@ -44,7 +51,9 @@ namespace RailroaderScenePatcher {
         internal string WorldInputProblem => gateProblem ?? claimProblem;
         internal bool Available => isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
 
-        internal void Initialize() {
+        internal void Initialize(WorldPickShield inspectionInput) {
+            inspectShield = inspectionInput;
+            inspectShield.ChoiceEnded += EndInspectionChoice;
             var input = Native.Type("UI.GameInput");
             if (input == null || input.GetMethod("IsMouseOverUI", Native.Flags) == null)
                 throw new InvalidOperationException("Native UI pointer gate unavailable");
@@ -72,6 +81,14 @@ namespace RailroaderScenePatcher {
             InitializeNativeWindow();
             WorldInputHooks.Acquire(); worldHooks = true;
             SetRegions(false, panel, toggle);
+        }
+        void EndInspectionChoice() { WorldInspecting = false; }
+        void StopInspectionInput() {
+            inspectShield.ReleasePointer();
+            inspectShield.TakeClick();
+            InspectionClick = null;
+            WorldInputHooks.OverlayShielded = false;
+            SetRegions(panelOpen, panel, toggle);
         }
         void InitializeNativeWindow() {
             // Strategy wheel input uses WindowManager.HitTest, separately from UI raycasts.
@@ -136,7 +153,7 @@ namespace RailroaderScenePatcher {
             // An overlay over them would consume the click before their callbacks receive it.
             Place(toggleRegion, toggle, false);
             Place(panelRegion, panel, false);
-            Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || worldHoverShield));
+            Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || inspectShield.Captured || worldHoverShield));
         }
         void SetNativeWindow(bool shown, Rect bounds) {
             if (nativeWindow == null || !nativeWindow.gameObject.activeInHierarchy) return;
@@ -159,7 +176,8 @@ namespace RailroaderScenePatcher {
             region.gameObject.SetActive(active);
         }
         void Update() {
-            WorldClick = confirmed; confirmed = null; candidate = null; candidateInspectOnly = false;
+            WorldClick = confirmed; confirmed = null; candidate = null;
+            InspectionClick = inspectShield?.TakeClick();
             if (canvasRoot == null) return;
             WorldInputHooks.OverlayShielded = false;
             RefreshRegions?.Invoke();
@@ -176,16 +194,16 @@ namespace RailroaderScenePatcher {
             var overPanel = panelOpen && panel.Contains(point);
             var overButton = toggle.Contains(point);
             if (pressed && (overButton || overPanel)) captured = true;
-            if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0)) worldCaptured = false;
+            var primaryPressed = Input.GetMouseButtonDown(0);
+            var primaryIdle = !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0);
+            if (primaryIdle) worldCaptured = false;
+            if (primaryPressed || primaryIdle) inspectShield.ReleasePointer();
             navigating = Input.GetMouseButton(1) || Input.GetMouseButton(2);
             worldHoverShield = false;
-            var primaryPressed = Input.GetMouseButtonDown(0);
-            var overWorldLabel = false;
-            if (Available && !captured && !worldCaptured && !overButton && !overPanel) {
+            if (Available && !captured && !worldCaptured && !inspectShield.Captured && !overButton && !overPanel) {
                 try {
-                    overWorldLabel = WorldInspecting && !navigating && OverWorldLabel?.Invoke(point) == true;
-                    var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown) || overWorldLabel);
-                    var inspectClick = WorldInspecting && primaryPressed;
+                    var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
+                    var inspectClick = WorldInspecting && !navigating && primaryPressed;
                     if (needsWorldShield || inspectClick) {
                         // The native UI gate first checks the EventSystem's cached hover state.
                         // Arm the shield before the click, and hide it while checking for native UI underneath.
@@ -196,10 +214,13 @@ namespace RailroaderScenePatcher {
                         bool overWorld = (bool)Native.Call(input, "IsMouseOverGameWindow", new object[] { null });
                         if (!overUi && overWorld) {
                             worldHoverShield = needsWorldShield;
-                            if (inspectClick || (WorldPicking && needsWorldShield && primaryPressed)) {
-                                worldCaptured = needsWorldShield;
+                            // The native editor's world picker also checks the UI gate before selecting.
+                            if (inspectClick) {
+                                inspectShield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
+                                claimProblem = null;
+                            } else if (WorldPicking && needsWorldShield && primaryPressed) {
+                                worldCaptured = true;
                                 candidate = point;
-                                candidateInspectOnly = inspectClick;
                             }
                         }
                         gateProblem = null;
@@ -208,7 +229,7 @@ namespace RailroaderScenePatcher {
                     gateProblem = "Cannot select in the world: " + e.GetBaseException().Message;
                 } finally { dragImage.raycastTarget = true; }
             }
-            WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && (worldCaptured || (overWorldLabel && worldHoverShield));
+            WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && inspectShield.Captured;
             SetRegions(panelOpen, panel, toggle);
             // Only panel drags need the full native window shield for wheel input.
             SetNativeWindow(captured || overButton || overPanel, captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : toggle);
@@ -219,7 +240,6 @@ namespace RailroaderScenePatcher {
         void LateUpdate() {
             if (candidate == null) return;
             var point = candidate; candidate = null;
-            if (candidateInspectOnly) { candidateInspectOnly = false; confirmed = point; claimProblem = null; return; }
             try {
                 var shared = Native.Read(Native.Type("UI.GameInput"), "Shared");
                 var press = shared == null ? null : pressInput.GetValue(shared);
@@ -234,22 +254,22 @@ namespace RailroaderScenePatcher {
         }
         void OnDisable() {
             captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = GizmoShown = false;
-            if (worldHooks) { WorldInputHooks.OverlayShielded = false; WorldInputHooks.ChoicePending = false; }
-            WorldClick = candidate = confirmed = null; candidateInspectOnly = false;
+            if (worldHooks) WorldInputHooks.OverlayShielded = false;
+            WorldClick = candidate = confirmed = null; InspectionClick = null;
             SetNativeWindow(false, panel); if (canvasRoot != null) canvasRoot.SetActive(false);
         }
         void OnEnable() { if (canvasRoot != null) canvasRoot.SetActive(true); }
         internal void Release() {
             RefreshRegions = null;
-            OverWorldLabel = null;
+            ResolveInspectionClick = null;
             captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = GizmoShown = false;
+            if (inspectShield != null) inspectShield.ChoiceEnded -= EndInspectionChoice;
             if (worldHooks) {
                 WorldInputHooks.OverlayShielded = false;
-                WorldInputHooks.ChoicePending = false;
                 worldHooks = false;
                 WorldInputHooks.Release();
             }
-            WorldClick = candidate = confirmed = null; candidateInspectOnly = false;
+            WorldClick = candidate = confirmed = null; InspectionClick = null;
             if (nativeWindow != null) {
                 var root = nativeWindow.gameObject;
                 if (root.activeInHierarchy) Native.Call(nativeWindow, "CloseWindow");

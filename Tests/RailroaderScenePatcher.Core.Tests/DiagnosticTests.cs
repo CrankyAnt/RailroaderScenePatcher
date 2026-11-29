@@ -41,6 +41,7 @@ static class DiagnosticTests {
         IsolatedFailuresKeepIndependentWork();
         UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad();
         GroupActivityRefusalKeepsAccurateDiagnostics();
+        FixedPlacementPreservesBrokenBindingWarning();
         RemoveRepairRestoresTheNativeSerializedReference();
         Console.WriteLine("PASS: runtime diagnostics, early repair, exact fallback attribution and within-load deduplication");
     }
@@ -64,6 +65,7 @@ static class DiagnosticTests {
     sealed class SerializedWorld : FakeMarkerWorld, ITrackMarkerWorld, ITrackMarkerDiagnostics {
         public readonly Warnings Messages = new Warnings();
         readonly RailroaderScenePatcher.NativeMarkerWarnings warningHistory = new RailroaderScenePatcher.NativeMarkerWarnings();
+        public int NativeChecks;
         public readonly NativeMarker Native = new NativeMarker { _location = new SerializedLocation { segmentId = "Shuo", distance = 58.69453f, end = NativeEnd.A } };
         void ITrackMarkerWorld.SetLocation(object target, TrackLocation value) {
             RailroaderScenePatcher.NativeMarkerLocation.Write(Native, value, value != null && Segments.ContainsKey(value.Segment) ? new NativeSegment { Id = value.Segment } : null, typeof(NativeLocation), typeof(NativeEnd));
@@ -72,10 +74,27 @@ static class DiagnosticTests {
         }
         public void AfterVerifiedState(object target) {
             warningHistory.Verified(target, Segments.ContainsKey(Native._location.segmentId ?? ""), ((FakeMarker)target).Active, Messages, () => {
+                NativeChecks++;
                 var row = new CurrentWarning(new object(), "System", "M5pp", "Whistle sign", "Original broken Shuo reference");
                 Messages.Rows.RemoveAll(r => r.Source == row.Source && r.Key == row.Key); Messages.Rows.Add(row); return row;
             });
         }
+    }
+    static void FixedPlacementPreservesBrokenBindingWarning() {
+        var world = new SerializedWorld(); var marker = new FakeMarker { Id = "M5pp", Segment = "Shuo", Distance = 58.69453 };
+        world.Objects["sign"] = new List<object> { marker }; world.Segments["replacement"] = new List<double> { 100 };
+        var target = new TargetIdentity("scene", "sign", "Track.TrackMarker", "track-marker-v1");
+        var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
+        var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store()); mapEditor.Session = session;
+        var existing = new CurrentWarning(new object(), "System", "M5pp", "Whistle sign", "Original broken Shuo reference");
+        world.Messages.Rows.Add(existing);
+        var moved = session.Edit(target, new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null);
+        Check(moved.Applied && world.NativeChecks == 0 && ReferenceEquals(world.Messages.Rows.Single(), existing), "Fixed placement preserves the existing warning without another native check: " + moved.Error);
+        Check(session.Bind(target, MarkerBinding.At(new TrackLocation("replacement", "a", 58.69453))).Applied, "Repair applies after placement");
+        mapEditor.Undo();
+        Check(world.Native._location.segmentId == "Shuo" && world.NativeChecks == 1, "Undo of repair runs the native check for the restored broken binding");
+        mapEditor.Redo();
+        Check(session.Remove(target).Applied && world.Native._location.segmentId == "Shuo" && world.NativeChecks == 2, "Removing the repair runs the native check for the restored broken binding");
     }
     static void RemoveRepairRestoresTheNativeSerializedReference() {
         var world = new SerializedWorld(); var marker = new FakeMarker { Id = "M5pp", Segment = "Shuo", Distance = 58.69453 };

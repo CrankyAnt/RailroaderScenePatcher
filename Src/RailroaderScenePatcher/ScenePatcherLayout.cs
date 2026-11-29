@@ -667,7 +667,7 @@ namespace RailroaderScenePatcher {
         RectTransform ObjectHeading(UIPanelBuilder builder) {
             var name = OutlinerGrouping.InspectorName(selected, inventory, OutlinerTrackPoint);
             var added = IsAddedEquipment(selected);
-            var heading = Heading(builder, Literal(name), "Object", added ? name : selected.Identity.Path);
+            var heading = Heading(builder, Literal(name), "Object", added ? name : OutlinerGrouping.InspectorPath(selected, inventory, OutlinerTrackPoint));
             if (added) FitEquipmentText(heading.GetComponent<TMP_Text>(), selected.Family, name, value => "<style=H3>" + Literal(value) + "</style>");
             return heading;
         }
@@ -1626,7 +1626,10 @@ namespace RailroaderScenePatcher {
         }
         // The end of a long text, with a leading ellipsis.
         static string Tail(string text, int length) => text == null || text.Length <= length ? text : "..." + text.Substring(text.Length - length);
-        void CancelSelection() { selection.Cancel(); selectionProblem = null; ClearSnap(); }
+        void CancelSelection() { CancelSelection(windowClosed: false); }
+        void CancelSelection(bool windowClosed) {
+            selection?.Cancel(windowClosed); selectionProblem = null; ClearSnap();
+        }
         // The footer's row: the same on every tab. A pending world choice and an active gizmo take it over.
         Act[] FooterActs() {
             var pending = selection?.Pending;
@@ -1762,8 +1765,12 @@ namespace RailroaderScenePatcher {
                             Slot("Apply", "Apply the previewed change.", block ?? (prepared == null ? "Click Preview first." : null), () => Edit(EquipmentPlace, EquipmentPlace, (edit, inspection) => {
                                 var done = prepared.Addition != null ? edit.AddEquipment(identity, prepared.Addition, inspection) : edit.RemoveEquipment(identity, prepared.RemoveId, inspection);
                                 if (done?.Applied == true && prepared.Addition == null) CloseEquipmentForm();
-                                // An applied addition is the one the open form now edits, so a later Undo or Redo refills the form from it.
-                                else if (done?.Applied == true) equipmentEdited = prepared.Addition.Id;
+                                // The open form now edits the addition just applied. Its submitted placement is the baseline
+                                // for the next draft, and Undo or Redo can refill the form from the addition.
+                                else if (done?.Applied == true) {
+                                    equipmentEdited = prepared.Addition.Id;
+                                    FillEquipment(prepared.Addition.Placement);
+                                }
                                 return done;
                             }, true)) };
                     }

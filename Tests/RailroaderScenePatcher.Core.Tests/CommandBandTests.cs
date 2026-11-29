@@ -25,6 +25,7 @@ static class CommandBandTests {
         PartsReadAsPartsInWorldChoicesAndTheStateLine();
         AConfirmedWorldChoiceIsADebugLineLikeItsRefusals();
         APendingWorldChoiceKeepsItsClickFromTheGamesClickTargets();
+        PendingEditsBlockNativeBoxSelection();
         APadGizmoBlocksTheWorldOnlyDuringABindingEdit();
         ThePatcherWindowIsBuiltOnceItsInputIsAvailableAgain();
         SessionDetailsSayTheyShowTheLastFullRead();
@@ -822,11 +823,40 @@ static class CommandBandTests {
     }
     static void APendingWorldChoiceKeepsItsClickFromTheGamesClickTargets() {
         // gizmoShown, activation, editOpen, overlayShielded, choicePending
-        Check(CommandBand.BlocksPickable(false, true, false, false, true), "A click during a pending world choice that only inspects does not open a station window");
-        Check(!CommandBand.BlocksPickable(false, false, false, false, true), "A hover during the choice still reaches the game");
-        Check(!CommandBand.BlocksPickable(false, true, false, false, false), "Without a choice, edit, shielding label or gizmo the click reaches the game");
-        Check(CommandBand.BlocksPickable(false, true, true, false, false) && CommandBand.BlocksPickable(false, true, false, true, false), "An open edit and a shielding world label still block the click");
-        Check(CommandBand.BlocksPickable(true, false, false, false, false) && CommandBand.BlocksPickable(true, true, false, false, false), "A shown gizmo still blocks hover and click");
+        Check(!CommandBand.BlocksPickable(false, true, false, false), "Without a choice, edit, shielding label or gizmo the click reaches the game");
+        Check(CommandBand.BlocksPickable(false, true, true, false) && CommandBand.BlocksPickable(false, true, false, true), "An open edit and a shielding world label still block the click");
+        Check(CommandBand.BlocksPickable(true, false, false, false) && CommandBand.BlocksPickable(true, true, false, false), "A shown gizmo still blocks hover and click");
+    }
+    static void PendingEditsBlockNativeBoxSelection() {
+        Check(!CommandBand.BlocksBoxSelect(false, false, false), "Box can select while the gizmos are idle and no edit is pending");
+        Check(CommandBand.BlocksBoxSelect(true, false, false), "A pending edit blocks Box even when the group gizmo is standing");
+        Check(CommandBand.BlocksBoxSelect(false, true, false), "A group gizmo drag blocks Box");
+        Check(CommandBand.BlocksBoxSelect(false, false, true), "A pad binding edit blocks Box");
+
+        var editOpen = false;
+        var dragging = true;
+        var selections = 0;
+        void SetLock(bool open) => CommandBand.SetBoxEditLock(ref editOpen, open, () => dragging = false);
+        void UpdateBox(bool pressed, bool held) {
+            if (CommandBand.BlocksBoxSelect(editOpen, false, false)) return;
+            if (pressed) dragging = true;
+            if (dragging && !held) {
+                dragging = false;
+                selections++;
+            }
+        }
+
+        SetLock(true);
+        Check(!dragging, "Starting an edit cancels an active Box drag immediately");
+        UpdateBox(false, false);
+        UpdateBox(true, true);
+        Check(!dragging && selections == 0, "Box can neither complete nor start a drag during an edit");
+        SetLock(false);
+        UpdateBox(false, false);
+        Check(selections == 0, "Unlocking cannot commit the Box drag released during the edit");
+        UpdateBox(true, true);
+        UpdateBox(false, false);
+        Check(selections == 1, "A fresh Box drag can select after the edit");
     }
     // A crossing pad's distance gizmo that only stands blocks nothing, as inspecting blocks nothing; the native map editor's
     // world clicks, hover and box select are blocked from the start of a binding edit until it ends: the pointer on a
@@ -834,10 +864,10 @@ static class CommandBandTests {
     static void APadGizmoBlocksTheWorldOnlyDuringABindingEdit() {
         // handleUnderPointer, dragging, fieldEdited
         var standing = CommandBand.PadGizmoBlocks(false, false, false);
-        Check(!standing && !CommandBand.BlocksPickable(standing, true, false, false, false) && !CommandBand.BlocksPickable(standing, false, false, false, false),
+        Check(!standing && !CommandBand.BlocksPickable(standing, true, false, false) && !CommandBand.BlocksPickable(standing, false, false, false),
             "A standing pad gizmo leaves the game's hover and clicks alone");
         foreach (var edit in new[] { CommandBand.PadGizmoBlocks(true, false, false), CommandBand.PadGizmoBlocks(false, true, false), CommandBand.PadGizmoBlocks(false, false, true) })
-            Check(edit && CommandBand.BlocksPickable(edit, true, false, false, false) && CommandBand.BlocksPickable(edit, false, false, false, false),
+            Check(edit && CommandBand.BlocksPickable(edit, true, false, false) && CommandBand.BlocksPickable(edit, false, false, false),
                 "A handle under the pointer, a drag or a focused binding field blocks hover and click");
     }
     static void ThePatcherWindowIsBuiltOnceItsInputIsAvailableAgain() {

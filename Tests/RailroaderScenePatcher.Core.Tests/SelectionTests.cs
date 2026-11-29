@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
@@ -15,7 +17,95 @@ static class SelectionTests {
         public readonly List<SelectionCandidate> Items = new List<SelectionCandidate>();
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Items.Where(c => c.Identity.Kind == kind);
     }
+    static void WorldPressKeepsItsOwner() {
+        var shield = new WorldPickShield();
+        var resolutions = 0;
+        var pressHit = false;
+        var selected = "";
+        (bool Hit, Action Apply) Resolve() {
+            resolutions++;
+            var hit = pressHit ? "Depot" : PendingSelection.NoOffer;
+            return (pressHit, () => selected = hit);
+        }
+        Check(!shield.Press(Resolve), "A miss reaches the native editor");
+        pressHit = true;
+        shield.TakeClick()?.Invoke();
+        Check(selected == PendingSelection.NoOffer && resolutions == 1, "A candidate arriving after a miss cannot take the native press");
+        Check(shield.Press(Resolve), "A candidate hit shields the press from the native editor");
+        pressHit = false;
+        shield.TakeClick()?.Invoke();
+        Check(selected == "Depot" && resolutions == 2 && shield.TakeClick() == null, "The hit found on press is delivered once even after geometry changes");
+    }
+    static void FailedWorldPressClearsPreviousOffers() {
+        var target = new SelectionCandidate(new object(), SelectionIdentity.SceneObject(new TargetIdentity("scene", "depot", "Culler")), "Depot");
+        var candidates = new Candidates();
+        candidates.Items.Add(target);
+        var session = new SelectionSession(candidates);
+        session.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
+        var shield = session.WorldInput;
+        Check(shield.Press(() => (true, () => session.Pending.Offer(new[] { target }))), "The first press hits a candidate");
+        shield.TakeClick()();
+        shield.ReleasePointer();
+        Check(session.Pending.Candidate == target, "The first press leaves a candidate ready to confirm");
+
+        var failure = new InvalidOperationException("Candidate resolution failed");
+        var reported = false;
+        try { shield.Press(() => throw failure); }
+        catch (InvalidOperationException e) when (ReferenceEquals(e, failure)) { reported = true; }
+
+        Check(reported && !shield.Captured && shield.TakeClick() == null, "The failed press reports its error without claiming native input");
+        Check(session.Pending.Offers.Count == 0 && session.Pending.Candidate == null && !session.Confirm(),
+            "Confirm cannot accept a candidate from an earlier press after a pick failure");
+        Check(session.Pending.Problem == null, "A failed press leaves the error as the only footer message");
+    }
+    static void WorldChoiceExitsReleaseInput() {
+        var target = new SelectionCandidate(new object(), SelectionIdentity.SceneObject(new TargetIdentity("scene", "depot", "Culler")), "Depot");
+        var candidates = new Candidates();
+        candidates.Items.Add(target);
+        void CheckExit(string name, Action<SelectionSession> exit) {
+            var session = new SelectionSession(candidates);
+            session.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
+            session.Pending.Offer(new[] { target });
+            var shield = session.WorldInput;
+            Check(shield.Press(() => (true, () => throw new Exception("The old press must be discarded"))), name + " starts with a captured press");
+            var released = false;
+            shield.ChoiceEnded += () => released = true;
+            exit(session);
+            Check(session.Pending == null && !shield.Captured && shield.TakeClick() == null && released,
+                name + " immediately releases the native shield and discards the pending click");
+        }
+        CheckExit("Confirm", session => Check(session.Confirm(), "Confirm accepts the offered identity"));
+        CheckExit("Cancel", session => session.Cancel());
+        CheckExit("Escape", session => Check(CommandBand.HandleEscapeChoice(
+            CommandBand.Escape(false, session.Pending.ListOpen, session.Pending != null, false, false, false),
+            session.Pending.CloseList, () => session.Cancel()), "Escape consumes the pending choice"));
+        CheckExit("Window close", session => session.Cancel(windowClosed: true));
+    }
+    static void WorldChoiceExitBindings([CallerFilePath] string test = "") {
+        var source = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(test), "..", "..", "Src", "RailroaderScenePatcher"));
+        string Read(string name) => File.ReadAllText(Path.Combine(source, name));
+        var layout = Read("ScenePatcherLayout.cs");
+        Check(layout.Contains("none, ConfirmSelection)"), "The Confirm footer action calls ConfirmSelection");
+        Check(layout.Contains("null, CancelSelection)"), "The Cancel footer action calls CancelSelection");
+        var entry = Read("EntryPoint.cs");
+        Check(entry.Contains("var candidate = selection.Confirm();"), "The Confirm handler confirms the active selection");
+        Check(layout.Contains("CancelSelection() { CancelSelection(windowClosed: false); }") && layout.Contains("selection?.Cancel(windowClosed);"),
+            "The Cancel handler cancels the active selection");
+        Check(entry.Contains("CommandBand.HandleEscapeChoice(escape, () => selection.Pending.CloseList(), CancelSelection)"), "The Escape handler uses the choice routes");
+        Check(entry.Contains("new NativePresentation(DrawWindow, WindowClosed)"), "The native close transition calls WindowClosed");
+        Check(entry.Contains("CancelSelection(windowClosed: true);"), "WindowClosed closes the active selection");
+        var presentation = Read("NativePresentation.cs");
+        Check(presentation.Contains("window.NativeWindow.OnShownDidChange += ShownChanged;") && presentation.Contains("HelpRegion = null;\n            closed();"),
+            "The native shown transition notifies the window-close handler");
+        var input = Read("InspectionInputBlocker.cs");
+        Check(input.Contains("inspectShield.ChoiceEnded += EndInspectionChoice;") && input.Contains("WorldInputHooks.OverlayShielded = false;"),
+            "The native overlay follows the selection session's shield release");
+    }
     internal static void Run() {
+        WorldChoiceExitBindings();
+        WorldPressKeepsItsOwner();
+        FailedWorldPressClearsPreviousOffers();
+        WorldChoiceExitsReleaseInput();
         var scene = new Scene();
         var original = new Box { X = 7 }; var replacement = new Box { X = 9 };
         scene.Objects["original"] = new List<object> { original };

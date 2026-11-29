@@ -144,6 +144,8 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<double> Position { get; }
         public IReadOnlyList<double> Rotation { get; }
         public IReadOnlyList<string> Bindings { get; }
+        // The serialized marker location, independent of the formatted binding and its segment length.
+        public TrackLocation MarkerLocation { get; }
         public IReadOnlyList<string> Dependencies { get; }
         public IReadOnlyList<string> Problems { get; }
         public string Operations { get; }
@@ -201,7 +203,8 @@ namespace RailroaderScenePatcher.Core {
         }
         public SceneObservation(object handle, TargetIdentity identity, string family, bool active, IEnumerable<double> position,
             IEnumerable<double> rotation, IEnumerable<string> bindings, IEnumerable<string> dependencies, IEnumerable<string> problems, string operations,
-            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null) {
+            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null) {
+            MarkerLocation = markerLocation;
             GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
             Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
@@ -277,12 +280,11 @@ namespace RailroaderScenePatcher.Core {
         // window can tell why a list is empty. Zero and none for a scene that does not report its checks.
         public int CheckedCount { get; private set; }
         public IReadOnlyList<string> UnlistedReasons { get; private set; } = Array.Empty<string>();
-        // A stepped comparison of the scene with the snapshot, and how many scanned observations match each entry.
+        // A stepped comparison of the scene with the snapshot.
         IEnumerator<SceneObservation> check;
-        int[] checkMatches;
-        SceneObservation[] checkNear;
-        int checkSeen;
-        public bool CheckInProgress => check != null;
+        FreshnessComparison checkComparison;
+        bool checkRetried;
+        public bool CheckInProgress => check != null || checkRetried;
         // The number of stepped passes that ended without a difference.
         public int CompletedPasses { get; private set; }
         // A pin for an edit whose whole-scene comparison ran as a stepped pass, so that it does not block: it requires a
@@ -405,18 +407,50 @@ namespace RailroaderScenePatcher.Core {
         public void CheckFreshness() {
             if (IsStale) return;
             try {
-                var current = Inventoried(scene.Discover()).ToArray();
-                Conclude(current.Length, Entries.Select(e => current.Count(e.Matches)).ToArray(), Entries.Select(e => current.FirstOrDefault(c => SameObject(e, c))).ToArray());
+                for (var attempt = 0; attempt < 2; attempt++) {
+                    var current = Inventoried(scene.Discover()).ToArray();
+                    var comparison = new FreshnessComparison(current.Length, Entries.Select(e => current.Count(e.Matches)).ToArray(),
+                        Entries.Select(e => current.FirstOrDefault(c => SameObject(e, c))).ToArray());
+                    if (!Conclude(comparison, attempt == 0)) break;
+                }
             } catch (Exception e) { MarkStale("the scene check failed: " + e.GetBaseException().Message); }
             if (IsStale) CancelFreshnessCheck();
         }
         // Stale when the map context changed, the number of observations differs, or an entry does not match exactly one
         // current observation.
         static bool SameObject(SceneObservation a, SceneObservation b) => ReferenceEquals(a.Handle, b.Handle) && a.Identity.Component == b.Identity.Component;
-        void Conclude(int seen, int[] matches, SceneObservation[] near) {
-            if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); return; }
-            if (seen != Entries.Count) { MarkStale(seen + " observations instead of " + Entries.Count); return; }
-            for (var i = 0; i < matches.Length; i++) if (matches[i] != 1) { MarkStale(Name(Entries[i]) + (matches[i] == 0 ? (near != null && near[i] != null ? " changed (" + Entries[i].Difference(near[i]) + ")" : " changed or is missing") : " is observed " + matches[i] + " times")); return; }
+        sealed class FreshnessComparison {
+            public int Seen;
+            public readonly int[] Matches;
+            public readonly SceneObservation[] Near;
+
+            public FreshnessComparison(int seen, int[] matches, SceneObservation[] near) {
+                Seen = seen;
+                Matches = matches;
+                Near = near;
+            }
+        }
+        // Returns true when the whole comparison needs one fresh discovery.
+        bool Conclude(FreshnessComparison comparison, bool allowRetry) {
+            if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); return false; }
+            if (comparison.Seen != Entries.Count) { MarkStale(comparison.Seen + " observations instead of " + Entries.Count); return false; }
+            for (var i = 0; i < comparison.Matches.Length; i++) {
+                var matches = comparison.Matches[i];
+                if (matches == 1) continue;
+                var expected = Entries[i];
+                if (matches > 1) { MarkStale(Name(expected) + " is observed " + matches + " times"); return false; }
+                var current = comparison.Near[i];
+                // A native graph edit can briefly expose a different binding for an unrelated pad during the scan.
+                // Compare the observations from one new discovery together.
+                var padBindingChanged = current != null && expected.Family == SceneFamilies.CrossingPad
+                    && !TrackLocation.Same(expected.MarkerLocation, current.MarkerLocation);
+                if (allowRetry && padBindingChanged) return true;
+                var change = current == null ? " changed or is missing"
+                    : " changed (" + (padBindingChanged ? current.Difference(expected) : expected.Difference(current)) + ")";
+                MarkStale(Name(expected) + change);
+                return false;
+            }
+            return false;
         }
         static string Name(SceneObservation entry) => entry.DisplayName;
         void MarkStale(string reason) { if (!IsStale) StaleReason = reason; IsStale = true; }
@@ -427,31 +461,32 @@ namespace RailroaderScenePatcher.Core {
             if (more == null) throw new ArgumentNullException(nameof(more));
             if (IsStale) { CancelFreshnessCheck(); return; }
             try {
-                if (check == null) {
-                    if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); return; }
-                    checkMatches = new int[Entries.Count]; checkNear = new SceneObservation[Entries.Count]; checkSeen = 0;
-                    check = (scene is ISteppedInspectionScene stepped ? stepped.DiscoverInSteps() : scene.Discover()).GetEnumerator();
-                }
                 do {
+                    if (check == null) {
+                        if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); break; }
+                        checkComparison = new FreshnessComparison(0, new int[Entries.Count], new SceneObservation[Entries.Count]);
+                        check = (scene is ISteppedInspectionScene stepped ? stepped.DiscoverInSteps() : scene.Discover()).GetEnumerator();
+                    }
                     if (!check.MoveNext()) {
-                        Conclude(checkSeen, checkMatches, checkNear);
+                        var retry = Conclude(checkComparison, !checkRetried);
                         CancelFreshnessCheck();
+                        if (retry) { checkRetried = true; continue; }
                         if (!IsStale) CompletedPasses++;
                         return;
                     }
                     var current = check.Current;
                     if (current == null || Owned(current)) continue;
                     // More observations than entries, or a second match of one entry, cannot become equal again.
-                    if (++checkSeen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + Name(current));
-                    for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkNear[i] = current;
-                    for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkMatches[i] > 1) MarkStale(Name(Entries[i]) + " is observed " + checkMatches[i] + " times");
+                    if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + Name(current));
+                    for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.Near[i] = current;
+                    for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkComparison.Matches[i] > 1) MarkStale(Name(Entries[i]) + " is observed " + checkComparison.Matches[i] + " times");
                 } while (!IsStale && more());
             } catch (Exception e) { MarkStale("the scene check failed: " + e.GetBaseException().Message); }
             if (IsStale) CancelFreshnessCheck();
         }
         // Ends an unfinished pass without a conclusion.
         public void CancelFreshnessCheck() {
-            var ended = check; check = null; checkMatches = null; checkNear = null;
+            var ended = check; check = null; checkComparison = null; checkRetried = false;
             try { ended?.Dispose(); } catch { }
         }
     }

@@ -13,7 +13,7 @@ Use world markings to inspect a supported inventory object or choose a target fo
 
 Each square marker is at its object's position. Click its `+` to choose the object. If you click inside object frames without hitting a `+`, the patcher chooses the object whose `+` is nearest on screen. The candidate is blue and becomes a more saturated blue under the pointer. After you click, it stays plain blue. Click **Confirm** to turn its object frame and square marker gold. For an editable object, **Numeric** mode on the **Placement** tab shows the inspected placement.
 
-The footer's first message slot, **World choice**, tells you what to choose, for example `Choose an object in the world.` The native map editor can still respond to world clicks while **Select in world** is open. The game's own click spots, such as a station agent, don't open their windows while the choice is open.
+The footer's first message slot, **World choice**, tells you what to choose, for example `Choose an object in the world.` A click on a candidate's marker, label, or frame selects the candidate. Clicks elsewhere reach the native map editor and its world objects, such as a station agent.
 
 After you click a candidate, the footer shows it on a blue `Object <n>: …` line and enables **Details**. Click **Details** to show its scene, path, component, and any binding identifiers below that line. Click it again to hide them.
 

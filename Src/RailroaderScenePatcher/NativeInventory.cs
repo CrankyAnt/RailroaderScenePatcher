@@ -468,6 +468,7 @@ namespace RailroaderScenePatcher {
             if (scanErrors != 0) problems.Add("Direct-reference scan incomplete: " + scanErrors + " unreadable fields");
             void Read(Action action) { try { action(); } catch (Exception e) { problems.Add("Inspection unavailable: " + e.GetBaseException().Message); } }
             var marker = TypeName(c) == Marker ? c : Get(go, Marker);
+            TrackLocation markerLocation = null;
             // The holders of a duplicate marker ID; their lines and problem follow once the object's capability is known.
             MarkerIdHolders markerHolders = null;
             if (marker != null) Read(() => {
@@ -482,7 +483,9 @@ namespace RailroaderScenePatcher {
                 var follower = Get(go, Relative);
                 var follows = follower != null && Field(follower, "targetActiveFollowsTrackGroup") is bool flag && flag;
                 var before = problems.Count;
-                MarkerLocation(Field(marker, "_location"), need, enabled, follows, bindings, problems, segmentIds, graphError, family == "Crossing pad marker");
+                var storedLocation = Field(marker, "_location");
+                markerLocation = StoredLocation(storedLocation);
+                MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, segmentIds, graphError, family == "Crossing pad marker");
                 if (reading.Need == BindingNeed.ReadAnyway) anyway.AddRange(problems.Skip(before));
                 // Every setup and car placement that reads a starter placement marker, with its cars and wreck setting.
                 bindings.AddRange(reading.Readers);
@@ -829,7 +832,7 @@ namespace RailroaderScenePatcher {
                 active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
                 bindings, duplicate.Concat(dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal)), defects, operations, runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal), enabled, notes, only, displayName: displayName, groupPath: groupPath,
                 category: topObject ? verdict?.Category : crossingObject ? SceneObjectCategories.GradeCrossing : null, subcategory: topObject ? verdict?.Subcategory : null, bridge: topObject && verdict != null ? verdict.Bridge : BridgeKind.None,
-                holderPath: spanHolder == null ? null : BoardScene.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition);
+                holderPath: spanHolder == null ? null : BoardScene.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation);
         }
         // The names of the objects that enclose a transform, from its parent upwards.
         static IReadOnlyList<string> Ancestors(Transform t) { var names = new List<string>(); for (var p = t.parent; p != null; p = p.parent) names.Add(p.name); return names; }

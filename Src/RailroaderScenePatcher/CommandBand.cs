@@ -382,6 +382,14 @@ namespace RailroaderScenePatcher {
             : gizmo ? EscapeStep.CancelGizmo
             : snap ? EscapeStep.CancelSnap
             : EscapeStep.None;
+
+        internal static bool HandleEscapeChoice(EscapeStep step, Action closeList, Action cancelChoice) {
+            switch (step) {
+                case EscapeStep.CloseList: closeList(); return true;
+                case EscapeStep.CancelChoice: cancelChoice(); return true;
+                default: return false;
+            }
+        }
         // The supported edits of a top scene object of the Scene object family.
         internal const string GroupOperations = "Move, rotate, enable, or disable the whole group. Its parts move with it.";
         internal const string Decorative = "Decorative. Moving or disabling this group changes no game function.";
@@ -902,9 +910,16 @@ namespace RailroaderScenePatcher {
             ShownFamily(entry) + ": " + entry.Identity.Path + (entry.Active ? "" : " [inactive]");
         // Whether the game's own world click targets, such as a station's click spot that opens its window, are off.
         // While the Scene Patcher gizmo is shown they take no hover and no click. A click (an activation) is off while
-        // an edit is open, a world label shields the pointer, or a world choice is pending: that click is the choice's.
-        internal static bool BlocksPickable(bool gizmoShown, bool activation, bool editOpen, bool overlayShielded, bool choicePending) =>
-            gizmoShown || activation && (editOpen || overlayShielded || choicePending);
+        // an edit is open or a candidate shields the pointer.
+        internal static bool BlocksPickable(bool gizmoShown, bool activation, bool editOpen, bool overlayShielded) =>
+            gizmoShown || activation && (editOpen || overlayShielded);
+        internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) =>
+            editOpen || gizmoDragging || padBlocks;
+        internal static void SetBoxEditLock(ref bool editOpen, bool open, Action cancelDrag) {
+            if (editOpen == open) return;
+            editOpen = open;
+            if (open) cancelDrag();
+        }
         // Whether the window of the attached native map editor is built now: none stands yet, the pointer input it needs
         // is available, and no earlier build for this map editor failed. The input can become available frames after
         // the map editor appeared, as after a Map Editor reload in the same world.

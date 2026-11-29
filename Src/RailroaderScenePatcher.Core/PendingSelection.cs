@@ -127,6 +127,13 @@ namespace RailroaderScenePatcher.Core {
             Problem = bound != null ? CurrentBindingOffer(bound.Identity) : Offers.Count == 0 ? NoOffer :
                 Offers.Count > 1 ? SeveralOffers : null;
         }
+        public void ClearOffers() {
+            Offers = Array.Empty<SelectionCandidate>();
+            Candidate = null;
+            Highlight = null;
+            crossingSetup = false;
+            Problem = null;
+        }
         // A group's objects or overlapping markers offer a list next to the pointer. The same number names each
         // offer wherever the panel lists it.
         public const string SeveralOffers = "More than one world-choice candidate is available. " + WindowGuidance.SelectOfferRow;
@@ -248,8 +255,12 @@ namespace RailroaderScenePatcher.Core {
         readonly ISelectionScene scene;
         public PendingSelection Pending { get; private set; }
         public ConfirmedSelection Confirmed { get; private set; }
+        public WorldPickShield WorldInput { get; }
 
-        public SelectionSession(ISelectionScene scene) { this.scene = scene ?? throw new ArgumentNullException(nameof(scene)); }
+        public SelectionSession(ISelectionScene scene) {
+            this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            WorldInput = new WorldPickShield(() => Pending?.ClearOffers());
+        }
 
         // inspectOnly says the choice only inspects its result: no scene patch file will name it.
         public void Begin(SelectionKind kind, string purpose, SelectionCandidate source = null, bool inspectOnly = false) {
@@ -259,14 +270,18 @@ namespace RailroaderScenePatcher.Core {
 
         public bool Confirm() {
             if (Pending == null || !Pending.Confirm()) return false;
+            var inspectOnly = Pending.InspectOnly;
             Confirmed = Pending.Confirmed;
             Pending = null;
+            if (inspectOnly) WorldInput.EndChoice();
             return true;
         }
 
-        public void Cancel() {
+        public void Cancel(bool windowClosed = false) {
+            var endsInspectionInput = windowClosed || Pending?.InspectOnly == true;
             Pending?.Cancel();
             Pending = null;
+            if (endsInspectionInput) WorldInput.EndChoice();
         }
         public void Clear() {
             Cancel();

@@ -174,12 +174,27 @@ static class LogModeTests {
             "Objects with one path and label are written once each: " + log.Lines.Count + " lines");
     }
 
+    sealed class CountedFailure : InvalidOperationException {
+        internal int DetailReads;
+        internal CountedFailure() : base("outer", new System.IO.IOException("disk full")) { }
+        public override string ToString() { DetailReads++; return base.ToString(); }
+    }
+
     static void ExceptionDetail() {
-        var failure = new InvalidOperationException("outer", new System.IO.IOException("disk full"));
+        var failure = new CountedFailure();
         var off = RecordingLog.Capture(false, () => PatcherLog.Error("The scene patch file wasn't saved", failure));
-        Assert(off.Lines.Count == 1 && off.At(LogLevel.Error).Single() == "The scene patch file wasn't saved: disk full", "Debug off writes the base message without a stack trace");
+        Assert(off.Lines.Count == 1 && off.At(LogLevel.Error).Single() == "The scene patch file wasn't saved: disk full" && failure.DetailReads == 0,
+            "Player mode writes the base message once and leaves the exception detail unformatted");
         var on = RecordingLog.Capture(true, () => PatcherLog.Error("The scene patch file wasn't saved", failure));
-        Assert(on.At(LogLevel.Error).Single() == "The scene patch file wasn't saved: disk full" && on.At(LogLevel.Debug).Single().Contains("System.InvalidOperationException"), "Debug on adds the full exception as a debug line");
+        Assert(on.At(LogLevel.Error).Single() == "The scene patch file wasn't saved: disk full" && on.At(LogLevel.Debug).Single().Contains(nameof(CountedFailure)) && failure.DetailReads == 1,
+            "Debug mode adds the full exception once as a debug line");
+        var debugOff = RecordingLog.Capture(false, () => PatcherLog.Debug("A diagnostic failed", failure));
+        Assert(debugOff.Lines.Count == 0, "A debug failure writes nothing with debug off");
+        var debugOn = RecordingLog.Capture(true, () => PatcherLog.Debug("A diagnostic failed", failure));
+        var debugLines = debugOn.At(LogLevel.Debug).ToArray();
+        Assert(debugLines.Length == 2 && debugLines[0] == "A diagnostic failed: disk full" &&
+            debugLines[1].StartsWith(PatcherLog.ExceptionDetail, StringComparison.Ordinal) && debugLines[1].Contains(nameof(CountedFailure)),
+            "A debug failure records its reason and full exception");
         // A sentence that ends with whom to report to takes the message after a colon, without a period before it.
         var report = RecordingLog.Capture(true, () => PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. Report this to the patcher maintainer.", failure));
         Assert(report.At(LogLevel.Warning).Single() == "The patcher couldn't add the Mods tab to Preferences. Report this to the patcher maintainer: disk full",

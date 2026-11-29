@@ -28,12 +28,10 @@ namespace RailroaderScenePatcher.Core {
         public static void Error(string text) => Write(LogLevel.Error, text);
         // A failure with its exception: player mode gets the base message, debug mode also the full exception, marked as
         // the detail of the line before it.
-        public static void Error(string text, Exception failure) {
-            Write(LogLevel.Error, WithReason(text, failure));
-            if (failure != null) Debug(() => ExceptionDetail + failure);
-        }
-        public static void Warning(string text, Exception failure) {
-            Write(LogLevel.Warning, WithReason(text, failure));
+        public static void Error(string text, Exception failure) => WriteFailure(LogLevel.Error, text, failure);
+        public static void Warning(string text, Exception failure) => WriteFailure(LogLevel.Warning, text, failure);
+        static void WriteFailure(LogLevel level, string text, Exception failure) {
+            Write(level, WithReason(text, failure));
             if (failure != null) Debug(() => ExceptionDetail + failure);
         }
         // The reason an exception gives in a message. A reflected call into the game wraps the game's own exception in a
@@ -53,7 +51,7 @@ namespace RailroaderScenePatcher.Core {
         static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
         // The start of the debug line that carries the exception a reflected game call threw.
         public const string GameCallDetail = "Game call exception: ";
-        // The start of the debug line that carries a warning's or error's full exception.
+        // The start of the debug line that carries the full exception for the preceding message.
         public const string ExceptionDetail = "Exception detail for the line above: ";
         // Joins a sentence and the exception message once: "... Report this to the patcher maintainer: <message>", never
         // a period before the colon.
@@ -69,6 +67,9 @@ namespace RailroaderScenePatcher.Core {
             text.IndexOfAny(LineBreaks) < 0 ? text : String.Join(" | ", text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries));
         static readonly char[] LineBreaks = { '\r', '\n' };
         public static void Debug(string text) { if (DebugEnabled) Write(LogLevel.Debug, text); }
+        public static void Debug(string text, Exception failure) {
+            if (DebugEnabled) WriteFailure(LogLevel.Debug, text, failure);
+        }
         // A debug line that costs work to build is built only while the debug option is on.
         public static void Debug(Func<string> text) {
             if (!DebugEnabled || text == null) return;

@@ -97,6 +97,9 @@ static class InspectionTests {
         result = new PatchEngine(mutable).Apply(scenePatchFile, "pack", new Dictionary<string, InspectedTarget> { ["move"] = expected });
         Check(!result.Outcomes["move"].Applied && mutable.MutationCalls == mutationCount, "Changed binding after inspection cannot authorize a placement edit");
         SteppedFreshness();
+        FreshnessConfirmsAChangedPadBinding();
+        PadFreshnessChecksTheOtherEntriesOnRetry();
+        SteppedPadFreshnessRetryUsesTheFrameBudget();
         ComponentsLeavingDuringAPass();
         OwnedRuntimeObjectsDoNotMakeTheSnapshotStale();
         AnEquipmentEditAddsNoInventoryEntries();
@@ -267,6 +270,107 @@ static class InspectionTests {
         parts.Reads.Clear(); parts.FailingRead = sign;
         Check(parts.Discover().Count() == 2 && parts.Reads.SequenceEqual(new[] { "read Widget", "reads done", "classify Widget", "classify Sign", "classify Holder", "classify Board", "classified", "observe Sign", "observe Board" }),
             "A stopped owner walk reads no further owner and still observes the candidates: " + String.Join(", ", parts.Reads));
+    }
+
+    sealed class PadInspection : ITargetedInspectionScene, ISteppedInspectionScene {
+        public IEnumerable<string> MapIds => new[] { "map" };
+        public SceneObservation Scanned, Current, Refreshed, Other, RetriedOther;
+        public int Discoveries, WholeDiscoveries, Observations;
+        public IEnumerable<SceneObservation> Discover() {
+            WholeDiscoveries++;
+            return DiscoverInSteps();
+        }
+        public IEnumerable<SceneObservation> DiscoverInSteps() {
+            var retry = ++Discoveries > 2;
+            Observations++;
+            yield return retry && Refreshed != null ? Refreshed : Scanned;
+            var other = retry ? RetriedOther : Other;
+            if (other != null) { Observations++; yield return other; }
+        }
+        public SceneObservation Observe(object handle, TargetIdentity identity) => Current;
+    }
+
+    static SceneObservation PadAt(object handle, string segment, double distance, string location) =>
+        new SceneObservation(handle, new TargetIdentity("scene", "World/Crossing Pad", "Track.TrackCurveMeshBuilder", CrossingPadScene.Structure),
+            SceneFamilies.CrossingPad, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { location },
+            Array.Empty<string>(), Array.Empty<string>(), "Bind", markerLocation: new TrackLocation(segment, "a", distance));
+
+    static void FreshnessConfirmsAChangedPadBinding() {
+        var handle = new object();
+        var original = PadAt(handle, "Sbye", 85.445, "Marker segment=Sbye; end=A; distance=85.445; segment length=99.15");
+        var transient = PadAt(handle, "Spx4", 29.1735, "Marker segment=Spx4; end=A; distance=29.1735; segment length=109.8501");
+        var changed = PadAt(handle, "Sbye", 80, "Marker segment=Sbye; end=A; distance=80; segment length=99.15");
+        var lengthChanged = PadAt(handle, "Sbye", 85.445, "Marker segment=Sbye; end=A; distance=85.445; segment length=100");
+        var lengthScene = new PadInspection { Scanned = original };
+        var lengthInventory = new SceneInventory(lengthScene); lengthInventory.Refresh();
+        lengthScene.Scanned = lengthChanged;
+        lengthInventory.CheckFreshness();
+        Check(lengthInventory.IsStale && lengthScene.Discoveries == 2, "A length-only change does not trigger another discovery");
+        foreach (var stepped in new[] { false, true }) {
+            SceneInventory Compare(SceneObservation retried) {
+                var scene = new PadInspection { Scanned = original, Current = transient, Refreshed = retried };
+                var inventory = new SceneInventory(scene);
+                inventory.Refresh();
+                scene.Scanned = transient;
+                if (stepped) inventory.AdvanceFreshnessCheck(() => true);
+                else inventory.CheckFreshness();
+                Check(scene.Discoveries == 3, "A changed serialized pad binding gets exactly one retry");
+                return inventory;
+            }
+            var inventory = Compare(original);
+            Check(!inventory.IsStale && inventory.PinCompared(inventory.Entries.Single()) != null,
+                "A retry that matches the snapshot leaves the inspected pad available for Set");
+            inventory = Compare(changed);
+            Check(inventory.IsStale && inventory.StaleReason.Contains("distance=80") && !inventory.StaleReason.Contains("Spx4"),
+                "A persistently changed pad still blocks Set and names the binding from the retry: " + inventory.StaleReason);
+        }
+    }
+
+    static void PadFreshnessChecksTheOtherEntriesOnRetry() {
+        var handle = new object();
+        var original = PadAt(handle, "Sbye", 50, "Marker segment=Sbye");
+        var transient = PadAt(handle, "Spx4", 50, "Marker segment=Spx4");
+        var sign = new object();
+        foreach (var stepped in new[] { false, true }) {
+            var scene = new PadInspection {
+                Scanned = original, Current = transient, Refreshed = original,
+                Other = Thing(sign, "Sign"), RetriedOther = Thing(sign, "Sign", active: false)
+            };
+            var inventory = new SceneInventory(scene);
+            inventory.Refresh();
+            scene.Scanned = transient;
+            if (stepped) inventory.AdvanceFreshnessCheck(() => true);
+            else inventory.CheckFreshness();
+            Check(inventory.IsStale && inventory.StaleReason == "Sign changed (activity)",
+                "A recovered pad does not hide an unrelated change on the retry: " + inventory.StaleReason);
+        }
+    }
+
+    static void SteppedPadFreshnessRetryUsesTheFrameBudget() {
+        var handle = new object();
+        var original = PadAt(handle, "Sbye", 50, "Marker segment=Sbye");
+        var transient = PadAt(handle, "Spx4", 50, "Marker segment=Spx4");
+        var sign = Thing(new object(), "Sign");
+        var scene = new PadInspection { Scanned = original, Current = transient, Refreshed = original, Other = sign, RetriedOther = sign };
+        var inventory = new SceneInventory(scene);
+        inventory.Refresh();
+        var pad = inventory.Entries[0];
+        scene.Scanned = transient;
+        var one = new Func<bool>(() => false);
+
+        // The first two frames read one observation apiece. The third finishes the first discovery.
+        for (var i = 0; i < 3; i++) inventory.AdvanceFreshnessCheck(one);
+        Check(scene.Discoveries == 2 && scene.Observations == 4 && inventory.CheckInProgress && inventory.CompletedPasses == 0,
+            "The retry remains pending when the frame budget ends with the first discovery");
+        inventory.AdvanceFreshnessCheck(one);
+        Check(scene.Discoveries == 3 && scene.WholeDiscoveries == 1 && scene.Observations == 5 &&
+            inventory.CheckInProgress && Refused(() => inventory.PinAfterPass(pad, 0)),
+            "One frame advances one observation of the stepped retry, which still cannot authorize Set");
+        inventory.AdvanceFreshnessCheck(one);
+        inventory.AdvanceFreshnessCheck(one);
+        Check(!inventory.IsStale && !inventory.CheckInProgress && scene.Observations == 6 &&
+            inventory.CompletedPasses == 1 && inventory.PinAfterPass(pad, 0) != null,
+            "The completed retry authorizes the pin and counts as one pass");
     }
 
     // The panel's inventory notice says that edits are refused only in the states in which a pin refuses them.
