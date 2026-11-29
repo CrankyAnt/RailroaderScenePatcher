@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Linq;
+using RailroaderScenePatcher.Core;
 
 namespace RailroaderScenePatcher {
     // Presentation of the inventory's pattern refusals. Runtime checks retain their diagnostic detail; the window
@@ -24,7 +25,7 @@ namespace RailroaderScenePatcher {
             ConstructionController = "It has a construction controller", OnMilepost = "Edit it on its milepost",
             OnCrossingPad = "Edit it on its crossing pad", OnGroup = "Edit it on its group",
             WholeGroup = "Edit the whole group instead", Parts = "Edit its parts directly", Groups = "Edit its groups instead",
-            EquipmentUnread = "Its lights, gates and bells can't be read";
+            EquipmentUnread = "Its lights, gates and bells can't be read", WholeMoveDistanceLimit = "Moving parts are over 373 meters apart";
 
         internal static string Short(string reason) => Describe(reason, Structure);
         // Other failures, such as an invalid entered value or incomplete cleanup, keep their own correction text.
@@ -40,6 +41,7 @@ namespace RailroaderScenePatcher {
         // rule names returns Structure; the fallbacks of Short and Message are not rules.
         internal static string Matched(string reason) {
             if (reason == null) return null;
+            if (reason == WholeMoveDistance.Reason || reason == WholeMoveDistanceLimit) return WholeMoveDistanceLimit;
             var text = CommandBand.Sentence(reason).TrimEnd('.');
             if (Known.Contains(text, StringComparer.Ordinal)) return text;
             bool Has(string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;

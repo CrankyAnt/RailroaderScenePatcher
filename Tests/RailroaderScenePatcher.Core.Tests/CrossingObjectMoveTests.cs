@@ -78,6 +78,7 @@ static class CrossingObjectMoveTests {
         public void SetActive(object group, bool active) { Mutations++; ((Node)group).Active = active; }
         public void SetPlacement(object group, Placement placement) { Mutations++; SetWorld((Node)group, placement); }
         public IReadOnlyList<object> FindParts(string scene, string path) => All.Where(n => !n.Crossbuck && n.Top != null && n.Path == path).Cast<object>().ToList();
+        public IEnumerable<object> WholeMoveParts(object group) => ((Node)group).Below();
         public string PartRefusal(object part) => null;
         public string ActivityRefusal(object part) => null;
         public string FollowingRefusal(object target) => null;
@@ -106,6 +107,7 @@ static class CrossingObjectMoveTests {
         public string Refusal(object group) => null;
         public string DisableRefusal(object target) => null;
         public GroupObservation Observe(object group) => tree.Observe(group);
+        public IEnumerable<object> WholeMoveParts(object group) => tree.WholeMoveParts(group);
         public void SetActive(object group, bool active) => throw new InvalidOperationException(CrossingObjectScene.NoActivity);
         public void SetPlacement(object group, Placement placement) => tree.SetPlacement(group, placement);
         public IReadOnlyList<object> Stays(object group) => ((Node)group).Below().Where(n => n.Pad).Cast<object>().ToList();
@@ -271,6 +273,8 @@ static class CrossingObjectMoveTests {
         MovingTheCrossingMovesItsCrossbucksTogether();
         RotatingTheCrossingTurnsItsCrossbucksAboutIt();
         PadsStayAndKeepTheirTrackBinding();
+        ASpreadCrossingRefusesAWholeMove();
+        ASpreadCrossingRefusesAGizmoPreview();
         ACrossbuckWithItsOwnPlacementMovesWithTheCrossing();
         OwnPlacementsReachTheSamePlaceInEitherKeyOrderAndInTwoFiles();
         RemovalReturnsACrossbuckToItsPlaceInTheMovedCrossing();
@@ -308,6 +312,36 @@ static class CrossingObjectMoveTests {
         Assert(Near(Tree.World(f.Pad).Position, pad.Position) && SameTurn(Tree.World(f.Pad).Rotation, pad.Rotation), "The pad is where it was: " + f.Layout());
         Assert(f.Pad.Binding == "Nnew/a/5" && f.Pad.PadId == "Malk", "The pad keeps its track binding and marker ID");
         Assert(f.OldRiver.All(c => Near(Tree.World(c).Position, new double[] { 5350 + 700 * Array.IndexOf(f.OldRiver, c), 10, 5747 })), "No other crossing moved");
+    }
+
+    static void ASpreadCrossingRefusesAWholeMove() {
+        var f = new Fixture();
+        f.NwSign.Position = new[] { -187.0, 0, 0 };
+        f.SeSign.Position = new[] { 187.0, 0, 0 };
+        var outcome = f.Engine.Apply(Doc(MoveCrossing("move-crossing", Shifted, Quarter))).Outcomes.Values.Single();
+        Assert(!outcome.Applied && outcome.Error == "Two moving parts are more than 373 meters apart." && f.Tree.Mutations == 0,
+            "Crossbucks 374 metres apart refuse whole placement before any mutation: " + outcome.Error);
+        foreach (var sign in new[] { f.NwSign, f.SeSign }) {
+            var before = Fixture.Where(sign);
+            var other = sign == f.NwSign ? f.SeSign : f.NwSign;
+            var otherBefore = Fixture.Where(other);
+            var at = Plus(before, new[] { 0.0, 0, 5 });
+            var part = f.Engine.Apply(Doc(MoveCrossbuck("part", sign.Name, at))).Outcomes.Values.Single();
+            Assert(part.Applied && Near(Fixture.Where(sign), at) && Near(Fixture.Where(other), otherBefore) && Near(Fixture.Where(f.Alarka), Home),
+                "Each crossbuck still moves on its own: " + part.Error);
+        }
+    }
+
+    static void ASpreadCrossingRefusesAGizmoPreview() {
+        var f = new Fixture();
+        f.SeSign.Position = new[] { 400.0, 0, 0 };
+        var inventory = new SceneInventory(f.Scene);
+        inventory.Refresh();
+        var entry = inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Alarka));
+        var gesture = new PlacementGesture(f.Engine, f.Session(out _, out _), entry.Identity, inventory.Pin(entry));
+        var preview = gesture.Preview(new Placement(Shifted, Quarter));
+        Assert(!preview.Applied && preview.Error.Contains("373 meters") && f.Tree.Mutations == 0,
+            "A gizmo preview refuses the same spread before moving the crossing: " + preview.Error);
     }
 
     static void ACrossbuckWithItsOwnPlacementMovesWithTheCrossing() {

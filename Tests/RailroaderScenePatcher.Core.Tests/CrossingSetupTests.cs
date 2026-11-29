@@ -182,7 +182,7 @@ static class CrossingSetupTests {
             East = Controller.Add(new FakePart { Id = "Track 1 East#9", Offset = new[] { 0.0, 0, 0 }, Empty = true });
             Island = Controller.Add(new FakePart { Id = "Track 1 Island#10", Offset = new[] { 0.0, 0, 0 }, Empty = true });
             West = Controller.Add(new FakePart { Id = "Track 1 West#11", Offset = new[] { 0.0, 0, 0 }, Empty = true });
-            Sign = Controller.Add(new FakePart { Id = "Whistle Sign E#12", Offset = new[] { 200.0, 0, 60 } });
+            Sign = Controller.Add(new FakePart { Id = "Whistle Sign E#12", Offset = new[] { 400.0, 0, 60 } });
             foreach (var kept in new[] { Pad1, Pad2, East, Island, West, Sign }) World.Staying.Add(kept);
             Culler = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Radius = 30, Authored = 30, Lists = { Outer1, Outer2 } };
             Controller.Cullers.Add(Culler);
@@ -211,7 +211,7 @@ static class CrossingSetupTests {
         public bool Kept(double[] place = null, FakeGroup group = null) {
             place = place ?? Home; var parts = (group ?? Controller).Parts;
             bool Stands(int index, double[] offset) => Near(At(parts[index]), new[] { place[0] + offset[0], place[1] + offset[1], place[2] + offset[2] }) && SameTurn(Facing(parts[index]), Identity);
-            return Stands(6, new[] { 0.0, 0, -3 }) && Stands(7, new[] { 0.0, 0, 3 }) && Stands(8, new[] { 0.0, 0, 0 }) && Stands(9, new[] { 0.0, 0, 0 }) && Stands(10, new[] { 0.0, 0, 0 }) && Stands(11, new[] { 200.0, 0, 60 });
+            return Stands(6, new[] { 0.0, 0, -3 }) && Stands(7, new[] { 0.0, 0, 3 }) && Stands(8, new[] { 0.0, 0, 0 }) && Stands(9, new[] { 0.0, 0, 0 }) && Stands(10, new[] { 0.0, 0, 0 }) && Stands(11, new[] { 400.0, 0, 60 });
         }
         public bool Triggers(string segment, double distance, FakeCrossing crossing = null) => Crossings.Inner.Detects(crossing ?? Crossing, segment, distance);
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {
@@ -261,11 +261,17 @@ static class CrossingSetupTests {
 
     static void PadsSpansAndDetectionStayAfterAWholeMove() {
         var f = new Fixture(); var session = f.Session(out _, out _);
+        f.Pad1.Offset = new[] { -410.0, 0, -3 };
+        f.East.Offset = new[] { 520.0, 0, 0 };
+        var stationary = new[] { f.Pad1, f.Pad2, f.East, f.Island, f.West, f.Sign };
+        var positions = stationary.Select(f.At).ToArray();
+        bool StationaryPartsStay() => stationary.Select(f.At).Zip(positions, (after, original) => Near(after, original)).All(same => same)
+            && stationary.All(part => SameTurn(f.Facing(part), Identity));
         var before = session.Coverage(ControllerId()).Circuits.Single();
         Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "A train on the covered track triggers the crossing before the move");
         var moved = session.Edit(ControllerId(), new Placement(Shifted, Quarter), null);
         Assert(moved.Applied && f.Together(Shifted, 90), "The setup moved and turned as a whole: " + moved.Error + " " + f.Where());
-        Assert(f.Kept(), "The pads, the detection spans and the whistle sign are where they were: " + f.Where());
+        Assert(StationaryPartsStay(), "Distant pads, detection spans and whistle signs keep their positions and rotations: " + f.Where());
         var after = session.Coverage(ControllerId()).Circuits.Single();
         Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(new[] { "T1E", "T1I", "T1W" }), "The crossing keeps its circuit on the map's own detection spans: " + after.Value);
         Assert(f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0,
@@ -273,9 +279,9 @@ static class CrossingSetupTests {
         Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Detection still works for the track it covered, and for no other");
         // Coverage edits and the whole move live in one modification and do not disturb each other.
         var added = session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50)));
-        Assert(added.Applied && f.Triggers("Snew", 300) && f.Triggers("Sold", 300) && f.Together(Shifted, 90) && f.Kept(), "Detection added after the move applies and leaves the setup where it was moved to: " + added.Error + " " + f.Where());
+        Assert(added.Applied && f.Triggers("Snew", 300) && f.Triggers("Sold", 300) && f.Together(Shifted, 90) && StationaryPartsStay(), "Detection added after the move applies and leaves the setup where it was moved to: " + added.Error + " " + f.Where());
         var again = session.Edit(ControllerId(), new Placement(Home, Identity), null);
-        Assert(again.Applied && f.Together(Home) && f.Kept() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "A move back keeps the added detection: " + again.Error + " " + f.Where());
+        Assert(again.Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "A move back keeps the added detection: " + again.Error + " " + f.Where());
     }
     sealed class AnyTrack : ITrackPoseScene { public TrackPose TrackPose(TrackAnchor anchor) => new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }); }
     static SpanRange Range(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));

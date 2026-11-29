@@ -41,6 +41,8 @@ Some objects below a top scene object are not listed as parts:
 
 ## Move a group in the native map editor
 
+When two parts that move with the group are more than 373 meters apart, the **Placement** tab gives the reason and shows the group's position and rotation. Select a part to move it on its own. Parts that stay in place during a whole move are excluded from the distance check.
+
 1. Open **Scene Patcher** and click **Refresh** in the command band. Search for the group, for example `Bryson House Track`, and select its row in the outliner. You can also use **Select in world** to select it by its marking, as described in [select world targets](select-world-targets.md). On the **Object** tab, **Identity** shows the component `UnityEngine.Transform` and the structure `scene-object-v1`. **Use in the game** identifies the group as decorative.
 2. Click **Focus** in the command band to see the group.
 3. On the **Placement** tab, change the six **Numeric** fields for position in map coordinates and rotation in degrees. Click **Apply** at the bottom of the tab. You can also use **Gizmo** or **Snap**, as for other objects, unless a ground mask refuses the move; see [buildings with ground masks](#buildings-with-ground-masks). See [using transform gizmos](using-transform-gizmos.md) and [snapping to track](snapping-to-track.md).
@@ -70,7 +72,7 @@ Click **Remove modification** to restore a part's unmodified placement relative 
 
 A group can contain track markers. In either outliner view, find `Bryson Signs`, `Sylva Signs`, or `Signs` at Ela. Expand the group to see its signs. Each sign keeps its **Generic track marker** family and its own edits. From a sign's **Object** tab, click **Select group** beside **Part of** to inspect the whole group.
 
-To move or rotate the group, select its row and follow [move a group in the native map editor](#move-a-group-in-the-native-map-editor). Its parts and its markers move together and keep their placement relative to each other. Each marker keeps the track binding it had: its segment, end, and distance don't change, so the game still reads the marker at the same track location. To bind a marker to the place where it now stands, select the marker and set its binding, as described in [repair track bindings](repairing-track-bindings.md).
+Select the group's row to check whether it can move as a whole. In the base map, signs in Bryson and Ela are too far apart, so move them one at a time. When a group is within the distance limit, [move or rotate the group](#move-a-group-in-the-native-map-editor) to carry its parts and fixed markers together. Each marker keeps its segment, end, and distance, so the game still reads it at the same track location. To bind a marker to the place where it now stands, select the marker and set its binding. See [repair track bindings](repairing-track-bindings.md).
 
 A marker that follows a track stays on its track point when the group moves or rotates, as a crossing pad does. The rest of the group moves around it. To make the marker move with the group again, select it and click **Stop** on the **Placement** tab's **Follow** mode, as described in [follow a track](following-track.md).
 
