@@ -431,8 +431,8 @@ static class ReplacementMarkerIdTests {
         // The Object tab's Detected problems section agrees with the repair it offers: an inactive generic holder has no
         // problem, so the section says why instead of None detected beside Repair duplicate ID.
         var yardLines = Holders(w.Yard).Dependencies(w.Yard, true);
-        Assert(CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, yardLines) && !CommandBand.OffersDuplicateRepair(null, yardLines)
-            && !CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, Holders(w.Unrelated).Dependencies(w.Unrelated, true)),
+        Assert(CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, Holders(w.Yard).Duplicate) && !CommandBand.OffersDuplicateRepair(null, Holders(w.Yard).Duplicate)
+            && !CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, Holders(w.Unrelated).Duplicate),
             "Repair duplicate ID is offered for a generic track marker whose explanation names a duplicate marker ID");
         Assert(CommandBand.NoDetectedProblems(true) == "None while this marker is inactive. The patcher refuses changes to its activity, binding, and track-following placement until its duplicate marker ID is repaired.",
             "Beside the repair, the section says why the duplicate marker ID is no problem now and what it still refuses: " + CommandBand.NoDetectedProblems(true));
@@ -505,7 +505,7 @@ static class ReplacementMarkerIdTests {
         Assert(RailroaderScenePatcher.GuidedTaskState.Tasks.Contains(RailroaderScenePatcher.GuidedTaskKind.MarkerId), "The guided task list offers the replacement ID");
         Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, " Mx", "Mg6m").Contains("begins or ends with a space"), "A space at either end states the reason");
         Assert(RailroaderScenePatcher.CommandBand.ClearMarkerIdReason("Editing is unavailable.", true) == "Editing is unavailable.", "Clear ID follows the general edit block first");
-        Assert(RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m") == "Also using Mg6m" && RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m-yard") == "Still using Mg6m, the underlying ID",
+        Assert(RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m") == "Also using Marker ID Mg6m (ambiguous)" && RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m-yard") == "Still using Marker ID Mg6m, the underlying ID",
             "After the repair the caption no longer says the marker holds the underlying ID");
     }
 
@@ -678,7 +678,7 @@ static class ReplacementMarkerIdTests {
         var yard = Marker(YardPath);
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && w.Yard.Id == "Mg6m-yard", "The Yard Limit takes the replacement ID");
         Assert(w.Session.MarkerIdOf(yard) == "Mg6m-yard" && w.Session.HasMarkerId(yard), "The session reads the id and that this mod sets it");
-        Assert(w.Session.Changes(yard).Contains("Marker ID: from Mg6m to Mg6m-yard"), "The Changes tab names the replacement ID: " + String.Join(" | ", w.Session.Changes(yard)));
+        Assert(w.Session.Changes(yard).Contains("Marker ID: from Mg6m (unverified) to Mg6m-yard (unverified)"), "The Changes tab names the replacement ID: " + String.Join(" | ", w.Session.Changes(yard)));
         Persistence(true, all, "After the replacement ID");
         var enable = w.Session.Edit(yard, null, true);
         Assert(enable.Applied && w.Yard.Active && w.Own(w.Yard) == "S9sc|b|20", "Enable now applies and registers the Yard Limit under its replacement ID: " + enable.Error + " " + w.Registrations());

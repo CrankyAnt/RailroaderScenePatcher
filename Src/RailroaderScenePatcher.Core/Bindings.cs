@@ -35,8 +35,8 @@ namespace RailroaderScenePatcher.Core {
     }
     // One entry of the track graph's named-location registration for a marker's ID.
     public sealed class MarkerRegistration {
-        public MarkerRegistration(string bucket, TrackLocation location, bool holdsMarker, object owner = null, string ownerName = null) {
-            Bucket = bucket; Location = location; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName;
+        public MarkerRegistration(string bucket, TrackLocation location, bool holdsMarker, object owner = null, string ownerName = null, TargetIdentity ownerIdentity = null) {
+            Bucket = bucket; Location = location; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName; OwnerIdentity = ownerIdentity;
         }
         // The segment ID under which the graph files the entry.
         public string Bucket { get; }
@@ -48,14 +48,16 @@ namespace RailroaderScenePatcher.Core {
         public object Owner { get; }
         // The name of that scene marker, by scene and path; null when it is unknown.
         public string OwnerName { get; }
+        public TargetIdentity OwnerIdentity { get; }
     }
     // One scene marker that holds a marker ID: the world's handle of the object, its name and whether the native marker
     // lifecycle keeps it registered.
     public sealed class MarkerIdHolder {
-        public MarkerIdHolder(object handle, string name, bool registers) { Handle = handle ?? throw new ArgumentNullException(nameof(handle)); Name = name; Registers = registers; }
+        public MarkerIdHolder(object handle, string name, bool registers, TargetIdentity identity = null) { Handle = handle ?? throw new ArgumentNullException(nameof(handle)); Name = name; Registers = registers; Identity = identity; }
         public object Handle { get; }
         public string Name { get; }
         public bool Registers { get; }
+        public TargetIdentity Identity { get; }
     }
     // The scene markers that hold one marker ID. The game removes a marker's graph registration by marker ID from every
     // holder, so while the marker ID is a duplicate marker ID, an edit of one holder's activity, binding or
@@ -76,7 +78,7 @@ namespace RailroaderScenePatcher.Core {
         public MarkerIdHolders With(IEnumerable<MarkerRegistration> entries) {
             var all = (entries ?? Enumerable.Empty<MarkerRegistration>()).Where(e => e != null).ToArray();
             var owners = all.Where(e => e.Owner != null && !Holders.Any(h => ReferenceEquals(h.Handle, e.Owner)))
-                .Select(e => new MarkerIdHolder(e.Owner, e.OwnerName ?? "a scene marker that is not loaded", true));
+                .Select(e => new MarkerIdHolder(e.Owner, e.OwnerName ?? "a scene marker that is not loaded", true, e.OwnerIdentity));
             return new MarkerIdHolders(Id, Holders.Concat(owners), all);
         }
         public string Id { get; }
@@ -95,6 +97,11 @@ namespace RailroaderScenePatcher.Core {
         // sentences that follow the label of the action they refuse.
         public string Refusal(object self) => "Duplicate marker ID " + Id + " is used by " + Holders.Count + " scene markers, " + Names(self) + ". " + Reason;
         const string Reason = "When the game removes a marker's registration by marker ID, it removes the registration of every scene marker with that ID. You can't edit their activity, binding, or track-following placement until the duplicate marker ID is repaired. Reloading or choosing another track doesn't change the duplicate marker ID.";
+        public string DependencySummary(bool offer = false) => ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous)
+            + " is used by " + Holders.Count + " scene markers. " + Reason + (offer ? " " + ReplacementMarkerIds.Offer : "");
+        internal string WindowRefusal(object self, bool offer) => ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous) + " is used by "
+            + Prose.Join(Ordered(self).Select(holder => (holder.Identity == null ? holder.Name : ReferenceReadout.Target(holder.Identity, ReferenceStatus.Observed))
+                + " (" + Activity(holder) + ")")) + ". " + Reason + (offer ? " " + ReplacementMarkerIds.Offer : "");
         // The problem of an active holder that can receive a replacement ID: a duplicate marker ID is then a defect the
         // modder repairs with the patcher. An inactive holder, and a holder that cannot receive a replacement ID, such as a
         // crossing pad, show the explanation without a problem. Null for a marker ID that one scene marker holds.
@@ -645,7 +652,7 @@ namespace RailroaderScenePatcher.Core {
                 var holders = Holders(target);
                 if (holders != null && holders.Duplicate) {
                     if (dependent != null) throw new InvalidOperationException(Mismatched(holders, target, dependent));
-                    throw new InvalidPatchDefinitionException(Refused(holders, target));
+                    throw new InvalidPatchDefinitionException(Refused(holders, target), holders.WindowRefusal(target, Ids(target) != null));
                 }
             }
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
@@ -654,20 +661,29 @@ namespace RailroaderScenePatcher.Core {
                 throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. " + WindowGuidance.OmitActive);
             var location = state?.Marker?.Location;
             if (location == null) return;
-            var problem = Unresolved(location);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem);
+            var problem = Unresolved(location, out var readout);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem, readout);
         }
         // Why a location cannot be bound, or null: its segment must exist exactly once and contain the distance.
-        internal string Unresolved(TrackLocation location) {
+        internal string Unresolved(TrackLocation location, out string readout) {
+            readout = null;
             if (location.End != "a" && location.End != "b") return "Relationship end must be \"a\" or \"b\"";
             var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0) return "Relationship target segment " + location.Segment + " is missing";
-            if (lengths.Count > 1) return "Relationship target segment " + location.Segment + " is ambiguous";
-            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
+            if (lengths.Count == 0) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
+                return "Relationship target segment " + location.Segment + " is missing";
+            }
+            if (lengths.Count > 1) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
+                return "Relationship target segment " + location.Segment + " is ambiguous";
+            }
+            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(lengths[0]) + " length";
                 return "Distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is " + ShownNumber.Text(lengths[0]) + " m long";
+            }
             return null;
         }
-        bool Resolvable(TrackLocation location) => location != null && Unresolved(location) == null;
+        bool Resolvable(TrackLocation location) => location != null && Unresolved(location, out _) == null;
         // The scene markers that hold the marker's id, completed by the owners of its registrations wherever they are.
         MarkerIdHolders Holders(object target) => world.IdHolders(target)?.With(world.Registrations(target));
         // Whether one modification's state changes the marker's activity, binding or track-following placement: what

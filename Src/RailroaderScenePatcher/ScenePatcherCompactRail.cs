@@ -17,7 +17,6 @@ namespace RailroaderScenePatcher {
     // the bands, the actions and the outliner rows are the full window's own.
     public sealed partial class PatcherBehaviour {
         // The one field of construction segments.
-        const int CompactSegmentIdsField = 0;
 
         // What the rail shows for the active tab or guided task: its name, its context section and its idle actions.
         sealed class CompactView {
@@ -157,8 +156,9 @@ namespace RailroaderScenePatcher {
         }
 
         void CompactSegmentsContext(UIPanelBuilder builder) {
-            var ids = segmentFields[CompactSegmentIdsField];
-            var segments = String.IsNullOrWhiteSpace(ids) ? "None" : ids;
+            var ids = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)
+                .Select(reference => reference.Display(inventory?.IsStale == true)).ToArray();
+            var segments = ids.Length == 0 ? "None" : String.Join(", ", ids);
             Line(builder, "<style=FieldLabel>SEGMENTS</style> " + Literal(segments), "Construction segments", "Current construction segments: " + segments, LineHeight);
             CompactPositionOnlyLine(builder);
         }
@@ -170,7 +170,8 @@ namespace RailroaderScenePatcher {
                 // A role whose two ends lie on different segments names both.
                 var roles = Enumerable.Range(0, CircuitCoverage.Roles.Length).Select(role => {
                     var from = coverageFields[CoverageFormFields.First(role, false)]; var to = coverageFields[CoverageFormFields.First(role, true)];
-                    var segments = String.IsNullOrWhiteSpace(from) ? "none" : String.IsNullOrWhiteSpace(to) || to == from ? from : from + " to " + to;
+                    var distinct = new[] { from, to }.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+                    var segments = distinct.Length == 0 ? "None" : String.Join(" to ", distinct.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Unverified)));
                     return CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + segments;
                 }).ToArray();
                 // One line per role: the three on one line cut off the last role.
@@ -187,7 +188,7 @@ namespace RailroaderScenePatcher {
         void CompactBindingContext(UIPanelBuilder builder) {
             CompactBindingLine(builder);
             if (HasPickedBinding) {
-                var pickedText = CompactRail.LocationText(binding);
+                var pickedText = CompactRail.LocationText(binding, ReferenceStatus.Observed);
                 Line(builder, "<style=FieldLabel>PICKED</style> " + Tint(Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", LineHeight);
             } else if (IsPad) CompactEnabledLine(builder);
             else CompactPositionOnlyLine(builder);
@@ -224,10 +225,10 @@ namespace RailroaderScenePatcher {
             Line(builder, "<b>" + Literal(summary) + "</b>", "Guided task", summary, LineHeight);
             if (selected != null) CompactHonestPlacement(builder);
             if (GuidedSnapValues) {
-                var snapText = preparedSnap?.Identity.ToString() ?? "None chosen";
+                var snapText = ReferenceReadout.Selection(preparedSnap?.Identity, ReferenceStatus.Observed);
                 Line(builder, "<style=FieldLabel>SNAP TARGET</style> " + Literal(snapText), "Snap target", snapText, LineHeight);
             } else if (GuidedTrackValues) {
-                var draft = CompactRail.LocationText(guidedFields, "None entered");
+                var draft = CompactRail.LocationText(guidedFields, ReferenceStatus.Unverified);
                 Line(builder, "<style=FieldLabel>DRAFT LOCATION</style> " + Literal(draft), "Draft track location", draft, LineHeight);
             }
             Line(builder, "<style=Footnote>" + (guided.Kind == null ? "Choose a task in the full window." : "Switch to the full window to finish this guided task.") + "</style>", null, null, LineHeight);
@@ -235,7 +236,7 @@ namespace RailroaderScenePatcher {
 
         // The current track binding on one line: a crossing pad's, which places the pad, or a marker's.
         void CompactBindingLine(UIPanelBuilder builder) {
-            var bindingText = CompactRail.LocationText(CurrentBinding());
+            var bindingText = StoredBindingReadout();
             Line(builder, "<style=FieldLabel>" + (IsPad ? "PAD BINDING" : "TRACK BINDING") + "</style> " + Literal(bindingText),
                 IsPad ? "Crossing pad binding" : "Track binding",
                 IsPad ? "Track location: " + bindingText + ". The pad is generated along this binding and moves by it, not by its object position."
@@ -285,10 +286,10 @@ namespace RailroaderScenePatcher {
             Line(builder, "<style=FieldLabel>TRACK POINT</style> " + Literal(pointText), "Track point",
                 "Where the start setup places the front of this marker's car cut, in map coordinates: " + pointText + ". The marker's object position is not used.", LineHeight);
             var picked = HasPickedBinding;
-            var locationText = CompactRail.LocationText(picked ? binding : CurrentBinding());
+            var locationText = picked ? CompactRail.LocationText(binding, ReferenceStatus.Observed) : StoredBindingReadout();
             Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? Tint(Green, locationText) : Literal(locationText)),
                 picked ? "Picked track location" : "Track location",
-                (picked ? "Picked track location ready for Set: " : "Registered track location: ") + locationText + ".", LineHeight);
+                (picked ? "Picked track location ready for Set: " : "Stored track binding: ") + locationText + ".", LineHeight);
         }
 
         void CompactEnabledLine(UIPanelBuilder builder) {

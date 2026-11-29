@@ -463,8 +463,8 @@ static partial class CoverageTests {
         var (f, session, mapEditor, store) = Session();
         var preview = session.PreviewCoverage(Crossing, "Pipr", Selected());
         Assert(preview.Error == null && preview.Lines.Count == 2, "The preview reports every circuit: " + preview.Error);
-        Assert(preview.Lines[0].Contains("Snew end a 308 to 550 m") && preview.Lines[0].Contains("the map's own detection spans: approach A Pcyi, island Pipr, approach B Pws9") && preview.Lines[0].Contains("The map's own detection spans Pcyi, Pipr, Pws9 stay registered and stop triggering"), "The preview shows the selected tracks and the obsolete spans: " + preview.Lines[0]);
-        Assert(preview.Lines[1].StartsWith("Circuit P6id: retained", StringComparison.Ordinal), "The preview shows the retained circuit: " + preview.Lines[1]);
+        Assert(preview.Lines[0].Contains("Segment Snew / end a / 308 to 550 m") && preview.Lines[0].Contains("The map's own detection spans: Approach A Span ID Pcyi (unverified); Island Span ID Pipr (unverified); Approach B Span ID Pws9 (unverified)") && preview.Lines[0].Contains("Span ID Pws9 (unverified) stay registered and stop triggering"), "The preview shows the selected tracks and the obsolete spans: " + preview.Lines[0]);
+        Assert(preview.Lines[1].StartsWith("Circuit Span ID P6id (unverified): retained", StringComparison.Ordinal), "The preview shows the retained circuit: " + preview.Lines[1]);
         Assert(f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "A preview changes nothing");
         Assert(session.PreviewCoverage(Crossing, "Pzzz", Selected()).Error.Contains("not a circuit"), "The preview refuses an obsolete circuit");
         var select = session.Cover(Crossing, "Pipr", Selected());

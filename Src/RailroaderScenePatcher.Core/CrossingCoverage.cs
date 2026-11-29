@@ -202,22 +202,28 @@ namespace RailroaderScenePatcher.Core {
         internal static IReadOnlyList<string> Describe(CrossingCoverage current, CrossingCoverage desired) {
             if (current == null || desired == null) throw new InvalidOperationException("This object has no crossing coverage");
             var lines = new List<string>();
+            string Before(CircuitCoverage value) => ReferenceReadout.Coverage(value, _ => ReferenceStatus.Unverified, _ => ReferenceStatus.Unverified);
+            string Proposed(CircuitCoverage value) => ReferenceReadout.Coverage(value, _ => ReferenceStatus.Observed, _ => ReferenceStatus.Unverified);
             foreach (var circuit in desired.circuits) {
                 var now = current[circuit.Key];
                 var next = circuit.Value;
-                var name = DetectionAddition.Name(circuit.Key);
-                if (CircuitCoverage.Same(now, next)) { lines.Add(name + ": retained, " + next + "."); continue; }
+                var name = ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Unverified);
+                if (CircuitCoverage.Same(now, next)) { lines.Add(name + ": retained, " + Proposed(next) + "."); continue; }
                 if (next.Kind == CircuitKind.Added) {
-                    lines.Add(name + ": " + (now == null ? "new, " + next + ". The patcher adds a circuit with three spans it owns; the native circuits stay as they are." : now + " -> " + next + ". The spans the patcher owns for its previous tracks are removed."));
+                    lines.Add(name + ": " + (now == null ? "new, " + Proposed(next) + ". The patcher adds a circuit with three spans it owns; the native circuits stay as they are."
+                        : Before(now) + " -> " + Proposed(next) + ". The spans the patcher owns for its previous tracks are removed."));
                     continue;
                 }
-                var line = name + ": " + (now == null ? "unknown" : now.ToString()) + " -> " + next + ".";
-                if (now?.Kind == CircuitKind.Native) line += " The map's own detection spans " + String.Join(", ", now.SpanIds) + " stay registered and stop triggering this crossing.";
+                var line = name + ": " + Before(now) + " -> " + Proposed(next) + ".";
+                if (now?.Kind == CircuitKind.Native) line += " The map's own detection spans "
+                    + String.Join(", ", now.SpanIds.Select(id => ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Unverified)))
+                    + " stay registered and stop triggering this crossing.";
                 if (now?.Kind == CircuitKind.Tracks) line += " The spans the patcher owns for its previous tracks are removed.";
                 lines.Add(line);
             }
             foreach (var circuit in current.circuits.Where(c => c.Value.Kind == CircuitKind.Added && desired[c.Key] == null))
-                lines.Add(DetectionAddition.Name(circuit.Key) + ": " + circuit.Value + " -> deleted. Its circuit leaves the crossing and the spans the patcher owns for it are removed.");
+                lines.Add(ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Unverified) + ": " + Before(circuit.Value)
+                    + " -> deleted. Its circuit leaves the crossing and the spans the patcher owns for it are removed.");
             return lines;
         }
         internal static bool Same(CrossingCoverage a, CrossingCoverage b) {
@@ -468,8 +474,9 @@ namespace RailroaderScenePatcher.Core {
                     throw new InvalidOperationException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach");
                 if (circuit.Value.Ranges == null) continue;
                 for (var i = 0; i < 3; i++) {
-                    var problem = Unresolved(circuit.Value.Ranges[i]);
-                    if (problem != null) throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " " + CircuitCoverage.Roles[i] + ": " + problem);
+                    var problem = Unresolved(circuit.Value.Ranges[i], out var readout);
+                    if (problem != null) throw new ReferenceCheckException(DetectionAddition.Name(circuit.Key) + " " + CircuitCoverage.Roles[i] + ": " + problem,
+                        ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + ": " + (readout ?? problem));
                 }
             }
             var effective = Effective(target, baseline, coverage);
@@ -478,14 +485,23 @@ namespace RailroaderScenePatcher.Core {
         }
         // The coverage an application converges on: a complete coverage as it stands, any other laid over the observed one.
         CrossingCoverage Effective(object target, Baseline baseline, CrossingCoverage coverage) => coverage.Complete ? coverage : CrossingCoverage.Overlay(Observed(target, baseline), coverage);
-        string Unresolved(SpanRange range) {
+        string Unresolved(SpanRange range, out string readout) {
+            readout = null;
             foreach (var location in new[] { range.From, range.To }) {
                 if (location.End != "a" && location.End != "b") return "end must be \"a\" or \"b\"";
                 var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-                if (lengths.Count == 0) return "track segment " + location.Segment + " is missing";
-                if (lengths.Count > 1) return "track segment " + location.Segment + " is ambiguous";
-                if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
+                if (lengths.Count == 0) {
+                    readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
+                    return "track segment " + location.Segment + " is missing";
+                }
+                if (lengths.Count > 1) {
+                    readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
+                    return "track segment " + location.Segment + " is ambiguous";
+                }
+                if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
+                    readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(lengths[0]) + " length";
                     return "distance " + ShownNumber.Text(location.Distance) + " lies outside segment " + location.Segment;
+                }
             }
             if (TrackLocation.Same(range.From, range.To)) return "the selected track has no length";
             return null;

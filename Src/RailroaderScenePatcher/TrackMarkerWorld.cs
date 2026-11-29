@@ -257,7 +257,8 @@ namespace RailroaderScenePatcher {
                 var holder = owner as Component;
                 var ownerObject = holder != null && holder.GetType().FullName == MarkerType && Field(holder, "id") as string == id ? holder.gameObject : null;
                 result.Add(new MarkerRegistration((string)bucket.Key, new TrackLocation(seg == null ? null : (string)Field(seg, "id"), End(Field(at, "end")), (float)Field(at, "distance")), ReferenceEquals(owner, m),
-                    ownerObject, ownerObject == null ? null : Name(ownerObject)));
+                    ownerObject, ownerObject == null ? null : Name(ownerObject),
+                    ownerObject == null ? null : new TargetIdentity(ownerObject.scene.name, BoardScene.PathOf(ownerObject.transform), MarkerType)));
             }
             return result;
         }
@@ -271,7 +272,8 @@ namespace RailroaderScenePatcher {
         // the ID, each named by its scene and path.
         internal static MarkerIdHolders HoldersOf(string id, IEnumerable<Component> markers) =>
             new MarkerIdHolders(id, markers.Where(c => c != null && Field(c, "id") as string == id).GroupBy(c => c.gameObject)
-                .Select(g => new MarkerIdHolder(g.Key, Name(g.Key), g.Any(c => ((Behaviour)c).isActiveAndEnabled))));
+                .Select(g => new MarkerIdHolder(g.Key, Name(g.Key), g.Any(c => ((Behaviour)c).isActiveAndEnabled),
+                    new TargetIdentity(g.Key.scene.name, BoardScene.PathOf(g.Key.transform), MarkerType))));
         // The holder set of the guard for the inventory: the holders of the marker's ID among the discovery's loaded
         // markers, completed by the owners of its registrations, as the relationship completes IdHolders.
         internal static MarkerIdHolders HolderSet(Component m, IEnumerable<Component> markers) => HoldersOf((string)Field(m, "id"), markers).With(RegistrationsOf(m));

@@ -146,6 +146,24 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> Bindings { get; }
         // The serialized marker location, independent of the formatted binding and its segment length.
         public TrackLocation MarkerLocation { get; }
+        public string MarkerType { get; }
+        public ReferenceStatus MarkerLocationStatus { get; }
+        public IReadOnlyList<ObservedReference> ConnectionReferences { get; }
+        public IReadOnlyList<ObservedReference> DependencyReferences { get; }
+        public IReadOnlyList<HierarchyReference> HierarchyDependencies { get; }
+        public IReadOnlyList<HierarchyReference> RuntimeReferences { get; }
+        readonly IReadOnlyList<ObservedReference> coverageReferences;
+        public ReferenceStatus CoverageStatus(ReferenceKind kind, string id, bool stale) =>
+            stale ? ReferenceStatus.Unverified : coverageReferences.FirstOrDefault(reference => reference.Kind == kind && reference.Id == id)?.Status ?? ReferenceStatus.Unverified;
+        public string MarkerIdNote { get; }
+        public bool DuplicateMarkerId { get; }
+        public ReferenceStatus MarkerIdStatus { get; }
+        public IEnumerable<string> MissingConstructionSegments => ConnectionReferences
+            .Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment && reference.Status == ReferenceStatus.Missing)
+            .Select(reference => reference.Id);
+        public IEnumerable<string> BoundSegmentIds => new[] { MarkerLocation?.Segment }
+            .Concat(ConnectionReferences.Where(reference => reference.IsBinding).Select(reference => reference.Location?.Segment ?? reference.Id))
+            .Where(id => !String.IsNullOrWhiteSpace(id));
         public IReadOnlyList<string> Dependencies { get; }
         public IReadOnlyList<string> Problems { get; }
         public string Operations { get; }
@@ -192,8 +210,10 @@ namespace RailroaderScenePatcher.Core {
         // The binding line the inventory writes for a scene marker's marker ID and kind.
         public static string MarkerIdBinding(string id, string type) => MarkerIdLine + id + "; type=" + type;
         // The marker ID a scene marker's binding line holds, or null.
+        readonly string markerId;
         public string MarkerId {
             get {
+                if (markerId != null) return markerId.Length == 0 ? null : markerId;
                 var line = Bindings.FirstOrDefault(b => b.StartsWith(MarkerIdLine, StringComparison.Ordinal));
                 if (line == null) return null;
                 var end = line.IndexOf(';');
@@ -203,8 +223,23 @@ namespace RailroaderScenePatcher.Core {
         }
         public SceneObservation(object handle, TargetIdentity identity, string family, bool active, IEnumerable<double> position,
             IEnumerable<double> rotation, IEnumerable<string> bindings, IEnumerable<string> dependencies, IEnumerable<string> problems, string operations,
-            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null) {
+            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null,
+            string markerType = null, ReferenceStatus markerLocationStatus = ReferenceStatus.Unverified, IEnumerable<ObservedReference> connectionReferences = null,
+            IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
+            IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
+            IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed) {
             MarkerLocation = markerLocation;
+            MarkerType = markerType;
+            MarkerLocationStatus = markerLocationStatus;
+            ConnectionReferences = Array.AsReadOnly((connectionReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            DependencyReferences = Array.AsReadOnly((dependencyReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            HierarchyDependencies = Array.AsReadOnly((hierarchyDependencies ?? Enumerable.Empty<HierarchyReference>()).ToArray());
+            RuntimeReferences = Array.AsReadOnly((runtimeReferences ?? Enumerable.Empty<HierarchyReference>()).ToArray());
+            this.coverageReferences = Array.AsReadOnly((coverageReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            MarkerIdNote = markerIdNote;
+            DuplicateMarkerId = duplicateMarkerId;
+            MarkerIdStatus = duplicateMarkerId ? ReferenceStatus.Ambiguous : markerIdStatus;
+            this.markerId = markerId;
             GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
             Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
@@ -238,6 +273,8 @@ namespace RailroaderScenePatcher.Core {
             if (Family != other.Family) return "family";
             if (Operations != other.Operations) return "supported edits";
             if (InspectionOnly != other.InspectionOnly) return "inspection only";
+            if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
+                return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus);
             foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { Bindings, other.Bindings }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("problems", new[] { Problems, other.Problems }),
@@ -247,10 +284,13 @@ namespace RailroaderScenePatcher.Core {
                 var line = part.Value[0].Except(part.Value[1]).Concat(part.Value[1].Except(part.Value[0])).FirstOrDefault() ?? "order";
                 return part.Key + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
             }
-            return "identity";
+            return JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references";
         }
+        JArray ReferenceFingerprint => new JArray(MarkerId, (int)MarkerIdStatus, MarkerLocation?.ToString(), (int)MarkerLocationStatus,
+            new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
+            new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)));
         internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Active,
-            new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information)).ToString(Newtonsoft.Json.Formatting.None);
+            new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);
         // Whether a search text matches the object by what it says about itself. A top scene object names every component
         // below it among its dependencies, so a search for a part also finds its group: such a dependency line,
@@ -258,13 +298,16 @@ namespace RailroaderScenePatcher.Core {
         public bool MatchesItself(string text) {
             if (String.IsNullOrEmpty(text)) return true;
             var below = Identity.Path + "/";
-            var own = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Category, Subcategory, Active ? "active" : "inactive", Operations, InspectionOnly }
-                .Concat(Bindings).Concat(Dependencies.Where(line => line.IndexOf(below, StringComparison.Ordinal) < 0)).Concat(Problems).Concat(Notes).Concat(Information));
+            var own = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Category, Subcategory, Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId, MarkerLocation?.Segment }
+                .Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText)).Concat(Dependencies.Where(line => line.IndexOf(below, StringComparison.Ordinal) < 0))
+                .Concat(HierarchyDependencies.Where(r => r.Target.Scene != Identity.Scene || !r.Target.Path.StartsWith(below, StringComparison.Ordinal)).Select(r => r.Target.Path))
+                .Concat(Problems).Concat(Notes).Concat(Information));
             return own.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
         }
         // The visible name and the group-qualified part name are searchable as shown.
         internal string SearchText => String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Subcategory,
-            Active ? "active" : "inactive", Operations, InspectionOnly }.Concat(Bindings).Concat(Dependencies).Concat(Problems).Concat(Notes).Concat(Information));
+            Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId }.Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText))
+            .Concat(Dependencies).Concat(HierarchyDependencies.Select(r => r.Target.Path)).Concat(Problems).Concat(Notes).Concat(Information));
     }
     public sealed class SceneInventory {
         readonly IInspectionScene scene;

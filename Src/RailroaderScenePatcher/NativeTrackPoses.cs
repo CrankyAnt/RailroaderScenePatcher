@@ -12,6 +12,15 @@ namespace RailroaderScenePatcher {
     internal sealed class NativeTrackPoses : ITrackPoseScene, ITrackPointLookup, ISegmentGeometry {
         const string GraphType = "Track.Graph", SegmentType = "Track.TrackSegment", LocationType = "Track.Location";
         readonly Type graph, location, end, segmentType;
+        internal static ReferenceStatus AnchorStatus(TrackAnchor anchor) {
+            if (anchor == null) return ReferenceStatus.Unverified;
+            try {
+                var graph = Native.Read(Native.Type(GraphType), "Shared");
+                if (graph == null) return ReferenceStatus.Unverified;
+                var member = anchor.Node != null ? Native.Call(graph, "GetNode", anchor.Node) : Native.Call(graph, "GetSegment", anchor.Location.Segment);
+                return member == null ? ReferenceStatus.Missing : ReferenceStatus.Observed;
+            } catch (Exception) { return ReferenceStatus.Unverified; }
+        }
         internal NativeTrackPoses() {
             graph = Native.Type(GraphType); location = Native.Type(LocationType);
             var segment = Native.Type(SegmentType);
@@ -58,13 +67,16 @@ namespace RailroaderScenePatcher {
         public TrackPose TrackPose(TrackAnchor anchor) {
             var shared = Native.Read(graph, "Shared") ?? throw new InvalidOperationException("The track graph is unavailable");
             if (anchor.Node != null) {
-                var node = Native.Call(shared, "GetNode", anchor.Node) ?? throw new InvalidOperationException("Track anchor " + anchor + " does not resolve: the node is missing");
+                var node = Native.Call(shared, "GetNode", anchor.Node) ?? throw new ReferenceCheckException("Track anchor " + anchor + " does not resolve: the node is missing",
+                    ReferenceReadout.Anchor(anchor, ReferenceStatus.Missing));
                 return Pose((Vector3)Native.Read(node, "Position"), (Quaternion)Native.Read(node, "Rotation"), anchor);
             }
             var at = anchor.Location;
-            var segment = Native.Call(shared, "GetSegment", at.Segment) ?? throw new InvalidOperationException("Track anchor " + anchor + " does not resolve: the segment is missing");
+            var segment = Native.Call(shared, "GetSegment", at.Segment) ?? throw new ReferenceCheckException("Track anchor " + anchor + " does not resolve: the segment is missing",
+                ReferenceReadout.Anchor(anchor, ReferenceStatus.Missing));
             var length = (float)Native.Call(segment, "GetLength");
-            if (at.Distance > length + 0.001) throw new InvalidOperationException("Track anchor " + anchor + " does not resolve: distance " + ShownNumber.Text(at.Distance) + " lies outside the segment");
+            if (at.Distance > length + 0.001) throw new ReferenceCheckException("Track anchor " + anchor + " does not resolve: distance " + ShownNumber.Text(at.Distance) + " lies outside the segment",
+                ReferenceReadout.Anchor(anchor, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(length) + " length");
             var native = Activator.CreateInstance(location, segment, (float)at.Distance, Enum.Parse(end, at.End == "a" ? "A" : "B"));
             var methods = Array.FindAll(graph.GetMethods(Native.Flags), m => m.Name == "GetPositionRotation");
             if (methods.Length != 1) throw new MissingMethodException(GraphType, "GetPositionRotation");

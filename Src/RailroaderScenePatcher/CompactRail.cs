@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Linq;
+using RailroaderScenePatcher.Core;
 
 namespace RailroaderScenePatcher {
     // The decisions of the compact window that need no game: its sizes, its default place and outliner height, the
@@ -99,11 +101,11 @@ namespace RailroaderScenePatcher {
                 Width = width, Height = height };
         }
 
-        // A track location's fields as one line, such as "Sqo0 / a / 12.5 m"; empty when no segment is entered. The
-        // fields are segment, end, and distance.
-        internal static string LocationText(string[] fields, string empty = "None") {
-            if (fields == null || fields.Length < 3 || String.IsNullOrWhiteSpace(fields[0])) return empty;
-            return fields[0] + " / " + (fields[1] ?? "").ToLowerInvariant() + " / " + fields[2] + " m";
+        internal static string LocationText(string[] fields, ReferenceStatus status, string empty = "None") {
+            if (fields == null || fields.Length < 3 || fields.All(String.IsNullOrWhiteSpace)) return empty;
+            if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2])) return empty;
+            var parsed = Double.TryParse(fields[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var distance);
+            return ReferenceReadout.Location(fields[0], fields[1], parsed && !Double.IsNaN(distance) && !Double.IsInfinity(distance) ? (double?)distance : null, status);
         }
 
         // The name of an outliner filter as its control in the full window shows it.

@@ -24,9 +24,10 @@ namespace RailroaderScenePatcher.Core {
     }
     // The intended effect of a coverage edit on each circuit of a crossing, or why it would be refused.
     public sealed class CoveragePreview {
-        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false) { Lines = lines; Error = error; Unchanged = unchanged; }
+        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false, string windowError = null) { Lines = lines; Error = error; Unchanged = unchanged; WindowError = windowError ?? error; }
         public IReadOnlyList<string> Lines { get; }
         public string Error { get; }
+        public string WindowError { get; }
         // Whether Apply would leave the scene patch file as it is, by the equal-value rule of the edit.
         public bool Unchanged { get; }
     }
@@ -450,10 +451,11 @@ namespace RailroaderScenePatcher.Core {
             var lines = new List<string>();
             if (state == null) return lines;
             string Numbers(double[] values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
-            string Location(MarkerBinding binding) => binding == null ? "unknown" : binding.IsDetached ? "detached" : binding.Location.Display;
+            const ReferenceStatus stored = ReferenceStatus.Unverified;
+            string Location(MarkerBinding binding) => ReferenceReadout.Binding(binding, stored);
             if (placement != null) {
                 var was = before?.Placement;
-                if (placement.Following != null) lines.Add("Placement: follows track " + placement.Following.Anchor.Display + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
+                if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.Anchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
                 else {
                     // A setting counts as changed beyond the tolerance of the equal-value rule: a rotation that
                     // went through the fields unchanged differs by rounding only.
@@ -466,13 +468,14 @@ namespace RailroaderScenePatcher.Core {
             }
             // An underlying state that was read without an activity is one whose track group switches the object.
             if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : before.Active == null ? "controlled by its track group" : before.Active.Value ? "Yes" : "No") + " to " + (state.Active.Value ? "Yes" : "No"));
-            if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId ?? "unknown") + " to " + state.MarkerId);
+            if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true))
+                + " to " + ReferenceReadout.Id(ReferenceKind.Marker, state.MarkerId, stored, captionNamesKind: true));
             if (state.Marker != null) lines.Add("Track binding: from " + Location(before?.Marker) + " to " + Location(state.Marker));
             if (state.Starter?.Track != null) lines.Add("Track location: from " + Location(before?.Starter?.Track) + " to " + Location(state.Starter.Track));
             if (state.Starter?.Wreck != null) lines.Add("Start derailed: from " + (before?.Starter?.Wreck == null ? "unknown" : before.Starter.Wreck.Value ? "Yes" : "No") + " to " + (state.Starter.Wreck.Value ? "Yes" : "No"));
-            if (state.Segments != null) lines.Add("Construction segments: from " + (before?.Segments?.Display ?? "unknown") + " to " + state.Segments.Display);
+            if (state.Segments != null) lines.Add("Construction segments: from " + ReferenceReadout.Segments(before?.Segments, stored) + " to " + ReferenceReadout.Segments(state.Segments, stored));
             if (state.Coverage != null) foreach (var circuit in state.Coverage.Circuits)
-                lines.Add((DetectionAddition.Id(circuit.Key) == null ? "Circuit " + circuit.Key : "Detection addition " + DetectionAddition.Id(circuit.Key)) + ": " + circuit.Value);
+                lines.Add(ReferenceReadout.Circuit(circuit.Key, stored) + ": " + ReferenceReadout.Coverage(circuit.Value, _ => stored, _ => stored));
             return lines;
         }
         // The track-following placement of the object in the active scene patch file, or null.
@@ -916,7 +919,7 @@ namespace RailroaderScenePatcher.Core {
                 var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
                 CheckEffectiveCoverage(resolved, desired);
                 return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged);
-            } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e)); }
+            } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e), windowError: ReferenceReadout.WindowReason(e)); }
         }
         // The effective coverage an edit converges on must itself be valid: removing an entry can leave a crossing without
         // detection although every remaining entry is valid on its own. Checked before mutation, so a refusal changes nothing.
@@ -1443,6 +1446,7 @@ namespace RailroaderScenePatcher.Core {
             FaultInjection.EndAttempt();
 #endif
             outcome.Error = PatcherLog.Reason(e);
+            outcome.WindowError = ReferenceReadout.WindowReason(e);
             var attempt = e as AttemptFailure;
             outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
             if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; outcome.EquipmentCleanup = attempt.EquipmentCleanup; }

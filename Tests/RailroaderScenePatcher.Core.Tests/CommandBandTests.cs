@@ -694,18 +694,6 @@ static class CommandBandTests {
                 .Where(m => !m.Groups[1].Value.EndsWith("distance=\" + ", StringComparison.Ordinal)).Select(m => System.IO.Path.GetFileName(file) + ": " + m.Value.Trim()))
             .ToArray();
         Check(rawDistances.Length == 0, "A native distance reaches window text only through a distance= line: " + String.Join(" | ", rawDistances));
-        // A named location shows in the one form of a track location, as a value without a full stop; where it is
-        // registered under another segment or belongs to another object, that is information of its own.
-        Check(CommandBand.NamedLocationLine("Ss85", "A", 25.45431f, "Ss85", true) == "Named location: Ss85 / a / 25.454", "A named location reads in the shown form: " + CommandBand.NamedLocationLine("Ss85", "A", 25.45431f, "Ss85", true));
-        var noted = CommandBand.NamedLocationLine("Ss85", "B", 3, "S9xx", false);
-        Check(noted == "Named location: Ss85 / b / 3. It's registered under segment S9xx. This location belongs to another object.", "A named location keeps its notes as sentences of their own: " + noted);
-        Check(CommandBand.NamedLocationLine(null, "A", 1, "S1", true) == "Named location: no segment / a / 1. It's registered under segment S1." && CommandBand.NamedLocationLine(null, null, null, null, true) == "Named location: none",
-            "A location without a segment, and no named location, read as values");
-        var named = CommandBand.NamedLocationRow(noted);
-        Check(named.Value == "Ss85 / b / 3" && named.Notes.SequenceEqual(new[] { "It's registered under segment S9xx.", "This location belongs to another object." }),
-            "The window shows the location as the row's value and each note as a line of its own: " + named.Value + " | " + String.Join(" | ", named.Notes));
-        var plain = CommandBand.NamedLocationRow("Named location: Ss85 / a / 25.454");
-        Check(plain.Value == "Ss85 / a / 25.454" && plain.Notes.Length == 0, "A location without notes is only the value");
         // A field that still shows the object's value stands for the exact value; a changed field for what was entered.
         Check(CommandBand.Entered("528.405", 528.405334, out var kept) && kept == 528.405334, "An untouched field keeps the exact value");
         Check(CommandBand.Entered("5598.405", 5598.40552, out var recorded, shown: 5598.40536) && recorded == 5598.40552,

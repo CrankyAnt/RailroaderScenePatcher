@@ -89,9 +89,12 @@ namespace RailroaderScenePatcher {
         void DrawMarkerIdSharers(UIPanelBuilder builder, IReadOnlyList<string> sharers) {
             foreach (var name in sharers) {
                 var entry = SharerEntry(name);
+                var shown = entry != null ? ReferenceReadout.Target(entry.Identity, ReferenceStatus.Observed)
+                    : name == ReplacementMarkerIds.ForeignOwner ? name
+                    : ReferenceReadout.TargetPath(name, TrackMarkerWorld.MarkerType, ReferenceStatus.Unverified);
                 builder.HStack(row => {
                     // The name gives way, ending in an ellipsis, so that Select stays clear of the scroll bar.
-                    Line(row, Literal(name), "Scene marker", name, RowHeight).EqualFlexibleWidth(0);
+                    Line(row, Literal(shown), "Scene marker", shown, RowHeight).EqualFlexibleWidth(0);
                     Button(row, "Select", () => SelectSharer(name)).Inactive(entry == null)
                         .Tooltip("Select scene marker", CommandBand.Tooltip("Inspect this scene marker. Its Connections tab can give it the replacement ID instead.",
                             entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "This scene marker isn't in the inventory. Click Refresh."));
@@ -129,7 +132,8 @@ namespace RailroaderScenePatcher {
             var id = markerIdFields[0];
             var reason = CommandBand.MarkerIdSetReason(null, id, CurrentMarkerId());
             if (reason != null) { feedback.Refuse(MarkerIdPlace, "Set marker ID", reason); return; }
-            Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields);
+            Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields,
+                actionReadout: status => "Set " + ReferenceReadout.Id(ReferenceKind.Marker, id, status));
         }
         // The duplicate explanation of a holder that can receive a replacement ID offers the repair, active or not: for
         // the inspected marker through its guided task and, beside it, through the Replacement marker ID section of its Connections
@@ -137,7 +141,7 @@ namespace RailroaderScenePatcher {
         // keeps both buttons: the repair says it already has one, and the Connections tab changes or clears the ID. Set
         // ID on the Connections tab is available whenever that tab's Replacement marker ID section is, with its reason otherwise.
         void DrawDuplicateIdTasks(UIPanelBuilder builder) {
-            var offers = CommandBand.OffersDuplicateRepair(selected?.Identity.Structure, selected?.Dependencies);
+            var offers = CommandBand.OffersDuplicateRepair(selected?.Identity.Structure, selected?.DuplicateMarkerId == true);
             if (!CommandBand.ShowsDuplicateRepairs(selected?.Identity.Structure, offers, HasMarkerIdValue(selected?.Identity))) return;
             var reason = CommandBand.DuplicateRepairReason(offers, GuidedBlock(GuidedTaskKind.MarkerId), CurrentMarkerId());
             var section = MarkerIdBlock();

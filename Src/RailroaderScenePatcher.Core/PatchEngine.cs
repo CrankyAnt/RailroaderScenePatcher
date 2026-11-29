@@ -9,7 +9,8 @@ using System.Runtime.CompilerServices;
 namespace RailroaderScenePatcher.Core {
     // A checked supplied value/reference is invalid. Native or unexpected exceptions retain an unknown cause.
     public sealed class InvalidPatchDefinitionException : InvalidOperationException {
-        public InvalidPatchDefinitionException(string message) : base(message) { }
+        public InvalidPatchDefinitionException(string message, string windowMessage = null) : base(message) { WindowMessage = windowMessage; }
+        public string WindowMessage { get; }
     }
     public enum Capability { Checked, Unchecked, Incompatible }
     public sealed class TargetIdentity {
@@ -242,6 +243,7 @@ namespace RailroaderScenePatcher.Core {
     public sealed class Outcome {
         public bool Applied { get; internal set; }
         public string Error { get; internal set; }
+        public string WindowError { get; internal set; }
         public object ResolvedTarget { get; internal set; }
         public FailureCause Cause { get; internal set; }
         public bool MapEditorOnly { get; internal set; }

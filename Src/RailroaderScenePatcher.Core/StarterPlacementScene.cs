@@ -110,8 +110,8 @@ namespace RailroaderScenePatcher.Core {
             var track = starter.Track;
             if (track == null) return;
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-            var unresolved = Unresolved(track.Location);
-            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
+            var unresolved = Unresolved(track.Location, out var readout);
+            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
             var problem = CutProblem(setups, reader, marker, track.Location);
             if (problem != null) throw new InvalidPatchDefinitionException(problem);
             // The marker rules before any mutation, such as the refusal for a holder of a duplicate marker ID, whose
@@ -120,14 +120,23 @@ namespace RailroaderScenePatcher.Core {
         }
         // Why a track location cannot be the marker's, or null: its segment must exist exactly once and contain the distance.
         // No other segment is ever used instead.
-        string Unresolved(TrackLocation location) {
+        string Unresolved(TrackLocation location, out string readout) {
+            readout = null;
             if (location.End != "a" && location.End != "b") return "The track location's end must be \"a\" or \"b\"";
             var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0) return "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used";
-            if (lengths.Count > 1) return "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used";
-            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
+            if (lengths.Count == 0) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
+                return "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used";
+            }
+            if (lengths.Count > 1) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
+                return "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used";
+            }
+            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(lengths[0]) + " length";
                 return "The track location's distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is "
                     + ShownNumber.Text(lengths[0]) + " m long";
+            }
             return null;
         }
         // The whole cut at the new location, with the setup's other cuts at their markers' current locations, under the

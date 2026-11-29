@@ -183,14 +183,15 @@ namespace RailroaderScenePatcher {
             try { return attachment?.Session.HistoryState; } catch { return null; }
         }
         void DrawGuidedValues(UIPanelBuilder builder) {
-            Field(builder, "Target", guided.Target.Identity.Path);
+            Field(builder, "Target", Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true))));
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
                     for (var group = 0; group < 2; group++)
                         ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, guidedFields, group * 3, ChoiceBlock, group == 0 ? "Map coordinates" : "Euler angles", column => true);
                     break;
                 case GuidedTaskKind.Snap:
-                    Field(builder, "Snap target", preparedSnap?.Identity.ToString() ?? "Choose a track or endpoint in the world and confirm it.");
+                    Field(builder, "Snap target", preparedSnap == null ? "Choose a track or endpoint in the world and confirm it."
+                        : Breakable(ReferenceReadout.Selection(preparedSnap.Identity, ReferenceStatus.Observed)));
                     if (preparedSnap != null) Field(builder, "Position", String.Join(", ", preparedSnap.Placement.Position.Select(CommandBand.Number)));
                     break;
                 case GuidedTaskKind.Activity:
@@ -263,7 +264,7 @@ namespace RailroaderScenePatcher {
             }
         }
         void DrawGuidedReview(UIPanelBuilder builder) {
-            Field(builder, "Target", guided.Target.Identity.Path);
+            Field(builder, "Target", Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true))));
             builder.HStack(row => {
                 row.VStack(column => { Section(column, "Inspected state"); GuidedSummary(column, guidedBefore, false); }).FlexibleWidth();
                 row.VStack(column => { Section(column, "Proposed changes"); GuidedSummary(column, guidedFields, true); }).FlexibleWidth();
@@ -272,7 +273,11 @@ namespace RailroaderScenePatcher {
         }
         void GuidedSummary(UIPanelBuilder builder, string[] values, bool intended) {
             if (guided.Kind == GuidedTaskKind.Activity) { Field(builder, "Enabled", values[0]); return; }
-            if (guided.Kind == GuidedTaskKind.MarkerId) { Field(builder, "Marker ID", values[0]); return; }
+            if (guided.Kind == GuidedTaskKind.MarkerId) {
+                var status = intended ? ReferenceStatus.Unverified : MarkerIdReadoutStatus();
+                Field(builder, "Marker ID", Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
+                return;
+            }
             if (guided.Kind == GuidedTaskKind.Wreck) { Field(builder, "Start derailed", values[0]); return; }
             if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { Field(builder, "Track binding", "Detached"); return; }
             if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
@@ -280,11 +285,10 @@ namespace RailroaderScenePatcher {
                     ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(CommandBand.Number))
                     : String.Join(", ", values.Take(3)));
                 Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
-                if (intended && guided.Kind == GuidedTaskKind.Snap) Field(builder, "Snap target", guidedSnap?.Identity.ToString() ?? "None");
+                if (intended && guided.Kind == GuidedTaskKind.Snap) Field(builder, "Snap target", Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
                 return;
             }
-            Field(builder, "Segment", String.IsNullOrEmpty(values[0]) ? "Detached" : values[0]);
-            Field(builder, "End", values[1]); Field(builder, "Distance (m)", values[2]);
+            Field(builder, "Track location", Breakable(intended ? CompactRail.LocationText(values, ReferenceStatus.Unverified, "Detached") : StoredBindingReadout()));
         }
         void ReviewGuided() {
             var block = GuidedValuesBlock();
@@ -387,6 +391,13 @@ namespace RailroaderScenePatcher {
             if (block != null) { feedback.Refuse(place, action, block); guided.Complete(false, null, GuidedValuesRecovery); return; }
             guided.Complete(false, null, null);
             var checkedTarget = false;
+            Func<ReferenceStatus, string> actionReadout = null;
+            if (location != null && guided.Kind == GuidedTaskKind.Binding)
+                actionReadout = status => "Track binding to " + ReferenceReadout.Location(location, status);
+            if (location != null && guided.Kind == GuidedTaskKind.StarterPlacement)
+                actionReadout = status => "Track location to " + ReferenceReadout.Location(location, status);
+            if (guided.Kind == GuidedTaskKind.MarkerId)
+                actionReadout = status => "Set " + ReferenceReadout.Id(ReferenceKind.Marker, guidedFields[0], status);
             Edit(place, action, (session, inspection) => {
                 guidedInspection.Validate(capabilities, guided.Target.Identity, guided.Target.Handle);
                 checkedTarget = true;
@@ -397,7 +408,7 @@ namespace RailroaderScenePatcher {
                 guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
                 feedback.View(GuidedFeedbackView(), preserve: true);
                 presentation?.RequestRefresh();
-            });
+            }, actionReadout: actionReadout);
         }
     }
 }

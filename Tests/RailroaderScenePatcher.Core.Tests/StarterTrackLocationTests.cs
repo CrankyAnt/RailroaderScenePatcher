@@ -381,7 +381,7 @@ static class StarterTrackLocationTests {
         Check(((JProperty)item.Parent).Name == "starter-ewh-int2", "A new modification's key names the marker without repeating starter-: " + ((JProperty)item.Parent).Name);
         Check((string)item["starterPlacement"]["setup"] == "ewh-steam" && (string)item["starterPlacement"]["track"]["segment"] == "S2" && (double)item["starterPlacement"]["track"]["distance"] == 80
             && item["placement"] == null && item["active"] == null && item["relationships"] == null && (string)item["target"]["structure"] == StarterPlacementScene.Structure, "The scene patch file records the setup and the track location only: " + item);
-        Check(session.HasStarterTrack(Hopper) && session.Changes(Hopper).SequenceEqual(new[] { "Track location: from S2 / a / 90 to S2 / a / 80" }), "The Changes lines name the track location: " + String.Join(" | ", session.Changes(Hopper)));
+        Check(session.HasStarterTrack(Hopper) && session.Changes(Hopper).SequenceEqual(new[] { "Track location: from Segment S2 / end a / 90 m (unverified) to Segment S2 / end a / 80 m (unverified)" }), "The Changes lines name the track location: " + String.Join(" | ", session.Changes(Hopper)));
         Check(mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData), "The edit leaves the scene patch file outstanding");
         Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 85)).Applied && Entry(world, hopper) == "S2|a|85", "A second placement replaces the location");
         mapEditor.Undo();

@@ -682,8 +682,8 @@ namespace RailroaderScenePatcher {
             : String.IsNullOrWhiteSpace(currentId) ? "This marker already has a replacement ID." : "This marker already has replacement ID " + currentId + ".";
         // Whether the Object tab offers Repair duplicate ID: for a generic track marker whose explanation names a
         // duplicate marker ID, active or not.
-        internal static bool OffersDuplicateRepair(string structure, IEnumerable<string> dependencies) =>
-            structure == TrackMarkerScene.Structure && dependencies?.Any(line => line != null && line.StartsWith("Duplicate marker ID ", StringComparison.Ordinal)) == true;
+        internal static bool OffersDuplicateRepair(string structure, bool duplicateMarkerId) =>
+            structure == TrackMarkerScene.Structure && duplicateMarkerId;
         // What the Detected problems section says when the object has no problem. Beside Repair duplicate ID the holder
         // is inactive, which is never a problem, so the section says so and what the duplicate marker ID still refuses.
         internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
@@ -732,7 +732,8 @@ namespace RailroaderScenePatcher {
         // The caption above the other holders of the marker's underlying ID: while the marker still holds that ID it
         // shares it with them; after a replacement it no longer does.
         internal static string SharersCaption(string underlying, string current) =>
-            current == underlying ? "Also using " + underlying : "Still using " + underlying + ", the underlying ID";
+            current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
+                : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
         // A construction controller on an object of its own, Ela Bridge Scenery: its construction segments are its only edit.
         internal const string ConstructionSceneryFamily = "Bridge construction scenery";
         internal const string ConstructionSceneryOperations = "Set this controller's construction segments. Its position has no effect in the game. It stays enabled because it controls which parts of the bridge the game shows.";
@@ -977,29 +978,6 @@ namespace RailroaderScenePatcher {
         // the object: a refused one keeps its binding fields, disabled with its own reason.
         internal static bool HoldsMarker(string family) =>
             family == StarterPlacements.Family || family == SceneFamilies.TrackMarker || family == "Crossing pad marker" || family == "Milepost";
-        // The label of a track location registered under a marker's ID, as the inventory lists it.
-        internal const string ListedTrackLocation = "Named location:";
-        // The binding line of a track location registered under a marker's ID: the location in the one shown form
-        // (TrackLocation.Display), without a full stop, then each note as a sentence of its own: the segment it is
-        // registered under when that is not its own, and an owner other than the marker. No location reads "none".
-        internal static string NamedLocationLine(string segment, string end, double? distance, string registeredUnder, bool own) {
-            if (segment == null && end == null && distance == null) return ListedTrackLocation + " none";
-            var line = ListedTrackLocation + " " + new TrackLocation(segment ?? "no segment", end, distance ?? Double.NaN).Display;
-            if (registeredUnder != null && registeredUnder != segment) line += ". It's registered under segment " + registeredUnder + ".";
-            if (!own) line += (line.EndsWith(".", StringComparison.Ordinal) ? " " : ". ") + "This location belongs to another object.";
-            return line;
-        }
-        // A named location line as the window shows it: the location as the row's value, and each note as a line of its own.
-        internal static (string Value, string[] Notes) NamedLocationRow(string line) {
-            var text = line.StartsWith(ListedTrackLocation, StringComparison.Ordinal) ? line.Substring(ListedTrackLocation.Length).TrimStart() : line;
-            var stop = text.IndexOf(". ", StringComparison.Ordinal);
-            if (stop < 0) return (text, Array.Empty<string>());
-            var notes = text.Substring(stop + 2).Split(new[] { ". " }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.EndsWith(".", StringComparison.Ordinal) ? n : n + ".").ToArray();
-            return (text.Substring(0, stop), notes);
-        }
-        // The binding lines of an inventory entry that the Track binding section shows as its current binding.
-        internal static string[] CurrentBindings(SceneObservation entry) =>
-            (entry?.Bindings ?? (IReadOnlyList<string>)Array.Empty<string>()).Where(b => b.StartsWith("Marker", StringComparison.Ordinal) || b.StartsWith(ListedTrackLocation, StringComparison.Ordinal)).ToArray();
         // Why an object that holds no marker has no editable track binding, for the guided task list, which keeps every
         // task; the inspector shows such an object no Track binding section. A detection span, the one object a crossing
         // controller holds (its inventory entry names that holder), takes its tracks from the controller's crossing

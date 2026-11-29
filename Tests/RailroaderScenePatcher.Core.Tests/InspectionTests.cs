@@ -324,7 +324,7 @@ static class InspectionTests {
             Check(!inventory.IsStale && inventory.PinCompared(inventory.Entries.Single()) != null,
                 "A retry that matches the snapshot leaves the inspected pad available for Set");
             inventory = Compare(changed);
-            Check(inventory.IsStale && inventory.StaleReason.Contains("distance=80") && !inventory.StaleReason.Contains("Spx4"),
+            Check(inventory.IsStale && inventory.StaleReason.Contains("Segment Sbye / end a / 80 m") && !inventory.StaleReason.Contains("Spx4"),
                 "A persistently changed pad still blocks Set and names the binding from the retry: " + inventory.StaleReason);
         }
     }
@@ -1257,9 +1257,10 @@ static class InspectionTests {
         Check(Lines(new ObjectState(new Placement(new[] { 12.5, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null), before) == "Position: from 10, 2, 3 to 12.5, 2, 3", "A moved object reads its position from and to: " + Lines(new ObjectState(new Placement(new[] { 12.5, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null), before));
         Check(Lines(new ObjectState(new Placement(new[] { 10.0, 2, 3 }, new[] { 0.0, 0.7071, 0, 0.7071 }), null), before) == "Rotation: changed", "A turned object names its rotation alone: its position did not change");
         Check(Lines(new ObjectState(null, false), before) == "Enabled: from Yes to No", "A disabled object reads its activity from and to");
-        Check(Lines(new ObjectState(null, null, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before) == "Track binding: from S377 / a / 7.512 to Srrh / b / 3", "A rebound marker reads its binding from and to");
-        Check(Lines(new ObjectState(null, null, MarkerBinding.Detached), before) == "Track binding: from S377 / a / 7.512 to detached", "A detached marker says so");
-        Check(Lines(new ObjectState(null, true, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before) == "Enabled: from Yes to Yes | Track binding: from S377 / a / 7.512 to Srrh / b / 3", "Every changed setting has its own line");
+        const string rebound = "Track binding: from Segment S377 / end a / 7.512 m (unverified) to Segment Srrh / end b / 3 m (unverified)";
+        Check(Lines(new ObjectState(null, null, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before) == rebound, "A rebound marker reads its binding from and to");
+        Check(Lines(new ObjectState(null, null, MarkerBinding.Detached), before) == "Track binding: from Segment S377 / end a / 7.512 m (unverified) to Detached", "A detached marker says so");
+        Check(Lines(new ObjectState(null, true, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before) == "Enabled: from Yes to Yes | " + rebound, "Every changed setting has its own line");
         var following = new Placement(new[] { 1.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }) { };
         Check(Lines(new ObjectState(null, null), before) == "" && PatchEditingSession.ChangeLines(null, before).Count == 0, "No setting gives no line");
         // A target refusal names what differed.

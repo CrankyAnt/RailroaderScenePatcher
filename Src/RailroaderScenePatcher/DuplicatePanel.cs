@@ -175,7 +175,7 @@ namespace RailroaderScenePatcher {
         // pinned row holds Place and Cancel.
         void DrawDuplicate(UIPanelBuilder builder) {
             var source = duplicate.Source;
-            Heading(builder, Literal(DuplicateState.Title(source)), DuplicatePlace, source.Identity.Path).Height(RowHeight);
+            Heading(builder, Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(RowHeight);
             Line(builder, Literal(CommandBand.ShownFamily(source)) + "   " + DuplicateState.NotPlaced, "State", null, RowHeight);
             // The one tab takes the place of the tab strip, at its height.
             Heading(builder, "Object", null, null).Height(30);

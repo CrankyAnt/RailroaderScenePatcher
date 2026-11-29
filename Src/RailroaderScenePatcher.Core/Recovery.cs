@@ -80,6 +80,13 @@ namespace RailroaderScenePatcher.Core {
     }
     // The state a failed attempt may have left behind, compared with the state before it.
     public static class RemainingState {
+        sealed class Readback : List<string> {
+            internal readonly List<string> WindowLines = new List<string>();
+            internal void Add(string diagnostic, string window) { base.Add(diagnostic); WindowLines.Add(window); }
+        }
+        public static IReadOnlyList<string> ForWindow(IReadOnlyList<string> remaining) =>
+            remaining is Readback readback ? readback.WindowLines : remaining;
+
         // One line per setting whose current value differs from the value before the attempt, or one line that says the
         // state could not be read. When every read setting agrees, one line says that the capability's own checks, such as
         // registrations or generated output, did not verify, so that state is uncertain. before may be null when it could not be read.
@@ -92,19 +99,26 @@ namespace RailroaderScenePatcher.Core {
             try { now = readNow(); }
             catch (Exception e) { return new[] { "The object's current state could not be read. Every setting is uncertain. Reason: " + PatcherLog.Reason(e) }; }
             if (before == null) return new[] { "The state before the attempt could not be read. No comparison is possible, so every setting is uncertain" };
-            var lines = new List<string>();
+            var lines = new Readback();
+            const ReferenceStatus stored = ReferenceStatus.Unverified;
+            void Text(string line) => lines.Add(line, line);
             string Numbers(IReadOnlyList<double> values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
             var was = before.Placement; var placement = now?.Placement;
-            if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
-            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation: does not match its value before the attempt");
-            if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
-            if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker));
-            if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId);
-            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) lines.Add("Crossing coverage: does not match its value before the attempt");
-            if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display);
-            if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue));
+            if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) Text("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
+            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) Text("Rotation: does not match its value before the attempt");
+            if (before.Active != now?.Active) Text("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
+            if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker),
+                "Track binding: now " + ReferenceReadout.Binding(now?.Marker, stored) + ", before " + ReferenceReadout.Binding(before.Marker, stored));
+            if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId,
+                "Marker ID: now " + (now?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, now.MarkerId, stored, captionNamesKind: true))
+                + ", before " + ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true));
+            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) Text("Crossing coverage: does not match its value before the attempt");
+            if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display,
+                "Construction segments: now " + ReferenceReadout.Segments(now?.Segments, stored) + ", before " + ReferenceReadout.Segments(before.Segments, stored));
+            if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue),
+                "Owned spans still registered: " + String.Join(", ", now.Coverage.Residue.Select(id => ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Observed, captionNamesKind: true))));
             settingsMatch = lines.Count == 0;
-            if (settingsMatch) lines.Add("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+            if (settingsMatch) Text("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
             return lines;
         }
         static string Activity(bool? active) => active == null ? "group-driven" : active.Value ? "Yes" : "No";
@@ -141,7 +155,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // One line for the message area, read as one label followed by plain sentences, as every refusal in the message
         // area reads: the action with its heading, the problem, what remains and the correction.
-        public string Line(string action, string problem = null) {
+        public string Line(string action, string problem = null, bool diagnostic = false) {
             if (equipmentCleanup != EquipmentCleanupContext.None) return EquipmentCleanupText.For(equipmentCleanup);
             var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
             if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
@@ -149,8 +163,9 @@ namespace RailroaderScenePatcher.Core {
                 var start = detail.IndexOf(reason, StringComparison.Ordinal);
                 if (start >= 0) detail = detail.Substring(start + reason.Length);
             }
+            var remaining = diagnostic ? Remaining : RemainingState.ForWindow(Remaining);
             return action + " " + Heading + "." + (String.IsNullOrEmpty(detail) ? "" : " " + Sentence(detail)) +
-                (Remaining.Count == 0 ? "" : " What remains: " + String.Join("; ", Remaining.Select(line => line.TrimEnd('.'))) + ".") +
+                (remaining.Count == 0 ? "" : " What remains: " + String.Join("; ", remaining.Select(line => line.TrimEnd('.'))) + ".") +
                 (String.IsNullOrEmpty(Correction) ? "" : " " + Correction);
         }
         static string Sentence(string text) {

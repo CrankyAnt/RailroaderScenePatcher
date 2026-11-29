@@ -1182,7 +1182,7 @@ namespace RailroaderScenePatcher {
                 var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, selected) && origin != null;
                 IReadOnlyList<SelectionIdentity> excluded = role != null ? new[] { role }
                     : own && HoldsConstructionSegments ? CurrentSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray()
-                    : own && bindingSlot ? CommandBand.BindingSlotSegments(origin.Bindings).Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray() : null;
+                    : own && bindingSlot && !String.IsNullOrEmpty(origin.MarkerLocation?.Segment) ? new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, origin.MarkerLocation.Segment) } : null;
                 var purpose = coverageRole.HasValue ? "Select track segment for the " + CoverageFormFields.EndCaption(coverageTo) + " end of " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[coverageRole.Value]) : null;
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
                 choosingCoverageRole = coverageRole; choosingCoverageTo = coverageTo;
@@ -1241,7 +1241,7 @@ namespace RailroaderScenePatcher {
             try {
                 var segments = inspected.Identity.Structure == CrossingCoverageScene.Structure
                     ? crossingCoverageScene?.CoveredSegments(inspected.Handle) ?? Array.Empty<string>()
-                    : CommandBand.BoundSegments(inspected.Bindings);
+                    : inspected.BoundSegmentIds;
                 return segments.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
                     .Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();
             } catch { }
@@ -1547,24 +1547,16 @@ namespace RailroaderScenePatcher {
         }
         // The inspected marker location as the binding fields show it; an empty segment for a detached marker.
         string[] CurrentBinding() {
-            var fields = new[] { "", "a", "" };
-            var line = selected?.Bindings.FirstOrDefault(b => b.StartsWith("Marker segment=", StringComparison.Ordinal));
-            if (line == null) return fields;
-            foreach (var part in line.Substring("Marker ".Length).Split(new[] { "; " }, StringSplitOptions.None)) {
-                var pair = part.Split(new[] { '=' }, 2);
-                if (pair.Length != 2) continue;
-                if (pair[0] == "segment") fields[0] = pair[1];
-                else if (pair[0] == "end") fields[1] = CommandBand.Shown("end", pair[1]);
-                else if (pair[0] == "distance") fields[2] = CommandBand.Shown("distance", pair[1]);
-            }
-            return fields;
+            var at = selected?.MarkerLocation;
+            return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, CommandBand.Number(at.Distance) };
         }
         // Every edit is bound to the inspected observation. A stale inventory refuses the edit instead of redirecting it.
         // An edit that does not run names its reason in the panel and the log, like one that is refused.
         // consumes says the edit uses the target confirmed in the world: once it completed, that confirmation is used
         // up, and its "Confirmed" line leaves the message area.
         // guarded says the edit is refused while an earlier failure guards the object; Recheck, which ends that guard, is not.
-        void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null) {
+        void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null,
+            Func<ReferenceStatus, string> actionReadout = null) {
             EndWorldEditAction();
             presentation?.ClearFocusForEdit();
             Queue(place, action, pin => {
@@ -1573,7 +1565,7 @@ namespace RailroaderScenePatcher {
                 var target = selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
-                var applied = feedback.Run(place, action, null, inventory, selected, inspection => change(attachment.Session, inspection), pin, truthful, guard);
+                var applied = feedback.Run(place, action, null, inventory, selected, inspection => change(attachment.Session, inspection), pin, truthful, guard, actionReadout);
                 if (applied) {
                     if (consumes) selection?.Consume();
                     OwnChange(); RefreshAfterEdit(drafts);
@@ -1618,7 +1610,7 @@ namespace RailroaderScenePatcher {
                 catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message); preparedCoverage = null; return; }
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview };
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
-                if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error);
+                if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
                 else feedback.Report(CoveragePlace, CommandBand.PreviewReport("Coverage", null, preview.Unchanged));
                 presentation?.RequestRefresh();
             });
