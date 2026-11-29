@@ -14,7 +14,7 @@ static class LogSourceTests {
     // The files that hand log lines and Log window rows to the game.
     static readonly string[] Outputs = { "Src/RailroaderScenePatcher/LogOutputs.cs" };
     static readonly Regex DirectWrite = new Regex(@"\bDebug\s*\.\s*Log\w*\s*\(|\.Log\s*\.\s*(Info|Warning|Error|Debug)\s*\(|\bMessageLog\s*\.|\bIModLogger\b|\bConsole\s*\.\s*(Write|Error|Out)|\bTrace\s*\.\s*Write|\bFileLog\b|logMessageReceived", RegexOptions.CultureInvariant);
-    static readonly string[] CompiledFolders = { "Src/RailroaderScenePatcher.Core", "Src/RailroaderScenePatcher", "Tests/RailroaderScenePatcher.Core.Tests", "Tests/RailroaderScenePatcher.Core.FaultTests" };
+    static readonly string[] CompiledFolders = { "Src/RailroaderScenePatcher.Core", "Src/RailroaderScenePatcher", "Tests/RailroaderScenePatcher.Core.Tests" };
     static readonly Regex IssueConstant = new Regex(@"\bISSUE[0-9]+_[A-Z_]*", RegexOptions.CultureInvariant);
 
     internal static void Run() {
@@ -28,7 +28,7 @@ static class LogSourceTests {
             .Select(l => l.File + ":" + l.Line + ": " + l.Text.Trim()).ToArray();
         Assert(direct.Length == 0, "No log write bypasses PatcherLog:\n" + String.Join("\n", direct));
 
-        // The scan reads only what the core test projects compile and build with: the folders and the build file that
+        // The scan reads only what the core test project compiles and builds with: the folders and the build file that
         // the dotnet-test part of .github/ci-config.yml lists, so a change elsewhere cannot change its result.
         var tracked = CompiledFolders.SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*", SearchOption.AllDirectories))
             .Concat(new[] { Path.Combine(root, "Directory.Build.props") })

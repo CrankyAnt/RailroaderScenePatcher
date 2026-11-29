@@ -1,7 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- Release, the configuration that ships, is also the one a build without a configuration uses, such as the shared dotnet-test part's. -->
-    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>

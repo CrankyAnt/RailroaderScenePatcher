@@ -1,6 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
 <!-- SPDX-License-Identifier: MIT -->
-<!-- The window sources that the core tests compile with them, shared by the core test project and the fault test project. -->
+<!-- The window sources compiled by the core tests. -->
 <Project>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/InventoryPresentationState.cs" Link="InventoryPresentationState.cs" />

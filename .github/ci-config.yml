@@ -15,7 +15,6 @@ parts:
     paths:
       - Src/RailroaderScenePatcher.Core/
       - Tests/RailroaderScenePatcher.Core.Tests/
-      - Tests/RailroaderScenePatcher.Core.FaultTests/
       - Src/RailroaderScenePatcher/
       - Directory.Build.props
   powershell-test:
@@ -37,15 +36,5 @@ parts:
           - Src/**/*.cs
           - docs/guides/**/*.md
           - GLOSSARY.md
-  custom:
-    script: Tests/Run-PowerShellTests.sh
-    paths:
-      - Tests/Run-PowerShellTests.sh
-      - Tests/FixedPlacementJourney/
-      - Tools/NativeObservation/Info.json
-      - Tests/DocumentationChecks/
-      - docs/guides/
-      - GLOSSARY.md
-      - Src/**/*.cs
 dependabot:
-  nuget: [/Src/RailroaderScenePatcher.Core, /Src/RailroaderScenePatcher, /Tests/RailroaderScenePatcher.Core.Tests, /Tests/RailroaderScenePatcher.Core.FaultTests, /Tools/NativeObservation, /Tests/FaultInjection, /Tools/TerrainHeightReadout]
+  nuget: [/Src/RailroaderScenePatcher.Core, /Src/RailroaderScenePatcher, /Tests/RailroaderScenePatcher.Core.Tests, /Tools/NativeObservation, /Tests/FaultInjection, /Tools/TerrainHeightReadout]

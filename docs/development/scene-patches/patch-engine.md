@@ -464,7 +464,7 @@ Undo and Redo of earlier edits are not refused: they return to states the scene 
 Build the mod project against the local Railroader managed assemblies:
 
 ```powershell
-dotnet build Src/RailroaderScenePatcher -p:GameManaged="C:/path/to/Railroader/Railroader_Data/Managed"
+dotnet build Src/RailroaderScenePatcher --configuration Release -p:GameManaged="C:/path/to/Railroader/Railroader_Data/Managed"
 ```
 
 Build and run the core test project with the installed .NET SDK:
