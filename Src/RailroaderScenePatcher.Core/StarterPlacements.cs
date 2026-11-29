@@ -103,7 +103,8 @@ namespace RailroaderScenePatcher.Core {
     }
     // Why the game could not move along the track or place a car: the game's own reason, such as "Not enough track."
     public sealed class StarterTrackException : Exception {
-        public StarterTrackException(string reason) : base(reason) { }
+        public StarterTrackException(string reason, string windowReason = null) : base(reason) { WindowReason = windowReason; }
+        internal string WindowReason { get; }
     }
     // A scene that judges one modification together with the other modifications of its scene patch file: before a scene patch file's
     // modifications are checked, the engine and the session give it the desired state of every object the scene patch file's
@@ -155,9 +156,12 @@ namespace RailroaderScenePatcher.Core {
         }
         // The positions along a cut from its front to its back, every half metre: where its cars stand once placed. A
         // path that cannot be walked to its end stops there, and the error says why; it is null for a whole path.
-        public static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length, out string error) {
+        public static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length, out string error) =>
+            Body(track, front, length, out error, out _);
+        static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length, out string error, out string windowError) {
             var points = new List<double[]>();
             error = null;
+            windowError = null;
             if (front == null) { error = "the marker's track location does not resolve to a track point."; return points; }
             try {
                 var at = front;
@@ -166,7 +170,7 @@ namespace RailroaderScenePatcher.Core {
                     at = track.Move(at, -Math.Min(BodyStep, length - done));
                     points.Add(track.Position(at));
                 }
-            } catch (StarterTrackException e) { error = PatcherLog.Reason(e); }
+            } catch (StarterTrackException e) { error = PatcherLog.Reason(e); windowError = e.WindowReason; }
             return points;
         }
         public static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length) => Body(track, front, length, out _);
@@ -190,8 +194,9 @@ namespace RailroaderScenePatcher.Core {
         }
         static double Horizontal(double[] a, double[] b) { double dx = a[0] - b[0], dz = a[2] - b[2]; return Math.Sqrt(dx * dx + dz * dz); }
         // Why the cut fails the rule, or null: the game's reason, or the earlier cut it runs into.
-        static string Failure(IStarterTrack track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker) {
+        static string Failure(IStarterTrack track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker, out string windowError) {
             blocker = null;
+            windowError = null;
             if (cut.Front == null) return "the marker's track location does not resolve to a track point.";
             try {
                 foreach (var at in Checked(track, cut.Front, cut.Length)) {
@@ -201,26 +206,33 @@ namespace RailroaderScenePatcher.Core {
                     foreach (var other in placed)
                         if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut of " + StarterPlacements.Place(other.Key.Placement) + "."; }
                 }
-            } catch (StarterTrackException e) { return PatcherLog.Reason(e); }
+            } catch (StarterTrackException e) { windowError = e.WindowReason; return PatcherLog.Reason(e); }
             return null;
         }
         // Why the setup's cuts fail the rule where the marker's cut takes part, or null: the marker's own cut fails, or
         // another cut runs into it. A failure of another cut that the marker's cut does not cause belongs to that cut's
         // own marker. Each cut is checked against the cuts before it that passed.
-        public static string Problem(IStarterTrack track, IReadOnlyList<StarterCut> cuts, object marker) {
+        public static string Problem(IStarterTrack track, IReadOnlyList<StarterCut> cuts, object marker) => Problem(track, cuts, marker, out _);
+        internal static string Problem(IStarterTrack track, IReadOnlyList<StarterCut> cuts, object marker, out string windowReason) {
+            windowReason = null;
             var placed = new List<KeyValuePair<StarterCut, IReadOnlyList<double[]>>>();
             foreach (var cut in cuts) {
-                var failure = Failure(track, cut, placed, out var blocker);
+                var failure = Failure(track, cut, placed, out var blocker, out var windowError);
                 if (failure == null) {
                     // A cut that passed has a body the later cuts must clear; one that cannot be followed cannot be judged.
-                    var body = Body(track, cut.Front, cut.Length, out var unwalked);
+                    var body = Body(track, cut.Front, cut.Length, out var unwalked, out var windowUnwalked);
                     if (unwalked == null) { placed.Add(new KeyValuePair<StarterCut, IReadOnlyList<double[]>>(cut, body)); continue; }
                     failure = "the track under the cut cannot be followed: " + unwalked;
+                    if (windowUnwalked != null) windowError = "the track under the cut cannot be followed: " + windowUnwalked;
                 }
-                if (ReferenceEquals(cut.Placement.Marker, marker))
-                    return "The car cut of " + StarterPlacements.Place(cut.Placement) + " (" + Cars(cut) + ") does not fit with its front at " + cut.Front?.Display + ": " + failure;
-                if (blocker != null && ReferenceEquals(blocker.Placement.Marker, marker))
-                    return "This car cut blocks the cut of " + StarterPlacements.Place(cut.Placement) + " (" + Cars(cut) + "), which the setup places after it with its front at " + cut.Front?.Display + ": " + failure;
+                var ownCut = ReferenceEquals(cut.Placement.Marker, marker);
+                if (!ownCut && (blocker == null || !ReferenceEquals(blocker.Placement.Marker, marker))) continue;
+                var carCut = StarterPlacements.Place(cut.Placement) + " (" + Cars(cut) + ")";
+                var prefix = ownCut ? "The car cut of " + carCut + " does not fit with its front at "
+                    : "This car cut blocks the cut of " + carCut + ", which the setup places after it with its front at ";
+                windowReason = prefix + ReferenceReadout.Location(cut.Front, ownCut ? ReferenceStatus.Observed : ReferenceStatus.Unverified)
+                    + ". " + (windowError ?? failure);
+                return prefix + cut.Front?.Display + ": " + failure;
             }
             return null;
         }

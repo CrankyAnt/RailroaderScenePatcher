@@ -702,7 +702,7 @@ static class BindingTests {
         var outcome = session.LastVersionApplication.Outcomes["bad"];
         Assert(!outcome.Applied && outcome.Error.Contains("Relationship target segment Sgone is missing") && Entry(world, sign) == "S9sc|a|225.6681", "The binding is refused before mutation: " + outcome.Error);
         var changes = session.Changes(Sign);
-        Assert(changes.SequenceEqual(new[] { "Refused. Relationship target segment Sgone is missing." }), "The Changes tab marks the modification as refused: " + String.Join(" | ", changes));
+        Assert(changes.SequenceEqual(new[] { "Refused. Segment Sgone / end a / 1 m (missing)." }), "The Changes tab shows the refused binding in the shared form: " + String.Join(" | ", changes));
         Assert(session.Remove(Sign).Applied, "Remove modification of the refused binding applies");
         mapEditor.Undo();
         Assert(session.IncompleteOperation == null && Entry(world, sign) == "S9sc|a|225.6681" && session.Changes(Sign).SequenceEqual(changes), "Undo puts the refused binding back without an incomplete step: " + session.IncompleteOperation);

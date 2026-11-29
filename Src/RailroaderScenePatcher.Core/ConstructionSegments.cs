@@ -68,8 +68,8 @@ namespace RailroaderScenePatcher.Core {
             if (native != null && ConstructionSegments.Same(desired, ConstructionSegments.Of(native))) return;
             foreach (var id in desired.Sorted) {
                 var matches = world.SegmentMatches(id);
-                if (matches == 0) throw new InvalidPatchDefinitionException(Missing(id));
-                if (matches > 1) throw new InvalidPatchDefinitionException(Ambiguous(id));
+                if (matches == 0) throw new InvalidPatchDefinitionException(Missing(id), ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing));
+                if (matches > 1) throw new InvalidPatchDefinitionException(Ambiguous(id), ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Ambiguous));
             }
         }
         // The object's construction segments now, or null when it holds no construction controller.

@@ -200,8 +200,8 @@ static class CommandBandTests {
         Check((string)target["scene"] == "scene" && (string)target["path"] == identity.Path && (string)target["component"] == "OwnedEquipment",
             "Copy ID writes the scene, internal path and component to the target JSON");
         var candidate = new SelectionCandidate(added.Handle, SelectionIdentity.SceneObject(added.Identity), added.DisplayName);
-        Check(candidate.Identity.ToString() == "scene/" + identity.Path + " [OwnedEquipment]",
-            "World choice Details shows the full target identity alongside the visible candidate name");
+        Check(CommandBand.ChoiceLine("Object", 1, 1, candidate.Identity) == "Object: scene/World/Crossings/CrankyAnt Scene Patcher equipment author:pack signal-1-added [OwnedEquipment].",
+            "The footer shows the full target identity even before opening Details");
     }
     static void WorldChoicesKeepAddedEquipmentIds() {
         var identity = new TargetIdentity("scene", "World/Crossings/Owned equipment bell-2", "OwnedEquipment");
@@ -638,14 +638,16 @@ static class CommandBandTests {
         var segments = new System.Collections.Generic.HashSet<string>(track.Segments.Keys, StringComparer.Ordinal);
         TrackLocation At(string segment, double distance) => new TrackLocation(segment, "a", distance);
         DetectionSpan[] Circuit(string first) => new[] { new DetectionSpan("PA", At("S2", 50), At(first, 50)), new DetectionSpan("PI", At("S2", 50), At("S2", 70)), new DetectionSpan("PB", At("S2", 70), At("S3", 50)) };
-        var native = CircuitSpanChecks.Findings(0, "PI", Circuit("S1"), segments, track, null).Problems;
-        var addition = CircuitSpanChecks.Findings(0, DetectionAddition.Key("mod", "north"), Circuit("S1"), segments, track, null).Problems;
-        var unresolved = CircuitSpanChecks.Findings(0, "PI", Circuit("Sgone"), segments, track, null).Problems;
+        var native = CircuitSpanChecks.Findings(0, "PI", Circuit("S1"), segments, track, null).ProblemDetails;
+        var addition = CircuitSpanChecks.Findings(0, DetectionAddition.Key("mod", "north"), Circuit("S1"), segments, track, null).ProblemDetails;
+        var unresolved = CircuitSpanChecks.Findings(0, "PI", Circuit("Sgone"), segments, track, null).ProblemDetails;
         Check(native.Count == 1 && addition.Count == 1 && unresolved.Count == 1, "Each circuit has one detection problem: " + String.Join(" | ", native.Concat(addition).Concat(unresolved)));
         foreach (var problem in native.Concat(addition).Concat(unresolved))
-            Check(!CommandBand.OffersBindingRepair(new[] { problem }), "A crossing detection problem offers no track-binding guided task: " + problem);
-        Check(CommandBand.OffersBindingRepair(new[] { "Duplicate marker ID Mg6m is repaired, but this is a different problem: the track binding names segment z5w8si, which doesn't exist. Click Repair with guided task, or set an existing track on the Connections tab." })
-            && CommandBand.OffersBindingRepair(new[] { native[0], "Marker broken binding: missing segment S9" }), "A binding problem still offers the track-binding guided task");
+            Check(problem.Kind == InspectionProblemKind.CrossingDetection && !CommandBand.OffersBindingRepair(new[] { problem }),
+                "A crossing detection problem offers no track-binding guided task: " + problem);
+        var broken = BindingRules.MarkerProblem(BindingNeed.Optional, true, "S9", false);
+        Check(CommandBand.OffersBindingRepair(new[] { broken }) && CommandBand.OffersBindingRepair(new[] { native[0], broken }),
+            "A binding problem still offers the track-binding guided task");
         // The entry icon's tooltip says what a click on the icon does now; a reload requirement keeps its own text.
         Check(CommandBand.EntryStatus(false, null) == ("Scene Patcher", "Open the Scene Patcher window.") && CommandBand.EntryStatus(true, null) == ("Scene Patcher", "Close the Scene Patcher window."),
             "The entry tooltip opens a closed window and closes an open one: " + CommandBand.EntryStatus(true, null));
@@ -694,18 +696,6 @@ static class CommandBandTests {
                 .Where(m => !m.Groups[1].Value.EndsWith("distance=\" + ", StringComparison.Ordinal)).Select(m => System.IO.Path.GetFileName(file) + ": " + m.Value.Trim()))
             .ToArray();
         Check(rawDistances.Length == 0, "A native distance reaches window text only through a distance= line: " + String.Join(" | ", rawDistances));
-        // A named location shows in the one form of a track location, as a value without a full stop; where it is
-        // registered under another segment or belongs to another object, that is information of its own.
-        Check(CommandBand.NamedLocationLine("Ss85", "A", 25.45431f, "Ss85", true) == "Named location: Ss85 / a / 25.454", "A named location reads in the shown form: " + CommandBand.NamedLocationLine("Ss85", "A", 25.45431f, "Ss85", true));
-        var noted = CommandBand.NamedLocationLine("Ss85", "B", 3, "S9xx", false);
-        Check(noted == "Named location: Ss85 / b / 3. It's registered under segment S9xx. This location belongs to another object.", "A named location keeps its notes as sentences of their own: " + noted);
-        Check(CommandBand.NamedLocationLine(null, "A", 1, "S1", true) == "Named location: no segment / a / 1. It's registered under segment S1." && CommandBand.NamedLocationLine(null, null, null, null, true) == "Named location: none",
-            "A location without a segment, and no named location, read as values");
-        var named = CommandBand.NamedLocationRow(noted);
-        Check(named.Value == "Ss85 / b / 3" && named.Notes.SequenceEqual(new[] { "It's registered under segment S9xx.", "This location belongs to another object." }),
-            "The window shows the location as the row's value and each note as a line of its own: " + named.Value + " | " + String.Join(" | ", named.Notes));
-        var plain = CommandBand.NamedLocationRow("Named location: Ss85 / a / 25.454");
-        Check(plain.Value == "Ss85 / a / 25.454" && plain.Notes.Length == 0, "A location without notes is only the value");
         // A field that still shows the object's value stands for the exact value; a changed field for what was entered.
         Check(CommandBand.Entered("528.405", 528.405334, out var kept) && kept == 528.405334, "An untouched field keeps the exact value");
         Check(CommandBand.Entered("5598.405", 5598.40552, out var recorded, shown: 5598.40536) && recorded == 5598.40552,
@@ -728,7 +718,7 @@ static class CommandBandTests {
         // A candidate among several offers carries one number everywhere.
         foreach (var row in new[] { new object[] { "Choice", 2, 3, "Choice 2" }, new object[] { "New", 1, 3, "New 1" }, new object[] { "Choose", 3, 3, "Choose 3" }, new object[] { "Candidate", 1, 1, "Candidate" }, new object[] { "Choice", 0, 3, "Choice" } })
             Check(CommandBand.ChoiceTag((string)row[0], (int)row[1], (int)row[2]) == (string)row[3]
-                && CommandBand.ChoiceLine((string)row[0], (int)row[1], (int)row[2], "Track segment Se6a", Array.Empty<string>()) == (string)row[3] + ": Track segment Se6a.",
+                && CommandBand.ChoiceLine((string)row[0], (int)row[1], (int)row[2], SelectionIdentity.Graph(SelectionKind.TrackSegment, "Se6a")) == (string)row[3] + ": Track segment Se6a.",
                 "A candidate keeps its number and ends its label before the confirmation instruction: " + row[3]);
         Check(new[] { CommandBand.ClearActivity, CommandBand.DiscardPrepared, CommandBand.RemoveModification }.Distinct().Count() == 3, "The three controls that take something back have three names");
     }
@@ -803,8 +793,6 @@ static class CommandBandTests {
         Check(CommandBand.CandidateLabel(part) == "Part: World/Large Scenery/Bryson/Bryson Depot/Spotlight Outdoor (1)", "A part's candidate label names it a Part: " + CommandBand.CandidateLabel(part));
         Check(CommandBand.CandidateLabel(Baked(part.Identity.Path, part.GroupPath, active: false)).EndsWith(" [inactive]", StringComparison.Ordinal), "An inactive part says so");
         var labels = new[] { CommandBand.CandidateLabel(part), CommandBand.CandidateLabel(root) };
-        var line = CommandBand.ChoiceLine("Object", 0, 1, labels[0], new[] { labels[0] }, part);
-        Check(line == "Object: Spotlight Outdoor (1) (Part).", "The world choice's line reads the part as a Part: " + line);
         Check(CommandBand.ChoiceLabel(labels[0], labels) == "Spotlight Outdoor (1) (Part)" && CommandBand.ChoiceLabel(labels[1], labels) == "Bryson Depot (Group)",
             "The world choice list reads the part as a Part and the group as a group: " + String.Join(" | ", labels.Select(label => CommandBand.ChoiceLabel(label, labels))));
         Check(CommandBand.CandidateLabel(root) == "Group: World/Large Scenery/Bryson/Bryson Depot", "A group's candidate label names it a Group: " + CommandBand.CandidateLabel(root));
@@ -929,8 +917,7 @@ static class CommandBandTests {
         var entries = new[] { Added("signal-1-added-2"), Added("signal-1-added-3") };
         var labels = entries.Select(entry => entry.Family + ": " + entry.Identity.Path).ToArray();
         for (var i = 0; i < entries.Length; i++) {
-            if (CommandBand.ChoiceLabel(labels[i], labels, 60, entries[i]) != "Signal 1 (added)"
-                || CommandBand.ChoiceLine("Object", i + 1, 2, labels[i], labels, entries[i]) != "Object " + (i + 1) + ": Signal 1 (added).") return false;
+            if (CommandBand.ChoiceLabel(labels[i], labels, 60, entries[i]) != "Signal 1 (added)") return false;
         }
         return true;
     }
@@ -1071,14 +1058,16 @@ static class CommandBandTests {
             feedback.Refuse("Track binding", "Set distance to 20", "the track segment is unavailable");
             queue.WaitForTerrain();
         });
-        Check(queue.RefuseBusyInput("Track binding", "Set distance to 100"), "A second submission cannot enter the queue");
+        var diagnostic = CommandBand.BindingAction("S377", "a", 100);
+        var windowAction = "Track binding to " + ReferenceReadout.Location(new TrackLocation("S377", "a", 100), ReferenceStatus.Unverified);
+        Check(queue.RefuseBusyInput("Track binding", diagnostic, windowAction), "A second submission cannot enter the queue");
         queue.Run();
         queue.ObserveTerrain(true);
         queue.ShowBusyRefusals();
         Check(feedback.Messages.Count == 1, "The second submission waits for the result of the edit already in progress");
         queue.ObserveTerrain(false);
         queue.ShowBusyRefusals();
-        Check(feedback.Messages.Any(m => m.Text == "Set distance to 100 refused. Another edit is still running."),
+        Check(feedback.Messages.Any(m => m.Text == "Track binding to Segment S377 / end a / 100 m (unverified) refused. Another edit is still running."),
             "The value that could not be applied is visible after the busy state ends");
         Check(feedback.Messages.Any(m => m.Text.Contains("the track segment is unavailable", StringComparison.OrdinalIgnoreCase)),
             "The earlier edit's refusal stays readable beside the second submission");

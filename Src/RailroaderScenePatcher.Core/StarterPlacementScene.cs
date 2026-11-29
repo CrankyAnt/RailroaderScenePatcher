@@ -110,29 +110,39 @@ namespace RailroaderScenePatcher.Core {
             var track = starter.Track;
             if (track == null) return;
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-            var unresolved = Unresolved(track.Location);
-            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
-            var problem = CutProblem(setups, reader, marker, track.Location);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem);
+            var unresolved = Unresolved(track.Location, out var readout);
+            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
+            var problem = CutProblem(setups, reader, marker, track.Location, out var windowReason);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem, windowReason);
             // The marker rules before any mutation, such as the refusal for a holder of a duplicate marker ID, whose
             // registration the game removes by marker ID from every holder.
             relationship.CheckRelationships(target, new ObjectState(null, null, track));
         }
         // Why a track location cannot be the marker's, or null: its segment must exist exactly once and contain the distance.
         // No other segment is ever used instead.
-        string Unresolved(TrackLocation location) {
+        string Unresolved(TrackLocation location, out string readout) {
+            readout = null;
             if (location.End != "a" && location.End != "b") return "The track location's end must be \"a\" or \"b\"";
             var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0) return "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used";
-            if (lengths.Count > 1) return "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used";
-            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
+            if (lengths.Count == 0) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
+                return "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used";
+            }
+            if (lengths.Count > 1) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
+                return "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used";
+            }
+            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
+                readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(lengths[0]) + " length";
                 return "The track location's distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is "
                     + ShownNumber.Text(lengths[0]) + " m long";
+            }
             return null;
         }
         // The whole cut at the new location, with the setup's other cuts at their markers' current locations, under the
         // game's placement rule.
-        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) {
+        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location, out string windowReason) {
+            windowReason = null;
             var cuts = new List<StarterCut>();
             foreach (var placement in setups.Placements(reader.Setup)) {
                 var own = ReferenceEquals(placement.Marker, marker);
@@ -148,7 +158,7 @@ namespace RailroaderScenePatcher.Core {
                 catch (Exception) { front = null; }
                 cuts.Add(new StarterCut(placement, front, length));
             }
-            return StarterCutRule.Problem(world, cuts, marker);
+            return StarterCutRule.Problem(world, cuts, marker, out windowReason);
         }
         // The positions of the cut that the marker's car placement places at the location, front first, every half
         // metre: what the world shows for the inspected marker. Empty when the cut's length or path is unavailable.

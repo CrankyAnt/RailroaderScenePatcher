@@ -63,8 +63,13 @@ namespace RailroaderScenePatcher {
                 ? new[] { new Vector3((float)entry.Position[0], (float)entry.Position[1], (float)entry.Position[2]) }
                 : Array.Empty<Vector3>();
             var label = CommandBand.CandidateLabel(entry);
+            var details = entry.ConnectionReferences.Select(reference => reference.Caption + ": " + reference.Display()).ToList();
+            if (entry.MarkerId != null)
+                details.Insert(0, ReferenceReadout.Id(ReferenceKind.Marker, entry.MarkerId, entry.MarkerIdStatus));
+            if (entry.MarkerLocation != null)
+                details.Insert(0, "Stored track binding: " + (String.IsNullOrWhiteSpace(entry.MarkerLocation.Segment) ? "Detached" : ReferenceReadout.Location(entry.MarkerLocation, entry.MarkerLocationStatus)));
             return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), label),
-                position, String.Join("\n", entry.Bindings), entry);
+                position, String.Join("\n", details), entry);
         }
 
         internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind) {
@@ -104,14 +109,14 @@ namespace RailroaderScenePatcher {
             var identity = SelectionIdentity.Graph(kind, id);
             if (kind == SelectionKind.TrackNode) {
                 var point = (Vector3)Native.Read(member, "Position");
-                return new SpatialCandidate(new SelectionCandidate(member, identity, identity.ToString(), Coordinates(point)),
+                return new SpatialCandidate(new SelectionCandidate(member, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), Coordinates(point)),
                     Finite(point) ? new[] { point } : Array.Empty<Vector3>(), "Map position: x=" + ShownNumber.Text(point.x) + ", y=" + ShownNumber.Text(point.y) + ", z=" + ShownNumber.Text(point.z));
             }
 
             var a = Native.Read(member, "a");
             var b = Native.Read(member, "b");
             if (a == null || b == null) {
-                return new SpatialCandidate(new SelectionCandidate(member, identity, identity.ToString(), "Missing endpoints"),
+                return new SpatialCandidate(new SelectionCandidate(member, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), "Missing endpoints"),
                     Array.Empty<Vector3>(), "Endpoints unavailable");
             }
             var endA = Native.Read(a, "id") as string;
@@ -132,9 +137,9 @@ namespace RailroaderScenePatcher {
                     points[i] = s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3;
                 }
             }
-            var ends = "Endpoints: " + endA + " / " + endB;
+            var ends = "Endpoints: " + ReferenceReadout.Id(ReferenceKind.Node, endA, ReferenceStatus.Observed) + " / " + ReferenceReadout.Id(ReferenceKind.Node, endB, ReferenceStatus.Observed);
             var evidence = String.Join("|", active.ToString(), endA, endB, Coordinates(p0), Coordinates(p1), Coordinates(p2), Coordinates(p3));
-            var label = identity + (active ? "" : " [inactive]");
+            var label = ReferenceReadout.Selection(identity, ReferenceStatus.Observed) + (active ? "" : " [inactive]");
             return new SpatialCandidate(new SelectionCandidate(member, identity, label, evidence), points, ends,
                 controlPoints: new[] { p0, p1, p2, p3 });
         }
@@ -203,7 +208,6 @@ namespace RailroaderScenePatcher {
         // earlier target as confirmed beside fields that were cleared.
         bool withdrawn;
         internal ConfirmedSelection Confirmed => withdrawn ? null : session.Confirmed;
-        internal string ConfirmedName => confirmedMark?.Observation?.DisplayName ?? confirmedMark?.Choice.Label;
 
         internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null) {
             scene = new SpatialSelectionScene(inventory, entries);
@@ -402,7 +406,8 @@ namespace RailroaderScenePatcher {
             // The track point is its own marking, apart from the object's: a car placement reads that point, not the
             // object position. Its evidence tells it from the object's own candidate.
             var point = inspected != null && trackPoint != null && trackPoint.Length == 3
-                ? new SpatialCandidate(new SelectionCandidate(inspected.Handle, SelectionIdentity.SceneObject(inspected.Identity), inspected.Family + ": " + inspected.Identity.Path, "track point"),
+                ? new SpatialCandidate(new SelectionCandidate(inspected.Handle, SelectionIdentity.SceneObject(inspected.Identity),
+                    ReferenceReadout.Target(inspected.Identity, ReferenceStatus.Observed), "track point"),
                     new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, null,
                     path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
                 : null;

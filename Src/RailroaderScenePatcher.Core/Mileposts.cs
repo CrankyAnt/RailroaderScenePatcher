@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Core {
     // as for a Generic track marker. Physical placement and binding stay separate settings. The post keeps its model,
     // mile value and display, and the origin cache keeps its entry: every write is checked against the state before it,
     // and a difference fails the write, which the engine then restores.
-    public sealed class MilepostScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene {
+    public sealed class MilepostScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IMarkerIdReadouts {
         public const string Structure = "milepost-v1", RequiredVersion = VersionRequirement.Delivery, Component = "Helpers.MilePost";
         readonly MarkerRelationship relationship;
         readonly IMilepostWorld world;
@@ -66,8 +66,10 @@ namespace RailroaderScenePatcher.Core {
         // takes none.
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
         public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
-        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id);
-        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id);
+        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
         public DependentOutput Output(object target) => masks.Output(target);
         public void RetryOutput(object target) => masks.RetryOutput(target);
         public IEnumerable<string> MapIds => relationship.MapIds;

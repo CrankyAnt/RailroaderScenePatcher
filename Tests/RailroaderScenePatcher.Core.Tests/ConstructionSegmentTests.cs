@@ -50,9 +50,11 @@ static class ConstructionSegmentTests {
                 "Use file version refuses " + relationship + " before mutation with the reason: " + outcome?.Error + " writes " + f.World.SegmentWrites + " now " + Now());
             // The footer names the refused modification with its reason, and the Changes tab marks it as refused.
             var footer = FilePanelState.FileVersionApplied(session.LastVersionApplication);
-            Assert(footer == "File version applied. No modifications applied, 1 modification refused. Kept in the scene patch file but not applied: bad (" + outcome.Error.TrimEnd('.') + ").",
+            var windowReason = relationship.Contains("detach") ? ConstructionSegmentRule.NoDetach : "Track segment S-gone (missing)";
+            Assert(footer == "File version applied. No modifications applied, 1 modification refused. Kept in the scene patch file but not applied: bad (" + windowReason.TrimEnd('.') + ").",
                 "The footer states the refusal: " + footer);
-            Assert(session.Changes(GroupId(Bryson)).SequenceEqual(new[] { "Refused. " + outcome.Error.TrimEnd('.') + "." }), "The Changes tab marks the modification as refused: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
+            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication, diagnostic: true).Contains(outcome.Error.TrimEnd('.')), "The diagnostic keeps the original reason");
+            Assert(session.Changes(GroupId(Bryson)).SequenceEqual(new[] { "Refused. " + windowReason.TrimEnd('.') + "." }), "The Changes tab marks the modification as refused: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
             // Remove modification of the refused modification, then Undo and Redo: nothing incomplete, the object unchanged.
             var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
             var removed = session.Remove(GroupId(Bryson));
@@ -187,7 +189,7 @@ static class ConstructionSegmentTests {
         var repair = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-b", "S-bryson-a" }, null);
         Assert(repair.Applied && Now() == "S-bryson-a,S-bryson-b", "The repair to both halves applies: " + repair.Error + " " + Now());
         Assert(session.ConstructionSegmentsOf(GroupId(Bryson)).Display == "S-bryson-a, S-bryson-b" && session.HasConstructionSegments(GroupId(Bryson)), "The session reads the construction's segments and that this mod sets them");
-        Assert(session.Changes(GroupId(Bryson)).Contains("Construction segments: from S-bryson to S-bryson-a, S-bryson-b"), "The Changes tab names the repair: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
+        Assert(session.Changes(GroupId(Bryson)).Contains("Construction segments: from S-bryson (unverified) to S-bryson-a (unverified), S-bryson-b (unverified)"), "The Changes tab names the repair: " + String.Join(" | ", session.Changes(GroupId(Bryson))));
         Persistence(true, all, "After the repair");
         mapEditor.Undo(); Assert(Now() == "S-bryson", "Undo returns the segment set from before the edit: " + Now());
         Persistence(false, new string[0], "After Undo");
@@ -353,26 +355,28 @@ static class ConstructionSegmentTests {
         Assert(CommandBand.AddSegment("S-a", "S-b") == "S-a, S-b" && CommandBand.AddSegment("S-a, S-b", "S-a") == "S-a, S-b" && CommandBand.AddSegment("", "S-a") == "S-a", "Picked adds the confirmed segment once");
         // A segment that no longer exists in the track graph is what the modder replaces: Picked drops it from the field and
         // keeps the existing segments and the picked one.
-        var lines = new[] { CommandBand.SegmentBinding("cjwp8g", false), CommandBand.SegmentBinding("S-a", true) };
-        Assert(CommandBand.MissingSegments(lines).SequenceEqual(new[] { "cjwp8g" }), "The binding lines name the segment that no longer exists: " + String.Join(",", CommandBand.MissingSegments(lines)));
-        var picked = CommandBand.AddSegment("cjwp8g, S-a", "Sg6u0gppt", CommandBand.MissingSegments(lines));
-        Assert(picked == "S-a, Sg6u0gppt" && CommandBand.AddSegment(picked, "Sg6u04j9v", CommandBand.MissingSegments(lines)) == "S-a, Sg6u0gppt, Sg6u04j9v",
+        SceneObservation ObserveSegments(string[] ids, ISet<string> known) => new SceneObservation(new object(), GroupId(Bryson),
+            "Scene object", true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Construction segments",
+            connectionReferences: ids.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, known), isBinding: true)));
+        var bridge = ObserveSegments(new[] { "cjwp8g", "S-a" }, new HashSet<string>(StringComparer.Ordinal) { "S-a" });
+        Assert(bridge.MissingConstructionSegments.SequenceEqual(new[] { "cjwp8g" }), "The observation identifies the missing segment before rendering");
+        var picked = CommandBand.AddSegment("cjwp8g, S-a", "Sg6u0gppt", bridge.MissingConstructionSegments);
+        Assert(picked == "S-a, Sg6u0gppt" && CommandBand.AddSegment(picked, "Sg6u04j9v", bridge.MissingConstructionSegments) == "S-a, Sg6u0gppt, Sg6u04j9v",
             "Picked replaces a segment that no longer exists and keeps the others: " + picked);
-        Assert(CommandBand.AddSegment("S-a, typed", "S-b", CommandBand.MissingSegments(lines)) == "S-a, typed, S-b", "An ID the observed bindings do not name as missing stays");
+        Assert(CommandBand.AddSegment("S-a, typed", "S-b", bridge.MissingConstructionSegments) == "S-a, typed, S-b", "An ID the observed bindings do not name as missing stays");
         // The Ela controller after a native Subdivide of its only segment: its observed bindings mark 31lvmw as missing on
         // the loaded track, so two Picked rounds leave only the two halves, and Set is offered.
         var known = new HashSet<string>(new[] { "Six2y7zi0", "Six2ykbyk" }, StringComparer.Ordinal);
-        var elaLines = CommandBand.ConstructionBindings(new[] { "31lvmw" }, known);
-        var elaPicked = CommandBand.AddSegment(CommandBand.AddSegment("31lvmw", "Six2y7zi0", CommandBand.MissingSegments(elaLines)), "Six2ykbyk", CommandBand.MissingSegments(elaLines));
-        Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && CommandBand.SegmentsReason(null, elaPicked, CommandBand.ConstructionSegments(elaLines)) == null,
+        var elaObservation = ObserveSegments(new[] { "31lvmw" }, known);
+        var elaPicked = CommandBand.AddSegment(CommandBand.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
+        Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && CommandBand.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
             "Picked drops the Ela controller's missing segment and Set is offered: " + elaPicked);
         // The construction scenery controller's own observation reads its segments against the loaded track, as the top
         // scene object's does; without that check its binding lines name no missing segment and Picked keeps it.
         var inventory = File.ReadAllText(Path.Combine(Root(), "Src", "RailroaderScenePatcher", "NativeInventory.cs"));
-        var controllerBlock = inventory.Substring(inventory.IndexOf("TypeName(c) == ConstructionScenery", StringComparison.Ordinal));
-        controllerBlock = controllerBlock.Substring(0, controllerBlock.IndexOf("constructionIds = ids;", StringComparison.Ordinal));
-        Assert(controllerBlock.Contains("CommandBand.ConstructionBindings(ids, segmentIds)") && !controllerBlock.Contains("SegmentBinding(id, null)"),
-            "The construction scenery controller marks a segment the loaded track lacks: " + controllerBlock);
+        Assert(inventory.Contains("connectionReferences.AddRange(constructionIds.Select(id => ObservedReference.ForId") &&
+            inventory.Contains("ReferenceReadout.Membership(id, segmentIds), isBinding: true"),
+            "The native scan supplies each construction segment with the membership check");
         Assert(CommandBand.SegmentsReason(null, "", new[] { "S-a" }) == "Enter at least one segment ID.", "An empty field cannot be set");
         Assert(CommandBand.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) == "The field already lists the construction's current segments.", "The current set cannot be set again, in any order");
         Assert(CommandBand.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && CommandBand.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first.", "A different set can be set; the general reason comes first");

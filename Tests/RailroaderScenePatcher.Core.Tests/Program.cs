@@ -382,6 +382,7 @@ class Program {
         CoverageTests.RunRetained();
         SubscriptionTests.Run();
         EquipmentTests.Run();
+        ReferenceReadoutTests.Run();
         BellTests.Run();
         CrossingJoinTests.Run();
         FailureRecoveryTests.Run();

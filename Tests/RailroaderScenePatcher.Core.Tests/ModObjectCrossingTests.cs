@@ -248,7 +248,7 @@ static class ModObjectCrossingTests {
         Assert(world.Source.Circuits.Count == 2 && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans) && world.NativeSpans.All(s => world.Crossings.Registered(s)) && world.Crossings.Graph.Count == 6,
             "The original keeps its circuits and its registered spans, and no span is registered for the duplicate");
         Assert(world.Triggers(world.Source, "Sold", 300) && !world.Triggers(copy, "Sold", 300) && !world.Triggers(copy, "Sother", 200), "A train on the original's track triggers the original alone");
-        Assert(CircuitSpanProblems.Undetected(session.Coverage(placed.Target)) == CircuitSpanProblems.NoDetection && CircuitSpanProblems.IsDetectionProblem(CircuitSpanProblems.NoDetection),
+        Assert(CircuitSpanProblems.Undetected(session.Coverage(placed.Target)) == CircuitSpanProblems.NoDetection && CircuitSpanProblems.NoDetectionProblem().Kind == InspectionProblemKind.CrossingDetection,
             "The duplicate's controller is a detection problem");
         Assert(CircuitSpanProblems.Undetected(session.Coverage(CrossingId(CrossingPath))) == null, "The original is none");
         var item = Item(session, placed.Target);

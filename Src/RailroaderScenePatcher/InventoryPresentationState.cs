@@ -79,7 +79,6 @@ namespace RailroaderScenePatcher {
         // The scene root of the detection spans the patcher adds for a crossing.
         internal const string CoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
 
-        const string MarkerIdKey = "ID";
         internal const string MarkerIdLine = SceneObservation.MarkerIdLine;
 
         // The named values of a binding line of the form "Marker ID=Mlm1; type=Generic": the words before the first key
@@ -103,15 +102,7 @@ namespace RailroaderScenePatcher {
         }
         // The marker ID an entry was observed with: the ID value of its Marker binding line (BindingValues), or null for
         // an entry without one.
-        internal static string MarkerIdOf(SceneObservation entry) {
-            foreach (var line in entry?.Bindings ?? Enumerable.Empty<string>()) {
-                var values = BindingValues(line);
-                if (values?.Group != "Marker") continue;
-                var id = values.Value.Values.FirstOrDefault(pair => pair.Key == MarkerIdKey).Value?.Trim();
-                if (!String.IsNullOrEmpty(id)) return id;
-            }
-            return null;
-        }
+        internal static string MarkerIdOf(SceneObservation entry) => entry?.MarkerId;
         // The other entries that hold the marker ID an object had before an edit, its Undo or its Redo, or the one it has
         // after it: their duplicate marker ID problem and explanation change with the edit, so they are observed again.
         internal static IReadOnlyList<SceneObservation> OtherMarkerIdHolders(IEnumerable<SceneObservation> entries, SceneObservation before, SceneObservation after) {

@@ -42,7 +42,7 @@ static class StarterPlacementTests {
         Check(reading.Need == BindingNeed.ReadAnyway && reading.Note == null && reading.Readers.SequenceEqual(new[] { "Read by setup ewh-steam, car placement 2 of 3: cars rr/ls-460-t17; wreck: no" }),
             "The reading of a marker of an active and an inactive setup takes the active one: " + String.Join(" | ", reading.Readers));
         foreach (var enabled in new[] { true, false }) {
-            foreach (var state in new[] { new object[] { "", (bool?)false, "Marker has an empty segment binding" }, new object[] { "Sgone", (bool?)false, "Marker broken binding: missing segment Sgone" }, new object[] { "S1", (bool?)true, null } }) {
+            foreach (var state in new[] { new object[] { "", (bool?)false, "Marker has an empty segment binding" }, new object[] { "Sgone", (bool?)false, "Marker broken binding: Track segment Sgone (missing)" }, new object[] { "S1", (bool?)true, null } }) {
                 var scene = new SetupScene { Setups = setups };
                 scene.Markers.Add(new KeyValuePair<Marker, object[]>(Shed, new object[] { enabled, state[0], state[1] }));
                 var inventory = new SceneInventory(scene); inventory.Refresh();
@@ -143,7 +143,7 @@ static class StarterPlacementTests {
             var empty = Problems(setups, Wreck, enabled, "", false);
             Check(empty.Count == 1 && empty[0].StartsWith("Marker has an empty segment binding", StringComparison.Ordinal), "A used marker with an empty binding shows a problem, enabled " + enabled);
             var missing = Problems(setups, Shed, enabled, "Sgone", false);
-            Check(missing.Count == 1 && missing[0].StartsWith("Marker broken binding: missing segment Sgone", StringComparison.Ordinal), "A used marker with a missing segment shows a broken-binding problem, enabled " + enabled);
+            Check(missing.Count == 1 && missing[0].StartsWith("Marker broken binding: Track segment Sgone (missing)", StringComparison.Ordinal), "A used marker with a missing segment shows a broken-binding problem, enabled " + enabled);
             Check(Problems(setups, Hopper, enabled, "Stky030z8", true).Count == 0, "A used marker with a usable binding shows no problem, enabled " + enabled);
         }
         // An ordinary marker keeps the rule that an inactive object is never a problem.

@@ -38,10 +38,10 @@ namespace RailroaderScenePatcher.Core {
             var length = Length(geometry, segment) ?? throw new InvalidOperationException(Missing(geometry, segment));
             return Along(segment.Trim(), geometry.DistanceFromA(segment.Trim(), position), length);
         }
-        // Why the game's pad builder failed at a location, in window terms: a place the game still can't build, such as a
-        // pad that runs into a short neighbouring segment.
-        public static string CannotBuild(TrackLocation location, double? padLength) =>
-            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at " + location.Display
+        // The pad builder could not build at this location, for example because of a short neighbouring segment.
+        public static string CannotBuild(TrackLocation location, double? padLength, ReferenceStatus? status = null) =>
+            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at "
+            + (status.HasValue ? ReferenceReadout.Location(location, status.Value) : location.Display)
             + ": its pad builder fails there, as where the pad runs into a short neighbouring segment. Move the pad along the track";
         // Where the gizmo starts: the entered location when it lies on the entered segment, else that segment's middle.
         // Null without one loaded segment with the entered ID.

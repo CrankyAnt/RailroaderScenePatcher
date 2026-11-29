@@ -465,9 +465,9 @@ static class ExistingEquipmentTests {
         var bell = Row(BellPath, ExistingEquipmentScene.BellFamily, operations: CommandBand.BellOperations);
         var board = Row("World/Board", "Board");
         foreach (var row in new[] { span, looseSpan, controller, mast, bell, board })
-            Assert(!SupportedEdits.HoldsBinding(row.Family) && CommandBand.CurrentBindings(row).Length == 0, "A " + row.Family + " without a marker has no Track binding section");
+            Assert(!SupportedEdits.HoldsBinding(row.Family) && row.MarkerLocation == null, "A " + row.Family + " without a marker has no Track binding section");
         // The span's own track locations are observed bindings, not a current binding.
-        Assert(CommandBand.CurrentBindings(span).Length == 0, "A detection span's track locations stay out of Current binding");
+        Assert(span.MarkerLocation == null, "A detection span's track locations stay out of Current binding");
         var refusedMarker = Row("World/Marker", "Generic track marker", operations: CommandBand.NotEditable("type Siding"));
         var refusedPad = Row("World/Pad", "Crossing pad marker", operations: CommandBand.NotEditable("refused"));
         var refusedMilepost = Row("World/Milepost", "Milepost", operations: CommandBand.NotEditable("refused"));
@@ -475,9 +475,9 @@ static class ExistingEquipmentTests {
             Assert(SupportedEdits.HoldsBinding(row.Family) && SupportedEdits.ReasonOf(SupportedEdits.Of(row), SupportedEdits.Binding) == CommandBand.EditReason(row.Operations),
                 "A refused " + row.Family + " keeps its binding fields, disabled with its own reason");
         var carrier = Row("World/Carrier", "Station", bindings: new[] { "Marker segment: Abc", "Other: x" });
-        var named = Row("World/Named", "Station", bindings: new[] { CommandBand.ListedTrackLocation + " Abc a 1.0" });
-        Assert(!SupportedEdits.HoldsBinding(carrier.Family) && CommandBand.CurrentBindings(carrier).Length == 1 && !SupportedEdits.HoldsBinding(named.Family),
-            "Only a track marker, milepost or crossing pad has a Track binding section, and only marker lines are a current binding");
+        var named = Row("World/Named", "Station", bindings: new[] { "Registered track location: Segment Abc / end a / 1 m" });
+        Assert(!SupportedEdits.HoldsBinding(carrier.Family) && !SupportedEdits.HoldsBinding(named.Family),
+            "Only a track marker, milepost or crossing pad has editable binding fields");
         Assert(CommandBand.NoBindingReason(span) == "Edit it on its crossing controller", "A detection span says where its tracks are set: " + CommandBand.NoBindingReason(span));
         // A span whose operations text differs still gets the span reason; a span no controller holds does not.
         Assert(CommandBand.NoBindingReason(Row(span.Identity.Path, "Track span", Crossing, "changed")) == CommandBand.DetectionSpanNoBinding, "The holder, not the message text, decides");

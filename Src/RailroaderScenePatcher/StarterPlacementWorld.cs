@@ -134,7 +134,9 @@ namespace RailroaderScenePatcher {
         public double[] Position(TrackLocation at) {
             var native = NativeLocation(at);
             var p = Walk(() => (Vector3)position.Invoke(Graph(), new[] { native }));
-            if (Single.IsNaN(p.x + p.y + p.z) || Single.IsInfinity(p.x + p.y + p.z)) throw new StarterTrackException("The track has no finite position at " + at.Display + ".");
+            if (Single.IsNaN(p.x + p.y + p.z) || Single.IsInfinity(p.x + p.y + p.z))
+                throw new StarterTrackException("The track has no finite position at " + at.Display + ".",
+                    "The track has no finite position at " + ReferenceReadout.Location(at, ReferenceStatus.Observed) + ".");
             return new double[] { p.x, p.y, p.z };
         }
     }

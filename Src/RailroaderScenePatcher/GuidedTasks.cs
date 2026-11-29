@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher {
                     if (IsPad) return "A crossing pad can't be detached. " + WindowGuidance.DisablePad;
                     if (IsStarter) return StarterPlacements.NoDetach;
                     return selected.Identity.Structure != TrackMarkerScene.Structure ? BindingUnavailable() : null;
-                default: return selected.Identity.Structure == TrackMarkerScene.Structure || IsPad ? null : BindingUnavailable();
+                default: return GuidedTaskState.BindingTaskBlock(selected, BindingUnavailable);
             }
         }
         void StartGuided(GuidedTaskKind kind) {
@@ -130,17 +130,17 @@ namespace RailroaderScenePatcher {
                     feedback.View(GuidedFeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
-                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e.GetBaseException().Message); }
+                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); }
                 presentation?.RequestRefresh();
             });
         }
         // A problem offers only a matching supported task. The ordinary task list keeps unavailable operations visible.
         // A construction segment problem has no guided task: its repair opens the Connections tab of the construction.
         void DrawProblemTasks(UIPanelBuilder builder) {
-            if (CommandBand.OffersConstructionRepair(selected.Problems))
+            if (CommandBand.OffersConstructionRepair(selected.ProblemDetails))
                 Button(builder, CommandBand.RepairConstructionSegments, () => inspectorTab.Value = ConnectionsTab)
                     .Tooltip(CommandBand.RepairConstructionSegments, CommandBand.RepairConstructionSegmentsTip);
-            if (!CommandBand.OffersBindingRepair(selected.Problems)) return;
+            if (!CommandBand.OffersBindingRepair(selected.ProblemDetails)) return;
             var kind = IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
             var reason = GuidedBlock(kind);
             Button(builder, "Repair with guided task", () => StartGuided(kind)).Inactive(reason != null)
@@ -183,14 +183,15 @@ namespace RailroaderScenePatcher {
             try { return attachment?.Session.HistoryState; } catch { return null; }
         }
         void DrawGuidedValues(UIPanelBuilder builder) {
-            Field(builder, "Target", guided.Target.Identity.Path);
+            Field(builder, "Target", Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true))));
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
                     for (var group = 0; group < 2; group++)
                         ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, guidedFields, group * 3, ChoiceBlock, group == 0 ? "Map coordinates" : "Euler angles", column => true);
                     break;
                 case GuidedTaskKind.Snap:
-                    Field(builder, "Snap target", preparedSnap?.Identity.ToString() ?? "Choose a track or endpoint in the world and confirm it.");
+                    Field(builder, "Snap target", preparedSnap == null ? "Choose a track or endpoint in the world and confirm it."
+                        : Breakable(ReferenceReadout.Selection(preparedSnap.Identity, ReferenceStatus.Observed)));
                     if (preparedSnap != null) Field(builder, "Position", String.Join(", ", preparedSnap.Placement.Position.Select(CommandBand.Number)));
                     break;
                 case GuidedTaskKind.Activity:
@@ -263,7 +264,7 @@ namespace RailroaderScenePatcher {
             }
         }
         void DrawGuidedReview(UIPanelBuilder builder) {
-            Field(builder, "Target", guided.Target.Identity.Path);
+            Field(builder, "Target", Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true))));
             builder.HStack(row => {
                 row.VStack(column => { Section(column, "Inspected state"); GuidedSummary(column, guidedBefore, false); }).FlexibleWidth();
                 row.VStack(column => { Section(column, "Proposed changes"); GuidedSummary(column, guidedFields, true); }).FlexibleWidth();
@@ -272,7 +273,11 @@ namespace RailroaderScenePatcher {
         }
         void GuidedSummary(UIPanelBuilder builder, string[] values, bool intended) {
             if (guided.Kind == GuidedTaskKind.Activity) { Field(builder, "Enabled", values[0]); return; }
-            if (guided.Kind == GuidedTaskKind.MarkerId) { Field(builder, "Marker ID", values[0]); return; }
+            if (guided.Kind == GuidedTaskKind.MarkerId) {
+                var status = intended ? ReferenceStatus.Unverified : MarkerIdReadoutStatus();
+                Field(builder, "Marker ID", Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
+                return;
+            }
             if (guided.Kind == GuidedTaskKind.Wreck) { Field(builder, "Start derailed", values[0]); return; }
             if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { Field(builder, "Track binding", "Detached"); return; }
             if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
@@ -280,11 +285,10 @@ namespace RailroaderScenePatcher {
                     ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(CommandBand.Number))
                     : String.Join(", ", values.Take(3)));
                 Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
-                if (intended && guided.Kind == GuidedTaskKind.Snap) Field(builder, "Snap target", guidedSnap?.Identity.ToString() ?? "None");
+                if (intended && guided.Kind == GuidedTaskKind.Snap) Field(builder, "Snap target", Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
                 return;
             }
-            Field(builder, "Segment", String.IsNullOrEmpty(values[0]) ? "Detached" : values[0]);
-            Field(builder, "End", values[1]); Field(builder, "Distance (m)", values[2]);
+            Field(builder, "Track location", Breakable(intended ? CompactRail.LocationText(values, ReferenceStatus.Unverified, "Detached") : StoredBindingReadout()));
         }
         void ReviewGuided() {
             var block = GuidedValuesBlock();
@@ -299,10 +303,15 @@ namespace RailroaderScenePatcher {
                     guidedInspection.Validate(capabilities, guided.Target.Identity, guided.Target.Handle);
                     // Review refuses a replacement ID that Apply would refuse, such as one another scene marker uses.
                     guided.Review();
-                    var refusal = guided.CheckReview(attachment == null ? null : (Func<TargetIdentity, string, string>)attachment.Session.MarkerIdRefusal, GuidedValuesRecovery);
-                    if (refusal != null) feedback.Refuse(GuidedPlace, "Review", refusal);
+                    string diagnostic = null, windowReason = null;
+                    var session = attachment?.Session;
+                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)((target, id) => {
+                        diagnostic = session.MarkerIdRefusal(target, id, out windowReason);
+                        return windowReason ?? diagnostic;
+                    }), GuidedValuesRecovery);
+                    if (refusal != null) feedback.Refuse(GuidedPlace, "Review", diagnostic, windowReason);
                 } catch (Exception e) {
-                    feedback.Refuse(GuidedPlace, "Review", e.GetBaseException().Message);
+                    feedback.Refuse(GuidedPlace, "Review", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
                     guided.Review(null, GuidedRecovery);
                 }
                 presentation?.RequestRefresh();
@@ -373,18 +382,30 @@ namespace RailroaderScenePatcher {
         void ApplyGuided() {
             string place, action; bool consumes;
             var location = EnteredEditValues.TrackLocation(guidedFields);
+            var markerId = guided.Kind == GuidedTaskKind.MarkerId ? guidedFields[0] : null;
             switch (guided.Kind) {
                 case GuidedTaskKind.Snap: place = SnapPlace; action = "Physical snap"; consumes = true; break;
                 case GuidedTaskKind.Activity: place = ActivityPlace; action = guidedFields[0] == "Yes" ? "Enable" : "Disable"; consumes = false; break;
                 case GuidedTaskKind.DetachBinding: place = BindingPlace; action = "Track detachment"; consumes = false; break;
-                case GuidedTaskKind.MarkerId: place = MarkerIdPlace; action = "Set marker ID " + guidedFields[0]; consumes = false; break;
+                case GuidedTaskKind.MarkerId: place = MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
                 case GuidedTaskKind.Wreck: place = WreckPlace; action = CommandBand.WreckAction(guidedFields[0] == "Yes"); consumes = false; break;
                 case GuidedTaskKind.Binding: place = BindingPlace; location = StoredBinding(location); action = location == null ? "Track binding" : CommandBand.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 case GuidedTaskKind.StarterPlacement: place = BindingPlace; action = location == null ? "Track location" : CommandBand.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 default: place = PlacementPlace; action = "Placement"; consumes = false; break;
             }
+            Func<ReferenceStatus, string> actionReadout = null;
+            if (location != null && guided.Kind == GuidedTaskKind.Binding)
+                actionReadout = status => "Track binding to " + ReferenceReadout.Location(location, status);
+            if (location != null && guided.Kind == GuidedTaskKind.StarterPlacement)
+                actionReadout = status => "Track location to " + ReferenceReadout.Location(location, status);
+            if (guided.Kind == GuidedTaskKind.MarkerId)
+                actionReadout = status => String.IsNullOrWhiteSpace(markerId) ? "Set marker ID" : "Set " + ReferenceReadout.Id(ReferenceKind.Marker, markerId, status);
             var block = GuidedValuesBlock();
-            if (block != null) { feedback.Refuse(place, action, block); guided.Complete(false, null, GuidedValuesRecovery); return; }
+            if (block != null) {
+                feedback.Refuse(place, action, block, windowAction: actionReadout?.Invoke(ReferenceStatus.Unverified));
+                guided.Complete(false, null, GuidedValuesRecovery);
+                return;
+            }
             guided.Complete(false, null, null);
             var checkedTarget = false;
             Edit(place, action, (session, inspection) => {
@@ -397,7 +418,7 @@ namespace RailroaderScenePatcher {
                 guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
                 feedback.View(GuidedFeedbackView(), preserve: true);
                 presentation?.RequestRefresh();
-            });
+            }, actionReadout: actionReadout);
         }
     }
 }

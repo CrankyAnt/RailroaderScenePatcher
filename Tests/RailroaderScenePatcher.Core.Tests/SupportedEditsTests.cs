@@ -12,9 +12,11 @@ static class SupportedEditsTests {
     static void Check(bool value, string message) { if (!value) throw new Exception("Supported edits: " + message); }
 
     static SceneObservation Entry(string family, string structure, string operations, string path = "World/X", string component = "UnityEngine.Transform", IEnumerable<string> bindings = null,
-        IEnumerable<string> dependencies = null, string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true, string only = null, object handle = null) =>
+        IEnumerable<string> dependencies = null, string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true, string only = null, object handle = null,
+        IEnumerable<ObservedReference> references = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active, new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 },
-            bindings ?? new string[0], dependencies ?? new string[0], new string[0], only ?? operations, inspectionOnly: only, groupPath: groupPath, holderPath: holderPath, bridge: bridge);
+            bindings ?? new string[0], dependencies ?? new string[0], new string[0], only ?? operations, inspectionOnly: only, groupPath: groupPath, holderPath: holderPath, bridge: bridge,
+            connectionReferences: references);
 
     static string Shown(SceneObservation entry, SupportedEdits.Live live = null) {
         var edits = SupportedEdits.Of(entry, live);
@@ -377,7 +379,7 @@ static class SupportedEditsTests {
         var holders = map.Objects.Count(other => other.Listed && other.Path == o.Path && other.Family == o.Family);
         // The inventory dump refused the objects that share a path; a key now names each of them.
         if (holders > 1) Accepted(o);
-        var bindings = new List<string>();
+        var references = new List<ObservedReference>();
         string operations = "Edits of this family", only = null, holder = null, cls, activity = null;
         var bridge = BridgeKind.None;
         if (o.TopSceneObject || o.ChildObject) {
@@ -387,7 +389,10 @@ static class SupportedEditsTests {
             // The dump listed the sign groups that hold track markers for inspection only; the group rule now accepts them.
             if (o.TopSceneObject && o.Structure == null && verdict?.Disposition == GroupDisposition.Group) o.Structure = SceneObjects.Structure;
             if (o.TopSceneObject && o.Structure == null) { only = CommandBand.GroupInspectionOnly(verdict, o.Family); cls = "inspection-only group"; }
-            else if (o.TopSceneObject && o.Components.Contains(SceneObjectRules.ConstructionController)) { bindings.Add(CommandBand.SegmentBinding("s1", true)); cls = "construction root"; }
+            else if (o.TopSceneObject && o.Components.Contains(SceneObjectRules.ConstructionController)) {
+                references.Add(ObservedReference.ForId("Construction segment", ReferenceKind.Segment, "s1", ReferenceStatus.Observed, isBinding: true));
+                cls = "construction root";
+            }
             // A group that holds track markers moves as a whole, but its activity is refused, as the layout reads it from the group world.
             else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = SceneObjectRules.MarkerActivityRefusal; cls = "marker group"; }
             else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road ? "road bridge" : "scenery";
@@ -400,7 +405,8 @@ static class SupportedEditsTests {
             : o.Structure == ExistingEquipmentScene.MastStructure ? "mast" : o.Structure == ExistingEquipmentScene.BellStructure ? "bell" : o.Structure == CrossingCoverageScene.Structure ? "crossing controller"
             : o.Structure == ConstructionSceneryScene.Structure ? "construction controller" : o.Structure == StarterPlacementScene.Structure ? "starter"
             : o.Structure == LocationSigns.Structure || o.Structure == BridgeScene.Structure || o.Structure == StationMapIconRules.Structure || o.Structure == SpawnPoints.Structure ? "scenery" : "unknown " + o.Family + " " + o.Structure;
-        var entry = Entry(o.Family, o.Structure, operations, o.Path, bindings: bindings, groupPath: o.ChildObject ? parent : null, holderPath: holder, bridge: o.TopSceneObject ? bridge : BridgeKind.None, only: only);
+        var entry = Entry(o.Family, o.Structure, operations, o.Path, groupPath: o.ChildObject ? parent : null, holderPath: holder,
+            bridge: o.TopSceneObject ? bridge : BridgeKind.None, only: only, references: references);
         var expected = Expected.TryGetValue(cls, out var text) ? text : null;
         return (entry, o.ChildObject ? new SupportedEdits.Live { Bridge = bridge } : activity != null ? new SupportedEdits.Live { ActivitySwitched = activity } : null, expected, cls);
     }

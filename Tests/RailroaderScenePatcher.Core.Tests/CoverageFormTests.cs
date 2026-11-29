@@ -42,7 +42,7 @@ static partial class CoverageTests {
         var value = form.Parse(false, out var problem);
         Assert(value != null && value.Kind == CircuitKind.Tracks, "The filled form parses as selected tracks: " + problem);
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
-        Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit P6id: detached", StringComparison.Ordinal) && l.Contains("-> selected tracks")), "The preview shows the detached circuit taking selected tracks: " + preview.Error + String.Join(" | ", preview.Lines));
+        Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit Span ID P6id (unverified): Detached", StringComparison.Ordinal) && l.Contains("-> Selected tracks")), "The preview shows the detached circuit taking selected tracks: " + preview.Error + String.Join(" | ", preview.Lines));
         var outcome = session.Cover(Crossing, "P6id", value);
         Assert(outcome.Applied && !outcome.Unchanged, "The unchanged form applies: " + outcome.Error);
         var circuit = Only(session)["relationships"]["crossingCoverage"]["circuits"]["P6id"];
@@ -114,7 +114,7 @@ static partial class CoverageTests {
         form.Values[CoverageFormFields.First(0, true) + 2] = "40";
         var value = form.Parse(false, out var problem);
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
-        Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit P6id", StringComparison.Ordinal) && l.Contains("Sother end b 210.123 m to Snew end a 40 m")), "The preview shows the changed span over two segments: " + preview.Error + String.Join(" | ", preview.Lines));
+        Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit Span ID P6id", StringComparison.Ordinal) && l.Contains("Segment Sother / end b / 210.123 m to Segment Snew / end a / 40 m")), "The preview shows the changed span over two segments: " + preview.Error + String.Join(" | ", preview.Lines));
         Assert(!preview.Unchanged, "The preview of a changed end is a change");
         var outcome = session.Cover(Crossing, "P6id", value);
         Assert(outcome.Applied && !outcome.Unchanged, "The changed end applies: " + outcome.Error);

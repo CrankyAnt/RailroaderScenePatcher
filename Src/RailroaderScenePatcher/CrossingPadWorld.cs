@@ -220,8 +220,10 @@ namespace RailroaderScenePatcher {
                 // The game's pad builder fails on a short piece of track that no check foresaw: the window gets the reason,
                 // not the game's own text.
                 var location = Location(target);
-                throw new InvalidOperationException(location != null ? PadDistance.CannotBuild(location, PadLength(target))
-                    : "The game can't build the pad at this track location: its pad builder fails there. Move the pad along the track", e);
+                if (location == null) throw new InvalidOperationException("The game can't build the pad at this track location: its pad builder fails there. Move the pad along the track", e);
+                var length = PadLength(target);
+                throw new ReferenceCheckException(PadDistance.CannotBuild(location, length),
+                    PadDistance.CannotBuild(location, length, ReferenceStatus.Observed), e);
             }
             var signature = Signature(builder);
             records.Remove(builder);

@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher {
         // The log line of a result: its action group and what it is about, the scene patch file or the inspected object.
         internal string LogLine(string message, string objectPath, string fileLabel) =>
             CommandBand.LogLine(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
-        void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
+        void Log(string diagnostic = null) { var result = diagnostic ?? Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
         string pendingHistoryNotice;
         internal void QueueHistoryNotice(string message) { pendingHistoryNotice = message; }
         internal void FlushHistoryNotice() { if (pendingHistoryNotice == null) return; var message = pendingHistoryNotice; pendingHistoryNotice = null; Report(HistoryPlace, message); }
@@ -115,11 +115,11 @@ namespace RailroaderScenePatcher {
         // A refresh made the inventory current: a refusal because it was stale no longer holds and goes.
         internal void InventoryCurrent() { messages.RemoveAll(m => m.Text.IndexOf(SceneInventory.StaleRefusal, StringComparison.Ordinal) >= 0); }
         // A new result replaces earlier feedback. The gizmo keeps the Copy ID result for the same inspection.
-        internal void Report(string place, string message) {
+        internal void Report(string place, string message, string diagnostic = null) {
             if (place == CommandBand.GizmoPlace) messages.RemoveAll(m => m.Source != CopyIdPlace || m.FollowUp);
             else messages.Clear();
             messages.Insert(0, New(place, message, false));
-            Log();
+            Log(diagnostic);
         }
         // Reports a follow-up of the last action. It replaces the follow-up before it and never the result.
         internal void Follow(string place, string message) {
@@ -128,9 +128,9 @@ namespace RailroaderScenePatcher {
             Log();
         }
         // A notice about input or terrain stays beside the result it accompanies.
-        internal void AddNotice(string place, string message) {
+        internal void AddNotice(string place, string message, string diagnostic = null) {
             messages.Insert(0, New(place, message, false));
-            Log();
+            Log(diagnostic);
         }
         // Track file state even when another caller performs the check, such as Save.
         PatchEditingSession observedSession;
@@ -154,34 +154,40 @@ namespace RailroaderScenePatcher {
         internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
         // A refusal reads as one label, the action group of the message, followed by plain sentences: what was refused,
         // then why (CommandBand.Sentence), without a second label before the reason.
-        internal void Refuse(string place, string action, string reason) => Report(place, action + " refused. " + CommandBand.Sentence(EditReasons.Message(reason)));
+        internal void Refuse(string place, string action, string reason, string windowReason = null, string windowAction = null) => Report(place,
+            (windowAction ?? action) + " refused. " + CommandBand.Sentence(EditReasons.Message(windowReason ?? reason)),
+            windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(EditReasons.Message(reason)));
         // Runs one edit bound to the inspected observation. blocked is the reason the panel cannot edit now, or null.
         // Pinning compares the whole scene first, so a stale or changed inventory refuses the edit before it runs.
         // pin supplies the inspection token; without it the edit pins and compares the whole scene in this call.
-        internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null) {
-            if (blocked != null) { Refuse(place, action, blocked); return false; }
-            if (inventory == null || selected == null) { Refuse(place, action, "no object is inspected. " + WindowGuidance.RefreshInventoryAndInspect); return false; }
+        internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null, Func<ReferenceStatus, string> actionReadout = null) {
+            void RefuseEdit(string reason, string windowReason = null) =>
+                Refuse(place, action, reason, windowReason, actionReadout?.Invoke(ReferenceStatus.Unverified));
+            if (blocked != null) { RefuseEdit(blocked); return false; }
+            if (inventory == null || selected == null) { RefuseEdit("no object is inspected. " + WindowGuidance.RefreshInventoryAndInspect); return false; }
             // An object an earlier failure guards is refused for that failure before the pin compares the scene: an
             // incomplete cleanup leaves the object changed, so the comparison would call the inspection stale instead.
             Outcome guarded = null;
-            try { guarded = guard?.Invoke(); } catch (Exception e) { Refuse(place, action, PatcherLog.Reason(e)); return false; }
-            if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded); return false; }
+            try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e)); return false; }
+            if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded, actionReadout); return false; }
             Outcome outcome;
             try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
-            catch (Exception e) { Refuse(place, action, PatcherLog.Reason(e)); return false; }
-            if (outcome == null) { Refuse(place, action, "the edit returned no outcome"); return false; }
-            if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
+            catch (Exception e) { RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e)); return false; }
+            if (outcome == null) { RefuseEdit("the edit returned no outcome"); return false; }
+            if (!outcome.Applied) { ReportFailure(place, action, selected, outcome, actionReadout); return false; }
             // completed is the result of an edit that applied without doing what its name says, such as the placement
             // of a crossing pad: it replaces "completed", so the result says what happened.
-            Report(place, CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
+            Report(place, CommandBand.EditResult(actionReadout?.Invoke(ReferenceStatus.Observed) ?? action, outcome.Unchanged, outcome.Reverted, completed),
+                actionReadout == null ? null : CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
             return true;
         }
         // The result tells a refusal, a restored failure and an incomplete cleanup apart, and names the correction; the
         // guidance keeps the operation's guide for the footer and its failure kind for the message colour.
-        void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {
+        void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome, Func<ReferenceStatus, string> actionReadout) {
             var recovery = RecoveryGuidance.For(outcome, place, action, selected.Identity?.Structure);
             var reason = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused ? EditReasons.Message(outcome.Error) : null;
-            Report(place, recovery.Line(action, reason));
+            var shown = outcome.WindowError == null ? reason : EditReasons.Message(outcome.WindowError);
+            Report(place, recovery.Line(actionReadout?.Invoke(ReferenceStatus.Unverified) ?? action, shown), recovery.Line(action, reason, diagnostic: true));
             messages[0].Recovery = recovery;
         }
     }

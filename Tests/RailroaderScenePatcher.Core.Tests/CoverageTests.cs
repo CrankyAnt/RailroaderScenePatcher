@@ -265,13 +265,13 @@ static partial class CoverageTests {
         Assert(CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "S1", "S2", segments) == null, "A span whose two ends resolve is no problem");
         var missing = CircuitSpanProblems.Unresolved(CircuitSpanProblems.CircuitKey(selectedIsland, null), "approachA", f.Rerouted.Spans[0].Id, "S1", "Sgone", segments);
         Assert(missing != null && !BindingRules.IsNote(missing), "A span with an end on a missing segment is a problem, not an inspection note: " + missing);
-        Assert(missing.StartsWith("Circuit Pipr Approach A span " + f.Rerouted.Spans[0].Id + " ", StringComparison.Ordinal) && missing.Contains("Sgone"),
+        Assert(missing.StartsWith("Circuit Span ID Pipr Approach A Span ID " + f.Rerouted.Spans[0].Id + " ", StringComparison.Ordinal) && missing.Contains("Sgone"),
             "The problem names the circuit as the Connections tab does, the span by its role caption and ID, and the missing segment: " + missing);
         Assert(missing.EndsWith("On the controller's Connections tab, click Edit circuit Pipr and select tracks for this circuit or detach it.", StringComparison.Ordinal), "A circuit's recovery is to select tracks or detach it: " + missing);
         var empty = CircuitSpanProblems.Unresolved("Pipr", "approachB", "P1db", "", "S2", segments);
-        Assert(empty != null && !BindingRules.IsNote(empty) && empty.Contains("Approach B span P1db") && empty.Contains("Connections tab"), "A span with an end on no segment is a problem: " + empty);
+        Assert(empty != null && !BindingRules.IsNote(empty) && empty.Contains("Approach B Span ID P1db") && empty.Contains("Connections tab"), "A span with an end on no segment is a problem: " + empty);
         var addition = CircuitSpanProblems.Unresolved(CircuitSpanProblems.CircuitKey(added.Spans[1].Id, added.Addition), "island", added.Spans[1].Id, "Sgone", "S2", segments);
-        Assert(addition.StartsWith("Detection addition siding Island span ", StringComparison.Ordinal), "A detection addition is named as on the Connections tab: " + addition);
+        Assert(addition.StartsWith("Detection addition siding Island Span ID ", StringComparison.Ordinal), "A detection addition is named as on the Connections tab: " + addition);
         Assert(addition.EndsWith("On the controller's Connections tab, click Edit detection addition siding and select other tracks for this addition or delete it.", StringComparison.Ordinal) && addition.IndexOf("detach", StringComparison.OrdinalIgnoreCase) < 0,
             "An addition's recovery is to select other tracks or delete it, not to detach it: " + addition);
         // Without the track graph no span can be checked: one note for the controller, and an empty end stays a problem.
@@ -463,8 +463,8 @@ static partial class CoverageTests {
         var (f, session, mapEditor, store) = Session();
         var preview = session.PreviewCoverage(Crossing, "Pipr", Selected());
         Assert(preview.Error == null && preview.Lines.Count == 2, "The preview reports every circuit: " + preview.Error);
-        Assert(preview.Lines[0].Contains("Snew end a 308 to 550 m") && preview.Lines[0].Contains("the map's own detection spans: approach A Pcyi, island Pipr, approach B Pws9") && preview.Lines[0].Contains("The map's own detection spans Pcyi, Pipr, Pws9 stay registered and stop triggering"), "The preview shows the selected tracks and the obsolete spans: " + preview.Lines[0]);
-        Assert(preview.Lines[1].StartsWith("Circuit P6id: retained", StringComparison.Ordinal), "The preview shows the retained circuit: " + preview.Lines[1]);
+        Assert(preview.Lines[0].Contains("Segment Snew / end a / 308 to 550 m") && preview.Lines[0].Contains("The map's own detection spans: Approach A Span ID Pcyi (unverified); Island Span ID Pipr (unverified); Approach B Span ID Pws9 (unverified)") && preview.Lines[0].Contains("Span ID Pws9 (unverified) stay registered and stop triggering"), "The preview shows the selected tracks and the obsolete spans: " + preview.Lines[0]);
+        Assert(preview.Lines[1].StartsWith("Circuit Span ID P6id (unverified): retained", StringComparison.Ordinal), "The preview shows the retained circuit: " + preview.Lines[1]);
         Assert(f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "A preview changes nothing");
         Assert(session.PreviewCoverage(Crossing, "Pzzz", Selected()).Error.Contains("not a circuit"), "The preview refuses an obsolete circuit");
         var select = session.Cover(Crossing, "Pipr", Selected());

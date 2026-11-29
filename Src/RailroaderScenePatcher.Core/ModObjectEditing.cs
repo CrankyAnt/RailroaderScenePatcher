@@ -203,8 +203,10 @@ namespace RailroaderScenePatcher.Core {
                     Commit(target, engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
                 } catch (Exception e) {
                     scenePatchFile.Replace(entry.Key, entry.Value);
-                    Refuse(entry.Key, entry.Value, PatcherLog.Reason(e));
-                    try { HistoryNotice?.Invoke("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + PatcherLog.Reason(e) + "."); } catch { }
+                    var reason = PatcherLog.Reason(e);
+                    var windowReason = ReferenceReadout.WindowReason(e);
+                    Refuse(entry.Key, entry.Value, reason, windowReason);
+                    try { HistoryNotice?.Invoke("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + (windowReason ?? reason) + "."); } catch { }
                 }
             }
         }

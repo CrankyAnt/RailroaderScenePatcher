@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher {
         // bridge top scene object that names construction segments.
         internal static bool HoldsSegments(SceneObservation entry, Live live = null) =>
             entry != null && (entry.Identity.Structure == ConstructionSceneryScene.Structure
-                || entry.Identity.Structure == SceneObjects.Structure && (live?.HoldsConstructionSegments ?? CommandBand.ConstructionSegments(entry.Bindings).Count != 0));
+                || entry.Identity.Structure == SceneObjects.Structure && (live?.HoldsConstructionSegments ?? entry.ConnectionReferences.Any(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)));
 
         internal static IReadOnlyList<Edit> Of(SceneObservation entry, Live live = null) {
             if (entry == null) return Array.Empty<Edit>();

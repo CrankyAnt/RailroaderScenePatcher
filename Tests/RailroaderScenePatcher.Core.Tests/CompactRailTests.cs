@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using RailroaderScenePatcher;
+using RailroaderScenePatcher.Core;
 
 static class CompactRailTests {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
@@ -87,10 +88,10 @@ static class CompactRailTests {
     }
 
     static void ATrackLocationReadsAsOneLine() {
-        Check(CompactRail.LocationText(new[] { "Sqo0", "A", "12.5" }) == "Sqo0 / a / 12.5 m", "Segment, end and distance read as one line");
-        Check(CompactRail.LocationText(new[] { " ", "a", "1" }) == "None", "Without a segment the location is none");
-        Check(CompactRail.LocationText(null, "None entered") == "None entered", "Missing fields show the given empty text");
-        Check(CompactRail.LocationText(new[] { "Sqo0", "a" }) == "None", "Incomplete fields show the empty text");
+        Check(CompactRail.LocationText(new[] { "Sqo0", "A", "12.5" }, ReferenceStatus.Observed) == "Segment Sqo0 / end a / 12.5 m", "Segment, end and distance read as one line");
+        Check(CompactRail.LocationText(new[] { "", "a", "1" }, ReferenceStatus.Unverified) == "Segment Unknown / end a / 1 m (unverified)", "A partial location retains its known fields");
+        Check(CompactRail.LocationText(null, ReferenceStatus.Unverified, "None entered") == "None entered", "Missing fields show the given empty text");
+        Check(CompactRail.LocationText(new[] { "Sqo0", "a" }, ReferenceStatus.Unverified) == "None", "Incomplete fields show the empty text");
     }
 
     static void FiltersKeepTheirFullWindowNames() {

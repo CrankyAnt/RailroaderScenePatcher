@@ -198,8 +198,8 @@ static partial class CoverageTests {
         var (f, session, mapEditor, store) = Session();
         var preview = session.PreviewAddition(Crossing, "siding", Extra());
         Assert(preview.Error == null && preview.Lines.Count == 3, "The preview reports every circuit and the addition: " + preview.Error);
-        Assert(preview.Lines[0].StartsWith("Circuit Pipr: retained", StringComparison.Ordinal) && preview.Lines[1].StartsWith("Circuit P6id: retained", StringComparison.Ordinal), "The preview shows the native circuits retained: " + preview.Lines[0]);
-        Assert(preview.Lines[2].StartsWith("Added detection siding: new", StringComparison.Ordinal) && preview.Lines[2].Contains("Snew end a 308 to 550 m") && preview.Lines[2].Contains("Snew end a 292 to 308 m"), "The preview shows the addition's tracks and area: " + preview.Lines[2]);
+        Assert(preview.Lines[0].StartsWith("Circuit Span ID Pipr (unverified): retained", StringComparison.Ordinal) && preview.Lines[1].StartsWith("Circuit Span ID P6id (unverified): retained", StringComparison.Ordinal), "The preview shows the native circuits retained: " + preview.Lines[0]);
+        Assert(preview.Lines[2].StartsWith("Detection addition siding: new", StringComparison.Ordinal) && preview.Lines[2].Contains("Segment Snew / end a / 308 to 550 m") && preview.Lines[2].Contains("Segment Snew / end a / 292 to 308 m"), "The preview shows the addition's tracks and area: " + preview.Lines[2]);
         Assert(f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "A preview changes nothing");
         Assert(session.PreviewAddition(Crossing, "siding", Extra("Smissing")).Error.Contains("missing") && session.PreviewAddition(Crossing, " ", Extra()).Error != null, "The preview refuses a missing track and an unnamed addition");
         // Only an explicit addition creates membership: a track without one stays undetected.
@@ -227,7 +227,7 @@ static partial class CoverageTests {
         mapEditor.Undo(); Assert(DetectsBothWays(f, f.Crossing, "Snew") && f.Crossing.Circuits.Count == 2 && OwnedAnywhere(f) == 6, "Undo returns the addition's earlier tracks");
         // Deleting the addition removes its circuit and spans; the detached circuit and the other crossing keep their state.
         var deletePreview = session.PreviewAddition(Crossing, "siding", null);
-        Assert(deletePreview.Error == null && deletePreview.Lines.Any(l => l.StartsWith("Added detection siding:", StringComparison.Ordinal) && l.Contains("deleted")), "The preview shows the deletion: " + deletePreview.Error);
+        Assert(deletePreview.Error == null && deletePreview.Lines.Any(l => l.StartsWith("Detection addition siding:", StringComparison.Ordinal) && l.Contains("deleted")), "The preview shows the deletion: " + deletePreview.Error);
         var deleted = session.DeleteDetection(Crossing, "siding");
         Assert(deleted.Applied && f.Crossing.Circuits.Count == 1 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3, "Deleting the addition removes its circuit membership and its registered spans: " + deleted.Error);
         Assert(f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsBothWays(f, f.Crossing, "Sold") && f.Scene.Read(f.Crossing).Coverage["P6id"].Kind == CircuitKind.Detached && f.Scene.Read(f.Crossing).Coverage.Residue.Count == 0, "Deletion keeps the retained and this mod's coverage of the native circuits");

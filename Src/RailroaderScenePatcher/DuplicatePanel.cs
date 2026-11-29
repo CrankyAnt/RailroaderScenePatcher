@@ -92,14 +92,17 @@ namespace RailroaderScenePatcher {
         // path in the tooltip, or No Selection.
         RectTransform EmptyHeading(UIPanelBuilder builder) {
             var label = CrossingNodeLabel();
-            return Heading(builder, Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, crossingNode?.Identity?.Path));
+            var identity = crossingNode?.Identity;
+            var reference = identity == null ? null : ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true));
+            return Heading(builder, Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, reference));
         }
         // The selected crossing node in the inspector: the crossing's name, Duplicate, and Remove modification for a
         // crossing this mod made.
         void DrawCrossingNode(UIPanelBuilder builder) {
             var node = crossingNode; var identity = node?.Identity; var key = crossingNodeKey;
             if (identity == null) return;
-            Field(builder, DuplicateState.CrossingField, node.Label);
+            Field(builder, DuplicateState.CrossingField, Breakable(ReferenceReadout.Target(identity,
+                ReferenceReadout.Current(ReferenceStatus.Observed, inventory?.IsStale == true))));
             var made = false;
             try { made = attachment != null && attachment.Session.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : CleanupCommandBlock();
@@ -176,7 +179,7 @@ namespace RailroaderScenePatcher {
         // pinned row holds Place and Cancel.
         void DrawDuplicate(UIPanelBuilder builder) {
             var source = duplicate.Source;
-            Heading(builder, Literal(DuplicateState.Title(source)), DuplicatePlace, source.Identity.Path).Height(RowHeight);
+            Heading(builder, Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(RowHeight);
             Line(builder, Literal(CommandBand.ShownFamily(source)) + "   " + DuplicateState.NotPlaced, "State", null, RowHeight);
             // The one tab takes the place of the tab strip, at its height.
             Heading(builder, "Object", null, null).Height(30);

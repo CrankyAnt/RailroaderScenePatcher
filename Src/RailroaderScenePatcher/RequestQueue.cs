@@ -12,9 +12,9 @@ namespace RailroaderScenePatcher {
     internal sealed class RequestQueue {
         readonly EditFeedback feedback;
         Action run;
-        string action;
+        string action, windowAction;
         bool running, refreshing;
-        readonly List<(string Place, string Action)> busyRefusals = new List<(string, string)>();
+        readonly List<(string Place, string Action, string WindowAction)> busyRefusals = new List<(string, string, string)>();
         internal bool WaitingForTerrain { get; private set; }
         internal RequestQueue(EditFeedback feedback) { this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback)); }
         // The action group of the waiting request, or null. The message area shows it with "In progress...".
@@ -25,26 +25,28 @@ namespace RailroaderScenePatcher {
         internal void Refreshed() { refreshing = false; }
         internal void WaitForTerrain() { WaitingForTerrain = true; }
         internal void ObserveTerrain(bool working) { if (!working) WaitingForTerrain = false; }
-        internal bool RefuseBusyInput(string place, string action) {
+        internal bool RefuseBusyInput(string place, string action, string windowAction = null) {
             if (!Busy) return false;
-            busyRefusals.Add((place, action));
+            busyRefusals.Add((place, action, windowAction));
             return true;
         }
         internal void ShowBusyRefusals() {
             if (Busy) return;
+            const string reason = " refused. Another edit is still running.";
             foreach (var refusal in busyRefusals)
-                feedback.AddNotice(refusal.Place, refusal.Action + " refused. Another edit is still running.");
+                feedback.AddNotice(refusal.Place, (refusal.WindowAction ?? refusal.Action) + reason,
+                    refusal.WindowAction == null ? null : refusal.Action + reason);
             busyRefusals.Clear();
         }
         // Takes a request. One request waits at a time; a second one is refused by its caller before it gets here.
-        internal void Enqueue(string place, string action, Action run) {
+        internal void Enqueue(string place, string action, Action run, string windowAction = null) {
             if (Busy) throw new InvalidOperationException("Another edit is still running");
-            this.run = run ?? throw new ArgumentNullException(nameof(run)); Place = place; this.action = action;
+            this.run = run ?? throw new ArgumentNullException(nameof(run)); Place = place; this.action = action; this.windowAction = windowAction;
         }
         // Runs the waiting request once and forgets it, whatever it does.
         internal void Run() {
             var request = run;
-            run = null; Place = null; action = null;
+            run = null; Place = null; action = null; windowAction = null;
             if (request == null) return;
             running = true;
             try { request(); }
@@ -67,9 +69,9 @@ namespace RailroaderScenePatcher {
         // Drops the waiting request with a refusal that names the reason. Returns whether a request was waiting.
         internal bool Cancel(string reason) {
             if (!Pending) return false;
-            var place = Place; var name = action;
-            run = null; Place = null; action = null;
-            feedback.Refuse(place, name, reason);
+            var place = Place; var name = action; var shown = windowAction;
+            run = null; Place = null; action = null; windowAction = null;
+            feedback.Refuse(place, name, reason, windowAction: shown);
             return true;
         }
     }
