@@ -239,6 +239,7 @@ static class DuplicateTests {
         Assert(made != null && window.World.At(made).Zip(new[] { 4493.0, 12, 5415 }, (a, b) => Math.Abs(a - b)).All(d => d < 0.001), "It stands at the world point of the click");
         Assert(made.Rotation.Zip(Turn.Yaw(90), (a, b) => Math.Abs(a - b)).All(d => d < 0.000001), "It has the source's rotation");
         Assert(!window.State.Open && window.Modifications == 1, "The blank window ended and the scene patch file holds the modification");
+        Assert(window.Session.Changes(placed).Count == 0, "A newly added object has no separate change for its own placement");
         Assert(window.Play(new Frame { Button = 0, X = 600, Y = 500 }) == null && window.Clicks == 1 && window.Modifications == 1, "A later click places nothing more");
     }
 

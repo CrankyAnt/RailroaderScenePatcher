@@ -707,22 +707,28 @@ namespace RailroaderScenePatcher.Core {
             var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId);
             if (difference != null) throw new InvalidOperationException("Applied marker state did not verify: " + difference);
             // Fixed placement alone cannot change the warning; preserve the existing row without running the native check.
-            var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && TrackLocation.Same(before, world.Location(target))
-                && idBefore == Ids(target)?.MarkerId(target) && world.Active(target) == activeBefore && heldBefore == world.GroupActivity(target)?.Held
-                && !Resolvable(before);
+            var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore);
             if (!unchangedBrokenBinding && (!followUpdate || relationshipWritten || world.Active(target) != activeBefore)) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
         }
+        bool SameBrokenBinding(object target, TrackLocation before, string idBefore, bool activeBefore, bool? heldBefore) =>
+            TrackLocation.Same(before, world.Location(target)) && idBefore == Ids(target)?.MarkerId(target)
+            && world.Active(target) == activeBefore && heldBefore == world.GroupActivity(target)?.Held && !Resolvable(before);
         // Why the object's derived state disagrees with the desired state although its placement may already agree, or null.
         internal string DerivedProblem(object target, ObjectState desired) =>
             consumer?.Problem(target, Resolvable(world.Location(target)), desired?.Placement?.Following != null, false);
         internal bool Restore(object target, object snapshot) {
             var captured = (Snapshot)snapshot;
             try {
-                var active = world.GroupActivity(target) == null ? captured.Active : (captured.Held ? false : (bool?)null);
-                Write(target, captured.Location, captured.Position, captured.Rotation, active, !TrackLocation.Same(world.Location(target), captured.Location), false, false, captured.Id);
+                var before = world.Location(target);
+                var idBefore = Ids(target)?.MarkerId(target);
+                var activeBefore = world.Active(target);
+                var heldBefore = world.GroupActivity(target)?.Held;
+                var active = !heldBefore.HasValue ? captured.Active : (captured.Held ? false : (bool?)null);
+                Write(target, captured.Location, captured.Position, captured.Rotation, active, !TrackLocation.Same(before, captured.Location), false, false, captured.Id);
                 var verified = Verify(target, captured.Location, new Placement(captured.Position, captured.Rotation), active, false, false, captured.Id) == null
                     && (consumer == null || consumer.Restored(target, captured.Consumer) == null);
-                if (verified) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
+                // Restoring only a placement preview leaves the marker's warning as it was.
+                if (verified && !SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore)) (world as ITrackMarkerDiagnostics)?.AfterVerifiedState(target);
                 return verified;
             } catch { return false; }
         }

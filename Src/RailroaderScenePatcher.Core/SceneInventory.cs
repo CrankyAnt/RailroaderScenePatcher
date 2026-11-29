@@ -422,12 +422,12 @@ namespace RailroaderScenePatcher.Core {
         sealed class FreshnessComparison {
             public int Seen;
             public readonly int[] Matches;
-            public readonly SceneObservation[] Near;
+            public readonly SceneObservation[] SameObjectObservations;
 
-            public FreshnessComparison(int seen, int[] matches, SceneObservation[] near) {
+            public FreshnessComparison(int seen, int[] matches, SceneObservation[] sameObjectObservations) {
                 Seen = seen;
                 Matches = matches;
-                Near = near;
+                SameObjectObservations = sameObjectObservations;
             }
         }
         // Returns true when the whole comparison needs one fresh discovery.
@@ -438,21 +438,19 @@ namespace RailroaderScenePatcher.Core {
                 var matches = comparison.Matches[i];
                 if (matches == 1) continue;
                 var expected = Entries[i];
-                if (matches > 1) { MarkStale(Name(expected) + " is observed " + matches + " times"); return false; }
-                var current = comparison.Near[i];
-                // A native graph edit can briefly expose a different binding for an unrelated pad during the scan.
-                // Compare the observations from one new discovery together.
+                if (matches > 1) { MarkStale(expected.Identity.Label + " is observed " + matches + " times"); return false; }
+                var current = comparison.SameObjectObservations[i];
+                // Confirm a different serialized pad binding with one new discovery.
                 var padBindingChanged = current != null && expected.Family == SceneFamilies.CrossingPad
                     && !TrackLocation.Same(expected.MarkerLocation, current.MarkerLocation);
                 if (allowRetry && padBindingChanged) return true;
                 var change = current == null ? " changed or is missing"
                     : " changed (" + (padBindingChanged ? current.Difference(expected) : expected.Difference(current)) + ")";
-                MarkStale(Name(expected) + change);
+                MarkStale(expected.Identity.Label + change);
                 return false;
             }
             return false;
         }
-        static string Name(SceneObservation entry) => entry.DisplayName;
         void MarkStale(string reason) { if (!IsStale) StaleReason = reason; IsStale = true; }
         // Continues the stepped comparison, or starts one: at least one unit of the scan, then further units while more()
         // holds. A pass marks the snapshot stale on the difference CheckFreshness would find, or on a failure. It replaces
@@ -477,9 +475,9 @@ namespace RailroaderScenePatcher.Core {
                     var current = check.Current;
                     if (current == null || Owned(current)) continue;
                     // More observations than entries, or a second match of one entry, cannot become equal again.
-                    if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + Name(current));
-                    for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.Near[i] = current;
-                    for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkComparison.Matches[i] > 1) MarkStale(Name(Entries[i]) + " is observed " + checkComparison.Matches[i] + " times");
+                    if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + current.Identity.Label);
+                    for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.SameObjectObservations[i] = current;
+                    for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkComparison.Matches[i] > 1) MarkStale(Entries[i].Identity.Label + " is observed " + checkComparison.Matches[i] + " times");
                 } while (!IsStale && more());
             } catch (Exception e) { MarkStale("the scene check failed: " + e.GetBaseException().Message); }
             if (IsStale) CancelFreshnessCheck();

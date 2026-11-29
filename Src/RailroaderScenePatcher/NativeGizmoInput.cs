@@ -11,23 +11,26 @@ namespace RailroaderScenePatcher {
 
         internal static bool CanStartDrag(Behaviour controller) {
             try {
-                // These armed tools reserve a click before their per-frame pointer state is set.
-                foreach (var name in TerrainTools) {
-                    var tool = Native.Read(controller, name);
-                    if (tool != null && ((bool)Native.Read(tool, "OwnsPointer") || (bool)Native.Read(tool, "Armed"))) return false;
-                }
-                var placement = Native.Read(controller, "_builtinPlacementTool");
-                if (placement != null && (bool)Native.Read(placement, "OwnsPointer")) return false;
-                var anchor = Native.Read(controller, "_builtinAnchorTool");
-                if (anchor != null && Native.Read(anchor, "Target") != null) return false;
-                var span = Native.Read(controller, "_spanEndpointTool");
-                if (span != null && ((bool)Native.Read(span, "OwnsPointer") || Native.Read(span, "EndpointAssign") != null)) return false;
-                if (BoxOwnsPointer(controller)) return false;
+                if (WorldToolOwnsPointer(controller) || BoxOwnsPointer(controller)) return false;
                 if ((bool)Native.Read(Native.Type("Game.MapEditor.DtoFieldEditSession"), "AnySessionActive")) return false;
                 foreach (var native in controller.GetComponents<TransformGizmo>())
                     if (native != null && native.IsDragging) return false;
             } catch { return false; }
             return true;
+        }
+
+        // Box updates through its own hook. These tools reserve a click in the native world input path.
+        internal static bool WorldToolOwnsPointer(Behaviour controller) {
+            foreach (var name in TerrainTools) {
+                var tool = Native.Read(controller, name);
+                if (tool != null && ((bool)Native.Read(tool, "OwnsPointer") || (bool)Native.Read(tool, "Armed"))) return true;
+            }
+            var placement = Native.Read(controller, "_builtinPlacementTool");
+            if (placement != null && (bool)Native.Read(placement, "OwnsPointer")) return true;
+            var anchor = Native.Read(controller, "_builtinAnchorTool");
+            if (anchor != null && Native.Read(anchor, "Target") != null) return true;
+            var span = Native.Read(controller, "_spanEndpointTool");
+            return span != null && ((bool)Native.Read(span, "OwnsPointer") || Native.Read(span, "EndpointAssign") != null);
         }
 
         internal static bool BoxOwnsPointer(Behaviour controller) {

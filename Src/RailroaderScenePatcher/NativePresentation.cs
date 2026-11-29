@@ -781,20 +781,24 @@ namespace RailroaderScenePatcher {
         // made invisible while the game is paused and the panel is open. The game fades the callout in only when its
         // own visible state changes, so on unpause a tooltip that is still due is made visible again here. The game
         // types are looked up once.
-        static Type pauseType, tooltipType;
+        static Type pauseType;
+        static readonly System.Reflection.FieldInfo calloutCanvasGroup = typeof(UI.Tooltips.UITooltipController).GetField("_calloutCanvasGroup", Native.Flags);
         bool tooltipHidden;
         internal void PauseTooltip() {
             if (!IsOpen && !tooltipHidden) return;
             try {
                 if (pauseType == null) pauseType = Native.Type("PauseMenu");
-                if (tooltipType == null) tooltipType = Native.Type("UI.Tooltips.UITooltipController");
                 var paused = Native.Read(pauseType, "IsPaused") is bool flag && flag;
+                var controller = UI.Tooltips.UITooltipController.Shared;
+                var group = controller == null ? null : calloutCanvasGroup?.GetValue(controller) as CanvasGroup;
+                if (group == null) { tooltipHidden = false; return; }
+                // The native controller creates its callout once. Windows added or raised later can draw over it.
+                var callout = group.transform;
+                if (IsOpen && group.alpha > 0f && callout.GetSiblingIndex() != callout.parent.childCount - 1)
+                    callout.SetAsLastSibling();
                 // A tooltip is hidden when the game pauses with the panel open, and stays hidden until the pause
                 // menu closes, also when the panel closes meanwhile.
                 if (!CommandBand.HidesTooltip(paused, IsOpen, tooltipHidden) && !tooltipHidden) return;
-                var controller = Native.Read(tooltipType, "Shared");
-                var group = controller == null ? null : Native.Read(controller, "_calloutCanvasGroup") as CanvasGroup;
-                if (group == null) { tooltipHidden = false; return; }
                 if (CommandBand.HidesTooltip(paused, IsOpen, tooltipHidden)) { if (group.alpha != 0f) group.alpha = 0f; tooltipHidden = true; return; }
                 // Unpaused: a callout the game still counts as visible shows again.
                 tooltipHidden = false;

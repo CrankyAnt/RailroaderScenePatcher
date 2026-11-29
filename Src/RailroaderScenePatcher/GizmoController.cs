@@ -11,7 +11,7 @@ using UnityEngine.InputSystem;
 
 namespace RailroaderScenePatcher {
     // Shows the native gizmo on the inspected object for as long as the Gizmo mode is open, without selecting or editing
-    // native map DTOs. While shown, it blocks native world clicks but keeps the native gizmo's own handle input.
+    // native map DTOs. Its handles take input when the native tools leave the pointer free.
     // Each completed drag is one operation; the
     // owner then shows the gizmo again on the new placement with a new inspection.
     [DefaultExecutionOrder(-10000)]
@@ -37,6 +37,11 @@ namespace RailroaderScenePatcher {
         // The gizmo stands on the object and waits for a drag.
         internal bool Shown => !stopping && visual != null;
         internal static bool IsShown => current?.Shown == true;
+        internal static bool NativeToolOwnsPointer() {
+            if (!IsShown || IsDragging) return false;
+            try { return NativeGizmoInput.WorldToolOwnsPointer(current.controller); }
+            catch { return false; }
+        }
         internal static bool RestingNativeGizmo(TransformGizmo instance) => IsShown && ReferenceEquals(current.nativeVisual, instance);
         // The controller has ended; its owner lets go of it.
         internal bool Closed => stopping;

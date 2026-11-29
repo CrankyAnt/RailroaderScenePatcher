@@ -322,12 +322,13 @@ static class CrossbuckTests {
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
             SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), CommandBand.CrossbuckOperations,
             displayName: SceneObjectRules.CrossbuckName(path), category: SceneObjectCategories.GradeCrossing);
-        foreach (var crossing in new[] { original, original + " (1)", copy }) {
+        void AddCrossing(string crossing) {
             listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true,
                 position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move", category: SceneObjectCategories.GradeCrossing));
             listed.Objects.Add(BuckAt(crossing + sign));
             listed.Objects.Add(BuckAt(crossing + "/Sign-Crossing0 (2)"));
         }
+        foreach (var crossing in new[] { original, original + " (1)", copy }) AddCrossing(crossing);
         var inventory = new SceneInventory(listed);
         inventory.Refresh();
         var copiedBuck = inventory.Entries.Single(e => e.Identity.Path == copy + sign);
@@ -342,6 +343,13 @@ static class CrossbuckTests {
         var tooltip = OutlinerGrouping.InspectorPath(copiedBuck, inventory, null);
         Check(tooltip == "World/Large Scenery/Alarka Jct/Alarka Jct Crossing Unprotected (3)/Sign-Crossing0 (1)",
             "The heading tooltip shows the full path through the numbered crossing: " + tooltip);
+        var secondCopy = ModObjects.Path(original + " (1)", "author/pack", "mod-object-crossing--1-2");
+        AddCrossing(secondCopy);
+        inventory.Refresh();
+        var all = OutlinerGrouping.Build(inventory.Entries, inventory.Entries, "", false, null);
+        var labels = Walk(all.Tops).Where(node => node.Row != null).ToDictionary(node => node.Row.Identity.Path, node => node.Label);
+        Check(labels[copy] == "Alarka Jct Crossing Unprotected (3)", "Adding another crossing leaves the first copy's number unchanged: " + labels[copy]);
+        Check(labels[secondCopy] == "Alarka Jct Crossing Unprotected (1) (4)", "The second copy keeps its source name and takes the next number: " + labels[secondCopy]);
         OutlinerGrouping.InvalidatePlaces();
     }
 }

@@ -666,7 +666,7 @@ static class ModObjectCrossingTests {
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
         Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
         var mast = rows.First(r => r.Family == SceneFamilies.CrossingMast);
-        Assert(DuplicateState.Reason(mast, null) == DuplicateState.OtherFamily, "A mast alone is not duplicated: " + DuplicateState.Reason(mast, null));
+        Assert(DuplicateState.Reason(mast, null) == "To add a light or gate, use the crossing controller's Connections tab.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
     }
 
     // The game keeps the state of a crossing, its lights, gates and bell, under the global ID of its key-value object,

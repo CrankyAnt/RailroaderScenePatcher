@@ -50,15 +50,17 @@ namespace RailroaderScenePatcher {
             patcher.Patch(method, prefix: new HarmonyMethod(typeof(WorldInputHooks), prefix) { priority = Priority.First });
         }
 
+        static bool GizmoBlocksWorld() => CommandBand.GizmoBlocksWorld(GizmoController.IsShown, PadDistanceGizmo.Blocking, GizmoController.NativeToolOwnsPointer());
+
         static bool BlockWorldClick(ref bool __result) {
-            if (!EditOpen && !GizmoController.IsShown && !PadDistanceGizmo.Blocking) return true;
+            if (!EditOpen && !GizmoBlocksWorld()) return true;
             __result = false;
             return false;
         }
 
         static bool FindPickable(PickableActivation? __1, ref IPickable __2, ref float __3, ref bool __result) {
             // The picker can activate a world object directly before it falls back to the track context menu.
-            if (!CommandBand.BlocksPickable(GizmoController.IsShown || PadDistanceGizmo.Blocking, __1.HasValue, EditOpen, OverlayShielded)) return true;
+            if (!CommandBand.BlocksPickable(GizmoBlocksWorld(), __1.HasValue, EditOpen, OverlayShielded)) return true;
             __2 = null;
             __3 = float.MaxValue;
             __result = false;

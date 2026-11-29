@@ -425,8 +425,7 @@ namespace RailroaderScenePatcher.Core {
                 return WithPlacement(target, existing, PlacementJson(following));
             }, validateBeforeMutation, "follow-");
         }
-        // What the active scene patch file changes on the object: one short line per changed setting, each with the value the
-        // object has without this modification. Empty when the scene patch file holds no modification of it.
+        // What the active scene patch file changes on the object. The added object's own placement is on its Placement tab.
         public IReadOnlyList<string> Changes(TargetIdentity target) {
             if (scenePatchFile == null || target == null) return new string[0];
             try {
@@ -436,17 +435,19 @@ namespace RailroaderScenePatcher.Core {
                 // A modification the patcher refused changes nothing: the tab says so with the reason instead.
                 var failure = NotAppliedOf(ScenePatchFile.Key(own[0]));
                 if (failure != null) return new[] { FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.Sentence(failure.Reason) + "." };
-                return ChangeLines(engine.RecordedState(resolved, PatchEngine.Parse(own[0]).State), engine.Underlying(resolved));
+                var added = own[0][ModObjects.SourceMember] != null || ModObjects.MadeBy(target.Path, ModId);
+                return ChangeLines(engine.RecordedState(resolved, PatchEngine.Parse(own[0]).State), engine.Underlying(resolved), added);
             } catch (InvalidOperationException) { return new string[0]; }
         }
         // The lines for one modification's state against the underlying state.
-        public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) {
+        public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) => ChangeLines(state, before, false);
+        static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before, bool added) {
             var lines = new List<string>();
             if (state == null) return lines;
             string Numbers(double[] values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
             string Location(MarkerBinding binding) => binding == null ? "unknown" : binding.IsDetached ? "detached" : binding.Location.Display;
             var placement = state.Placement;
-            if (placement != null) {
+            if (placement != null && !added) {
                 var was = before?.Placement;
                 if (placement.Following != null) lines.Add("Placement: follows track " + placement.Following.Anchor.Display + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
                 else {

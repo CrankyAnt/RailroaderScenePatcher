@@ -42,6 +42,7 @@ static class DiagnosticTests {
         UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad();
         GroupActivityRefusalKeepsAccurateDiagnostics();
         FixedPlacementPreservesBrokenBindingWarning();
+        GizmoPlacementPreservesBrokenBindingWarning();
         RemoveRepairRestoresTheNativeSerializedReference();
         Console.WriteLine("PASS: runtime diagnostics, early repair, exact fallback attribution and within-load deduplication");
     }
@@ -95,6 +96,23 @@ static class DiagnosticTests {
         Check(world.Native._location.segmentId == "Shuo" && world.NativeChecks == 1, "Undo of repair runs the native check for the restored broken binding");
         mapEditor.Redo();
         Check(session.Remove(target).Applied && world.Native._location.segmentId == "Shuo" && world.NativeChecks == 2, "Removing the repair runs the native check for the restored broken binding");
+    }
+    static void GizmoPlacementPreservesBrokenBindingWarning() {
+        const string path = "World/Mile Posts/T-83";
+        var world = new SerializedWorld(); var marker = new FakeMarker { Id = "M5pp", Segment = "Shuo", Distance = 58.69453 };
+        world.Objects[path] = new List<object> { marker };
+        var scene = new SceneCapabilities(() => world.MapIds, new FakeMarkerInspection(world));
+        scene.Add(new TrackMarkerScene(world, Capability.Checked));
+        var engine = new PatchEngine(scene);
+        var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store()); mapEditor.Session = session;
+        var inventory = new SceneInventory(scene); inventory.Refresh();
+        var entry = inventory.Entries.Single();
+        var gesture = new PlacementGesture(engine, session, entry.Identity, inventory.PinCompared(entry));
+        var placement = new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
+        Check(gesture.Preview(placement).Applied && world.Messages.Rows.Count == 0, "A preview with an unchanged broken binding does not emit a warning");
+        var completed = gesture.Complete();
+        Check(completed.Applied && world.Position(marker)[0] == 1040 && world.Location(marker).Segment == "Shuo", "The gizmo moves the marker without changing its binding: " + completed.Error);
+        Check(world.Messages.Rows.Count == 0, "Releasing the gizmo must not emit a warning for the same broken binding");
     }
     static void RemoveRepairRestoresTheNativeSerializedReference() {
         var world = new SerializedWorld(); var marker = new FakeMarker { Id = "M5pp", Segment = "Shuo", Distance = 58.69453 };

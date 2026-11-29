@@ -25,6 +25,7 @@ static class CommandBandTests {
         PartsReadAsPartsInWorldChoicesAndTheStateLine();
         AConfirmedWorldChoiceIsADebugLineLikeItsRefusals();
         APendingWorldChoiceKeepsItsClickFromTheGamesClickTargets();
+        AStandingGizmoYieldsWorldInputToNativePointerTools();
         PendingEditsBlockNativeBoxSelection();
         APadGizmoBlocksTheWorldOnlyDuringABindingEdit();
         ThePatcherWindowIsBuiltOnceItsInputIsAvailableAgain();
@@ -150,10 +151,8 @@ static class CommandBandTests {
         Check(row.Fit(300, Width) == Markup(name), "A widened row shows the full name");
         Check(row.Fit(Width(Markup(name)) - 1, Width) == Markup("Signal… (added: north-signal)"),
             "A row slightly too narrow shortens only the source name: " + row.Fit(Width(Markup(name)) - 1, Width));
-        Check(row.Fit(Width(Markup("… (added: north-signal)")), Width) == Markup("… (added: north-signal)"),
-            "A narrow row keeps the Equipment ID readable before the source name: " + row.Fit(Width(Markup("… (added: north-signal)")), Width));
-        Check(row.Fit(Width(Markup("… (added: north-signal)")) - 5, Width) == Markup("… (added: north-signal)"),
-            "A row too narrow even for the Equipment ID keeps the ellipsis that marks the cut source name: " + row.Fit(Width(Markup("… (added: north-signal)")) - 5, Width));
+        Check(row.Fit(Width(Markup("… (added: north-signal)")), Width) == row.Full,
+            "A deep row delegates end truncation to the outline when preserving the ID would erase the source name");
         var other = new InventoryPresentationState.FittedRow("Other family", "Grade Crossing - Allen", Markup);
         Check(other.Fit(5, Width) == other.Full, "Other rows keep the outliner's own shortening at the end of the row");
     }
@@ -370,7 +369,7 @@ static class CommandBandTests {
         Check(CommandBand.RowMarkers(false, false, false) == "" && CommandBand.RowText("", "Loc: Walker Branch") == "Loc: Walker Branch", "An unmarked row starts with its name");
         Check(CommandBand.RowText(CommandBand.RowMarkers(false, true, false), "Loc: Walker Branch") == "* Loc: Walker Branch", "A changed object has * before its name");
         Check(CommandBand.RowText(CommandBand.RowMarkers(false, false, true), "Sign") == "+ Sign", "An added object has + before its name");
-        Check(CommandBand.RowText(CommandBand.RowMarkers(true, true, true), "Sign") == "!*+ Sign", "Problem, changed and added keep that order before the name");
+        Check(CommandBand.RowText(CommandBand.RowMarkers(true, true, true), "Sign") == "!+ Sign", "Added takes precedence over changed, after the problem marker");
         Check(!CommandBand.RowText(CommandBand.RowMarkers(false, true, true), "Sign").EndsWith("*") && !CommandBand.RowText(CommandBand.RowMarkers(false, true, true), "Sign").EndsWith("+"), "No marker follows the name");
     }
     static void BadgesAreTheNativeOnes() {
@@ -379,7 +378,7 @@ static class CommandBandTests {
         Check(changed.Text == "* CHANGED" && changed.Color == "#E8A33D" && changed.Markup == "<color=#E8A33D><b><size=90%>* CHANGED</size></b></color>", "The changed badge is * CHANGED, amber, bold, at 90 percent: " + changed.Markup);
         var added = CommandBand.Badges(false, true).Single();
         Check(added.Text == "+ ADDED" && added.Color == "#7FB86B" && added.Markup == "<color=#7FB86B><b><size=90%>+ ADDED</size></b></color>", "The added badge is + ADDED, green, bold, at 90 percent: " + added.Markup);
-        Check(CommandBand.Badges(true, true).Select(b => b.Text).SequenceEqual(new[] { "* CHANGED", "+ ADDED" }), "Both badges keep their order");
+        Check(CommandBand.Badges(true, true).Select(b => b.Text).SequenceEqual(new[] { "+ ADDED" }), "An added object keeps only the added badge after it is edited");
     }
     // The supplied definitions are stale when a scene patch file changed outside scene patch editing, not when the patcher saved
     // it itself, and a refresh makes them current again. The lamp follows: Current, Stale, Current.
@@ -605,7 +604,7 @@ static class CommandBandTests {
         foreach (var row in new[] { new[] { "end", "A", "a" }, new[] { "end", "b", "b" }, new[] { "end", null, "" }, new[] { "segment", "S9728", "S9728" } })
             Check(CommandBand.Shown(row[0], row[1]) == row[2], "The value " + row[0] + "=" + row[1] + " shows as " + row[2]);
         // An offered list and a miss are instructions, not errors; a refusal is a problem.
-        Check(PendingSelection.IsInstruction(PendingSelection.SeveralOffers) && PendingSelection.IsInstruction(PendingSelection.NoOffer) && PendingSelection.NoOffer == "No candidate at this point. Nothing available for this selection is under the pointer.", "An offered list and a click that met no candidate read as ordinary text: nothing is broken");
+        Check(PendingSelection.IsInstruction(PendingSelection.SeveralOffers) && PendingSelection.IsInstruction(PendingSelection.NoOffer) && PendingSelection.NoOffer == "No candidate where you clicked. Nothing available for this selection is at that point.", "An offered list and a click that met no candidate read as ordinary text: nothing is broken");
         Check(!PendingSelection.IsInstruction(null) && !PendingSelection.IsInstruction("The candidate changed or no longer resolves uniquely: it is no longer found."), "A refusal stays a problem, in red");
         // The log line of a world choice names the candidates of the clicked spot, and the object the choice is for only when it is for one.
         var offered = new[] { "Crossing light: World/Roads/Everett/Signal 1/Signal 1", "Crossing gate: World/Roads/Everett/Signal 1/Signal 1/Wishbone" };
@@ -709,6 +708,8 @@ static class CommandBandTests {
         Check(plain.Value == "Ss85 / a / 25.454" && plain.Notes.Length == 0, "A location without notes is only the value");
         // A field that still shows the object's value stands for the exact value; a changed field for what was entered.
         Check(CommandBand.Entered("528.405", 528.405334, out var kept) && kept == 528.405334, "An untouched field keeps the exact value");
+        Check(CommandBand.Entered("5598.405", 5598.40552, out var recorded, shown: 5598.40536) && recorded == 5598.40552,
+            "Showing the observed coordinate leaves an untouched equipment field at its exact recorded value");
         Check(CommandBand.Entered(" 528.41 ", 528.405334, out var typed) && typed == 528.41, "A changed field gives the entered number");
         Check(CommandBand.Entered("0", 1.13392689E-05, out var tiny) && tiny == 1.13392689E-05, "A field that shows 0 for a tiny value keeps the tiny value");
         Check(!CommandBand.Entered("abc", 1, out _) && !CommandBand.Entered("", 1, out _), "Text that is no number is refused");
@@ -826,6 +827,11 @@ static class CommandBandTests {
         Check(!CommandBand.BlocksPickable(false, true, false, false), "Without a choice, edit, shielding label or gizmo the click reaches the game");
         Check(CommandBand.BlocksPickable(false, true, true, false) && CommandBand.BlocksPickable(false, true, false, true), "An open edit and a shielding world label still block the click");
         Check(CommandBand.BlocksPickable(true, false, false, false) && CommandBand.BlocksPickable(true, true, false, false), "A shown gizmo still blocks hover and click");
+    }
+    static void AStandingGizmoYieldsWorldInputToNativePointerTools() {
+        Check(CommandBand.GizmoBlocksWorld(true, false, false), "A standing gizmo blocks normal native world clicks");
+        Check(!CommandBand.GizmoBlocksWorld(true, false, true), "A standing gizmo yields the world click to a native pointer tool");
+        Check(CommandBand.GizmoBlocksWorld(false, true, true), "An active pad binding edit still blocks native world clicks");
     }
     static void PendingEditsBlockNativeBoxSelection() {
         Check(!CommandBand.BlocksBoxSelect(false, false, false), "Box can select while the gizmos are idle and no edit is pending");

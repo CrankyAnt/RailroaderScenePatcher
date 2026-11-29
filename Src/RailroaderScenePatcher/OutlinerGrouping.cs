@@ -473,11 +473,11 @@ namespace RailroaderScenePatcher {
                 if (b.Diagnostics && u.Row?.InspectionOnly != null) b.Result.InspectionOnlyRows.Add(u.Node.Label + " (" + u.Row.Identity.Path + ") [" + u.Row.Family + "] under " + u.Category + ": " + u.Row.InspectionOnly);
             }
             // A copied crossing without signals uses its source's name at the place where it stands. The map's
-            // crossings at that place occupy the first numbers and keep their names.
+            // crossings at that place occupy the first numbers and keep their names. Copies follow placement order.
             if (crossingPlaces == null) return;
             foreach (var group in crossingPlaces.Keys.GroupBy(u => u.Place ?? "")) {
                 var number = group.Count(u => !ModObjects.Within(u.CrossingPath));
-                foreach (var u in group.Where(u => ModObjects.IsPath(u.CrossingPath)).OrderBy(u => u.CrossingScene, StringComparer.Ordinal).ThenBy(u => u.CrossingPath, StringComparer.Ordinal))
+                foreach (var u in group.Where(u => ModObjects.IsPath(u.CrossingPath)).OrderBy(u => u.CrossingScene, StringComparer.Ordinal).ThenBy(u => u.CrossingPath, ModObjects.PlacementOrder))
                     u.Node.Label = InventoryPresentationState.Numbered(places.NameAt(Last(ModObjects.Plain(u.CrossingPath)), crossingPlaces[u]), ++number);
             }
         }

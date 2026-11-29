@@ -267,10 +267,10 @@ namespace RailroaderScenePatcher {
                 pending.Offer(Array.Empty<SelectionCandidate>());
                 return;
             }
-            var (current, hits, listRow, isCrossingSetup) = ResolvePick(pending, camera, pointer, covered);
+            var pick = ResolvePick(pending, camera, pointer, covered);
             // A click that met nothing offered may have met the slot's current binding, which the choice leaves out.
-            var bound = hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
-            AcceptPick(pending, pointer, current, hits, listRow, isCrossingSetup, bound);
+            var bound = pick.Hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
+            AcceptPick(pending, pointer, pick, bound);
         }
 
         internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
@@ -278,28 +278,39 @@ namespace RailroaderScenePatcher {
             if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
             var camera = Camera.main;
             if (camera == null) return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
-            var (current, hits, listRow, isCrossingSetup) = ResolvePick(pending, camera, pointer, covered);
-            return (hits.Length != 0, () => AcceptPick(pending, pointer, current, hits, listRow, isCrossingSetup, null));
+            var pick = ResolvePick(pending, camera, pointer, covered);
+            return (pick.Hits.Length != 0, () => AcceptPick(pending, pointer, pick, null));
         }
 
-        (SpatialCandidate[] Candidates, SelectionCandidate[] Hits, bool ListRow, bool IsCrossingSetup) ResolvePick(
-            PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
+        readonly struct PickResult {
+            internal readonly SpatialCandidate[] Candidates;
+            internal readonly SelectionCandidate[] Hits;
+            internal readonly bool ListRow, IsCrossingSetup;
+
+            internal PickResult(SpatialCandidate[] candidates, SelectionCandidate[] hits, bool listRow, bool isCrossingSetup) {
+                Candidates = candidates;
+                Hits = hits;
+                ListRow = listRow;
+                IsCrossingSetup = isCrossingSetup;
+            }
+        }
+
+        PickResult ResolvePick(PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
             var current = Offered(pending.Kind, pending.InspectOnly);
             var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup);
-            return (current, hits, listRow, isCrossingSetup);
+            return new PickResult(current, hits, listRow, isCrossingSetup);
         }
 
-        void AcceptPick(PendingSelection pending, Vector2 pointer, SpatialCandidate[] current, SelectionCandidate[] hits,
-            bool listRow, bool isCrossingSetup, SelectionCandidate[] bound) {
+        void AcceptPick(PendingSelection pending, Vector2 pointer, PickResult pick, SelectionCandidate[] bound) {
             if (!ReferenceEquals(Pending, pending)) return;
-            if (listRow && hits.Length == 1) {
-                var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(hits[0]));
+            if (pick.ListRow && pick.Hits.Length == 1) {
+                var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(pick.Hits[0]));
                 if (offered != null) { pending.Choose(offered); return; }
             }
-            candidates = current;
+            candidates = pick.Candidates;
             lastPointer = pointer;
             overlay.PlaceChoiceListAt(pointer);
-            pending.Offer(hits, isCrossingSetup, bound);
+            pending.Offer(pick.Hits, pick.IsCrossingSetup, bound);
         }
         // The pointer of the last click that offered candidates, in GUI coordinates.
         Vector2? lastPointer;

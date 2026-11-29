@@ -205,7 +205,7 @@ static class InspectionTests {
         scene.Parts.Add(new Part { Name = "Grade Crossing/CrankyAnt equipment 2/Signal 1/Gate", Family = "Crossing gate", Owned = true }); inventory.CheckFreshness();
         Check(!inventory.IsStale, "Rebuilding an added copy, as a Redo does, keeps the snapshot fresh: " + inventory.StaleReason);
         native.Active = false; inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason.StartsWith("Gate changed", StringComparison.Ordinal), "A change of a map object still marks the snapshot stale: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason.StartsWith("scene/Grade Crossing/Signal 1/Gate [Component] changed", StringComparison.Ordinal), "A change of a map object still marks the snapshot stale: " + inventory.StaleReason);
     }
     static void ComponentsLeavingDuringAPass() {
         PartScene Parts(out SceneInventory inventory, out Part widget, out Part sign, out Part holder, out Part board) {
@@ -290,8 +290,8 @@ static class InspectionTests {
         public SceneObservation Observe(object handle, TargetIdentity identity) => Current;
     }
 
-    static SceneObservation PadAt(object handle, string segment, double distance, string location) =>
-        new SceneObservation(handle, new TargetIdentity("scene", "World/Crossing Pad", "Track.TrackCurveMeshBuilder", CrossingPadScene.Structure),
+    static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad") =>
+        new SceneObservation(handle, new TargetIdentity("BushnellWhittier-MapManager", path, "Track.TrackMarker", CrossingPadScene.Structure),
             SceneFamilies.CrossingPad, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { location },
             Array.Empty<string>(), Array.Empty<string>(), "Bind", markerLocation: new TrackLocation(segment, "a", distance));
 
@@ -300,12 +300,15 @@ static class InspectionTests {
         var original = PadAt(handle, "Sbye", 85.445, "Marker segment=Sbye; end=A; distance=85.445; segment length=99.15");
         var transient = PadAt(handle, "Spx4", 29.1735, "Marker segment=Spx4; end=A; distance=29.1735; segment length=109.8501");
         var changed = PadAt(handle, "Sbye", 80, "Marker segment=Sbye; end=A; distance=80; segment length=99.15");
-        var lengthChanged = PadAt(handle, "Sbye", 85.445, "Marker segment=Sbye; end=A; distance=85.445; segment length=100");
-        var lengthScene = new PadInspection { Scanned = original };
+        const string whittier = "World/Roads Whittier/Crossing Unprotected - Wye (2)/Crossing Pad";
+        var whittierPad = new object();
+        var lengthScene = new PadInspection { Scanned = original, Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=109.8501", whittier) };
         var lengthInventory = new SceneInventory(lengthScene); lengthInventory.Refresh();
-        lengthScene.Scanned = lengthChanged;
+        lengthScene.Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=200.1753", whittier);
         lengthInventory.CheckFreshness();
         Check(lengthInventory.IsStale && lengthScene.Discoveries == 2, "A length-only change does not trigger another discovery");
+        Check(lengthInventory.StaleReason == "BushnellWhittier-MapManager/World/Roads Whittier/Crossing Unprotected - Wye (2)/Crossing Pad [Track.TrackMarker] changed (bindings: Marker segment=Spx4; segment length=109.8501)",
+            "A changed pad is identified by its path when another pad has the same name: " + lengthInventory.StaleReason);
         foreach (var stepped in new[] { false, true }) {
             SceneInventory Compare(SceneObservation retried) {
                 var scene = new PadInspection { Scanned = original, Current = transient, Refreshed = retried };
@@ -341,7 +344,7 @@ static class InspectionTests {
             scene.Scanned = transient;
             if (stepped) inventory.AdvanceFreshnessCheck(() => true);
             else inventory.CheckFreshness();
-            Check(inventory.IsStale && inventory.StaleReason == "Sign changed (activity)",
+            Check(inventory.IsStale && inventory.StaleReason == "scene/Sign [Marker] changed (activity)",
                 "A recovered pad does not hide an unrelated change on the retry: " + inventory.StaleReason);
         }
     }
@@ -391,7 +394,7 @@ static class InspectionTests {
         box.X = 8; inventory.CheckFreshness();
         foreach (var definitionsStale in new[] { false, true }) {
             notice = RailroaderScenePatcher.InventoryPresentationState.Notice(inventory, definitionsStale);
-            Check(notice == "p changed (position). Click Refresh to update the inventory. " + refused && Refused(() => inventory.Pin(inventory.Entries.Single())),
+            Check(notice == "scene/p [Culler] changed (position). Click Refresh to update the inventory. " + refused && Refused(() => inventory.Pin(inventory.Entries.Single())),
                 "A stale inventory names its own reason and the refusal, whatever the definitions: " + notice);
         }
         notice = RailroaderScenePatcher.InventoryPresentationState.Notice(null, false);
@@ -411,7 +414,7 @@ static class InspectionTests {
 
         box.X = 8;
         Check(!feedback.Run("placement", "Placement", null, inventory, inventory.Entries.Single(), move) && calls == 0 && box.X == 8, "A stale inventory refuses the edit before it runs");
-        Check(feedback.Place == "placement" && feedback.Result == "Placement refused. The inventory is stale (p changed (position)). Refresh and inspect again." && log.Single() == feedback.Result, "The stale refusal names its reason for the panel and the log: " + feedback.Result);
+        Check(feedback.Place == "placement" && feedback.Result == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)). Refresh and inspect again." && log.Single() == feedback.Result, "The stale refusal names its reason for the panel and the log: " + feedback.Result);
         inventory.Refresh(); log.Clear();
         Check(!feedback.Run("binding", "Track binding", "a world selection is pending; confirm or cancel it first", inventory, inventory.Entries.Single(), move) && calls == 0,
             "An edit during a pending interaction does not run");
@@ -799,7 +802,7 @@ static class InspectionTests {
         Check(!inventory.IsStale, "The stepped check allows the same rounding");
         fixture.Objects[0] = Post(25693.0766);
         inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason == "T-60 changed (position)", "A move of ten centimetres marks the snapshot stale and the reason names the position: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason == "scene/World/Mile Posts/T-60 [Helpers.MilePost] changed (position)", "A move of ten centimetres marks the snapshot stale and the reason names the position: " + inventory.StaleReason);
         inventory.Refresh();
         fixture.Objects[0] = Post(25693.0766, "Marker segment=S2; end=A; distance=10");
         inventory.AdvanceFreshnessCheck(() => true);
@@ -868,10 +871,10 @@ static class InspectionTests {
         Check(!inventory.IsStale && inventory.CompletedPasses == 1, "A stepped pass after the origin move agrees: " + inventory.StaleReason);
         kept[0] += 1;
         inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason == "marker changed (position)", "A move of the object the game does not shift is detected: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason == "scene/Setups/marker [Component] changed (position)", "A move of the object the game does not shift is detected: " + inventory.StaleReason);
         inventory.Refresh(); moved[2] += 1;
         inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason == "board changed (position)", "A move of a shifted object is detected after the origin moved: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason == "scene/World/board [Component] changed (position)", "A move of a shifted object is detected after the origin moved: " + inventory.StaleReason);
         var refused = false;
         try { MapOrigin.Position(moved, new double[2], true); } catch (ArgumentException) { refused = true; }
         Check(refused, "An offset that does not fit the position is refused");
@@ -951,7 +954,7 @@ static class InspectionTests {
         Check(inventory.Entries[0].Active && inventory.Entries[0].RuntimeState.Single() == "Culled object active=False", "A refresh while the object is culled still observes it as active, and shows the culled state");
         on[1] = true; on[0] = false;
         inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason == "Signal 1 changed (activity)", "Switching the signal itself off is detected: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason == "scene/Crossing/Signal 1/Signal 1 [Lamp] changed (activity)", "Switching the signal itself off is detected: " + inventory.StaleReason);
         on[0] = true; inventory.Refresh(); on[2] = false;
         inventory.CheckFreshness();
         Check(inventory.IsStale && inventory.StaleReason.EndsWith("changed (activity)", StringComparison.Ordinal), "Switching off an object above the culled one is detected: " + inventory.StaleReason);
@@ -1044,7 +1047,7 @@ static class InspectionTests {
         scene.All[2] = Of(other, "other", "changed");
         inventory.ReobserveRelated(updated);
         inventory.CheckFreshness();
-        Check(inventory.IsStale && inventory.StaleReason.StartsWith("other changed (bindings", StringComparison.Ordinal), "A change of an unrelated object still marks the inventory stale: " + inventory.StaleReason);
+        Check(inventory.IsStale && inventory.StaleReason.StartsWith("scene/other [Component] changed (bindings", StringComparison.Ordinal), "A change of an unrelated object still marks the inventory stale: " + inventory.StaleReason);
         Check(inventory.ReobserveRelated(Of(crossing, "crossing", "x")) == null, "An observation that is no entry is not re-observed");
         // A scene that does not know what belongs with an object re-observes the object alone.
         var targeted = new TargetedScene(); var box = new Box { X = 7 };

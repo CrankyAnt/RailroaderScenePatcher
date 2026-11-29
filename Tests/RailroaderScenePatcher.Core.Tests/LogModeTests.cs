@@ -505,9 +505,9 @@ static class LogModeTests {
         var feedback = new RailroaderScenePatcher.EditFeedback();
         box.X = 8;
         var stale = RecordingLog.Capture(true, () => feedback.Run("placement", "Placement", null, inventory, inventory.Entries.Single(), _ => null));
-        Assert(feedback.Result == "Placement refused. The inventory is stale (p changed (position)). Refresh and inspect again.",
+        Assert(feedback.Result == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)). Refresh and inspect again.",
             "The window shows the stale refusal with its repair step: " + feedback.Result);
-        Assert(stale.Lines.Count == 1 && stale.Lines[0].Key == LogLevel.Debug && stale.Lines[0].Value == "Placement refused. The inventory is stale (p changed (position)).",
+        Assert(stale.Lines.Count == 1 && stale.Lines[0].Key == LogLevel.Debug && stale.Lines[0].Value == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)).",
             "The debug line records the refusal without the repair step: " + String.Join(" | ", stale.Lines.Select(l => l.Value)));
 
         var nothing = RecordingLog.Capture(true, () => feedback.Run("placement", "Placement", null, null, null, _ => null));

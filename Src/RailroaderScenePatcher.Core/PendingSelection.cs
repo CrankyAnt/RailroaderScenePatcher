@@ -141,8 +141,8 @@ namespace RailroaderScenePatcher.Core {
             Kind == SelectionKind.SceneObject ? " objects." : " candidates.");
         public string OfferListInstruction => crossingSetup && ListOpen ? "More than one world-choice candidate is available. " + WindowGuidance.SelectListRow : SeveralOffers;
         // A click that met no candidate, and one that met only the slot's current binding, which cannot be picked.
-        public const string NoOffer = "No candidate at this point. Nothing available for this selection is under the pointer.";
-        const string NoOfferStart = "No candidate at this point. ";
+        public const string NoOffer = NoOfferStart + "Nothing available for this selection is at that point.";
+        const string NoOfferStart = "No candidate where you clicked. ";
         public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is the current binding, so it can't be picked.";
         // Whether a problem text is no problem of an item: the panel shows it as ordinary text, because red marks
         // only what is broken. An offered list and a click that met no candidate are nothing broken.

@@ -185,11 +185,11 @@ static class SelectionTests {
         var choice = new PendingSelection(candidates, SelectionKind.TrackSegment, "Select replacement track segment");
         var current = new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, "Sjh7"), "Sjh7");
         choice.Offer(Array.Empty<SelectionCandidate>(), currentBindings: new[] { current });
-        Check(choice.Candidate == null && choice.Problem == "No candidate at this point. Track segment Sjh7 is the current binding, so it can't be picked.",
+        Check(choice.Candidate == null && choice.Problem == "No candidate where you clicked. Track segment Sjh7 is the current binding, so it can't be picked.",
             "A click on the current binding names it as the reason: " + choice.Problem);
         Check(PendingSelection.IsInstruction(choice.Problem), "The current binding reason is ordinary text, not a defect");
         choice.Offer(Array.Empty<SelectionCandidate>());
-        Check(choice.Problem == PendingSelection.NoOffer && PendingSelection.NoOffer.EndsWith(".", StringComparison.Ordinal) && PendingSelection.NoOffer.Length > "No candidate at this point.".Length,
+        Check(choice.Problem == PendingSelection.NoOffer && PendingSelection.NoOffer.EndsWith(".", StringComparison.Ordinal) && PendingSelection.NoOffer.Length > "No candidate where you clicked.".Length,
             "A click that met nothing gives its reason and ends with a period: " + choice.Problem);
         var other = new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, "Sp3f"), "Sp3f");
         choice.Offer(new[] { other }, currentBindings: new[] { current });

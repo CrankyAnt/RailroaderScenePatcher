@@ -20,11 +20,11 @@ Press Escape during a drag to restore the captured state. This adds no patch mod
 
 The gizmo disappears when you leave **Gizmo** mode by choosing another placement mode, tab, or inventory object, using **Clear**, closing the panel, or leaving the native map editor. A world choice, such as **Track** in **Snap** mode, hides it for the duration of the choice. It returns when you come back to the mode.
 
-The gizmo takes input only during a drag. Between drags, the native map editor's selection, gizmos, shortcuts, and camera work as usual. You can't start a drag during a native pointer operation or field edit.
+The Scene Patcher gizmo waits while a native tool owns the pointer or a native field edit is open. You can, for example, use the native anchor tool while the Scene Patcher gizmo is standing. You can also use the native **Box** tool between drags when no edit is open.
 
 After native Undo or Redo, the gizmo stays at the object's new placement. You can drag again once the object has been read again. The line below the mode switch reports this in the meantime. An object that can't be edited has no gizmo. Its **Gizmo**, **Snap**, and **Follow** controls are inactive, with the object's reason in their tooltips.
 
-While the gizmo is visible, the game's world click targets and their hover tooltips are inactive. A station's click spot doesn't open its window or show a tooltip, so clicking a gizmo handle never opens a station window. Native map editor actions still work, so right-clicking a track opens the native track menu.
+When the gizmo is visible and no native tool owns the pointer, a station's click spot stays inactive. Moving over it shows no tooltip, and clicking it opens no station window. You can still use the camera controls.
 
 A crossing pad follows its track and has no gizmo. All its placement modes are inactive, and their tooltips explain why. To move a pad, change its binding as described in [rebind a crossing pad and regenerate its geometry](rebinding-crossing-pads.md).
 

@@ -401,7 +401,7 @@ namespace RailroaderScenePatcher {
         internal const string CrossbuckOperations ="Move, rotate, enable, or disable this crossbuck. The crossing pad, the whistle signs, and the other crossbuck stay in place.";
         internal const string CrossbuckUse = "Decorative. This crossbuck marks the crossing for road users, and the game doesn't read it. The auto engineer sounds the horn at the crossing's pad marker, which stays in place. Moving or disabling the crossbuck doesn't affect game functions.";
         // The supported edits of a child object of a listed scene object.
-        internal const string PartOperations = "Move, rotate, enable, or disable this part. The group and its other parts stay unchanged. A fixed placement keeps this part at its map coordinates when the group moves.";
+        internal const string PartOperations = "Move, rotate, enable, or disable this part on its own. With a fixed placement, the part keeps its position and rotation relative to the group when the group moves or rotates.";
         internal const string PartDecorative = "Decorative. Moving or disabling this part does not affect game functions.";
         // What the Object tab says under Use in the game for a top scene object or child object.
         // category is the category of the group, also for a part. storage names what a storage pile shows, null for
@@ -856,9 +856,9 @@ namespace RailroaderScenePatcher {
         internal static string Number(double value) => ShownNumber.Text(value);
         // The value an edit takes from a field: the object's own exact value while the field still shows it, so a
         // field that was not touched changes nothing by its rounding; the entered number otherwise.
-        internal static bool Entered(string text, double own, out double value) {
+        internal static bool Entered(string text, double own, out double value, double? shown = null) {
             var entered = (text ?? "").Trim();
-            if (entered == Number(own)) { value = own; return true; }
+            if (entered == Number(shown ?? own)) { value = own; return true; }
             return Double.TryParse(entered, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
         }
         // The key of a crossing pad's Marker binding line that holds the length of its bound segment, beside its distance.
@@ -909,10 +909,11 @@ namespace RailroaderScenePatcher {
         internal static string CandidateLabel(SceneObservation entry) =>
             ShownFamily(entry) + ": " + entry.Identity.Path + (entry.Active ? "" : " [inactive]");
         // Whether the game's own world click targets, such as a station's click spot that opens its window, are off.
-        // While the Scene Patcher gizmo is shown they take no hover and no click. A click (an activation) is off while
-        // an edit is open or a candidate shields the pointer.
-        internal static bool BlocksPickable(bool gizmoShown, bool activation, bool editOpen, bool overlayShielded) =>
-            gizmoShown || activation && (editOpen || overlayShielded);
+        // The placement gizmo yields to a native pointer tool. An active pad binding edit keeps the world blocked.
+        internal static bool GizmoBlocksWorld(bool gizmoShown, bool padBlocks, bool nativeToolOwnsPointer) =>
+            padBlocks || gizmoShown && !nativeToolOwnsPointer;
+        internal static bool BlocksPickable(bool gizmoBlocks, bool activation, bool editOpen, bool overlayShielded) =>
+            gizmoBlocks || activation && (editOpen || overlayShielded);
         internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) =>
             editOpen || gizmoDragging || padBlocks;
         internal static void SetBoxEditLock(ref bool editOpen, bool open, Action cancelDrag) {
@@ -1186,7 +1187,7 @@ namespace RailroaderScenePatcher {
         // object, "×" instead of "*" for an object whose modification in this mod is not applied (failure is the
         // shown failure, ShownFailure), and "+" for an added object. "*" never means unsaved. If a game font lacks the
         // multiplication sign, an "x" is the documented fallback.
-        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) => (problem ? "!" : "") + (failure != null ? "×" : changed ? "*" : "") + (added ? "+" : "");
+        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) => (problem ? "!" : "") + (failure != null ? "×" : changed && !added ? "*" : "") + (added ? "+" : "");
         // The failure an object shows: only an object that this mod changes can show that its modification is not applied.
         internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
         // The row tooltip's line for an object whose modification in this mod is refused or otherwise not applied.
@@ -1220,7 +1221,7 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
             var badges = new List<Badge>();
             if (failure != null) badges.Add(failure == FailureKind.Refused ? Refused : NotApplied);
-            else if (changed) badges.Add(Changed);
+            else if (changed && !added) badges.Add(Changed);
             if (added) badges.Add(Added);
             return badges;
         }

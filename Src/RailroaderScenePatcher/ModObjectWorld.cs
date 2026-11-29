@@ -352,12 +352,21 @@ namespace RailroaderScenePatcher {
             // A renderer culler keeps only the renderers that are enabled when it starts: the ones its source culler
             // switched off are switched on again in the copy.
             Step("renderer cullers", () => {
+                void Restore(Component culler) {
+                    if (!(Field(culler, "_cullRenderers")?.GetValue(culler) is Renderer[] held)) return;
+                    foreach (var renderer in held) if (Twin(renderer) is Renderer twin) twin.enabled = true;
+                }
                 for (var i = 0; i < copies.Length; i++) {
                     if (TypeOf(copies[i]) != CullerTypes.RendererCuller) continue;
-                    var held = paired ? Field(sources[i], "_cullRenderers")?.GetValue(sources[i]) as Renderer[] : null;
-                    if (held != null) { foreach (var renderer in held) if (Twin(renderer) is Renderer twin) twin.enabled = true; }
-                    else if (!paired) foreach (var renderer in copies[i].GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
+                    if (paired) Restore(sources[i]);
+                    else foreach (var renderer in copies[i].GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
                 }
+                // A part can leave its group's culler behind. Restore only the renderers that culler held within the
+                // source. Renderers that were already disabled when the culler started are absent from its list.
+                var cullerType = Native.Type(CullerTypes.RendererCuller);
+                if (paired && cullerType != null)
+                    for (var parent = from.transform.parent; parent != null; parent = parent.parent)
+                        foreach (var culler in parent.GetComponents(cullerType)) Restore(culler);
             });
             // A game-object culler switches the objects on its list, and a simple culler its own object: each is on
             // until its culler in the copy decides.
