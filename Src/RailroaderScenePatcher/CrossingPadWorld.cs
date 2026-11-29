@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher {
         readonly MethodInfo generate, curves;
         readonly FieldInfo[] curvePoints;
         // What the adapter generated each builder from, valid while the builder still holds that geometry.
-        sealed class Record { internal string Signature, Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; }
+        sealed class Record { internal string Signature, Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; internal double Length; }
         // The signature of the renderer array a builder last held. Generation always assigns a new array, so the same array
         // holds the same meshes and the signature is not computed again.
         sealed class Seen { internal Renderer[] Renderers; internal string Signature; }
@@ -37,12 +37,13 @@ namespace RailroaderScenePatcher {
             var pad = Native.Type(PadBuilder); var builder = Native.Type(BuilderBase); var manager = Native.Type(Manager);
             if (pad == null || builder == null || manager == null || !builder.IsAssignableFrom(pad)) throw new InvalidOperationException("Crossing-pad prerequisites unavailable");
             generate = builder.GetMethod("Generate", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null) ?? throw new MissingMethodException(BuilderBase, "Generate()");
-            // The pad builder's own curve query: the graph curves within half the pad width around the marker location, in map coordinates.
+            // The pad builder's own curve query: the graph curves within half the pad length around the marker location, in map coordinates.
             curves = pad.GetMethod("GetCurves", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null) ?? throw new MissingMethodException(PadBuilder, "GetCurves()");
             var curve = curves.ReturnType.IsGenericType ? curves.ReturnType.GetGenericArguments()[0] : null;
             curvePoints = curve == null ? null : new[] { "P0", "P1", "P2", "P3", "_up0", "_up3" }.Select(n => curve.GetField(n, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)).ToArray();
             if (curvePoints == null || curvePoints.Any(f => f == null || f.FieldType != typeof(Vector3)) || !typeof(IEnumerable).IsAssignableFrom(curves.ReturnType)) throw new MissingMemberException(PadBuilder, "GetCurves() curve points");
             width = Declared(pad, "width");
+            if (width.FieldType != typeof(float)) throw new MissingMemberException(PadBuilder, "width as a float");
             var graph = Native.Type("Track.Graph"); var segment = Native.Type("Track.TrackSegment"); var node = Native.Type("Track.TrackNode");
             if (graph == null || segment == null || node == null) throw new InvalidOperationException("Track curve prerequisites unavailable");
             connected = graph.GetMethod("SegmentsConnectedTo", BindingFlags.Instance | BindingFlags.Public, null, new[] { node }, null) ?? throw new MissingMethodException("Track.Graph", "SegmentsConnectedTo");
@@ -90,15 +91,30 @@ namespace RailroaderScenePatcher {
         }
         Component Builder(object target) => Get((GameObject)target, PadBuilder) ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
         // The pad's length along the track: the builder walks width / 2 to either side of the marker location.
-        double? PadLength(object target) {
-            try { var length = (float)width.GetValue(Builder(target)); return length > 0 ? length : (double?)null; } catch { return null; }
+        public double PadLength(object target) => (float)width.GetValue(Builder(target));
+        public void SetPadLength(object target, double length) => width.SetValue(Builder(target), (float)length);
+        public void CheckPadLength(TrackLocation at, double length) {
+            var graph = Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var segment = graph.GetSegment(at.Segment);
+            var end = at.End == "a" ? Track.TrackSegment.End.A : Track.TrackSegment.End.B;
+            var location = new Track.Location(segment, (float)at.Distance, end).Clamped();
+            // The native traversal treats landing exactly at a dead end as crossing it.
+            const float endTolerance = 0.001f;
+            var half = Math.Max(0, (float)length / 2 - endTolerance);
+            try {
+                // Use the game's bounded traversal. A clamped start can move the pad away from its marker.
+                graph.Current.LocationByMoving(location, -half);
+                graph.Current.LocationByMoving(location, half);
+            } catch (Track.EndOfTrack) {
+                throw new InvalidPatchDefinitionException("The track ends before the pad can reach that length. Enter a shorter length.");
+            }
         }
         public PadGeometry Geometry(object target) {
             var builder = Builder(target);
             var signature = Signature(builder);
             Record record = null;
             if (signature != null && records.TryGetValue(builder, out var known) && known.Signature == signature) record = known;
-            return new PadGeometry(signature, record?.Source, record?.Origin, CullingAligned(builder), record?.Curves, record?.CurveToken);
+            return new PadGeometry(signature, record?.Source, record?.Origin, CullingAligned(builder), record?.Curves, record?.CurveToken, record?.Length);
         }
         // A content signature of the generated renderers: vertex count, an FNV-1a hash of the local vertex positions,
         // local bounds and the mesh's map position. Null when the builder holds no generated renderer.
@@ -158,7 +174,7 @@ namespace RailroaderScenePatcher {
             if (records.TryGetValue(builder, out var record) && record.Curves == result) record.CurveToken = CurveToken(target);
             return result;
         }
-        // The raw curves of every segment the builder can reach within half the pad width plus one metre of the marker
+        // The raw curves of every segment the builder can reach within half the pad length plus one metre of the marker
         // location, and the segments connected at each node it reaches, which decide the builder's next segment. This
         // reads the cached segment curves and the graph's connection lists; it builds no curve and searches no scene.
         public string CurveToken(object target) {
@@ -209,7 +225,7 @@ namespace RailroaderScenePatcher {
             }
             var signature = Signature(builder);
             records.Remove(builder);
-            if (signature != null) records.Add(builder, new Record { Signature = signature, Source = Location(target), Origin = Position(target), Curves = SourceCurves(target), CurveToken = CurveToken(target) });
+            if (signature != null) records.Add(builder, new Record { Signature = signature, Source = Location(target), Origin = Position(target), Curves = SourceCurves(target), CurveToken = CurveToken(target), Length = PadLength(target) });
             var current = token.GetValue(builder);
             if (current != null && !(bool)Native.Read(current, "IsRemoved")) {
                 var queue = needsUpdate.GetValue(Native.Read(current, "Manager"));

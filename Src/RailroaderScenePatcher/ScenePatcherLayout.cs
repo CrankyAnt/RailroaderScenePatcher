@@ -1306,11 +1306,35 @@ namespace RailroaderScenePatcher {
                 if (current.Length == 0) Line(builder, "None", null, null);
                 foreach (var line in current) BindingFields(builder, line);
             }
+            if (pad) DrawPadLength(builder);
             if (marker) DrawMarkerId(builder);
             Section(builder, "Observed bindings");
             var others = selected.Bindings.Where(line => !current.Contains(line) && !IsReader(line)).ToArray();
             if (others.Length == 0) Line(builder, "None observed", null, null);
             foreach (var line in others) BindingFields(builder, line);
+        }
+
+        const string PadLengthPlace = "Pad length";
+        void DrawPadLength(UIPanelBuilder builder) {
+            var identity = selected.Identity;
+            var block = EditBlock() ?? EditUnavailable(SupportedEdits.PadLength);
+            var canClear = false;
+            if (block == null) try { canClear = attachment.Session.HasPadLength(identity); } catch { }
+            ValueRow(builder, PadLengthPlace, "m", new[] { "Length" }, padLengthFields, 0, block,
+                "The total length of the pad along the track. Changing it rebuilds the pad at its track location.", _ => true,
+                row => {
+                    ActButton(row, Slot("Set length", "Rebuild the pad with this length.", block, () => SetPadLength(identity)));
+                    ActButton(row, Slot("Clear length", "Restore the pad's length without this mod's setting.",
+                        block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
+                        () => Edit(PadLengthPlace, "Clear pad length", (session, inspection) => session.SetPadLength(identity, null, inspection), submitted: padLengthFields)));
+                });
+        }
+        void SetPadLength(TargetIdentity identity) {
+            if (!CommandBand.Entered(padLengthFields[0], selected.PadLength ?? Double.NaN, out var length)) {
+                feedback.Refuse(PadLengthPlace, "Set pad length", CrossingPadScene.InvalidLength);
+                return;
+            }
+            Edit(PadLengthPlace, "Set pad length", (session, inspection) => session.SetPadLength(identity, length, inspection), submitted: padLengthFields);
         }
 
         // The buttons that start a world choice for the Connections tab: the replacement targets of a binding or a

@@ -343,8 +343,8 @@ namespace RailroaderScenePatcher.Core {
                     if ((item["target"] as JObject)?["structure"]?.Type == JTokenType.String && (string)item["target"]["structure"] == BridgeScene.Structure) minimum = Max(minimum, "0.5.0");
                     // A starter placement needs its capability whether or not it is available on this build.
                     if (item["starterPlacement"] != null || ((item["target"] as JObject)?["structure"]?.Type == JTokenType.String && (string)item["target"]["structure"] == StarterPlacementScene.Structure)) minimum = Max(minimum, StarterPlacementScene.RequiredVersion);
-                    // Crossing-pad rebinding needs its capability whether or not it is available on this build.
-                    if ((item["target"] as JObject)?["structure"]?.Type == JTokenType.String && (string)item["target"]["structure"] == CrossingPadScene.Structure) minimum = Max(minimum, CrossingPadScene.RequiredVersion);
+                    // Crossing-pad binding and length need the pad capability.
+                    if (item[CrossingPadScene.LengthMember] != null || ((item["target"] as JObject)?["structure"]?.Type == JTokenType.String && (string)item["target"]["structure"] == CrossingPadScene.Structure)) minimum = Max(minimum, CrossingPadScene.RequiredVersion);
                     // A milepost modification needs its capability whether or not it is available on this build.
                     if (((item["target"] as JObject)?["structure"]?.Type == JTokenType.String && (string)item["target"]["structure"] == MilepostScene.Structure) || ((item["target"] as JObject)?["component"]?.Type == JTokenType.String && (string)item["target"]["component"] == MilepostScene.Component)) minimum = Max(minimum, MilepostScene.RequiredVersion);
                     TargetIdentity target;
@@ -439,6 +439,7 @@ namespace RailroaderScenePatcher.Core {
                 if (active != null) value["active"] = active.Value;
                 else if (existing?["active"] != null) value["active"] = existing["active"].DeepClone();
                 if (existing?["relationships"] != null) value["relationships"] = existing["relationships"].DeepClone();
+                if (existing?[CrossingPadScene.LengthMember] != null) value[CrossingPadScene.LengthMember] = existing[CrossingPadScene.LengthMember].DeepClone();
                 if (existing?["starterPlacement"] != null) value["starterPlacement"] = existing["starterPlacement"].DeepClone();
                 value["dependsOn"] = existing?["dependsOn"]?.DeepClone() ?? new JArray();
                 return value;
@@ -508,6 +509,7 @@ namespace RailroaderScenePatcher.Core {
             // An underlying state that was read without an activity is one whose track group switches the object.
             if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : before.Active == null ? "controlled by its track group" : before.Active.Value ? "Yes" : "No") + " to " + (state.Active.Value ? "Yes" : "No"));
             if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId ?? "unknown") + " to " + state.MarkerId);
+            if (state.PadLength != null) lines.Add("Pad length: from " + CrossingPadScene.DisplayLength(before?.PadLength) + " to " + CrossingPadScene.DisplayLength(state.PadLength) + " m");
             if (state.Marker != null) lines.Add("Track binding: from " + Location(before?.Marker) + " to " + Location(state.Marker));
             if (state.Starter?.Track != null) lines.Add("Track location: from " + Location(before?.Starter?.Track) + " to " + Location(state.Starter.Track));
             if (state.Starter?.Wreck != null) lines.Add("Start derailed: from " + (before?.Starter?.Wreck == null ? "unknown" : before.Starter.Wreck.Value ? "Yes" : "No") + " to " + (state.Starter.Wreck.Value ? "Yes" : "No"));
@@ -542,6 +544,7 @@ namespace RailroaderScenePatcher.Core {
             value["placement"] = placement;
             if (existing?["active"] != null) value["active"] = existing["active"].DeepClone();
             if (existing?["relationships"] != null) value["relationships"] = existing["relationships"].DeepClone();
+            if (existing?[CrossingPadScene.LengthMember] != null) value[CrossingPadScene.LengthMember] = existing[CrossingPadScene.LengthMember].DeepClone();
             value["dependsOn"] = existing?["dependsOn"]?.DeepClone() ?? new JArray();
             return value;
         }
@@ -686,7 +689,7 @@ namespace RailroaderScenePatcher.Core {
         ObjectState FollowDesired(object target, PatchEngine.Modification parsed) {
             var underlying = engine.Underlying(target);
             var marker = engine.StoredBinding(target, parsed.State.Marker) ?? underlying.Marker;
-            return engine.Evaluate(new ObjectState(parsed.State.Placement, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage, parsed.State.Coverage), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId));
+            return engine.Evaluate(new ObjectState(parsed.State.Placement, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage, parsed.State.Coverage), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId).WithPadLength(parsed.State.PadLength ?? underlying.PadLength));
         }
         void FollowUpdate(object target, ObjectState state) { if (scene is IFollowUpdateScene follow) follow.ApplyFollowUpdate(target, state); else scene.Apply(target, state); }
         static string TargetKey(JObject item) {
@@ -701,23 +704,35 @@ namespace RailroaderScenePatcher.Core {
             binding = StoredBinding(target, binding);
             return Change(binding == null ? "Clear track binding" : "Edit track binding", target, inspected, existing => {
                 if (existing != null) PatchEngine.Parse(existing);
+                var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
+                var relationships = value["relationships"] as JObject;
                 if (binding == null) {
-                    if (existing?["relationships"] == null) throw new InvalidOperationException("This object has no relationship set by this mod in the active scene patch file");
-                    var rest = (JObject)existing.DeepClone();
-                    rest.Remove("relationships");
-                    return Empty(rest) ? null : rest;
+                    if (relationships?["trackMarker"] == null) throw new InvalidOperationException("This object has no relationship set by this mod in the active scene patch file");
+                    relationships.Remove("trackMarker");
+                    if (!relationships.HasValues) value.Remove("relationships");
+                    return Empty(value) ? null : value;
                 }
-                var value = new JObject { ["target"] = existing?["target"] ?? TargetJson(target) };
-                if (existing?[ReplacementMarkerIds.Member] != null) value[ReplacementMarkerIds.Member] = existing[ReplacementMarkerIds.Member].DeepClone();
-                if (existing?["placement"] != null) value["placement"] = existing["placement"].DeepClone();
-                if (existing?["active"] != null) value["active"] = existing["active"].DeepClone();
-                if (existing?["starterPlacement"] != null) value["starterPlacement"] = existing["starterPlacement"].DeepClone();
-                value["relationships"] = new JObject { ["trackMarker"] = binding.IsDetached ? new JObject { ["detach"] = true }
-                    : new JObject { ["segment"] = binding.Location.Segment, ["end"] = binding.Location.End, ["distance"] = binding.Location.Distance } };
-                value["dependsOn"] = existing?["dependsOn"]?.DeepClone() ?? new JArray();
+                if (relationships == null) value["relationships"] = relationships = new JObject();
+                relationships["trackMarker"] = binding.IsDetached ? new JObject { ["detach"] = true }
+                    : new JObject { ["segment"] = binding.Location.Segment, ["end"] = binding.Location.End, ["distance"] = binding.Location.Distance };
+                if (value["dependsOn"] == null) value["dependsOn"] = new JArray();
                 return value;
             }, null, "bind-");
         }
+        public Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) {
+            return Change(length.HasValue ? "Edit pad length" : "Clear pad length", target, inspected, existing => {
+                if (existing != null) PatchEngine.Parse(existing);
+                var value = existing == null ? new JObject { ["target"] = TargetJson(target), ["dependsOn"] = new JArray() } : (JObject)existing.DeepClone();
+                if (!length.HasValue) {
+                    if (!value.Remove(CrossingPadScene.LengthMember)) throw new InvalidOperationException("This mod doesn't set a length for this pad.");
+                    return Empty(value) ? null : value;
+                }
+                CrossingPadScene.CheckedLength(length.Value);
+                value[CrossingPadScene.LengthMember] = length.Value;
+                return value;
+            }, null, "pad-length-");
+        }
+        public bool HasPadLength(TargetIdentity target) => Own(engine.ResolveUnique(target)).Any(item => item[CrossingPadScene.LengthMember] != null);
         // The binding an edit writes: a crossing pad's location from end a (CrossingPadScene.StoredLocation), any other as
         // entered. A target that does not resolve keeps the entered binding, and the edit's own checks refuse it.
         MarkerBinding StoredBinding(TargetIdentity target, MarkerBinding binding) {
@@ -1195,7 +1210,7 @@ namespace RailroaderScenePatcher.Core {
             });
         }
         // A modification that sets nothing the patcher executes is no modification.
-        static bool Empty(JObject value) => value["placement"] == null && value["active"] == null && value["relationships"] == null && value["starterPlacement"] == null && value[ReplacementMarkerIds.Member] == null;
+        static bool Empty(JObject value) => value["placement"] == null && value["active"] == null && value["relationships"] == null && value["starterPlacement"] == null && value[ReplacementMarkerIds.Member] == null && value[CrossingPadScene.LengthMember] == null;
         // Places a starter placement marker on the track: the scene patch file records the setup whose car placement reads the
         // marker and the new track location. The capability checks the location and the whole car cut before anything changes.
         public Outcome PlaceStarter(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) {
@@ -1517,6 +1532,7 @@ namespace RailroaderScenePatcher.Core {
             if (Changed(existing?[ReplacementMarkerIds.Member], value[ReplacementMarkerIds.Member]) && state.MarkerId != null && under.MarkerId == state.MarkerId) result.Remove(ReplacementMarkerIds.Member);
             // A mod object always keeps its placement: it has no place without this mod.
             if (value[ModObjects.SourceMember] == null && Changed(existing?["placement"], value["placement"]) && state.Placement != null && state.Placement.Following == null && SamePlacement(state.Placement, under.Placement)) result.Remove("placement");
+            if (Changed(existing?[CrossingPadScene.LengthMember], value[CrossingPadScene.LengthMember]) && state.PadLength != null && state.PadLength == under.PadLength) result.Remove(CrossingPadScene.LengthMember);
             var relationships = result["relationships"] as JObject;
             if (relationships != null && Changed(existing?["relationships"]?["trackMarker"], relationships["trackMarker"]) && state.Marker != null && under.Marker != null && MarkerBinding.Same(state.Marker, under.Marker)) {
                 relationships.Remove("trackMarker");
@@ -1825,7 +1841,7 @@ namespace RailroaderScenePatcher.Core {
         // as current after its track turned by less than that angle, and the object would not follow.
         const double AngleToleranceDegrees = 0.01;
         static bool Same(ObjectState a, ObjectState b) {
-            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
+            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
             for (var i = 0; i < 3; i++) if (Math.Abs(a.Placement.Position[i] - b.Placement.Position[i]) > 0.01) return false;
             double dot = 0, la = 0, lb = 0;
             for (var i = 0; i < 4; i++) { dot += a.Placement.Rotation[i] * b.Placement.Rotation[i]; la += a.Placement.Rotation[i] * a.Placement.Rotation[i]; lb += b.Placement.Rotation[i] * b.Placement.Rotation[i]; }
