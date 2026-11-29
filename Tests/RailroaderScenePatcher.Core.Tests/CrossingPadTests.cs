@@ -9,8 +9,12 @@ using RailroaderScenePatcher.Core;
 // marker location and the object's map position; a pad generated before the adapter observed it has no known source,
 // as a pad the game generated at load. Generation from a missing or unresolvable location leaves no geometry.
 class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IPlacementPattern, ITrackMarkerDiagnostics {
-    sealed class Mesh { public string Signature, Curves, Token; public TrackLocation Source; public double[] Origin; public bool CullingAligned = true; }
+    sealed class Mesh { public string Signature, Curves, Token; public TrackLocation Source; public double[] Origin; public bool CullingAligned = true; public double Length; }
     readonly Dictionary<FakeMarker, Mesh> meshes = new Dictionary<FakeMarker, Mesh>();
+    readonly Dictionary<object, double> lengths = new Dictionary<object, double>();
+    public double PadLength(object target) => lengths.TryGetValue(target, out var value) ? value : 20;
+    public void SetPadLength(object target, double length) { Mutations++; lengths[target] = length; }
+    public void CheckPadLength(TrackLocation location, double length) { }
     public int Generations;
     // Generations per pad.
     public readonly Dictionary<FakeMarker, int> PadGenerations = new Dictionary<FakeMarker, int>();
@@ -44,7 +48,7 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
         var location = Location(m);
         if (location == null || !SegmentLengths(location.Segment).Any() || location.Distance > SegmentLengths(location.Segment)[0]) return null;
         var shape = Shapes.TryGetValue(location.Segment, out var bent) ? "~" + bent : "";
-        return location + "@" + Position(m)[0].ToString(System.Globalization.CultureInfo.InvariantCulture) + shape;
+        return location + "@" + Position(m)[0].ToString(System.Globalization.CultureInfo.InvariantCulture) + shape + (PadLength(m) == 20 ? "" : "/" + CrossingPadScene.DisplayLength(PadLength(m)));
     }
     // The curves the builder reads for the current location; null when it does not resolve.
     public string SourceCurves(object target) { CurveBuilds++; return Curves((FakeMarker)target); }
@@ -53,7 +57,7 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
     public void Generated(FakeMarker m) => meshes[m] = new Mesh { Signature = Signature(m) };
     public PadGeometry Geometry(object target) {
         var m = (FakeMarker)target;
-        return meshes.TryGetValue(m, out var mesh) ? new PadGeometry(mesh.Signature, mesh.Source, mesh.Origin, mesh.CullingAligned, mesh.Curves, mesh.Token) : new PadGeometry(null, null, null, true);
+        return meshes.TryGetValue(m, out var mesh) ? new PadGeometry(mesh.Signature, mesh.Source, mesh.Origin, mesh.CullingAligned, mesh.Curves, mesh.Token, mesh.Length) : new PadGeometry(null, null, null, true);
     }
     public void Generate(object target) {
         Mutations++; Generations++;
@@ -62,7 +66,7 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
         if (FailGenerate) { FailGenerate = false; throw new InvalidOperationException("generation injected"); }
         var signature = EmptyGenerate ? null : Signature(m);
         EmptyGenerate = false;
-        meshes[m] = new Mesh { Signature = signature, Source = signature == null ? null : Location(m), Origin = signature == null ? null : Position(m), CullingAligned = !StaleCulling, Curves = signature == null ? null : Curves(m), Token = signature == null || TokenUnavailable ? null : Curves(m) };
+        meshes[m] = new Mesh { Signature = signature, Source = signature == null ? null : Location(m), Origin = signature == null ? null : Position(m), CullingAligned = !StaleCulling, Length = PadLength(m), Curves = signature == null ? null : Curves(m), Token = signature == null || TokenUnavailable ? null : Curves(m) };
     }
 }
 // Inspection of the pads with copied values, as the native inventory observes them: marker bindings, and hierarchy
@@ -115,6 +119,8 @@ static class CrossingPadTests {
     public static void Run() {
         GroundMaskTests.HeldMaskFollowsItsHolder("Crossing pad", masks => { var (world, pad, _, _) = Setup(); return (pad, new CrossingPadScene(world, Capability.Unchecked, masks)); }, Doc(Placed("move-pad")));
         RebindRegeneratesGeometry();
+        AFileLengthRebuildsOnlyItsPad();
+        AnEditedLengthSurvivesSaveAndClearsIndependently();
         RepetitionAndReplacementConverge();
         ASavedMeshUnderThePadContainerIsOutput();
         UnknownGeneratedSourceIsRegeneratedOnce();
@@ -245,6 +251,37 @@ static class CrossingPadTests {
         Assert(!outcome.Applied && outcome.Error.Contains("cannot be detached") && world.Mutations == 0, "A pad detach is refused before mutation: " + outcome.Error);
         Assert(Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == Baseline && pad.Active, "The refused detach leaves binding, geometry and activity");
     }
+    static void AFileLengthRebuildsOnlyItsPad() {
+        var (world, pad, rear, scene) = Setup();
+        var rearBefore = Mesh(world, rear);
+        world.Shapes["Sj7c"] = "curve";
+        var engine = new PatchEngine(scene);
+        var patch = Doc("\"lengthen\":{" + Target() + ",\"padLength\":30,\"dependsOn\":[]}");
+        Assert(engine.Apply(patch).Outcomes["lengthen"].Applied, "A file can change just the pad length");
+        Assert(Mesh(world, pad) == Baseline + "~curve/30", "The pad rebuilds along the bound curve with the specified length");
+        Assert(Mesh(world, rear) == rearBefore, "The adjacent pad keeps its geometry");
+        Assert(Entry(world, pad) == "Sj7c|a|185.9477", "The pad keeps its marker registration");
+    }
+    static void AnEditedLengthSurvivesSaveAndClearsIndependently() {
+        var (world, pad, _, session, editor, store) = Session();
+        Assert(!session.SetPadLength(Pad, 0).Applied && !session.SetPadLength(Pad, Double.PositiveInfinity).Applied && Mesh(world, pad) == Baseline,
+            "An invalid length leaves the pad unchanged");
+        world.FailGenerate = true;
+        Assert(!session.SetPadLength(Pad, 30).Applied && Mesh(world, pad) == Baseline && editor.UndoGroups.Count == 0,
+            "A failed length edit restores the original geometry and does not add Undo history");
+        Assert(session.SetPadLength(Pad, 30).Applied && Mesh(world, pad) == Baseline + "/30", "Setting Length rebuilds the pad");
+        Assert(session.SetPadLength(Pad, 12.5).Applied && Mesh(world, pad) == Baseline + "/12.5", "Shortening rebuilds the pad again");
+        Assert(session.Bind(Pad, MarkerBinding.At(new TrackLocation("Sj7c", "a", 186.9477))).Applied && Mesh(world, pad) == Rebound + "/12.5",
+            "A marker edit keeps the length and rebuilds the pad as before");
+        Assert(editor.Save() == null && (double)Only(session)["padLength"] == 12.5, "Save stores the edited length");
+        var (fresh, freshPad, _, reopened, freshEditor, freshStore) = Session(store.Patch);
+        Assert(Mesh(fresh, freshPad) == Rebound + "/12.5", "The saved length is applied in a fresh world");
+        Assert(reopened.SetPadLength(Pad, null).Applied && Mesh(fresh, freshPad) == Rebound, "Clearing Length restores the underlying length and keeps the binding");
+        freshEditor.Undo();
+        Assert(Mesh(fresh, freshPad) == Rebound + "/12.5", "Undo restores the stored length");
+        freshEditor.Redo();
+        Assert(Mesh(fresh, freshPad) == Rebound && freshEditor.Save() == null && !freshStore.Patch.Contains("\"padLength\""), "Redo and Save remove only the length from the file");
+    }
     // The game's pad builder measures from end a, so a pad is always bound from end a: an edit that enters end b writes
     // the same place from end a, the segment's length minus the distance, and the pad is registered and built there.
     static void AnEndBBindingIsStoredFromEndA() {
@@ -362,7 +399,9 @@ static class CrossingPadTests {
     static (FakePadWorld world, FakeMarker pad, FakeMarker rear, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
         var (world, pad, rear, scene) = Setup();
         var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
+        var engine = new PatchEngine(scene);
+        if (patch != null) Assert(engine.Apply(patch).Outcomes.Values.All(outcome => outcome.Applied), "The saved patch applies to the fresh world");
+        var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
         return (world, pad, rear, session, mapEditor, store);
     }
     static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;

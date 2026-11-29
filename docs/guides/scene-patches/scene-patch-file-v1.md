@@ -60,6 +60,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | `active` | boolean | Optional. `false` disables the object, `true` enables it. Generic activity requires patcher 0.2.0 or later; track-marker activity requires 0.5.0 or later. |
 | `relationships` | object | Optional. Explicit relationship settings; see Relationships below. Requires patcher 0.5.0 or later. |
 | `starterPlacement` | object | Optional. Sets a starter placement marker's track location, whether its starting cars are a wreck, or both. See Starter placement below. Requires patcher 0.5.0 or later. |
+| `padLength` | number | Optional. Sets a crossing pad's total length along its track in meters. Must be positive and finite. Requires patcher 0.5.0 or later. |
 | `dependsOn` | array of strings | Required. Each value names another modification in the same scene patch file. |
 
 The `target` object accepts only `scene`, `path`, `component`, and the optional members `structure`, `padMarkerId`, `markerId`, and `mapPosition`. All required target strings must be non-empty, as must `padMarkerId` and `markerId` when present. A target can contain at most one of `padMarkerId`, `markerId`, and `mapPosition`. The patcher rejects a target with more than one as invalid. `path` is always the object's hierarchy path. The scene adapter must resolve the identity to exactly one object. If it finds no match or multiple matches, the modification fails. With no match, the Log window row reads `This target doesn't match any object in the loaded map. Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.` With multiple matches, it reads `This target matches more than one object in the loaded map. Use a more specific path or component so the target matches only one object.`
@@ -91,7 +92,7 @@ The order of keys in `modifications`, members of any object, and values of `depe
 
 In the native map editor, an edit cannot remove a modification while another modification names it in `dependsOn`. The refusal names those modifications. You also cannot edit a modification that does not take effect because a dependency is missing, fails, or forms a cycle. The refusal gives the reason.
 
-A modification contains the desired state of one object. It must contain at least one of `markerId`, `placement`, `active`, `relationships`, or `starterPlacement`. An omitted member leaves that part of the object untouched by this mod. The patcher applies an explicit `active` value every time it applies the file. If the game later activates an object that the file disables, the next application disables it again. Patcher 0.1.0 rejects a modification that contains `active`. The dependency minimum below prevents that combination.
+A modification contains the desired state of one object. It must contain at least one of `markerId`, `placement`, `active`, `relationships`, `starterPlacement`, or `padLength`. An omitted member leaves that part of the object untouched by this mod. The patcher applies an explicit `active` value every time it applies the file. If the game later activates an object that the file disables, the next application disables it again. Patcher 0.1.0 rejects a modification that contains `active`. The dependency minimum below prevents that combination.
 
 The [scene object inventory](inspect-scene-objects.md) supplies observed identifiers and placement without changing this format. An inspection-only entry does not enable a new v1 operation. The engine rechecks the resolved object and map context immediately before changing anything. A missing, ambiguous, or replaced target fails rather than redirecting the operation. Editing integrations can bind a complete scene patch file edit to its inspected observations through an in-memory token; that token is not serialized or distributed.
 
@@ -661,7 +662,7 @@ A modification that also sets `markerId` on the target to a different ID that is
 
 ### Crossing pad
 
-The patcher recognizes an object with one `Track.TrackMarker` of type `Crossing` or `Generic` and one `Track.TrackCurveMeshBuilder` with a mesh container and a mesh profile. The target `component` is `Track.TrackMarker`; set `structure` to `crossing-pad-v1`. A pad target named with `track-marker-v1` does not resolve, and a Generic-marker target never resolves to a pad. The track-marker consumer rules apply, except that the pad builder may reference the marker, a pad inside a crossing qualifies, and a pad whose activity follows a track group is refused. A modification may set `relationships.trackMarker`, `placement`, `active`, or any combination.
+The patcher recognizes an object with one `Track.TrackMarker` of type `Crossing` or `Generic` and one `Track.TrackCurveMeshBuilder` with a mesh container and a mesh profile. The target `component` is `Track.TrackMarker`; set `structure` to `crossing-pad-v1`. A pad target named with `track-marker-v1` does not resolve, and a Generic-marker target never resolves to a pad. The track-marker consumer rules apply, except that the pad builder may reference the marker, a pad inside a crossing qualifies, and a pad whose activity follows a track group is refused. A modification may set `relationships.trackMarker`, `padLength`, `placement`, `active`, or any combination. Changing `padLength` rebuilds the pad along the track around the marker's location. Omitting it leaves the underlying length in effect.
 
 A `trackMarker` reference on a pad moves the marker's stored track location and its named location as for a Generic marker, then runs the game's pad generation. Generation rebuilds the pad mesh along the track at the new location and moves the culling sphere to the new bounds; the game's culling recomputes the mesh visibility on its next update. `{ "detach": true }` fails the modification before changing anything, because a pad without a location has no geometry; disable the pad with `"active": false` to hide it. A placement change also regenerates the pad, so the mesh stays on the track while the object moves.
 
@@ -800,7 +801,7 @@ When Save writes the scene patch file, it uses this order:
 - Scene patch file root: `formatVersion`, `sourceMap`, `modifications`, then unknown members.
 - `sourceMap`: `mapId`, then unknown members.
 - The keys of `modifications`, `circuits`, `additions`, and `crossingEquipment` are in ordinal order.
-- A modification: `target`, `source`, `teleportName`, `markerId`, `partMarkerIds`, `partTrackLocations`, `relationships`, `starterPlacement`, `placement`, `dependsOn`, `active`, then unknown members.
+- A modification: `target`, `source`, `teleportName`, `markerId`, `partMarkerIds`, `partTrackLocations`, `relationships`, `starterPlacement`, `padLength`, `placement`, `dependsOn`, `active`, then unknown members.
 - `target` and `source`: `scene`, `path`, `component`, `structure`, `padMarkerId`, `markerId`, `mapPosition`; in `source`, then `build`.
 - `relationships`: `trackMarker`, `crossingCoverage`, `crossingEquipment`, `constructionSegments`.
 - `constructionSegments`: `segments`, `detach`. The values of `segments` are in ordinal order when it is an array of strings.
@@ -839,7 +840,7 @@ The supplying mod's `Info.json` must list `crankyant/scene-patcher` under `depen
 | Any modification with `relationships.crossingCoverage`, including a detection addition, a `Track.Crossings.GradeCrossingController` target component, or target `structure` `crossing-coverage-v1` | `0.5.0` |
 | Any modification with `relationships.crossingEquipment` | `0.5.0` |
 | Any modification with `relationships.constructionSegments`, or whose target `structure` is `bridge-construction-scenery-v1` | `0.5.0` |
-| Any modification whose target `structure` is `crossing-pad-v1` | `0.5.0` |
+| Any modification with `padLength`, or whose target `structure` is `crossing-pad-v1` | `0.5.0` |
 | A modification with `Helpers.MilePost` as its target component or `milepost-v1` as its target `structure` | `0.5.0` |
 | Any modification with `starterPlacement`, or whose target `structure` is `starter-placement-v1` | `0.5.0` |
 | Any modification whose target `structure` is `scene-object-v1` | `0.5.0` |

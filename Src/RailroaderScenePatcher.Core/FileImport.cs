@@ -228,6 +228,7 @@ namespace RailroaderScenePatcher.Core {
                 case "active": return "the activity";
                 case "dependsOn": return "the dependencies";
                 case "starterPlacement": return "the starter placement";
+                case CrossingPadScene.LengthMember: return "the pad length";
                 case "markerId": return "the replacement ID";
                 case ModObjects.PartMarkerIdsMember: return "the crossing pads' marker IDs";
                 case ModObjects.PartTrackLocationsMember: return "the crossing pads' track bindings";

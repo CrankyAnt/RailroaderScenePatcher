@@ -450,12 +450,20 @@ static class ModObjectCrossingTests {
         Assert(world.Group(placed.Target) == null && world.Pad(placed.Target.Path + "/Crossing Pad 2") == null, "One Undo removes the crossing and both pads");
         history.Redo();
         CheckCopy(world);
+        var lengthTarget = PadId(CrossingPath + "/" + PadNames[0]);
+        var lengthEdit = session.SetPadLength(lengthTarget, 12.5);
+        Assert(lengthEdit.Applied, "The same scene patch can set a pad length: " + lengthEdit.Error);
         session.BeginSave(); session.CompleteNativeSave();
+        var saved = (JObject)JObject.Parse(store.Patch)["modifications"];
+        var lengthItem = saved.PropertyValues().OfType<JObject>().Single(item => item["padLength"] != null);
+        Assert(lengthItem.Properties().Select(property => property.Name).SequenceEqual(new[] { "target", "padLength", "dependsOn" }),
+            "Save writes pad length in the documented member order");
         var fresh = new World();
         fresh.PadsOf[fresh.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", fresh.SourcePad(1)));
         var result = fresh.Engine.Apply(store.Patch, "author/pack");
-        Assert(result.Outcomes.Values.All(o => o.Applied), "A fresh load applies the crossing copy");
+        Assert(result.Outcomes.Count == 2 && result.Outcomes.Values.All(o => o.Applied), "A fresh load applies the crossing copy and the pad length");
         CheckCopy(fresh);
+        Assert(fresh.Pads.Geometry(fresh.SourcePad(0)).Length == 12.5, "The saved length rebuilds the pad on a fresh load");
     }
 
     static void PlaceRefusesWhenAPadHasNoTrack() {

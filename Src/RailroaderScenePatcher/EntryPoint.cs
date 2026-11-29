@@ -237,6 +237,7 @@ namespace RailroaderScenePatcher {
         readonly string[] binding = { "", "a", "" };
         // The construction segments field of a rail bridge construction: its segment ids, separated by commas.
         readonly string[] segmentFields = { "" };
+        readonly string[] padLengthFields = { "" };
         TrackLocation pickedTrackLocation;
         ConfirmedSelection pickedTrackSelection;
         // Crossing coverage being edited: the circuit, the From and To ends of each role (CoverageFormFields) and the previewed change.
@@ -1499,7 +1500,8 @@ namespace RailroaderScenePatcher {
                 (Label: "Placement", Fields: placementFields, Observed: CurrentPlacement()),
                 (Label: "Track location", Fields: binding, Observed: CurrentBinding()),
                 (Label: "Segments", Fields: segmentFields, Observed: new[] { CommandBand.SegmentText(CurrentSegments()) }),
-                (Label: "Replacement ID", Fields: markerIdFields, Observed: new[] { CurrentMarkerId() })
+                (Label: "Replacement ID", Fields: markerIdFields, Observed: new[] { CurrentMarkerId() }),
+                (Label: "Pad length", Fields: padLengthFields, Observed: new[] { PadLengthText() })
             }.Where(group => EnteredEditValues.IsDraft(group.Fields, group.Observed, submitted))
                 .Select(group => (group.Label, group.Fields, (string[])group.Fields.Clone())).ToArray();
             return new EditDrafts { Target = selected, Groups = groups };
@@ -1541,7 +1543,14 @@ namespace RailroaderScenePatcher {
             return new[] { selected.Position[0], selected.Position[1], selected.Position[2], angles.x, angles.y, angles.z };
         }
         // Fills the binding fields from the inspected marker location.
-        void ReadBinding() { var current = CurrentBinding(); for (var i = 0; i < 3; i++) binding[i] = current[i]; segmentFields[0] = CommandBand.SegmentText(CurrentSegments()); markerIdFields[0] = CurrentMarkerId(); }
+        void ReadBinding() {
+            var current = CurrentBinding();
+            for (var i = 0; i < 3; i++) binding[i] = current[i];
+            segmentFields[0] = CommandBand.SegmentText(CurrentSegments());
+            markerIdFields[0] = CurrentMarkerId();
+            padLengthFields[0] = PadLengthText();
+        }
+        string PadLengthText() => selected?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "";
         // Whether the inspected object holds the construction-segment relationship: a rail bridge construction root that
         // carries its construction controller, or a construction controller on an object of its own.
         bool HoldsConstructionSegments => selected != null && (selected.Identity.Structure == ConstructionSceneryScene.Structure

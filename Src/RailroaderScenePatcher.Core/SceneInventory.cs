@@ -146,6 +146,7 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> Bindings { get; }
         // The serialized marker location, independent of the formatted binding and its segment length.
         public TrackLocation MarkerLocation { get; }
+        public double? PadLength { get; }
         public IReadOnlyList<string> Dependencies { get; }
         public IReadOnlyList<string> Problems { get; }
         public string Operations { get; }
@@ -203,8 +204,9 @@ namespace RailroaderScenePatcher.Core {
         }
         public SceneObservation(object handle, TargetIdentity identity, string family, bool active, IEnumerable<double> position,
             IEnumerable<double> rotation, IEnumerable<string> bindings, IEnumerable<string> dependencies, IEnumerable<string> problems, string operations,
-            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null) {
+            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null, double? padLength = null) {
             MarkerLocation = markerLocation;
+            PadLength = padLength;
             GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
             Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
@@ -236,6 +238,7 @@ namespace RailroaderScenePatcher.Core {
             if (!SamePosition(other)) return "position";
             if (!Rotation.SequenceEqual(other.Rotation)) return "rotation";
             if (Family != other.Family) return "family";
+            if (PadLength != other.PadLength) return "pad length";
             if (Operations != other.Operations) return "supported edits";
             if (InspectionOnly != other.InspectionOnly) return "inspection only";
             foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { Bindings, other.Bindings }),
@@ -250,7 +253,7 @@ namespace RailroaderScenePatcher.Core {
             return "identity";
         }
         internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Active,
-            new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information)).ToString(Newtonsoft.Json.Formatting.None);
+            PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information)).ToString(Newtonsoft.Json.Formatting.None);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);
         // Whether a search text matches the object by what it says about itself. A top scene object names every component
         // below it among its dependencies, so a search for a part also finds its group: such a dependency line,
