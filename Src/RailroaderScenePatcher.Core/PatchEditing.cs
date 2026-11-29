@@ -32,9 +32,10 @@ namespace RailroaderScenePatcher.Core {
     }
     // The intended effect of an equipment edit on each addition of a crossing, or why it would be refused.
     public sealed class EquipmentPreview {
-        internal EquipmentPreview(IReadOnlyList<string> lines, string error) { Lines = lines; Error = error; }
+        internal EquipmentPreview(IReadOnlyList<string> lines, string error, bool unchanged = false) { Lines = lines; Error = error; Unchanged = unchanged; }
         public IReadOnlyList<string> Lines { get; }
         public string Error { get; }
+        public bool Unchanged { get; }
     }
     public sealed class SaveReport {
         internal SaveReport(IEnumerable<string> completed, IEnumerable<string> outstanding, string error) {
@@ -1068,9 +1069,10 @@ namespace RailroaderScenePatcher.Core {
             for (var n = 2; used.Contains(id); n++) id = stem + "-" + n;
             return id;
         }
-        public string EquipmentStatus(TargetIdentity target, string id) {
+        public string EquipmentStatus(TargetIdentity target, string id) => EquipmentStatus(target, scenePatchFileKey, id);
+        public string EquipmentStatus(TargetIdentity target, string scope, string id) {
             var resolved = engine.ResolveUnique(target);
-            return scene is ICrossingEquipmentScene equipment ? equipment.EquipmentStatus(resolved, scenePatchFileKey, id) : null;
+            return scene is ICrossingEquipmentScene equipment ? equipment.EquipmentStatus(resolved, scope, id) : null;
         }
         // The effect of adding (addition) or removing (id) one addition, without changing the scene, the scene patch file or the history.
         public EquipmentPreview PreviewEquipment(TargetIdentity target, EquipmentAddition addition, string id, InspectedTarget inspected = null) =>
@@ -1087,6 +1089,8 @@ namespace RailroaderScenePatcher.Core {
                 if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
                 var existing = own.FirstOrDefault();
                 var value = EquipmentValue(target, existing, addition, id);
+                if (value != null && existing != null) PreservingJson.KeepStoredPrecision(existing, value);
+                var unchanged = value != null && existing != null && PreservingJson.SameModification(existing, value);
                 var key = existing == null ? NewId(target, "equip-") : ScenePatchFile.Key(existing);
                 if (value != null) {
                     try { engine.CheckRelationships(resolved, PatchEngine.Parse(value, scenePatchFileKey, key).State); }
@@ -1096,7 +1100,7 @@ namespace RailroaderScenePatcher.Core {
                         var stays = " Nothing is built because the modification is still refused. Reason: " + ScenePatchFile.Sentence(PatcherLog.Reason(e)) + ".";
                         var introduced = addition == null ? null : IntroducedRefusal(resolved, value, key, addition.Id);
                         if (introduced != null) throw new InvalidOperationException(introduced);
-                        if (addition != null) return new EquipmentPreview(new[] { "Would save " + CrossingEquipment.Named(addition, displayName) + " in the scene patch file." + stays }, null);
+                        if (addition != null) return new EquipmentPreview(new[] { "Would save " + CrossingEquipment.Named(addition, displayName) + " in the scene patch file." + stays }, null, unchanged);
                         var removed = PatchEngine.Parse(existing, scenePatchFileKey, key).State.Equipment.Additions.First(a => a.Id == id);
                         return new EquipmentPreview(new[] { "Would remove " + CrossingEquipment.Named(removed, displayName) + " from the scene patch file." + stays }, null);
                     }
@@ -1105,7 +1109,7 @@ namespace RailroaderScenePatcher.Core {
                 if (value == null) candidate.Remove(key); else candidate[key] = value;
                 var current = scene.Read(resolved).Equipment;
                 var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Equipment;
-                return new EquipmentPreview(CrossingEquipment.Describe(EquipmentInMap(resolved, current), EquipmentInMap(resolved, desired), displayName), null);
+                return new EquipmentPreview(CrossingEquipment.Describe(EquipmentInMap(resolved, current), EquipmentInMap(resolved, desired), displayName), null, unchanged);
             } catch (Exception e) { return new EquipmentPreview(Array.Empty<string>(), PatcherLog.Reason(e)); }
         }
         // The modification with one entry of its crossing equipment set or, for a null addition, removed. An entry is keyed by

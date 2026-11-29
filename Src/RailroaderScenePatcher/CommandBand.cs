@@ -1074,7 +1074,7 @@ namespace RailroaderScenePatcher {
             fields[1] = "a";
             return true;
         }
-        internal static string PadGizmoState(bool dragging) => dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
+        internal static string PadGizmoState(bool dragging) => dragging ? PadGizmoDragging : "Drag the handle along the track to move the pad.";
         // Why no placement mode moves a crossing pad. The pad's geometry is generated along its track binding, so a mode
         // moves the pad only when it changes that binding. None of the four does: Numeric and Gizmo write the pad object's
         // placement, Snap writes that placement once from a track, and Follow keeps that placement relative to a track

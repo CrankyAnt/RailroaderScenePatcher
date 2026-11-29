@@ -22,6 +22,7 @@ namespace RailroaderScenePatcher {
         // Node, a new or removed segment and a diamond change raise) clears it, as Invalidate does on every discovery.
         static Graph subscribed;
         static DetectionRouteCache cache;
+        internal static int TopologyRevision { get; private set; }
         internal static IDetectionTrack Current() {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             if (!ReferenceEquals(shared, subscribed) || cache == null) {
@@ -29,11 +30,12 @@ namespace RailroaderScenePatcher {
                 shared.NodeDidChange += NodeChanged;
                 subscribed = shared;
                 cache = new DetectionRouteCache(new CrossingDetectionTrack(shared));
+                TopologyRevision++;
             }
             return cache;
         }
         internal static void Invalidate() => cache?.Clear();
-        static void NodeChanged(TrackNode node) => cache?.Clear();
+        static void NodeChanged(TrackNode node) { TopologyRevision++; cache?.Clear(); }
         public double? SegmentLength(string segment) {
             var found = graph.GetSegment(segment);
             return found == null ? (double?)null : found.GetLength();

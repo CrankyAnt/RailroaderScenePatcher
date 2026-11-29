@@ -332,9 +332,9 @@ namespace RailroaderScenePatcher {
             var coverage = CommandBand.EditsCoverage(selected.Identity);
             if (coverage && coverageCircuit != null)
                 return Enumerable.Range(0, CircuitCoverage.Roles.Length).Select(role => CoverageRoleAct(role, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), CoveragePickBlock)).ToArray();
-            if (coverage && attachment != null) return ReplacementActs();
+            if (coverage) return Array.Empty<Act>();
             // An object that holds no track binding has neither replacement targets nor a track location row.
-            if (!IsStarter && !HoldsConstructionSegments && !HoldsBinding) return coverage ? ReplacementActs() : new Act[0];
+            if (!IsStarter && !HoldsConstructionSegments && !HoldsBinding) return Array.Empty<Act>();
             var row = TrackLocationActs(EditBlock());
             return ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
         }

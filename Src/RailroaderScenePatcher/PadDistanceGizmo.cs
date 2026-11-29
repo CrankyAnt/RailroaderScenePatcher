@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using Helpers;
 using RailroaderScenePatcher.Core;
 using UI.Gizmos;
 using UnityEngine;
@@ -62,6 +63,9 @@ namespace RailroaderScenePatcher {
                 hooks = new Harmony(HookId);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
                 NativeGizmoInput.PatchDragCancellation(hooks, controller, attachment, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory));
+                var drawAxis = AccessTools.Method(typeof(TransformGizmo), "DrawAxis",
+                    new[] { typeof(Vector3), typeof(GizmoConstraint), typeof(float), typeof(GizmoConstraint), typeof(bool) });
+                if (drawAxis != null) hooks.Patch(drawAxis, prefix: new HarmonyMethod(typeof(PadDistanceGizmo), nameof(DrawPadHandle)));
                 WorldInputHooks.Acquire(); worldHooks = true;
                 nativeVisual = native;
                 nativeVisualWasEnabled = native.enabled;
@@ -79,6 +83,22 @@ namespace RailroaderScenePatcher {
                 visual.DragStarted += Begin; visual.DragUpdated += Preview; visual.DragEnded += Complete;
                 Game.Events.EventBus.Subscribe<Game.Events.WorldDidMoveEvent>(this, change => { if (Shown) visual.ShiftOrigin(change.Offset); });
             } catch { Stop(); throw; }
+        }
+        // Draw a wider, high-contrast handle at the native hit-test position. Other gizmos keep the native styling.
+        static bool DrawPadHandle(TransformGizmo __instance, TransformGizmoController ____controller,
+            Vector3 pos, GizmoConstraint c, float size, GizmoConstraint active, bool tipCone) {
+            if (current == null || !ReferenceEquals(current.visual, __instance) || c != GizmoConstraint.AxisZ || !tipCone) return true;
+            var direction = ____controller.AxisWorld(c);
+            var rotation = Quaternion.FromToRotation(Vector3.up, direction);
+            var shaft = pos + direction * (size * 0.5f);
+            WireMaterial.SetColor(new Color(0.12f, 0.1f, 0.04f));
+            WireMaterial.SetPass();
+            Graphics.DrawMeshNow(GizmoMesh.Box, Matrix4x4.TRS(shaft, rotation, new Vector3(0.04f, 1f, 0.04f) * size));
+            WireMaterial.SetColor(active == c ? Color.white : new Color(1f, 0.78f, 0.12f));
+            WireMaterial.SetPass();
+            Graphics.DrawMeshNow(GizmoMesh.Box, Matrix4x4.TRS(shaft, rotation, new Vector3(0.025f, 1f, 0.025f) * size));
+            Graphics.DrawMeshNow(GizmoMesh.Cone, Matrix4x4.TRS(pos + direction * size, rotation, new Vector3(0.16f, 0.26f, 0.16f) * size));
+            return false;
         }
         // Sets the standing gizmo on another location of a segment, as when the fields change; not during a drag.
         internal void Retarget(TrackLocation location) {

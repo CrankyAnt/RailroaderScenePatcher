@@ -246,14 +246,19 @@ namespace RailroaderScenePatcher {
         bool choosingCoverageTo;
         readonly CoverageFormFields coverageForm = new CoverageFormFields();
         string[] coverageFields => coverageForm.Values;
-        sealed class PreparedCoverage { internal string Circuit, Addition; internal CircuitCoverage Value; internal CoveragePreview Preview; }
+        sealed class PreparedCoverage { internal string Circuit, Addition, ChangeKey; internal int TopologyRevision; internal CircuitCoverage Value; internal CoveragePreview Preview; }
         PreparedCoverage preparedCoverage;
         // A light or gate being added or edited: the chosen source, seven fields (ID, position x/y/z, rotation x/y/z in
         // degrees) and the previewed change, which holds the addition to add or the ID to remove. Null source: no form open.
         EquipmentSource equipmentSource;
         string equipmentLabel;
         readonly string[] equipmentFields = { "", "", "", "", "0", "0", "0" };
-        sealed class PreparedEquipment { internal EquipmentAddition Addition; internal string RemoveId; internal EquipmentPreview Preview; }
+        sealed class PreparedEquipment {
+            internal EquipmentAddition Addition;
+            internal string RemoveId, SourceName, Operation, ChangeKey;
+            internal int DraftRevision;
+            internal IReadOnlyList<string> Details;
+        }
         PreparedEquipment preparedEquipment;
         // Scopes native warning deduplication to one load attempt.
         string loadId = Guid.NewGuid().ToString("N");
@@ -842,7 +847,18 @@ namespace RailroaderScenePatcher {
                     var updated = entry == null ? null : inventory.ReobserveRelated(entry);
                     // An Undo or Redo of this patcher's step: the fields show the object, an open equipment form its addition,
                     // and an open Edit circuit or Edit detection addition form its detection spans, as they are now.
-                    if (updated != null) { var inspected = ReferenceEquals(selected, entry); KeepSelection(entry, updated); if (inspected) { ReadPlacement(); ReadOpenEquipment(); ReadOpenCoverage(); } ReobserveMarkerIdHolders(entry, updated); }
+                    if (updated != null) {
+                        var inspected = ReferenceEquals(selected, entry);
+                        KeepSelection(entry, updated);
+                        if (inspected) {
+                            ReadPlacement();
+                            var controllerMoved = entry.Identity.Structure == CrossingCoverageScene.Structure && selected != null &&
+                                (!entry.Position.SequenceEqual(selected.Position) || !entry.Rotation.SequenceEqual(selected.Rotation));
+                            ReadOpenEquipment(keepDraft: controllerMoved);
+                            ReadOpenCoverage();
+                        }
+                        ReobserveMarkerIdHolders(entry, updated);
+                    }
                 }
                 // Objects a follow update moved: every entry of the object takes its new observation, and the fields of
                 // the inspected one take its new placement.
@@ -987,7 +1003,8 @@ namespace RailroaderScenePatcher {
                 // A closed window shows nothing: it computes no snapshot. Opening builds the content anew.
                 if (open) {
                     TrackRecovery();
-            var snapshot = PresentationSnapshot();
+                    CheckConnectionsTabChange();
+                    var snapshot = PresentationSnapshot();
                     feedback.Inspecting(selected?.Handle);
                     MarkFollowed();
                     MarkBound();
@@ -1049,7 +1066,7 @@ namespace RailroaderScenePatcher {
                 pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
                 selection?.Confirmed?.Identity, preparedSnap?.Identity, choosingSnap, gizmo?.State, padGizmo?.Shown, outstanding, reloadRequirement, MapEditorReload.Error, TerrainSnapshot(),
                 coverageCircuit, preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error, RecoverySnapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, ImportSnapshot(),
-                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Preview.Lines) + preparedEquipment.Preview.Error);
+                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Details));
         }
         // Computing the outstanding work serializes the scene patch file and reads the dependency metadata. Its inputs change
         // with the native map editor's change counts, a Save attempt or an incomplete operation; one recomputation a second covers
@@ -1172,16 +1189,13 @@ namespace RailroaderScenePatcher {
         void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null, bool bindingSlot = false, bool coverageTo = false) {
             if (selection?.Pending != null) return;
             CancelGizmo();
-            ClearSnap();
+            if (coverageRole.HasValue) { ResetSnapState(); EndWorldEditAction(); }
+            else ClearSnap();
             // A choice without a source object only inspects what it confirms; no scene patch file names it.
             try {
-                // A binding slot's current binding cannot be picked as a candidate: a coverage role does not offer its
-                // current segment, a marker's binding, a crossing pad's included, not its marker segment, and a
-                // construction not its current construction segments.
-                var role = coverageRole.HasValue ? crossingCoverageScene?.RoleSegment(origin.Handle, coverageCircuit, coverageRole.Value, coverageTo) : null;
+                // A coverage endpoint can move along its current segment. Marker and construction binding slots still exclude their bound tracks.
                 var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, selected) && origin != null;
-                IReadOnlyList<SelectionIdentity> excluded = role != null ? new[] { role }
-                    : own && HoldsConstructionSegments ? CurrentSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray()
+                IReadOnlyList<SelectionIdentity> excluded = own && HoldsConstructionSegments ? CurrentSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray()
                     : own && bindingSlot ? CommandBand.BindingSlotSegments(origin.Bindings).Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray() : null;
                 var purpose = coverageRole.HasValue ? "Select track segment for the " + CoverageFormFields.EndCaption(coverageTo) + " end of " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[coverageRole.Value]) : null;
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
@@ -1204,7 +1218,9 @@ namespace RailroaderScenePatcher {
         // Nothing is inspected any more: what was prepared, open or reported for the object goes with it. A pending
         // world choice is cancelled as Cancel does, so the native map editor takes the world's clicks again. A request that
         // still waited is refused, and that refusal stays to be read.
-        void ClearInspection() {
+        void ClearInspection() => ConfirmConnectionsDiscard(ClearInspectionAfterDiscard);
+
+        void ClearInspectionAfterDiscard() {
             if (guided.Enabled && (guided.Step == GuidedTaskStep.Values || guided.Step == GuidedTaskStep.Review) && selection?.Pending != null) {
                 CancelSelection();
                 presentation?.RequestRefresh();
@@ -1213,7 +1229,7 @@ namespace RailroaderScenePatcher {
             if (!GuidedSelect(null)) return;
             CancelGuided();
             var waited = Requests.ReleaseInspection(selection?.Pending != null, CancelSelection,
-                () => { selection?.Clear(); selectionProblem = null; CancelGizmo(); ClearSnap(); CloseCoverageForm(); CloseEquipmentForm(); selected = null; },
+                () => { selection?.Clear(); selectionProblem = null; CancelGizmo(); ClearSnap(); LeaveConnectionsEditor(); selected = null; },
                 "the inspection was cleared before the request ran");
             if (waited) inventory?.CancelFreshnessCheck();
             presentation?.RequestRefresh();
@@ -1239,8 +1255,9 @@ namespace RailroaderScenePatcher {
         string boundKey;
         SelectionIdentity[] BoundIdentities(SceneObservation inspected) {
             try {
+                var circuit = CrossingCircuitSelection?.Key;
                 var segments = inspected.Identity.Structure == CrossingCoverageScene.Structure
-                    ? crossingCoverageScene?.CoveredSegments(inspected.Handle) ?? Array.Empty<string>()
+                    ? circuit == null ? Array.Empty<string>() : crossingCoverageScene?.CoveredSegments(inspected.Handle, circuit) ?? Array.Empty<string>()
                     : CommandBand.BoundSegments(inspected.Bindings);
                 return segments.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
                     .Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();
@@ -1250,10 +1267,11 @@ namespace RailroaderScenePatcher {
         void MarkBound() {
             if (selection == null) return;
             var shown = selected != null && inspectorTab.Value == ConnectionsTab;
-            var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected) + "|" + ChangeStamp() : null;
+            var crossing = shown && selected.Identity.Structure == CrossingCoverageScene.Structure;
+            var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected) + "|" + ChangeStamp() + "|" + (crossing ? CrossingCircuitSelection?.Key : null) : null;
             if (key == boundKey) return;
             boundKey = key;
-            selection.Binds(shown ? selected.Handle : null, shown ? BoundIdentities(selected) : Array.Empty<SelectionIdentity>());
+            selection.Binds(shown ? selected.Handle : null, shown ? BoundIdentities(selected) : Array.Empty<SelectionIdentity>(), crossing);
         }
         // The gizmo stands on the inspected object for as long as the Gizmo mode is open: it is shown as soon as the mode
         // is chosen, comes back after every completed or cancelled drag, and goes when the mode, the tab or the
@@ -1350,8 +1368,11 @@ namespace RailroaderScenePatcher {
                     }, EndWorldEditAction);
                 }
                 if (inspectOnly && candidate.Observation != null) {
-                    InspectObservation(candidate.Observation);
-                    ReadPlacement();
+                    ConfirmConnectionsDiscard(() => {
+                        LeaveConnectionsEditor();
+                        InspectObservation(candidate.Observation);
+                        ReadPlacement();
+                    });
                 }
                 // Marker, pad and starter placement fields all take the confirmed click's complete track location.
                 // A crossing's segment pick fills the end of the role that started the choice: its segment, and the
@@ -1360,7 +1381,7 @@ namespace RailroaderScenePatcher {
                 if (choosingCoverageRole is int role) {
                     if (coverageCircuit != null && selected != null && picked?.Source?.Equals(SelectionIdentity.SceneObject(selected.Identity)) == true) {
                         PickCoverageEnd(candidate, picked, role, choosingCoverageTo);
-                        preparedCoverage = null;
+                        selection.Consume();
                     }
                     choosingCoverageRole = null;
                 }
@@ -1380,23 +1401,22 @@ namespace RailroaderScenePatcher {
                 selectionProblem = "Identity could not be confirmed: " + e.GetBaseException().Message;
             }
         }
-        // Fills one end of a coverage role from the confirmed click. Without a distance from the click only the segment
-        // fills, and the refusal says to enter the end and distance by hand.
+        // Without a click distance, fill only the segment and keep the other fields as entered.
         void PickCoverageEnd(SpatialCandidate candidate, ConfirmedSelection picked, int role, bool to) {
-            const string action = "Track location from the click";
             var segment = picked.Identity.Identifier;
-            if (trackPoses == null) { coverageForm.PickSegment(role, to, segment); feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the click cannot give a distance. " + WindowGuidance.EnterByHand); return; }
+            CoverageDraftChanged();
             try {
                 var point = selection.ClickedPoint(candidate);
-                if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
-                var offset = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
-                var at = trackPoses.Nearest(segment, point.Value + offset);
-                if (at == null || at.Segment != segment) throw new InvalidOperationException("the click gave no distance on segment " + segment);
-                coverageForm.Pick(role, to, at);
+                if (trackPoses != null && point.HasValue) {
+                    var offset = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
+                    var at = trackPoses.Nearest(segment, point.Value + offset);
+                    if (at?.Segment == segment) { coverageForm.Pick(role, to, at); return; }
+                }
             } catch (Exception e) {
-                coverageForm.PickSegment(role, to, segment);
-                feedback.Refuse(CoveragePlace, action, e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
+                PatcherLog.Debug("Pick track could only identify segment " + segment + ": " + e.GetBaseException().Message);
             }
+            coverageForm.PickSegment(role, to, segment);
+            SetConnectionsStatus("Pick track found " + segment + ". Enter the segment end and distance.");
         }
         // Fills a marker's complete track location from where the confirmed segment was clicked. The segment is
         // confirmed either way; a click point that cannot be read leaves end and distance as they were and says why, so
@@ -1454,7 +1474,12 @@ namespace RailroaderScenePatcher {
             : gizmo?.Active == true || PadGizmoDragging ? "Complete or cancel the gizmo to edit." : null;
         static bool Alive(SceneObservation entry) => entry?.Handle is GameObject live && live != null;
         void ResetSnapState() { preparedSnap = null; choosingSnap = false; }
-        void ResetConnectionsPreview() { choosingCoverageRole = null; preparedCoverage = null; preparedEquipment = null; }
+        void ResetConnectionsPreview() {
+            if (preparedCoverage != null || preparedEquipment != null) SetConnectionsStatus(null);
+            choosingCoverageRole = null;
+            preparedCoverage = null;
+            preparedEquipment = null;
+        }
         void ClearSnap() { ResetSnapState(); ResetConnectionsPreview(); EndWorldEditAction(); }
         void DiscardSnap() {
             if (Requests.Place == SnapPlace) CancelRequest("you cancelled the snap before the action could run");
@@ -1607,72 +1632,100 @@ namespace RailroaderScenePatcher {
             ShowEditBusy();
         }
         // The preview compares the scene as an edit does: without a blocking scan.
-        void PrepareCoverage(PatchEditingSession session, TargetIdentity identity, string circuit, CircuitCoverage value, string addition) {
-            Queue(CoveragePlace, "Coverage preview", pin => {
-                CoveragePreview preview;
-                try { preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected)); }
-                catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message); preparedCoverage = null; return; }
-                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview };
-                // A preview that the session itself refuses carries its reason; either way the newest result leads.
-                if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error);
-                else feedback.Report(CoveragePlace, CommandBand.PreviewReport("Coverage", null, preview.Unchanged));
-                presentation?.RequestRefresh();
-            });
-        }
-        // The preview compares the scene as an edit does: without a blocking scan.
         void PrepareEquipment(PatchEditingSession session, TargetIdentity identity, EquipmentAddition addition, string removeId) {
             var place = EquipmentPlace;
+            var revision = equipmentDraftRevision;
+            preparedEquipment = null;
+            SetConnectionsStatus(null);
             Queue(place, "Equipment preview", pin => {
+                if (equipmentSource == null || equipmentDraftRevision != revision || EquipmentSourcesOpen) return;
                 EquipmentPreview preview;
+                EquipmentEntry entry;
+                var copies = EquipmentCopies();
+                IReadOnlyList<SourceCandidate> candidates = null;
                 try {
-                    var copies = EquipmentCopies();
-                    IReadOnlyList<SourceCandidate> candidates = null;
                     try { candidates = session.EquipmentSourceDetails(identity); } catch { }
+                    entry = session.EquipmentEntries(identity).FirstOrDefault(e => e.Addition.Id == (addition?.Id ?? removeId));
                     preview = session.PreviewEquipment(identity, addition, removeId, pin(selected), item => EquipmentDisplayName(item, copies, candidates));
+                } catch (Exception e) {
+                    RefuseEquipmentPreview(CommandBand.Sentence(e.GetBaseException().Message), Red);
+                    return;
                 }
-                catch (Exception e) { feedback.Refuse(place, "Equipment preview", e.GetBaseException().Message); preparedEquipment = null; return; }
-                preparedEquipment = new PreparedEquipment { Addition = addition, RemoveId = removeId, Preview = preview };
-                if (preview.Error != null) feedback.Refuse(place, "Equipment preview", preview.Error);
-                else feedback.Report(place, CommandBand.PreviewReport("Equipment", preview.Lines));
-                presentation?.RequestRefresh();
+                if (preview.Error != null) {
+                    RefuseEquipmentPreview(CommandBand.Sentence(preview.Error), Red);
+                    return;
+                }
+                if (preview.Unchanged) {
+                    SetConnectionsStatus("Preview found no equipment change.");
+                    return;
+                }
+                var target = addition ?? entry?.Addition;
+                if (target == null) {
+                    RefuseEquipmentPreview("This addition is not in this mod's scene patch file.", Red);
+                    return;
+                }
+                var source = addition == null ? EquipmentSourceName(target, copies, candidates)
+                    : equipmentSourceLabel ?? EquipmentSourceName(addition, copies, candidates);
+                var operation = addition == null ? "remove" : entry == null ? "add" :
+                    entry.Built == null || !SameEquipmentSource(addition.Source, entry.Addition.Source) ? "rebuild" : "move";
+                var name = source + " (" + target.Id + ")";
+                preparedEquipment = new PreparedEquipment {
+                    Addition = addition, RemoveId = removeId, SourceName = source, Operation = operation,
+                    ChangeKey = ChangeStamp(), DraftRevision = revision,
+                    Details = DescribeEquipmentPreview(target, source).Concat(preview.Lines).ToArray()
+                };
+                SetConnectionsStatus(removeId != null ? "Remove preview ready. Apply to remove " + name + "."
+                    : "Preview ready. Apply to " + operation + " " + name + ".", Green);
             });
         }
-        // Opens the form for a new copy of the source: an ID from the device's name that the scene patch file does not use yet, and
-        // the device's placement relative to its own crossing carried over to the inspected crossing, five metres aside.
-        // A bell has no placement of its own to carry over: it starts at the inspected crossing, five metres aside, and its ID
-        // comes from the definition's name or identifier.
-        // In the open Edit form of a refused addition, Use corrects that addition instead: it takes the device as its
-        // source and keeps its ID and the form's placement, so Preview and Apply save the correction (CorrectedAddition).
-        void UseSource(PatchEditingSession session, SourceCandidate candidate) {
+        static IEnumerable<string> DescribeEquipmentPreview(EquipmentAddition target, string source) {
+            yield return "Source: " + source;
+            yield return "Equipment ID: " + target.Id;
+            var placement = target.Placement;
+            if (placement?.Position == null || placement.Rotation == null) yield break;
+            yield return "Position (m): " + String.Join(", ", placement.Position.Select(CommandBand.Number));
+            var rotation = placement.Rotation;
+            var angles = new Quaternion((float)rotation[0], (float)rotation[1], (float)rotation[2], (float)rotation[3]).eulerAngles;
+            yield return "Rotation (°): " + String.Join(", ", new[] { (double)angles.x, angles.y, angles.z }.Select(CommandBand.Number));
+        }
+        // A new addition takes the existing proposed placement. A replacement keeps the open form's entered values.
+        void UseSource(PatchEditingSession session, SourceCandidate candidate, bool replacement) {
             CloseCoverageForm(); feedback.ClearPlace(LightGatePlace); feedback.ClearPlace(BellPlace);
-            revealEquipmentForm = true;
-            if (CorrectedUse(session) != null) {
-                equipmentSource = candidate.Source; preparedEquipment = null;
-                equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
+            equipmentDraftRevision++;
+            equipmentSourceList = EquipmentSourceList.Closed;
+            equipmentSource = candidate.Source; preparedEquipment = null;
+            equipmentLabel = equipmentSourceLabel = InventoryPresentationState.EquipmentSourceName(candidate);
+            if (replacement) {
+                equipmentRefusal = null;
+                OpenConnectionsEditor();
                 return;
             }
-            equipmentSource = candidate.Source; preparedEquipment = null; equipmentOwn = null; equipmentEdited = null;
-            equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
+            equipmentOwn = null; equipmentAngles = null; equipmentEdited = null; equipmentRefusal = null;
+            equipmentPlacementSource = candidate;
             var path = candidate.Source.Path ?? candidate.Source.Definition;
             var name = candidate.Name ?? path.Substring(path.LastIndexOf('/') + 1);
             equipmentFields[0] = session.NewEquipmentId(name.ToLowerInvariant().Replace(' ', '-') + "-added");
             for (var i = 1; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0";
-            if (selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return;
-            FillEquipment(EquipmentPlacement.Propose(candidate.Position, candidate.Rotation, candidate.CrossingPosition, candidate.CrossingRotation, selected.Position.ToArray(), selected.Rotation.ToArray()));
+            FillNewEquipment(false);
+            RememberEquipmentDraft();
+            OpenConnectionsEditor();
         }
-        // The refused addition a Use would correct now, or null when Use starts a new addition.
-        string CorrectedUse(PatchEditingSession session) {
-            if (equipmentEdited == null || session == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return null;
-            try { return CommandBand.CorrectedAddition(equipmentEdited, session.EquipmentEntries(selected.Identity)); } catch { return null; }
+        void FillNewEquipment(bool keepDraft) {
+            var candidate = equipmentPlacementSource;
+            if (candidate == null || selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return;
+            FillEquipment(EquipmentPlacement.Propose(candidate.Position, candidate.Rotation, candidate.CrossingPosition, candidate.CrossingRotation,
+                selected.Position.ToArray(), selected.Rotation.ToArray()), keepDraft);
         }
         // Opens the form for an addition of this mod as the scene patch file holds it.
-        void ReadEquipment(EquipmentAddition addition, string name) {
+        void ReadEquipment(EquipmentAddition addition, string name, string sourceName, string refusal) {
             CloseCoverageForm(); feedback.ClearPlace(LightGatePlace); feedback.ClearPlace(BellPlace);
-            revealEquipmentForm = true;
+            CloseEquipmentForm();
             equipmentSource = addition.Source; preparedEquipment = null; equipmentOwn = null;
-            equipmentLabel = name;
+            equipmentLabel = name; equipmentSourceLabel = sourceName; equipmentRefusal = refusal;
             equipmentFields[0] = addition.Id; equipmentEdited = addition.Id;
             if (addition.Placement?.Position != null && addition.Placement.Rotation != null) FillEquipment(addition.Placement);
+            RememberEquipmentDraft();
+            OpenConnectionsEditor();
         }
         // The exact placement the form was filled from: a field the modder leaves as it shows keeps that value, and a
         // rotation whose three angles are unchanged keeps its quaternion, so an untouched Apply changes nothing and a
@@ -1686,21 +1739,35 @@ namespace RailroaderScenePatcher {
             var angles = new Quaternion((float)placement.Rotation[0], (float)placement.Rotation[1], (float)placement.Rotation[2], (float)placement.Rotation[3]).eulerAngles;
             equipmentAngles = new double[] { angles.x, angles.y, angles.z };
             for (var i = 0; i < 3; i++) {
-                if (!keepDraft || previous == null || equipmentFields[i + 1] == CommandBand.Number(previous.Position[i]))
-                    equipmentFields[i + 1] = CommandBand.Number(placement.Position[i]);
-                if (!keepDraft || previousAngles == null || equipmentFields[i + 4] == CommandBand.Number(previousAngles[i]))
-                    equipmentFields[i + 4] = CommandBand.Number(equipmentAngles[i]);
+                void Update(int index, string value, string prior) {
+                    if (!keepDraft || (prior != null ? equipmentFields[index] == prior : equipmentFields[index] == equipmentDraftBaseline[index]))
+                        equipmentFields[index] = value;
+                    if (keepDraft) equipmentDraftBaseline[index] = value;
+                }
+                Update(i + 1, CommandBand.Number(placement.Position[i]), previous == null ? null : CommandBand.Number(previous.Position[i]));
+                Update(i + 4, CommandBand.Number(equipmentAngles[i]), previousAngles == null ? null : CommandBand.Number(previousAngles[i]));
             }
         }
         // The ID of the addition the open form edits, or null for a new addition from Use.
         string equipmentEdited;
         // After a setup move or native history step the open form for an addition reads its current map placement.
-        // During a move its edited fields stay as entered. A new or removed addition's values stay as entered too.
+        // A controller move updates proposed coordinates and keeps fields the modder has changed.
         void ReadOpenEquipment(bool keepDraft = false) {
-            if (equipmentSource == null || equipmentEdited == null || attachment == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return;
+            if (equipmentSource == null || attachment == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return;
+            if (equipmentEdited == null) {
+                if (keepDraft) {
+                    equipmentDraftRevision++;
+                    if (preparedEquipment != null) SetConnectionsStatus(null);
+                    preparedEquipment = null;
+                    FillNewEquipment(true);
+                }
+                return;
+            }
             try {
                 var entry = attachment.Session.EquipmentEntries(selected.Identity).FirstOrDefault(e => e.Addition.Id == equipmentEdited);
                 if (entry == null) return;
+                equipmentDraftRevision++;
+                if (preparedEquipment != null) SetConnectionsStatus(null);
                 preparedEquipment = null;
                 if (!keepDraft) {
                     equipmentSource = entry.Addition.Source; equipmentOwn = null; equipmentFields[0] = entry.Addition.Id;
@@ -1708,36 +1775,52 @@ namespace RailroaderScenePatcher {
                     IReadOnlyList<SourceCandidate> candidates = null;
                     if (entry.Built == null) try { candidates = attachment.Session.EquipmentSourceDetails(selected.Identity); } catch { }
                     equipmentLabel = EquipmentEntryName(entry, copies, candidates);
+                    equipmentSourceLabel = EquipmentSourceName(entry.Addition, copies, candidates);
+                    equipmentRefusal = entry.Problem;
                 }
                 if (entry.Addition.Placement?.Position != null && entry.Addition.Placement.Rotation != null) FillEquipment(entry.Addition.Placement, keepDraft);
+                if (!keepDraft) RememberEquipmentDraft();
             } catch (Exception) { }
         }
         // After Use file version the open equipment form shows its addition as the scene patch file now holds it. A form
         // for an addition the file no longer holds, and a new addition's draft, close: nothing from before the choice
         // stays behind to be applied.
         void ReplaceOpenEquipment() {
+            equipmentSourceList = EquipmentSourceList.Closed;
             if (equipmentSource == null) return;
             var held = false;
             if (equipmentEdited != null && attachment != null && selected?.Identity.Structure == CrossingCoverageScene.Structure)
                 try { held = attachment.Session.EquipmentEntries(selected.Identity).Any(e => e.Addition.Id == equipmentEdited); } catch (Exception) { }
             if (held) ReadOpenEquipment(); else CloseEquipmentForm();
         }
-        void CloseEquipmentForm() { revealEquipmentForm = false; equipmentEdited = null; equipmentSource = null; equipmentLabel = null; preparedEquipment = null; equipmentOwn = null; equipmentAngles = null; for (var i = 0; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0"; }
+        void CloseEquipmentForm() {
+            equipmentDraftRevision++;
+            equipmentSourceList = EquipmentSourceList.Closed;
+            equipmentEdited = null; equipmentSource = null; equipmentLabel = null; equipmentSourceLabel = null; equipmentRefusal = null;
+            preparedEquipment = null; equipmentOwn = null; equipmentAngles = null; equipmentPlacementSource = null;
+            for (var i = 0; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0";
+            RememberEquipmentDraft();
+        }
         EquipmentAddition ParseEquipment(out string problem) {
             var id = (equipmentFields[0] ?? "").Trim();
-            problem = EquipmentAddition.IdProblem(id);
+            problem = id.Length == 0 ? "Preview needs an equipment ID." : EquipmentAddition.IdProblem(id);
             if (problem != null) return null;
             var position = new double[3]; var angles = new double[3]; var turned = equipmentOwn == null;
             for (var i = 0; i < 3; i++) {
-                var ok = equipmentOwn == null ? Double.TryParse(equipmentFields[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out position[i]) : CommandBand.Entered(equipmentFields[i + 1], equipmentOwn.Position[i], out position[i]);
-                ok &= equipmentOwn == null ? Double.TryParse(equipmentFields[i + 4], NumberStyles.Float, CultureInfo.InvariantCulture, out angles[i]) : CommandBand.Entered(equipmentFields[i + 4], equipmentAngles[i], out angles[i]);
-                if (!ok) { problem = "enter the position and rotation as numbers with a decimal point"; return null; }
+                var ok = EnteredEquipmentNumber(equipmentFields[i + 1], equipmentOwn?.Position[i], out position[i]);
+                ok &= EnteredEquipmentNumber(equipmentFields[i + 4], equipmentAngles?[i], out angles[i]);
+                if (!ok) { problem = "Preview needs numeric position and rotation values."; return null; }
                 if (equipmentOwn != null && angles[i] != equipmentAngles[i]) turned = true;
             }
             double[] rotation;
             if (!turned) rotation = (double[])equipmentOwn.Rotation.Clone();
             else { var q = Quaternion.Euler((float)angles[0], (float)angles[1], (float)angles[2]); rotation = new double[] { q.x, q.y, q.z, q.w }; }
             return new EquipmentAddition(id, equipmentSource.IsDefinition ? EquipmentAddition.BellPattern : EquipmentAddition.LightGatePattern, equipmentSource, new Placement(position, rotation));
+        }
+        static bool EnteredEquipmentNumber(string text, double? own, out double value) {
+            var entered = (own.HasValue && CommandBand.Entered(text, own.Value, out value))
+                || Double.TryParse((text ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            return entered && !Double.IsNaN(value) && !Double.IsInfinity(value);
         }
         // Fills the fields from the track each role of the circuit or addition covers now; see CoverageFormFields.Read.
         void ReadCoverage(CircuitCoverage value) => coverageForm.Read(value);
@@ -1746,14 +1829,19 @@ namespace RailroaderScenePatcher {
         // longer holds leaves the form as it is; a new addition's form keeps the modder's values.
         void ReadOpenCoverage() {
             if (coverageCircuit == null || attachment == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return;
+            if (preparedCoverage != null && !preparedCoverage.Preview.Unchanged)
+                SetConnectionsStatus("The track or Map Editor history changed after the preview. Preview again before applying.", Amber);
+            preparedCoverage = null;
+            coverageDraftRevision++;
+            if (ConnectionsDraftDirty) return;
             try {
                 var circuit = attachment.Session.Coverage(selected.Identity).Circuits.FirstOrDefault(c => c.Key == coverageCircuit);
                 if (circuit.Key == null) return;
-                preparedCoverage = null;
                 ReadCoverage(circuit.Value);
+                coverageEditorDetached = circuit.Value.Kind == CircuitKind.Detached;
+                coverageInitialFields = (string[])coverageFields.Clone();
             } catch (Exception) { }
         }
-        CircuitCoverage ParseCoverage(out string problem, bool addition) => coverageForm.Parse(addition, out problem);
         int queuedPasses;
         bool queuedCompared;
         // The frame in which the last gizmo ended.

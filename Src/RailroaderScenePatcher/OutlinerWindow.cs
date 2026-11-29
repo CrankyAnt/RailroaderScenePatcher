@@ -91,9 +91,11 @@ namespace RailroaderScenePatcher {
         string crossingNodeKey;
         OutlinerGrouping.GroupNode crossingNode;
         void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) {
-            if (selected != null) ClearInspection();
-            if (selected != null) return;
-            crossingNodeKey = key; crossingNode = node;
+            ConfirmConnectionsDiscard(() => {
+                if (selected != null) ClearInspectionAfterDiscard();
+                if (selected != null) return;
+                crossingNodeKey = key; crossingNode = node;
+            });
         }
         void FocusCrossingNode() {
             var point = crossingNode?.Point;

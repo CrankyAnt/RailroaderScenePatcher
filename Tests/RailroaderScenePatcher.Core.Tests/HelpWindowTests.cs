@@ -50,8 +50,12 @@ static class HelpWindowTests {
         var words = WindowWordsTests.Literals(source.Substring(start, end - start));
         foreach (var topic in new[] { "Lights and gates", "Bells" }) {
             var index = words.IndexOf(topic);
-            Check(index >= 0 && words[index + 1].Contains("The list shows only usable choices."), topic + " help explains which choices appear");
-            Check(words[index + 1].Contains(topic == "Bells" ? "it appears once." : "A source shared by several crossings appears once."), topic + " help explains that shared sources appear once");
+            Check(index >= 0 && words[index + 1].Contains("The list shows only usable choices"), topic + " help explains which choices appear");
+            var instructions = words[index + 1];
+            var chooser = topic == "Bells" ? "Add a bell" : "Add a light or gate";
+            var sourceLabel = topic == "Bells" ? "definition" : "source";
+            Check(instructions.Contains("Click " + chooser + ", then Set up addition"), topic + " help names the current chooser and source action");
+            Check(instructions.Contains("A " + sourceLabel + " shared by several crossings appears once."), topic + " help explains that shared choices appear once");
         }
     }
 

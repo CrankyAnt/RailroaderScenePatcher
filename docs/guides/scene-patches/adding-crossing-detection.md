@@ -29,14 +29,15 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 ## Add detection in the native map editor
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
-2. On the **Connections** tab, under **Add detection**, enter an ID for the addition in **Detection addition ID** and click **Add detection** beside it.
-3. Each of **Approach A**, **Island**, and **Approach B** has two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) the distance is measured from, and the distance in meters. The two ends of a role can lie on different segments; the detection span covers the route between them. **From** is the end next to the island for each approach, and the island's lower end for the island. To fill an end from the world, click **Segment** next to that end, click the track, then click **Confirm**. The end takes the segment and the distance of the click from end `a`; the other end keeps its values. When editing an existing addition, the end's current segment is excluded from its choice list. You can pick segments used by other roles.
-4. Click **Preview** at the bottom of the tab. The **Preview** section lists every native circuit as retained and the addition as new with its tracks and area. Nothing changes yet.
-5. Click **Apply** at the bottom of the tab. Apply uses the previewed tracks. Preview again after you change a field.
+2. On the **Connections** tab, click **Add detection** and enter a **Detection addition ID** unique in your mod's scene patch file. If your mod already has an addition with that ID on this crossing, click **Open existing addition** to edit it.
+3. Set **Segment**, **Segment end**, and **Distance (m)** in the **From** and **To** rows for each of **Approach A**, **Island**, and **Approach B**. Measure from the selected end, A or B, along the segment. A span can cover a route across several segments. For an approach, **From** is the endpoint next to the island. For the island, **From** is the lower end of its span.
+4. To fill an endpoint from the world, click **Pick track** in its row, click the track, then click **Confirm**. If the pick gives you only the segment ID, enter the segment end and distance yourself.
+5. Click **Preview** below the fields. In **Preview details**, review the addition's spans and the circuits that keep their coverage. Check where the island crosses the road and which track the endpoints designate at each switch.
+6. Click **Apply** to use the previewed tracks and return to the crossing summary. Preview again after changing a field.
 
-To change an addition's tracks, click **Edit detection addition** with its ID. The form opens with the addition's current From and To ends. Change the fields, preview, and apply. The patcher replaces the addition's spans and keeps its circuit.
+To change an addition's tracks, select the addition under **Crossing coverage** and click **Edit detection addition**. The form opens with the current endpoints. Change the fields, preview, and apply. The patcher replaces the addition's spans and keeps its circuit.
 
-To delete an addition, click **Edit detection addition** with its ID, then **Delete** at the bottom of the tab and apply. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
+To delete an addition, select it, click **Edit detection addition**, then click **Delete** and **Apply**. If you have uncommitted field changes, the editor asks whether to discard them. The patcher removes the circuit from the crossing and unregisters its spans.
 
 **Remove modification** in the footer deletes every addition of the crossing and returns its native circuits to the coverage they have without your mod.
 

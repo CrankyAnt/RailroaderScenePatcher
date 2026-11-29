@@ -334,6 +334,28 @@ namespace RailroaderScenePatcher.Core {
             return world.Circuits(target).SelectMany(world.Spans).Where(span => span != null)
                 .SelectMany(world.SegmentIds).Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
         }
+        public IReadOnlyList<string> CoveredSegments(object target, string circuit) {
+            var baseline = BaselineOf(target);
+            var spans = CurrentSpans(target, baseline, circuit);
+            return spans.Where(span => span != null).SelectMany(world.SegmentIds)
+                .Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        }
+        IReadOnlyList<object> CurrentSpans(object target, Baseline baseline, string circuit) {
+            var match = baseline.Circuits.Concat(baseline.Added).FirstOrDefault(value => value.Key == circuit);
+            return match != null && world.Circuits(target).Any(set => ReferenceEquals(set, match.Set)) ? world.Spans(match.Set) : Array.Empty<object>();
+        }
+        public IReadOnlyList<(object Handle, string Id, bool? Registered)> CircuitSpans(object target, string circuit, bool map) {
+            var baseline = BaselineOf(target);
+            var spans = map ? baseline.Circuits.FirstOrDefault(value => value.Key == circuit)?.Original : CurrentSpans(target, baseline, circuit);
+            if (spans == null) return Array.Empty<(object, string, bool?)>();
+            return spans.Select(span => {
+                if (span == null) return (span, (string)null, (bool?)null);
+                var id = world.SpanId(span);
+                bool? registered;
+                try { registered = world.Registered(span); } catch { registered = null; }
+                return (span, id, registered);
+            }).ToArray();
+        }
         // The segment the selected role's From end, or with to its To end, currently lies on, or null when the circuit or
         // role has no span.
         public SelectionIdentity RoleSegment(object target, string circuit, int role, bool to = false) {

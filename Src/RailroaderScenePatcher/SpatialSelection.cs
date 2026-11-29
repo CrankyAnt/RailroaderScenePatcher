@@ -169,7 +169,9 @@ namespace RailroaderScenePatcher {
         object[] boundMembers;
         SpatialCandidate[] boundMarks = new SpatialCandidate[0];
         int boundAt;
-        internal void Binds(object owner, SelectionIdentity[] identities) {
+        bool quietBound;
+        internal void Binds(object owner, SelectionIdentity[] identities, bool quietLabels = false) {
+            quietBound = quietLabels;
             boundFor = owner; bound = identities ?? new SelectionIdentity[0]; boundMembers = null; boundMarks = new SpatialCandidate[0];
         }
         SpatialCandidate[] Bound(SceneObservation inspected) {
@@ -396,7 +398,7 @@ namespace RailroaderScenePatcher {
                     path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
                 : null;
             overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, WorldOffset(), covered, backing, point,
-                inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends));
+                inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), quietBound);
         }
         // The marking of the segment the binding fields name, rebuilt from the graph a few times a second, as the bound
         // track's is.

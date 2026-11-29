@@ -41,7 +41,7 @@ static class PadBindingWindowTests {
         Check(!CommandBand.ShowsPadGizmo(true, true, false, false, false), "only while the pad can be edited");
         Check(!CommandBand.ShowsPadGizmo(true, true, true, true, false), "not while a world choice is pending");
         Check(!CommandBand.ShowsPadGizmo(true, true, true, false, true), "not during a guided task");
-        Check(CommandBand.PadGizmoState(true) == CommandBand.PadGizmoDragging && CommandBand.PadGizmoState(false).Contains("gizmo"), "the state line says what the gizmo does");
+        Check(CommandBand.PadGizmoState(true) == CommandBand.PadGizmoDragging && CommandBand.PadGizmoState(false) == "Drag the handle along the track to move the pad.", "the state line says what the handle does");
     }
     // A drag from S1 a / 20 to a point 10 m before end b of the 130.945 m segment: the release fills the fields with
     // End a and the distance from it, as every pad is bound, then binds the pad there once, as Set binds the fields.

@@ -56,20 +56,20 @@ The editor lists only usable devices. If a scene patch file names an ineligible 
 ## Add equipment in the native map editor
 
 1. Open the Scene Patcher window and inspect the crossing controller. Find it under **Grade crossing** in the outliner or select it in the world.
-2. Open the **Connections** tab. **Lights, gates, and bells** lists the current additions. **Add a light or gate** lists each usable device setup once. Devices that share a model can have separate choices when their lamps or gates work differently.
-3. Click **Use** for the device you want. A form opens at the top of the tab with an unused **Equipment ID**. If the name is taken, the proposed ID has a numeric suffix. The patcher chooses the first usable source by scene name and hierarchy path in ordinal order. The proposed placement puts the copy at the same position relative to the inspected crossing as the source has relative to its own crossing, with a five-meter offset. Change the **Equipment ID**, **Position** in map coordinates, and **Rotation** in degrees as needed.
-4. Click **Preview** at the bottom of the tab. The **Preview** section shows what will be added, moved, rebuilt, or removed. Nothing changes yet.
-5. Click **Apply** at the bottom of the tab. Apply uses the previewed change; preview again after you change a field.
+2. On the **Connections** tab, click **Add a light or gate**. Each usable device setup appears once with its equipment type. Devices that share a model can have separate choices when their lamps or gates work differently.
+3. Click **Set up addition** beside the device you want. The form shows the source and proposes an unused **Equipment ID**. The proposed placement puts the copy at the same position relative to the inspected crossing as the source has relative to its own crossing, with a five-meter offset. Change **Equipment ID**, **Position (m)** in map coordinates, and **Rotation (°)** as needed.
+4. Click **Preview** below the fields. Open **Preview details** to check the source, ID, and proposed placement.
+5. Click **Apply** to use the previewed change and return to the crossing summary. Preview again after changing a field.
 
-To move an addition, click **Edit** under its name, change the fields, preview, and apply. To remove one, click **Edit**, then **Remove** at the bottom of the tab and apply.
+To move an addition, open **Equipment additions**, click **Edit addition** for its row, then change the fields, preview, and apply. To remove it, click **Remove** in the same editor and click **Apply**.
 
 **Remove modification** in the footer removes all of your mod's coverage, detection additions, lights, gates, and bells for this crossing. Native Undo and Redo reverse and repeat each applied change, including rebuilding a removed addition.
 
-**Lights, gates, and bells** lists the added equipment by name. It shows whether each light or gate is connected to the crossing, waiting to connect, or hidden with the crossing. If the patcher can't build an addition from your scene patch file, for example because its source is missing, it appears as **Not built** with a reason. Its name is its equipment ID followed by the source device. When the source is loaded, the row shows the device's name and its crossing, such as `west: Signal 3 at Allen`. When the source isn't loaded, the row shows the last part of the source path, such as `west: Signal 3`. An addition whose copy is gone also appears as **Not built**, under its own name. **Recheck** or your next equipment change builds it again from its source.
+**Equipment additions** lists the equipment by name. It shows whether each light or gate is connected to the crossing, waiting to connect, or hidden with the crossing. If the patcher can't build an addition from your scene patch file, for example because its source is missing, it appears as **Not built** with a reason. Its name is its equipment ID followed by the source device. When the source is loaded, the row shows the device's name and its crossing, such as `west: Signal 3 at Allen`. When the source isn't loaded, the row shows the last part of the source path, such as `west: Signal 3`. An addition whose copy is gone also appears as **Not built**, under its own name. **Recheck** or your next equipment change builds it again from its source.
 
 The patcher builds all additions for a crossing together. If one addition is refused, none are built. Each of the others appears as **Not built** and names the refused addition. **Recheck** is refused for the same reason and changes nothing.
 
-Click **Edit** to correct or remove each refused addition. To change its source, leave its **Edit** form open and click **Use** for an eligible device or bell definition. The addition keeps its equipment ID and placement. Then click **Preview** and **Apply**.
+Click **Edit addition** to correct or remove each refused addition. To change its source, click **Choose replacement source** and then **Use this source for** followed by the addition's ID. The addition keeps its equipment ID and placement. Click **Preview** and **Apply**.
 
 While another refused addition remains, correcting or removing an addition changes only the scene patch file. The patcher checks each correction as though the other refused additions were absent. If the modification would still be refused, for example because of the correction's own source or the crossing's detection, the patcher refuses the correction before anything changes. Once no refused additions remain, the patcher builds the additions.
 

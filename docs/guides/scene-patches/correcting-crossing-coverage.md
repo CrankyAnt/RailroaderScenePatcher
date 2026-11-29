@@ -10,7 +10,7 @@ Coverage edits apply only to existing crossings. They don't create crossings or 
 
 ## How a crossing detects trains
 
-A crossing controller evaluates one or more circuits. Each circuit has three detection spans: approach A, the island, and approach B. A train in an approach span starts the warning. A train on the island keeps the gates down. The patcher names each circuit by the ID of the map's own island span, such as `Pipr`, which identifies that circuit in the map.
+A crossing controller evaluates one or more circuits. Each circuit has three detection spans: approach A, the island, and approach B. A train in an approach span starts the warning. A train on the island keeps the gates down. The patcher names a map circuit after its original island span, for example **Circuit at Track 1 Island**. Its name stays the same when you move detection. Open **Details** to look up the map's island span ID, such as `Pipr`, for the scene patch file.
 
 Each circuit has one of three coverage settings:
 
@@ -32,20 +32,21 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
 ## Edit coverage in the native map editor
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
-2. On the **Connections** tab, under **Crossing coverage**, read each circuit's current coverage, then click **Edit circuit** for the circuit to change.
-3. The form shows the circuit's current detection spans, even if your mod hasn't edited it. For a detached circuit, it shows that circuit's detection spans from the map. **Approach A**, **Island**, and **Approach B** each have two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) to measure from, and the distance in meters. A span's ends can lie on different segments; it covers the route between them. For each approach, **From** is the end next to the island. For the island, **From** is its lower end. To fill an end from the world, click **Segment** next to it, click the track, then click **Confirm**. This fills in the segment and the distance from end `a` to where you clicked. The other end keeps its values. The end's current segment isn't listed as a choice. You can pick segments used by other roles.
-4. Click **Preview** at the bottom of the tab. The panel shows the intended relationship for every circuit, including the selected tracks, which of the map's detection spans stop triggering the crossing, and which circuits are retained. Nothing changes yet.
-5. Click **Apply** at the bottom of the tab. Apply uses the previewed tracks. Preview again after you change a field.
+2. On the **Connections** tab, select the circuit under **Crossing coverage**. The patcher marks its current track in green. For a detached circuit, open **Details** to see its map spans. Click **Edit circuit** to open the form.
+3. **Approach A**, **Island**, and **Approach B** each have a **From** and **To** row. Set **Segment**, **Segment end**, and **Distance (m)** for each row. Measure along the segment from the selected end, A or B. Check which end each row uses before changing both distances. A span can cover a route across several segments. For an approach, **From** is the endpoint next to the island. For the island, **From** is the lower end of its span.
+4. To fill one endpoint from the world, click **Pick track** in its row, click the track, then click **Confirm**. If the pick gives you only the segment ID, enter the segment end and distance yourself.
+5. Click **Preview** below the fields. The patcher checks that the endpoint distances fit their segments and that a route exists between the endpoints of each span. Open **Preview details** to review the proposed spans and the circuits that keep their coverage. Check where the island crosses the road and which track the endpoints designate at each switch.
+6. Click **Apply** to use the previewed tracks and return to the crossing summary. Preview again after changing a field.
 
-For a native or edited circuit, clicking **Apply** without changing the form leaves its coverage and the scene patch file unchanged. For a detached circuit, applying the unchanged form stores the map's own spans as selected tracks. The crossing then detects trains on those tracks again. To restore the map's own detection instead, click **Clear circuit**, then **Apply**.
+For a detached circuit, the form starts with the map endpoints. Preview and apply those values to use them as **Selected tracks**, or click **Clear circuit** and **Apply** to restore the underlying coverage.
 
-To detach a circuit, click **Detach** at the bottom of the tab and apply it. To return a circuit to its coverage without this mod, click **Clear circuit** at the bottom of the tab and apply it. **Remove modification** in the footer returns every circuit of the crossing at once. Native Undo and Redo reverse and repeat each applied change, including the spans the patcher created.
+To stop a circuit detecting trains, click **Detach**, then **Apply**. To restore its coverage without your mod's setting, click **Clear circuit**, then **Apply**. If your draft contains uncommitted field changes, the editor asks whether to discard them. **Remove modification** in the footer returns every circuit of the crossing at once. Native Undo and Redo reverse and repeat each applied change, including the spans the patcher created.
 
 Save writes the coverage to `Data/scene-patches.json` and raises the patcher dependency in `Info.json` to `>=0.5.0`. The game does not save the patcher's spans in map data; the patcher rebuilds them from the scene patch file on every load, so a reload never duplicates them.
 
-A crossing controller reports a problem if one of its circuit spans refers to a track segment that no longer exists, for example after track is removed or rebuilt. The message names the missing segment and identifies the circuit by its name on the **Connections** tab and the span by its role and ID, such as `Circuit Pipr Approach A span Pdlh`.
+A crossing controller reports a problem if one of its circuit spans refers to a track segment that no longer exists, for example after track is removed or rebuilt. The message names the missing segment, the circuit's island span ID, and the affected span's role and ID. Use **Details** to match the island span ID to a circuit under **Crossing coverage**.
 
-To repair the problem, open the controller's **Connections** tab and select tracks for the circuit or detach it, as described above. If the span belongs to a [detection addition](adding-crossing-detection.md), such as `Detection addition siding Island span …`, select other tracks for the addition or delete it.
+To repair the problem, open the controller's **Connections** tab, select the circuit, then click **Edit circuit** to select tracks or detach it. For an addition, select its row and click **Edit detection addition** to select other tracks or delete it. See [add detection for extra tracks at an existing crossing](adding-crossing-detection.md).
 
 If the patcher can't read the track graph, the controller shows one inspection note beginning `Circuit span validity unknown`. It doesn't report a problem with the track.
 
@@ -60,7 +61,7 @@ Moving a track node in the Map Editor keeps the segment IDs, so a span still ref
 
 The patcher checks nothing that the game doesn't check. It doesn't check the length of a route that the game accepts, or whether an approach starts next to its island.
 
-Each fault is a problem with a plain explanation and its repair route: on the **Connections** tab, click **Edit circuit** and select tracks for the circuit or detach it, or click **Edit detection addition** and select other tracks for the addition or delete it. A span on a segment that no longer exists is reported once, as described above, and not as a fault.
+For either fault, select the affected circuit or addition on **Connections** and open its editor. Change the tracks, detach the circuit, or delete the addition. Missing segments have their own problem message.
 
 After a track node moves, the game keeps the route it already built for a span until the span is edited or the world loads again. The patcher checks the route on the current track, which is the route the game builds after a repair or the next load.
 

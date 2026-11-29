@@ -59,20 +59,20 @@ If a scene patch file names an ineligible bell definition, the patcher reports t
 ## Add a bell in the native map editor
 
 1. Open the Scene Patcher window and inspect the crossing controller. Find it under **Grade crossing** in the outliner or select it in the world.
-2. Open the **Connections** tab. **Lights, gates, and bells** lists the current additions. **Add a bell** lists each usable crossing bell definition once. In the base game, the choice is **US&S Teardrop Crossing Bell**.
-3. Click **Use** for an eligible definition. Each button shows its display name, such as **Use US&S Teardrop Crossing Bell**. A form opens at the top of the tab with an unused **Equipment ID** and a position five meters beside the inspected crossing. Change the **Equipment ID**, **Position** in map coordinates, and **Rotation** in degrees as needed.
-4. Click **Preview** at the bottom of the tab. The **Preview** section shows what will be added, moved, rebuilt, or removed. Nothing changes yet.
-5. Click **Apply** at the bottom of the tab.
+2. On the **Connections** tab, click **Add a bell**. Each usable crossing bell definition appears once. In the base game, the choice is **US&S Teardrop Crossing Bell**.
+3. Click **Set up addition** beside the bell definition. The form shows the source and proposes an unused **Equipment ID** and a position five meters beside the inspected crossing. Change **Equipment ID**, **Position (m)** in map coordinates, and **Rotation (°)** as needed.
+4. Click **Preview** below the fields. Open **Preview details** to check the source, ID, and proposed placement.
+5. Click **Apply** to use the previewed change and return to the crossing summary. Preview again after changing a field.
 
-To move a bell, click **Edit** under its name, change the fields, preview, and apply. If **Add a bell** lists more than one definition, you can change the sound. Click **Use** for another definition, enter the bell's ID, and apply. The patcher rebuilds the bell with that definition. To remove a bell, click **Edit**, then **Remove** at the bottom of the tab and apply.
+To move a bell, open **Equipment additions**, click **Edit addition** for its row, then change the fields, preview, and apply. If **Add a bell** lists more than one definition, you can change the sound. Click **Set up addition** beside the new definition, enter the current bell's ID, then preview and apply. To remove a bell, open **Edit addition**, click **Remove**, then click **Apply**.
 
 **Remove modification** in the footer removes all of your mod's coverage, detection additions, lights, gates, and bells for this crossing. Native Undo and Redo reverse and repeat each applied change, including rebuilding a removed bell with its audio.
 
-**Lights, gates, and bells** shows whether each bell's audio is loading, has loaded, or has failed. It also shows whether the added bell and the crossing's own bell are ringing or quiet. If the patcher can't build a bell from your scene patch file, for example because its definition is missing, the bell appears as **Not built** with a reason. Its name is its equipment ID followed by the definition's name. When the content library doesn't contain the definition, or the definition has no name, the last part of the definition's identifier takes its place, such as `ring: bell-uss-teardrop-crossing-rh`. A bell whose player is gone also appears as **Not built**, under its own name. **Recheck** or your next equipment change builds it again from its definition.
+**Map equipment** and **Equipment additions** show whether each bell's audio is loading, has loaded, or has failed, and whether the bell is ringing or quiet. If the patcher can't build a bell from your scene patch file, for example because its definition is missing, the bell appears as **Not built** with a reason. Its name is its equipment ID followed by the definition's name. When the content library doesn't contain the definition, or the definition has no name, the last part of the definition's identifier takes its place, such as `ring: bell-uss-teardrop-crossing-rh`. A bell whose player is gone also appears as **Not built**, under its own name. **Recheck** or your next equipment change builds it again from its definition.
 
 The patcher builds all additions for a crossing together. If one addition is refused, none are built. Each of the others appears as **Not built** and names the refused addition. **Recheck** is refused for the same reason and changes nothing.
 
-Click **Edit** to correct or remove each refused addition. To change its source, leave its **Edit** form open and click **Use** for an eligible device or bell definition. The addition keeps its equipment ID and placement. Then click **Preview** and **Apply**.
+Click **Edit addition** to correct or remove each refused addition. To change its source, click **Choose replacement source** and then **Use this source for** followed by the addition's ID. The addition keeps its equipment ID and placement. Click **Preview** and **Apply**.
 
 While another refused addition remains, correcting or removing an addition changes only the scene patch file. The patcher checks each correction as though the other refused additions were absent. If the modification would still be refused, for example because of the correction's own source or the crossing's detection, the patcher refuses the correction before anything changes. Once no refused additions remain, the patcher builds the additions.
 
