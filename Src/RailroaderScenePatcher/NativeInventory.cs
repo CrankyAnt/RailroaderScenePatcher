@@ -826,13 +826,18 @@ namespace RailroaderScenePatcher {
                     information.AddRange(findings.Information);
                 }
             });
+            double? padLength = null;
+            if (structure == CrossingPadScene.Structure) Read(() => {
+                var builder = TrackMarkerWorld.Get(go, TrackMarkerWorld.PadBuilder);
+                if (Native.Read(builder, "width") is float length && length > 0 && !Single.IsInfinity(length)) padLength = length;
+            });
             var notes = problems.Where(BindingRules.IsNote).ToArray();
             var defects = BindingRules.Problems(enabled, problems.Where(line => !BindingRules.IsNote(line)), anyway.Where(line => !BindingRules.IsNote(line)));
             return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, BoardScene.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
                 active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
                 bindings, duplicate.Concat(dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal)), defects, operations, runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal), enabled, notes, only, displayName: displayName, groupPath: groupPath,
                 category: topObject ? verdict?.Category : crossingObject ? SceneObjectCategories.GradeCrossing : null, subcategory: topObject ? verdict?.Subcategory : null, bridge: topObject && verdict != null ? verdict.Bridge : BridgeKind.None,
-                holderPath: spanHolder == null ? null : BoardScene.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation);
+                holderPath: spanHolder == null ? null : BoardScene.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation, padLength: padLength);
         }
         // The names of the objects that enclose a transform, from its parent upwards.
         static IReadOnlyList<string> Ancestors(Transform t) { var names = new List<string>(); for (var p = t.parent; p != null; p = p.parent) names.Add(p.name); return names; }

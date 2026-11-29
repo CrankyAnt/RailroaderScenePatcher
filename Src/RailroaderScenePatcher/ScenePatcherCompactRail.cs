@@ -191,6 +191,10 @@ namespace RailroaderScenePatcher {
                 Line(builder, "<style=FieldLabel>PICKED</style> " + Tint(Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", LineHeight);
             } else if (IsPad) CompactEnabledLine(builder);
             else CompactPositionOnlyLine(builder);
+            if (IsPad) {
+                var length = selected.PadLength;
+                Field(builder, "Pad length", length.HasValue ? CrossingPadScene.DisplayLength(length) + " m" : "Unknown");
+            }
         }
 
         void CompactChangesContext(UIPanelBuilder builder) {
