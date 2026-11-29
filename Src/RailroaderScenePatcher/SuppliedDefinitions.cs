@@ -41,7 +41,8 @@ namespace RailroaderScenePatcher {
         // mod; a scene patch file that was already stale stays stale, because the write does not say what else changed.
         internal void Written(string mod, string text) {
             if (baseline == null || String.IsNullOrEmpty(mod)) return;
-            baseline[mod] = new KeyValuePair<string, string>(text, null);
+            if (text == null) baseline.Remove(mod);
+            else baseline[mod] = new KeyValuePair<string, string>(text, null);
             ShownOutdated = true;
         }
         static Dictionary<string, KeyValuePair<string, string>> Copy(IEnumerable<LoadedMod> scenePatchFiles) {

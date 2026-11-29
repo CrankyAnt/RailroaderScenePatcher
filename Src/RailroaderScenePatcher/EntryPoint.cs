@@ -1049,7 +1049,8 @@ namespace RailroaderScenePatcher {
                 pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
                 selection?.Confirmed?.Identity, preparedSnap?.Identity, choosingSnap, gizmo?.State, padGizmo?.Shown, outstanding, reloadRequirement, MapEditorReload.Error, TerrainSnapshot(),
                 coverageCircuit, preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error, RecoverySnapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, ImportSnapshot(),
-                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Preview.Lines) + preparedEquipment.Preview.Error);
+                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Preview.Lines) + preparedEquipment.Preview.Error,
+                attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
         }
         // Computing the outstanding work serializes the scene patch file and reads the dependency metadata. Its inputs change
         // with the native map editor's change counts, a Save attempt or an incomplete operation; one recomputation a second covers

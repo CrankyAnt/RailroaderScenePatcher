@@ -42,10 +42,103 @@ static class CanonicalSaveTests {
         UnchangedNumbersKeepTheirLiteralInsideAnEditedMember();
         EngineOrderIsIndependentOfTextOrder();
         ExternalChangeGuard();
+        RemoveLastWithCleanup();
+        RemoveAllAndKeepEmptyFile();
+        EmptyFileCleanupNamesUnknownContent();
+        OutsideChangesProtectEachFile();
+        CleanupChecksDocumentAgainOnSave();
+        CleanupReportsPartialSaveAndCanRetry();
         DependenciesCompareAsSortedLists();
         EqualContentOfTexts();
         SurrogatePairsSortByTheirCodeUnits();
         Console.WriteLine("PASS: Saved rule, canonical Save byte for byte, order-independent application and the external-change guard");
+    }
+
+    static void RemoveLastWithCleanup() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var w = new World(text);
+        Assert(w.Session.CleanupForRemoval(P) != null, "Removing the last modification requires a cleanup choice");
+        w.Session.Remove(P, null, EmptyFileChoice.Cancel);
+        Assert(w.Box.X == 12 && !w.MapEditor.CanUndo && !w.PatchOutstanding, "Cancel keeps the scene, history and saved state");
+        Assert(w.Session.Remove(P, null, EmptyFileChoice.Remove).Applied && w.PatchOutstanding && w.Box.X == -93, "Confirmed removal restores the object and leaves cleanup outstanding");
+        Assert(w.Store.Patch == text && w.Store.Info.Contains("crankyant/scene-patcher"), "Confirmation writes neither file");
+        w.MapEditor.Undo();
+        Assert(!w.PatchOutstanding && w.Box.X == 12, "Undo before Save cancels cleanup and restores the object");
+        w.MapEditor.Redo();
+        Assert(w.MapEditor.Save() == null && w.Store.Patch == null, "Save deletes the scene patch file");
+        Assert(JArray.Parse(JObject.Parse(w.Store.Info)["dependencies"]["required"].ToString()).Values<string>().SequenceEqual(new[] { "rr/game >=0.6.2" }), "Save removes only the Scene Patcher dependency");
+        w.MapEditor.Undo();
+        Assert(w.MapEditor.Save() == null && JObject.Parse(w.Store.Patch)["modifications"]["move-p"] != null && w.Store.Info.Contains("crankyant/scene-patcher"), "Undo after Save and Save again restore the modification and dependency");
+    }
+
+    static void RemoveAllAndKeepEmptyFile() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]", "[\"move-p\"]"));
+        var w = new World(text);
+        var info = w.Store.Info;
+        Assert(w.Session.ModificationCount == 2 && w.Session.CleanupForRemoval(P) == null, "A single removal that leaves another modification does not offer cleanup");
+        Assert(w.Session.RemoveAll(EmptyFileChoice.Keep).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "Remove all restores a dependent modification and its prerequisite");
+        Assert(w.MapEditor.Save() == null && ((JObject)JObject.Parse(w.Store.Patch)["modifications"]).Count == 0 && w.Store.Info == info, "Keep writes an empty file and keeps the dependency unchanged");
+        w.MapEditor.Undo();
+        Assert(w.Session.ModificationCount == 2 && w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.CanUndo, "One Undo restores all modifications in dependency order");
+        w.MapEditor.Redo();
+        Assert(w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "One Redo removes all modifications again");
+    }
+
+    static void EmptyFileCleanupNamesUnknownContent() {
+        var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\",\"futureMap\":true},\"modifications\":{},\"futureRoot\":7}";
+        var w = new World(text);
+        var info = JObject.Parse(w.Store.Info);
+        Assert(w.Session.CanOfferEmptyFileCleanup && w.Session.ModificationCount == 0 && !w.MapEditor.IsDirty, "An existing valid empty file offers cleanup while saved");
+        Assert(w.Session.CleanupUnknownContent.SequenceEqual(new[] { "futureRoot", "sourceMap.futureMap" }), "The cleanup question names the unrecognized fields deletion discards");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep on the already empty file requires no changes");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Cleanup alone counts as unsaved");
+        w.MapEditor.Undo();
+        Assert(w.Store.Patch == text && !w.Session.HasPendingEmptyFileCleanup && !w.PatchOutstanding, "Undo before Save cancels standalone cleanup");
+        w.MapEditor.Redo();
+        Assert(w.MapEditor.Save() == null && w.Store.Patch == null, "Redo and Save remove the empty file");
+        w.MapEditor.Undo();
+        Assert(w.MapEditor.Save() == null && ScenePatchFile.SameContent(w.Store.Patch, text) && JToken.DeepEquals(JObject.Parse(w.Store.Info), info), "Undo after Save restores the empty file, its unknown fields and its dependency");
+    }
+
+    static void OutsideChangesProtectEachFile() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var patchChanged = new World(text);
+        Assert(patchChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Removal queues cleanup");
+        var otherPatch = text.Replace("112", "120");
+        var info = patchChanged.Store.Info;
+        patchChanged.Store.Patch = otherPatch;
+        Assert(patchChanged.MapEditor.ClickSave() != null && !patchChanged.Session.HasPendingEmptyFileCleanup && patchChanged.Store.Patch == otherPatch && patchChanged.Store.Info == info, "An outside scene patch file change cancels cleanup and preserves both files");
+        Assert(patchChanged.Session.KeepEditorVersion().Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "An explicit later write keeps the empty scene patch file and the dependency");
+
+        var infoChanged = new World(text);
+        Assert(infoChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Removal queues cleanup for the metadata case");
+        var outsideInfo = infoChanged.Store.Info.Replace("0.5.0", "0.5.1").Replace("1.0.0", "1.2.0");
+        infoChanged.Store.Info = outsideInfo;
+        Assert(infoChanged.MapEditor.Save() == null && infoChanged.Store.Patch == null && infoChanged.Store.Info == outsideInfo && infoChanged.Store.InfoWrites == 0, "An outside Info.json change preserves its bytes and does not prevent the patch file deletion");
+
+        var reformatted = new World(text);
+        Assert(reformatted.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Removal queues cleanup for the equal-content case");
+        reformatted.Store.Patch = JObject.Parse(text).ToString();
+        Assert(reformatted.MapEditor.Save() == null && reformatted.Store.Patch == null, "Reformatting has equal content and does not cancel cleanup");
+    }
+
+    static void CleanupChecksDocumentAgainOnSave() {
+        var w = new World(Doc(""));
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup, "Cleanup is pending for an empty file");
+        Assert(w.Session.Edit(P, PlacementAt(112), null).Applied, "A new modification makes the file nonempty again");
+        Assert(w.MapEditor.Save() == null && JObject.Parse(w.Store.Patch)["modifications"].HasValues && w.Store.Info.Contains("crankyant/scene-patcher"), "Save persists the nonempty file and keeps the dependency");
+        w.MapEditor.Undo();
+        Assert(!w.Session.HasPendingEmptyFileCleanup && w.MapEditor.Save() == null && w.Store.Patch != null, "Undo of the new modification does not revive the older deletion after Save");
+    }
+
+    static void CleanupReportsPartialSaveAndCanRetry() {
+        var w = new World(Doc(""));
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm standalone cleanup");
+        w.Store.FailInfo = true;
+        Assert(w.MapEditor.Save() != null && w.Store.Patch == null && w.Store.Info.Contains("crankyant/scene-patcher"), "A failed metadata write leaves the completed deletion and the original metadata");
+        Assert(w.Session.LastSave.Completed.Contains(PatchEditingSession.PatchData) && w.Session.LastSave.Outstanding.Contains(PatchEditingSession.Metadata), "Save reports the completed deletion and outstanding metadata");
+        w.Store.FailInfo = false;
+        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher"), "Retry completes only the remaining metadata change");
     }
 
     // A scene patch file in another member order and spacing than the canonical one, read and not edited, is Saved, and a Save writes nothing.
