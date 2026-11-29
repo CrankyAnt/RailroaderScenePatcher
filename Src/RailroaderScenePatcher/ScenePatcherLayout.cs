@@ -931,9 +931,14 @@ namespace RailroaderScenePatcher {
                 live.ActivitySwitched = selected.GroupPath != null || SceneObjectRules.InFamilies(selected.Family) ? GroupWorld.ActivityProblem(target) : IsEquipment ? CrossingDeviceWorld.ActivityProblem(target) : null;
                 live.DisableProblem = GroupWorld.DisableProblem(target);
             }
-            // A crossing controller moves its setup only where the crossing capability holds the whole move.
-            if (CommandBand.EditsCoverage(selected.Identity) && crossingCoverageScene?.MovesSetup != true) live.WholeMoveReason = EditReasons.GameBuild;
-            if (selected.Identity.Structure == CrossingObjectScene.Structure && crossingObjectScene?.MovesCrossing != true) live.WholeMoveReason = EditReasons.GameBuild;
+            if (target != null) {
+                if (CommandBand.EditsCoverage(selected.Identity))
+                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? crossingCoverageScene.DistanceRefusal(target) : EditReasons.GameBuild;
+                else if (selected.Identity.Structure == CrossingObjectScene.Structure)
+                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? crossingObjectScene.DistanceRefusal(target) : EditReasons.GameBuild;
+                else if (selected.Identity.Structure == SceneObjects.Structure)
+                    live.WholeMoveReason = sceneObjects?.DistanceRefusal(target);
+            }
             // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
@@ -962,7 +967,7 @@ namespace RailroaderScenePatcher {
             }
             // A group that can't be moved as a whole says why, and shows its placement as text: it has no mode or action
             // that would do anything.
-            var refusal = SupportedEdits.WholeMoveRefusal(selected);
+            var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
             if (refusal != null) {
                 PlainLabel(builder, refusal);
                 for (var group = 0; group < 2; group++) {
@@ -1665,16 +1670,20 @@ namespace RailroaderScenePatcher {
         // Remove modification, which meets the several-modifications refusal. The whole modification goes: the control
         // says so in full and takes two cells. It stands in the full window's footer only.
         Act RemoveModificationAct() {
-            var identity = selected?.Identity;
+            var inspected = selected;
+            var identity = inspected?.Identity;
             var unchanged = ModificationBlock() ?? (IsChanged(selected) ? null : "This mod does not change this object.") ?? severalModifications;
             var modObject = false;
             try { modObject = identity != null && attachment != null && attachment.Session.IsModObject(identity); } catch { }
-            return Slot(CommandBand.RemoveModification, modObject ? DuplicateState.RemoveTip : selected != null && selected.Identity.Structure == CrossingCoverageScene.Structure ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions and added lights, gates, and bells are deleted." : "Remove this mod's modification. The object returns to its underlying state.", unchanged, () => Edit(ModificationPlace, "Removal", (current, inspection) => {
-                var removed = current.Remove(identity, inspection);
-                // Removal deletes the crossing's additions and returns its circuits: a form that was open for one closes.
-                if (removed?.Applied == true) { CloseCoverageForm(); CloseEquipmentForm(); }
-                return removed;
-            }), null, 2);
+            return Slot(CommandBand.RemoveModification, modObject ? DuplicateState.RemoveTip : selected != null && selected.Identity.Structure == CrossingCoverageScene.Structure ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions and added lights, gates, and bells are deleted." : "Remove this mod's modification. The object returns to its underlying state.", unchanged,
+                () => RemoveWithCleanup(identity, ModificationPlace, () => ReferenceEquals(inspected, selected),
+                    (choice, validateReview) => Edit(ModificationPlace, "Removal", (current, inspection) => {
+                        validateReview?.Invoke();
+                        var removed = RemoveModification(current, identity, inspection, choice);
+                        // Removal deletes the crossing's additions and returns its circuits: a form that was open for one closes.
+                        if (removed?.Applied == true) { CloseCoverageForm(); CloseEquipmentForm(); }
+                        return removed;
+                    })), null, 2);
         }
         // Recheck, which does not meet the several-modifications refusal.
         Act RecheckAct() {
@@ -1708,7 +1717,7 @@ namespace RailroaderScenePatcher {
                 case PlacementTab:
                     block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
                     // A group that can't be moved as a whole offers no placement mode, and so no action.
-                    if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return new Act[0];
+                    if (selected != null && SupportedEdits.PlacementModes(selected, block).Count == 0) return new Act[0];
                     // An object whose placement stands as running lines keeps Apply and Read, inactive with the reason.
                     if (placementMode == 0 || IsPad) {
                         var placementBlock = block;
@@ -2003,6 +2012,7 @@ namespace RailroaderScenePatcher {
             builder.AddLabel(PathBreaks(Literal(String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : PatcherLog.WithoutAbsolutePaths(editingStatus))));
             if (attachment != null) {
                 var session = attachment.Session;
+                DrawEmptyFileCleanup(builder, session);
                 if (reloadRequirement != null) PlainLabel(builder, "Reload required: " + reloadRequirement);
                 Button(builder, "Reload Map Editor...", () => MapEditorReload.Request(attachment, MapEditorReload.ActiveMapId))
                     .Disable(MapEditorReload.Error != null).Tooltip("Reload Map Editor", CommandBand.Tooltip(ReloadTip, MapEditorReload.Error == null ? null : CommandBand.Sentence(MapEditorReload.Error)));

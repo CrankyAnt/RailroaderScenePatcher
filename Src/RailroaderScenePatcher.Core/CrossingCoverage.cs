@@ -303,6 +303,7 @@ namespace RailroaderScenePatcher.Core {
         public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement, relationships.crossingCoverage, and relationships.crossingEquipment";
         // Whether a placement of a controller moves its setup as a whole; without it this capability moves no crossing.
         public bool MovesSetup => setup != null;
+        public string DistanceRefusal(object target) => setup?.DistanceRefusal(target);
         // Whether this crossing capability can add equipment.
         public bool EquipmentAvailable => equipment != null;
         // The loaded devices scene patch editing offers as equipment sources for the controller, eligible or with their rejection reason.
@@ -438,7 +439,7 @@ namespace RailroaderScenePatcher.Core {
                 if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("A crossing-coverage target accepts only relationships.crossingCoverage and relationships.crossingEquipment; placement and activity of the crossing are not supported");
             } else {
                 if (state.Active != null) throw new InvalidOperationException(NoActivity);
-                var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target);
+                var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target, state.Placement);
                 if (refusal != null) throw new InvalidOperationException(refusal);
             }
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");

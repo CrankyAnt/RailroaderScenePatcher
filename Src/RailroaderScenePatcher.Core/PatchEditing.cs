@@ -13,6 +13,7 @@ namespace RailroaderScenePatcher.Core {
     public interface IStorage {
         string ReadScenePatchFile();
         void WriteScenePatchFile(string text);
+        void DeleteScenePatchFile();
         string ReadModInfo();
         void WriteModInfo(string text);
     }
@@ -129,27 +130,64 @@ namespace RailroaderScenePatcher.Core {
                 default: return version == bound;
             }
         }
-        // Returns the mod metadata with the required minimum, or null when it already requires at least that version.
-        internal static string Raise(string info, string modId, string minimum) {
+        static PreservingJson Read(string info) {
             if (info == null) throw new InvalidOperationException("The mod's Info.json is missing");
             PreservingJson json;
             try { json = PreservingJson.Parse(info); }
             catch (Exception e) when (e is JsonException || e is ArgumentException) { throw new InvalidOperationException("The mod's Info.json is unreadable: " + e.Message); }
             var root = json.Root as JObject;
             if (root == null || !json.Exact) throw new InvalidOperationException("The mod's Info.json cannot be rewritten without changing its content");
-            if (root["dependencies"] == null) root["dependencies"] = new JObject();
+            return json;
+        }
+        static JArray Required(PreservingJson json, bool create) {
+            var root = (JObject)json.Root;
+            if (root["dependencies"] == null) {
+                if (!create) return null;
+                root["dependencies"] = new JObject();
+            }
             var dependencies = root["dependencies"] as JObject;
             if (dependencies == null) throw new InvalidOperationException("Info.json dependencies is not an object");
-            if (dependencies["required"] == null) dependencies["required"] = new JArray();
+            if (dependencies["required"] == null) {
+                if (!create) return null;
+                dependencies["required"] = new JArray();
+            }
             var required = dependencies["required"] as JArray;
             if (required == null || required.Any(x => x.Type != JTokenType.String)) throw new InvalidOperationException("Info.json required dependencies is not a list of strings");
+            return required;
+        }
+        static JToken Find(JArray required, string modId) {
+            if (required == null) return null;
             var entries = required.Where(x => ((string)x).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() == modId).ToList();
             if (entries.Count > 1) throw new InvalidOperationException("Info.json lists " + modId + " more than once");
+            return entries.SingleOrDefault();
+        }
+        internal static string Remove(string info, string modId, out string removed) {
+            removed = null;
+            if (info == null) return null;
+            var json = Read(info);
+            var entry = Find(Required(json, false), modId);
+            if (entry == null) return null;
+            removed = (string)entry;
+            entry.Remove();
+            return json.Write();
+        }
+        internal static string Restore(string info, string modId, string entry) {
+            var json = Read(info);
+            var required = Required(json, true);
+            if (Find(required, modId) != null) return null;
+            required.Add(entry);
+            return json.Write();
+        }
+        // Returns the mod metadata with the required minimum, or null when it already requires at least that version.
+        internal static string Raise(string info, string modId, string minimum) {
+            var json = Read(info);
+            var required = Required(json, true);
+            var existing = Find(required, modId);
             var need = Number(minimum);
             var entry = modId + " >=" + minimum;
-            if (entries.Count == 0) required.Add(entry);
+            if (existing == null) required.Add(entry);
             else {
-                var parts = ((string)entries[0]).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                var parts = ((string)existing).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 var constraints = new List<KeyValuePair<string, string>>();
                 for (var i = 1; i < parts.Length; i++) {
                     var text = parts[i];
@@ -162,7 +200,7 @@ namespace RailroaderScenePatcher.Core {
                 var kept = constraints.Where(c => c.Key != ">=" && c.Key != ">").ToList();
                 var excluding = kept.FirstOrDefault(c => !Satisfies(need, c.Key, Number(c.Value)));
                 if (excluding.Value != null) throw new InvalidOperationException("Info.json constrains " + modId + " to " + excluding.Key + excluding.Value + ", which excludes the required minimum " + minimum + ". " + WindowGuidance.CorrectConstraint);
-                entries[0].Replace(String.Join(" ", new[] { entry }.Concat(kept.Select(c => (c.Key.Length == 0 ? "==" : c.Key) + c.Value))));
+                existing.Replace(String.Join(" ", new[] { entry }.Concat(kept.Select(c => (c.Key.Length == 0 ? "==" : c.Key) + c.Value))));
             }
             return json.Write();
         }
@@ -195,7 +233,10 @@ namespace RailroaderScenePatcher.Core {
         readonly ConditionalWeakTable<Action, object> patchActions = new ConditionalWeakTable<Action, object>();
         long savedNativeIdentity;
         public bool HasNativeHistoryAccounting => nativeIdentity != null;
-        void RegisterPatchAction(Action action, string name) { patchActions.Add(action, new object()); history.Register(action, name); }
+        void RegisterPatchAction(Action action, string name) {
+            if (removalActions != null) { removalActions.Add(action); return; }
+            patchActions.Add(action, new object()); history.Register(action, name);
+        }
         // Replaced only by a confirmed recovery of a protected scene patch file.
         ScenePatchFile scenePatchFile;
         readonly List<string> written = new List<string>();
@@ -1826,6 +1867,8 @@ namespace RailroaderScenePatcher.Core {
         bool PatchOutstanding {
             get {
                 if (scenePatchFile == null) return false;
+                if (HasPendingEmptyFileCleanup) return PendingFileDeletion;
+                if (RestoreDeletedFile || KeepNewEmptyFile) return true;
                 // A fresh start stays outstanding until Save replaced the original, even without a modification.
                 if (replacementBackup != null || acceptedVersion) return true;
                 if (saved == null) return scenePatchFile.Modifications.Count != 0;
@@ -1843,6 +1886,7 @@ namespace RailroaderScenePatcher.Core {
         }
         bool MetadataOutstanding {
             get {
+                if (HasPendingEmptyFileCleanup || RestoreDeletedFile && removedDependency != null) return true;
                 if (scenePatchFile == null || scenePatchFile.Modifications.Count == 0) return false;
                 try { return DependencyMetadata.Raise(info, patcherId, MinimumPatcherVersion) != null; }
                 catch (InvalidOperationException) { return true; }
@@ -1892,6 +1936,9 @@ namespace RailroaderScenePatcher.Core {
             var refusal = SaveRefusalBeforeWrite();
             if (refusal != null) throw new InvalidOperationException(refusal);
             if (scenePatchFile == null) return;
+            if (HasPendingEmptyFileCleanup) { SaveEmptyFileCleanup(); return; }
+            if (emptyFileRemoval != null && scenePatchFile.Modifications.Count != 0) emptyFileRemoval.Cancelled = true;
+            if (RestoreDeletedFile && removedDependency != null) RestoreEmptyFileDependency();
             if (scenePatchFile.Modifications.Count != 0) {
                 try {
                     var fresh = storage.ReadModInfo();
@@ -1907,6 +1954,9 @@ namespace RailroaderScenePatcher.Core {
                 var text = scenePatchFile.Serialize();
                 storage.WriteScenePatchFile(text);
                 diskText = text; saved = PreservingJson.Parse(text).Root; comparedVersion = -1; replacementBackup = null; versionBackup = false; backedVersionFingerprint = null; ClearVersionAcceptance(); VersionMessage = null; written.Add(PatchData);
+                deletedForCleanup = false;
+                removedDependency = null;
+                if (emptyFileRemoval?.Choice == EmptyFileChoice.Keep) emptyFileRemoval.Cancelled = true;
             } catch (Exception e) { throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e); }
         }
         public void CompleteNativeSave() {

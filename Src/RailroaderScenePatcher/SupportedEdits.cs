@@ -36,8 +36,7 @@ namespace RailroaderScenePatcher {
             internal string DisableProblem { get; set; }
             // Why the crossing's lights, gates and bells cannot be read now, so that none can be added, edited or removed.
             internal string EquipmentReason { get; set; }
-            // Why a crossing controller cannot move its grade-crossing setup as a whole, such as a game build without the
-            // support for crossing masts that the whole move runs on, or a crossing object its crossing without signals.
+            // Why the group, crossing object or crossing controller cannot move its parts as a whole.
             internal string WholeMoveReason { get; set; }
             // Why a generic track marker takes no replacement ID now, as its Replacement marker ID section reads it.
             internal string MarkerIdReason { get; set; }
@@ -81,7 +80,7 @@ namespace RailroaderScenePatcher {
             var bridge = live?.Bridge ?? entry.Bridge;
             // The object's own reason, which every placement and activity edit meets.
             var own = live?.Present == false ? EditReasons.Scene : starter ? CommandBand.EditReason(CommandBand.NotEditable(StarterPlacements.ObjectSettings)) : !editable ? CommandBand.EditReason(entry.Operations) : null;
-            var move = own ?? (structure == CrossingPadScene.Structure ? CommandBand.PadFollowsTrack : controller ? CommandBand.ControllerNoPlacement : whole ? live?.WholeMoveReason : null);
+            var move = own ?? live?.WholeMoveReason ?? (structure == CrossingPadScene.Structure ? CommandBand.PadFollowsTrack : controller ? CommandBand.ControllerNoPlacement : null);
             var edits = new List<Edit> {
                 new Edit(Move, Move, move),
                 new Edit(Rotate, Rotate, move ?? CommandBand.RotationBlock(structure)),
@@ -122,10 +121,12 @@ namespace RailroaderScenePatcher {
         // settled rule leaves out of its family, such as one that holds a station click spot or a construction controller
         // outside a rail bridge. Such a group has no placement edit at all, so the tab names the reason and shows its
         // placement as text, without placement modes or actions that would do nothing.
-        internal static string WholeMoveRefusal(SceneObservation entry) => CommandBand.NotEditableAsGroup(entry?.InspectionOnly);
+        internal static string WholeMoveRefusal(SceneObservation entry, string moveReason = null) =>
+            moveReason == EditReasons.WholeMoveDistanceLimit ? WholeMoveDistance.Reason : CommandBand.NotEditableAsGroup(entry?.InspectionOnly);
         // The placement modes the Placement tab offers as buttons, each active or inactive with its reason (ModeBlock),
         // and the actions of the open mode with them: none for a group that can't be moved as a whole.
-        internal static IReadOnlyList<int> PlacementModes(SceneObservation entry) => WholeMoveRefusal(entry) != null ? Array.Empty<int>() : AllModes;
+        internal static IReadOnlyList<int> PlacementModes(SceneObservation entry, string moveReason = null) =>
+            WholeMoveRefusal(entry, moveReason) != null ? Array.Empty<int>() : AllModes;
         // Supported edits as the Object tab shows it: one line with the available edits, then one line for each reason
         // with the edits it holds back, the reason in the words of their controls' tooltips.
         internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits) {

@@ -637,6 +637,18 @@ namespace RailroaderScenePatcher {
         static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
         static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
         public GroupObservation Observe(object target) => Observe(target, null, null);
+        public IEnumerable<object> WholeMoveParts(object target) {
+            var root = PartObject(target).transform;
+            foreach (var part in root.GetComponentsInChildren<Transform>(true)) {
+                if (part == root) continue;
+                var go = part.gameObject;
+                // Added equipment counts at its wrapper. The copied model beneath it has no inventory entry.
+                if (go.GetComponent<OwnedEquipment>() is OwnedEquipment owned) {
+                    if (!owned.Retired) yield return go;
+                } else if (OwnedEquipment.Of(go) == null && (FamilyOf(go) != null ||
+                    go.GetComponents<MonoBehaviour>().Any(component => component != null && NativeInventory.FamilyOf(component) != null))) yield return go;
+            }
+        }
         // listingRoot: the object whose game-object cullers list the parts, when the root is no scene object with child objects.
         // moves: the parts that the game moves while it runs, beside the transforms the scene object rule names.
         internal GroupObservation Observe(object target, GameObject listingRoot, Func<Transform, bool> moves) {

@@ -238,6 +238,7 @@ namespace RailroaderScenePatcher {
             var root = group as GameObject ?? throw new InvalidOperationException("The crossing controller no longer exists");
             return groups.Observe(root, root, part => Moves(part, root.transform));
         }
+        public IEnumerable<object> WholeMoveParts(object group) => groups.WholeMoveParts(group);
         public IReadOnlyList<object> FindParts(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && OwnedEquipment.Of(g) == null && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();
         public string PartRefusal(object part) {

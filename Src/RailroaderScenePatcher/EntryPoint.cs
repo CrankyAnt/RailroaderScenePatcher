@@ -230,6 +230,7 @@ namespace RailroaderScenePatcher {
         // The crossing-object capability: whether it moves a crossing without signals as a whole decides the Placement
         // tab of its crossing object.
         CrossingObjectScene crossingObjectScene;
+        SceneObjects sceneObjects;
         float nextTrackFollow;
         const string FollowPlace = "Follow";
         readonly string[] placementFields = { "", "", "", "", "", "" };
@@ -325,7 +326,7 @@ namespace RailroaderScenePatcher {
                 PartHolds groupHolds = null;
                 try {
                     groupWorld = new GroupWorld(); var holds = groupHolds = new PartHolds();
-                    capabilities.Add(new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
+                    capabilities.Add(sceneObjects = new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
                     capabilities.Add(new ChildObjects(groupWorld, holds, masks: groundMasks));
                     markerScene?.UseGroups(groupWorld, holds);
                 } catch (Exception e) {
@@ -1053,7 +1054,8 @@ namespace RailroaderScenePatcher {
                 pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
                 selection?.Confirmed?.Identity, preparedSnap?.Identity, choosingSnap, gizmo?.State, padGizmo?.Shown, outstanding, reloadRequirement, MapEditorReload.Error, TerrainSnapshot(),
                 coverageCircuit, preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error, RecoverySnapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, ImportSnapshot(),
-                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Preview.Lines) + preparedEquipment.Preview.Error);
+                equipmentSource, preparedEquipment == null ? "" : String.Join("\n", preparedEquipment.Preview.Lines) + preparedEquipment.Preview.Error,
+                attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
         }
         // Computing the outstanding work serializes the scene patch file and reads the dependency metadata. Its inputs change
         // with the native map editor's change counts, a Save attempt or an incomplete operation; one recomputation a second covers
@@ -1138,7 +1140,7 @@ namespace RailroaderScenePatcher {
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
-            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; engine = null; inventory = null; native = null; selected = null;
+            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
             runtime = null; markerWorld = null; markerScene = null; spawnScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);

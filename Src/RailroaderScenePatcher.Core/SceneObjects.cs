@@ -591,6 +591,8 @@ namespace RailroaderScenePatcher.Core {
         // Why the group cannot be edited now, or null.
         string Refusal(object group);
         GroupObservation Observe(object group);
+        // The listed parts below the root, including parts that keep their placement during a whole move.
+        IEnumerable<object> WholeMoveParts(object group);
         // Sets the root's own activity; the game's cullers register and release through their own lifecycle.
         void SetActive(object group, bool active);
         // Sets the root's placement and synchronises the physics state; the cullers follow through RefreshCulling.
@@ -950,10 +952,14 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
             var refusal = (state?.Active == null ? null : (world as IGroupActivityRefusal)?.GroupActivityRefusal(target))
-                ?? (state?.Placement == null ? null : world.PlacementRefusal(target))
+                ?? (state?.Placement == null ? null : PlacementRefusal(target, state.Placement))
                 ?? (state?.Active == false ? world.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
+        public string DistanceRefusal(object target) =>
+            WholeMoveDistance.Refusal(world, target, placed?.Below(world, target).Select(part => part.Target).ToArray() ?? Array.Empty<object>());
+        string PlacementRefusal(object target, Placement placement) => world.PlacementRefusal(target)
+            ?? (GroupChecks.SamePlacement(world.Observe(target).Root.Placement, InMap(target, placement)) ? null : DistanceRefusal(target));
         sealed class Snapshot { internal GroupObservation Observed; internal ConstructionSegments Segments; internal Placement Held, Scene; }
         // The frame the top scene object stands in, such as a crossbuck's crossing object, or null.
         object FrameOf(object target) => (world as IFrameWorld)?.FrameAbove(target);
