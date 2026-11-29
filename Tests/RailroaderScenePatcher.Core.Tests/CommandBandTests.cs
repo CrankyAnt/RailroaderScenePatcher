@@ -200,8 +200,8 @@ static class CommandBandTests {
         Check((string)target["scene"] == "scene" && (string)target["path"] == identity.Path && (string)target["component"] == "OwnedEquipment",
             "Copy ID writes the scene, internal path and component to the target JSON");
         var candidate = new SelectionCandidate(added.Handle, SelectionIdentity.SceneObject(added.Identity), added.DisplayName);
-        Check(candidate.Identity.ToString() == "scene/" + identity.Path + " [OwnedEquipment]",
-            "World choice Details shows the full target identity alongside the visible candidate name");
+        Check(CommandBand.ChoiceLine("Object", 1, 1, candidate.Identity) == "Object: scene/World/Crossings/CrankyAnt Scene Patcher equipment author:pack signal-1-added [OwnedEquipment].",
+            "The footer shows the full target identity even before opening Details");
     }
     static void WorldChoicesKeepAddedEquipmentIds() {
         var identity = new TargetIdentity("scene", "World/Crossings/Owned equipment bell-2", "OwnedEquipment");
@@ -718,7 +718,7 @@ static class CommandBandTests {
         // A candidate among several offers carries one number everywhere.
         foreach (var row in new[] { new object[] { "Choice", 2, 3, "Choice 2" }, new object[] { "New", 1, 3, "New 1" }, new object[] { "Choose", 3, 3, "Choose 3" }, new object[] { "Candidate", 1, 1, "Candidate" }, new object[] { "Choice", 0, 3, "Choice" } })
             Check(CommandBand.ChoiceTag((string)row[0], (int)row[1], (int)row[2]) == (string)row[3]
-                && CommandBand.ChoiceLine((string)row[0], (int)row[1], (int)row[2], "Track segment Se6a", Array.Empty<string>()) == (string)row[3] + ": Track segment Se6a.",
+                && CommandBand.ChoiceLine((string)row[0], (int)row[1], (int)row[2], SelectionIdentity.Graph(SelectionKind.TrackSegment, "Se6a")) == (string)row[3] + ": Track segment Se6a.",
                 "A candidate keeps its number and ends its label before the confirmation instruction: " + row[3]);
         Check(new[] { CommandBand.ClearActivity, CommandBand.DiscardPrepared, CommandBand.RemoveModification }.Distinct().Count() == 3, "The three controls that take something back have three names");
     }
@@ -793,8 +793,6 @@ static class CommandBandTests {
         Check(CommandBand.CandidateLabel(part) == "Part: World/Large Scenery/Bryson/Bryson Depot/Spotlight Outdoor (1)", "A part's candidate label names it a Part: " + CommandBand.CandidateLabel(part));
         Check(CommandBand.CandidateLabel(Baked(part.Identity.Path, part.GroupPath, active: false)).EndsWith(" [inactive]", StringComparison.Ordinal), "An inactive part says so");
         var labels = new[] { CommandBand.CandidateLabel(part), CommandBand.CandidateLabel(root) };
-        var line = CommandBand.ChoiceLine("Object", 0, 1, labels[0], new[] { labels[0] }, part);
-        Check(line == "Object: Spotlight Outdoor (1) (Part).", "The world choice's line reads the part as a Part: " + line);
         Check(CommandBand.ChoiceLabel(labels[0], labels) == "Spotlight Outdoor (1) (Part)" && CommandBand.ChoiceLabel(labels[1], labels) == "Bryson Depot (Group)",
             "The world choice list reads the part as a Part and the group as a group: " + String.Join(" | ", labels.Select(label => CommandBand.ChoiceLabel(label, labels))));
         Check(CommandBand.CandidateLabel(root) == "Group: World/Large Scenery/Bryson/Bryson Depot", "A group's candidate label names it a Group: " + CommandBand.CandidateLabel(root));
@@ -919,8 +917,7 @@ static class CommandBandTests {
         var entries = new[] { Added("signal-1-added-2"), Added("signal-1-added-3") };
         var labels = entries.Select(entry => entry.Family + ": " + entry.Identity.Path).ToArray();
         for (var i = 0; i < entries.Length; i++) {
-            if (CommandBand.ChoiceLabel(labels[i], labels, 60, entries[i]) != "Signal 1 (added)"
-                || CommandBand.ChoiceLine("Object", i + 1, 2, labels[i], labels, entries[i]) != "Object " + (i + 1) + ": Signal 1 (added).") return false;
+            if (CommandBand.ChoiceLabel(labels[i], labels, 60, entries[i]) != "Signal 1 (added)") return false;
         }
         return true;
     }

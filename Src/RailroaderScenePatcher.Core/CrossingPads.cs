@@ -6,8 +6,8 @@ using System.Collections.Generic;
 namespace RailroaderScenePatcher.Core {
     // The generated geometry of a crossing pad as the native curve-mesh builder holds it.
     public sealed class PadGeometry {
-        public PadGeometry(string signature, TrackLocation source, double[] origin, bool cullingAligned, string curves = null, string curveToken = null) {
-            Signature = signature; Source = source; Origin = origin; CullingAligned = cullingAligned; Curves = curves; CurveToken = curveToken;
+        public PadGeometry(string signature, TrackLocation source, double[] origin, bool cullingAligned, string curves = null, string curveToken = null, double? length = null) {
+            Signature = signature; Source = source; Origin = origin; CullingAligned = cullingAligned; Curves = curves; CurveToken = curveToken; Length = length;
         }
         // A content signature of the generated mesh; null when the builder holds no generated geometry.
         public string Signature { get; }
@@ -22,16 +22,20 @@ namespace RailroaderScenePatcher.Core {
         public string Curves { get; }
         // The track token that last confirmed those curves; null when unknown.
         public string CurveToken { get; }
+        public double? Length { get; }
     }
     // The game-facing operations of the crossing-pad capability: the shared track-marker operations plus the
     // native curve-mesh builder that generates the pad's geometry from the marker location.
     public interface ICrossingPadWorld : ITrackMarkerWorld {
         PadGeometry Geometry(object pad);
+        double PadLength(object pad);
+        void SetPadLength(object pad, double length);
+        void CheckPadLength(TrackLocation location, double length);
         // Runs the native generation from the current marker location and pad position, then lets the native culling
         // recompute the visibility of the generated renderers.
         void Generate(object pad);
         // A fingerprint of the track curves the native builder reads for the current marker location: the segment curves
-        // within half the pad width on either side. Null when the location does not resolve.
+        // within half the pad length on either side. Null when the location does not resolve.
         string SourceCurves(object pad);
         // A cheap token of the track around the marker location, without building the builder's curves: the raw curves of the
         // segments within reach and the segments connected at their nodes. An unchanged token means unchanged source curves.
@@ -68,6 +72,16 @@ namespace RailroaderScenePatcher.Core {
     // separate settings; the generated geometry follows the track, not the pad object.
     public sealed class CrossingPadScene : IScene, IRelationshipScene, IVersionedScene, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IMarkerIdReadouts {
         public const string Structure = "crossing-pad-v1", RequiredVersion = "0.5.0";
+        internal const string LengthMember = "padLength";
+        internal const string LengthOnlyForPads = "Only crossing pads have an editable pad length.";
+        internal const string NeedsTrack = "Set the pad's track binding before changing its length.";
+        public const string InvalidLength = "Enter a positive number of meters for the pad length.";
+        internal static double CheckedLength(double value) {
+            var length = (float)value;
+            if (!(length > 0) || Single.IsInfinity(length)) throw new InvalidPatchDefinitionException(InvalidLength);
+            return length;
+        }
+        public static string DisplayLength(double? value) => value.HasValue ? ShownNumber.Text(value.Value) : "unknown";
         readonly MarkerRelationship relationship;
         readonly ICrossingPadWorld world;
         // The changed source curves a reconciliation saw last for a pad, until they hold still for one more check.
@@ -101,6 +115,12 @@ namespace RailroaderScenePatcher.Core {
             relationship.CheckRelationships(target, state);
             if (state?.Marker != null && state.Marker.IsDetached)
                 throw new InvalidPatchDefinitionException("A crossing pad cannot be detached: its geometry is generated from its track location. Bind it to a location, or disable the pad to hide it");
+            if (state?.PadLength is double length) {
+                var location = state.Marker?.Location ?? world.Location(target);
+                if (location == null || (state.Marker == null && relationship.Unresolved(location, out _) != null))
+                    throw new InvalidPatchDefinitionException(NeedsTrack);
+                world.CheckPadLength(location, length);
+            }
         }
         // The location to register and build a pad from. An end b location on one loaded segment becomes the same
         // track point from end a, where the game's pad builder measures from. Unresolved locations keep their original values.
@@ -110,14 +130,21 @@ namespace RailroaderScenePatcher.Core {
             return lengths.Count == 1 && location.Distance >= 0 && location.Distance <= lengths[0] + TrackLocation.DistanceTolerance
                 ? PadDistance.FromEndA(location, lengths[0]) : location;
         }
-        public object Capture(object target) => relationship.Capture(target);
-        public ObjectState Read(object target) => relationship.Read(target);
-        public void Apply(object target, ObjectState state) => masks.Write(target, () => relationship.Apply(target, state));
+        sealed class Snapshot { internal double Length; internal object Marker; }
+        public object Capture(object target) => new Snapshot { Length = world.PadLength(target), Marker = relationship.Capture(target) };
+        public ObjectState Read(object target) => relationship.Read(target).WithPadLength(world.PadLength(target));
+        public void Apply(object target, ObjectState state) => Apply(target, state, false);
+        void Apply(object target, ObjectState state, bool followUpdate) => masks.Write(target, () => {
+            if (state.PadLength is double length && world.PadLength(target) != length) world.SetPadLength(target, length);
+            relationship.Apply(target, state, followUpdate);
+            if (state.PadLength is double expected && world.PadLength(target) != expected)
+                throw new InvalidOperationException("The pad's length did not verify after rebuilding its geometry.");
+        });
         public bool StillIdentifies(object target, TargetIdentity identity) => relationship.StillIdentifies(target, identity);
         public void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
         // During a native track drag the curves change on every check. A curve-only change is reported once the changed
         // curves have held still between two checks, so one move regenerates the pad once. Any other difference is reported at once.
-        public void ApplyFollowUpdate(object target, ObjectState state) => masks.Write(target, () => relationship.Apply(target, state, true));
+        public void ApplyFollowUpdate(object target, ObjectState state) => Apply(target, state, true);
         public string DerivedProblem(object target, ObjectState desired) {
             var problem = relationship.DerivedProblem(target, desired);
             if (problem != GeneratedGeometry.CurvesChanged) { unsettled.Remove(target); return problem; }
@@ -127,7 +154,11 @@ namespace RailroaderScenePatcher.Core {
             unsettled.Add(target, curves);
             return null;
         }
-        public bool Restore(object target, object snapshot) => masks.Restore(target, () => relationship.Restore(target, snapshot));
+        public bool Restore(object target, object snapshot) => masks.Restore(target, () => {
+            var captured = (Snapshot)snapshot;
+            if (world.PadLength(target) != captured.Length) world.SetPadLength(target, captured.Length);
+            return relationship.Restore(target, captured.Marker) && world.PadLength(target) == captured.Length;
+        });
         // The pad geometry follows the marker location and the pad position it was generated from.
         sealed class GeneratedGeometry : IMarkerConsumer {
             internal const string CurvesChanged = "the track curves the pad follows have changed since its geometry was generated";
@@ -147,6 +178,7 @@ namespace RailroaderScenePatcher.Core {
                 if (!geometry.Generated) return "the pad has no generated geometry for its marker location " + location;
                 if (!TrackLocation.Same(geometry.Source, location)) return "the pad geometry was generated from " + (geometry.Source?.ToString() ?? "an unknown location") + " instead of " + location;
                 if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the pad geometry was generated at another pad position";
+                if (geometry.Length != world.PadLength(target)) return "the pad geometry was generated with a different length";
                 if (!geometry.CullingAligned) return "the pad's culling sphere does not follow its generated geometry";
                 var checkCurves = following || (explicitApply && geometry.Curves != null);
                 if (checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry))) return CurvesChanged;

@@ -31,6 +31,27 @@ static class ReferenceReadoutTests {
         DisabledYardLimitKeepsItsBindingAndTheOtherMarkersRegistration();
         ShortDependenciesUseTheRecordedHierarchy();
         CheckRepairRoutes();
+        BrokenBindingsOfferAnEnabledGuidedTask();
+    }
+
+    static void BrokenBindingsOfferAnEnabledGuidedTask() {
+        foreach (var holder in new[] {
+            ("Milepost", "T-83", "Helpers.MilePost", MilepostScene.Structure),
+            (SceneFamilies.TrackMarker, "Speed board", "Track.TrackMarker", TrackMarkerScene.Structure),
+            (SceneFamilies.CrossingPad, "Crossing pad", "Track.TrackMarker", CrossingPadScene.Structure)
+        }) {
+            var (family, name, component, structure) = holder;
+            var binding = new TrackLocation("Sfgr", "a", 65.229);
+            var need = family == SceneFamilies.CrossingPad ? BindingNeed.Required : BindingNeed.Optional;
+            var problem = BindingRules.MarkerProblem(need, enabled: true, segment: binding.Segment, resolves: false);
+            var entry = new SceneObservation(new object(), new TargetIdentity("Map", "World/" + name, component, structure),
+                family, true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(),
+                Array.Empty<string>(), "Track binding", markerLocation: binding, problemDetails: new[] { problem });
+            if (!CommandBand.OffersBindingRepair(entry.ProblemDetails))
+                throw new Exception(name + " has a broken binding and should show the guided repair.");
+            var block = GuidedTaskState.BindingTaskBlock(entry, () => CommandBand.NoBindingReason(entry));
+            if (block != null) throw new Exception(name + " guided repair is disabled: " + block);
+        }
     }
 
     static void CheckRepairRoutes() {

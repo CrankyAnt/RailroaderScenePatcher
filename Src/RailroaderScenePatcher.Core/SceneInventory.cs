@@ -146,6 +146,7 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> Bindings { get; }
         // The serialized marker location, independent of the formatted binding and its segment length.
         public TrackLocation MarkerLocation { get; }
+        public double? PadLength { get; }
         public string MarkerType { get; }
         public ReferenceStatus MarkerLocationStatus { get; }
         public double? MarkerSegmentLength { get; }
@@ -230,8 +231,9 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
-            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null) {
+            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null) {
             MarkerLocation = markerLocation;
+            PadLength = padLength;
             MarkerType = markerType;
             MarkerLocationStatus = markerLocationStatus;
             MarkerSegmentLength = markerSegmentLength;
@@ -281,6 +283,7 @@ namespace RailroaderScenePatcher.Core {
             if (!SamePosition(other)) return "position";
             if (!Rotation.SequenceEqual(other.Rotation)) return "rotation";
             if (Family != other.Family) return "family";
+            if (PadLength != other.PadLength) return "pad length";
             if (Operations != other.Operations) return "supported edits";
             if (InspectionOnly != other.InspectionOnly) return "inspection only";
             if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
@@ -306,7 +309,7 @@ namespace RailroaderScenePatcher.Core {
             new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
             new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
         internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Active,
-            new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
+            PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);
         // Whether a search text matches the object by what it says about itself. A top scene object names every component
         // below it among its dependencies, so a search for a part also finds its group: such a dependency line,

@@ -115,6 +115,7 @@ namespace RailroaderScenePatcher.Core {
             if (before.Active != now?.Active) Text("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
             if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker),
                 "Track binding: now " + ReferenceReadout.Binding(now?.Marker, stored) + ", before " + ReferenceReadout.Binding(before.Marker, stored));
+            if (before.PadLength != now?.PadLength) Text("Pad length: now " + CrossingPadScene.DisplayLength(now?.PadLength) + ", before " + CrossingPadScene.DisplayLength(before.PadLength) + " m");
             if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId,
                 "Marker ID: now " + (now?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, now.MarkerId, stored, captionNamesKind: true))
                 + ", before " + ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true));

@@ -174,8 +174,8 @@ namespace RailroaderScenePatcher {
                     var segments = distinct.Length == 0 ? "None" : String.Join(" to ", distinct.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Unverified)));
                     return CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + segments;
                 }).ToArray();
-                // One line per role: the three on one line cut off the last role.
-                foreach (var role in roles) Line(builder, Literal(role), "Role segments", String.Join("\n", roles), LineHeight);
+                var roleDetails = String.Join("\n", roles);
+                foreach (var role in roles) WrappedLine(builder, Literal(role)).Tooltip("Role segments", roleDetails);
             } else if (equipmentSource != null) {
                 Line(builder, "<b>Equipment form</b> " + Literal(equipmentLabel ?? EquipmentKind), "Equipment form", "Switch to the full window to preview or apply this equipment form.", LineHeight);
                 CompactPositionOnlyLine(builder);
@@ -192,6 +192,10 @@ namespace RailroaderScenePatcher {
                 Line(builder, "<style=FieldLabel>PICKED</style> " + Tint(Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", LineHeight);
             } else if (IsPad) CompactEnabledLine(builder);
             else CompactPositionOnlyLine(builder);
+            if (IsPad) {
+                var length = selected.PadLength;
+                Field(builder, "Pad length", length.HasValue ? CrossingPadScene.DisplayLength(length) + " m" : "Unknown");
+            }
         }
 
         void CompactChangesContext(UIPanelBuilder builder) {

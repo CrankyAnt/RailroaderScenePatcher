@@ -52,6 +52,17 @@ After the check, the patcher changes the marker's named location to the new loca
 
 The patcher checks the stored track location and that the game has exactly one named location for the marker. It also verifies that the current mesh was generated from the mod's location and the pad's current position, and that the culling sphere encloses the new mesh. Any difference fails the edit: the patcher writes the earlier location back, generates the pad again, and checks that the regenerated mesh matches the mesh it captured before the edit.
 
+## Change the pad length
+
+1. Select the pad and open the **Connections** tab in the full window.
+2. Enter the total length in meters in **Pad length**.
+3. Click **Set length**. The game rebuilds the pad along its bound track at the same marker location.
+4. Click **Save** in the Map Editor to record the length in the scene patch file.
+
+If the track ends before the pad can reach the length you entered, enter a shorter length.
+
+To remove the length this mod sets, click **Clear length** and save again. The pad returns to its underlying length. Any track binding set by this mod still applies.
+
 ## Detaching is refused
 
 A pad without a track location has no geometry. The game logs an error each time it tries to generate one. **Detach** at the bottom of the tab is unavailable for pads, with a tooltip explaining why. A scene patch file that detaches a pad fails before anything changes. To hide a pad, disable it.
@@ -62,11 +73,11 @@ Placement and activity are separate settings of the same modification. The pad m
 
 A pad can also follow a track, as described in [follow a track](following-track.md). The game doesn't regenerate a pad after a track edit. An edit can change the curve near the pad without moving its anchor, for example when an endpoint node moves along the track.
 
-For a pad that follows a track, the patcher records the curves used to generate it. These are the segment curves within half the pad width on either side of the marker location, which the game's pad generation reads. If those curves change, the patcher generates the pad again, even if its placement hasn't changed.
+For a pad that follows a track, the patcher records the curves used to generate it. These are the segment curves within half the pad length on either side of the marker location, which the game's pad generation reads. If those curves change, the patcher generates the pad again, even if its placement hasn't changed.
 
 While you edit, the patcher checks the curves a few times a second. It regenerates the pad once the changed curves stay still between two checks, about half a second. A single track edit, including a drag, therefore regenerates the pad once. Both the track edit and its native Undo or Redo leave the pad on the current track. While the track is unchanged, the check compares a short summary of the nearby track without building curves.
 
-A pad that is only rebound, without following a track, keeps the game's behavior. A later track edit leaves its mesh unchanged until the pad is generated again. Whenever the patcher applies a pad edit, including native Undo, Redo, clearing the binding, or Remove modification, it regenerates the pad if the curves used to generate it have changed. Removing the modification therefore restores the loaded map's binding with a mesh built from the current track.
+A pad that is only rebound, without following a track, keeps the game's behavior. A later track edit leaves its mesh unchanged until the pad is generated again. Whenever the patcher applies a pad edit, including native Undo, Redo, clearing the binding or length, or Remove modification, it regenerates the pad if the curves used to generate it have changed. Removing the modification therefore restores the loaded map's binding with a mesh built from the current track.
 
 ## Undo, clear and remove
 

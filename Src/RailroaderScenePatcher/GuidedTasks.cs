@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher {
                     if (IsPad) return "A crossing pad can't be detached. " + WindowGuidance.DisablePad;
                     if (IsStarter) return StarterPlacements.NoDetach;
                     return selected.Identity.Structure != TrackMarkerScene.Structure ? BindingUnavailable() : null;
-                default: return selected.Identity.Structure == TrackMarkerScene.Structure || IsPad ? null : BindingUnavailable();
+                default: return GuidedTaskState.BindingTaskBlock(selected, BindingUnavailable);
             }
         }
         void StartGuided(GuidedTaskKind kind) {

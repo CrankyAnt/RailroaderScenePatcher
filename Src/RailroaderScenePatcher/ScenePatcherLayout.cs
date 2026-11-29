@@ -1317,6 +1317,7 @@ namespace RailroaderScenePatcher {
                 if (pad && padGizmo?.Shown == true) Line(builder, "<style=Footnote>" + Literal(CommandBand.PadGizmoState(false)) + "</style>", null, null);
                 CurrentMarkerBinding(builder, "Current binding");
             }
+            if (pad) DrawPadLength(builder);
             if (marker) DrawMarkerId(builder);
             Section(builder, "Observed bindings");
             var others = selected.Bindings.Where(line => !line.StartsWith("Marker", StringComparison.Ordinal) && !IsReader(line)).ToArray();
@@ -1324,6 +1325,29 @@ namespace RailroaderScenePatcher {
             if (!HoldsBinding && selected.MarkerId != null) CurrentMarkerBinding(builder, "Stored track binding");
             foreach (var reference in selected.ConnectionReferences) ReferenceField(builder, reference);
             foreach (var line in others) BindingFields(builder, line);
+        }
+
+        const string PadLengthPlace = "Pad length";
+        void DrawPadLength(UIPanelBuilder builder) {
+            var identity = selected.Identity;
+            var block = EditBlock() ?? EditUnavailable(SupportedEdits.PadLength);
+            var canClear = false;
+            if (block == null) try { canClear = attachment.Session.HasPadLength(identity); } catch { }
+            ValueRow(builder, PadLengthPlace, "m", new[] { "Length" }, padLengthFields, 0, block,
+                "The total length of the pad along the track. Changing it rebuilds the pad at its track location.", _ => true,
+                row => {
+                    ActButton(row, Slot("Set length", "Rebuild the pad with this length.", block, () => SetPadLength(identity)));
+                    ActButton(row, Slot("Clear length", "Restore the pad's length without this mod's setting.",
+                        block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
+                        () => Edit(PadLengthPlace, "Clear pad length", (session, inspection) => session.SetPadLength(identity, null, inspection), submitted: padLengthFields)));
+                });
+        }
+        void SetPadLength(TargetIdentity identity) {
+            if (!CommandBand.Entered(padLengthFields[0], selected.PadLength ?? Double.NaN, out var length)) {
+                feedback.Refuse(PadLengthPlace, "Set pad length", CrossingPadScene.InvalidLength);
+                return;
+            }
+            Edit(PadLengthPlace, "Set pad length", (session, inspection) => session.SetPadLength(identity, length, inspection), submitted: padLengthFields);
         }
 
         // The buttons that start a world choice for the Connections tab: the replacement targets of a binding or a
@@ -1512,9 +1536,10 @@ namespace RailroaderScenePatcher {
                     (pending.InspectOnly ? "" : Literal(" Map Editor selection is paused. Click Cancel to resume it.")) +
                     (pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? "" : " " + (PendingSelection.IsInstruction(pending.Problem) ? Literal(pending.Problem) : Tint(Red, pending.Problem))) + (inputBlocker.WorldInputProblem == null ? "" : " " + Tint(Red, inputBlocker.WorldInputProblem)) +
                     (selectionProblem == null ? "" : " " + Tint(Red, selectionProblem)) +
-                    (candidate == null ? "" : "\n" + Tint(Blue, CommandBand.ChoiceLine(pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate", pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Label, pending.Offers.Select(o => o.Label), candidate.Observation)) + Literal(choosingSnap ? guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Confirm chooses it. Apply moves the object." : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.")) +
-                    // The footer's Details: the clicked candidate's identity and details, here in the message area.
-                    (candidate == null || !candidateDetails ? "" : "\n" + Literal(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)) + (String.IsNullOrEmpty(candidate.Details) ? "" : "\n" + Literal(candidate.Details)));
+                    (candidate == null ? "" : "\n" + Tint(Blue, Breakable(CommandBand.ChoiceLine(pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate", pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity))) + Literal(choosingSnap ? guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Confirm chooses it. Apply moves the object." : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.")) +
+                    (candidate == null || !candidateDetails ? "" :
+                        (candidate.Observation == null ? "" : "\n" + Literal(CommandBand.ShownFamily(candidate.Observation) + (candidate.Observation.Active ? "" : " (inactive)"))) +
+                        (String.IsNullOrEmpty(candidate.Details) ? "" : "\n" + Literal(candidate.Details)));
             } else if (guided.Enabled && !String.IsNullOrEmpty(guided.Recovery)) { source = "Guided task"; state = Literal(guided.Recovery); }
             else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) {
                 source = RecoveryPlace; state = Literal(EditFeedback.BackupNotice(session));
@@ -1670,7 +1695,7 @@ namespace RailroaderScenePatcher {
                     }),
                     // Only the clicked candidate's details, in the message area; nothing to show until a click. The
                     // session details open from the band's Details alone.
-                    Slot("Details", "Show or hide the clicked candidate's identity and details in the message area.", CommandBand.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
+                    Slot("Details", "Show or hide the clicked candidate's details in the message area.", CommandBand.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
                 };
             }
             // The gizmo owns the row only during a drag, when Escape cancels; while it stands, the row is the general one.

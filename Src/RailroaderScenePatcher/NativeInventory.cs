@@ -863,6 +863,11 @@ namespace RailroaderScenePatcher {
                     information.AddRange(findings.Information);
                 }
             });
+            double? padLength = null;
+            if (structure == CrossingPadScene.Structure) Read(() => {
+                var builder = TrackMarkerWorld.Get(go, TrackMarkerWorld.PadBuilder);
+                if (Native.Read(builder, "width") is float length && length > 0 && !Single.IsInfinity(length)) padLength = length;
+            });
             return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, BoardScene.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
                 active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
                 bindings, dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal), Array.Empty<string>(), operations, runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal), enabled, notes, only, displayName: displayName, groupPath: groupPath,
@@ -873,7 +878,7 @@ namespace RailroaderScenePatcher {
                 hierarchyDependencies: OrderedReferences(hierarchyDependencies), runtimeReferences: OrderedReferences(runtimeReferences),
                 coverageReferences: CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds), markerIdNote: markerIdNote,
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
-                problemDetails: problems, markerSegmentLength: markerSegmentLength);
+                problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

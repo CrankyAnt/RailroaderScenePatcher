@@ -358,7 +358,7 @@ static class SupportedEditsTests {
         ["road bridge"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
         ["construction root"] = "Available: Move, Rotate, Disable, Set construction segments | " + RailNoFollow,
         ["marker"] = "Available: " + Placed + ", Set track binding, Set replacement marker ID",
-        ["pad"] = "Available: Disable, Set track binding | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track | " + NoReplacementId,
+        ["pad"] = "Available: Disable, Set track binding, Set pad length | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track | " + NoReplacementId,
         ["milepost"] = "Available: Move, Rotate, Disable, Set track binding | " + RailNoFollow + " | " + NoReplacementId,
         ["mast"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
         ["bell"] = "Available: Move, Disable | Unavailable: | • A bell's sound has no direction: Rotate | " + NoFollowEquipment,

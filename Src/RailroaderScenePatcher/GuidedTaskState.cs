@@ -10,6 +10,8 @@ namespace RailroaderScenePatcher {
     internal sealed class GuidedTaskState {
         // The tasks the task list offers, in its order; a task that does not fit the inspected object stays visible and disabled.
         internal static readonly IReadOnlyList<GuidedTaskKind> Tasks = Array.AsReadOnly((GuidedTaskKind[])Enum.GetValues(typeof(GuidedTaskKind)));
+        internal static string BindingTaskBlock(SceneObservation target, Func<string> unavailable) =>
+            SupportedEdits.EditsBinding(target.Identity.Structure) ? null : unavailable();
         internal static string TargetBlock(GuidedTaskKind kind, TargetIdentity identity) =>
             identity != null && (identity.Structure == CrossingCoverageScene.Structure || (identity.Structure == null && identity.Component == CrossingCoverageScene.ComponentType))
                 && kind == GuidedTaskKind.Activity
