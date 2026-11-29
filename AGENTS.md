@@ -65,6 +65,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet build Tests/FaultInjection --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the test-only switch that arms a failure in a fault build during a native journey
 - `dotnet build Tools/TerrainHeightReadout --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the terrain height readout for native journeys
 - `dotnet build Tools/NativeObservation --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the isolated native observation artifact
+- `dotnet build Tools/CrossingPadTimingReadout --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the development readout for native crossing pad rebuild times
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates baseline-derived fixture generation with synthetic measurements
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates test-copy ownership and cleanup in a synthetic home
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the separation of active-world and unassigned attempt evidence
