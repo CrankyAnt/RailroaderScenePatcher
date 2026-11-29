@@ -712,7 +712,7 @@ namespace RailroaderScenePatcher {
         static void Unmark(Shape shape) { shape.Text = null; shape.Label = default; shape.Listed = false; shape.Strong = false; shape.Detailed = false; }
         internal void Draw(SpatialCandidate[] candidates, PendingSelection pending, SpatialCandidate source, bool hasSource, SpatialCandidate confirmed, SpatialCandidate followed,
             IReadOnlyList<SpatialCandidate> bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, Texture2D backing, SpatialCandidate trackPoint = null,
-            SpatialCandidate entered = null, IReadOnlyList<SpatialCandidate> ends = null) {
+            SpatialCandidate entered = null, IReadOnlyList<SpatialCandidate> ends = null, CoverageRoutes routes = null) {
             covered = uiBounds;
             inspectedMark = source;
             budget.Begin();
@@ -901,6 +901,7 @@ namespace RailroaderScenePatcher {
             try {
                 GUI.contentColor = Color.white;
                 DrawTracks(shapes, zones);
+                DrawCoverageRoutes(routes, zones, camera, origin);
                 DrawOutlines(shapes, zones);
                 // A candidate that a row points at is drawn over the others on its spot.
                 // Neutral markers first, then hovered, clicked and related ones, then the one a row points at:
@@ -1430,6 +1431,25 @@ namespace RailroaderScenePatcher {
                         DrawTriangles(WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
                     }
                 } finally { GL.End(); }
+            } finally { GL.PopMatrix(); GL.InvalidateState(); }
+        }
+
+        void DrawCoverageRoutes(CoverageRoutes routes, List<Rect> zones, Camera camera, Vector3 origin) {
+            if (routes == null || zones.Count == 0) return;
+            var projection = Projection(camera);
+            var viewport = camera.pixelRect;
+            var screen = ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin);
+            var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
+            var triangles = routes.Paths.SelectMany(path => WorldRibbonGeometry.ProjectPath(
+                path.Select(p => Point(p + origin)).ToArray(), 0.5, projection, screen, 2).Centerline).ToArray();
+            StrokeMaterial();
+            GL.PushMatrix();
+            try {
+                if (!trackMaterial.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");
+                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+                GL.Begin(GL.TRIANGLES);
+                try { DrawTriangles(WorldStrokeGeometry.ClipTriangles(triangles, visible), routes.Color); }
+                finally { GL.End(); }
             } finally { GL.PopMatrix(); GL.InvalidateState(); }
         }
 
