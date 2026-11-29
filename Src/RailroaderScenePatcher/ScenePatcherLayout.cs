@@ -838,10 +838,7 @@ namespace RailroaderScenePatcher {
             if (FollowsGroup) Field(builder, "Track group", CommandBand.TrackGroup(Editable));
             // The edits that the controls offer and why each other one is not available, from the controls' own rules.
             FieldLabel(builder, "Supported edits");
-            foreach (var line in SupportedEdits.Lines(InspectedEdits())) {
-                if (line.Contains(DuplicateState.MastEquipmentRoute.TrimEnd('.'))) builder.AddLabel(MastEquipmentMarkup(Literal(line)));
-                else PlainLabel(builder, line);
-            }
+            foreach (var line in SupportedEdits.Lines(InspectedEdits())) PlainLabel(builder, line);
             // A mast or bell that does not conform to its pattern links to the guide's refusal reasons.
             if (IsRefusedEquipment)
                 Button(builder, CommandBand.EquipmentGuide[0], () => Application.OpenURL(GuideRoot + CommandBand.EquipmentGuide[1])).Tooltip(CommandBand.EquipmentGuide[0], "Open the guide's refusal reasons in your browser.");
