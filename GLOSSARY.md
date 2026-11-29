@@ -401,6 +401,9 @@ _Avoid_: Listed track location
 **Binding slot**:
 The place on a scene marker, a crossing pad included, where the marker's track binding is held and edited on the Connections tab. Crossing coverage and construction segments are not binding slots.
 
+**Crossing pad**:
+A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows.
+
 **Wreck setting**:
 The setting of a new-game car placement that decides whether its cars start derailed as a wreck.
 
