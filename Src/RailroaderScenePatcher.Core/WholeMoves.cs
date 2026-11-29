@@ -5,6 +5,27 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core {
+    public static class WholeMoveDistance {
+        public const string Reason = "Two moving parts are more than 373 meters apart.";
+        // Diagonal of a 1920 x 1080 view looking straight down at a strategy camera orbit distance of 250 m.
+        const double LimitSquared = 373.0 * 373.0;
+
+        internal static string Refusal(IGroupWorld world, object group, IReadOnlyList<object> staying) {
+            var positions = world.WholeMoveParts(group).Where(part => !staying.Any(kept => ReferenceEquals(part, kept) || world.Below(part, kept)))
+                .Select(world.Anchor).ToArray();
+            for (var i = 0; i < positions.Length; i++)
+                for (var j = 0; j < i; j++) {
+                    var a = positions[i];
+                    var b = positions[j];
+                    var x = a[0] - b[0];
+                    var y = a[1] - b[1];
+                    var z = a[2] - b[2];
+                    if (x * x + y * y + z * z > LimitSquared) return Reason;
+                }
+            return null;
+        }
+    }
+
     // A group world whose groups hold objects that stay where they are when the group moves as a whole: an object whose
     // place a track binding sets, such as a crossing pad or a whistle sign, and a detection span.
     public interface IWholeMoveWorld : IGroupWorld {
@@ -31,8 +52,10 @@ namespace RailroaderScenePatcher.Core {
         }
         internal DependentOutput Output(object group) => masks.Output(group);
         internal void RetryOutput(object group) => masks.RetryOutput(group);
-        // Why the group takes no placement now, or null. Checked before any change.
-        internal string Refusal(object group) => world.Refusal(group) ?? world.PlacementRefusal(group);
+        // A retained placement can accompany an edit that does not move the group.
+        internal string Refusal(object group, Placement placement) => world.Refusal(group) ?? world.PlacementRefusal(group)
+            ?? (At(group, placement) ? null : DistanceRefusal(group));
+        internal string DistanceRefusal(object group) => WholeMoveDistance.Refusal(world, group, Staying(group));
         internal object Capture(object group) { holds.Remember(world, group); return world.Observe(group); }
         internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
         internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);

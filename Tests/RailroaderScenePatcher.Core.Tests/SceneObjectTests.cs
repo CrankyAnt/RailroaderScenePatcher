@@ -289,7 +289,8 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         if (!counted.Any(p => p.Renders)) foreach (var p in counted.Where(p => p.Lights)) corners.Add(Map(ScenePosition(p)));
         return corners;
     }
-    public IReadOnlyList<double> Anchor(object target) => Map(ScenePosition((FakePart)target));
+    public virtual IEnumerable<object> WholeMoveParts(object group) => ((FakeGroup)group).Parts;
+    public virtual IReadOnlyList<double> Anchor(object target) => Map(ScenePosition((FakePart)target));
     // The part rule's verdicts by path, when set: a path resolves and is refused as GroupWorld resolves and refuses it
     // (SceneObjectRules.Resolves, SceneObjectRules.PartRefusal).
     public Dictionary<string, PartVerdict> Verdicts;

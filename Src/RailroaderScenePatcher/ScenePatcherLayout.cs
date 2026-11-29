@@ -942,9 +942,14 @@ namespace RailroaderScenePatcher {
                 live.ActivitySwitched = selected.GroupPath != null || SceneObjectRules.InFamilies(selected.Family) ? GroupWorld.ActivityProblem(target) : IsEquipment ? CrossingDeviceWorld.ActivityProblem(target) : null;
                 live.DisableProblem = GroupWorld.DisableProblem(target);
             }
-            // A crossing controller moves its setup only where the crossing capability holds the whole move.
-            if (CommandBand.EditsCoverage(selected.Identity) && crossingCoverageScene?.MovesSetup != true) live.WholeMoveReason = EditReasons.GameBuild;
-            if (selected.Identity.Structure == CrossingObjectScene.Structure && crossingObjectScene?.MovesCrossing != true) live.WholeMoveReason = EditReasons.GameBuild;
+            if (target != null) {
+                if (CommandBand.EditsCoverage(selected.Identity))
+                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? crossingCoverageScene.DistanceRefusal(target) : EditReasons.GameBuild;
+                else if (selected.Identity.Structure == CrossingObjectScene.Structure)
+                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? crossingObjectScene.DistanceRefusal(target) : EditReasons.GameBuild;
+                else if (selected.Identity.Structure == SceneObjects.Structure)
+                    live.WholeMoveReason = sceneObjects?.DistanceRefusal(target);
+            }
             // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
@@ -973,7 +978,7 @@ namespace RailroaderScenePatcher {
             }
             // A group that can't be moved as a whole says why, and shows its placement as text: it has no mode or action
             // that would do anything.
-            var refusal = SupportedEdits.WholeMoveRefusal(selected);
+            var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
             if (refusal != null) {
                 PlainLabel(builder, refusal);
                 for (var group = 0; group < 2; group++) {
@@ -1725,7 +1730,7 @@ namespace RailroaderScenePatcher {
                 case PlacementTab:
                     block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
                     // A group that can't be moved as a whole offers no placement mode, and so no action.
-                    if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return new Act[0];
+                    if (selected != null && SupportedEdits.PlacementModes(selected, block).Count == 0) return new Act[0];
                     // An object whose placement stands as running lines keeps Apply and Read, inactive with the reason.
                     if (placementMode == 0 || IsPad) {
                         var placementBlock = block;

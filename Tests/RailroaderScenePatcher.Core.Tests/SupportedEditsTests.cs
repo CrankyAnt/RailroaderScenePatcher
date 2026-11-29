@@ -40,7 +40,20 @@ static class SupportedEditsTests {
         AnAbsentSceneBlocksEveryEdit();
         LiveReasonsStayShortAndMatchTheirControls();
         GroupsThatCantMoveAsAWholeSayWhyOnThePlacementTab();
+        ASpreadGroupShowsThePlacementReasonAndKeepsActivity();
         Console.WriteLine("PASS: supported edits");
+    }
+
+    static void ASpreadGroupShowsThePlacementReasonAndKeepsActivity() {
+        var group = Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, "World/Signs");
+        var live = new SupportedEdits.Live { WholeMoveReason = WholeMoveDistance.Reason };
+        var edits = SupportedEdits.Of(group, live);
+        var move = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
+        Check(move == "Moving parts are over 373 meters apart" && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == move &&
+            SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == move, "All whole placement edits share the distance reason");
+        Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == null, "A distance refusal leaves activity available");
+        Check(SupportedEdits.WholeMoveRefusal(group, move) == "Two moving parts are more than 373 meters apart." &&
+            SupportedEdits.PlacementModes(group, move).Count == 0, "The Placement tab gives the distance reason and offers no whole-move modes");
     }
 
     // A group that holds a station click spot, or a construction controller outside a rail bridge, can't be moved as a

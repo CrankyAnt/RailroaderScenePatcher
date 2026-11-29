@@ -62,11 +62,12 @@ namespace RailroaderScenePatcher.Core {
                 if (!active) throw new InvalidOperationException("The gizmo gesture has ended");
                 var checkedPlacement = Copy(PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation));
                 engine.GuardMutation(identity, target, maps, expected);
+                var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
+                engine.CheckRelationships(target, previewState);
                 mutated = true; writingPreview = true;
                 // The preview sets the placement alone: activity stays as it is, including an explicit disable.
-                var recorded = Recorded(checkedPlacement);
-                scene.Apply(target, new ObjectState(recorded, null).LeavingActivity());
-                if (!SamePlacement(scene.Read(target).Placement, recorded)) throw new InvalidOperationException("Gizmo preview did not verify");
+                scene.Apply(target, previewState);
+                if (!SamePlacement(scene.Read(target).Placement, previewState.Placement)) throw new InvalidOperationException("Gizmo preview did not verify");
                 expected = Observed();
                 writingPreview = false; desired = checkedPlacement; result.Applied = true;
             } catch (Exception e) {

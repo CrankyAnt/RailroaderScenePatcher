@@ -41,6 +41,8 @@ To move a crossing's masts and bell together, move the setup through its crossin
 
 The masts, lights, gates, and bells move and rotate together, including equipment added by a mod. They keep their placement relative to the controller, including a mast or bell that you moved on its own. To move one added light, gate, or bell, edit it on the controller's **Connections** tab.
 
+If two moving parts are more than 373 meters apart, the **Placement** tab gives the reason. Move the equipment individually.
+
 These objects stay where they are:
 
 - The crossing pads and the whistle signs. Their track bindings set their places. To move a pad, see [rebind a crossing pad and regenerate its geometry](rebinding-crossing-pads.md).

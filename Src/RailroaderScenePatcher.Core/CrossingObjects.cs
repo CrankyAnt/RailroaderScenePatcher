@@ -39,6 +39,7 @@ namespace RailroaderScenePatcher.Core {
         public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }
         // Whether a placement moves the crossing as a whole; without it this capability moves no crossing.
         public bool MovesCrossing => crossing != null;
+        public string DistanceRefusal(object target) => crossing?.DistanceRefusal(target);
         // The terrain output that follows a ground mask of the crossing after a whole move.
         public DependentOutput Output(object target) => crossing?.Output(target) ?? DependentOutput.None;
         public void RetryOutput(object target) => crossing?.RetryOutput(target);
@@ -92,7 +93,7 @@ namespace RailroaderScenePatcher.Core {
             }
             if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity);
             if (state.Placement?.Following != null) throw new InvalidPatchDefinitionException(NoFollowing);
-            var refusal = state.Placement == null ? null : crossing.Refusal(target);
+            var refusal = state.Placement == null ? null : crossing.Refusal(target, state.Placement);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         public object Capture(object target) => crossing?.Capture(target);

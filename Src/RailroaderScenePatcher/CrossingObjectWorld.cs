@@ -63,6 +63,7 @@ namespace RailroaderScenePatcher {
         // Why the crossing cannot move now, or null: a ground mask below the crossing object that cannot be read and rebuilt.
         public string Refusal(object group) => GroupWorld.MaskProblem(group as GameObject);
         public GroupObservation Observe(object group) { var root = Crossing(group); return groups.Observe(root, root, null); }
+        public IEnumerable<object> WholeMoveParts(object group) => groups.WholeMoveParts(group);
         public void SetActive(object group, bool active) => throw new InvalidOperationException(CrossingObjectScene.NoActivity);
         // The crossing object, or a crossbuck that a held own placement puts back in it (PartHolds.Reassert).
         public void SetPlacement(object group, Placement placement) => groups.SetPlacement(group, placement);

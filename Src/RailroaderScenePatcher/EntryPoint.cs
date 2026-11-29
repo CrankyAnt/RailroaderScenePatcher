@@ -230,6 +230,7 @@ namespace RailroaderScenePatcher {
         // The crossing-object capability: whether it moves a crossing without signals as a whole decides the Placement
         // tab of its crossing object.
         CrossingObjectScene crossingObjectScene;
+        SceneObjects sceneObjects;
         float nextTrackFollow;
         const string FollowPlace = "Follow";
         readonly string[] placementFields = { "", "", "", "", "", "" };
@@ -325,7 +326,7 @@ namespace RailroaderScenePatcher {
                 PartHolds groupHolds = null;
                 try {
                     groupWorld = new GroupWorld(); var holds = groupHolds = new PartHolds();
-                    capabilities.Add(new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
+                    capabilities.Add(sceneObjects = new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
                     capabilities.Add(new ChildObjects(groupWorld, holds, masks: groundMasks));
                     markerScene?.UseGroups(groupWorld, holds);
                 } catch (Exception e) {
@@ -1135,7 +1136,7 @@ namespace RailroaderScenePatcher {
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
-            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; engine = null; inventory = null; native = null; selected = null;
+            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
             runtime = null; markerWorld = null; markerScene = null; spawnScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);

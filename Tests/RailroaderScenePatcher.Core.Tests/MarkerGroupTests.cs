@@ -37,6 +37,10 @@ static class MarkerGroupTests {
         public readonly Dictionary<FakeGroup, List<FakeMarker>> MarkersBelow = new Dictionary<FakeGroup, List<FakeMarker>>();
         public object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => pair.Value.Contains(target as FakeMarker)).Key;
         public Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
+        public override IEnumerable<object> WholeMoveParts(object group) =>
+            base.WholeMoveParts(group).Concat(MarkersBelow.TryGetValue((FakeGroup)group, out var markers) ? markers.Cast<object>() : Array.Empty<object>());
+        public override IReadOnlyList<double> Anchor(object target) =>
+            target is FakeMarker ? PlacementOf(target).Position : base.Anchor(target);
         public object FrameAbove(object target) => null;
         public object ModObjectOf(object target) => null;
         public Placement PlacementOf(object target) => target is FakeMarker marker
@@ -66,8 +70,7 @@ static class MarkerGroupTests {
         }
     }
 
-    // Bryson Signs as the base map fixture records it, with its group verdict from the generic rules: the root, one part
-    // of its own beside the markers, and the three markers below it, each bound to the track.
+    // Bryson Signs' group and marker identities with compact synthetic offsets for tests of permitted whole moves.
     sealed class Fixture {
         public readonly BaseMapFixture Map = new BaseMapFixture();
         public readonly Groups World = new Groups();
@@ -86,9 +89,9 @@ static class MarkerGroupTests {
             Signs.Position = new[] { Home[0] - World.Origin, Home[1], Home[2] };
             Signs.Parts.Clear(); Signs.Cullers.Clear();
             Post = Signs.Add(new FakePart { Id = "Sign Post#1", Offset = new[] { 2.0, 0, -1 } });
-            Speed = Marker(SpeedPath, "Mspd", "S9sc", "a", 120, new[] { 923.0, 0, 391 }, Turn.Yaw(30));
-            Yard = Marker(YardPath, "Myrd", "Sjdl", "b", 38.6, new[] { 557.0, 0, 244 }, Identity);
-            Yard1 = Marker(Yard1Path, "Myr1", "S9sc", "b", 10, new[] { -496.0, 0, -379 }, Turn.Yaw(-15));
+            Speed = Marker(SpeedPath, "Mspd", "S9sc", "a", 120, new[] { 92.0, 0, 39 }, Turn.Yaw(30));
+            Yard = Marker(YardPath, "Myrd", "Sjdl", "b", 38.6, new[] { 56.0, 0, 24 }, Identity);
+            Yard1 = Marker(Yard1Path, "Myr1", "S9sc", "b", 10, new[] { -50.0, 0, -38 }, Turn.Yaw(-15));
             World.Objects[Group] = new List<object> { Signs };
             World.MarkersBelow[Signs] = new List<FakeMarker> { Speed, Yard, Yard1 };
             World.SetActive(Signs, true); World.Mutations = 0; Markers.Mutations = 0;
@@ -127,9 +130,9 @@ static class MarkerGroupTests {
                 return Near(at, new[] { root[0] + t[0], root[1] + t[1], root[2] + t[2] }) && SameTurn(facing, Turn.Multiply(turn, rotation));
             }
             return Stands(At(Post), World.ObservePart(Post).Part.Placement.Rotation, new[] { 2.0, 0, -1 }, Identity)
-                && (except == Speed || Stands(At(Speed), Speed.Rotation, new[] { 923.0, 0, 391 }, Turn.Yaw(30)))
-                && (except == Yard || Stands(At(Yard), Yard.Rotation, new[] { 557.0, 0, 244 }, Identity))
-                && (except == Yard1 || Stands(At(Yard1), Yard1.Rotation, new[] { -496.0, 0, -379 }, Turn.Yaw(-15)));
+                && (except == Speed || Stands(At(Speed), Speed.Rotation, new[] { 92.0, 0, 39 }, Turn.Yaw(30)))
+                && (except == Yard || Stands(At(Yard), Yard.Rotation, new[] { 56.0, 0, 24 }, Identity))
+                && (except == Yard1 || Stands(At(Yard1), Yard1.Rotation, new[] { -50.0, 0, -38 }, Turn.Yaw(-15)));
         }
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {
             store = new Store(); editor = new NativeMapEditor();
@@ -142,6 +145,7 @@ static class MarkerGroupTests {
     internal static void Run() {
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();
+        OnlyDistancesBetweenMovingPartsLimitTheGroup();
         EachMarkerKeepsItsTrackBinding();
         RotatingTheGroupTurnsItsPartsAboutTheGroup();
         HistorySaveReloadAndRemoval();
@@ -184,6 +188,19 @@ static class MarkerGroupTests {
         Assert(Near(f.Root(), Shifted) && f.Together(Shifted), "The part and the markers moved with the root and kept their placement relative to each other: " + f.Where());
         var again = f.Where();
         Assert(f.Engine.Apply(Doc(Move("move", Shifted))).Outcomes["move"].Applied && f.Where() == again, "Repeated application adds no offset: " + f.Where());
+    }
+
+    static void OnlyDistancesBetweenMovingPartsLimitTheGroup() {
+        foreach (var distance in new[] { 373, 374 }) {
+            var f = new Fixture();
+            f.Speed.Position = new[] { f.Signs.Position[0] - 170, Home[1], Home[2] };
+            f.Yard1.Position = new[] { f.Signs.Position[0] - 170 + distance, Home[1], Home[2] };
+            var session = f.Session(out _, out var editor);
+            var edit = session.Edit(GroupId(), new Placement(Home, Quarter), null);
+            if (distance == 373) Assert(edit.Applied, "The group can rotate at 373 meters: " + edit.Error);
+            else Assert(!edit.Applied && edit.Error.Contains("373 meters") && f.World.Mutations == 0 && !editor.IsDirty,
+                "The group can't rotate when two parts are 374 meters apart, even with both within 373 meters of the root: " + edit.Error);
+        }
     }
 
     // After the move, each marker keeps the track binding it had: its serialized location, its registration in the
@@ -231,8 +248,8 @@ static class MarkerGroupTests {
             var f = new Fixture();
             var session = f.Session(out var store, out var editor);
             var marker = MarkerId(SpeedPath);
-            var atHome = new Placement(new[] { 5325.0, 10, 5736 }, Turn.Yaw(30));
-            var afterMove = new Placement(new[] { 4803.0, 11, 4425 }, Turn.Yaw(120));
+            var atHome = new Placement(new[] { 4494.0, 10, 5384 }, Turn.Yaw(30));
+            var afterMove = new Placement(new[] { 4451.0, 11, 5256 }, Turn.Yaw(120));
             if (partFirst) Assert(session.Edit(marker, atHome, null).Applied, "The speed sign takes its own placement");
             Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied, "The group moves and turns");
             if (!partFirst) Assert(session.Edit(marker, afterMove, null).Applied, "The speed sign can be placed in a group that has already moved");
@@ -270,19 +287,18 @@ static class MarkerGroupTests {
         Fixture WithInactiveYardLimit() {
             var fixture = new Fixture();
             fixture.Markers.SetActive(fixture.Yard, false);
-            // X and Z from the inactive Yard Limit's transform below Bryson Signs in the base map.
-            fixture.Yard.Position[0] = 4957.21923828125 - fixture.World.Origin;
-            fixture.Yard.Position[2] = 5588.79345703125;
+            fixture.Yard.Position[0] = 4457.21923828125 - fixture.World.Origin;
+            fixture.Yard.Position[2] = 5368.79345703125;
             return fixture;
         }
         var f = WithInactiveYardLimit();
         var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(MarkerId(SpeedPath), new Placement(new[] { 5325.0, 10, 5736 }, Turn.Yaw(30)), null).Applied,
+        Assert(session.Edit(MarkerId(SpeedPath), new Placement(new[] { 4494.0, 10, 5384 }, Turn.Yaw(30)), null).Applied,
             "The speed sign takes an independent two-metre offset");
         Assert(session.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Identity), null).Applied
             && session.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Quarter), null).Applied,
             "The group moves five metres and rotates by a quarter turn");
-        var expected = new[] { 4648.79345703125, 10, 4787.78076171875 };
+        var expected = new[] { 4428.79345703125, 10, 5287.78076171875 };
         Assert(!f.Yard.Active && Near(f.At(f.Yard), expected) && SameTurn(f.Yard.Rotation, Quarter),
             "The inactive yard limit rotates by its own offset: " + f.Where());
         Assert(editor.Save() == null, "Save writes the group and speed sign placements");
@@ -346,6 +362,8 @@ static class MarkerGroupTests {
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 3920.16, 529, 5015.7 }, Identity);
         var followed = session.Follow(MarkerId(YardPath), anchor);
         Assert(followed.Applied && f.Placed.Contains(f.Yard), "The yard limit follows its track: " + followed.Error);
+        f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4420.16, 529, 5015.7 }, Identity);
+        Assert(session.ReconcileTrackFollowing().Single().Value.Applied, "The track-following yard limit moves 500 meters with its track");
         var onTrack = f.At(f.Yard); var facing = (double[])f.Yard.Rotation.Clone();
         var moved = session.Edit(GroupId(), new Placement(Shifted, Quarter), null);
         Assert(moved.Applied && Near(f.Root(), Shifted) && f.Together(Shifted, 90, f.Yard), "The group moves and turns with its other markers: " + moved.Error + " " + f.Where());
@@ -361,13 +379,15 @@ static class MarkerGroupTests {
             Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90, fresh.Yard) && Near(fresh.At(fresh.Yard), onTrack) && fresh.Placed.Contains(fresh.Yard),
                 "A fresh load in key order " + String.Join(",", order.Select(p => p.Name)) + " keeps the yard limit on its track point: " + fresh.Where());
         }
-        f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 3930.16, 529, 5015.7 }, Identity);
+        f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4430.16, 529, 5015.7 }, Identity);
         var carried = session.ReconcileTrackFollowing().Single().Value;
         Assert(carried.Applied && Near(f.At(f.Yard), new[] { onTrack[0] + 10, onTrack[1], onTrack[2] }) && f.Together(Shifted, 90, f.Yard), "A later track move carries the yard limit along its track; the group stays: " + carried.Error + " " + f.Where());
         var stopped = session.StopFollowing(MarkerId(YardPath));
         Assert(stopped.Applied && !f.Placed.Contains(f.Yard), "Stop stores a fixed placement and ends the track's hold: " + stopped.Error);
         var standing = f.At(f.Yard);
-        Assert(session.Edit(GroupId(), new Placement(Home, Identity), null).Applied && !Near(f.At(f.Yard), standing), "A marker that no longer follows its track moves with its group again: " + f.Where());
-        editor.Undo(); editor.Undo(); Assert(f.Placed.Contains(f.Yard) && Near(f.At(f.Yard), standing), "Undo of Stop makes it follow its track again: " + f.Where());
+        var tooWide = session.Edit(GroupId(), new Placement(new[] { 4420.0, 10, 5345 }, Identity), null);
+        Assert(!tooWide.Applied && tooWide.Error.Contains("373 meters") && Near(f.At(f.Yard), standing),
+            "The distant fixed marker counts toward the whole-move limit again: " + tooWide.Error);
+        editor.Undo(); Assert(f.Placed.Contains(f.Yard) && Near(f.At(f.Yard), standing), "Undo of Stop makes it follow its track again: " + f.Where());
     }
 }
