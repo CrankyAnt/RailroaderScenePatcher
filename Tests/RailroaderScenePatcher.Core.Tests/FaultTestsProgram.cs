@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+#if SCENE_PATCHER_FAULTS
 using System;
 
 // The entry point of the fault build: it runs only the fault suites, which the normal core test run cannot reach.
@@ -19,3 +20,4 @@ static class FaultTestsProgram {
         }
     }
 }
+#endif
