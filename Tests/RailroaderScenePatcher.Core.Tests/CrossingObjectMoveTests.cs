@@ -151,6 +151,8 @@ static class CrossingObjectMoveTests {
         public Builder(Tree tree) { this.tree = tree; }
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
         public double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
+        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+            throw new NotSupportedException();
         public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) {
             var copy = (Node)Build(identity, source, placement, null, ids);
             var pads = copy.Kids.Where(k => k.Pad).ToList();

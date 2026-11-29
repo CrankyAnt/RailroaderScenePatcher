@@ -75,11 +75,13 @@ namespace RailroaderScenePatcher {
         }
         static Quaternion CopyRotation(Placement placement) =>
             new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
+        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+            Build(identity, source, placement, id, null, null, location);
         public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
             Build(identity, source, placement, markerId, partMarkerIds, null);
-        object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations) {
+        object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations, TrackLocation padLocation = null) {
             var from = source as GameObject;
             if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
             if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4) throw new InvalidOperationException(ModObjects.NeedsPlacement);
@@ -112,23 +114,18 @@ namespace RailroaderScenePatcher {
                 Prepare(from, made);
                 StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
                 var boundPads = locations == null ? new List<Component>() : Pads(made);
-                for (var i = 0; i < boundPads.Count; i++) {
-                    var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
-                    var at = locations[i];
-                    var lengths = world.SegmentLengths(at.Segment);
-                    if (lengths.Count != 1 || at.Distance > lengths[0] + 0.001)
-                        throw new InvalidOperationException("The copied crossing pad's track location is no longer on the track.");
-                    var fromA = at.End == "a" ? at.Distance : lengths[0] - at.Distance;
-                    world.SetLocation(boundPads[i].gameObject, PadDistance.Along(at.Segment, fromA, lengths[0]));
-                }
+                for (var i = 0; i < boundPads.Count; i++) BindPad(boundPads[i].gameObject, locations[i]);
                 OwnGlobalIds(made, identity.Path);
                 // A scene marker takes its own marker ID before it starts: under its source's ID its start would replace
                 // the source's registration in the track graph, which holds one entry per ID and segment.
                 if (markerId != null) {
                     var marker = made.GetComponent(Native.Type(TrackMarkerWorld.MarkerType)) ?? throw new InvalidOperationException("The source of this mod object has no track marker for its marker ID.");
                     SetMarkerId(marker, markerId);
-                    // A crossing pad's copy starts without a track location: its modder binds it to the track at its place.
-                    if (IsPad(marker)) Unbind(marker);
+                    if (IsPad(marker)) {
+                        ClearPadMesh(marker);
+                        if (padLocation != null) BindPad(made, padLocation);
+                        else Unbind(marker);
+                    }
                 }
                 // Entering its parent starts its components, at its placement.
                 made.transform.SetParent(parent, true);
@@ -149,6 +146,15 @@ namespace RailroaderScenePatcher {
                 if (made != null) { made.SetActive(false); UnityEngine.Object.Destroy(made); }
                 throw;
             }
+        }
+
+        void BindPad(GameObject pad, TrackLocation location) {
+            var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            var lengths = world.SegmentLengths(location.Segment);
+            if (lengths.Count != 1 || location.Distance > lengths[0] + 0.001)
+                throw new InvalidOperationException("The copied crossing pad's track location is no longer on the track.");
+            var fromA = location.End == "a" ? location.Distance : lengths[0] - location.Distance;
+            world.SetLocation(pad, PadDistance.Along(location.Segment, fromA, lengths[0]));
         }
 
 
@@ -254,11 +260,12 @@ namespace RailroaderScenePatcher {
         const string ControllerType = CrossingCoverageScene.ComponentType, SpanType = "Track.TrackSpan";
         static void SetMarkerId(Component marker, string id) =>
             (marker.GetType().GetField("id", Native.Flags) ?? throw new MissingFieldException(TrackMarkerWorld.MarkerType, "id")).SetValue(marker, id);
-        // Takes the track location of a crossing pad's copy, through the marker's own setter as a detach does, and the
-        // mesh the source's builder generated along the source's track. The pad's builder generates again once the
-        // pad is bound.
+        // Clears the copy's inherited location through the marker's own setter.
         static void Unbind(Component marker) {
             (marker.GetType().GetProperty("Location", Native.Flags) ?? throw new MissingMemberException(TrackMarkerWorld.MarkerType, "Location")).SetValue(marker, null, null);
+        }
+        // Discards the mesh the source's builder generated along the source's track.
+        static void ClearPadMesh(Component marker) {
             var builder = TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder);
             if (builder == null || !(TrackMarkerWorld.Field(builder, "meshContainer") is Transform container) || container == null) return;
             for (var child = container.childCount - 1; child >= 0; child--) UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
@@ -348,7 +355,7 @@ namespace RailroaderScenePatcher {
             }
             var pads = Pads(made);
             if (pads.Count != partMarkerIds.Count) throw new InvalidOperationException(ModObjects.PartMarkerIdCount(pads.Count, partMarkerIds.Count));
-            for (var i = 0; i < pads.Count; i++) { SetMarkerId(pads[i], partMarkerIds[i]); Unbind(pads[i]); }
+            for (var i = 0; i < pads.Count; i++) { SetMarkerId(pads[i], partMarkerIds[i]); Unbind(pads[i]); ClearPadMesh(pads[i]); }
         }
         // A key-value object with a global ID registers under that ID while it is enabled, and the game keeps its
         // values under the ID in the save and between the peers of a multiplayer game (GlobalKeyValueObject.OnEnable,

@@ -661,7 +661,10 @@ namespace RailroaderScenePatcher.Core {
             var target = parsed.Identity.At(root);
             var template = source ?? instead.Handle;
             object built;
-            if (parsed.PartTrackLocations != null) {
+            if (target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation) {
+                var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                built = pads.BuildPad(target, template, placement, markerId, padLocation);
+            } else if (parsed.PartTrackLocations != null) {
                 var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
                 built = pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations);
             } else if (partSources.Count != 0) {

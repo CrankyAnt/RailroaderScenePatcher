@@ -43,6 +43,8 @@ namespace RailroaderScenePatcher.Core {
         object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds);
     }
     public interface IModObjectPadScene {
+        // The standalone copy starts with its own marker ID and binding before it registers.
+        object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location);
         // The source pad's map position after placing the crossing at the proposed pose.
         double[] PlacedPadPosition(object crossing, object pad, Placement placement);
         // Locations and IDs correspond to the source pads in hierarchy order.

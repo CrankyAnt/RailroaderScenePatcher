@@ -64,6 +64,7 @@ static class ModObjectCrossingTests {
         readonly World world;
         public readonly List<object> BuiltFrom = new List<object>();
         public readonly List<string> PartIds = new List<string>();
+        public readonly List<string> StandaloneRegistrationsAtActivation = new List<string>();
         public Builder(World world) { this.world = world; }
         public IReadOnlyList<object> PartMarkers(object source) =>
             !(source is FakeMarker) && world.PadsOf.TryGetValue(source, out var pads) ? pads.Select(p => (object)p.Value).ToArray() : Array.Empty<object>();
@@ -83,19 +84,26 @@ static class ModObjectCrossingTests {
             return copy;
         }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
-        FakeMarker Pad(string path, string id, double[] position) {
-            var pad = new FakeMarker { Id = id, Segment = null, Position = new[] { position[0] - world.Pads.Origin, position[1], position[2] } };
+        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+            BuildStandalonePad(identity, source, placement, id, location);
+        FakeMarker Pad(string path, string id, double[] position, TrackLocation location = null) {
+            var pad = new FakeMarker { Id = id, Segment = location?.Segment, End = location?.End, Distance = location?.Distance ?? 0,
+                Position = new[] { position[0] - world.Pads.Origin, position[1], position[2] } };
             world.Pads.Objects[path] = new List<object> { pad };
             world.Pads.Made.Add(pad);
             world.Pads.Load(pad); world.Pads.Relative(pad);
             return pad;
         }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
+        FakeMarker BuildStandalonePad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) {
             BuiltFrom.Add(source);
-            if (source is FakeMarker) {
-                if (world.Pads.Objects.TryGetValue(identity.Path, out var there) && there.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
-                return Pad(identity.Path, markerId, placement.Position);
-            }
+            if (world.Pads.Objects.TryGetValue(identity.Path, out var there) && there.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
+            var pad = Pad(identity.Path, id, placement.Position, location);
+            StandaloneRegistrationsAtActivation.Add(pad.Id + "|" + world.Own(pad));
+            return pad;
+        }
+        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
+            if (source is FakeMarker) return BuildStandalonePad(identity, source, placement, markerId, null);
+            BuiltFrom.Add(source);
             object from = source, made;
             if (source is FakeCrossingObject unprotected) {
                 // The copy holds the crossbucks and pads of this crossing object alone, never those of a crossing beside it.
@@ -406,6 +414,7 @@ static class ModObjectCrossingTests {
         var item = Item(session, placed.Target);
         var copy = world.Pad(placed.Target.Path);
         Assert(copy != null && copy.Id == Draw(0) && (string)item[ReplacementMarkerIds.Member] == Draw(0) && (string)item["relationships"]?["trackMarker"]?["segment"] == "S9sc", "Place writes its own marker ID and destination binding");
+        Assert(world.Builder.StandaloneRegistrationsAtActivation.SequenceEqual(new[] { Draw(0) + "|S9sc|a|20" }), "Place activates the copy with its own ID and destination binding");
         Assert(world.Own(copy) == "S9sc|a|20" && world.Pads.Geometry(copy).Source?.Segment == "S9sc" && world.Own(world.SourcePad(0)) == "Sjdl|a|10" && world.SourcePad(0).Id == "Mpad1", "Place generates the pad on the destination track and preserves the source registration");
         var renamed = session.SetMarkerId(placed.Target, "Mnew1", null);
         Assert(renamed.Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "Set replacement marker ID gives it another ID: " + renamed.Error);
@@ -418,6 +427,7 @@ static class ModObjectCrossingTests {
         var result = next.Engine.Apply(store.Patch, "author/pack");
         var loaded = next.Pad(placed.Target.Path);
         Assert(result.Outcomes.Values.All(o => o.Applied) && loaded?.Id == "Mnew1" && next.Own(loaded) == "S9sc|a|20" && next.Own(next.SourcePad(0)) == "Sjdl|a|10", "A fresh load builds it with its ID and binding");
+        Assert(next.Builder.StandaloneRegistrationsAtActivation.SequenceEqual(new[] { "Mnew1|S9sc|a|20" }), "A fresh load activates the copy with its saved ID and binding");
     }
 
     static void ACrossingCopyBindsEachPadOnPlace() {
