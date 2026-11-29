@@ -40,7 +40,7 @@ namespace RailroaderScenePatcher {
             r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r) || IsCrossingTrackMarker(r));
 
         // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
-        static string MarkerIdOf(SceneObservation row) => !String.IsNullOrEmpty(row.Identity.PadMarkerId) ? row.Identity.PadMarkerId : row.MarkerId;
+        static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
         static int CrossingChildRank(SceneObservation row) {
             switch (row?.Family) {
                 case null: return 99;

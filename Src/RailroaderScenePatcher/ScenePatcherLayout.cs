@@ -953,7 +953,7 @@ namespace RailroaderScenePatcher {
             // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
-            if (IsGenericMarker) {
+            if (SupportsReplacementId) {
                 var reading = ReadSharers();
                 live.MarkerIdReason = CommandBand.MarkerIdUnavailable(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
             }
@@ -1293,7 +1293,7 @@ namespace RailroaderScenePatcher {
         // The tab's order, as in every tab: what can be operated first, what is only read below. Replacement targets
         // and the fields of the binding come first; the current binding and the other observed bindings follow.
         void DrawConnections(UIPanelBuilder builder) {
-            if (IsStarter) { DrawStarterLocation(builder); return; }
+            if (IsStarter) { DrawStarterLocation(builder); DrawMarkerId(builder); return; }
             if (HoldsConstructionSegments) { DrawConstructionSegments(builder); return; }
             var coverage = CommandBand.EditsCoverage(selected.Identity);
             // A crossing pad has the binding of its marker: setting it regenerates the pad along the track there.

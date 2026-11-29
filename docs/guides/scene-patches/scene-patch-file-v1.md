@@ -53,7 +53,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | `target` | object | Required. Must contain `scene`, `path`, and `component`. Optional `structure` is a string. Optional `padMarkerId` is a non-empty string that identifies a crossbuck or a whole crossing without signals at a shared hierarchy path. See [Objects that share a hierarchy path](#objects-that-share-a-hierarchy-path) for all three optional keys. |
 | `source` | object | Optional. Makes the modification a mod object: the scene object that the mod object is built from, written like a `target`. Requires `placement` and patcher 0.5.0 or later; see [Mod objects](#mod-objects). |
 | `teleportName` | string | Optional. The teleport name of a duplicated spawn point: its object name in the game. Allowed only in the modification of a mod object made from a spawn point. Requires patcher 0.5.0 or later; see [Mod objects](#mod-objects). |
-| `markerId` | string | Optional. The replacement ID of a generic track marker, or the marker ID of a mod object that is a scene marker. Requires patcher 0.5.0 or later; see Replacement ID below and [Mod objects](#mod-objects). |
+| `markerId` | string | Optional. The replacement ID of a supported scene marker, or the marker ID of a mod object that is a scene marker. Requires patcher 0.5.0 or later; see Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
 | `partTrackLocations` | array | Optional, in an unprotected crossing copy only. The starting track locations of its pads, in the same order as `partMarkerIds`. |
 | `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`; a track-following placement contains `mode`, `track`, `offset`, and `rotation`. See Placement below. |
@@ -184,18 +184,16 @@ The outliner lists a mod object under the place where it stands because its path
 
 ## Replacement ID
 
-`markerId` gives a generic track marker a replacement ID. The game registers a track marker's location under its marker ID. If more than one scene marker uses that ID, it is a duplicate marker ID. A change to one holder removes every holder's registration. A replacement ID gives the target its own ID, so its registration no longer uses the ID shared by the other holders.
+`markerId` gives a supported scene marker a replacement ID. The game registers a track marker's location under its marker ID. If more than one scene marker uses that ID, it is a duplicate marker ID. A change to one holder removes every holder's registration. A replacement ID gives the target its own ID, so its registration no longer uses the ID shared by the other holders.
 
 `markerId` must be a string. Omit it to keep the marker's ID from the loaded map. There is no detach form. `null` and any other non-string value fail the modification.
 
-`markerId` applies only to a generic track marker with the target structure `track-marker-v1`.
-
-Any other target, such as a crossing pad, a milepost, a starter placement marker, or an object that is not a marker, fails the modification before it changes anything, with `Only objects in the Generic track marker family can have a replacement ID.` The object's other modifications still apply.
+Generic track markers, mileposts, starter placement markers, and crossing pad markers can take a replacement ID. Other targets refuse the modification.
 
 The value must follow these rules, which the engine checks before it changes anything:
 
 - It is not empty or only whitespace, it does not begin or end with a space, and it does not begin with `passengerStop:` or `flare:`. The game uses these prefixes for its own track registrations.
-- It is not in use when the modification applies. The modification fails if another scene marker uses the value, a graph registration uses it for an object that is not a scene marker, or a map object in the map context uses it. The refusal names the object using it. The check reads the world at the time of application. Until the game loads the map object manager, every value fails the modification with a message asking you to try again after the map has loaded. If an earlier scene patch file in load order has already given the value to a marker, the later modification fails and the earlier one stays applied.
+- It is not in use when the modification applies. The modification fails if another scene marker uses the value, a graph registration uses it for an object that is not a scene marker, or a map object in the map context uses it. The refusal names the object using it. The check reads the world at the time of application. Until the game loads the map object manager, every value fails the modification with a message asking you to try again after the map has loaded. If two or more applicable loaded scene patch files declare the same new ID, the patcher refuses every declaration before any applies. The Player log names the ID and the mods in one warning. The files' other modifications still apply.
 - The same value in two modifications of one scene patch file fails both of them with `is used by more than one modification`. The value names one marker in the file.
 
 The replacement ID applies before the marker's `relationships.trackMarker`, its track-following placement, and its `active` value, in the same modification. One modification can therefore give the marker an ID and then enable, rebind, or track-follow it. Without the ID, the duplicate marker ID refuses those settings for every holder. Fixed `placement` is not affected by the duplicate marker ID.
@@ -658,7 +656,7 @@ The holders are the loaded scene markers with the target's marker ID and every s
 
 The file's other modifications still apply, including a fixed `placement` of the same marker. The exception is a marker with a map label below it that caches a different track group from the one at its location. Correcting that cache would require registering the marker again. A value equal to the marker's current value changes nothing and still applies, such as `"active": false` on an inactive marker or the location the marker already has.
 
-A modification that also sets `markerId` on the target to a different ID that is not in use is not refused for this reason. A holder that keeps the shared ID needs `dependsOn` for its own activity, binding, or track-following settings, as described in [replacement ID](#replacement-id). The replacement ID applies first, so the target's activity, binding, and track-following settings act under its own ID, and the other holders keep their registrations. See [replacement ID](#replacement-id). A `markerId` equal to the marker's current ID does not lift the refusal. A crossing pad takes no replacement ID, so its settings stay refused while another holder keeps its ID. A registration that another holder owns does not count as a registration of the target, so it does not fail the registration rule before changing anything.
+A modification that also sets `markerId` on the target to a different ID that is not in use is not refused for this reason. A holder that keeps the shared ID needs `dependsOn` for its own activity, binding, or track-following settings, as described in [replacement ID](#replacement-id). The replacement ID applies first, so the target's activity, binding, and track-following settings act under its own ID, and the other holders keep their registrations. See [replacement ID](#replacement-id). A `markerId` equal to the marker's current ID does not lift the refusal. A registration that another holder owns does not count as a registration of the target, so it does not fail the registration rule before changing anything.
 
 ### Crossing pad
 

@@ -56,14 +56,19 @@ namespace RailroaderScenePatcher.Core {
                 var identity = new TargetIdentity(from.Scene, ModObjects.Path(beside, scenePatchFileKey, key), from.Component, ModObjects.StructureOf(from.Structure));
                 var value = new JObject { ["target"] = identity.ToJson(), [ModObjects.SourceMember] = SourceJson(inspectedObject, from, origin) };
                 var drawn = new HashSet<string>(StringComparer.Ordinal);
-                if (ModObjects.IsSceneMarker(identity.Structure)) value[ReplacementMarkerIds.Member] = NewMarkerId(engine.ResolveUnique(from), next, drawn);
+                var isMarker = ModObjects.IsSceneMarker(identity.Structure);
                 // Each pad of a duplicated crossing gets a marker ID of its own, in the order the scene lists the pads.
                 // Without its original the mod object is built from an identical instance, which holds the same pads as
                 // the inspected object does.
                 object holder;
                 try { holder = engine.ResolveUnique(from); } catch (InvalidOperationException) { holder = origin; }
                 var parts = (scene as IModObjectPartScene)?.PartMarkers(holder) ?? Array.Empty<object>();
-                if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(part, next, drawn)).ToArray());
+                if (isMarker || parts.Count != 0) {
+                    var file = FileMarkerIds();
+                    var other = engine.OtherMarkerIdClaims(scenePatchFileKey);
+                    if (isMarker) value[ReplacementMarkerIds.Member] = NewMarkerId(engine.ResolveUnique(from), next, drawn, file, other);
+                    if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(part, next, drawn, file, other)).ToArray());
+                }
                 if (identity.Structure == CrossingObjectScene.Structure && parts.Count != 0) {
                     var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
                     var tracks = scene as ITrackPointLookup;
@@ -102,15 +107,11 @@ namespace RailroaderScenePatcher.Core {
         static readonly Random MarkerIdRandom = new Random();
         // A marker ID for a mod object made from the source: one that the source, every other scene marker, registration
         // and map object, and the replacement IDs of the scene patch file leave free.
-        string NewMarkerId(object source, Func<int, int> next, HashSet<string> drawn) {
+        string NewMarkerId(object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
             if (!(scene is IMarkerIdScene markers)) throw new InvalidOperationException(ReplacementMarkerIds.NotSupported);
-            var file = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in scenePatchFile?.Items ?? Enumerable.Empty<JObject>())
-                if (item[ReplacementMarkerIds.Member]?.Type == JTokenType.String) file.Add((string)item[ReplacementMarkerIds.Member]);
-            foreach (var item in scenePatchFile?.Items ?? Enumerable.Empty<JObject>())
-                foreach (var part in (item[ModObjects.PartMarkerIdsMember] as JArray)?.Where(t => t.Type == JTokenType.String) ?? Enumerable.Empty<JToken>()) file.Add((string)part);
             // An ID drawn earlier for the same mod object is taken too.
-            var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => file.Contains(candidate) || drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate) : markers.NewMarkerIdRefusal(source, candidate), out var reason);
+            var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate)
+                : MarkerIdClaims.Refusal(candidate, file, other, out _) ?? markers.NewMarkerIdRefusal(source, candidate), out var reason);
             if (id == null) throw new InvalidOperationException(reason);
             drawn.Add(id);
             return id;
@@ -129,6 +130,7 @@ namespace RailroaderScenePatcher.Core {
         // Puts the modification of a mod object into the scene patch file, builds the object and applies its state.
         // A failure removes the entry and whatever was built.
         object Establish(string key, TargetIdentity identity, JObject value) {
+            CheckMarkerIdDeclarations(null, value);
             scenePatchFile.Replace(key, value);
             object built = null;
             try {

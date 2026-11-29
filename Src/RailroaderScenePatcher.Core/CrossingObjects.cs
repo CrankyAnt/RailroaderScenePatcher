@@ -62,7 +62,7 @@ namespace RailroaderScenePatcher.Core {
                 var holder = holderOf == null ? below : holderOf(pad.Handle);
                 if (holder == null) continue;
                 if (!crossings.TryGetValue(holder, out var ids)) crossings[holder] = ids = new List<string>();
-                var id = pad.MarkerId;
+                var id = pad.OriginalPadMarkerId ?? pad.MarkerId;
                 if (!String.IsNullOrEmpty(id)) ids.Add(id);
             }
             if (crossings.Count == 0 && ModObjects.IsPath(target.Path) && members.Length != 0) crossings[below] = new List<string>();

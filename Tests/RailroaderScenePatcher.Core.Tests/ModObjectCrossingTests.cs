@@ -420,8 +420,7 @@ static class ModObjectCrossingTests {
         Assert(renamed.Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "Set replacement marker ID gives it another ID: " + renamed.Error);
         var taken = session.SetMarkerId(placed.Target, "Mpad2", null);
         Assert(!taken.Applied && copy.Id == "Mnew1", "An ID a pad of the map holds is refused: " + taken.Error);
-        var map = session.SetMarkerId(source, "Mnew2", null);
-        Assert(!map.Applied && map.Error == ReplacementMarkerIds.NotSupported && world.SourcePad(0).Id == "Mpad1", "A pad of the map still takes no replacement ID: " + map.Error);
+
         session.BeginSave(); session.CompleteNativeSave();
         var next = new World();
         var result = next.Engine.Apply(store.Patch, "author/pack");
@@ -664,14 +663,15 @@ static class ModObjectCrossingTests {
         var alarka = nodes.Where(n => n.Identity.Path == AlarkaPath).ToArray();
         Assert(alarka.Length == 1 && alarka[0].Identity.PadMarkerId == null, "A crossing with a path of its own needs no key");
         // The three crossings at one path, as the inventory lists them: each crossbuck names its crossing's pad marker
-        // ID, and each pad shows its own.
+        // ID, and each pad shows its own, including a pad that took a replacement ID.
         var listed = new List<SceneObservation>();
         foreach (var id in new[] { "Mold1", "Mold2", "Mold3" }) {
             foreach (var sign in new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)" })
                 listed.Add(new SceneObservation(new object(), new TargetIdentity(Scene, OldRiverPath + "/" + sign, SceneObjects.ComponentType, SceneObjects.Structure, id), SceneFamilies.SceneObject, true,
                     new double[] { 5350, 10, 5747 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement", category: SceneObjectCategories.GradeCrossing));
+            var currentId = id == "Mold2" ? "Mreplacement" : id;
             listed.Add(new SceneObservation(new object(), PadId(OldRiverPath + "/Crossing Pad"), SceneFamilies.CrossingPad, true, new double[] { 5350, 10, 5747 }, new double[] { 0, 0, 0, 1 },
-                new[] { SceneObservation.MarkerIdBinding(id, "Generic"), "Marker segment=Nnew; end=a; distance=20" }, Array.Empty<string>(), Array.Empty<string>(), "binding"));
+                new[] { SceneObservation.MarkerIdBinding(currentId, "Generic"), "Marker segment=Nnew; end=a; distance=20" }, Array.Empty<string>(), Array.Empty<string>(), "binding", originalPadMarkerId: id));
         }
         var logPending = OutlinerGrouping.LogPending;
         OutlinerGrouping.Result built;
@@ -682,7 +682,7 @@ static class ModObjectCrossingTests {
         // crossings beside it.
         foreach (var node in built.GroupNodes.Values.Where(n => n.Identity?.Path == OldRiverPath)) {
             var id = node.Identity.PadMarkerId;
-            Assert(node.Members.Count >= 2 && node.Members.All(m => m.Identity.PadMarkerId == id || InventoryPresentationState.MarkerIdOf(m) == id)
+            Assert(node.Members.Count >= 2 && node.Members.All(m => m.Identity.PadMarkerId == id || m.OriginalPadMarkerId == id)
                 && node.Members.Any(m => m.Family == SceneFamilies.CrossingPad), "The node of crossing " + id + " lists only its own members: " + String.Join(", ", node.Members.Select(m => m.Identity.Path + "/" + m.Identity.PadMarkerId)));
         }
         // Each pad, with the marker ID line the inventory writes, stands in the node of its own crossing.

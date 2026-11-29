@@ -160,6 +160,8 @@ namespace RailroaderScenePatcher.Core {
         public string MarkerIdNote { get; }
         public bool DuplicateMarkerId { get; }
         public ReferenceStatus MarkerIdStatus { get; }
+        // The pad's original marker ID keys its crossing and crossbucks after a replacement ID changes the live ID.
+        public string OriginalPadMarkerId { get; }
         public IEnumerable<string> MissingConstructionSegments => ConnectionReferences
             .Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment && reference.Status == ReferenceStatus.Missing)
             .Select(reference => reference.Id);
@@ -231,9 +233,10 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
-            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null) {
+            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null) {
             MarkerLocation = markerLocation;
             PadLength = padLength;
+            OriginalPadMarkerId = originalPadMarkerId;
             MarkerType = markerType;
             MarkerLocationStatus = markerLocationStatus;
             MarkerSegmentLength = markerSegmentLength;

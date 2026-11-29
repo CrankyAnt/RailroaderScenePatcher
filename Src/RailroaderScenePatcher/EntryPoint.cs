@@ -421,6 +421,7 @@ namespace RailroaderScenePatcher {
                 PatcherLog.Debug("The patcher couldn't prepare to change spawn points: " + e.GetBaseException().Message);
             }
             engine = new PatchEngine(capabilities);
+            if (inMapEditor) engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
             nativeDiagnostics = new NativePatchDiagnostics(Report);
             runtime = new PatchRuntime(engine, nativeDiagnostics, Version, Application.version);
         }

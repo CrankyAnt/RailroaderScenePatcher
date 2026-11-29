@@ -61,6 +61,8 @@ static class ReplacementMarkerIdTests {
     }
 
     public static void Run() {
+        RepairAndClearKeepTheRegistrationOfASameSegmentHolder();
+        ARegistrationClaimDoesNotCountAsARepairedDuplicate();
         ParseRefusesEmptyAndReservedIdsBeforeMutation();
         UniquenessNamesTheMarkerOrMapObjectThatUsesTheId();
         YardLimitRepairAppliesBeforeEnableAndRebind();
@@ -69,12 +71,12 @@ static class ReplacementMarkerIdTests {
         WhistleRepairLetsOneHolderBeDisabled();
         LoadOrderCollisionFailsTheLaterModification();
         TheSameIdInTwoModificationsFailsBoth();
-        OnlyGenericTrackMarkersTakeAReplacementId();
+        CrossingPadsTakeAReplacementId();
         RepeatedApplicationAndReentryConverge();
         FailedAttemptRestoresTheIdAndEveryRegistration();
         IncompleteCleanupBlocksTheRetryUntilRecheck();
         AWorldReloadReleasesTheBlockedRetry();
-        RefusalOffersTheReplacementIdForGenericMarkers();
+        RefusalOffersTheReplacementIdForSupportedMarkers();
         ActiveHolderShowsTheProblemAndInactiveHolderTheExplanation();
         ScenePatchEditingAppliesUndoesRemovesAndSaves();
         ScenePatchEditingRefusesBeforeMutation();
@@ -174,6 +176,34 @@ static class ReplacementMarkerIdTests {
     static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Item(string key, string path, string body) => "\"" + key + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}," + body + ",\"dependsOn\":[]}";
 
+    static void ARegistrationClaimDoesNotCountAsARepairedDuplicate() {
+        var w = new World();
+        var owner = new object();
+        w.Markers.Buckets["Sps"][w.Unrelated.Id] = ("a", 8, owner);
+        var target = Marker(UnrelatedPath);
+        var replacement = w.Session.SetMarkerId(target, "M-replace-registration-claim", null);
+        Assert(replacement.Applied && w.Session.RepairedMarkerId(target) == null
+            && ReferenceEquals(w.Markers.Buckets["Sps"]["Mown"].owner, owner), "A named-location registration still owns the ID and is not a scene marker: " + replacement.Error);
+    }
+
+    static void RepairAndClearKeepTheRegistrationOfASameSegmentHolder() {
+        var w = new World();
+        var peer = new FakeMarker { Id = w.Speed.Id, Segment = w.Speed.Segment, End = "a", Distance = 11 };
+        w.Markers.Objects["Signal"] = new List<object> { peer };
+        w.Markers.Load(peer);
+        var target = Marker(SpeedPath);
+        var before = w.Own(peer);
+        Assert(!BindingRules.Listed("Signal", false, false) && !CommandBand.OffersDuplicateRepair(null, true), "A signal has no inventory row or repair");
+        Assert(w.Markers.IdHolders(w.Speed).Problem(w.Speed, true, enabled: true) != null, "The enabled supported holder shows the duplicate problem even when a peer owns its registration");
+        Assert(before != "none" && w.Own(w.Speed) == "none", "The later same-segment registration owns the shared key");
+        var declared = w.Engine.Apply(Doc(Item("same-id", YardPath, "\"markerId\":\"Mg6m\""))).Outcomes["same-id"];
+        Assert(!declared.Applied && w.Own(peer) == before && w.Own(w.Speed) == "none", "A file cannot declare the marker's current ID when other holders claim it");
+        var repair = w.Session.SetMarkerId(target, "M-same-segment", null);
+        Assert(repair.Applied && w.Own(peer) == before && w.Own(w.Speed) != "none", "The repair registers the edited marker alongside the peer: " + repair.Error);
+        var clear = w.Session.SetMarkerId(target, null, null);
+        Assert(clear.Applied && w.Speed.Id == peer.Id && w.Own(peer) == before && w.Own(w.Speed) == "none", "Clearing preserves the existing registration under the shared ID: " + clear.Error);
+    }
+
     static void ParseRefusesEmptyAndReservedIdsBeforeMutation() {
         foreach (var (value, expected) in new[] {
             ("\"\"", ReplacementMarkerIds.Empty), ("\"   \"", ReplacementMarkerIds.Empty), ("7", ReplacementMarkerIds.NotAString),
@@ -253,9 +283,9 @@ static class ReplacementMarkerIdTests {
         // marker that already has its replacement ID can't start the repair again, and says so with its ID; Set ID on
         // the Connections tab stays available there, because its Marker ID section changes or clears the ID.
         Assert(CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, true, false) && CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, true), "A holder of a duplicate and a marker with a replacement ID show the repairs");
-        Assert(!CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, false) && !CommandBand.ShowsDuplicateRepairs(CrossingPadScene.Structure, true, true) && !CommandBand.ShowsDuplicateRepairs(null, true, false), "A marker that never shared its ID, and any other kind, shows none");
+        Assert(!CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, false) && CommandBand.ShowsDuplicateRepairs(CrossingPadScene.Structure, true, true) && !CommandBand.ShowsDuplicateRepairs(null, true, false), "A crossing pad with a duplicate offers repair. A marker of its own and an unsupported kind offer no repair");
         Assert(CommandBand.DuplicateRepairReason(true, null, "Mg6m") == null && CommandBand.DuplicateRepairReason(true, "Confirm or cancel the pending world choice first.", "Mg6m") == "Confirm or cancel the pending world choice first.", "With a duplicate the repair follows the replacement ID's reason");
-        Assert(CommandBand.DuplicateRepairReason(false, null, "Mg6m-yard") == "This marker already has replacement ID Mg6m-yard.", "The repaired marker says that it has its replacement ID: " + CommandBand.DuplicateRepairReason(false, null, "Mg6m-yard"));
+        Assert(CommandBand.DuplicateRepairReason(false, null, "Mg6m-yard") == "This marker already uses Marker ID Mg6m-yard as its replacement ID.", "The repaired marker says that it has its replacement ID: " + CommandBand.DuplicateRepairReason(false, null, "Mg6m-yard"));
         Assert(CommandBand.DuplicateRepairReason(false, null, "") == "This marker already has a replacement ID." && CommandBand.DuplicateRepairReason(false, null, null) == "This marker already has a replacement ID.", "An ID that could not be read is never printed empty");
     }
     // After a marker ID edit, its Undo or its Redo, the inventory observes again every other entry that holds the
@@ -305,7 +335,7 @@ static class ReplacementMarkerIdTests {
         Assert(result.Outcomes["unrelated"].Applied && w.Speed.Id == "Mg6m" && w.Yard.Id == "Mg6m", "The other modifications still apply and neither holder changes its id: " + w.Registrations());
         Assert(w.Registrations() == before.Replace("Mown:True:Nnew:Nnew|a|5", "Mown:False:Nnew:"), "Only the unrelated marker changed: " + w.Registrations());
     }
-    static void OnlyGenericTrackMarkersTakeAReplacementId() {
+    static void CrossingPadsTakeAReplacementId() {
         var world = new FakePadWorld();
         world.Segments["Sj7c"] = new List<double> { 400 }; world.Segments["Sx"] = new List<double> { 100 };
         const string PadPath = "World/Roads/Crossing/Crossing Pad", OtherPath = "World/Roads/Crossing (1)/Crossing Pad";
@@ -317,7 +347,7 @@ static class ReplacementMarkerIdTests {
         var engine = new PatchEngine(new CrossingPadScene(world, Capability.Unchecked));
         var json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"pad\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + PadPath + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + CrossingPadScene.Structure + "\"},\"markerId\":\"Mpad-2\",\"dependsOn\":[]}}}";
         var outcome = engine.Apply(json).Outcomes["pad"];
-        Assert(!outcome.Applied && outcome.Error == ReplacementMarkerIds.NotSupported && pad.Id == "Mpad" && world.Mutations == 0, "A crossing pad refuses a replacement ID with the reason: " + outcome.Error);
+        Assert(outcome.Applied && pad.Id == "Mpad-2" && other.Id == "Mpad" && world.Registrations(other).Any(r => r.HoldsMarker), "The crossing pad takes the replacement and the other holder keeps its registration: " + outcome.Error);
         // An object without a track marker refuses it too.
         var board = new Scene(); board.Objects["b"] = new List<object> { new Box { Rotation = new[] { 0.0, 0, 0, 1 } } };
         var boxed = new PatchEngine(board).Apply("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"b\":{\"target\":{\"scene\":\"s\",\"path\":\"b\",\"component\":\"c\"},\"markerId\":\"Mx\",\"dependsOn\":[]}}}").Outcomes["b"];
@@ -404,7 +434,7 @@ static class ReplacementMarkerIdTests {
         var applied = next.Engine.Apply(json, "pack").Outcomes["yard"];
         Assert(applied.Applied && next.Yard.Id == "Mg6m-yard" && next.Yard.Segment == "pi3pzp", "A new session applies the replacement ID: " + applied.Error + " " + next.Registrations());
     }
-    static void RefusalOffersTheReplacementIdForGenericMarkers() {
+    static void RefusalOffersTheReplacementIdForSupportedMarkers() {
         var w = new World();
         var refusal = w.Session.Edit(Marker(WhistlePaths[1]), null, false).Error;
         Assert(refusal.Contains(ReplacementMarkerIds.Offer), "The refusal of a generic marker offers the replacement ID: " + refusal);
@@ -416,7 +446,7 @@ static class ReplacementMarkerIdTests {
         pads.Objects["World/Roads/Crossing/Crossing Pad"] = new List<object> { pad }; pads.Objects["World/Roads/Crossing (1)/Crossing Pad"] = new List<object> { other };
         foreach (var m in new[] { pad, other }) { pads.Load(m); pads.Relative(m); pads.Generated(m); }
         var padRefusal = new PatchEngine(new CrossingPadScene(pads, Capability.Unchecked)).Apply("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"pad\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"World/Roads/Crossing/Crossing Pad\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + CrossingPadScene.Structure + "\"},\"active\":false,\"dependsOn\":[]}}}").Outcomes["pad"].Error;
-        Assert(padRefusal.Contains("Mpad") && !padRefusal.Contains(ReplacementMarkerIds.Offer), "A crossing pad's refusal does not offer the replacement ID: " + padRefusal);
+        Assert(padRefusal.Contains("Mpad") && padRefusal.Contains(ReplacementMarkerIds.Offer), "A crossing pad's refusal offers the replacement ID: " + padRefusal);
     }
     static void ActiveHolderShowsTheProblemAndInactiveHolderTheExplanation() {
         var w = new World();
@@ -491,10 +521,10 @@ static class ReplacementMarkerIdTests {
     // reason for any marker that does not take one, and Set id and Clear id state why they cannot be used.
     static void MarkerIdRowStatesItsReasons() {
         // A milepost and a starter placement marker are native track markers of type Generic too; the reason names the family.
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false) == "Only the Generic track marker family",
+        Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false) == "Requires a supported scene marker",
             "A marker of another family keeps the row disabled with its reason: " + RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false));
-        Assert(ReplacementMarkerIds.NotSupported == "Only objects in the Generic track marker family can have a replacement ID." && ReplacementMarkerIds.NotSupported.Contains(SceneFamilies.TrackMarker + " family"),
-            "The refusal names the family Generic track marker, not the marker type Generic that a milepost also shows: " + ReplacementMarkerIds.NotSupported);
+        Assert(ReplacementMarkerIds.NotSupported.Contains("supported scene marker"),
+            "The refusal names the requirement for a supported scene marker: " + ReplacementMarkerIds.NotSupported);
         Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mown", 0, false) == "No other object uses its marker ID", "A marker ID of its own needs no replacement");
         Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 1, false) == null && RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 0, true) == null,
             "A shared native id offers the replacement ID, and a marker that already has one keeps the row");
