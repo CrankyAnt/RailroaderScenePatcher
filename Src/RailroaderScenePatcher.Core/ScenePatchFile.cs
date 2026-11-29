@@ -177,7 +177,7 @@ namespace RailroaderScenePatcher.Core {
             // The construction segments are a set: their ids are written in ordinal order.
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };
-            static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "crossingEquipment", "constructionSegments" },
+            static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "crossingEquipment", "constructionSegments", "crossingBell" },
                 Member = name => name == "trackMarker" ? Location : name == "crossingCoverage" ? Coverage : name == "crossingEquipment" ? EquipmentEntries : name == "constructionSegments" ? ConstructionSegments : Unknown };
             static readonly Shape Target = new Shape { Known = new[] { "scene", "path", "component", "structure", TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember } };
             // A mod object's source: the members of a target, then the model and build of the source.

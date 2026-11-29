@@ -167,19 +167,21 @@ namespace RailroaderScenePatcher.Core {
         public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage) : this(placement, active, marker, coverage, null, null) { }
         public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage, CrossingEquipment equipment) : this(placement, active, marker, coverage, equipment, null) { }
         public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage, StarterSetting starter) : this(placement, active, marker, coverage, null, starter) { }
-        public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage, CrossingEquipment equipment, StarterSetting starter) { Placement = placement; Active = active; Marker = marker; Coverage = coverage; Equipment = equipment; Starter = starter; }
+        public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage, CrossingEquipment equipment, StarterSetting starter, string crossingBell = null) { Placement = placement; Active = active; Marker = marker; Coverage = coverage; Equipment = equipment; Starter = starter; CrossingBell = crossingBell; }
         public Placement Placement { get; }
-        internal ObjectState At(Placement placement) => new ObjectState(placement, Active, Marker, Coverage, Equipment, Starter) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = MarkerId };
+        internal ObjectState At(Placement placement) => new ObjectState(placement, Active, Marker, Coverage, Equipment, Starter, CrossingBell) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = MarkerId };
         public bool? Active { get; }
         // The track-marker relationship: a location or explicit detachment. Null leaves it untouched, and an object without one reads null.
         public MarkerBinding Marker { get; }
-        internal ObjectState WithMarker(MarkerBinding marker) => new ObjectState(Placement, Active, marker, Coverage, Equipment, Starter) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = MarkerId };
+        internal ObjectState WithMarker(MarkerBinding marker) => new ObjectState(Placement, Active, marker, Coverage, Equipment, Starter, CrossingBell) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = MarkerId };
         // The crossing-coverage relationship. Null leaves it untouched, and an object without one reads null. This mod's coverage
         // lists only its explicit circuits; observed coverage lists every circuit of the crossing.
         public CrossingCoverage Coverage { get; }
         // The crossing-equipment relationship: equipment added to a crossing controller. Null leaves it untouched, and an object
         // without one reads null. The mod's equipment lists only its explicit additions; observed equipment is complete.
         public CrossingEquipment Equipment { get; }
+        // Prototype relationship for the controller's own bell. Null leaves its sound untouched.
+        public string CrossingBell { get; }
         // The starter placement of a starter placement marker: the setup whose new-game car placement reads the marker, and
         // the marker's track location. Null leaves it untouched, and any other object reads null.
         public StarterSetting Starter { get; }
@@ -187,18 +189,18 @@ namespace RailroaderScenePatcher.Core {
         // reads. Null leaves it untouched, and an object without a construction controller reads null.
         public ConstructionSegments Segments { get; private set; }
         // The same state with this construction-segment setting.
-        public ObjectState WithSegments(ConstructionSegments segments) => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter) { LeavesActivity = LeavesActivity, Segments = segments, MarkerId = MarkerId };
+        public ObjectState WithSegments(ConstructionSegments segments) => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter, CrossingBell) { LeavesActivity = LeavesActivity, Segments = segments, MarkerId = MarkerId };
         // The id of a generic track marker. A modification's replacement ID, or null to leave the id untouched; a
         // generic track marker reads its current id, and any other object reads null.
         public string MarkerId { get; private set; }
         // The same state with this marker ID.
-        public ObjectState WithMarkerId(string markerId) => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = markerId };
+        public ObjectState WithMarkerId(string markerId) => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter, CrossingBell) { LeavesActivity = LeavesActivity, Segments = Segments, MarkerId = markerId };
         // Tells the two meanings of a null Active apart for an object whose activity follows a track group. True: this is
         // one modification's own state, and the application leaves the activity as it is, including an explicit disable
         // that another modification installed. False: this is the complete desired state, and a null Active returns the
         // object to its group-driven activity, which releases an explicit disable.
         public bool LeavesActivity { get; private set; }
-        public ObjectState LeavingActivity() => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter) { LeavesActivity = true, Segments = Segments, MarkerId = MarkerId };
+        public ObjectState LeavingActivity() => new ObjectState(Placement, Active, Marker, Coverage, Equipment, Starter, CrossingBell) { LeavesActivity = true, Segments = Segments, MarkerId = MarkerId };
     }
     // A map context that holds map patches, as the native map editor's does while it edits a map patch. In a save a map
     // patch is never in the map context.
@@ -473,7 +475,7 @@ namespace RailroaderScenePatcher.Core {
                 if (identity.Component != SpawnPoints.Component || identity.Structure != null && identity.Structure != SpawnPoints.Structure) return false;
                 var state = parsed.State;
                 if (parsed.Dependencies.Length != 0 || state.Placement?.Following != null || state.Marker != null || state.Coverage != null || state.Equipment != null ||
-                    state.Starter != null || state.Segments != null || state.MarkerId != null) {
+                    state.Starter != null || state.Segments != null || state.MarkerId != null || state.CrossingBell != null) {
                     unavailable = "Operation " + id + " needs world-load scheduling for dependencies, track-following placement, or relationships.";
                     return false;
                 }
@@ -713,7 +715,7 @@ namespace RailroaderScenePatcher.Core {
             if (!underlying.TryGetValue(target, out state)) underlying.Add(target, state = scene.Read(target));
             if (state?.Placement?.Frame == null || !(scene is IFramedScene framed)) return state;
             var now = framed.FramePlacement(target);
-            return now == null ? state : new ObjectState(state.Placement.InFrame(now), state.Active, state.Marker, state.Coverage, state.Equipment, state.Starter).WithSegments(state.Segments).WithMarkerId(state.MarkerId);
+            return now == null ? state : state.At(state.Placement.InFrame(now));
         }
         // Set for the duration of a reconciliation that resolves the same targets several times a second.
         internal Func<TargetIdentity, object> ResolveOverride;
@@ -866,7 +868,7 @@ namespace RailroaderScenePatcher.Core {
             // left them, so an addition the scene patch file no longer lists is removed.
             if (state?.Equipment != null) {
                 var standing = scene.Read(target)?.Equipment ?? state.Equipment;
-                state = new ObjectState(state.Placement, state.Active, state.Marker, state.Coverage, standing.Without(owner ?? ""), state.Starter).WithSegments(state.Segments).WithMarkerId(state.MarkerId);
+                state = new ObjectState(state.Placement, state.Active, state.Marker, state.Coverage, standing.Without(owner ?? ""), state.Starter, state.CrossingBell).WithSegments(state.Segments).WithMarkerId(state.MarkerId);
             }
             foreach (var item in own) state = Overlay(state, RecordedState(target, item.State));
             return Evaluate(state);
@@ -886,7 +888,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // One modification's state laid over a complete state: every value the modification sets replaces the one below.
         internal static ObjectState Overlay(ObjectState under, ObjectState mod) =>
-            new ObjectState(mod.Placement ?? under.Placement, mod.Active ?? under.Active, mod.Marker ?? under.Marker, CrossingCoverage.Overlay(under.Coverage, mod.Coverage), CrossingEquipment.Overlay(under.Equipment, mod.Equipment), StarterSetting.Overlay(under.Starter, mod.Starter))
+            new ObjectState(mod.Placement ?? under.Placement, mod.Active ?? under.Active, mod.Marker ?? under.Marker, CrossingCoverage.Overlay(under.Coverage, mod.Coverage), CrossingEquipment.Overlay(under.Equipment, mod.Equipment), StarterSetting.Overlay(under.Starter, mod.Starter), mod.CrossingBell ?? under.CrossingBell)
                 .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments)).WithMarkerId(mod.MarkerId ?? under.MarkerId);
         // The state with a track-following placement evaluated at its anchor's current native pose. Throws before any
         // mutation when the anchor does not resolve.
@@ -894,8 +896,7 @@ namespace RailroaderScenePatcher.Core {
             var following = state?.Placement?.Following;
             if (following == null) return state;
             if (!(scene is ITrackPoseScene tracks)) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
-            var evaluated = new ObjectState(following.Evaluate(tracks.TrackPose(following.Anchor)), state.Active, state.Marker, state.Coverage, state.Equipment, state.Starter).WithSegments(state.Segments).WithMarkerId(state.MarkerId);
-            return state.LeavesActivity ? evaluated.LeavingActivity() : evaluated;
+            return state.At(following.Evaluate(tracks.TrackPose(following.Anchor)));
         }
         Modification Effective(string id, SortedDictionary<string, JObject> entries, Dictionary<string, Modification> effective, List<Modification> order, Dictionary<Modification, object> targets, HashSet<string> visiting, string owner, HashSet<string> shared) {
             Modification known;
@@ -1035,13 +1036,19 @@ namespace RailroaderScenePatcher.Core {
             }
             if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("Invalid activity");
             MarkerBinding marker = null; CrossingCoverage coverage = null; CrossingEquipment equipment = null; ConstructionSegments segments = null;
+            string crossingBell = null;
             if (item["relationships"] != null) {
                 var relationships = item["relationships"] as JObject;
-                if (relationships == null || !Only(relationships, "trackMarker", "crossingCoverage", "crossingEquipment", "constructionSegments") || !relationships.HasValues) throw new InvalidOperationException("Unsupported relationships");
+                if (relationships == null || !Only(relationships, "trackMarker", "crossingCoverage", "crossingEquipment", "constructionSegments", "crossingBell") || !relationships.HasValues) throw new InvalidOperationException("Unsupported relationships");
                 if (relationships["trackMarker"] != null) marker = ParseTrackMarker(relationships["trackMarker"]);
                 if (relationships["crossingCoverage"] != null) coverage = ParseCoverage(relationships["crossingCoverage"]).OwnedBy(owner ?? "");
                 if (relationships["crossingEquipment"] != null) equipment = ParseEquipment(relationships["crossingEquipment"]).In(owner ?? "");
                 if (relationships["constructionSegments"] != null) segments = ParseSegments(relationships["constructionSegments"]);
+                if (relationships["crossingBell"] != null) {
+                    if (identity.Component != CrossingCoverageScene.ComponentType || !RequiredString(relationships, "crossingBell"))
+                        throw new InvalidOperationException("The crossing bell relationship requires a Bell identifier and a crossing controller");
+                    crossingBell = EquipmentSource.ForDefinition((string)relationships["crossingBell"]).Definition;
+                }
             }
             var starter = item["starterPlacement"] == null ? null : ParseStarter(item["starterPlacement"]);
             var markerId = item[ReplacementMarkerIds.Member] == null ? null : ParseMarkerId(item[ReplacementMarkerIds.Member]);
@@ -1053,8 +1060,8 @@ namespace RailroaderScenePatcher.Core {
                 partMarkerIds = list.Select(ParseMarkerId).ToArray();
                 if (partMarkerIds.Concat(new[] { markerId }).Where(x => x != null).Distinct(StringComparer.Ordinal).Count() != partMarkerIds.Length + (markerId == null ? 0 : 1)) throw new InvalidPatchDefinitionException(ModObjects.PartMarkerIdsShape);
             }
-            if (checkedPlacement == null && item["active"] == null && marker == null && coverage == null && equipment == null && starter == null && segments == null && markerId == null) throw new InvalidOperationException("Unsupported placement");
-            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter).WithSegments(segments).WithMarkerId(markerId), Dependencies = dependencies, Source = source, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds };
+            if (checkedPlacement == null && item["active"] == null && marker == null && coverage == null && equipment == null && starter == null && segments == null && markerId == null && crossingBell == null) throw new InvalidOperationException("Unsupported placement");
+            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId), Dependencies = dependencies, Source = source, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds };
         }
         // A replacement ID: a non-empty string that does not begin with an id prefix the game reserves. Its
         // uniqueness depends on the world and is checked when the modification applies.

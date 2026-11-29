@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher {
     // restore notifier after it is enabled. The controller's GameObjectCuller switches the devices in its list on and off;
     // the copy joins that list and takes the culler's current state. Model, material and animation assets are shared with the
     // source and stay loaded with the map; the copy owns only its GameObjects.
-    internal sealed class CrossingEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics {
+    internal sealed class CrossingEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics, ICrossingBellChoiceWorld {
         const string LampType = "Track.KeyValueLampMaterialController", GateType = "RollingStock.Controls.KeyValueBoolAnimator", OwnerType = "KeyValue.Runtime.KeyValueObject",
             CullerType = CullerTypes.GameObjectCuller, SpanType = "Track.TrackSpan", BellType = "Audio.IntegerLoopingPlayer", AnimatorType = "UnityEngine.Animator",
             AudioSourceType = "UnityEngine.AudioSource", TransformerType = "Helpers.WorldTransformer";
@@ -85,6 +85,12 @@ namespace RailroaderScenePatcher {
         internal string BellsUnavailable => bellsUnavailable;
         // Configures a controller's own bell again after it was enabled, or null while bells are unavailable on this build.
         internal Action<GameObject> ReconfigureBell => bells == null ? (Action<GameObject>)null : bells.ReconfigureNative;
+        public string BellDefinition(object target) => bells?.Selected(target as GameObject);
+        public void CheckBellDefinition(object target, string identifier) {
+            if (bells == null) throw new InvalidOperationException(bellsUnavailable);
+            if (bells.Selected((GameObject)target) != identifier) bells.CheckChoice((GameObject)target, identifier);
+        }
+        public void SetBellDefinition(object target, string identifier) => bells?.Select(target as GameObject, identifier);
         // Raises the warning of a bell whose audio fails to load after the apply: key, message and originator.
         internal Action<string, string, string> Warn { set { if (bells != null) bells.Warn = value; } }
         sealed class UnavailableBell { }
@@ -237,13 +243,13 @@ namespace RailroaderScenePatcher {
                         position, rotation, child.name, places[o], crossingPosition, crossingRotation, identity));
                 }
             }
-            // The bell definitions the game uses at grade crossings, eligible or with their reason, for the inspected controller;
-            // other bell definitions of the content library are no sources. A failure to read them leaves the devices listed
-            // and names the reason in one rejected entry.
+            // Prototype bell choices use the loaded mod packs and the game's own crossing definition.
             if (bells == null) result.Add(SourceCandidate.UnavailableBells(bellsUnavailable));
             else if (target is GameObject destination && Loaded(destination)) {
                 try {
-                    result.AddRange(BellPattern.Sources(bells.Sources, bells.All(), b => b.Identifier, b => b.Name, b => SourceProblem(b, destination, EquipmentAddition.BellPattern)));
+                    var library = bells.All();
+                    var identifiers = library.Where(b => bells.IsChoice(b.Identifier)).Select(b => b.Identifier).Append(bells.DefaultIdentifier);
+                    result.AddRange(BellPattern.Sources(identifiers, library, b => b.Identifier, b => b.Name, b => SourceProblem(b, destination, EquipmentAddition.BellPattern)));
                 } catch (Exception e) {
                     PatcherLog.Warning("The patcher couldn't list bell definitions from the game's content library. Report this to the patcher maintainer.", e);
                     result.Add(SourceCandidate.UnavailableBells(EquipmentAddition.BellDefinitionsUnreadable));

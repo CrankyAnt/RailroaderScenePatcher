@@ -1116,6 +1116,7 @@ namespace RailroaderScenePatcher {
         // so the scrolling tab body shows its name, ID and position.
         // The kind of the open equipment form, as its labels name it.
         string EquipmentKind => equipmentSource?.IsDefinition == true ? "bell" : "light or gate";
+        const string BellSound = "Bell sound", SetBellSound = "Set crossing bell sound";
         static string AddedEquipmentFamily(EquipmentSource source) => source.IsDefinition ? CommandBand.AddedBellFamily : CommandBand.AddedEquipmentFamily;
         bool revealEquipmentForm;
         void DrawEquipmentForm(UIPanelBuilder builder) {
@@ -1131,6 +1132,21 @@ namespace RailroaderScenePatcher {
                 if (equipmentEdited != null) {
                     label.Tooltip("Equipment", equipmentLabel);
                     FitEquipmentText(label.GetComponent<TMP_Text>(), AddedEquipmentFamily(equipmentSource), equipmentLabel, value => "<b>" + Literal(value) + "</b>");
+                }
+                if (bell && attachment != null) {
+                    FieldLabel(builder, BellSound);
+                    Line(builder, Literal(equipmentLabel), null, null);
+                    IReadOnlyList<SourceCandidate> sounds = Array.Empty<SourceCandidate>();
+                    try { sounds = attachment.Session.EquipmentSources(selected.Identity, out _); } catch { }
+                    foreach (var sound in sounds.Where(c => c.Source.IsDefinition && c.Source.Definition != equipmentSource.Definition)) {
+                        var name = InventoryPresentationState.EquipmentSourceName(sound);
+                        Button(builder, "Use " + name, () => {
+                            equipmentSource = sound.Source;
+                            equipmentLabel = name;
+                            preparedEquipment = null;
+                            FieldsChanged();
+                        }).Inactive((ChoiceBlock ?? block) != null);
+                    }
                 }
                 FieldLabel(builder, "Equipment ID");
                 if (block != null) Line(builder, Literal(equipmentFields[0] ?? ""), "Equipment ID", block, 30);
@@ -1215,6 +1231,22 @@ namespace RailroaderScenePatcher {
                 var name = InventoryPresentationState.EquipmentSourceName(source);
                 Button(builder, "Use " + name, () => UseSource(attachment.Session, source)).Inactive(wait != null)
                     .Tooltip("Use " + name, CommandBand.Tooltip(UseTip("Add a bell to this crossing using this definition's sound. It rings when the crossing controller rings its own bell."), wait));
+            }
+            // Prototype choices share the addition picker. Existing-bell choices apply immediately through native history.
+            if (attachment != null && bells.Length != 0) {
+                Section(builder, "Existing bell sound");
+                string chosen = null;
+                try { chosen = attachment.Session.CrossingBell(identity); }
+                catch (Exception e) { PlainLabel(builder, "Bell sound unavailable. " + CommandBand.Sentence(e.GetBaseException().Message)); }
+                if (chosen == null) return;
+                var currentSound = bells.FirstOrDefault(c => c.Source.Definition == chosen);
+                Line(builder, Literal(currentSound == null ? chosen : InventoryPresentationState.EquipmentSourceName(currentSound)), BellSound, chosen);
+                foreach (var sound in bells.Where(c => c.Source.Definition != chosen)) {
+                    var name = InventoryPresentationState.EquipmentSourceName(sound);
+                    Button(builder, "Set to " + name, () => Edit(BellPlace, SetBellSound,
+                        (session, inspection) => session.SetCrossingBell(identity, sound.Source.Definition, inspection)))
+                        .Inactive(wait != null).Tooltip(SetBellSound, CommandBand.Tooltip("Change the sound of this crossing's own bell.", wait));
+                }
             }
         }
         void EquipmentNameField(UIPanelBuilder builder, EquipmentAddition item, string name, bool built) {
@@ -2091,7 +2123,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Crossing coverage", "Each circuit has an approach A, an island, and an approach B. Select which tracks the circuit covers, or detach it. A nearby track is covered only if it's part of a circuit. Click Preview to see the result for every circuit before you click Apply." },
                     new[] { "Detection addition", "To give an extra track its own circuit, enter an ID, click Add detection, and select the tracks for its three spans. Use Delete to remove the addition." },
                     new[] { "Lights and gates", "To add a copy of a light or gate already loaded in the crossing's scene, click its Use button. The crossing controller operates it and shows or hides it with its own equipment. The list shows only usable choices. A source shared by several crossings appears once." },
-                    new[] { "Bells", "Add a bell that sounds like one the game uses at grade crossings. It rings whenever the crossing controller rings its own bell. The list shows only usable choices. If several crossings use the same bell definition, it appears once." },
+                    new[] { "Bells", "Add a bell or change the sound of the crossing's own bell. The sound choices come from the game and loaded mod packs. The list shows only usable choices. If several crossings use the same bell definition, it appears once. An added bell rings when the crossing controller rings its own bell." },
                     new[] { "Crossing pad", "A pad uses its marker's binding. Setting the binding rebuilds the pad along the track at that location and leaves the pad object in place. To hide the pad, disable it. Detach is unavailable." },
                     new[] { "Milepost", "Set a milepost's track binding to register its marker at that track location. The post stays in place and keeps its model and mile value." },
                     new[] { "Replacement marker ID", "The game uses this ID to register the marker's track location. If scene markers share an ID, changing one removes all their registrations. The patcher therefore refuses changes to Enabled, the binding, and Follow. Click Generate or enter an unused ID, then click Set replacement ID. This marker gets the new ID and the others keep their registrations. Click Clear replacement ID to restore the underlying ID." },

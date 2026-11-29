@@ -617,7 +617,7 @@ namespace RailroaderScenePatcher.Core {
                 if (items.Count(i => !ReferenceEquals(i, item) && TargetKey(i) == key) != 0) return null;
                 desired = FollowDesired(target, parsed);
                 prior = scene.Read(target);
-                if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
+                if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || prior.CrossingBell != desired.CrossingBell || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
                 placement.PreflightPlacement(target);
             } catch (Exception) { return null; }
             var outcome = new Outcome { ResolvedTarget = target, Target = parsed.Identity };
@@ -958,6 +958,15 @@ namespace RailroaderScenePatcher.Core {
             if (addition == null) throw new ArgumentNullException(nameof(addition));
             return Change("Edit crossing equipment", target, inspected, existing => EquipmentValue(target, existing, addition, null), null, "equip-", keepsRefusal: true, corrected: addition.Id);
         }
+        public string CrossingBell(TargetIdentity target) => scene.Read(engine.ResolveUnique(target)).CrossingBell;
+        public Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget inspected = null) =>
+            Change("Set crossing bell sound", target, inspected, existing => {
+                var value = existing == null ? new JObject { ["target"] = TargetJson(target), ["dependsOn"] = new JArray() } : (JObject)existing.DeepClone();
+                var relationships = value["relationships"] as JObject ?? new JObject();
+                relationships["crossingBell"] = EquipmentSource.ForDefinition(identifier).Definition;
+                if (relationships.Parent == null) value["relationships"] = relationships;
+                return value;
+            }, null, "bell-");
         // Why the modification value would be refused without its other refused additions, or null: the refusal the corrected
         // addition brings or keeps. An addition counts as refused when its own source or pattern is refused.
         // key is the modification's key: value may be a detached copy, which carries no key of its own.
@@ -1472,6 +1481,10 @@ namespace RailroaderScenePatcher.Core {
             // A mod object always keeps its placement: it has no place without this mod.
             if (value[ModObjects.SourceMember] == null && Changed(existing?["placement"], value["placement"]) && state.Placement != null && state.Placement.Following == null && SamePlacement(state.Placement, under.Placement)) result.Remove("placement");
             var relationships = result["relationships"] as JObject;
+            if (relationships != null && Changed(existing?["relationships"]?["crossingBell"], relationships["crossingBell"]) && state.CrossingBell == under.CrossingBell) {
+                relationships.Remove("crossingBell");
+                if (!relationships.HasValues) result.Remove("relationships");
+            }
             if (relationships != null && Changed(existing?["relationships"]?["trackMarker"], relationships["trackMarker"]) && state.Marker != null && under.Marker != null && MarkerBinding.Same(state.Marker, under.Marker)) {
                 relationships.Remove("trackMarker");
                 if (!relationships.HasValues) result.Remove("relationships");
@@ -1779,7 +1792,7 @@ namespace RailroaderScenePatcher.Core {
         // as current after its track turned by less than that angle, and the object would not follow.
         const double AngleToleranceDegrees = 0.01;
         static bool Same(ObjectState a, ObjectState b) {
-            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
+            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.CrossingBell != b.CrossingBell || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
             for (var i = 0; i < 3; i++) if (Math.Abs(a.Placement.Position[i] - b.Placement.Position[i]) > 0.01) return false;
             double dot = 0, la = 0, lb = 0;
             for (var i = 0; i < 4; i++) { dot += a.Placement.Rotation[i] * b.Placement.Rotation[i]; la += a.Placement.Rotation[i] * a.Placement.Rotation[i]; lb += b.Placement.Rotation[i] * b.Placement.Rotation[i]; }

@@ -33,7 +33,7 @@ class FakeBell {
 }
 // Controlled equipment world: devices by scene and path, bell definitions by identifier, and additions the patcher owns
 // beneath each crossing controller.
-class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics {
+class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics, ICrossingBellChoiceWorld {
     public static readonly string[] Keys = { "lights", "gates" };
     public sealed class Added {
         public FakeCrossing Controller; public FakeDevice Copy; public EquipmentAddition Record;
@@ -49,6 +49,16 @@ class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificati
     public const string CrossingBell = "rr/bell-uss-teardrop-crossing-rh";
     // The bell definitions the game uses at grade crossings: the bell sources.
     public readonly List<string> CrossingBells = new List<string> { CrossingBell };
+    readonly Dictionary<object, string> nativeBells = new Dictionary<object, string>();
+    public string BellDefinition(object target) => nativeBells.TryGetValue(target, out var identifier) ? identifier : CrossingBell;
+    public void CheckBellDefinition(object target, string identifier) {
+        var bell = Bells.SingleOrDefault(b => b.Identifier == identifier);
+        if (bell == null || SourceProblem(bell, target, EquipmentAddition.BellPattern) != null) throw new InvalidOperationException("Invalid bell definition");
+    }
+    public void SetBellDefinition(object target, string identifier) {
+        if (identifier == null || identifier == CrossingBell) nativeBells.Remove(target);
+        else nativeBells[target] = identifier;
+    }
     // Loaded audio references the bells hold; each release lowers it. A bell that is built and loading holds none yet.
     public int AudioReferences, PendingLoads;
     // Loads complete later, as in the game, where the load continues on a later frame: FinishLoads stands for that frame.
@@ -192,6 +202,7 @@ static class EquipmentTests {
         EquipmentChoicesDistinguishSameNamedDevicesBySetup();
         EquipmentChoicesCompareTheRemainingSetupWhenAMemberIsAbsent();
         EquipmentChoicesKeepTheFirstUsableSourceOfEachModel();
+        CustomBellChoicesSurviveSaveAndReload();
         AdditionConstructsThroughTheController();
         EligibilityFollowsThePatternAcrossModels();
         UnresolvedAndNonconformingSourcesChangeNothing();
@@ -436,6 +447,37 @@ static class EquipmentTests {
         var paths = session.EquipmentSources(Crossing).Select(c => c.Source.Path).ToArray();
         Assert(paths.SequenceEqual(new[] { "World/A/Signal 1", "World/B/Signal 1" }),
             "An absent member does not prevent matching equivalent sources or distinguishing different lamp setups: " + String.Join(", ", paths));
+    }
+    static void CustomBellChoicesSurviveSaveAndReload() {
+        const string custom = "example/dutch-bell";
+        var (f, session, mapEditor, store) = Session();
+        void LoadBells(Fixture fixture) {
+            fixture.World.Bell();
+            fixture.World.Bell(custom);
+            fixture.World.CrossingBells.Add(custom);
+        }
+        LoadBells(f);
+        var choices = session.EquipmentSources(Crossing);
+        var customSource = choices.Single(c => c.Source.Definition == custom);
+        Assert(session.CrossingBell(Crossing) == FakeEquipmentWorld.CrossingBell, "A crossing starts with the game's bell");
+        var native = session.SetCrossingBell(Crossing, custom);
+        Assert(native.Applied && session.CrossingBell(Crossing) == custom, "The existing bell switches to the selected definition: " + native.Error);
+        var placement = new Placement(new double[] { 10, 0, 7 }, new double[] { 0, 0, 0, 1 });
+        var addition = new EquipmentAddition("extra-bell", customSource.Pattern, customSource.Source, placement);
+        Assert(session.AddEquipment(Crossing, addition).Applied && mapEditor.Save() == null, "Both bell choices save together");
+        var relationships = JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["relationships"];
+        Assert((string)relationships["crossingBell"] == custom && (string)relationships["crossingEquipment"]["extra-bell"]["source"]["definition"] == custom, "The two bell sound identifiers are stored separately");
+        var fresh = new Fixture();
+        LoadBells(fresh);
+        var reloaded = new PatchEngine(fresh.Scene).Apply(store.Patch);
+        Assert(reloaded.Outcomes.Values.Single().Applied && fresh.World.BellDefinition(fresh.Crossing) == custom
+            && fresh.World.BellDefinition(fresh.Other) == FakeEquipmentWorld.CrossingBell && fresh.Live.Single().Bell.Identifier == custom,
+            "Reload reapplies both choices to the edited crossing only");
+        Assert(session.SetCrossingBell(Crossing, FakeEquipmentWorld.CrossingBell).Applied && session.CrossingBell(Crossing) == FakeEquipmentWorld.CrossingBell
+            && f.Live.Single().Bell.Identifier == custom, "Returning the existing bell to the game sound keeps the added bell");
+        var builtIn = choices.Single(c => c.Source.Definition == FakeEquipmentWorld.CrossingBell);
+        Assert(session.AddEquipment(Crossing, new EquipmentAddition(addition.Id, builtIn.Pattern, builtIn.Source, placement)).Applied
+            && f.Live.Single().Bell.Identifier == FakeEquipmentWorld.CrossingBell, "The added bell switches back under the same equipment ID");
     }
     static void EquipmentChoicesKeepTheFirstUsableSourceOfEachModel() {
         var (f, session, mapEditor, store) = Session();
