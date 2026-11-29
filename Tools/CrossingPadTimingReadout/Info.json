@@ -1,0 +1,10 @@
+{
+  "identifier": "crankyant/crossing-pad-timing",
+  "name": "CrankyAnt",
+  "author": "CrankyAnt",
+  "version": "0.1.0",
+  "assemblies": ["CrossingPadTimingReadout.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.2", "crankyant/scene-patcher >=0.5.0"]
+  }
+}
