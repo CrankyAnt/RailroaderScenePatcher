@@ -337,7 +337,11 @@ namespace RailroaderScenePatcher {
                 catch (Exception e) {
                     capabilities.AddUnavailable(ConstructionSceneryScene.Structure, e.GetBaseException().Message);
                 }
-                try { capabilities.Add(new CrossingPadScene(new CrossingPadWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked, groundMasks)); }
+                try {
+                    var pads = new CrossingPadWorld { KnownReferrers = KnownReferrers };
+                    ((ModObjectWorld)capabilities.ModObjectWorld).PadWorld = pads;
+                    capabilities.Add(new CrossingPadScene(pads, Capability.Unchecked, groundMasks));
+                }
                 catch (Exception e) {
                     capabilities.AddUnavailable(CrossingPadScene.Structure, e.GetBaseException().Message);
                     PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + e.GetBaseException().Message);

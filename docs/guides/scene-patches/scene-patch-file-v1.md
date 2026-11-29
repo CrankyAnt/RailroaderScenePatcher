@@ -55,6 +55,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | `teleportName` | string | Optional. The teleport name of a duplicated spawn point: its object name in the game. Allowed only in the modification of a mod object made from a spawn point. Requires patcher 0.5.0 or later; see [Mod objects](#mod-objects). |
 | `markerId` | string | Optional. The replacement ID of a generic track marker, or the marker ID of a mod object that is a scene marker. Requires patcher 0.5.0 or later; see Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
+| `partTrackLocations` | array | Optional, in an unprotected crossing copy only. The starting track locations of its pads, in the same order as `partMarkerIds`. |
 | `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`; a track-following placement contains `mode`, `track`, `offset`, and `rotation`. See Placement below. |
 | `active` | boolean | Optional. `false` disables the object, `true` enables it. Generic activity requires patcher 0.2.0 or later; track-marker activity requires 0.5.0 or later. |
 | `relationships` | object | Optional. Explicit relationship settings; see Relationships below. Requires patcher 0.5.0 or later. |
@@ -131,7 +132,9 @@ The mod object's `placement` is where the patcher builds the crossing. A later c
 
 A mod object made from a crossing object without signals copies that crossing as one object. The crossing object contains its crossbucks and crossing pads. It has no controller. Its `source` and `target` use component `UnityEngine.Transform` and structure `crossing-object-v1`. The structure is required because that component also names every group. If crossings share a path, as the three under `World/Roads Bryson/Old River Rd` do, add `padMarkerId` to `source` to identify the crossing by its pad's marker ID. The mod object copies the crossbucks and pads, but not the whistle signs. `partMarkerIds` assigns a marker ID to each copied pad. To modify a copied crossbuck or pad, target its path below the mod object's path. A `relationships` member makes the modification fail with `You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.` The `placement` moves the whole crossing. `active` and a track-following placement are refused; see [Crossing without signals](#crossing-without-signals).
 
-A mod object made from a crossing pad has its own `markerId` and no track binding. Its target uses `crossing-pad-v1`. The mod object stands beside the crossing that contains the source, outside the crossing itself. Its path starts with the crossing's parent path, followed by the pad's name and the mark.
+When you place an unprotected crossing copy, the game looks for track near each copied pad. Scene Patcher writes the results to `partTrackLocations`. The array contains one object with `segment`, `end`, and `distance` per entry in `partMarkerIds`. If you omit this member in an existing file, the copied pads start without bindings and can get them through separate modifications. To change a copied pad's starting binding in the editor, rebind that pad.
+
+A mod object made from a crossing pad has its own `markerId`. On Place, Scene Patcher writes the track location the game finds to `relationships.trackMarker`. Place requires track near the pad. Its target uses `crossing-pad-v1`. The mod object stands beside the crossing that contains the source, outside the crossing itself. Its path starts with the crossing's parent path, followed by the pad's name and the mark.
 
 A mod object made from a spawn point keeps its source's radius. The patcher builds it when the world loads, so it isn't available before a new game starts and can't be the starting point. Its priority is one below the lowest priority among the map's loaded spawn points, including disabled ones. If a map spawn point has the same name, `/tp` picks the map spawn point first.
 
@@ -797,7 +800,7 @@ When Save writes the scene patch file, it uses this order:
 - Scene patch file root: `formatVersion`, `sourceMap`, `modifications`, then unknown members.
 - `sourceMap`: `mapId`, then unknown members.
 - The keys of `modifications`, `circuits`, `additions`, and `crossingEquipment` are in ordinal order.
-- A modification: `target`, `source`, `teleportName`, `markerId`, `partMarkerIds`, `relationships`, `starterPlacement`, `placement`, `dependsOn`, `active`, then unknown members.
+- A modification: `target`, `source`, `teleportName`, `markerId`, `partMarkerIds`, `partTrackLocations`, `relationships`, `starterPlacement`, `placement`, `dependsOn`, `active`, then unknown members.
 - `target` and `source`: `scene`, `path`, `component`, `structure`, `padMarkerId`, `markerId`, `mapPosition`; in `source`, then `build`.
 - `relationships`: `trackMarker`, `crossingCoverage`, `crossingEquipment`, `constructionSegments`.
 - `constructionSegments`: `segments`, `detach`. The values of `segments` are in ordinal order when it is an array of strings.

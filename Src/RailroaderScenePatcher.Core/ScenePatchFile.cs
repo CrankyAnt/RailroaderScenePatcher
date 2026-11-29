@@ -164,8 +164,10 @@ namespace RailroaderScenePatcher.Core {
             internal Func<string, Shape> Member = name => Unknown;
             // The values of an array of strings are written in ordinal order.
             internal bool SortedStrings;
+            internal Shape ArrayItem;
             internal static readonly Shape Unknown = new Shape();
             static readonly Shape Location = new Shape { Known = new[] { "segment", "end", "distance" } };
+            static readonly Shape PartLocations = new Shape { ArrayItem = Location };
             static readonly Shape Span = new Shape { Known = new[] { "from", "to" }, Member = name => name == "from" || name == "to" ? Location : Unknown };
             static readonly Shape Entry = new Shape { Known = new[] { "approachA", "island", "approachB", "detach" }, Member = name => name == "approachA" || name == "island" || name == "approachB" ? Span : Unknown };
             static readonly Shape Entries = new Shape { Member = name => Entry };
@@ -184,8 +186,8 @@ namespace RailroaderScenePatcher.Core {
             static readonly Shape ModObjectSource = new Shape { Known = Target.Known.Concat(new[] { ModObjects.BuildMember }).ToArray() };
             static readonly Shape Dependencies = new Shape { SortedStrings = true };
             static readonly Shape Starter = new Shape { Known = new[] { "setup", "track", "wreck" }, Member = name => name == "track" ? Location : Unknown };
-            static readonly Shape Modification = new Shape { Known = new[] { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, "markerId", ModObjects.PartMarkerIdsMember, "relationships", "starterPlacement", "placement", "dependsOn", "active" },
-                Member = name => name == "target" ? Target : name == ModObjects.SourceMember ? ModObjectSource : name == "relationships" ? Relationships : name == "starterPlacement" ? Starter : name == "placement" ? Placement : name == "dependsOn" ? Dependencies : Unknown };
+            static readonly Shape Modification = new Shape { Known = new[] { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, "markerId", ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "relationships", "starterPlacement", "placement", "dependsOn", "active" },
+                Member = name => name == "target" ? Target : name == ModObjects.SourceMember ? ModObjectSource : name == ModObjects.PartTrackLocationsMember ? PartLocations : name == "relationships" ? Relationships : name == "starterPlacement" ? Starter : name == "placement" ? Placement : name == "dependsOn" ? Dependencies : Unknown };
             static readonly Shape Modifications = new Shape { Member = name => Modification };
             static readonly Shape SceneTargetMap = new Shape { Known = new[] { "mapId" } };
             internal static readonly Shape ScenePatchFile = new Shape { Known = new[] { "formatVersion", "sourceMap", "modifications" },
@@ -204,7 +206,7 @@ namespace RailroaderScenePatcher.Core {
                 IEnumerable<JToken> items = array;
                 if (shape != null && shape.SortedStrings && Strings(array)) items = array.OrderBy(x => (string)x, StringComparer.Ordinal);
                 // A dependsOn that is not an array of strings keeps its source form, also inside its items.
-                foreach (var item in items) Write(writer, item, shape == null || shape.SortedStrings ? null : Shape.Unknown);
+                foreach (var item in items) Write(writer, item, shape == null || shape.SortedStrings ? null : shape.ArrayItem ?? Shape.Unknown);
                 writer.WriteEndArray();
             } else if (token is JValue value && SourceLiterals.TryGetValue(value, out var literal)) writer.WriteRawValue(literal);
             else token.WriteTo(writer);

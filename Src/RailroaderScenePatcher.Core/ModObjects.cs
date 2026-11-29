@@ -42,6 +42,12 @@ namespace RailroaderScenePatcher.Core {
         // order of PartMarkers; each starts without a track location.
         object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds);
     }
+    public interface IModObjectPadScene {
+        // The source pad's map position after placing the crossing at the proposed pose.
+        double[] PlacedPadPosition(object crossing, object pad, Placement placement);
+        // Locations and IDs correspond to the source pads in hierarchy order.
+        object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations);
+    }
     // A crossing world that tells the mod objects among its controllers apart: a duplicated crossing starts without a
     // circuit and stands where its modification places it.
     public interface IModObjectCrossings {
@@ -92,7 +98,12 @@ namespace RailroaderScenePatcher.Core {
         public static bool TakesTeleportName(string structure) => structure == SpawnPoints.Structure;
         public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
         // The marker IDs of the scene markers below a mod object, the pads of a duplicated crossing, in hierarchy order.
+        public const string NoPadTrack = "The game couldn't find track near the crossing pad. Place it closer to the track.";
         public const string PartMarkerIdsMember = "partMarkerIds";
+        public const string PartTrackLocationsMember = "partTrackLocations";
+        public const string PartTrackLocationsShape = "An unprotected crossing copy needs one track location for each of its pad marker IDs.";
+        internal static IModObjectPadScene PadScene(IScene scene) =>
+            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectPadScene : scene as IModObjectPadScene;
         public const string PartMarkerIdsShape = "Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.";
         public const string PartMarkerIdsOnlyModObject = "Invalid modification: only a mod object can have partMarkerIds.";
         public static string PartMarkerIdCount(int pads, int ids) =>

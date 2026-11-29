@@ -143,10 +143,18 @@ static class CrossingObjectMoveTests {
         public bool Active(object crossing) => ((Node)crossing).Active;
     }
     // Builds a duplicated crossing as the native world does: a copy of the crossing object with its crossbucks and pads,
-    // each pad with the marker ID given for it and no track binding.
-    sealed class Builder : IModObjectScene, IModObjectPartScene {
+    // each pad with the marker ID and track binding written when the crossing is placed.
+    sealed class Builder : IModObjectScene, IModObjectPartScene, IModObjectPadScene, ITrackPointLookup {
         readonly Tree tree;
         public Builder(Tree tree) { this.tree = tree; }
+        public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
+        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
+        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) {
+            var copy = (Node)Build(identity, source, placement, null, ids);
+            var pads = copy.Kids.Where(k => k.Pad).ToList();
+            for (var i = 0; i < pads.Count; i++) pads[i].Binding = locations[i].Segment + "/" + locations[i].End + "/" + locations[i].Distance;
+            return copy;
+        }
         public IReadOnlyList<object> PartMarkers(object source) => source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, new string[0]);
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
@@ -228,7 +236,8 @@ static class CrossingObjectMoveTests {
                 Tree.Roots.Add(crossing);
                 return crossing;
             }).ToArray();
-            Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree)) { ModObjectWorld = new Builder(Tree) };
+            var builder = new Builder(Tree);
+            Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree)) { ModObjectWorld = builder, TrackLookup = builder };
             Scene.Add(Crossing = new CrossingObjectScene(new Crossings(Tree), Capability.Unchecked, wholeMove ? new WholeMove(new Whole(Tree), Holds) : null));
             Scene.Add(new SceneObjects(Tree, Capability.Unchecked, Holds));
             Scene.Add(new ChildObjects(Tree, Holds));
@@ -381,7 +390,7 @@ static class CrossingObjectMoveTests {
         Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "The crossing is duplicated: " + placed.Error);
         var copy = (Node)placed.ResolvedTarget;
         var copyPad = copy.Kids.Single(k => k.Pad);
-        Assert(copyPad.Binding == null && copyPad.PadId != "Malk", "The duplicate's pad starts unbound with its own marker ID");
+        Assert(copyPad.Binding == "Nnew/a/20" && copyPad.PadId != "Malk", "The duplicate's pad starts bound with its own marker ID");
         var copySign = copy.Kids.Single(k => k.Name == Nw);
         var held = Plus(AtNewSiding, new[] { -10.0, 0, 11 });
         Assert(session.Edit(new TargetIdentity(Scene, placed.Target.Path + "/" + Nw, SceneObjects.ComponentType, SceneObjects.Structure), new Placement(held, Identity), null).Applied, "A crossbuck of the duplicate takes a placement of its own");
@@ -390,7 +399,7 @@ static class CrossingObjectMoveTests {
         Assert(moved.Applied && Near(Tree.World(copy).Position, target), "The duplicate moves and turns as a whole: " + moved.Error);
         Assert(Near(Tree.World(copy.Kids.Single(k => k.Name == Se)).Position, At(target, Quarter, new[] { 8.0, 0, -8 })), "Its other crossbuck moved and turned with it");
         Assert(Near(Tree.World(copySign).Position, At(target, Quarter, new[] { -10.0, 0, 11 })), "Its crossbuck with its own placement keeps it relative to the duplicate: " + N(Tree.World(copySign).Position));
-        Assert(Near(Tree.World(copyPad).Position, AtNewSiding) && copyPad.Binding == null, "Its pad stays where it was placed");
+        Assert(Near(Tree.World(copyPad).Position, AtNewSiding) && copyPad.Binding == "Nnew/a/20", "Its pad stays where it was placed");
         Assert(Near(Tree.World(f.Alarka).Position, Home) && Near(Fixture.Where(f.NwSign), At(Home, Turn.Yaw(0), new[] { -8.0, 0, 8 })), "The source crossing is untouched");
         editor.Undo();
         Assert(Near(Tree.World(copy).Position, AtNewSiding) && Near(Tree.World(copySign).Position, held), "Undo returns the duplicate and its crossbucks");

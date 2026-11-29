@@ -323,6 +323,7 @@ namespace RailroaderScenePatcher.Core {
             internal string SourceBuild;
             // For a mod object, the marker IDs of the scene markers below it, in hierarchy order; empty when it holds none.
             internal string[] PartMarkerIds = new string[0];
+            internal TrackLocation[] PartTrackLocations;
             // For a duplicated spawn point, the object name it has in the game: its teleport name; null for its mark name.
             internal string TeleportName;
         }
@@ -657,8 +658,18 @@ namespace RailroaderScenePatcher.Core {
             var from = source != null ? parsed.Source.Path : instead.Path;
             var parent = ModObjects.StandsIn(parsed.Identity.Path, parsed.Source.Path, from);
             var root = (parent == null ? "" : parent + "/") + ModObjects.NameOf(parsed.Identity.Path);
-            var built = (partSources.Count == 0 ? builder.Build(parsed.Identity.At(root), source ?? instead.Handle, placement, markerId)
-                : partScene.Build(parsed.Identity.At(root), source ?? instead.Handle, placement, markerId, parsed.PartMarkerIds)) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            var target = parsed.Identity.At(root);
+            var template = source ?? instead.Handle;
+            object built;
+            if (parsed.PartTrackLocations != null) {
+                var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                built = pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations);
+            } else if (partSources.Count != 0) {
+                built = partScene.Build(target, template, placement, markerId, parsed.PartMarkerIds);
+            } else {
+                built = builder.Build(target, template, placement, markerId);
+            }
+            if (built == null) throw new InvalidOperationException(ModObjects.Unavailable);
             try { Prepare(parsed, built, source ?? instead.Handle); }
             catch { try { builder.Remove(built); } catch { } throw; }
             if (source == null) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, parsed.Source.Path, instead.Path));
@@ -977,7 +988,7 @@ namespace RailroaderScenePatcher.Core {
             if (dependencies == null || dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)x))) throw new InvalidOperationException("Invalid dependencies");
             return dependencies.Select(x => (string)x).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
-        internal static readonly string[] Known = { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, ReplacementMarkerIds.Member, ModObjects.PartMarkerIdsMember, "placement", "active", "relationships", "starterPlacement", "dependsOn" };
+        internal static readonly string[] Known = { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, ReplacementMarkerIds.Member, ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "placement", "active", "relationships", "starterPlacement", "dependsOn" };
         // The modifications of a scene patch file by key, in ordinal key order.
         internal static SortedDictionary<string, JObject> Entries(JObject modifications) {
             var entries = new SortedDictionary<string, JObject>(StringComparer.Ordinal);
@@ -1053,8 +1064,16 @@ namespace RailroaderScenePatcher.Core {
                 partMarkerIds = list.Select(ParseMarkerId).ToArray();
                 if (partMarkerIds.Concat(new[] { markerId }).Where(x => x != null).Distinct(StringComparer.Ordinal).Count() != partMarkerIds.Length + (markerId == null ? 0 : 1)) throw new InvalidPatchDefinitionException(ModObjects.PartMarkerIdsShape);
             }
+            TrackLocation[] partTrackLocations = null;
+            if (item[ModObjects.PartTrackLocationsMember] != null) {
+                if (source == null || identity.Structure != CrossingObjectScene.Structure || partMarkerIds.Length == 0
+                    || !(item[ModObjects.PartTrackLocationsMember] is JArray locations) || locations.Count != partMarkerIds.Length)
+                    throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
+                if (locations.Any(token => !(token is JObject))) throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
+                partTrackLocations = locations.Cast<JObject>().Select(location => ParseLocation(location, "crossing pad track location")).ToArray();
+            }
             if (checkedPlacement == null && item["active"] == null && marker == null && coverage == null && equipment == null && starter == null && segments == null && markerId == null) throw new InvalidOperationException("Unsupported placement");
-            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter).WithSegments(segments).WithMarkerId(markerId), Dependencies = dependencies, Source = source, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds };
+            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter).WithSegments(segments).WithMarkerId(markerId), Dependencies = dependencies, Source = source, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations };
         }
         // A replacement ID: a non-empty string that does not begin with an id prefix the game reserves. Its
         // uniqueness depends on the world and is checked when the modification applies.

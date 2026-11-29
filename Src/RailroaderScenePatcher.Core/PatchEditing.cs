@@ -1285,6 +1285,10 @@ namespace RailroaderScenePatcher.Core {
                     if (value.Parent != null) value = (JObject)value.DeepClone();
                     value[ModObjects.PartMarkerIdsMember] = existing[ModObjects.PartMarkerIdsMember].DeepClone();
                 }
+                if (value != null && existing?[ModObjects.PartTrackLocationsMember] != null && value[ModObjects.SourceMember] != null && value[ModObjects.PartTrackLocationsMember] == null) {
+                    if (value.Parent != null) value = (JObject)value.DeepClone();
+                    value[ModObjects.PartTrackLocationsMember] = existing[ModObjects.PartTrackLocationsMember].DeepClone();
+                }
                 var under = engine.Underlying(resolved);
                 if (under?.Placement?.Frame != null && scene is SceneCapabilities capabilities && capabilities.MarkerGroup(resolved) != null)
                     under = under.At(capabilities.Recorded(resolved, under.Placement));

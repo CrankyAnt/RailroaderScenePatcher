@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher {
         static readonly string[] Copied = { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.StationMapIcon, SceneFamilies.LocationSign, SceneFamilies.Bridge, SceneFamilies.SpawnPoint };
         // The families of scene markers a mod object is made of: the placing click gives it a marker ID of its own and
         // binds it to the track the game finds at its position.
-        // A crossing pad gets a marker ID of its own too and starts without a track binding.
+        // A crossing pad gets a marker ID of its own and needs track near its placed position.
         static readonly string[] Marked = { SceneFamilies.TrackMarker, SceneFamilies.Milepost, SceneFamilies.CrossingPad };
         // What a duplicated crossing is made from: its controller with what stands below it. Its copy holds its own
         // controller, masts, lights, gates, bell and pads. Its detection spans, its whistle signs and what a mod added

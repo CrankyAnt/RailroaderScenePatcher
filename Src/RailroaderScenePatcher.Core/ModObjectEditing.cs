@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core {
         // inspected object's group when it is a part: the part's copy then stands beside that group, on its own.
         // A mod object that is a scene marker gets a marker ID of its own, drawn with next as Generate draws one; a
         // milepost or Generic track marker binds to the track the game finds at the placed position, and stays unbound
-        // where the game finds none.
+        // where the game finds none. A copied crossing pad needs track, including each pad in an unprotected crossing.
         public Outcome PlaceModObject(TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null, Func<int, int> next = null) {
             const string name = "Place mod object";
             var outcome = new Outcome();
@@ -64,11 +64,27 @@ namespace RailroaderScenePatcher.Core {
                 try { holder = engine.ResolveUnique(from); } catch (InvalidOperationException) { holder = origin; }
                 var parts = (scene as IModObjectPartScene)?.PartMarkers(holder) ?? Array.Empty<object>();
                 if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(part, next, drawn)).ToArray());
+                if (identity.Structure == CrossingObjectScene.Structure && parts.Count != 0) {
+                    var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                    var tracks = scene as ITrackPointLookup;
+                    var locations = new JArray();
+                    foreach (var part in parts) {
+                        var location = tracks?.TrackAt(pads.PlacedPadPosition(holder, part, at));
+                        if (location == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
+                        locations.Add(TrackJson(location));
+                    }
+                    value[ModObjects.PartTrackLocationsMember] = locations;
+                }
                 value["placement"] = FixedJson(at);
-                if (ModObjects.BindsAtPlacement(identity.Structure)) {
+                bool isPad = identity.Structure == CrossingPadScene.Structure;
+                if (isPad || ModObjects.BindsAtPlacement(identity.Structure)) {
                     var track = (scene as ITrackPointLookup)?.TrackAt(at.Position);
+                    if (isPad) {
+                        if (track == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
+                        track = engine.StoredBinding(origin, MarkerBinding.At(track)).Location;
+                    }
                     value["relationships"] = new JObject { ["trackMarker"] = track == null ? new JObject { ["detach"] = true }
-                        : new JObject { ["segment"] = track.Segment, ["end"] = track.End, ["distance"] = track.Distance } };
+                        : TrackJson(track) };
                 }
                 value["dependsOn"] = new JArray();
                 outcome.ResolvedTarget = Establish(key, identity, value);
@@ -81,6 +97,8 @@ namespace RailroaderScenePatcher.Core {
             } catch (Exception e) { Fail(outcome, e); }
             return outcome;
         }
+        static JObject TrackJson(TrackLocation track) =>
+            new JObject { ["segment"] = track.Segment, ["end"] = track.End, ["distance"] = track.Distance };
         static readonly Random MarkerIdRandom = new Random();
         // A marker ID for a mod object made from the source: one that the source, every other scene marker, registration
         // and map object, and the replacement IDs of the scene patch file leave free.

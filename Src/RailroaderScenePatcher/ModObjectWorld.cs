@@ -13,7 +13,8 @@ namespace RailroaderScenePatcher {
     // or beside the identical instance that stands in for a missing original. The inventory and the capability of its
     // family then find it at that path like any object of the map. The scene asset is never
     // changed: the copy lives until its scene unloads or its modification leaves, and each load builds it again.
-    internal sealed class ModObjectWorld : IModObjectScene, IModObjectSources, IModObjectNames, IModObjectPartScene {
+    internal sealed class ModObjectWorld : IModObjectScene, IModObjectSources, IModObjectNames, IModObjectPartScene, IModObjectPadScene {
+        internal CrossingPadWorld PadWorld { get; set; }
         // The mod objects that stand now. Unity reports a destroyed object as null, so an unloaded world leaves none.
         static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
         // Whether this patcher built the object as a mod object.
@@ -65,7 +66,20 @@ namespace RailroaderScenePatcher {
         }
         static bool IsPad(Component marker) => TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder) != null;
         public IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
+        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
+            var root = ((GameObject)crossing).transform;
+            var relative = Quaternion.Inverse(root.rotation) * (((GameObject)pad).transform.position - root.position);
+            var rotation = CopyRotation(placement);
+            var offset = rotation * relative;
+            return new[] { placement.Position[0] + offset.x, placement.Position[1] + offset.y, placement.Position[2] + offset.z };
+        }
+        static Quaternion CopyRotation(Placement placement) =>
+            new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
+        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
+            Build(identity, source, placement, null, ids, locations);
+        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+            Build(identity, source, placement, markerId, partMarkerIds, null);
+        object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations) {
             var from = source as GameObject;
             if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
             if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4) throw new InvalidOperationException(ModObjects.NeedsPlacement);
@@ -81,7 +95,7 @@ namespace RailroaderScenePatcher {
                 throw new InvalidOperationException("The target of this mod object doesn't stand beside its source. " + ModObjects.TargetShape);
             var name = above == null ? identity.Path : identity.Path.Substring(above.Length + 1);
             var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
-            var rotation = new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
+            var rotation = CopyRotation(placement);
             // Whether it moves with the world origin follows the parent it stands in; a root object follows its source.
             var scene = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(parent != null ? parent : from.transform));
             GameObject made = null;
@@ -97,6 +111,16 @@ namespace RailroaderScenePatcher {
                 var bell = SourceBell(from, made);
                 Prepare(from, made);
                 StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
+                var boundPads = locations == null ? new List<Component>() : Pads(made);
+                for (var i = 0; i < boundPads.Count; i++) {
+                    var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                    var at = locations[i];
+                    var lengths = world.SegmentLengths(at.Segment);
+                    if (lengths.Count != 1 || at.Distance > lengths[0] + 0.001)
+                        throw new InvalidOperationException("The copied crossing pad's track location is no longer on the track.");
+                    var fromA = at.End == "a" ? at.Distance : lengths[0] - at.Distance;
+                    world.SetLocation(boundPads[i].gameObject, PadDistance.Along(at.Segment, fromA, lengths[0]));
+                }
                 OwnGlobalIds(made, identity.Path);
                 // A scene marker takes its own marker ID before it starts: under its source's ID its start would replace
                 // the source's registration in the track graph, which holds one entry per ID and segment.
@@ -109,6 +133,11 @@ namespace RailroaderScenePatcher {
                 // Entering its parent starts its components, at its placement.
                 made.transform.SetParent(parent, true);
                 if (parent == null) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(made, from.scene);
+                foreach (var pad in boundPads) {
+                    PadWorld.Generate(pad.gameObject);
+                    if (!PadWorld.Geometry(pad.gameObject).Generated)
+                        throw new InvalidOperationException("The game couldn't build a crossing pad at its track location.");
+                }
                 Physics.SyncTransforms();
                 if (BoardScene.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
                 standing.RemoveWhere(go => go == null);
@@ -256,8 +285,8 @@ namespace RailroaderScenePatcher {
         // The objects at and below a crossing, or a crossing pad, that a mod object made from it does not hold: the
         // whistle signs, which are track markers other than pads and no members of the crossing, the lights, gates and
         // bells a mod added, and the surface each pad's builder generated along its track, which a pad shows again once
-        // it is bound. Empty for any other object. The placing ghost leaves them out too, so it shows what is placed.
-        internal static List<GameObject> NotHeld(GameObject root) {
+        // it is bound. Empty for any other object. The placing ghost keeps the generated surface as a visual.
+        internal static List<GameObject> NotHeld(GameObject root, bool includePadMeshes = false) {
             var left = new List<GameObject>();
             var markerType = Native.Type(TrackMarkerWorld.MarkerType);
             if (root == null || markerType == null) return left;
@@ -267,6 +296,7 @@ namespace RailroaderScenePatcher {
             if ((controllerType == null || root.GetComponent(controllerType) == null) && pads.Length == 0) return left;
             foreach (var marker in markers) if (marker.gameObject != root && !IsPad(marker)) left.Add(marker.gameObject);
             foreach (var owned in root.GetComponentsInChildren<OwnedEquipment>(true)) left.Add(owned.gameObject);
+            if (includePadMeshes) return left;
             foreach (var pad in pads) {
                 var builder = TrackMarkerWorld.Get(pad.gameObject, TrackMarkerWorld.PadBuilder);
                 if (builder != null && TrackMarkerWorld.Field(builder, "meshContainer") is Transform container && container != null)

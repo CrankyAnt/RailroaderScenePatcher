@@ -9,9 +9,8 @@ using RailroaderScenePatcher.Core;
 
 // A duplicated crossing: the mod object holds a controller of its own and its own pads, and is independent of the
 // crossing it was made from. Its detection starts empty, so no train triggers it and its controller is a problem until
-// detection is added on its Connections tab. Each of its pads holds a marker ID of its own and no track binding, a
-// problem until Rebind sets it. An edit of either crossing leaves the other as it is. A single crossing pad is
-// duplicated the same way. A crossing without signals is duplicated from its crossing object, as one mod object that
+// detection is added on its Connections tab. Each of its pads holds a marker ID of its own and no track binding.
+// A single pad copy binds at Place. A crossing without signals is duplicated from its crossing object, as one mod object that
 // holds its crossbucks and pads; where crossings share a path, the pad marker ID names the one. The sources are the
 // Grade Crossing - Bryson Everett of the base map fixture, with its three pads, the Crossing Unprotected (1) at Alarka
 // Jct and the three crossings below Old River Rd.
@@ -26,6 +25,13 @@ static class ModObjectCrossingTests {
     static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedLength) % n; }
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtNewSiding = { 5200, 14, 5900 };
     static readonly BaseMapFixture Map = new BaseMapFixture();
+    sealed class TrackLookup : ITrackPointLookup {
+        public TrackLocation TrackAt(double[] position) {
+            if (position.SequenceEqual(AtNewSiding)) return new TrackLocation("S9sc", "a", 20);
+            if (position.SequenceEqual(new double[] { 5204, 14, 5900 })) return new TrackLocation("Nnew", "a", 40);
+            return null;
+        }
+    }
     static void InFixture(string path, string family) =>
         Assert(Map.Objects.Count(o => o.Listed && o.Path == path && o.Family == family) == 1, "The base map fixture lists " + path + " once as a " + family);
 
@@ -53,14 +59,29 @@ static class ModObjectCrossingTests {
     }
     // Builds mod objects as the native world does. A crossing's copy holds a controller without circuits, so no span
     // of the source is evaluated or registered twice, and a copy of each pad of the source under the copy's own path,
-    // with the marker ID given for it and no track location. A pad's copy holds its marker ID and no track location.
-    sealed class Builder : IModObjectScene, IModObjectPartScene {
+    // with the marker ID given for it and the location written at Place when one applies.
+    sealed class Builder : IModObjectScene, IModObjectPartScene, IModObjectPadScene {
         readonly World world;
         public readonly List<object> BuiltFrom = new List<object>();
         public readonly List<string> PartIds = new List<string>();
         public Builder(World world) { this.world = world; }
         public IReadOnlyList<object> PartMarkers(object source) =>
             !(source is FakeMarker) && world.PadsOf.TryGetValue(source, out var pads) ? pads.Select(p => (object)p.Value).ToArray() : Array.Empty<object>();
+        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
+            var index = world.PadsOf[crossing].FindIndex(p => ReferenceEquals(p.Value, pad));
+            return new[] { placement.Position[0] + 4 * index, placement.Position[1], placement.Position[2] };
+        }
+        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) {
+            var copy = Build(identity, source, placement, null, ids);
+            for (var i = 0; i < locations.Count; i++) {
+                var pad = world.PadsOf[copy][i].Value;
+                world.Pads.SetActive(pad, false);
+                world.Pads.SetLocation(pad, locations[i]);
+                world.Pads.SetActive(pad, true);
+                world.Pads.Generate(pad);
+            }
+            return copy;
+        }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
         FakeMarker Pad(string path, string id, double[] position) {
             var pad = new FakeMarker { Id = id, Segment = null, Position = new[] { position[0] - world.Pads.Origin, position[1], position[2] } };
@@ -91,7 +112,7 @@ static class ModObjectCrossingTests {
             var sources = world.PadsOf[from];
             for (var i = 0; i < sources.Count; i++) {
                 PartIds.Add(partMarkerIds[i]);
-                pads.Add(new KeyValuePair<string, FakeMarker>(sources[i].Key, Pad(identity.Path + "/" + sources[i].Key, partMarkerIds[i], placement.Position)));
+                pads.Add(new KeyValuePair<string, FakeMarker>(sources[i].Key, Pad(identity.Path + "/" + sources[i].Key, partMarkerIds[i], PlacedPadPosition(from, sources[i].Value, placement))));
             }
             world.PadsOf[made] = pads;
             return made;
@@ -148,7 +169,7 @@ static class ModObjectCrossingTests {
             Unprotected = new CrossingObjects(this);
             Hold(AlarkaPath, Alarka, "Malk", 5);
             for (var i = 0; i < OldRiver.Length; i++) Hold(OldRiverPath, OldRiver[i], "Mold" + (i + 1), 20 + 10 * i);
-            var scene = new SceneCapabilities(() => Crossings.MapIds) { ModObjectWorld = Builder = new Builder(this) };
+            var scene = new SceneCapabilities(() => Crossings.MapIds) { ModObjectWorld = Builder = new Builder(this), TrackLookup = new TrackLookup() };
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
             scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, Equipment));
             scene.Add(new CrossingPadScene(Pads, Capability.Unchecked));
@@ -191,7 +212,9 @@ static class ModObjectCrossingTests {
         EachPadOfTheDuplicateStartsUnboundWithItsOwnMarkerId();
         ACrossingModObjectNeedsAMarkerIdForEachPad();
         ACrossingModObjectKeepsItsPlace();
-        ASinglePadIsDuplicatedUnbound();
+        ASinglePadBindsOnPlace();
+        ACrossingCopyBindsEachPadOnPlace();
+        PlaceRefusesWhenAPadHasNoTrack();
         ACrossingWithoutSignalsIsDuplicatedAsOneGroup();
         CrossingsAtOnePathAreToldApartByPadMarkerId();
         TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy();
@@ -371,10 +394,8 @@ static class ModObjectCrossingTests {
         Assert(!original.Applied && world.Source.Position[0] == 4387, "A move of the original's controller is refused as before: " + original.Error);
     }
 
-    // A single crossing pad is duplicated as a mod object of its own: it stands beside the crossing it came from, not
-    // in it, holds a generated marker ID and no binding, and Rebind and Set replacement marker ID apply to it. The pad
-    // it was made from keeps its ID and registration, and a pad of the map still takes no replacement ID.
-    static void ASinglePadIsDuplicatedUnbound() {
+    // Place binds a pad copy to the destination track and preserves the source's registration.
+    static void ASinglePadBindsOnPlace() {
         var world = new World();
         var session = world.Session(out var store, out _);
         var source = PadId(CrossingPath + "/" + PadNames[0]);
@@ -384,10 +405,8 @@ static class ModObjectCrossingTests {
             "Its copy stands beside the crossing, not in it: " + placed.Target.Path);
         var item = Item(session, placed.Target);
         var copy = world.Pad(placed.Target.Path);
-        Assert(copy != null && copy.Id == Draw(0) && (string)item[ReplacementMarkerIds.Member] == Draw(0) && item["relationships"] == null, "It holds a generated marker ID and no binding: " + item.ToString(Newtonsoft.Json.Formatting.None));
-        Assert(copy.Segment == null && world.Own(copy) == "none" && world.Own(world.SourcePad(0)) == "Sjdl|a|10" && world.SourcePad(0).Id == "Mpad1", "It starts unbound, and the original keeps its ID and registration");
-        var bound = session.Bind(placed.Target, MarkerBinding.At(new TrackLocation("S9sc", "a", 20)));
-        Assert(bound.Applied && world.Own(copy) == "S9sc|a|20" && world.Pads.Geometry(copy).Generated, "Rebind binds it under its own ID: " + bound.Error);
+        Assert(copy != null && copy.Id == Draw(0) && (string)item[ReplacementMarkerIds.Member] == Draw(0) && (string)item["relationships"]?["trackMarker"]?["segment"] == "S9sc", "Place writes its own marker ID and destination binding");
+        Assert(world.Own(copy) == "S9sc|a|20" && world.Pads.Geometry(copy).Source?.Segment == "S9sc" && world.Own(world.SourcePad(0)) == "Sjdl|a|10" && world.SourcePad(0).Id == "Mpad1", "Place generates the pad on the destination track and preserves the source registration");
         var renamed = session.SetMarkerId(placed.Target, "Mnew1", null);
         Assert(renamed.Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "Set replacement marker ID gives it another ID: " + renamed.Error);
         var taken = session.SetMarkerId(placed.Target, "Mpad2", null);
@@ -401,8 +420,60 @@ static class ModObjectCrossingTests {
         Assert(result.Outcomes.Values.All(o => o.Applied) && loaded?.Id == "Mnew1" && next.Own(loaded) == "S9sc|a|20" && next.Own(next.SourcePad(0)) == "Sjdl|a|10", "A fresh load builds it with its ID and binding");
     }
 
+    static void ACrossingCopyBindsEachPadOnPlace() {
+        var world = new World();
+        var source = world.PadsOf[world.Alarka][0].Value;
+        var second = world.SourcePad(1);
+        world.PadsOf[world.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", second));
+        var session = world.Session(out var store, out var history);
+        var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
+        Assert(placed.Applied, "Place copies the crossing onto two tracks: " + placed.Error);
+        void CheckCopy(World target) {
+            var first = target.Pad(placed.Target.Path + "/Crossing Pad");
+            var other = target.Pad(placed.Target.Path + "/Crossing Pad 2");
+            Assert(first?.Id == Draw(0) && other?.Id == Draw(1) && target.Own(first) == "S9sc|a|20" && target.Own(other) == "Nnew|a|40", "Both pads register under distinct IDs at their own destination");
+            Assert(target.Pads.Geometry(first).Source?.Segment == "S9sc" && target.Pads.Geometry(other).Source?.Segment == "Nnew", "Each pad is generated from its destination track");
+        }
+        CheckCopy(world);
+        Assert(world.Own(source) == "Nnew|a|5" && world.Own(second) == "Sjdl|a|11", "The originals keep their registrations");
+        history.Undo();
+        Assert(world.Group(placed.Target) == null && world.Pad(placed.Target.Path + "/Crossing Pad 2") == null, "One Undo removes the crossing and both pads");
+        history.Redo();
+        CheckCopy(world);
+        session.BeginSave(); session.CompleteNativeSave();
+        var fresh = new World();
+        fresh.PadsOf[fresh.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", fresh.SourcePad(1)));
+        var result = fresh.Engine.Apply(store.Patch, "author/pack");
+        Assert(result.Outcomes.Values.All(o => o.Applied), "A fresh load applies the crossing copy");
+        CheckCopy(fresh);
+    }
+
+    static void PlaceRefusesWhenAPadHasNoTrack() {
+        var world = new World();
+        world.PadsOf[world.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", world.SourcePad(1)));
+        var session = world.Session(out _, out _);
+        var before = session.ScenePatchFileText;
+        var pad = world.SourcePad(0);
+        var state = new DuplicateState();
+        state.Begin(new SceneObservation(pad, PadId(CrossingPath + "/" + PadNames[0]), SceneFamilies.CrossingPad, true,
+            pad.Position, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
+        state.Place();
+        var placed = state.Tick(new OffTrackClick(),
+            (source, placement) => session.PlaceModObject(source.Identity, placement, null, source.GroupPath, Draws()));
+        var crossing = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(new double[] { 5204, 14, 5900 }, Upright), null, null, Draws());
+        const string reason = "The game couldn't find track near the crossing pad. Place it closer to the track.";
+        Assert(placed == null && state.Step == DuplicateStep.Blank && state.Message == reason, "The Duplicate window shows why Place refused the pad");
+        Assert(!crossing.Applied && crossing.Error == reason, "A crossing also needs track for every pad");
+        Assert(session.ScenePatchFileText == before && world.Builder.BuiltFrom.Count == 0 && world.Own(world.SourcePad(0)) == "Sjdl|a|10", "Refusal changes neither the patch file nor the scene");
+    }
+    sealed class OffTrackClick : IPlacingPointer {
+        public double[] Pointer => WorldClick;
+        public double[] WorldClick => new double[] { 100, 200 };
+        public double[] MapPoint(double[] screen) => new double[] { 9000, 14, 9000 };
+    }
+
     // A crossing without signals is duplicated from its crossing object as one mod object: the copy holds its own
-    // crossbucks and its own pad, with a marker ID of its own and no track binding, a problem until Rebind sets it. The
+    // crossbucks and its own pad, with a marker ID of its own and a binding at the new location. The
     // original keeps its crossbucks and its pad's registration. The crossing object itself is not moved or disabled.
     // Remove takes the whole copy away, and a fresh load builds it again.
     static void ACrossingWithoutSignalsIsDuplicatedAsOneGroup() {
@@ -418,13 +489,12 @@ static class ModObjectCrossingTests {
         var item = Item(session, placed.Target);
         var ids = (item[ModObjects.PartMarkerIdsMember] as JArray)?.Select(t => (string)t).ToArray();
         var pad = world.Pad(placed.Target.Path + "/Crossing Pad");
-        Assert(ids != null && ids.SequenceEqual(new[] { Draw(0) }) && pad != null && pad.Id == Draw(0) && pad.Segment == null && world.Own(pad) == "none", "Its pad holds a marker ID of its own and no binding: " + item.ToString(Newtonsoft.Json.Formatting.None));
-        Assert(BindingRules.Problem(BindingRules.Need("Generic", true, false), true, "Marker", pad.Segment, null) == "Marker has an empty segment binding", "Its pad is a problem until it is bound");
+        Assert(ids != null && ids.SequenceEqual(new[] { Draw(0) }) && pad != null && pad.Id == Draw(0) && world.Own(pad) == "S9sc|a|20", "Its pad holds a marker ID of its own and binds on Place: " + item.ToString(Newtonsoft.Json.Formatting.None));
         var original = world.PadsOf[world.Alarka][0].Value;
         Assert(original.Id == "Malk" && world.Own(original) == "Nnew|a|5" && world.Alarka.Crossbucks.Count == 2 && world.Unprotected.Objects[AlarkaPath].Single() == world.Alarka, "The original keeps its crossbucks and its pad's ID and registration");
         Assert((string)item["source"]["path"] == AlarkaPath && (string)item["source"]["structure"] == CrossingObjectScene.Structure && item["source"]["padMarkerId"] == null, "The source names the crossing object, without a key where the path is its own");
-        var bound = session.Bind(PadId(placed.Target.Path + "/Crossing Pad"), MarkerBinding.At(new TrackLocation("S9sc", "a", 20)));
-        Assert(bound.Applied && world.Own(pad) == "S9sc|a|20" && world.Own(original) == "Nnew|a|5", "Rebind binds the duplicate's pad alone: " + bound.Error);
+        var bound = session.Bind(PadId(placed.Target.Path + "/Crossing Pad"), MarkerBinding.At(new TrackLocation("S9sc", "a", 25)));
+        Assert(bound.Applied && world.Own(pad) == "S9sc|a|25" && world.Own(original) == "Nnew|a|5", "Rebind changes the duplicate's pad alone: " + bound.Error);
         var moved = session.Edit(placed.Target, new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null);
         var disabled = session.Edit(placed.Target, null, false, null, null);
         Assert(!moved.Applied && !disabled.Applied && copy.Position.SequenceEqual(AtNewSiding), "The crossing object is not moved or disabled as one object: " + moved.Error);
@@ -432,13 +502,13 @@ static class ModObjectCrossingTests {
         var next = new World();
         var result = next.Engine.Apply(store.Patch, "author/pack");
         var loaded = next.Pad(placed.Target.Path + "/Crossing Pad");
-        Assert(result.Outcomes.Values.All(o => o.Applied) && next.Group(placed.Target) != null && loaded?.Id == Draw(0) && next.Own(loaded) == "S9sc|a|20", "A fresh load builds the duplicate with its pad bound: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
+        Assert(result.Outcomes.Values.All(o => o.Applied) && next.Group(placed.Target) != null && loaded?.Id == Draw(0) && next.Own(loaded) == "S9sc|a|25", "A fresh load builds the duplicate with its edited binding: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
         var removed = session.Remove(placed.Target, null);
         Assert(removed.Applied && world.Group(placed.Target) == null && world.Pad(placed.Target.Path + "/Crossing Pad") == null && JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0,
             "Remove takes the duplicate, its pad and the pad's binding away: " + removed.Error);
         Assert(world.Own(original) == "Nnew|a|5", "The original's pad keeps its registration");
         editor.Undo();
-        Assert(world.Group(placed.Target) != null && world.Own(world.Pad(placed.Target.Path + "/Crossing Pad")) == "S9sc|a|20", "Undo puts the duplicate back with its pad bound");
+        Assert(world.Group(placed.Target) != null && world.Own(world.Pad(placed.Target.Path + "/Crossing Pad")) == "S9sc|a|25", "Undo puts the duplicate back with its edited binding");
     }
 
     // Three crossings stand at one path below Old River Rd. The marker ID of a crossing's pad names the crossing: the

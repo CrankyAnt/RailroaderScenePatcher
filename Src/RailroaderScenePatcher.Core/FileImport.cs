@@ -230,6 +230,7 @@ namespace RailroaderScenePatcher.Core {
                 case "starterPlacement": return "the starter placement";
                 case "markerId": return "the replacement ID";
                 case ModObjects.PartMarkerIdsMember: return "the crossing pads' marker IDs";
+                case ModObjects.PartTrackLocationsMember: return "the crossing pads' track bindings";
                 case "trackMarker": return "the track binding";
                 case "crossingCoverage": return "the crossing coverage";
                 case "crossingEquipment": return "the added lights, gates, and bells";

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -18,6 +19,7 @@ namespace RailroaderScenePatcher {
         GameObject source;
         // The model references the ghost loaded for the source's prop instances; released when the ghost goes.
         readonly List<IDisposable> loaded = new List<IDisposable>();
+        readonly List<Mesh> generated = new List<Mesh>();
 
         // Shows the ghost of the source at the map point, with the rotation the placed object would get.
         internal void Show(GameObject from, double[] map, Quaternion rotation) {
@@ -36,6 +38,8 @@ namespace RailroaderScenePatcher {
             root = null; source = null;
             foreach (var reference in loaded) try { reference.Dispose(); } catch { }
             loaded.Clear();
+            foreach (var mesh in generated) UnityEngine.Object.Destroy(mesh);
+            generated.Clear();
         }
 
         // The ghost holds one plain mesh renderer for each mesh the source shows, placed relative to the source's own
@@ -52,15 +56,50 @@ namespace RailroaderScenePatcher {
             root.SetActive(false);
             var frame = Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one).inverse;
             // What the placed object will not hold, such as the whistle signs of a crossing, is no part of the ghost.
-            var left = ModObjectWorld.NotHeld(from).Where(go => go != null).Select(go => go.transform).ToArray();
+            var left = ModObjectWorld.NotHeld(from, includePadMeshes: true).Where(go => go != null).Select(go => go.transform).ToArray();
             bool Kept(Transform t) => !left.Any(gone => t.IsChildOf(gone));
             var culled = Culled(from);
             var count = Add(from.transform, renderer => Kept(renderer.transform) && ShownWhenPlaced(renderer.transform, from.transform, culled), renderer => frame * renderer.transform.localToWorldMatrix);
+            var padType = Native.Type(TrackMarkerWorld.PadBuilder);
+            if (padType != null) foreach (var pad in from.GetComponentsInChildren(padType, true)) {
+                if (Kept(pad.transform) && ShownWhenPlaced(pad.transform, from.transform, culled) && AddUngeneratedPad(pad, frame)) count++;
+            }
             var loads = 0;
             foreach (var prop in Props(from).Where(p => Kept(p.transform) && Active(p, from.transform, culled) && Unloaded(p)))
                 if (Load(prop, frame)) loads++;
             if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost of " + from.name + " has no mesh to show; the pointer mark stands alone.");
             else if (count != 0) PatcherLog.Debug(() => "The placing ghost of " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach()) + " m across the ground from the pointer.");
+        }
+        // A pad outside culling range may never have generated its source mesh. Build the same
+        // visual mesh from the source curves without running its builder's Generate or cloning its scripts.
+        bool AddUngeneratedPad(Component pad, Matrix4x4 frame) {
+            try {
+                var container = TrackMarkerWorld.Field(pad, "meshContainer") as Transform;
+                if (container == null || container.GetComponentsInChildren<MeshFilter>(true).Any(f => f.sharedMesh != null)) return false;
+                var profile = TrackMarkerWorld.Field(pad, "meshProfile");
+                var filter = profile == null ? null : Native.Read(profile, "meshFilter") as MeshFilter;
+                var generator = Native.Type("BezierCurveMesh.CurveMeshGenerator");
+                if (filter == null || filter.sharedMesh == null || generator == null) return false;
+                if (!(Native.Call(pad, "GetCurves") is IList curves) || curves.Count == 0) return false;
+                var offset = -NativeInventory.MapPosition(pad.transform);
+                for (var i = 0; i < curves.Count; i++) curves[i] = Native.Call(curves[i], "OffsetBy", offset);
+                var mesh = Native.Call(generator, "GenerateMeshAlongCurves", filter.sharedMesh, curves, Native.Read(profile, "forwardAxis"), Native.Read(profile, "vertexScale")) as Mesh;
+                if (mesh == null) return false;
+                generated.Add(mesh);
+                mesh.hideFlags = HideFlags.HideAndDontSave;
+                var part = new GameObject("Crossing pad ghost") { hideFlags = HideFlags.HideAndDontSave };
+                var relative = frame * Matrix4x4.TRS(container.position, Quaternion.identity, container.lossyScale);
+                part.transform.SetParent(root.transform, false);
+                part.transform.localPosition = relative.GetColumn(3);
+                part.transform.localRotation = relative.rotation;
+                part.transform.localScale = relative.lossyScale;
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+                part.AddComponent<MeshRenderer>().sharedMaterial = filter.GetComponent<MeshRenderer>()?.sharedMaterial;
+                return true;
+            } catch (Exception e) {
+                PatcherLog.Debug("The placing ghost couldn't build the crossing pad mesh: " + e.GetBaseException().Message);
+                return false;
+            }
         }
         // How far the farthest ghost part stands from the pointer across the ground, in metres: a source whose origin
         // lies away from its meshes, such as the crossing object of a crossing without signals at its pad with the
