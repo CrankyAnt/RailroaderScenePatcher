@@ -97,21 +97,22 @@ namespace RailroaderScenePatcher {
         // The selected crossing node in the inspector: the crossing's name, Duplicate, and Remove modification for a
         // crossing this mod made.
         void DrawCrossingNode(UIPanelBuilder builder) {
-            var node = crossingNode; var identity = node?.Identity;
+            var node = crossingNode; var identity = node?.Identity; var key = crossingNodeKey;
             if (identity == null) return;
             Field(builder, DuplicateState.CrossingField, node.Label);
             var made = false;
             try { made = attachment != null && attachment.Session.IsModObject(identity); } catch { }
-            var remove = !made ? DuplicateState.NotThisMods : attachment.Session.Blocked != null ? attachment.Session.Blocked + " The recovery choices are in the session details." : Requests.Pending ? "Wait for the scene check to finish." : null;
+            var remove = !made ? DuplicateState.NotThisMods : CleanupCommandBlock();
             builder.HStack(row => {
                 row.ConfigureLayout(4f);
                 ActButton(row, DuplicateAct());
-                ActButton(row, Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove, () => RemoveCrossing(identity)));
+                ActButton(row, Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
+                    () => RemoveWithCleanup(identity, DuplicatePlace, () => key == crossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))));
             });
         }
-        void RemoveCrossing(TargetIdentity identity) {
+        void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
             string refused = null;
-            try { var outcome = attachment.Session.Remove(identity, null); if (outcome == null || !outcome.Applied) refused = outcome?.Error ?? "The crossing could not be removed."; }
+            try { var outcome = RemoveModification(attachment.Session, identity, null, choice); if (outcome == null || !outcome.Applied) refused = outcome?.Error ?? "The crossing could not be removed."; }
             catch (Exception e) { refused = PatcherLog.Reason(e); }
             if (refused != null) feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".");
             else { crossingNodeKey = null; crossingNode = null; feedback.Report(DuplicatePlace, DuplicateState.Removed); ModObjectsChanged(); }

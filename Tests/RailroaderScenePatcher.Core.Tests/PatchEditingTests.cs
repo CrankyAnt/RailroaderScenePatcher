@@ -14,6 +14,7 @@ class Store : IStorage {
     public int PatchWrites, InfoWrites;
     public string ReadScenePatchFile() => Patch;
     public void WriteScenePatchFile(string text) { if (FailPatch) throw new IOException("patch write injected"); Patch = text; PatchWrites++; }
+    public void DeleteScenePatchFile() => WriteScenePatchFile(null);
     public string ReadModInfo() => Info;
     public void WriteModInfo(string text) { if (FailInfo) throw new IOException("metadata write injected"); Info = text; InfoWrites++; }
 }

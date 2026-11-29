@@ -1678,16 +1678,20 @@ namespace RailroaderScenePatcher {
         // Remove modification, which meets the several-modifications refusal. The whole modification goes: the control
         // says so in full and takes two cells. It stands in the full window's footer only.
         Act RemoveModificationAct() {
-            var identity = selected?.Identity;
+            var inspected = selected;
+            var identity = inspected?.Identity;
             var unchanged = ModificationBlock() ?? (IsChanged(selected) ? null : "This mod does not change this object.") ?? severalModifications;
             var modObject = false;
             try { modObject = identity != null && attachment != null && attachment.Session.IsModObject(identity); } catch { }
-            return Slot(CommandBand.RemoveModification, modObject ? DuplicateState.RemoveTip : selected != null && selected.Identity.Structure == CrossingCoverageScene.Structure ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions and added lights, gates, and bells are deleted." : "Remove this mod's modification. The object returns to its underlying state.", unchanged, () => Edit(ModificationPlace, "Removal", (current, inspection) => {
-                var removed = current.Remove(identity, inspection);
-                // Removal deletes the crossing's additions and returns its circuits: a form that was open for one closes.
-                if (removed?.Applied == true) { CloseCoverageForm(); CloseEquipmentForm(); }
-                return removed;
-            }), null, 2);
+            return Slot(CommandBand.RemoveModification, modObject ? DuplicateState.RemoveTip : selected != null && selected.Identity.Structure == CrossingCoverageScene.Structure ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions and added lights, gates, and bells are deleted." : "Remove this mod's modification. The object returns to its underlying state.", unchanged,
+                () => RemoveWithCleanup(identity, ModificationPlace, () => ReferenceEquals(inspected, selected),
+                    (choice, validateReview) => Edit(ModificationPlace, "Removal", (current, inspection) => {
+                        validateReview?.Invoke();
+                        var removed = RemoveModification(current, identity, inspection, choice);
+                        // Removal deletes the crossing's additions and returns its circuits: a form that was open for one closes.
+                        if (removed?.Applied == true) { CloseCoverageForm(); CloseEquipmentForm(); }
+                        return removed;
+                    })), null, 2);
         }
         // Recheck, which does not meet the several-modifications refusal.
         Act RecheckAct() {
@@ -2019,6 +2023,7 @@ namespace RailroaderScenePatcher {
             builder.AddLabel(PathBreaks(Literal(String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : PatcherLog.WithoutAbsolutePaths(editingStatus))));
             if (attachment != null) {
                 var session = attachment.Session;
+                DrawEmptyFileCleanup(builder, session);
                 if (reloadRequirement != null) PlainLabel(builder, "Reload required: " + reloadRequirement);
                 Button(builder, "Reload Map Editor...", () => MapEditorReload.Request(attachment, MapEditorReload.ActiveMapId))
                     .Disable(MapEditorReload.Error != null).Tooltip("Reload Map Editor", CommandBand.Tooltip(ReloadTip, MapEditorReload.Error == null ? null : CommandBand.Sentence(MapEditorReload.Error)));
