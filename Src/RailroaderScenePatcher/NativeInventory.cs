@@ -34,7 +34,6 @@ namespace RailroaderScenePatcher {
         }
         // The object an observed object stands in: its parent, which holds a crossing pad as its crossing object.
         public object HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
-        static bool CopyPart(Component c) => false;
         public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
         // The observed components of the object's hierarchy, which holds the lights, gates and bells of a crossing, and
         // for a crossing the spans this patcher owns in its scene: a coverage edit creates and removes those.
@@ -70,7 +69,7 @@ namespace RailroaderScenePatcher {
                 roots.AddRange(target.scene.GetRootGameObjects().Where(root => root != null && root.name == CrossingCoverageWorld.RootName));
             foreach (var root in roots)
                 foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true)) {
-                    if (!Loaded(component) || CopyPart(component)) continue;
+                    if (!Loaded(component)) continue;
                     var family = Family(component);
                     if (family != null) found.Add(observer(component, family));
                 }
@@ -388,8 +387,7 @@ namespace RailroaderScenePatcher {
                     } catch (Exception e) { graphError = e.GetBaseException().Message; }
                     if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds);
                 },
-                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds),
-                component => CopyPart(component));
+                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds));
             foreach (var step in steps) yield return step;
         }
         // The transforms of the top scene objects the scene object rule lists, in the family or as inspection only, and of the
