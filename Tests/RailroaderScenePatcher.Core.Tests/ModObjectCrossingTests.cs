@@ -300,9 +300,11 @@ static class ModObjectCrossingTests {
         var copy = world.Copy(placed.Target);
         var addition = session.PreviewAddition(placed.Target, "siding", NewTrack("Snew"));
         Assert(addition.Error == null && copy.Circuits.Count == 0, "Adding detection to the duplicate previews and changes nothing: " + addition.Error);
+        Assert(addition.Ranges?.Count == 3 && addition.Ranges.All(r => r.From.Segment == "Snew"), "A new detection addition supplies all three proposed routes");
         Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection is added to the duplicate");
         var changed = session.PreviewAddition(placed.Target, "siding", CircuitCoverage.Added(Range("Snew", 310, 560), Range("Snew", 290, 310), Range("Snew", 290, 40)));
         Assert(changed.Error == null && world.Triggers(copy, "Snew", 300) && !world.Triggers(copy, "Snew", 555), "A change of the duplicate's detection previews and changes nothing: " + changed.Error);
+        Assert(changed.Ranges?.Count == 3 && changed.Ranges[0].To.Distance == 560, "An edited detection addition supplies the changed routes");
         var coverage = session.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
         Assert(coverage.Error == null || !coverage.Error.StartsWith("Invalid mod object", StringComparison.Ordinal), "A coverage edit of the duplicate previews without the target shape refusal: " + coverage.Error);
         world.Equipment.Bell(FakeEquipmentWorld.CrossingBell);

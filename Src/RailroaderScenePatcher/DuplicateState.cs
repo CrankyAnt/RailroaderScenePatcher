@@ -76,6 +76,8 @@ namespace RailroaderScenePatcher {
         internal const string StarterMarker = "New game setups can't use mod objects.",
             InspectionOnly = "You can only inspect this object.",
             OtherFamily = "This family can't be duplicated.", HoldsOtherFamily = "It contains objects that can't be duplicated.";
+        internal const string PropsNotice = "Props placed in the Map Editor stay out of the mod object.";
+        internal const string DetectionNotice = "The mod object starts without detection.";
         // The families whose objects a copy rebuilds soundly: a scene object with what stands below it, a part, which
         // becomes an object of its own, a station map icon, a location sign, which registers its own ground mask at its
         // place, and the Ela bridge. A copy of a bridge stands fully built and no construction controller switches it.

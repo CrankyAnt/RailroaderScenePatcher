@@ -177,6 +177,32 @@ namespace RailroaderScenePatcher {
         }
         // The blank object window: the title names the source, the Object tab alone shows what is known, and the
         // pinned row holds Place and Cancel.
+        void DrawDuplicateContents(UIPanelBuilder builder, SceneObservation source) {
+            FieldLabel(builder, "Source");
+            DuplicateNotice(builder, Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
+            var crossing = source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
+            DuplicateNotice(builder, DuplicateState.PropsNotice);
+            if (crossing) DuplicateNotice(builder, DuplicateState.DetectionNotice);
+            if (source.Family == SceneFamilies.CrossingMast) DuplicateNotice(builder, "The copy keeps the mast's lights and any gate.");
+            if (source.Handle is GameObject root && root != null && inventory != null) {
+                var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
+                var parts = inventory.Entries.Where(entry => entry.Handle is GameObject part
+                    && part != null && part != root && part.transform.IsChildOf(root.transform)
+                    && (!crossing || entry.Family != SceneFamilies.TrackSpan)
+                    && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))).ToArray();
+                if (parts.Length > 0) {
+                    FieldLabel(builder, "Parts included");
+                    var labels = crossing ? OutlinerGrouping.CrossingPartLabels(parts) : parts.Select(OutlinerGrouping.RowName);
+                    foreach (var label in labels) DuplicateNotice(builder, Breakable(label));
+                }
+            }
+        }
+
+        static void DuplicateNotice(UIPanelBuilder builder, string text) => builder.AddLabel(text, label => {
+            label.richText = false;
+            label.textWrappingMode = TextWrappingModes.Normal;
+        });
+
         void DrawDuplicate(UIPanelBuilder builder) {
             var source = duplicate.Source;
             Heading(builder, Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(RowHeight);
@@ -187,8 +213,6 @@ namespace RailroaderScenePatcher {
                 content.ConfigureLayout(4f);
                 if (duplicate.Instruction != null) PlainLabel(content, duplicate.Instruction);
                 if (duplicate.Message != null) PlainLabel(content, duplicate.Message);
-                if (source.Family == SceneFamilies.CrossingMast)
-                    PlainLabel(content, "The copy keeps the mast's lights and any gate. Props placed in the Map Editor stay with the map.");
                 for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                     var controller = duplicate.MastChoices[i];
                     var label = CommandBand.ChoiceLabel(ModObjects.NameOf(controller.Path),
@@ -201,7 +225,7 @@ namespace RailroaderScenePatcher {
                             () => { duplicate.SelectMastController(controller); presentation?.RequestRefresh(); })
                             .Tooltip("Crossing controller", reference);
                 }
-                Field(content, "Source", source.DisplayName);
+                DrawDuplicateContents(content, source);
                 Field(content, "Family", CommandBand.ShownFamily(source));
                 Field(content, "Position", DuplicateState.NotPlaced);
             });
