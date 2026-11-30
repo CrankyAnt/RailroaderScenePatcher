@@ -130,6 +130,7 @@ namespace RailroaderScenePatcher {
                 standing.Add(made);
                 foreach (var retired in mastControllers.Keys.Where(go => go == null).ToArray()) mastControllers.Remove(retired);
                 mastControllers.Add(made, controller);
+                CrossingMastBells.Register(made, controller);
                 GroupWorld.Invalidate();
                 return made;
             } catch {
@@ -562,6 +563,7 @@ namespace RailroaderScenePatcher {
             standing.RemoveWhere(go => go == null);
             if (made == null) return;
             if (mastControllers.TryGetValue(made, out var controller)) {
+                CrossingMastBells.Unregister(made, controller);
                 GroupWorld.UnregisterCrossingMast(controller, made);
                 mastControllers.Remove(made);
             }

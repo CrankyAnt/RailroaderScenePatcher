@@ -343,6 +343,7 @@ class Program {
         ModObjectTests.Run();
         ModObjectMarkerTests.Run();
         ModObjectCrossingTests.Run();
+        CrossingMastBellTests.Run();
         ModObjectSourceTests.Run();
         DuplicateTests.Run();
         CoalLoaderTests.Run();

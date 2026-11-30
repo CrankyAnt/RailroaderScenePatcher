@@ -30,6 +30,7 @@ namespace RailroaderScenePatcher {
                 PatcherLog.HideRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~");
             } catch { }
             PreferencesModsTab.Install(context.ModDirectory);
+            CrossingMastBells.Install();
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. Report this to the patcher maintainer.");
@@ -46,6 +47,7 @@ namespace RailroaderScenePatcher {
         }
         void LoadWorld() {
             GroupWorld.WorldLoaded();
+            CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
             catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " Report this to the patcher maintainer."); return; }
@@ -119,6 +121,7 @@ namespace RailroaderScenePatcher {
         // The world's patcher state stays for a later load attempt over the same map context; the next attempt releases the
         // state of every object that did not survive. Parts bound to the native map editor end with the world.
         public void OnWorldUnload() {
+            CrossingMastBells.Suspend();
             DeferredRestores.HandBack();
             NativeRepairHooks.Reset();
             world?.State?.EndAttempt();
@@ -127,6 +130,7 @@ namespace RailroaderScenePatcher {
             ReleaseReporter();
         }
         public void OnModUnload() {
+            CrossingMastBells.Remove();
             NativeRepairHooks.Reset();
             world?.Release();
             ReleaseReporter();
@@ -755,7 +759,10 @@ namespace RailroaderScenePatcher {
             else if (selected != null && !inventory.Entries.Any(e => ReferenceEquals(e, selected))) selected = inventoryPresentation.CurrentSelection(inventory, selected);
         }
         // After the game's own tooltip update of the frame.
-        void LateUpdate() { presentation?.PauseTooltip(); }
+        void LateUpdate() {
+            if (capabilities != null) CrossingMastBells.Update();
+            presentation?.PauseTooltip();
+        }
         bool applicationFocused, fileCheckAfterFocus;
         float nextFileVersionCheck;
         void OnApplicationFocus(bool focused) {
