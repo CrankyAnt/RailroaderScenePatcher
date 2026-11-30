@@ -307,7 +307,7 @@ A track span in native map data, which the native map editor edits, such as indu
 A spawn in native map data, which the native map editor edits and calls Spawn. It is distinct from a scene spawn point.
 
 **Complex**:
-A top scene object with the child objects below it, which Scene Patcher shows as one: a square marker, one object frame beyond 125 metres and one choice list. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
+A top scene object with the child objects below it. Beyond 125 metres, Scene Patcher shows the complex with one square marker and, within the frame distance, one object frame. Its choice list offers the complex itself and its eligible objects. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
 _Avoid_: Cluster
 
 **Child object**:
@@ -474,7 +474,7 @@ One supported operation carried out in Guided mode, with its own pinned target a
 A world marking that shows an invisible scene object at its physical placement, so that the modder can place it. A helper marker is the square marker of an invisible scene object.
 
 **Square marker**:
-The marker, a square with a plus, of a scene object in the world, or of a complex beyond 125 metres. A click on a scene object's square marker makes that object the candidate; a click that picks a complex's square marker opens the complex's choice list.
+A square that marks a scene object in the world or a complex beyond 125 metres. An object's marker carries a plus. A complex's marker carries its own symbol. A click that picks an object's marker makes the object the candidate. A click that picks a complex's marker opens its choice list.
 
 **Object frame**:
 The outline around a scene object in the world, or around a complex beyond 125 metres, which shows within the frame distance.
@@ -486,5 +486,5 @@ The camera distance beyond which a scene object or a complex shows only its squa
 The scene object that a click or a choice from the choice list proposes, framed in blue, before Confirm makes it the inspected object. A candidate in a complex beyond 125 metres shows its own square marker and object frame. No operation uses a candidate.
 
 **Choice list**:
-The native dropdown next to the pointer that lists the scene objects of one click: those of square markers that overlap at the pointer, with a complex's objects in place of its square marker, or the objects of a complex that the click picks. A choice from it makes the candidate.
+The native dropdown beside the pointer for overlapping square markers or a picked complex. A complex's list starts with the complex itself, followed by its eligible objects. When square markers overlap, the list includes the choices for each marker. Selecting a row makes its object the candidate.
 _Avoid_: Picker, popup
