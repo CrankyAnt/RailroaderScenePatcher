@@ -19,13 +19,13 @@ namespace RailroaderScenePatcher {
     public sealed class PadDistanceGizmo : MonoBehaviour {
         const string HookId = "CrankyAnt.ScenePatcher.PadDistanceGizmo";
         static PadDistanceGizmo current;
-        TransformGizmo visual, nativeVisual;
+        TransformGizmo visual;
         Behaviour controller;
         MapEditorAttachment attachment;
         NativeTrackPoses track;
         TargetIdentity identity;
         Harmony hooks;
-        bool stopping, worldHooks, nativeVisualWasEnabled, dragging;
+        bool stopping, worldHooks, dragging;
         float activated;
         Vector3 anchor;
         TrackLocation start, live;
@@ -36,12 +36,14 @@ namespace RailroaderScenePatcher {
         Action<TrackLocation, TrackLocation> released;
         Action<Exception> cancelled;
         internal static bool IsShown => current?.Shown == true;
-        internal static bool RestingNativeGizmo(TransformGizmo instance) => IsShown && ReferenceEquals(current.nativeVisual, instance);
+        internal static TransformGizmo Visual => IsShown ? current.visual : null;
+        internal static bool IsDragging => current?.Active == true;
         // A binding edit runs with the gizmo (CommandBand.PadGizmoBlocks): the native world clicks, hover and box select are
         // blocked. Set by the owner each frame; a gizmo that only stands blocks nothing.
         internal static bool Blocking { get; set; }
         // The pointer is on a handle, where a press starts a drag, or a drag runs.
-        internal bool HandleUnderPointer => Shown && visual.IsInteracting && !NativeGizmoInput.BoxOwnsPointer(controller);
+        internal bool HandleUnderPointer => Shown && visual.IsInteracting && WorldInputHooks.PlacementVisible &&
+            !NativeGizmoInput.BoxOwnsPointer(controller);
         internal bool Shown => !stopping && visual != null;
         // A drag is in progress: the gizmo owns input and the pad's binding waits for the release.
         internal bool Active => Shown && dragging;
@@ -68,9 +70,6 @@ namespace RailroaderScenePatcher {
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
                 NativeGizmoInput.PatchDragCancellation(hooks, controller, attachment, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory));
                 WorldInputHooks.Acquire(); worldHooks = true;
-                nativeVisual = native;
-                nativeVisualWasEnabled = native.enabled;
-                native.enabled = false;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
                 visual.Camera = Camera.main;
@@ -95,7 +94,7 @@ namespace RailroaderScenePatcher {
         // A drag starts only when no native operation holds the pointer or an edit session, as for the placement gizmo.
         bool CanDrag() {
             if (!Shown || Time.unscaledTime - activated < 0.2f || attachment.Session.Blocked != null) return false;
-            return NativeGizmoInput.CanStartDrag(controller);
+            return NativeGizmoInput.CanStartDrag(controller) && !WorldInputHooks.NativeHandleTakesPress();
         }
         static bool BeforeEscape(ref bool __result) {
             if (current == null || !current.Active) return true;
@@ -107,6 +106,7 @@ namespace RailroaderScenePatcher {
             if (ReferenceEquals(owner.attachment.MapEditor, __instance) || ReferenceEquals(owner.attachment.Manager, __instance)) owner.Cancel();
         }
         void Begin() {
+            WorldInputHooks.PlacementAction();
             dragging = true; live = null;
             try {
                 var length = PadDistance.Length(track, start.Segment) ?? throw new InvalidOperationException("The pad's track segment is unavailable");
@@ -175,10 +175,6 @@ namespace RailroaderScenePatcher {
                 visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
             }
             if (ReferenceEquals(current, this)) { current = null; Blocking = false; }
-            if (nativeVisual != null) {
-                try { nativeVisual.enabled = nativeVisualWasEnabled; } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
-                nativeVisual = null;
-            }
             if (worldHooks) {
                 worldHooks = false;
                 try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }

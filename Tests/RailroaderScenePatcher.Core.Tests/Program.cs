@@ -311,6 +311,7 @@ class Program {
         CanonicalSaveTests.Run();
         SnapTests.Run();
         GizmoTests.Run();
+        GizmoVisibilityTests.Run();
         GizmoRefusalTests.Run();
         InspectionTests.Run();
         StarterPlacementTests.Run();
