@@ -1388,6 +1388,7 @@ namespace RailroaderScenePatcher {
                 if (choosingCoverageRole is int role) {
                     if (coverageCircuit != null && selected != null && picked?.Source?.Equals(SelectionIdentity.SceneObject(selected.Identity)) == true) {
                         PickCoverageEnd(candidate, picked, role, choosingCoverageTo);
+                        coveragePick = picked;
                         preparedCoverage = null;
                     }
                     choosingCoverageRole = null;
@@ -1667,9 +1668,8 @@ namespace RailroaderScenePatcher {
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
                 else {
-                    var message = CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null);
-                    if (!preview.Unchanged && preview.Lines.Count > 0)
-                        message += "\n" + String.Join("\n", NamedCoveragePreviewLines(preview.Lines));
+                    var message = CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                        retainsOtherCircuits: preview.Lines.Count > 1);
                     feedback.Report(CoveragePlace, message);
                 }
                 presentation?.RequestRefresh();

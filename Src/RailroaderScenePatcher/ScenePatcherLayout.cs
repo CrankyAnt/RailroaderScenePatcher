@@ -176,7 +176,7 @@ namespace RailroaderScenePatcher {
             return null;
         }
         void IdRow(UIPanelBuilder builder, string caption, string value, Action<string> change, string block, string tip,
-            string generatorTitle, string generatorTip, Func<string> propose) {
+            string generatorTitle, string generatorTip, Func<string> propose, bool expand = false) {
             const float width = 132, height = 30;
             value = value ?? "";
             void Update(string next) {
@@ -189,18 +189,20 @@ namespace RailroaderScenePatcher {
             builder.HStack(row => {
                 row.ConfigureLayout(4f);
                 TMP_InputField field = null;
-                if (block != null) Line(row, Literal(value), caption, CommandBand.BlockedValueTip(block), height).Width(width);
+                RectTransform input;
+                if (block != null) input = Line(row, Literal(value), caption, CommandBand.BlockedValueTip(block), height);
                 else {
-                    var input = row.AddInputField(value, Update).Width(width).Height(height).Tooltip(caption, tip);
+                    input = row.AddInputField(value, Update).Height(height).Tooltip(caption, tip);
                     field = input.GetComponent<TMP_InputField>();
                     FreeText(field);
                     field.onValueChanged.AddListener(Update);
                 }
+                if (expand) input.EqualFlexibleWidth(width); else input.Width(width);
                 Button(row, CommandBand.GenerateId, () => {
                     var proposal = propose();
                     if (proposal != null) field.text = proposal;
                 }).Inactive(block != null).Tooltip(generatorTitle, CommandBand.Tooltip(generatorTip, block));
-                row.Spacer();
+                if (!expand) row.Spacer();
             }).ChildrenKeepHeight().Height(height);
         }
         // A field that keeps every character the modder types. The game's shared input field prefab dropped ':' from
@@ -1470,6 +1472,8 @@ namespace RailroaderScenePatcher {
             if (messageScroll.horizontalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
                 messageScroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             var viewport = messageScroll.viewport;
+            if (coverageCircuit != null && viewport.GetComponent<RectMask2D>() == null && viewport.GetComponent<Mask>() == null)
+                viewport.gameObject.AddComponent<RectMask2D>();
             var scrollbar = messageScroll.verticalScrollbar == null ? null : messageScroll.verticalScrollbar.transform as RectTransform;
             // ExpandViewport normally establishes these anchors during its first layout pass. With that driver off,
             // stretch the viewport ourselves so the content and wrapped labels receive the available width.

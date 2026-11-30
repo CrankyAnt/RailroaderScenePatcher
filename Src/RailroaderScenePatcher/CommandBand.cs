@@ -121,14 +121,15 @@ namespace RailroaderScenePatcher {
         }
         const string UnchangedResult = "The object already has this value.";
         internal const string CloseCircuitEditor = "Close editor";
-        internal static string DetectionPreviewMessage(string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes) {
+        internal static string DetectionPreviewMessage(string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes, bool retainsOtherCircuits = false) {
             if (unchanged) return addition == null && kind == null
                 ? "Clear circuit found nothing to clear for " + name + " in this mod's scene patch file."
                 : "Preview found no coverage change.";
-            if (kind == null) return addition == null ? "Clear circuit preview ready. Apply to restore the coverage without this mod."
-                : "Delete preview ready. Apply to remove " + name + ".";
-            if (kind == CircuitKind.Detached) return "Detach preview ready. Apply to stop " + name + " detecting trains.";
-            return "Preview ready for " + name + (hasRoutes ? ". Check the blue routes, then click Apply." : ". Click Apply.");
+            var message = kind == null ? (addition == null ? "Clear circuit preview ready. Click Apply to restore coverage."
+                : "Delete preview ready. Click Apply to remove this detection addition.")
+                : kind == CircuitKind.Detached ? "Detach preview ready. Click Apply to stop detection on this circuit."
+                : hasRoutes ? "Preview ready. Check the blue routes, then click Apply." : "Preview ready. Click Apply.";
+            return retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message;
         }
         // Why a coverage form's Apply is inactive, or null: it waits for a preview, and a preview whose edit changes
         // nothing leaves it inactive, as every control whose fields hold the current values is (Equal values).

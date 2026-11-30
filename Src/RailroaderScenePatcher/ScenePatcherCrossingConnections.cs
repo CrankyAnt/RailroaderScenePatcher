@@ -22,6 +22,7 @@ namespace RailroaderScenePatcher {
 
         string[] coverageOriginalFields;
         object coverageEditorOwner;
+        ConfirmedSelection coveragePick;
         bool coverageDiscardOpen;
         bool coverageEditorDetached;
         bool CoverageDraftDirty => coverageCircuit != null && coverageOriginalFields != null &&
@@ -68,17 +69,6 @@ namespace RailroaderScenePatcher {
 
         string CoverageName(string key, CrossingCoverage current) => CoverageNames(current).TryGetValue(key, out var name)
             ? name : ReferenceReadout.Circuit(key, CoverageReferenceStatus(ReferenceKind.Span, key));
-
-        IEnumerable<string> NamedCoveragePreviewLines(IEnumerable<string> lines) {
-            var names = CoverageNames(ReadCrossingCoverage(out _));
-            var byReference = names.Keys.Where(key => DetectionAddition.Id(key) == null).ToDictionary(
-                key => ReferenceReadout.Circuit(key, ReferenceStatus.Unverified), key => names[key], StringComparer.Ordinal);
-            foreach (var line in lines) {
-                var separator = line.IndexOf(": ", StringComparison.Ordinal);
-                yield return separator > 0 && byReference.TryGetValue(line.Substring(0, separator), out var name)
-                    ? name + line.Substring(separator) : line;
-            }
-        }
 
         void DrawCrossingConnections(UIPanelBuilder builder) {
             var current = ReadCrossingCoverage(out var reason);
@@ -204,6 +194,7 @@ namespace RailroaderScenePatcher {
         }
 
         void OpenCircuitEditor(string key, CircuitCoverage value) {
+            ClearCoveragePick();
             coverageEditorOwner = selected.Handle;
             coverageCircuit = key ?? "";
             coverageAddition = key == null ? "" : DetectionAddition.Id(key);
@@ -216,6 +207,7 @@ namespace RailroaderScenePatcher {
         }
 
         void CloseCoverageForm() {
+            ClearCoveragePick();
             coverageCircuit = coverageAddition = null;
             coverageEditorOwner = null;
             coverageOriginalFields = null;
@@ -223,6 +215,11 @@ namespace RailroaderScenePatcher {
             appliedCoverageRoutes = null;
             newAddition = "";
             coverageForm.Clear();
+        }
+
+        void ClearCoveragePick() {
+            if (coveragePick != null && ReferenceEquals(coveragePick, selection?.Confirmed)) selection.Consume();
+            coveragePick = null;
         }
 
         void CheckCircuitEditorContext() {
@@ -255,14 +252,14 @@ namespace RailroaderScenePatcher {
             var block = EditBlock();
             if (creating) DrawNewDetectionId(builder, current, ChoiceBlock ?? block);
             PlainLabel(builder, "Measure from segment end A or B.");
-            const float directionWidth = 42, endWidth = 84, distanceWidth = 76;
+            const float directionWidth = 38, segmentMinWidth = 60, endWidth = 74, distanceWidth = 64, pickWidth = 82, spacing = 3;
             builder.HStack(row => {
-                row.ConfigureLayout(4f);
+                row.ConfigureLayout(spacing);
                 row.Spacer(directionWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[0]).FlexibleWidth();
-                row.AddLabel(CoverageFormFields.EndLabels[1]).Width(endWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[2]).Width(distanceWidth);
-                row.Spacer(90);
+                row.AddLabel(CoverageFormFields.EndLabels[0], ColumnLabel).EqualFlexibleWidth(segmentMinWidth);
+                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnLabel).Width(endWidth);
+                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnLabel).Width(distanceWidth);
+                row.Spacer(pickWidth);
             }).Height(RowHeight);
             for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 Section(builder, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), false);
@@ -270,12 +267,19 @@ namespace RailroaderScenePatcher {
                 DrawEndpoint(role, true);
             }
 
+            void ColumnLabel(TMP_Text text) {
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.fontSizeMax = text.fontSize;
+                text.fontSizeMin = text.fontSize * .8f;
+                text.enableAutoSizing = true;
+            }
+
             void DrawEndpoint(int role, bool to) {
                 var caption = CoverageFormFields.EndCaption(to);
                 var locationTip = role == 1 ? (to ? "To is the upper end of the island span." : "From is the lower end of the island span.")
                     : (to ? "To is the endpoint farther from the island." : "From is the endpoint nearer the island.");
                 builder.HStack(row => {
-                    row.ConfigureLayout(4f);
+                    row.ConfigureLayout(spacing);
                     row.AddLabel(caption, text => text.textWrappingMode = TextWrappingModes.NoWrap).Width(directionWidth).Tooltip(caption, locationTip);
                     for (var column = 0; column < CoverageFormFields.PerEnd; column++) {
                         var index = CoverageFormFields.First(role, to) + column;
@@ -285,7 +289,7 @@ namespace RailroaderScenePatcher {
                             : column == 1 ? "Measure from segment end A or B." : locationTip;
                         var input = block != null ? Line(row, Literal(shown), label, CommandBand.BlockedValueTip(block), RowHeight)
                             : row.AddInputField(shown, _ => { }).Tooltip(label, tip);
-                        if (column == 0) input.EqualFlexibleWidth(0); else input.Width(column == 1 ? endWidth : distanceWidth);
+                        if (column == 0) input.EqualFlexibleWidth(segmentMinWidth); else input.Width(column == 1 ? endWidth : distanceWidth);
                         if (block != null) continue;
                         var field = input.GetComponent<TMP_InputField>();
                         FreeText(field);
@@ -296,7 +300,11 @@ namespace RailroaderScenePatcher {
                         if (column == 2) AlignNumeric(input);
                     }
                     var pick = ActButton(row, CoverageRoleAct(role, "Pick track", CoveragePickBlock, to));
-                    FitButton(pick, "Pick track");
+                    if (FitButton(pick, "Pick track") > 0) {
+                        var layout = pick.RectTransform.GetComponent<UnityEngine.UI.LayoutElement>();
+                        layout.minWidth = layout.preferredWidth = pickWidth;
+                        ColumnLabel(pick.RectTransform.GetComponentInChildren<TMP_Text>(true));
+                    }
                 }).ChildrenKeepHeight().Height(RowHeight);
             }
         }
@@ -304,7 +312,7 @@ namespace RailroaderScenePatcher {
         void DrawNewDetectionId(UIPanelBuilder builder, CrossingCoverage current, string block) {
             IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; CoverageDraftChanged(); }, block,
                 "Use an ID that is unique in this mod's scene patch file.", "Generate detection addition ID",
-                "Fill the field with an unused detection addition ID. You can edit the ID.", attachment.Session.NewDetectionId);
+                "Fill the field with an unused detection addition ID. You can edit the ID.", attachment.Session.NewDetectionId, expand: true);
             if (current == null) return;
             string Existing() {
                 var id = (newAddition ?? "").Trim();
@@ -388,7 +396,7 @@ namespace RailroaderScenePatcher {
                 var prepared = preparedCoverage;
                 if (ApplyBlock() != null) return;
                 void Run() => ApplyCircuitCoverage(identity, prepared);
-                if (prepared.Value == null || prepared.Value.Kind == CircuitKind.Detached) ConfirmCoverageDiscard(Run, apply: true);
+                if (prepared.Value == null) ConfirmCoverageDiscard(Run, apply: true);
                 else Run();
             }), ApplyBlock);
             var close = Slot(CommandBand.CloseCircuitEditor, "Return to the crossing summary.", ChoiceBlock, () => ConfirmCoverageDiscard(() => {
@@ -404,7 +412,16 @@ namespace RailroaderScenePatcher {
             return new[] { preview, apply,
                 Slot("Detach", "Preview stopping detection on this circuit. Apply leaves its map spans in place.",
                     block ?? reason ?? (last ? "This is the crossing's last covered circuit; detaching it would leave the crossing without detection." : null),
-                    () => PrepareCoverage(session, identity, circuit, CircuitCoverage.Detached, null)),
+                    () => {
+                        var discard = CoverageDraftDirty;
+                        ConfirmCoverageDiscard(() => {
+                            if (discard) {
+                                ClearCoveragePick();
+                                ReadCoverage(current[circuit]);
+                            }
+                            PrepareCoverage(session, identity, circuit, CircuitCoverage.Detached, null);
+                        });
+                    }),
                 Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Apply restores the coverage it has without this mod.", block ?? reason,
                     () => PrepareCoverage(session, identity, circuit, null, null)),
                 close };
@@ -418,7 +435,7 @@ namespace RailroaderScenePatcher {
         }
 
         static bool SuccessfulCoverageReport(string message) =>
-            message.StartsWith("Apply ", StringComparison.Ordinal) || message.StartsWith("Preview ready ", StringComparison.Ordinal) ||
+            message.StartsWith("Apply ", StringComparison.Ordinal) || message.StartsWith("Preview ready.", StringComparison.Ordinal) ||
             message.StartsWith("Detach preview ready.", StringComparison.Ordinal) || message.StartsWith("Clear circuit preview ready.", StringComparison.Ordinal) ||
             message.StartsWith("Delete preview ready.", StringComparison.Ordinal);
 

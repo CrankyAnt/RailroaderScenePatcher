@@ -120,6 +120,8 @@ static partial class CoverageTests {
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
         Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit Span ID P6id", StringComparison.Ordinal) && l.Contains("Segment Sother / end b / 210.123 m to Segment Snew / end a / 40 m")), "The preview shows the changed span over two segments: " + preview.Error + String.Join(" | ", preview.Lines));
         Assert(!preview.Unchanged, "The preview of a changed end is a change");
+        Assert(CommandBand.DetectionPreviewMessage("Circuit at Track 1 Island", preview.Unchanged, null, value.Kind, hasRoutes: preview.Ranges != null)
+            == "Preview ready. Check the blue routes, then click Apply.", "The ready message gives the next step without repeating the editor heading");
         var outcome = session.Cover(Crossing, "P6id", value);
         Assert(outcome.Applied && !outcome.Unchanged, "The changed end applies: " + outcome.Error);
         var approach = Only(session)["relationships"]["crossingCoverage"]["circuits"]["P6id"]["approachA"];
