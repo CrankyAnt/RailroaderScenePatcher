@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core;
 
@@ -208,6 +209,18 @@ namespace RailroaderScenePatcher {
         internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
             Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
         internal const float ButtonPadding = 6;
+        internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure) {
+            var width = buttonWidth - 2 * ButtonPadding;
+            if (measure(label) <= width) return label;
+
+            var starts = StringInfo.ParseCombiningCharacters(label);
+            for (var i = starts.Length - 1; i >= 0; i--) {
+                var candidate = label.Substring(0, starts[i]).TrimEnd() + "…";
+                if (measure(candidate) <= width) return candidate;
+            }
+            return String.Empty;
+        }
+
         internal static float ButtonWidth(params float[] labelWidths) {
             float widest = 0;
             foreach (var width in labelWidths ?? new float[0]) if (width > widest) widest = width;

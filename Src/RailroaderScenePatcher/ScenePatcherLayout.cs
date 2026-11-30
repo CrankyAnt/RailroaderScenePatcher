@@ -12,6 +12,28 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace RailroaderScenePatcher {
+    // Keep the compact prefab's own label layout and Overflow mode. TMP's Ellipsis mode can discard the
+    // whole line because the prefab's label is shorter than one line of its font.
+    internal sealed class ProblemButtonText : MonoBehaviour {
+        RectTransform frame;
+        TMP_Text text;
+        string label;
+        float lastWidth;
+
+        internal void Set(RectTransform button, TMP_Text caption, string fullLabel) {
+            frame = button;
+            text = caption;
+            label = fullLabel;
+        }
+
+        void LateUpdate() {
+            var width = frame.rect.width;
+            if (width <= 0 || width == lastWidth) return;
+            lastWidth = width;
+            text.text = CommandBand.ProblemButtonLabel(label, width, value => text.GetPreferredValues(value).x);
+        }
+    }
+
     // Inspector mode of the Scene Patcher window: a command band, the outliner beside the inspector, four tabs and a
     // fixed footer. A control sits where its scope is: a tab's own actions in a pinned row at the bottom of its tab
     // body, the actions on the inspected object that are the same on every tab in the footer below the messages.
@@ -932,24 +954,13 @@ namespace RailroaderScenePatcher {
             Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, act.Reason));
         IConfigurableElement ProblemButton(UIPanelBuilder builder, string label, Action action) {
             var button = Button(builder, label, action);
-            var text = button.RectTransform.GetComponentInChildren<TMP_Text>(true);
+            var frame = button.RectTransform;
+            var text = frame.GetComponentInChildren<TMP_Text>(true);
             FitButton(button, label);
-            var layout = button.RectTransform.GetComponent<LayoutElement>();
-            layout.minWidth = 0;
             button.Height(RowHeight);
-
-            // The native compact button measures itself around the label. Here the row sizes the
-            // frame, and the label needs a rect that follows that frame in both dimensions.
-            var rect = text.rectTransform;
-            var fitter = rect.GetComponent<ContentSizeFitter>();
-            if (fitter != null) fitter.enabled = false;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(CommandBand.ButtonPadding, 0);
-            rect.offsetMax = new Vector2(-CommandBand.ButtonPadding, 0);
-            text.margin = Vector4.zero;
+            frame.GetComponent<LayoutElement>().minWidth = 0;
             text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.overflowMode = TextOverflowModes.Ellipsis;
+            frame.gameObject.AddComponent<ProblemButtonText>().Set(frame, text, label);
             return button;
         }
         // The inspected object's Enabled value as the Object tab shows it.

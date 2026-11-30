@@ -12,6 +12,7 @@ static class CommandBandTests {
         LampsShowOneWordAndColourPerState();
         ARefusedSaveIsShownEvenWithTheWindowClosed();
         LampWordsFitOrMoveIntoTheTooltip();
+        ProblemButtonsShortenOnlyTheVisibleLabel();
         CommandsAreDisabledOnlyForTheirOwnReason();
         MarkersStandBeforeTheName();
         BadgesAreTheNativeOnes();
@@ -45,6 +46,18 @@ static class CommandBandTests {
         AGroupWithTrackMarkersExplainsTheirRegistrations();
         ARefusedAdditionTakesItsCorrectionFromUse();
         Console.WriteLine("PASS: status lamps, band commands, row markers, state badges and default window placement");
+    }
+
+    static void ProblemButtonsShortenOnlyTheVisibleLabel() {
+        const string label = "Repair duplicate marker ID";
+        float Measure(string value) => new System.Globalization.StringInfo(value).LengthInTextElements * 8;
+
+        Check(CommandBand.ProblemButtonLabel(label, 220, Measure) == label, "The full label fits with the native padding");
+        Check(CommandBand.ProblemButtonLabel(label, 132, Measure) == "Repair duplica…", "Only the available label width is used");
+        Check(CommandBand.ProblemButtonLabel("Re\u0301pair", 36, Measure) == "Re\u0301…", "An accent stays with its letter");
+        Check(CommandBand.ProblemButtonLabel(label, 20, Measure) == "…", "An ellipsis fits on its own");
+        Check(CommandBand.ProblemButtonLabel(label, 19, Measure) == "", "Even the ellipsis needs room");
+        Check(CommandBand.ProblemButtonLabel(label, 220, Measure) == label, "Widening the button restores the full label");
     }
     // A refused addition is corrected in its own Edit form: Use then gives that addition the device as its source and
     // keeps its ID and placement, instead of starting a new addition. A valid addition's form and no form start a new one.
