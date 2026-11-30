@@ -1108,7 +1108,7 @@ namespace RailroaderScenePatcher {
             // next native map editor session builds a new window and fills it from the scene as it is then.
             definitions.Reset();
             comparedKey = null; passKey = null; idleKey = null; urgentCheck = false; filled = false; fullRefresh = false;
-            terrainFor = null; revealed = null;
+            terrainFor = null; outlinerExpansion.ForgetSelection();
             CloseCoverageForm(); CloseEquipmentForm();
             feedback.Clear();
             status = "Load attempt over the retained world";

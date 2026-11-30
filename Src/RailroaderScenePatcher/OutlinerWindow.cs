@@ -3,8 +3,31 @@
 using System;
 using System.Collections.Generic;
 using RailroaderScenePatcher.Core;
+using UI.Builder;
+using UnityEngine;
 
 namespace RailroaderScenePatcher {
+    // The native controller restores the saved offset on the next frame and may then scroll to its selection.
+    // Apply the highlight after that restore so the selected row cannot shift the viewport during a rebuild.
+    internal sealed class OutlineSelectionAfterLayout : MonoBehaviour {
+        UIOutlineViewController outline;
+        UIState<string> selection;
+        string key;
+        int restoreFrame;
+
+        internal void Set(UIOutlineViewController view, UIState<string> state, string selectedKey) {
+            outline = view; selection = state; key = selectedKey;
+        }
+
+        void OnEnable() => restoreFrame = Time.frameCount + 1;
+
+        void LateUpdate() {
+            if (Time.frameCount < restoreFrame) return;
+            if (selection.Value == null) outline.SetSelected(key);
+            Destroy(this);
+        }
+    }
+
     // The tooltips of the outliner's rows wait as long as a button's. The game shows a tooltip after half a second, and
     // then, for half a second after the pointer leaves it, shows the next one at once: over a list every row under
     // the moving pointer would show its tooltip at once. Here a row's tooltip also waits while the game is in that
