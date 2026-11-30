@@ -995,6 +995,13 @@ namespace RailroaderScenePatcher.Core {
                 var own = Own(resolved);
                 if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
                 var existing = own.FirstOrDefault();
+                var current = scene.Read(resolved).Coverage;
+                if (!addition && coverage == null && current?[circuit] != null && current[circuit].Kind != CircuitKind.Added) {
+                    if (existing != null) PatchEngine.Parse(existing);
+                    var circuits = existing?["relationships"]?["crossingCoverage"]?["circuits"] as JObject;
+                    if (circuits?.Property(circuit) == null)
+                        return new CoveragePreview(CrossingCoverage.Describe(current, current), null, unchanged: true);
+                }
                 // The preview follows the equal-value rule of the edit, so it shows what Apply would store.
                 var value = Normalised(existing, CoverageValue(target, existing, circuit, coverage, addition), engine.Underlying(resolved));
                 if (value != null) engine.CheckRelationships(resolved, PatchEngine.Parse(value, scenePatchFileKey, existing == null ? null : ScenePatchFile.Key(existing)).State);
@@ -1006,7 +1013,6 @@ namespace RailroaderScenePatcher.Core {
                 var key = existing == null ? NewId(target, "cover-") : ScenePatchFile.Key(existing);
                 var candidate = (JObject)scenePatchFile.Modifications.DeepClone();
                 if (value == null) candidate.Remove(key); else candidate[key] = value;
-                var current = scene.Read(resolved).Coverage;
                 var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
                 CheckEffectiveCoverage(resolved, desired);
                 var circuitKey = addition ? DetectionAddition.Key(scenePatchFileKey, circuit) : circuit;

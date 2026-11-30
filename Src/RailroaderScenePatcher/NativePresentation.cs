@@ -760,6 +760,19 @@ namespace RailroaderScenePatcher {
             view.GetComponent<LayoutElement>().minHeight = minimumHeight;
             return view;
         }
+        internal void ResetTabScroll() {
+            if (scroll != null) scroll.verticalNormalizedPosition = 1;
+            restoreScroll = null;
+        }
+        internal static void BlockBackground(RectTransform viewport) {
+            var image = viewport.GetComponent<UnityEngine.UI.Image>();
+            if (image == null) {
+                image = viewport.gameObject.AddComponent<UnityEngine.UI.Image>();
+                image.color = Color.clear;
+            }
+            image.raycastTarget = true;
+            image.canvasRenderer.cullTransparentMesh = false;
+        }
         static RectTransform NativeScroll(UIPanelBuilder builder, Action<UIPanelBuilder> body) {
             var view = builder.VScrollView(body);
             // The game sets its wheel step on scroll views through this component, but only in its Start, which a view

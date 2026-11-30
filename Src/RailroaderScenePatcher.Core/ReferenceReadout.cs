@@ -99,6 +99,13 @@ namespace RailroaderScenePatcher.Core {
             return addition == null ? "Circuit " + Id(ReferenceKind.Span, key, status) : "Detection addition " + addition;
         }
 
+        public static string Circuit(string key, ReferenceStatus status, string islandName, string qualifier = null, int? number = null) {
+            if (DetectionAddition.Id(key) != null) return Circuit(key, status);
+            if (String.IsNullOrWhiteSpace(islandName))
+                return number.HasValue ? "Circuit " + number.Value + Suffix(status) : Circuit(key, status);
+            return "Circuit at " + islandName + (qualifier == null ? "" : " (" + qualifier + ")") + Suffix(status);
+        }
+
         public static string Segments(ConstructionSegments value, ReferenceStatus status) {
             if (value == null) return "Unknown";
             if (value.IsDetached) return "Detached";

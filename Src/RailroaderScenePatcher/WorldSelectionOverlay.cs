@@ -710,13 +710,14 @@ namespace RailroaderScenePatcher {
         static Color Tone(CommandBand.WorldMark mark) { var c = CommandBand.WorldColor(mark); return new Color(c[0], c[1], c[2]); }
         internal static readonly Color Gold = Tone(CommandBand.WorldMark.Inspected);
         // A current relation of the inspected object: green, more saturated under the pointer.
-        void Relation(List<Shape> shapes, SpatialCandidate relation, string label, Camera camera, Vector3 origin, Vector2 pointer) {
+        void Relation(List<Shape> shapes, SpatialCandidate relation, string label, Camera camera, Vector3 origin, Vector2 pointer, bool quietLabel = false) {
             if (relation == null || relation.Points.Length == 0 || shapes.Any(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(relation.Choice))) return;
             var shape = Project(relation, camera, origin);
             if (shape == null) return;
-            shape.Color = Tone(CommandBand.RelationMark(shape.Contains(pointer)));
+            var hovered = shape.Contains(pointer);
+            shape.Color = Tone(CommandBand.RelationMark(hovered));
             shape.Detailed = true;
-            shape.Text = ObjectLabel(relation, label);
+            shape.Text = !quietLabel || hovered ? ObjectLabel(relation, label) : null;
             shapes.Add(shape);
         }
         // A pass is used again while the camera stands still and nothing it was made from changed (MarkingReuse), for
@@ -750,7 +751,7 @@ namespace RailroaderScenePatcher {
         static void Unmark(Shape shape) { shape.Text = null; shape.Label = default; shape.Listed = false; shape.Strong = false; shape.Detailed = false; }
         internal void Draw(SpatialCandidate[] candidates, PendingSelection pending, SpatialCandidate source, bool hasSource, SpatialCandidate confirmed, SpatialCandidate followed,
             IReadOnlyList<SpatialCandidate> bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, Texture2D backing, SpatialCandidate trackPoint = null,
-            SpatialCandidate entered = null, IReadOnlyList<SpatialCandidate> ends = null, CoverageRoutes routes = null) {
+            SpatialCandidate entered = null, IReadOnlyList<SpatialCandidate> ends = null, CoverageRoutes routes = null, bool quietBound = false) {
             covered = uiBounds;
             inspectedMark = source;
             budget.Begin();
@@ -915,7 +916,7 @@ namespace RailroaderScenePatcher {
             Relation(shapes, confirmed, "Confirmed choice: ", camera, origin, pointer);
             if (CommandBand.ShowsCurrentRelations(confirmed != null)) {
                 Relation(shapes, followed, "Follows: ", camera, origin, pointer);
-                if (bound != null) foreach (var relation in bound) Relation(shapes, relation, "Bound: ", camera, origin, pointer);
+                if (bound != null) foreach (var relation in bound) Relation(shapes, relation, "Bound: ", camera, origin, pointer, quietBound);
             }
             // The segment the binding fields name while one is edited, unless it is marked already, as the bound one.
             Relation(shapes, entered, "Entered segment: ", camera, origin, pointer);

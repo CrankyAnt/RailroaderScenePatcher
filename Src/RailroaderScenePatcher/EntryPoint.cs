@@ -253,7 +253,7 @@ namespace RailroaderScenePatcher {
         readonly CoverageFormFields coverageForm = new CoverageFormFields();
         string[] coverageFields => coverageForm.Values;
         sealed class PreparedCoverage {
-            internal string Circuit, Addition;
+            internal string Circuit, Addition, Stamp;
             internal CircuitCoverage Value;
             internal CoveragePreview Preview;
             internal CoverageRoutes Routes;
@@ -718,8 +718,13 @@ namespace RailroaderScenePatcher {
         void InspectObservation(SceneObservation observation) {
             if (!GuidedSelect(observation)) return;
             var entry = inventory == null ? null : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation : inventoryPresentation.CurrentSelection(inventory, observation);
-            if (entry != null) { ClearSnap(); selected = entry; return; }
-            selected = observation; Inspect();
+            void InspectIt() {
+                if (entry != null) { ClearSnap(); selected = entry; }
+                else { selected = observation; Inspect(); }
+                ReadPlacement();
+            }
+            if (ReferenceEquals(selected?.Handle, observation.Handle)) InspectIt();
+            else LeaveCircuitEditor(InspectIt);
         }
         float comparedAt;
         const float ComparedSeconds = 120;
@@ -1006,6 +1011,7 @@ namespace RailroaderScenePatcher {
             if (presentation != null) {
                 // A closed window shows nothing: it computes no snapshot. Opening builds the content anew.
                 if (open) {
+                    CheckCircuitEditorContext();
                     TrackRecovery();
             var snapshot = PresentationSnapshot();
                     feedback.Inspecting(selected?.Handle);
@@ -1266,7 +1272,7 @@ namespace RailroaderScenePatcher {
         SelectionIdentity[] BoundIdentities(SceneObservation inspected) {
             try {
                 var segments = inspected.Identity.Structure == CrossingCoverageScene.Structure
-                    ? crossingCoverageScene?.CoveredSegments(inspected.Handle) ?? Array.Empty<string>()
+                    ? crossingCoverageScene?.CoveredSegments(inspected.Handle, ConnectionsState?.Circuit) ?? Array.Empty<string>()
                     : inspected.BoundSegmentIds;
                 return segments.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
                     .Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();
@@ -1276,7 +1282,8 @@ namespace RailroaderScenePatcher {
         void MarkBound() {
             if (selection == null) return;
             var shown = selected != null && inspectorTab.Value == ConnectionsTab;
-            var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected) + "|" + ChangeStamp() : null;
+            var circuit = CommandBand.EditsCoverage(selected?.Identity) ? ConnectionsState?.Circuit : null;
+            var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected) + "|" + ChangeStamp() + "|" + circuit : null;
             if (key == boundKey) return;
             boundKey = key;
             selection.Binds(shown ? selected.Handle : null, shown ? BoundIdentities(selected) : Array.Empty<SelectionIdentity>());
@@ -1377,7 +1384,6 @@ namespace RailroaderScenePatcher {
                 }
                 if (inspectOnly && candidate.Observation != null) {
                     InspectObservation(candidate.Observation);
-                    ReadPlacement();
                 }
                 // Marker, pad and starter placement fields all take the confirmed click's complete track location.
                 // A crossing's segment pick fills the end of the role that started the choice: its segment, and the
@@ -1386,6 +1392,7 @@ namespace RailroaderScenePatcher {
                 if (choosingCoverageRole is int role) {
                     if (coverageCircuit != null && selected != null && picked?.Source?.Equals(SelectionIdentity.SceneObject(selected.Identity)) == true) {
                         PickCoverageEnd(candidate, picked, role, choosingCoverageTo);
+                        coveragePick = picked;
                         preparedCoverage = null;
                     }
                     choosingCoverageRole = null;
@@ -1644,8 +1651,11 @@ namespace RailroaderScenePatcher {
         }
         void PrepareCoverage(PatchEditingSession session, TargetIdentity identity, string circuit, CircuitCoverage value, string addition) {
             preparedCoverage = null; appliedCoverageRoutes = null;
+            var name = addition == null ? CoverageName(circuit, ReadCrossingCoverage(out _)) : "Detection addition " + addition;
             var draft = (string[])coverageFields.Clone();
+            var draftId = newAddition;
             Queue(CoveragePlace, "Coverage preview", pin => {
+                if (coverageCircuit != circuit || newAddition != draftId || !draft.SequenceEqual(coverageFields)) return;
                 CoveragePreview preview;
                 CoverageRoutes routes = null;
                 try {
@@ -1657,29 +1667,37 @@ namespace RailroaderScenePatcher {
                     presentation?.RequestRefresh();
                     return;
                 }
-                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes };
+                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Stamp = ChangeStamp() };
                 preparedCoverage.CaptureDraft(draft);
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
-                else feedback.Report(CoveragePlace, CommandBand.PreviewReport("Coverage", null, preview.Unchanged));
+                else {
+                    var message = CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                        retainsOtherCircuits: preview.Lines.Count > 1);
+                    feedback.Report(CoveragePlace, message);
+                }
                 presentation?.RequestRefresh();
             });
         }
         // Fills the fields from the track each role of the circuit or addition covers now; see CoverageFormFields.Read.
-        void ReadCoverage(CircuitCoverage value) => coverageForm.Read(value);
+        void ReadCoverage(CircuitCoverage value) {
+            coverageForm.Read(value);
+            coverageOriginalFields = (string[])coverageFields.Clone();
+            coverageEditorDetached = value?.Kind == CircuitKind.Detached;
+        }
         // After a native history step the open Edit circuit or Edit detection addition form shows the circuit's detection
         // spans as they are now. A circuit or addition the crossing no
         // longer holds leaves the form as it is; a new addition's form keeps the modder's values.
         void ReadOpenCoverage() {
-            if (coverageCircuit == null || attachment == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return;
+            if (coverageCircuit == null || coverageAddition == "" || attachment == null || selected?.Identity.Structure != CrossingCoverageScene.Structure) return;
+            preparedCoverage = null;
+            if (CoverageDraftDirty) return;
             try {
                 var circuit = attachment.Session.Coverage(selected.Identity).Circuits.FirstOrDefault(c => c.Key == coverageCircuit);
                 if (circuit.Key == null) return;
-                preparedCoverage = null;
                 ReadCoverage(circuit.Value);
             } catch (Exception) { }
         }
-        CircuitCoverage ParseCoverage(out string problem, bool addition) => coverageForm.Parse(addition, out problem);
         int queuedPasses;
         bool queuedCompared;
         // The frame in which the last gizmo ended.

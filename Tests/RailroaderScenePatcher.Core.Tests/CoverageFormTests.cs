@@ -103,6 +103,10 @@ static partial class CoverageTests {
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
         Assert(preview.Error == null && preview.Lines.All(l => l.Contains(": retained,")), "The preview of an unchanged native circuit retains every circuit: " + preview.Error + String.Join(" | ", preview.Lines));
         Assert(preview.Unchanged, "The preview of an edit that changes nothing says so");
+        Assert(CommandBand.DetectionPreviewMessage("Circuit at Track 1 Island", preview.Unchanged, null, value.Kind, hasRoutes: preview.Ranges != null)
+            == "Preview found no coverage change.", "A no-change preview tells the modder that coverage stays the same");
+        var clear = session.PreviewCoverage(Crossing, "P6id", null);
+        Assert(clear.Error == null && clear.Unchanged && clear.Ranges == null, "Clear circuit has nothing to preview when this mod has no setting");
         var outcome = session.Cover(Crossing, "P6id", value);
         Assert(outcome.Applied && outcome.Unchanged && f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText.Contains("\"modifications\": {}"),
             "Apply without a change leaves the crossing's coverage and the scene patch file unchanged: " + outcome.Error);
@@ -116,6 +120,8 @@ static partial class CoverageTests {
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
         Assert(preview.Error == null && preview.Lines.Any(l => l.StartsWith("Circuit Span ID P6id", StringComparison.Ordinal) && l.Contains("Segment Sother / end b / 210.123 m to Segment Snew / end a / 40 m")), "The preview shows the changed span over two segments: " + preview.Error + String.Join(" | ", preview.Lines));
         Assert(!preview.Unchanged, "The preview of a changed end is a change");
+        Assert(CommandBand.DetectionPreviewMessage("Circuit at Track 1 Island", preview.Unchanged, null, value.Kind, hasRoutes: preview.Ranges != null)
+            == "Preview ready. Check the blue routes, then click Apply.", "The ready message gives the next step without repeating the editor heading");
         var outcome = session.Cover(Crossing, "P6id", value);
         Assert(outcome.Applied && !outcome.Unchanged, "The changed end applies: " + outcome.Error);
         var approach = Only(session)["relationships"]["crossingCoverage"]["circuits"]["P6id"]["approachA"];
@@ -175,8 +181,10 @@ static partial class CoverageTests {
         var form = new CoverageFormFields();
         form.Read(CircuitCoverage.Tracks(R("Snew", 308, 550), R("Snew", 292, 308), R("Snew", 292, 50)));
         form.Values[CoverageFormFields.First(2, true)] = "";
-        Assert(form.Parse(false, out var problem) == null && problem == "enter a segment ID, end a or b, and a distance with a decimal point for the To end of Approach B", "The refusal names the incomplete end: " + problem);
+        Assert(form.Parse(false, out var problem) == null && problem == "Preview needs a segment ID, segment end A or B, and distance for Approach B To.", "The refusal names the incomplete end: " + problem);
+        form.Values[CoverageFormFields.First(0, false) + 2] = "nearby";
+        Assert(form.Parse(false, out problem) == null && problem == "Preview needs a distance in meters for Approach A From. Enter a number, such as 45 or 45.5.", "The refusal gives an example for an invalid distance: " + problem);
         form.Values[CoverageFormFields.First(0, false) + 1] = "c";
-        Assert(form.Parse(false, out problem) == null && problem.EndsWith("the From end of Approach A", StringComparison.Ordinal), "An end other than a or b is refused: " + problem);
+        Assert(form.Parse(false, out problem) == null && problem.EndsWith("Approach A From.", StringComparison.Ordinal), "An end other than a or b is refused: " + problem);
     }
 }

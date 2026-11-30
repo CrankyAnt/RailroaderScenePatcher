@@ -121,6 +121,17 @@ namespace RailroaderScenePatcher {
             return kind + " preview completed." + (shown.Length == 0 ? "" : " " + String.Join(" ", shown)) + " " + (unchanged ? UnchangedResult : WindowGuidance.ApplyPreview);
         }
         const string UnchangedResult = "The object already has this value.";
+        internal const string CloseCircuitEditor = "Close editor";
+        internal static string DetectionPreviewMessage(string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes, bool retainsOtherCircuits = false) {
+            if (unchanged) return addition == null && kind == null
+                ? "Clear circuit found nothing to clear for " + name + " in this mod's scene patch file."
+                : "Preview found no coverage change.";
+            var message = kind == null ? (addition == null ? "Clear circuit preview ready. Click Apply to restore coverage."
+                : "Delete preview ready. Click Apply to remove this detection addition.")
+                : kind == CircuitKind.Detached ? "Detach preview ready. Click Apply to stop detection on this circuit."
+                : hasRoutes ? "Preview ready. Check the blue routes, then click Apply." : "Preview ready. Click Apply.";
+            return retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message;
+        }
         // Why a coverage form's Apply is inactive, or null: it waits for a preview, and a preview whose edit changes
         // nothing leaves it inactive, as every control whose fields hold the current values is (Equal values).
         internal static string CoverageApplyBlock(bool previewed, bool unchanged) => !previewed ? "Click Preview first." : unchanged ? UnchangedResult : null;
@@ -254,8 +265,7 @@ namespace RailroaderScenePatcher {
             new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearBinding }, new[] { "Picked" } },
             new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearLocation }, new[] { "Picked" } },
             new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearSegments }, new[] { "Picked" } },
-            new[] { new[] { "Preview" }, new[] { "Detach" }, new[] { ClearCircuit }, new[] { "Apply" } },
-            new[] { new[] { "Preview" }, new[] { "Delete" }, new[] { "Apply" } },
+            new[] { new[] { "Preview" }, new[] { "Apply" }, new[] { "Delete" }, new[] { CloseCircuitEditor } },
             new[] { new[] { "Retry" } },
             new[] { new[] { "Select in world" }, new[] { "Focus" }, new[] { "Clear" }, new[] { "Copy ID" } },
             new[] { new[] { "Refresh" } },
@@ -269,7 +279,7 @@ namespace RailroaderScenePatcher {
             { "Remove modification", 174.47f }, { "Remove", 66.76f }, { "Recheck", 70.02f }, { "Confirm", 65.75f }, { "Cancel", 55.19f }, { "Focus", 48.04f }, { "Details", 56.15f },
             { "Disable", 60.44f }, { "Enable", 56.36f }, { "Clear activity", 104.74f }, { "Apply", 46.95f }, { "Read", 41.67f }, { "Track", 43.46f }, { "Node", 43.86f },
             { "Discard", 61.5f }, { "Start", 39f }, { "Stop", 37.35f }, { "Set", 26.36f }, { "Detach", 59.13f }, { "Clear binding", 109.6f }, { "Clear location", 112.5f }, { "Picked", 55.25f },
-            { "Preview", 64.68f }, { "Clear circuit", 96.93f }, { "Delete", 53.4f }, { "Retry", 43.8f }, { "Refresh", 62.15f }, { "Select in world", 119.96f }, { "Clear", 41.71f },
+            { "Preview", 64.68f }, { "Delete", 53.4f }, { CloseCircuitEditor, 92f }, { "Retry", 43.8f }, { "Refresh", 62.15f }, { "Select in world", 119.96f }, { "Clear", 41.71f },
             { "Copy ID", 63.48f }, { "Fit", 21.26f }, { "?", 9.17f }, { "x", 8.84f }, { "Guide", 47f },
             // Estimated from the game capture of the Repair row (Copy to clipboard 143 units wide with its padding) and
             // the glyph advances of the measured labels.

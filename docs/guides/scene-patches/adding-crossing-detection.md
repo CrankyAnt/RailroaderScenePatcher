@@ -29,14 +29,14 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 ## Add detection in the native map editor
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
-2. On the **Connections** tab, under **Add detection**, enter an ID for the addition in **Detection addition ID** and click **Add detection** beside it.
-3. Each of **Approach A**, **Island**, and **Approach B** has two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) the distance is measured from, and the distance in meters. The two ends of a role can lie on different segments; the detection span covers the route between them. **From** is the end next to the island for each approach, and the island's lower end for the island. To fill an end from the world, click **Segment** next to that end, click the track, then click **Confirm**. The end takes the segment and the distance of the click from end `a`; the other end keeps its values. When editing an existing addition, the end's current segment is excluded from its choice list. You can pick segments used by other roles.
-4. Click **Preview** at the bottom of the tab. The **Preview** section lists every native circuit as retained and the addition as new with its tracks and area. Nothing changes yet.
-5. Click **Apply** at the bottom of the tab. Apply uses the previewed tracks. Preview again after you change a field.
+2. On the **Connections** tab, under **Change this crossing**, click **Add detection**. Enter an ID in **Detection addition ID**. Click **Generate** to fill the field with an available ID, or type your own. You can change a generated ID.
+3. Each of **Approach A**, **Island**, and **Approach B** has two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) the distance is measured from, and the distance in meters. The two ends of a role can lie on different segments; the detection span covers the route between them. **From** is the end next to the island for each approach, and the island's lower end for the island. To fill an end from the world, click **Pick track** next to that end, click the track, then click **Confirm**. The end takes the segment and the distance of the click from end `a`; the other end keeps its values. You can pick segments used by other roles.
+4. Click **Preview**. The world shows the proposed routes. Review them and the message in the tab; nothing changes yet. Preview again after you change a field.
+5. Click **Apply** to use the previewed tracks. Click **Close editor** to return to the crossing summary without applying a change.
 
-To change an addition's tracks, click **Edit detection addition** with its ID. The form opens with the addition's current From and To ends. Change the fields, preview, and apply. The patcher replaces the addition's spans and keeps its circuit.
+To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The form opens with the addition's current From and To ends. Change the fields, preview, and apply. The patcher replaces the addition's spans and keeps its circuit. Open **Details** on a circuit row to inspect its spans and endpoints.
 
-To delete an addition, click **Edit detection addition** with its ID, then **Delete** at the bottom of the tab and apply. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
+To delete an addition, select its row, click **Edit detection addition**, then click **Delete** and apply the prepared change. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
 
 **Remove modification** in the footer deletes every addition of the crossing and returns its native circuits to the coverage they have without your mod.
 
