@@ -1672,7 +1672,8 @@ namespace RailroaderScenePatcher {
             equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
             var path = candidate.Source.Path ?? candidate.Source.Definition;
             var name = candidate.Name ?? path.Substring(path.LastIndexOf('/') + 1);
-            equipmentFields[0] = session.NewEquipmentId(name.ToLowerInvariant().Replace(' ', '-') + "-added");
+            equipmentIdStem = name.ToLowerInvariant().Replace(' ', '-') + "-added";
+            equipmentFields[0] = session.NewEquipmentId(equipmentIdStem);
             for (var i = 1; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0";
             if (selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return;
             FillEquipment(EquipmentPlacement.Propose(candidate.Position, candidate.Rotation, candidate.CrossingPosition, candidate.CrossingRotation, selected.Position.ToArray(), selected.Rotation.ToArray()));
@@ -1730,6 +1731,7 @@ namespace RailroaderScenePatcher {
         }
         // The ID of the addition the open form edits, or null for a new addition from Use.
         string equipmentEdited;
+        string equipmentIdStem;
         // After a setup move or native history step the open form for an addition reads its current map placement.
         // During a move its edited fields stay as entered. A new or removed addition's values stay as entered too.
         void ReadOpenEquipment(bool keepDraft = false) {

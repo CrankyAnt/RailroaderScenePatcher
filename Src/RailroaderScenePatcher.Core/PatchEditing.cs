@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -953,6 +954,13 @@ namespace RailroaderScenePatcher.Core {
             var resolved = engine.ResolveUnique(target);
             scene.Preflight(resolved);
             return scene.Read(resolved).Coverage ?? throw new InvalidOperationException("This object has no crossing coverage");
+        }
+        public string NewDetectionId() {
+            const string stem = "detection";
+            var used = new HashSet<string>(scenePatchFile?.Items.SelectMany(PatchEngine.AdditionIds) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+            var id = stem;
+            for (var n = 2; used.Contains(id); n++) id = stem + "-" + n.ToString(CultureInfo.InvariantCulture);
+            return id;
         }
         // The effect a Cover edit would have on every circuit, without changing the scene, the scene patch file or the history.
         public CoveragePreview PreviewCoverage(TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) => Preview(target, circuit, coverage, inspected, false);
