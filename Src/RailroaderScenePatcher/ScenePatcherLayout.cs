@@ -1304,7 +1304,7 @@ namespace RailroaderScenePatcher {
         // The tab's order, as in every tab: what can be operated first, what is only read below. Replacement targets
         // and the fields of the binding come first; the current binding and the other observed bindings follow.
         void DrawConnections(UIPanelBuilder builder) {
-            if (IsStarter) { DrawStarterLocation(builder); DrawMarkerId(builder); return; }
+            if (IsStarter) { DrawStarterLocation(builder); return; }
             if (HoldsConstructionSegments) { DrawConstructionSegments(builder); return; }
             var coverage = CommandBand.EditsCoverage(selected.Identity);
             // A crossing pad has the binding of its marker: setting it regenerates the pad along the track there.

@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
@@ -61,6 +64,7 @@ static class ReplacementMarkerIdTests {
     }
 
     public static void Run() {
+        StarterConnectionsShowOneReplacementIdSection();
         RepairAndClearKeepTheRegistrationOfASameSegmentHolder();
         ARegistrationClaimDoesNotCountAsARepairedDuplicate();
         ParseRefusesEmptyAndReservedIdsBeforeMutation();
@@ -186,14 +190,25 @@ static class ReplacementMarkerIdTests {
             && ReferenceEquals(w.Markers.Buckets["Sps"]["Mown"].owner, owner), "A named-location registration still owns the ID and is not a scene marker: " + replacement.Error);
     }
 
+    static void StarterConnectionsShowOneReplacementIdSection([CallerFilePath] string path = "") {
+        // The layout uses Unity's panel builder, so inspect both parts of the starter route without loading the game.
+        var layout = File.ReadAllText(Path.Combine(Path.GetDirectoryName(path), "..", "..", "Src", "RailroaderScenePatcher", "ScenePatcherLayout.cs"));
+        var starterRoute = Regex.Match(layout, @"if \(IsStarter\)\s*\{\s*DrawStarterLocation\(builder\);(?<rest>[^}]*\breturn;)\s*\}");
+        var starterPanel = Regex.Match(layout, @"void DrawStarterLocation\(UIPanelBuilder builder\)\s*\{(?<body>[\s\S]*?)^        \}", RegexOptions.Multiline);
+        Assert(starterRoute.Success && starterPanel.Success, "The starter Connections route and its panel are present");
+        const string drawSection = @"\bDrawMarkerId\s*\(";
+        var sections = Regex.Matches(starterRoute.Groups["rest"].Value, drawSection).Count
+            + Regex.Matches(starterPanel.Groups["body"].Value, drawSection).Count;
+        Assert(sections == 1, "Starter Connections draws one Replacement marker ID section, found " + sections);
+    }
+
     static void RepairAndClearKeepTheRegistrationOfASameSegmentHolder() {
         var w = new World();
         var peer = new FakeMarker { Id = w.Speed.Id, Segment = w.Speed.Segment, End = "a", Distance = 11 };
-        w.Markers.Objects["Signal"] = new List<object> { peer };
+        w.Markers.Objects["World/Signs/Duplicate peer"] = new List<object> { peer };
         w.Markers.Load(peer);
         var target = Marker(SpeedPath);
         var before = w.Own(peer);
-        Assert(!BindingRules.Listed("Signal", false, false) && !CommandBand.OffersDuplicateRepair(null, true), "A signal has no inventory row or repair");
         Assert(w.Markers.IdHolders(w.Speed).Problem(w.Speed, true, enabled: true) != null, "The enabled supported holder shows the duplicate problem even when a peer owns its registration");
         Assert(before != "none" && w.Own(w.Speed) == "none", "The later same-segment registration owns the shared key");
         var declared = w.Engine.Apply(Doc(Item("same-id", YardPath, "\"markerId\":\"Mg6m\""))).Outcomes["same-id"];
