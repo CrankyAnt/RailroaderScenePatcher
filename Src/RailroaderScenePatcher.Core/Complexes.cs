@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core {
-    public enum ComplexKind { GradeCrossingSetup, SceneObject, RailBridgeConstruction, IndustryStorageDisplay }
+    public enum ComplexKind { GradeCrossingSetup, SceneObject, RailBridgeConstruction }
     // What a group shows in the world: each of its objects on its own, or one square marker for the group, with or
     // without the group's object frame.
     public enum GroupShows { Objects, MarkerAndFrame, MarkerOnly }
@@ -14,11 +14,11 @@ namespace RailroaderScenePatcher.Core {
     // that one, nearest first, and what its components say it is.
     public sealed class GroupObject {
         public GroupObject(object node, IEnumerable<object> above, bool crossingController = false, bool trackMarker = false, bool trackSpan = false, bool topSceneObject = false,
-            bool childObject = false, object storage = null, bool constructionController = false, IEnumerable<object> targets = null, IEnumerable<IEnumerable<object>> targetsAbove = null, object crossing = null) {
+            bool childObject = false, bool constructionController = false, IEnumerable<object> targets = null, IEnumerable<IEnumerable<object>> targetsAbove = null, object crossing = null) {
             Node = node ?? throw new ArgumentNullException(nameof(node));
             Above = above ?? Enumerable.Empty<object>();
             CrossingController = crossingController; TrackMarker = trackMarker; TrackSpan = trackSpan; TopSceneObject = topSceneObject;
-            ChildObject = childObject; Storage = storage; ConstructionController = constructionController; Targets = (targets ?? Enumerable.Empty<object>()).Where(target => target != null).ToArray();
+            ChildObject = childObject; ConstructionController = constructionController; Targets = (targets ?? Enumerable.Empty<object>()).Where(target => target != null).ToArray();
             TargetsAbove = (targetsAbove ?? Enumerable.Empty<IEnumerable<object>>()).Select(above => (IReadOnlyList<object>)(above ?? Enumerable.Empty<object>()).ToArray()).ToArray();
             Crossing = crossing;
         }
@@ -33,9 +33,6 @@ namespace RailroaderScenePatcher.Core {
         public bool TopSceneObject { get; }
         // The object is a listed child object.
         public bool ChildObject { get; }
-        // The object is a storage pile or log pond that an industry's storage fills: the scene object of that
-        // storage, which names every pile it fills. Null for every other object.
-        public object Storage { get; }
         // The object is a construction controller of a rail bridge: Targets holds the scene objects whose
         // visibility it sets.
         public bool ConstructionController { get; }
@@ -78,14 +75,10 @@ namespace RailroaderScenePatcher.Core {
         // without a controller is the same kind of complex: the crossbucks and pads its crossing object holds. A top
         // scene object with its child objects is a complex with the inventory objects below it: its child objects,
         // whatever child object that only carries a simple culler they stand in, and the objects of other families there, as a station building group holds its signs. An object
-        // belongs to the outermost group that holds it. Two groups go by what a game component names, wherever
-        // its objects stand: a rail bridge construction is a construction controller with the inventory objects on
-        // and below the scene objects whose visibility it sets, and an industry storage display is the storage piles
-        // or log pond that one industry's storage fills. Such an object belongs to that group, whatever root it
-        // stands below, so an industry building holds no pile, unless it is a child object: such a
-        // pile belongs to that group, as the storage displays of the Child object family hold their piles as
-        // parts. Only these facts decide: objects that stand close
-        // together form no group.
+        // belongs to the outermost group that holds it. A rail bridge construction holds its construction
+        // controller and the inventory objects on and below the scene objects whose visibility it sets.
+        // Storage piles belong to the group that contains them in the hierarchy. A synchronizer that fills
+        // several piles does not form a group.
         public static IReadOnlyList<Complex> Of(IReadOnlyList<GroupObject> objects) {
             if (objects == null) throw new ArgumentNullException(nameof(objects));
             var crossings = new HashSet<object>(objects.Where(o => o != null && o.CrossingController).Select(o => o.Node));
@@ -118,9 +111,6 @@ namespace RailroaderScenePatcher.Core {
                     if (controller == null && holders.TryGetValue(item.Node, out var held)) controller = held;
                     if (controller != null) key = new KeyValuePair<ComplexKind, object>(ComplexKind.RailBridgeConstruction, controller);
                 }
-                // A pile that is a child object belongs to that group, its outermost one, as the
-                // storage displays the Child object family lists are; any other filled object to its storage.
-                if (key == null && item.Storage != null && !item.ChildObject) key = new KeyValuePair<ComplexKind, object>(ComplexKind.IndustryStorageDisplay, item.Storage);
                 // A crossbuck or pad of a crossing without a controller belongs to that crossing. Below a crossing
                 // controller it belongs to the controller's setup.
                 if (key == null && item.Crossing != null && !item.Above.Any(node => node != null && crossings.Contains(node)))

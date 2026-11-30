@@ -41,9 +41,12 @@ namespace RailroaderScenePatcher {
         internal bool GizmoShown { get; set; }
         internal Action RefreshRegions { get; set; }
         internal Func<Vector2, (bool Hit, Action Apply)> ResolveInspectionClick { get; set; }
+        internal Rect ChoiceListBounds { get; set; }
+        internal Action<float> ScrollChoiceList { get; set; }
         internal Action InspectionClick { get; private set; }
         internal Vector2? WorldClick { get; private set; }
         Vector2? candidate, confirmed;
+        bool choiceWheelShield;
         MethodInfo overUiPoint;
         FieldInfo pressInput, primaryState, pressClaimed, pressStarted;
         // The UI gate's problem, kept until the gate answers again, and the press claim's, kept until the claim reads again.
@@ -181,6 +184,9 @@ namespace RailroaderScenePatcher {
             if (canvasRoot == null) return;
             WorldInputHooks.OverlayShielded = false;
             RefreshRegions?.Invoke();
+            // Remove our own wheel boundary before consulting the native hit test again.
+            if (choiceWheelShield) SetNativeWindow(false, default);
+            choiceWheelShield = false;
             var position = Input.mousePosition;
             var point = new Vector2(position.x, Screen.height - position.y);
             bool pressed = false, held = false, released = false;
@@ -204,7 +210,9 @@ namespace RailroaderScenePatcher {
                 try {
                     var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
                     var inspectClick = WorldInspecting && !navigating && primaryPressed;
-                    if (needsWorldShield || inspectClick) {
+                    var wheel = Input.mouseScrollDelta.y;
+                    var choiceWheel = !navigating && wheel != 0 && ChoiceListBounds.Contains(point);
+                    if (needsWorldShield || inspectClick || choiceWheel) {
                         // The native UI gate first checks the EventSystem's cached hover state.
                         // Arm the shield before the click, and hide it while checking for native UI underneath.
                         dragImage.raycastTarget = false;
@@ -214,6 +222,10 @@ namespace RailroaderScenePatcher {
                         bool overWorld = (bool)Native.Call(input, "IsMouseOverGameWindow", new object[] { null });
                         if (!overUi && overWorld) {
                             worldHoverShield = needsWorldShield;
+                            if (choiceWheel) {
+                                ScrollChoiceList?.Invoke(wheel);
+                                choiceWheelShield = true;
+                            }
                             // The native editor's world picker also checks the UI gate before selecting.
                             if (inspectClick) {
                                 inspectShield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
@@ -231,8 +243,9 @@ namespace RailroaderScenePatcher {
             }
             WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && inspectShield.Captured;
             SetRegions(panelOpen, panel, toggle);
-            // Only panel drags need the full native window shield for wheel input.
-            SetNativeWindow(captured || overButton || overPanel, captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : toggle);
+            // A wheel event over the list belongs to its viewport, leaving camera input outside it.
+            SetNativeWindow(captured || overButton || overPanel || choiceWheelShield,
+                captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : choiceWheelShield ? ChoiceListBounds : toggle);
         }
         // The native map editor and picker claim the primary press during their Update, which runs after this component's. A
         // claim counts only for a press the native input started this frame: the claim flag is reset only when a press starts,
@@ -262,6 +275,7 @@ namespace RailroaderScenePatcher {
         internal void Release() {
             RefreshRegions = null;
             ResolveInspectionClick = null;
+            ScrollChoiceList = null;
             captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = GizmoShown = false;
             if (inspectShield != null) inspectShield.ChoiceEnded -= EndInspectionChoice;
             if (worldHooks) {

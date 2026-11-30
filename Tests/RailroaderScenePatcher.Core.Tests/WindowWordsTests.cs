@@ -181,7 +181,7 @@ static class WindowWordsTests {
         Check(CommandBand.GroupMarkerText("Almond Bridge", true) == "Almond Bridge\nGroup of scene objects, not a track group" && CommandBand.GroupMarkerText("Sylva Culled", false) == "Sylva Culled\nGroup of scene objects", "a square marker names its group and says it means scene objects");
         Check(CommandBand.TrackSide(ComplexKind.GradeCrossingSetup, null, BridgeKind.None) && CommandBand.TrackSide(ComplexKind.RailBridgeConstruction, null, BridgeKind.None)
             && CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.StationBuilding, BridgeKind.None) && CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.Bridge, BridgeKind.Rail)
-            && !CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.Bridge, BridgeKind.Road) && !CommandBand.TrackSide(ComplexKind.IndustryStorageDisplay, null, BridgeKind.None)
+            && !CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.Bridge, BridgeKind.Road) && !CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.StorageDisplay, BridgeKind.None)
             && !CommandBand.TrackSide(ComplexKind.SceneObject, SceneObjectCategories.IndustryBuilding, BridgeKind.None),
             "a group at a crossing, a rail bridge or a trackside station could be taken for a track group; one elsewhere not");
     }
