@@ -355,6 +355,10 @@ static class OutlinerGroupingTests {
             // Fit measures every row of the tree with its depth.
             var labels = OutlinerGrouping.FitLabels();
             Check(labels.Any(l => l.Key == "(1) Industry building" && l.Value == 0) && labels.Any(l => l.Key == "Heap" && l.Value == 3), "Fit takes each row's text and depth");
+            var mastRows = OutlinerGrouping.Rows(inventory, "Signal 1", OutlinerFilter.All, null, null);
+            var mastOnly = OutlinerGrouping.Build(mastRows, inventory.Entries, "Signal 1", true, null);
+            Check(Shape(mastOnly.Tops) == "[Grade crossing]{[Sylva]{Grade Crossing - Allen~{Signal 1}}}" && mastOnly.Listed == 1,
+                "a mast that matches alone keeps the crossing category and its controller (got " + Shape(mastOnly.Tops) + ")");
         } finally {
             OutlinerGrouping.Scene = null; OutlinerGrouping.ByPlace = false; OutlinerGrouping.LogPending = true; OutlinerGrouping.InvalidatePlaces();
         }

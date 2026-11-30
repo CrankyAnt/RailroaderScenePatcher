@@ -60,7 +60,10 @@ namespace RailroaderScenePatcher.Core {
         public void Abandon() {
             var rows = pending.ToArray();
             pending.Clear();
-            foreach (var row in rows) PatcherLog.Warning(In(row) + "Log window message delivery failed or the Log window wasn't ready: " + row.Originator + ": " + row.Message + " Report delivery failures to the patcher maintainer.");
+            foreach (var row in rows) {
+                var warning = In(row) + "Log window message delivery failed or the Log window wasn't ready: " + row.Originator + ": " + row.Message;
+                PatcherLog.Warning(warning.EndsWith(PatcherLog.ReportToAuthor, StringComparison.Ordinal) ? warning : warning + " " + PatcherLog.ReportToAuthor);
+            }
         }
     }
 }

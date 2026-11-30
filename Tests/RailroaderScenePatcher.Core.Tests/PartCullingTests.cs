@@ -746,7 +746,7 @@ static class PartCullingTests {
         g.World.Show(sphere, false); g.World.Show(sphere, false);
         Assert(faults.Count == 1 && g.World.Culling.Waiting, "A failing callback does not throw and is reported once: " + faults.Count);
         Assert(faults[0].StartsWith("Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: ", StringComparison.Ordinal)
-            && faults[0].EndsWith(". Report this to the patcher maintainer.", StringComparison.Ordinal), "The failure says whom to report to: " + faults[0]);
+            && faults[0].EndsWith(". Report this to the Scene Patcher author.", StringComparison.Ordinal), "The failure says whom to report to: " + faults[0]);
         g.World.Native.FailWrites = false; g.World.Culling.Tick();
         Assert(!g.Post.Active && !g.World.Culling.Waiting, "The next update brings the group to its spheres");
     }
@@ -771,15 +771,15 @@ static class PartCullingTests {
         });
         var warnings = log.At(LogLevel.Warning).ToArray();
         Assert(warnings.Length == 4, "Each group and failure is written once over five frames: " + String.Join(" | ", warnings));
-        Assert(warnings.Count(w => w.Contains("of " + Mill + ". Report") && w.EndsWith(": game function gone", StringComparison.Ordinal)) == 1
-            && warnings.Count(w => w.Contains("of " + Other + ". Report") && w.EndsWith(": game function gone", StringComparison.Ordinal)) == 1, "Two groups with the same failure each get one warning that names the group: " + String.Join(" | ", warnings));
-        Assert(warnings.Count(w => w.EndsWith(": another failure", StringComparison.Ordinal)) == 2, "A new failure of the same group is written once more");
-        Assert(warnings[0] == "The patcher couldn't update visibility for moved parts of " + Mill + ". Report this to the patcher maintainer: game function gone", "The warning names the failed visibility update and report recipient: " + warnings[0]);
+        Assert(warnings.Count(w => w.Contains("of " + Mill + ": game function gone.")) == 1
+            && warnings.Count(w => w.Contains("of " + Other + ": game function gone.")) == 1, "Two groups with the same failure each get one warning that names the group: " + String.Join(" | ", warnings));
+        Assert(warnings.Count(w => w.Contains(": another failure.")) == 2, "A new failure of the same group is written once more");
+        Assert(warnings[0] == "The patcher couldn't update visibility for moved parts of " + Mill + ": game function gone. Report this to the Scene Patcher author.", "The warning names the failed visibility update and report recipient: " + warnings[0]);
         // One failing group leaves the other updating.
         f.World.Native.FailAlive = target => ReferenceEquals(target, f.Group) ? new InvalidOperationException("only the mill") : null;
         f.World.Objects.Remove(Other);
         var quiet = RecordingLog.Capture(false, () => f.World.Culling.Tick());
-        Assert(quiet.At(LogLevel.Warning).Single().Contains("of " + Mill + ". Report") && f.World.Culling.RegionCount == 1, "The other group still updates and gives back its sphere when it goes, while the failing group keeps its own");
+        Assert(quiet.At(LogLevel.Warning).Single().Contains("of " + Mill + ": only the mill.") && f.World.Culling.RegionCount == 1, "The other group still updates and gives back its sphere when it goes, while the failing group keeps its own");
     }
 
     static void UnloadReadsNoCullingManager() {

@@ -680,11 +680,14 @@ namespace RailroaderScenePatcher {
             scroll = null;
             content(builder);
             busyOverlay = builder.VStack(column => {
+                column.AddExpandingVerticalSpacer();
                 column.HStack(row => {
+                    row.Spacer();
                     busyText = row.AddLabel("").GetComponent<TMP_Text>();
                     busyCancel = row.AddButtonCompact("Cancel", () => CancelEdit?.Invoke()).RectTransform.GetComponent<Button>();
                     row.Spacer();
                 }).Height(32);
+                column.AddExpandingVerticalSpacer();
             });
             (busyOverlay.GetComponent<LayoutElement>() ?? busyOverlay.gameObject.AddComponent<LayoutElement>()).ignoreLayout = true;
             busyOverlay.anchorMin = Vector2.zero; busyOverlay.anchorMax = Vector2.one;

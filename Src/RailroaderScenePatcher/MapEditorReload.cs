@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher {
                 if (dismissed) return;
                 // Like the native generic factory, a failed callback leaves the prompt open.
                 try { choose(value); }
-                catch (Exception e) { PatcherLog.Error("The Map Editor couldn't carry out the reload choice. Report this to the patcher maintainer.", e); return; }
+                catch (Exception e) { PatcherLog.Error("The Map Editor couldn't carry out the reload choice. " + PatcherLog.ReportToAuthor, e); return; }
                 dismissed = true;
                 dismiss();
             }

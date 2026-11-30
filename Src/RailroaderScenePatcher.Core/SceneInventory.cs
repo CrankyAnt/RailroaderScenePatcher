@@ -190,6 +190,8 @@ namespace RailroaderScenePatcher.Core {
         public string Subcategory { get; }
         // For a top scene object, whether it is a rail bridge or a road bridge for its edits (SceneObjectVerdict.Bridge).
         public BridgeKind Bridge { get; }
+        // Whether a scene object group holds a track marker, as the hierarchy rules found it.
+        public bool HoldsTrackMarkers { get; }
         // For an object that another object holds through a game component, the hierarchy path of that holder: a
         // detection span, a track span that a crossing controller holds in a circuit, names its controller. Null for every other
         // object. Presentation metadata: the outliner lists the object under its holder.
@@ -225,7 +227,8 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
-            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null) {
+            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null,
+            bool holdsTrackMarkers = false) {
             MarkerLocation = markerLocation;
             PadLength = padLength;
             OriginalPadMarkerId = originalPadMarkerId;
@@ -243,6 +246,7 @@ namespace RailroaderScenePatcher.Core {
             this.markerId = markerId;
             GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
             Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
+            HoldsTrackMarkers = holdsTrackMarkers;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
             InspectionOnly = inspectionOnly;
             var noted = (notes ?? Array.Empty<string>()).ToArray();

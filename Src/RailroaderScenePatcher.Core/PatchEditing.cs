@@ -1665,7 +1665,8 @@ namespace RailroaderScenePatcher.Core {
         // file target it. The panel shows the controls of such an object inactive with this reason; the edit still refuses.
         public const string SeveralModifications = "This scene patch file has more than one modification for this object. " + WindowGuidance.CombineModifications;
         // SeveralModifications when more than one modification of the scene patch file targets the object, or null.
-        public string SeveralModificationsBlock(TargetIdentity target) => Own(engine.ResolveUnique(target)).Count > 1 ? SeveralModifications : null;
+        public string SeveralModificationsBlock(TargetIdentity target) => scenePatchFile != null && Blocked == null &&
+            Own(engine.ResolveUnique(target)).Count > 1 ? SeveralModifications : null;
         List<JObject> Own(object target) {
             var own = new List<JObject>();
             foreach (var item in scenePatchFile.Items) {

@@ -30,9 +30,9 @@ static class DiagnosticTests {
         var failure = messages.Rows.Single();
         Check(failure.Source == "Railroader Scene Patcher" && failure.Operation == "move" && failure.ObjectPath == "sign", "Diagnostic source, operation and affected object must identify the failure");
         Check(failure.Message.StartsWith("Example Mod [example/mod; version 2.1].", StringComparison.Ordinal), "The description starts with the supplying mod; its separate originator supplies the diagnostic source once");
-        Check(failure.Cause == FailureCause.Unknown && failure.ReportTo == "patcher maintainer", "An injected native mutation fault must not blame the supplying mod");
+        Check(failure.Cause == FailureCause.Unknown && failure.ReportTo == "Scene Patcher author", "An injected native mutation fault must not blame the supplying mod");
         Check(failure.Message.Contains("Example Mod") && failure.Message.Contains("example/mod") && failure.Message.Contains("2.1") && failure.Message.Contains("0.5.0") && failure.Message.Contains("game-build"), "Reports must include supplying identity and relevant versions");
-        Check(failure.Message.EndsWith("Patcher 0.5.0; game game-build. Report this to the patcher maintainer.", StringComparison.Ordinal) && !failure.Message.Contains("Example author") && !failure.Message.Contains("https://example.com/mod"),
+        Check(failure.Message.EndsWith("Patcher 0.5.0; game game-build. Report this to the Scene Patcher author.", StringComparison.Ordinal) && !failure.Message.Contains("Example author") && !failure.Message.Contains("https://example.com/mod"),
             "A patcher failure names only the maintainer as whom to report to: " + failure.Message);
         InvalidDefinitionsAndEditingRecovery();
         EarlyCheckUsesCompleteScenePatchFileProtection();

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
 
 // Controlled storage for the edited mod, with per-participant write failures.
@@ -139,7 +140,7 @@ static class PatchEditingTests {
         public Box Other = new Box { Position = new[] { -50.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         public Store Store = new Store(); public NativeMapEditor MapEditor = new NativeMapEditor(); public PatchEditingSession Session;
         public bool AtUnderlying => Box.X == -93 && Box.Position[1] == 8 && Box.Position[2] == 9 && Box.Rotation.SequenceEqual(new[] { 0.0, 1.0, 0.0, 0.0 }) && Box.Active;
-        public World(string patch = null, string info = null, IStorage files = null, string[] maps = null, string[] mapPatches = null) {
+        public World(string patch = null, string info = null, IStorage files = null, string[] maps = null, string[] mapPatches = null, string scenePatchFileKey = "") {
             if (maps != null) Scene.Maps = maps;
             if (mapPatches != null) Scene.MapPatches = mapPatches;
             Scene.Objects["p"] = new List<object> { Box }; Scene.Objects["q"] = new List<object> { Other }; Store.Patch = patch;
@@ -147,7 +148,7 @@ static class PatchEditingTests {
             else if (patch != null) Store.Info = Store.Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"");
             var engine = new PatchEngine(Scene);
             if (patch != null) engine.Apply(patch, "author/pack");
-            Session = new PatchEditingSession(engine, MapEditor, files ?? Store);
+            Session = new PatchEditingSession(engine, MapEditor, files ?? Store, scenePatchFileKey: scenePatchFileKey);
             MapEditor.Session = Session;
         }
         public JObject Saved => JObject.Parse(Store.Patch);
@@ -159,6 +160,7 @@ static class PatchEditingTests {
         UndoAndRedoAreOneCoherentChange();
         MixedHistoryKeepsSavedIdentity();
         RemovalRecomputesUnderlyingState();
+        SessionDetailsFollowUnsavedRemovalAndUndo();
         SaveWritesEveryParticipant();
         PartialWritesStayIdentifiedAndRetryable();
         InterruptedFileWritesKeepThePreviousFile();
@@ -180,6 +182,28 @@ static class PatchEditingTests {
         SaveWritesTheScenePatchFileOnlyWhenItsContentChanged();
         PatchOnlyEditsAnnounceTheirOutstandingWork();
         SeveralModificationsBlockEveryEditOfAnyObject();
+    }
+    static void SessionDetailsFollowUnsavedRemovalAndUndo() {
+        const string mod = "author/pack";
+        var json = Doc(Mod("move-p", "p", Fixed(112)));
+        var world = new World(json, scenePatchFileKey: mod);
+        var none = Array.Empty<string>();
+        world.Scene.Observations = () => new[] { new SceneObservation(world.Box, P, "Board", true, world.Box.Position, world.Box.Rotation, none, none, none, null) };
+        var inventory = new SceneInventory(world.Scene);
+        inventory.Refresh();
+        var definitions = new SuppliedDefinitions();
+        var disk = new LoadedMod(new PatchSource(mod, mod, "1.0"), json, null, true);
+        definitions.Read(new[] { disk });
+        string Details() => definitions.SessionDetails(inventory, world.Session);
+        Assert(Details() == "author/pack/move-p: matches 1 object", "Session details shows the supplied definition of the moved object: " + Details());
+        Assert(world.Session.Remove(P).Applied && world.Store.Patch == json, "Remove modification changes the session before Save");
+        Assert(Details() == "", "Session details stops listing the removed modification before Save: " + Details());
+        definitions.Compare(new[] { disk });
+        Assert(!definitions.Stale, "The unchanged file on disk still counts as Current");
+        world.MapEditor.Undo();
+        Assert(Details() == "author/pack/move-p: matches 1 object", "Undo puts the definition back in Session details: " + Details());
+        world.MapEditor.Redo();
+        Assert(Details() == "", "Redo removes the definition from Session details again: " + Details());
     }
     // Any object, not only a crossing controller, that several modifications of the scene patch file target gets the same
     // reason ahead of time, which the panel shows on its edit controls and Remove modification. Each edit still refuses with
@@ -341,6 +365,8 @@ static class PatchEditingTests {
         var refused = InPatch(naming);
         Assert(refused.Session.Blocked != null && refused.Session.Blocked.Contains("author/station-patch is a map patch") && refused.Session.Blocked.Contains("rr/bushnell-whittier"),
             "A scene patch file naming the edited map patch is refused with why it would not apply in play: " + refused.Session.Blocked);
+        Assert(refused.Session.SeveralModificationsBlock(P) == null,
+            "The inspector can check for several modifications of an object when the scene patch file is refused");
         Assert(refused.Box.X == -93 && !refused.Session.Edit(P, PlacementAt(130), null).Applied && refused.Store.PatchWrites == 0, "The refused file applies nothing and cannot be edited");
         var engine = new PatchEngine(refused.Scene).Apply(naming, "author/pack");
         Assert(engine.Error != null && engine.Error.Contains("is a map patch") && engine.MapEditorOnly, "The engine refuses it in the editor's application too: " + engine.Error);

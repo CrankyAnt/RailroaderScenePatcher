@@ -475,7 +475,7 @@ namespace RailroaderScenePatcher.Core {
         // patcher's handler stays in the chain and only passes the game's events on. Information, not a warning.
         // A failed update of own culling, for the group it names, or for moved parts in general when no group is known.
         public static string CullingUpdateFailure(string group) =>
-            "The patcher couldn't update visibility for " + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group) + ". Report this to the patcher maintainer";
+            "The patcher couldn't update visibility for " + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group) + ". " + PatcherLog.ReportToAuthor;
         public static string LeftoverWrapper(string culler) => "Released visibility rules for game culler " + culler + "; another component replaced its handler; replacement handler retained";
         // A scene ground mask is a component in this namespace (Map.Runtime.MaskComponents): it registers a shape in
         // the game's terrain system where its object stands, which shapes the ground and the vegetation there. A group

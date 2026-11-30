@@ -84,7 +84,7 @@ namespace RailroaderScenePatcher {
 
             var graph = Native.Read(Native.Type("Track.Graph"), "Shared");
             var members = Native.Read(graph, kind == SelectionKind.TrackSegment ? "AllSegments" : "Nodes") as IEnumerable;
-            if (members == null) throw new InvalidOperationException("The patcher can't read the loaded map's track collection. Report this to the patcher maintainer.");
+            if (members == null) throw new InvalidOperationException("The patcher can't read the loaded map's track collection. " + PatcherLog.ReportToAuthor);
             foreach (var member in members) {
                 var candidate = Of(kind, member);
                 if (candidate != null) yield return candidate;
@@ -242,7 +242,7 @@ namespace RailroaderScenePatcher {
         IReadOnlyList<SelectionIdentity> excluded;
         internal void Begin(SelectionKind kind, SceneObservation origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity> excluded = null, string purpose = null) {
             if (Pending != null) return;
-            if (Camera.main == null) throw new InvalidOperationException("The Map Editor camera is unavailable. Report this to the patcher maintainer.");
+            if (Camera.main == null) throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
             WorldOffset();
             this.excluded = excluded;
             var current = Offered(kind, inspectOnly);

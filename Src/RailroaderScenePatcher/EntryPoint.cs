@@ -32,10 +32,10 @@ namespace RailroaderScenePatcher {
             PreferencesModsTab.Install(context.ModDirectory);
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
-            if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. Report this to the patcher maintainer.");
-            if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. Report this to the patcher maintainer.");
-            if (NewGameStartHook.Error != null) PatcherLog.Warning(NewGameStartHook.Error + ". A new game starts at the spawn point's scene placement. Report this to the patcher maintainer.");
-            if (ClickedTooltips.Error != null) PatcherLog.Warning(ClickedTooltips.Error + ". A tooltip can appear right after a click. Report this to the patcher maintainer.");
+            if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
+            if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
+            if (NewGameStartHook.Error != null) PatcherLog.Warning(NewGameStartHook.Error + ". A new game starts at the spawn point's scene placement. " + PatcherLog.ReportToAuthor);
+            if (ClickedTooltips.Error != null) PatcherLog.Warning(ClickedTooltips.Error + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
         }
         LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost, h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap())));
         static string LoadedMap() { try { return ModScenePatchFiles.MapIds().FirstOrDefault(); } catch { return null; } }
@@ -48,15 +48,15 @@ namespace RailroaderScenePatcher {
             GroupWorld.WorldLoaded();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
-            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " Report this to the patcher maintainer."); return; }
+            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             // The same map context keeps this peer's retained state; a changed attempt key or an earlier world unload starts a
             // new load attempt that first reconciles that state with the actual objects. Another map context replaces it.
             var binding = Binding();
             // Another callback of the same load attempt continues its load.
             if (binding.Enter(map, attempt) == WorldEntry.Repeated) LoadAttempt.Resume();
             var state = binding.State;
-            if (state == null) { PatcherLog.Error("Scene patch loading failed for the current map: " + binding.Error + ". Report this to the patcher maintainer."); return; }
-            if (binding.ReentryError != null) state.ReportWorld("Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ". Report this to the patcher maintainer.");
+            if (state == null) { PatcherLog.Error("Scene patch loading failed for the current map: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
+            if (binding.ReentryError != null) state.ReportWorld("Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ". " + PatcherLog.ReportToAuthor);
             if (!state.Initialized) state.Initialize(context); else state.ApplyScenePatchFiles();
         }
         // The retained state belongs to the active map and layer identifiers in the native map editor or in play. It is a scoped
@@ -110,11 +110,11 @@ namespace RailroaderScenePatcher {
             try {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());
-                if (state == null) { PatcherLog.Warning("Spawn point change preparation failed before the new game start: " + binding.Error + ". Report this to the patcher maintainer."); return; }
+                if (state == null) { PatcherLog.Warning("Spawn point change preparation failed before the new game start: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
                 var applied = state.BeforeNewGameStart(context);
                 if (applied > 0) PatcherLog.Debug(applied + " spawn point modification" + (applied == 1 ? "" : "s") + " applied before the new game start");
             }
-            catch (Exception e) { PatcherLog.Warning("Spawn point change preparation failed before the new game start. Report this to the patcher maintainer", e); }
+            catch (Exception e) { PatcherLog.Warning("Spawn point change preparation failed before the new game start. " + PatcherLog.ReportToAuthor, e); }
         }
         // The world's patcher state stays for a later load attempt over the same map context; the next attempt releases the
         // state of every object that did not survive. Parts bound to the native map editor end with the world.
@@ -277,7 +277,7 @@ namespace RailroaderScenePatcher {
                 } catch (Exception e) {
                     world?.Dispose(); world = null;
                     status = "The patcher couldn't prepare to change location signs: " + e.GetBaseException().Message;
-                    Report("capability", status + ". Report this to the patcher maintainer.");
+                    Report("capability", status + ". " + PatcherLog.ReportToAuthor);
                 }
                 // Ground masks register in the terrain system the board world reaches; without it, a group that holds
                 // a mask is refused.
@@ -308,7 +308,7 @@ namespace RailroaderScenePatcher {
                     }
                     catch (Exception e) {
                         inputBlocker?.Release(); inputBlocker = null;
-                        Report("inspection-input", "Scene inspection input setup failed: " + e.GetBaseException().Message + ". Report this to the patcher maintainer.");
+                        Report("inspection-input", "Scene inspection input setup failed: " + e.GetBaseException().Message + ". " + PatcherLog.ReportToAuthor);
                     }
                 }
                 // Each capability checks its own game functions; an incompatible one fails only the modifications naming its structure.
@@ -403,7 +403,7 @@ namespace RailroaderScenePatcher {
                 ApplyScenePatchFiles();
             } catch (Exception e) {
                 status = "The patcher couldn't prepare to change scene objects: " + e.GetBaseException().Message;
-                Report("capability", status + ". Report this to the patcher maintainer.");
+                Report("capability", status + ". " + PatcherLog.ReportToAuthor);
             }
         }
         internal void PrepareRuntime(IModContext value) {
@@ -457,11 +457,11 @@ namespace RailroaderScenePatcher {
             if (engine == null) return;
             if (world != null) {
                 try { world.Rebind(); }
-                catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + e.GetBaseException().Message + ". " + WindowGuidance.ReloadMap + " Report this to the patcher maintainer."); }
+                catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + e.GetBaseException().Message + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
             }
             IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
             try { scenePatchFiles = runtime.ApplyLoaded(ModScenePatchFiles.Discover(), overlapNotices ?? (overlapNotices = new NativeOverlapNotices(this))); }
-            catch (Exception e) { Report("discovery", "The patcher couldn't finish reading or applying the loaded mods' scene patch files: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " Report this to the patcher maintainer."); return; }
+            catch (Exception e) { Report("discovery", "The patcher couldn't finish reading or applying the loaded mods' scene patch files: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             // Each scene patch file's outcome in this load attempt is a debug line; a file-level failure that gives no Log
             // window row, such as a mod without the patcher dependency, is one player warning.
             string[] maps = null;
@@ -579,7 +579,7 @@ namespace RailroaderScenePatcher {
             if (inputBlocker == null || presentation != null || presentationFailed) return;
             inputBlocker.Renew();
             if (inputBlocker.RenewProblem != null)
-                Report("inspection-input-renew", "Scene inspection input setup failed after the Map Editor reload: " + inputBlocker.RenewProblem + ". Report this to the patcher maintainer.");
+                Report("inspection-input-renew", "Scene inspection input setup failed after the Map Editor reload: " + inputBlocker.RenewProblem + ". " + PatcherLog.ReportToAuthor);
             if (!CommandBand.BuildsPresentation(presentation != null, inputBlocker.Available, presentationFailed)) return;
             try {
                 presentation = new NativePresentation(DrawWindow, WindowClosed);
@@ -597,7 +597,7 @@ namespace RailroaderScenePatcher {
             }
             catch (Exception e) {
                 presentation = null; presentationFailed = true;
-                Report("inspection-presentation", "The Scene Patcher window couldn't open: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditor + " Report this to the patcher maintainer.");
+                Report("inspection-presentation", "The Scene Patcher window couldn't open: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditor + " " + PatcherLog.ReportToAuthor);
                 PatcherLog.Debug(() => PatcherLog.ExceptionDetail + e);
             }
         }
@@ -656,8 +656,11 @@ namespace RailroaderScenePatcher {
             inputBlocker.GizmoShown = open && gizmoShown;
             var placement = inspectorTab.Value == PlacementTab;
             var connections = inspectorTab.Value == ConnectionsTab;
+            // A standing gizmo can recheck its target after a native edit without hiding either gizmo.
+            var recheckingStandingGizmo = gizmo?.Holding == true && Requests.Place == GizmoPlace;
             WorldInputHooks.GizmoEditOpen = open && (placement || connections) &&
-                (inputBlocker.WorldEditing || connections && BindingFieldEdited);
+                (pendingEdit || worldEditActionOpen || placing || Requests.Busy && !recheckingStandingGizmo
+                    || connections && BindingFieldEdited);
             var gizmoContext = open && !guided.Enabled && selected != null &&
                 (placement && placementMode == CommandBand.GizmoMode && !IsPad || connections && IsPad);
             WorldInputHooks.PlacementContext(gizmoContext ? selected.Handle : null);
@@ -737,6 +740,7 @@ namespace RailroaderScenePatcher {
             var now = ChangeStamp();
             if (comparedKey != null && comparedKey == idleKey) comparedKey = now;
             idleKey = now;
+            definitions.Edited();
         }
         // A marker ID edit, its Undo or its Redo changes the duplicate marker ID of every other holder of the old and the
         // new ID: those entries are observed again at once, so their problems agree with the edit and with the
@@ -911,7 +915,7 @@ namespace RailroaderScenePatcher {
                 CheckFileVersion();
             }
             MapEditorReload.Poll(attachment);
-            ShowWrittenDefinitions();
+            UpdateShownDefinitions();
             if (attachment != null && Time.unscaledTime >= nextReloadCheck) {
                 reloadRequirement = attachment.Session.ReloadRequirement;
                 nextReloadCheck = Time.unscaledTime + 1f;
@@ -975,20 +979,20 @@ namespace RailroaderScenePatcher {
             if (scene != null) try {
                 scene.Poll();
                 foreach (var failure in scene.Failures)
-                    Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " did not complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " Report this to the patcher maintainer.");
+                    Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " did not complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
             } catch (Exception e) {
                 terrainReadFailed = true;
-                Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " Report this to the patcher maintainer. " + e.GetBaseException().Message);
+                Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(e.GetBaseException().Message) + " " + PatcherLog.ReportToAuthor);
             }
             if (groundMasks != null) try {
                 groundMasks.Poll();
                 foreach (var failure in groundMasks.Failures) {
                     var label = failure.Key is GameObject moved && moved != null ? BoardScene.PathOf(moved.transform) : "an unloaded object";
-                    Report("terrain/" + label + "/" + failure.Value.Error, "Terrain output for " + label + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " Report this to the patcher maintainer.");
+                    Report("terrain/" + label + "/" + failure.Value.Error, "Terrain output for " + label + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
                 }
             } catch (Exception e) {
                 terrainReadFailed = true;
-                Report("terrain-masks", "The patcher couldn't check the terrain affected by a ground mask. " + WindowGuidance.ReloadMapBeforeRetrying + " Report this to the patcher maintainer. " + e.GetBaseException().Message);
+                Report("terrain-masks", "The patcher couldn't check the terrain affected by a ground mask. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(e.GetBaseException().Message) + " " + PatcherLog.ReportToAuthor);
             }
             if (Requests.WaitingForTerrain) {
                 Requests.ObserveTerrain(!terrainReadFailed && TerrainWorkingSince(editTerrain));
@@ -1040,7 +1044,7 @@ namespace RailroaderScenePatcher {
                         diagnostics.Add(item.Key + " could not follow its track: " + (item.Value.WindowError ?? item.Value.Error));
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     }
-            } catch (Exception e) { if (reported.Add("follow/" + e.GetBaseException().Message)) PatcherLog.Warning("Track-following updates failed for scene objects: " + e.GetBaseException().Message + ". Report this to the patcher maintainer."); }
+            } catch (Exception e) { if (reported.Add("follow/" + e.GetBaseException().Message)) PatcherLog.Warning("Track-following updates failed for scene objects: " + e.GetBaseException().Message + ". " + PatcherLog.ReportToAuthor); }
         }
         // Differs whenever the set of objects the scene patch file changes can differ.
         string ChangeStamp() { try { return attachment?.ChangeKey; } catch { return null; } }
@@ -1121,7 +1125,7 @@ namespace RailroaderScenePatcher {
             PatcherLog.Debug("Reconciled scene patch targets for the retained world: " + reentry.Retained + " retained, " + reentry.Released + " released, " + reentry.Failures.Count + " cleanup failures.");
             // Local only: no other peer is told, rolled back or disconnected.
             foreach (var failure in reentry.Failures)
-                Report("reentry/" + failure, "The patcher couldn't undo its changes from the previous load of this map: " + failure + ". " + WindowGuidance.RetriedAtNextLoad + " Report this to the patcher maintainer.");
+                Report("reentry/" + failure, "The patcher couldn't undo its changes from the previous load of this map: " + failure + ". " + WindowGuidance.RetriedAtNextLoad + " " + PatcherLog.ReportToAuthor);
         }
         // Ends the load attempt: parts bound to the native map editor of this world end with it; the world's patcher state stays.
         // The window, its entry icon and its title-bar help button are disposed here and built again by Attach when the
@@ -1796,33 +1800,19 @@ namespace RailroaderScenePatcher {
                 comparedKey = idleKey = ChangeStamp(); comparedAt = Time.unscaledTime;
                 var inspectedBefore = selected != null;
                 if (selected != null) selected = inventoryPresentation.CurrentSelection(inventory, selected);
-                var scenePatchFiles = ModScenePatchFiles.Discover().ToArray();
-                scenePatchFileInspection = SuppliedLines(scenePatchFiles);
-                definitions.Read(scenePatchFiles);
+                definitions.Read(ModScenePatchFiles.Discover());
+                scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session);
                 // Setups that could not be read leave every marker in its own family; each marker notes it, and the
                 // diagnostics say it once for the inventory.
                 if (NativeInventory.StartersError != null) MapEditorDiagnostic(StarterPlacements.Unreadable(NativeInventory.StartersError));
                 status = CommandBand.InventoryRead(inspectedBefore && selected == null);
             } catch (Exception e) { MapEditorDiagnostic(e.GetBaseException().Message); }
         }
-        // The Supplied definitions lines of Session details: per scene patch file modification, how many objects it matches.
-        string SuppliedLines(IEnumerable<LoadedMod> scenePatchFiles) {
-            var lines = new List<string>();
-            foreach (var mod in scenePatchFiles) {
-                if (mod.Error != null) { lines.Add(mod.Source.Identifier + ": " + mod.Error); continue; }
-                foreach (var item in inventory.InspectScenePatchFile(mod.Json))
-                    // A field without a value is left out.
-                    lines.Add(String.Join("; ", new[] { mod.Source.Identifier + "/" + (item.Id ?? "scene patch file") + ": matches " + item.MatchCount + (item.MatchCount == 1 ? " object" : " objects"),
-                        item.Dependencies.Count == 0 ? null : "dependsOn=" + String.Join(", ", item.Dependencies) }.Concat(item.Problems).Where(f => !String.IsNullOrEmpty(f))));
-            }
-            return String.Join("\n", lines);
-        }
-        // After the patcher's own Save the shown supplied definitions are read again from the files, so Session details
-        // does not show the scene patch file of the last refresh.
-        void ShowWrittenDefinitions() {
-            if (!definitions.ShownOutdated || inventory == null) return;
+        // Update the definition matches once the inventory holds the observations from the edit or history step.
+        void UpdateShownDefinitions() {
+            if (!definitions.ShownOutdated || inventory == null || refreshFrame != 0 || replayFrame != 0) return;
             definitions.Shown();
-            try { scenePatchFileInspection = SuppliedLines(ModScenePatchFiles.Discover().ToArray()); }
+            try { scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session); }
             catch (Exception e) { MapEditorDiagnostic(e.GetBaseException().Message); }
             presentation?.RequestRefresh();
         }

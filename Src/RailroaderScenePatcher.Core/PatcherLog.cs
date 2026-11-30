@@ -24,6 +24,9 @@ namespace RailroaderScenePatcher.Core {
         public static ILogOutput Output { get; set; }
         // The debug option: on adds debug lines to the player-mode warnings and errors.
         public static bool DebugEnabled { get; set; }
+        public const string ReportToAuthor = "Report this to the Scene Patcher author.";
+        internal static string WithoutReportToAuthor(string text) => text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true
+            ? text.Substring(0, text.Length - ReportToAuthor.Length - 1) : text;
         public static void Warning(string text) => Write(LogLevel.Warning, text);
         public static void Error(string text) => Write(LogLevel.Error, text);
         // A failure with its exception: player mode gets the base message, debug mode also the full exception, marked as
@@ -53,13 +56,14 @@ namespace RailroaderScenePatcher.Core {
         public const string GameCallDetail = "Game call exception: ";
         // The start of the debug line that carries the full exception for the preceding message.
         public const string ExceptionDetail = "Exception detail for the line above: ";
-        // Joins a sentence and the exception message once: "... Report this to the patcher maintainer: <message>", never
-        // a period before the colon.
+        // Joins a sentence and the exception message once. Keep a report instruction after the reason.
         internal static string WithReason(string text, Exception failure) {
             if (failure == null) return text;
             var message = failure.GetBaseException().Message;
             if (String.IsNullOrEmpty(text)) return message;
-            return text.TrimEnd().TrimEnd('.') + ": " + message;
+            var context = WithoutReportToAuthor(text);
+            if (context == text) return text.TrimEnd().TrimEnd('.') + ": " + message;
+            return context.TrimEnd('.') + ": " + WithoutReportToAuthor(message).TrimEnd().TrimEnd('.') + ". " + ReportToAuthor;
         }
         // A log entry is one physical line: the line breaks of a text, such as those of an exception's stack trace, become
         // " | ". A caller that has several lines to report writes one entry per line.

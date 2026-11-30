@@ -18,28 +18,29 @@ namespace RailroaderScenePatcher.Core {
         public string Website { get; }
     }
     // The line about one mod's scene patch file: the mod, the file, what happened, the patcher version and whom to report
-    // to, said once. A patcher failure names the patcher maintainer; a diagnostic of the mod's own file names its author.
+    // to, said once. A patcher failure names the Scene Patcher author; a diagnostic of the mod's own file names its author.
     public static class ScenePatchFileReport {
         public static string Line(PatchSource mod, string message, string patcherVersion, bool toMaintainer) {
-            var reason = (message ?? "").TrimEnd();
+            var reason = PatcherLog.WithoutReportToAuthor((message ?? "").TrimEnd());
             return (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + " " + mod.Version + "] Data/scene-patches.json: " + reason + (reason.EndsWith(".", StringComparison.Ordinal) ? "" : ".") +
-                " Patcher " + patcherVersion + "." + (toMaintainer ? " Report this to the patcher maintainer." :
+                " Patcher " + patcherVersion + "." + (toMaintainer ? " " + PatcherLog.ReportToAuthor :
                 " Mod author: " + (mod.Author ?? "not supplied") + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website));
         }
     }
     public sealed class PatchFailure {
         internal PatchFailure(PatchSource mod, string operation, TargetIdentity target, string error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey) {
             DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path; Cause = cause;
-            ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "patcher maintainer";
+            ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "Scene Patcher author";
             // A file that does not apply concerns the whole file, so its row names the file as the affected definition and no operation or object.
+            error = PatcherLog.WithoutReportToAuthor(error);
             var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
             Message = (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + "; version " + (mod.Version ?? "not supplied") + "]. " +
                 (cause == FailureCause.NotApplicable ? "Definition Data/scene-patches.json. " : "Definition Data/scene-patches.json; operation " + operation + "; object " + (target == null ? "not resolved" : target.Label) + ". ") + error + endOfReason +
                 "Patcher " + patcherVersion + "; game " + gameVersion + ".";
             var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
-            // A row says once whom to report to: the patcher maintainer alone, or the mod author by name.
+            // A row names the Scene Patcher author or the mod author by name, once.
             if (cause == FailureCause.InvalidDefinition && error?.EndsWith(CrossingBellChoice.MissingGuidance, StringComparison.Ordinal) == true) return;
-            if (ReportTo == "patcher maintainer") Message += " Report this to the patcher maintainer.";
+            if (cause == FailureCause.Unknown || cause == FailureCause.PatcherFault) Message += " " + PatcherLog.ReportToAuthor;
             else {
                 Message += ReportTo == null ? (author == null ? "" : " Mod author: " + author + ".") : " Report this to the mod author" + (author == null ? "." : ": " + author + ".");
                 if (Uri.TryCreate(mod.Website, UriKind.Absolute, out var site) && (site.Scheme == "https" || site.Scheme == "http")) Message += " Published website: " + mod.Website + ".";

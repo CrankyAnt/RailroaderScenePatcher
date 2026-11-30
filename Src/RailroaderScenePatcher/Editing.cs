@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 try { patcher.UnpatchAll(Id); } catch { }
                 mapEditorField = null;
-                Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Report this to the patcher maintainer. Reason: " + e.GetBaseException().Message;
+                Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + e.GetBaseException().Message.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             }
         }
         internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; mapEditorField = null; }
@@ -218,7 +218,7 @@ namespace RailroaderScenePatcher {
             if (__exception == null || current == null) return __exception;
             try {
                 var failure = new IOException(current.Session.FailSave(__exception), __exception);
-                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. Report this to the patcher maintainer. Reason: " + failure.Message);
+                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. Reason: " + failure.Message.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
                 return failure;
             } catch { return __exception; }
         }

@@ -39,7 +39,7 @@ namespace RailroaderScenePatcher {
         }
         readonly List<Shape> labels = new List<Shape>();
         IReadOnlyList<Rect> covered = Array.Empty<Rect>();
-        GUIStyle textStyle;
+        GUIStyle textStyle, choiceStyle;
         float trackRadius;
         Material trackMaterial;
         // The outline kind of each renderer seen, read once: its components, shadow mode and level of detail stay.
@@ -393,7 +393,7 @@ namespace RailroaderScenePatcher {
         }
         // Where the last click fell: the list of the candidates of one spot opens beside it.
         Vector2 lastPick;
-        float choiceScroll, choiceMaxScroll;
+        float choiceScroll, choiceMaxScroll, choiceRowHeight;
         Rect choiceScrollbar;
         readonly List<Shape> choiceRows = new List<Shape>();
         internal Rect ChoiceBounds { get; private set; }
@@ -406,8 +406,7 @@ namespace RailroaderScenePatcher {
         Shape ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Label.Contains(pointer));
         internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
         internal void ScrollChoiceList(float wheel) =>
-            choiceScroll = CommandBand.WheelOffset(choiceScroll, wheel,
-                CommandBand.WheelStep(Application.platform == RuntimePlatform.WindowsPlayer, Application.platform == RuntimePlatform.OSXPlayer),
+            choiceScroll = CommandBand.WheelOffset(choiceScroll, wheel, choiceRowHeight * 3,
                 choiceMaxScroll + ChoiceBounds.height, ChoiceBounds.height);
         internal void DrawChoiceScrollbar() {
             if (choiceMaxScroll > 0)
@@ -538,7 +537,7 @@ namespace RailroaderScenePatcher {
                     }
                     inventoryGroups = found.ToArray();
                 }
-            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't read groups for scene object selection. Report this to the patcher maintainer.", e); }
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't read groups for scene object selection. " + PatcherLog.ReportToAuthor, e); }
             return inventoryGroups;
         }
         // A group that world marking skips shows its objects on its own; one developer diagnostic line says so, once
@@ -772,6 +771,7 @@ namespace RailroaderScenePatcher {
                     padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
                 };
                 textStyle.normal.textColor = new Color(.8156863f, .7950737f, .746353f, 1f);
+                choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
             }
             var shapes = new List<Shape>();
             // Use the same screen pixels as world clicks, regardless of the current IMGUI event.
@@ -963,26 +963,27 @@ namespace RailroaderScenePatcher {
 
         void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
             var contents = rows.Select(row => new GUIContent(row.Text)).ToArray();
-            double[] Heights(float width) => contents.Select(content => (double)Mathf.Ceil(textStyle.CalcHeight(content, width))).ToArray();
-            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(contents.Max(content => textStyle.CalcSize(content).x)));
-            var heights = Heights(width);
+            choiceRowHeight = Mathf.Ceil(choiceStyle.CalcSize(new GUIContent("Ag")).y);
+            var widths = contents.Select(content => choiceStyle.CalcSize(content).x).ToArray();
+            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(widths.Max()));
+            var heights = Enumerable.Repeat((double)choiceRowHeight, rows.Length).ToArray();
             var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(r =>
                 ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax)));
             var rowWidth = Mathf.Min(width, (float)area.Width);
-            if (rowWidth != width) heights = Heights(rowWidth);
             var layout = WorldPick.ListBeside(lastPick.x, lastPick.y, rowWidth, heights, area, choiceScroll);
             var scrollbarWidth = 0f;
             if (layout.MaxScroll > 0) {
                 scrollbarWidth = Mathf.Min(Mathf.Max(16, GUI.skin.verticalScrollbar.fixedWidth), rowWidth * .5f);
                 var outerWidth = Mathf.Min(rowWidth + scrollbarWidth, (float)area.Width);
                 rowWidth = outerWidth - scrollbarWidth;
-                layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, Heights(rowWidth), area, choiceScroll);
+                layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, heights, area, choiceScroll);
             }
             ChoiceBounds = ScreenBounds(layout.Viewport);
             choiceMaxScroll = (float)layout.MaxScroll;
             choiceScroll = (float)layout.Scroll;
             choiceScrollbar = new Rect(ChoiceBounds.x + rowWidth, ChoiceBounds.y, scrollbarWidth, ChoiceBounds.height);
             choiceRows.Clear();
+            Shape truncatedHover = null;
             GUI.color = Color.white;
             GUI.DrawTexture(ChoiceBounds, backing);
             GUI.BeginClip(ChoiceBounds);
@@ -994,17 +995,45 @@ namespace RailroaderScenePatcher {
                     row.Label = new Rect(ChoiceBounds.x, (float)visible.Y, rowWidth, (float)visible.Height);
                     choiceRows.Add(row);
                     var rect = new Rect(0, (float)layout.Rows[i].Y - ChoiceBounds.y, rowWidth, (float)layout.Rows[i].Height);
+                    var truncated = widths[i] > rowWidth;
                     if (row.Label.Contains(pointer)) {
                         var fill = Tone(CommandBand.WorldMark.CandidateHover);
                         GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
                         GUI.DrawTexture(rect, Texture2D.whiteTexture);
+                        if (truncated) truncatedHover = row;
                     }
                     GUI.color = row.Color;
                     GUI.DrawTexture(new Rect(0, rect.y, 3, rect.height), Texture2D.whiteTexture);
                     GUI.color = Color.white;
-                    GUI.Label(rect, contents[i], textStyle);
+                    GUI.Label(rect, truncated ? FitChoiceLabel(row.Text, rowWidth) : row.Text, choiceStyle);
                 }
             } finally { GUI.EndClip(); }
+            if (truncatedHover != null) DrawChoiceTooltip(truncatedHover, area, backing);
+        }
+
+        string FitChoiceLabel(string text, float width) {
+            var characters = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+            var start = 0;
+            var end = characters.Length - 1;
+            while (start < end) {
+                var middle = (start + end + 1) / 2;
+                if (choiceStyle.CalcSize(new GUIContent(text.Substring(0, characters[middle]) + "…")).x <= width)
+                    start = middle;
+                else end = middle - 1;
+            }
+            return text.Substring(0, characters[start]) + "…";
+        }
+
+        void DrawChoiceTooltip(Shape row, ScreenRect area, Texture2D backing) {
+            var content = new GUIContent(row.Text);
+            var width = Mathf.Min((float)area.Width, LabelSize(row.Text).x);
+            var height = Mathf.Ceil(textStyle.CalcHeight(content, width));
+            var y = row.Label.yMax;
+            if (y + height > area.Bottom) y = row.Label.yMin - height;
+            var rect = new Rect(Mathf.Clamp(row.Label.x, (float)area.X, (float)area.Right - width),
+                Mathf.Max((float)area.Y, y), width, height);
+            GUI.DrawTexture(rect, backing);
+            GUI.Label(rect, content, textStyle);
         }
 
         static Rect ScreenBounds(ScreenRect rect) =>
@@ -1214,7 +1243,7 @@ namespace RailroaderScenePatcher {
                 if (trackRadius == 0) {
                     trackRadius = (float)Native.Read(Native.Type("Game.MapEditor.TrackClickPicker"), "SnapRadius");
                     if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                        throw new InvalidOperationException("The patcher couldn't prepare track selection. Report this to the patcher maintainer and include the Player log. Details: invalid TrackClickPicker.SnapRadius.");
+                        throw new InvalidOperationException("The patcher couldn't prepare track selection. Details: invalid TrackClickPicker.SnapRadius. Include the Player log. " + PatcherLog.ReportToAuthor);
                 }
                 // Clip the physical corridor and its end geometry before perspective division.
                 // An offscreen projected width cannot become a screen-wide stroke or hit area.

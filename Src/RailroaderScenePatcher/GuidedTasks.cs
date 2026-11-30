@@ -138,12 +138,12 @@ namespace RailroaderScenePatcher {
         // A construction segment problem has no guided task: its repair opens the Connections tab of the construction.
         void DrawProblemTasks(UIPanelBuilder builder) {
             if (CommandBand.OffersConstructionRepair(selected.ProblemDetails))
-                Button(builder, CommandBand.RepairConstructionSegments, () => inspectorTab.Value = ConnectionsTab)
+                ProblemButton(builder, CommandBand.RepairConstructionSegments, () => inspectorTab.Value = ConnectionsTab)
                     .Tooltip(CommandBand.RepairConstructionSegments, CommandBand.RepairConstructionSegmentsTip);
             if (!CommandBand.OffersBindingRepair(selected.ProblemDetails)) return;
             var kind = IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
             var reason = GuidedBlock(kind);
-            Button(builder, "Repair with guided task", () => StartGuided(kind)).Inactive(reason != null)
+            ProblemButton(builder, "Repair with guided task", () => StartGuided(kind)).Inactive(reason != null)
                 .Tooltip("Repair with guided task", CommandBand.Tooltip("Start a guided task to repair this track binding problem.", reason));
         }
         void DrawGuided(UIPanelBuilder builder) {

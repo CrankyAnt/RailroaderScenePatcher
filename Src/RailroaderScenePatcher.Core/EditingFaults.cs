@@ -76,9 +76,9 @@ namespace RailroaderScenePatcher.Core {
         public void Fail(EditingFailure failure, string detail = null, string subject = null, string windowDetail = null) {
             var text = Describe(failure, detail);
             if (failure != EditingFailure.HistoryError) Text = windowDetail == null ? text : Describe(failure, windowDetail);
-            var sentence = text.TrimEnd();
+            var sentence = PatcherLog.WithoutReportToAuthor(text.TrimEnd());
             if (!sentence.EndsWith(".", StringComparison.Ordinal) && !sentence.EndsWith("!", StringComparison.Ordinal) && !sentence.EndsWith("?", StringComparison.Ordinal)) sentence += ".";
-            var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " Report this to the patcher maintainer.";
+            var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;
             written.Error(line, line);
         }
         public void Refuse(string text) { Text = text; }

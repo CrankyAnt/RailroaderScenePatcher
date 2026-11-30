@@ -391,6 +391,7 @@ namespace RailroaderScenePatcher {
         // The supported edits of a top scene object of the Scene object family.
         internal const string GroupOperations = "Move, rotate, enable, or disable the whole group. Its parts move with it.";
         internal const string Decorative = "Decorative. Moving or disabling this group changes no game function.";
+        const string MarkerGroupUse = "Moving this group preserves its track markers' bindings and registrations. Disabling the group would remove their registrations.";
         // The supported edits of a crossbuck of an unprotected crossing, a group of its own under Grade crossing, and
         // what the game uses it for: nothing reads it. The auto engineer's crossing horn reads the crossing's
         // Crossing-type pad marker, which keeps its own family.
@@ -495,6 +496,7 @@ namespace RailroaderScenePatcher {
             var isPart = selected.GroupPath != null;
             var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
             var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(isPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings);
+            if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }
         internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>

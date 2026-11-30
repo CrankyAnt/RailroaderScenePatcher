@@ -120,8 +120,8 @@ namespace RailroaderScenePatcher {
         public void Dispose() {
             if (disposed) return;
             disposed = true;
-            try { own.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore visibility checks for moved parts. Report this to the patcher maintainer.", e); }
-            try { ownSwitches.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't give objects back to progression, map features and track construction, so they may no longer turn on or off as the game progresses. Report this to the patcher maintainer.", e); }
+            try { own.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore visibility checks for moved parts. " + PatcherLog.ReportToAuthor, e); }
+            try { ownSwitches.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't give objects back to progression, map features and track construction, so they may no longer turn on or off as the game progresses. " + PatcherLog.ReportToAuthor, e); }
             if (ReferenceEquals(switches, ownSwitches)) { switches = null; switchHost = null; }
             ownHost.Dispose();
             if (ReferenceEquals(culling, own)) { culling = null; host = null; }
@@ -465,8 +465,8 @@ namespace RailroaderScenePatcher {
         static bool FeatureReadable => ObjectList(featureObjects);
         // Why the patcher cannot see what progression or a map feature switches, or null.
         static string SwitchMembersProblem =>
-            progression != null && !ProgressionReadable ? "The patcher can't read which objects the game's progression controllers switch on or off. Report this to the patcher maintainer."
-            : mapFeature != null && !FeatureReadable ? "The patcher can't read which objects the game's map features switch on or off. Report this to the patcher maintainer." : null;
+            progression != null && !ProgressionReadable ? "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor
+            : mapFeature != null && !FeatureReadable ? "The patcher can't read which objects the game's map features switch on or off. " + PatcherLog.ReportToAuthor : null;
         // The loaded components of the switch types, read again only when the loaded scenes change: a switch is a scene
         // component, so the frames between scene changes find the same ones.
         static readonly Dictionary<Type, Component[]> loadedSwitches = new Dictionary<Type, Component[]>();
@@ -973,7 +973,7 @@ namespace RailroaderScenePatcher {
         static readonly LogOnce failures = new LogOnce();
         void Failed(Exception e) {
             var message = e.GetBaseException().Message.TrimEnd('.');
-            failures.Warning(Path + "|" + message, (Path ?? "A scene object") + " may not turn on or off when progression, a map feature or track construction switches it, because the patcher couldn't pass the change on: " + message + ". Report this to the patcher maintainer.");
+            failures.Warning(Path + "|" + message, (Path ?? "A scene object") + " may not turn on or off when progression, a map feature or track construction switches it, because the patcher couldn't pass the change on: " + message + ". " + PatcherLog.ReportToAuthor);
         }
     }
 }

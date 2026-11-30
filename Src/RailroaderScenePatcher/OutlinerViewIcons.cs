@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher {
                     }
                 });
             } catch (Exception e) {
-                PatcherLog.Warning("The patcher couldn't show the outliner view icons. Report this to the patcher maintainer.", e);
+                PatcherLog.Warning("The patcher couldn't show the outliner view icons. " + PatcherLog.ReportToAuthor, e);
                 Button(row, OutlinerGrouping.ByPlace ? "By category" : "By place", () => SwitchOutlinerView(!OutlinerGrouping.ByPlace));
             }
         }

@@ -42,6 +42,7 @@ static class CommandBandTests {
         ReasonsReadAsOnePlainSentence();
         EditingLinesEndWithAFullStop();
         GroupVerdictsSayWhyTheyAreNotEditable();
+        AGroupWithTrackMarkersExplainsTheirRegistrations();
         ARefusedAdditionTakesItsCorrectionFromUse();
         Console.WriteLine("PASS: status lamps, band commands, row markers, state badges and default window placement");
     }
@@ -58,6 +59,16 @@ static class CommandBandTests {
         Check(unchanged == "Coverage preview completed. The object already has this value." && !unchanged.Contains(WindowGuidance.ApplyPreview),
             "A preview whose edit changes nothing says so and does not ask for Apply: " + unchanged);
     }
+    static void AGroupWithTrackMarkersExplainsTheirRegistrations() {
+        SceneObservation Group(bool holdsTrackMarkers) => new SceneObservation(new object(), new TargetIdentity("fixture", "World/Signs", "UnityEngine.Transform"),
+            SceneObjectRules.Family, true, new double[3], new[] { 0.0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+            "Placement", category: SceneObjectCategories.Sign, holdsTrackMarkers: holdsTrackMarkers);
+        var use = CommandBand.UseInGame(Group(true), null);
+        Check(use == "Moving this group preserves its track markers' bindings and registrations. Disabling the group would remove their registrations.",
+            "The Object tab explains what moving and disabling the group would do to its track marker registrations: " + use);
+        Check(CommandBand.UseInGame(Group(false), null) == CommandBand.Decorative, "A sign group without track markers can still be decorative");
+    }
+
     // A group left out under a settled rule, such as a group that holds a map icon, is not waiting for support and
     // never reads "Not yet supported:".
     static void GroupVerdictsSayWhyTheyAreNotEditable() {

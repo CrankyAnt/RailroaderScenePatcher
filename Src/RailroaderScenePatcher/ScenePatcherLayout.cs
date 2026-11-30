@@ -137,7 +137,8 @@ namespace RailroaderScenePatcher {
         // here. Returns the text of the running line, for a caller that keeps it current.
         // accessory builds a control at the right end of the caption's row, as the native Move button stands beside
         // the Position caption.
-        TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric, Action<UIPanelBuilder> accessory = null) {
+        TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric,
+            Action<UIPanelBuilder> accessory = null, float fieldWidth = 0) {
             if (accessory == null) FieldLabel(builder, CommandBand.GroupCaption(caption, unit, block == null));
             else builder.HStack(row => {
                 row.AddLabel("<style=FieldLabel>" + Literal(CommandBand.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
@@ -175,8 +176,9 @@ namespace RailroaderScenePatcher {
                     var layout = input.gameObject.GetComponent<LayoutElement>() ?? input.gameObject.AddComponent<LayoutElement>();
                     // The boxes share the row's width equally, whatever their content: the box's own preferred
                     // width, which follows its text, gives way to this element.
-                    layout.minWidth = 0; layout.preferredWidth = 0; layout.flexibleWidth = 1; layout.layoutPriority = 2;
+                    layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? 1 : 0; layout.layoutPriority = 2;
                 }
+                if (fieldWidth > 0) row.Spacer();
             });
             return null;
         }
@@ -482,7 +484,7 @@ namespace RailroaderScenePatcher {
             try {
                 shown = OutlinerGrouping.Rows(inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(IsChanged, EditedModId), OutlinerTrackPoint);
                 return OutlinerGrouping.Build(shown, inventory?.Entries, filter, narrowed, OutlinerTrackPoint);
-            } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. Report this to the patcher maintainer.", e); return null; }
+            } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e); return null; }
         }
         // The object count line's text. The count is that of the tree: scene objects that only hold other groups and native track spans have no row.
         string OutlinerSummary(OutlinerGrouping.Result tree) =>
@@ -752,7 +754,9 @@ namespace RailroaderScenePatcher {
             var fill = view.GetComponent<LayoutElement>();
             if (fill != null) { fill.minHeight = fill.preferredHeight = TabBodyMinimumHeight; fill.flexibleHeight = 10000; }
             // The viewport clips its scrolling contents above the separate action row.
-            var viewport = view.GetComponent<ScrollRect>().viewport;
+            var scrollRect = view.GetComponent<ScrollRect>();
+            if (id == ConnectionsTab) ReserveScrollbarWidth(scrollRect);
+            var viewport = scrollRect.viewport;
             if (viewport.GetComponent<RectMask2D>() == null && viewport.GetComponent<Mask>() == null)
                 viewport.gameObject.AddComponent<RectMask2D>();
             ActionRow(builder, TabActs(id), ChoiceBlock);
@@ -926,6 +930,19 @@ namespace RailroaderScenePatcher {
         // A button for one action slot outside an action row: inactive with its reason, which its tooltip gives.
         IConfigurableElement ActButton(UIPanelBuilder row, Act act) =>
             Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, act.Reason));
+        IConfigurableElement ProblemButton(UIPanelBuilder builder, string label, Action action) {
+            var button = Button(builder, label, action);
+            var text = button.RectTransform.GetComponentInChildren<TMP_Text>(true);
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            var fitter = button.RectTransform.GetComponent<ContentSizeFitter>();
+            if (fitter != null) fitter.enabled = false;
+            var layout = button.RectTransform.GetComponent<LayoutElement>() ?? button.RectTransform.gameObject.AddComponent<LayoutElement>();
+            layout.minWidth = 0;
+            layout.preferredWidth = CommandBand.ButtonWidth(new[] { text.GetPreferredValues(label).x });
+            layout.flexibleWidth = 0;
+            return button;
+        }
         // The inspected object's Enabled value as the Object tab shows it.
         string EnabledText() {
             var own = OwnActivity(selected);
@@ -1281,6 +1298,7 @@ namespace RailroaderScenePatcher {
             var block = EditBlock() ?? EditUnavailable(SupportedEdits.PadLength);
             var canClear = false;
             if (block == null) try { canClear = attachment.Session.HasPadLength(identity); } catch { }
+            // Keep the number at the left of the row, away from the buttons' hover tooltips.
             ValueRow(builder, PadLengthPlace, "m", new[] { "Length" }, padLengthFields, 0, block,
                 "The total length of the pad along the track. Changing it rebuilds the pad at its track location.", _ => true,
                 row => {
@@ -1288,7 +1306,7 @@ namespace RailroaderScenePatcher {
                     ActButton(row, Slot("Clear length", "Restore the pad's length without this mod's setting.",
                         block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
                         () => Edit(PadLengthPlace, "Clear pad length", (session, inspection) => session.SetPadLength(identity, null, inspection), submitted: padLengthFields)));
-                });
+                }, fieldWidth: 88);
         }
         void SetPadLength(TargetIdentity identity) {
             if (!CommandBand.Entered(padLengthFields[0], selected.PadLength ?? Double.NaN, out var length)) {
@@ -1531,26 +1549,27 @@ namespace RailroaderScenePatcher {
                     MessageSlot(lines, message.Source, PathBreaks(tone == null ? Literal(text) : Tint(tone + (older ? "80" : ""), text)), older);
                 }
             }, false);
-            // Keep the scroll rectangle itself in place; its viewport takes the full height of the area in every state.
-            var messageScroll = messageArea.GetComponent<ScrollRect>();
+            ReserveScrollbarWidth(messageArea.GetComponent<ScrollRect>());
+            var area = messageArea.GetComponent<LayoutElement>();
+            area.preferredHeight = messageHeight;
+            area.flexibleHeight = 0;
+            return area;
+        }
+        static void ReserveScrollbarWidth(ScrollRect scroll) {
             // ExpandViewport drives the viewport's anchors and size during layout, undoing the reserved strip.
             // Preserve auto-hiding while leaving the viewport and scrollbar bounds under our control.
-            if (messageScroll.verticalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
-                messageScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            if (messageScroll.horizontalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
-                messageScroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            var viewport = messageScroll.viewport;
-            var scrollbar = messageScroll.verticalScrollbar == null ? null : messageScroll.verticalScrollbar.transform as RectTransform;
+            if (scroll.verticalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
+                scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            if (scroll.horizontalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
+                scroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            var viewport = scroll.viewport;
+            var scrollbar = scroll.verticalScrollbar == null ? null : scroll.verticalScrollbar.transform as RectTransform;
             // ExpandViewport normally establishes these anchors during its first layout pass. With that driver off,
             // stretch the viewport ourselves so the content and wrapped labels receive the available width.
             viewport.anchorMin = Vector2.zero;
             viewport.anchorMax = Vector2.one;
             viewport.offsetMin = Vector2.zero;
-            viewport.offsetMax = new Vector2(scrollbar == null ? 0 : -Mathf.Max(0, scrollbar.rect.width + messageScroll.verticalScrollbarSpacing), 0);
-            var area = messageArea.GetComponent<LayoutElement>();
-            area.preferredHeight = messageHeight;
-            area.flexibleHeight = 0;
-            return area;
+            viewport.offsetMax = new Vector2(scrollbar == null ? 0 : -Mathf.Max(0, scrollbar.rect.width + scroll.verticalScrollbarSpacing), 0);
         }
         // One padding rule for every button of the panel (CommandBand.ButtonWidth): a button is as wide as its label
         // and the native compact padding on both sides. The native compact button does that by itself for one label.

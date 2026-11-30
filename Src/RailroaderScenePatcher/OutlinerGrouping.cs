@@ -38,7 +38,7 @@ namespace RailroaderScenePatcher {
         internal static IOutlinerScene Scene { get; set; }
         static readonly LogOnce warnings = new LogOnce();
         // One warning per kind of failure, so a failure on each of 1,900 objects writes one line.
-        internal static void WarnOnce(string kind, string message) => warnings.Warning(kind, "The scene object outliner is missing information: " + message + ". Report this to the patcher maintainer.");
+        internal static void WarnOnce(string kind, string message) => warnings.Warning(kind, "The scene object outliner is missing information: " + message + ". " + PatcherLog.ReportToAuthor);
 
         // A scene object's identity in the hierarchy: its scene and path.
         internal readonly struct ScenePath : IEquatable<ScenePath> {
@@ -90,7 +90,9 @@ namespace RailroaderScenePatcher {
             internal readonly HashSet<SceneObservation> Hidden = new HashSet<SceneObservation>();
             internal Unit Make(SceneObservation row, ScenePath at, bool context) {
                 var label = row == null ? Last(at.Path) : OwnName(row);
-                var unit = new Unit { Row = row, Node = new OutlineNode { Key = at + (row?.Identity.PadMarkerId == null ? "" : "\n" + row.Identity.PadMarkerId), Label = label, Row = row, Context = context } };
+                var kind = row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(row);
+                var unit = new Unit { Row = row, Category = kind.Category, Kind = kind.Kind,
+                    Node = new OutlineNode { Key = at + (row?.Identity.PadMarkerId == null ? "" : "\n" + row.Identity.PadMarkerId), Label = label, Row = row, Context = context } };
                 Units.Add(unit);
                 if (!ByPath.ContainsKey(at)) ByPath[at] = unit;
                 return unit;
@@ -450,8 +452,6 @@ namespace RailroaderScenePatcher {
                 if (!u.Node.Context && u.Row != null && u.Node.Children.Count != 0 && u.Row.GroupPath == null && u.Row.HolderPath == null && SceneObjectRules.InFamilies(u.Row.Family)
                     && !u.Row.MatchesItself(b.Search) && !MatchesGrouping(u.Row, b.Search, b.TrackPoint)) { u.Node.Context = true; u.Node.Count--; }
                 u.Node.Children.Sort((x, y) => { var by = OutlineTree.NaturalComparer.Instance.Compare(x.Label, y.Label); return by != 0 ? by : StringComparer.Ordinal.Compare(x.Row.Identity.Path, y.Row.Identity.Path); });
-                var found = u.Row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(u.Row);
-                u.Category = found.Category; u.Kind = found.Kind;
             }
         }
         // The place of each unit; a crossing without a controller stands where its crossing object is, at the mean of

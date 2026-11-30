@@ -361,7 +361,7 @@ namespace RailroaderScenePatcher {
                         if (ids != null && idsAt == TrackMarkerWorld.IdWrites) return ids;
                         if (idsError == null) {
                             try { idsAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
-                            catch (Exception e) { idsError = "The scene's marker IDs couldn't be read: " + e.GetBaseException().Message; PatcherLog.Warning(idsError + ". Report this to the patcher maintainer."); }
+                            catch (Exception e) { idsError = "The scene's marker IDs couldn't be read: " + e.GetBaseException().Message; PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
                         }
                         throw new InvalidOperationException(idsError);
                     };
@@ -845,7 +845,8 @@ namespace RailroaderScenePatcher {
                 coverageReferences: CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds), markerIdNote: markerIdNote,
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
-                originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null);
+                originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
+                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

@@ -212,7 +212,13 @@ namespace RailroaderScenePatcher {
                     var inspectClick = WorldInspecting && !navigating && primaryPressed;
                     var wheel = Input.mouseScrollDelta.y;
                     var choiceWheel = !navigating && wheel != 0 && ChoiceListBounds.Contains(point);
-                    if (needsWorldShield || inspectClick || choiceWheel) {
+                    // The list is laid out within visible world bounds. Its own native wheel shield can
+                    // still be present in the cached UI hit test when the next wheel event arrives.
+                    if (choiceWheel) {
+                        ScrollChoiceList?.Invoke(wheel);
+                        choiceWheelShield = true;
+                    }
+                    if (needsWorldShield || inspectClick) {
                         // The native UI gate first checks the EventSystem's cached hover state.
                         // Arm the shield before the click, and hide it while checking for native UI underneath.
                         dragImage.raycastTarget = false;
@@ -222,10 +228,6 @@ namespace RailroaderScenePatcher {
                         bool overWorld = (bool)Native.Call(input, "IsMouseOverGameWindow", new object[] { null });
                         if (!overUi && overWorld) {
                             worldHoverShield = needsWorldShield;
-                            if (choiceWheel) {
-                                ScrollChoiceList?.Invoke(wheel);
-                                choiceWheelShield = true;
-                            }
                             // The native editor's world picker also checks the UI gate before selecting.
                             if (inspectClick) {
                                 inspectShield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);

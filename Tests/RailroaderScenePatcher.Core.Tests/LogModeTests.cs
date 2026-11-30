@@ -195,22 +195,21 @@ static class LogModeTests {
         Assert(debugLines.Length == 2 && debugLines[0] == "A diagnostic failed: disk full" &&
             debugLines[1].StartsWith(PatcherLog.ExceptionDetail, StringComparison.Ordinal) && debugLines[1].Contains(nameof(CountedFailure)),
             "A debug failure records its reason and full exception");
-        // A sentence that ends with whom to report to takes the message after a colon, without a period before it.
-        var report = RecordingLog.Capture(true, () => PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. Report this to the patcher maintainer.", failure));
-        Assert(report.At(LogLevel.Warning).Single() == "The patcher couldn't add the Mods tab to Preferences. Report this to the patcher maintainer: disk full",
-            "The exception message follows the report sentence after one colon: " + report.At(LogLevel.Warning).Single());
+        var report = RecordingLog.Capture(true, () => PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. Report this to the Scene Patcher author.", failure));
+        Assert(report.At(LogLevel.Warning).Single() == "The patcher couldn't add the Mods tab to Preferences: disk full. Report this to the Scene Patcher author.",
+            "The report instruction ends the player warning after the exception reason: " + report.At(LogLevel.Warning).Single());
         var detail = report.At(LogLevel.Debug).Single();
         Assert(detail.StartsWith(PatcherLog.ExceptionDetail, StringComparison.Ordinal) && detail.IndexOf('\n') < 0 && detail.IndexOf('\r') < 0 && detail.Contains(" | "),
             "The full exception is one marked debug line: " + detail);
         // A text with line breaks is written as one physical line.
         var joined = RecordingLog.Capture(true, () => { PatcherLog.Debug("first\r\nsecond\nthird"); PatcherLog.Warning("one\ntwo"); });
         Assert(joined.Lines.Select(l => l.Value).SequenceEqual(new[] { "first | second | third", "one | two" }), "Every entry is one physical line: " + String.Join(" / ", joined.Lines.Select(l => l.Value)));
-        // A scene patch file line names whom to report to once: the patcher maintainer without the mod author, or the
+        // A scene patch file line names whom to report to once: the Scene Patcher author without the mod author, or the
         // mod author by name; never a period after the reason's own period.
         var source = new PatchSource("example/mod", "Example Mod", "2.1", "Example author", "https://example.com/mod");
         Assert(ScenePatchFileReport.Line(source, "Spawn point placement failed before the new game start: denied.", "0.5.0", toMaintainer: true)
-            == "Example Mod [example/mod 2.1] Data/scene-patches.json: Spawn point placement failed before the new game start: denied. Patcher 0.5.0. Report this to the patcher maintainer.",
-            "A patcher failure names the maintainer once: " + ScenePatchFileReport.Line(source, "Spawn point placement failed before the new game start: denied.", "0.5.0", toMaintainer: true));
+            == "Example Mod [example/mod 2.1] Data/scene-patches.json: Spawn point placement failed before the new game start: denied. Patcher 0.5.0. Report this to the Scene Patcher author.",
+            "A patcher failure names the Scene Patcher author once: " + ScenePatchFileReport.Line(source, "Spawn point placement failed before the new game start: denied.", "0.5.0", toMaintainer: true));
         Assert(ScenePatchFileReport.Line(source, "The file isn't valid JSON", "0.5.0", toMaintainer: false)
             == "Example Mod [example/mod 2.1] Data/scene-patches.json: The file isn't valid JSON. Patcher 0.5.0. Mod author: Example author; website: https://example.com/mod",
             "A diagnostic of the mod's file names its author: " + ScenePatchFileReport.Line(source, "The file isn't valid JSON", "0.5.0", toMaintainer: false));
@@ -286,7 +285,7 @@ static class LogModeTests {
             var log = RecordingLog.Capture(false, () => { fault.Fail(site, Detail(site)); fault.Fail(site, Detail(site)); });
             var sentence = logged.TryGetValue(site, out var line) ? line : expected[site];
             if (!sentence.EndsWith(".", StringComparison.Ordinal)) sentence += ".";
-            Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Error && log.Lines[0].Value == sentence + " Report this to the patcher maintainer.", site + " is written once as a player error: " + String.Join(" | ", log.Lines.Select(l => l.Value)));
+            Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Error && log.Lines[0].Value == sentence + " Report this to the Scene Patcher author.", site + " is written once as a player error: " + String.Join(" | ", log.Lines.Select(l => l.Value)));
             Assert(fault.Text == (site == EditingFailure.HistoryError ? null : expected[site]), site + (site == EditingFailure.HistoryError ? " reaches only the log" : " stands in the window"));
         }
         // A failure about the scene patch file or an object names it in the log line; the window keeps its text.
@@ -296,8 +295,8 @@ static class LogModeTests {
             named.Fail(EditingFailure.GizmoCleanup, "hook gone", "World/Large Scenery/Bryson/Bryson Coal Dealer");
         });
         Assert(namedLog.Lines.Select(l => l.Value).SequenceEqual(new[] {
-            "[crankyant/maptest] scene patch file: Could not check the scene patch file: denied. Report this to the patcher maintainer.",
-            "World/Large Scenery/Bryson/Bryson Coal Dealer: The patcher couldn't confirm removal of the gizmo's temporary changes. hook gone. Report this to the patcher maintainer." }),
+            "[crankyant/maptest] scene patch file: Could not check the scene patch file: denied. Report this to the Scene Patcher author.",
+            "World/Large Scenery/Bryson/Bryson Coal Dealer: The patcher couldn't confirm removal of the gizmo's temporary changes. hook gone. Report this to the Scene Patcher author." }),
             "Each line names its file or object: " + String.Join(" | ", namedLog.Lines.Select(l => l.Value)));
         Assert(named.Text == "The patcher couldn't confirm removal of the gizmo's temporary changes. Reload the Map Editor. hook gone", "The window keeps its own text: " + named.Text);
         var refused = new EditingFault();
@@ -320,8 +319,8 @@ static class LogModeTests {
             once.Warning("j", SceneObjectRules.CullingUpdateFailure(null), failure);
         });
         Assert(log.At(LogLevel.Warning).SequenceEqual(new[] {
-            "The patcher couldn't update visibility for moved parts of BushnellWhittier-MapManager/World/Mill. Report this to the patcher maintainer: game function gone",
-            "The patcher couldn't update visibility for moved parts. Report this to the patcher maintainer: game function gone" }), "One text names the group or the parts: " + String.Join(" | ", log.At(LogLevel.Warning)));
+            "The patcher couldn't update visibility for moved parts of BushnellWhittier-MapManager/World/Mill: game function gone. Report this to the Scene Patcher author.",
+            "The patcher couldn't update visibility for moved parts: game function gone. Report this to the Scene Patcher author." }), "One text names the group or the parts: " + String.Join(" | ", log.At(LogLevel.Warning)));
         Assert(log.At(LogLevel.Debug).Count() == 2 && log.At(LogLevel.Debug).All(l => l.Contains("System.InvalidOperationException")), "Each written warning adds its full exception as a debug line");
     }
 
@@ -353,7 +352,7 @@ static class LogModeTests {
                 rows.Abandon();
                 window.Ready = true; rows.Flush();
             });
-            Assert(log.PlayerLines.SequenceEqual(new[] { "Warning Log window message delivery failed or the Log window wasn't ready: mod/b: Held problem. Report delivery failures to the patcher maintainer.", "Warning Log window message delivery failed or the Log window wasn't ready: World/Depot: Held notice. Report delivery failures to the patcher maintainer." }) && window.Rows.Count == 0,
+            Assert(log.PlayerLines.SequenceEqual(new[] { "Warning Log window message delivery failed or the Log window wasn't ready: mod/b: Held problem. Report this to the Scene Patcher author.", "Warning Log window message delivery failed or the Log window wasn't ready: World/Depot: Held notice. Report this to the Scene Patcher author." }) && window.Rows.Count == 0,
                 ending + ": each undelivered row is written once in player mode: " + String.Join(" | ", log.PlayerLines));
         }
 
@@ -364,7 +363,7 @@ static class LogModeTests {
             rows.Warning("w2", "mod/c", "Two.");
             rows.Abandon();
         });
-        Assert(failed.PlayerLines.SequenceEqual(new[] { "Warning Log window message delivery failed or the Log window wasn't ready: mod/c: One. Report delivery failures to the patcher maintainer.", "Warning Log window message delivery failed or the Log window wasn't ready: mod/c: Two. Report delivery failures to the patcher maintainer." }),
+        Assert(failed.PlayerLines.SequenceEqual(new[] { "Warning Log window message delivery failed or the Log window wasn't ready: mod/c: One. Report this to the Scene Patcher author.", "Warning Log window message delivery failed or the Log window wasn't ready: mod/c: Two. Report this to the Scene Patcher author." }),
             "A failing Log window writes each row once in player mode: " + String.Join(" | ", failed.PlayerLines));
         var failedDebug = RecordingLog.Capture(true, () => { var again = new NativeRows(window); again.Warning("w", "mod/c", "Three."); });
         Assert(failedDebug.At(LogLevel.Debug).Any(l => l.Contains("collector gone")), "Debug on adds why the Log window failed");
@@ -389,7 +388,7 @@ static class LogModeTests {
             rows.Warning("h", "mod/e", "The bridge differs. " + WindowGuidance.ReloadBeforeEditing);
             LoadAttempt.Begin("rr/bushnell-whittier");
             var held = RecordingLog.Capture(false, () => rows.Abandon());
-            Assert(held.PlayerLines.Single() == "Warning load attempt 1, map rr/bushnell-whittier: Log window message delivery failed or the Log window wasn't ready: mod/e: The bridge differs. Report delivery failures to the patcher maintainer.",
+            Assert(held.PlayerLines.Single() == "Warning load attempt 1, map rr/bushnell-whittier: Log window message delivery failed or the Log window wasn't ready: mod/e: The bridge differs. Report this to the Scene Patcher author.",
                 "The undelivered row is written without its repair step, with the attempt number of its own load: " + String.Join(" | ", held.PlayerLines));
         } finally { LoadAttempt.Reset(); }
     }
@@ -518,7 +517,7 @@ static class LogModeTests {
 
         var fault = new EditingFault();
         var timedOut = RecordingLog.Capture(false, () => fault.Fail(EditingFailure.ReturnTimedOut, "x"));
-        Assert(fault.Text.EndsWith(" " + WindowGuidance.CheckPlayerLog, StringComparison.Ordinal) && timedOut.Lines.Single().Value == "The return to your working location timed out after five minutes. Report this to the patcher maintainer.",
+        Assert(fault.Text.EndsWith(" " + WindowGuidance.CheckPlayerLog, StringComparison.Ordinal) && timedOut.Lines.Single().Value == "The return to your working location timed out after five minutes. Report this to the Scene Patcher author.",
             "An editing error keeps its repair step in the window, and its player line names the report recipient instead: " + fault.Text + " / " + timedOut.Lines.Single().Value);
     }
     // PatcherLog leaves every window guidance text out of a line, wherever the reason put it, and keeps the rest of the

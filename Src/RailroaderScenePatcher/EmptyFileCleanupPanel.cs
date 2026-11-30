@@ -7,6 +7,7 @@ using RailroaderScenePatcher.Core;
 using TMPro;
 using UI.Builder;
 using UI.Common;
+using UnityEngine.UI;
 
 namespace RailroaderScenePatcher {
     public sealed partial class PatcherBehaviour {
@@ -81,7 +82,16 @@ namespace RailroaderScenePatcher {
                     });
                     if (unknown.Count != 0) {
                         PlainLabel(builder, "Deleting the file also discards these unrecognized fields.");
-                        presentation.Scroll(builder, 100f, body => PlainLabel(body, String.Join("\n", unknown)), keepPosition: false);
+                        var fields = String.Join("\n", unknown);
+                        if (unknown.Count == 1 && fields.Length <= 60) PlainLabel(builder, fields);
+                        else {
+                            var view = presentation.Scroll(builder, 0, body => PlainLabel(body, fields), keepPosition: false);
+                            var scroll = view.GetComponent<ScrollRect>();
+                            var label = scroll.content.GetComponentInChildren<TMP_Text>();
+                            var layout = view.GetComponent<LayoutElement>();
+                            layout.minHeight = layout.preferredHeight = UnityEngine.Mathf.Min(100f, label.GetPreferredValues(fields, 480f, 0).y + 12f);
+                            layout.flexibleHeight = 0;
+                        }
                     }
                     builder.AlertButtons(buttons => {
                         buttons.AddButtonMedium("Cancel", () => Choose(EmptyFileChoice.Cancel, dismiss));

@@ -121,9 +121,9 @@ namespace RailroaderScenePatcher.Core {
             return refusals.Any(r => r == null) ? null : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted) ?? TargetIdentity.PadMarkerNotAccepted;
         }
         IScene Owner(object target) {
-            if (target is Unavailable missing) throw new InvalidOperationException("The patcher cannot edit this object on this game build. Report this to the patcher maintainer. Details: " + missing.Reason);
+            if (target is Unavailable missing) throw new InvalidOperationException("The patcher cannot edit this object on this game build. Details: " + missing.Reason?.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
             if (target == null || !owners.TryGetValue(target, out var owner)) throw new InvalidOperationException("The patcher could not find this object");
-            if (owner.Capability == Capability.Incompatible) throw new InvalidOperationException("The patcher cannot edit this object on this game build. Report this to the patcher maintainer");
+            if (owner.Capability == Capability.Incompatible) throw new InvalidOperationException("The patcher cannot edit this object on this game build. " + PatcherLog.ReportToAuthor);
             return owner;
         }
         public void Preflight(object target) { Owner(target).Preflight(target); }
