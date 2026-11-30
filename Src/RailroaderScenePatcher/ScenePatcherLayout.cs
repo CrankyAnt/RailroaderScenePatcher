@@ -950,9 +950,11 @@ namespace RailroaderScenePatcher {
                 else if (selected.Identity.Structure == SceneObjects.Structure)
                     live.WholeMoveReason = sceneObjects?.DistanceRefusal(target);
             }
-            // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
-            if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
+            if (CommandBand.EditsCoverage(selected.Identity) && attachment != null) {
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
+                ReadCrossingBell(selected.Identity, out var bellProblem);
+                live.BellSoundReason = bellProblem;
+            }
             if (IsGenericMarker) {
                 var reading = ReadSharers();
                 live.MarkerIdReason = CommandBand.MarkerIdUnavailable(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
@@ -1174,6 +1176,64 @@ namespace RailroaderScenePatcher {
                 else foreach (var line in preparedEquipment.Preview.Lines) PlainLabel(builder, Breakable(line));
             }
         }
+        const string BellSound = "Bell sound";
+        const string BellSoundTip = "Choose the sound this crossing plays when it rings. Choose None to silence it.";
+
+        string ReadCrossingBell(TargetIdentity identity, out string problem) {
+            try {
+                var sound = attachment.Session.CrossingBell(identity);
+                problem = sound == null ? EditReasons.GameBuild : null;
+                return sound;
+            } catch (Exception e) {
+                problem = EditReasons.Matched(e.GetBaseException().Message) ?? EditReasons.State;
+                return null;
+            }
+        }
+
+        void DrawCrossingBell(UIPanelBuilder builder) {
+            Section(builder, BellSound);
+            var identity = selected.Identity;
+            var block = EditBlock();
+            string current = null;
+            IReadOnlyList<CrossingBellOption> options = Array.Empty<CrossingBellOption>();
+            if (attachment != null) {
+                current = ReadCrossingBell(identity, out var problem);
+                block = block ?? problem;
+                if (current != null) {
+                    try { options = attachment.Session.CrossingBellOptions(identity); }
+                    catch (Exception e) { block = block ?? EditReasons.Message(e.GetBaseException().Message); }
+                }
+            }
+            if (options.Count == 0) block = block ?? EditReasons.GameBuild;
+
+            var names = options.ToLookup(option => option.Name, StringComparer.OrdinalIgnoreCase);
+            var labels = options.Select(option => BellOptionLabel(option, names[option.Name].Count() > 1)).ToList();
+            var currentIndex = options.ToList().FindIndex(option => option.Identifier == current);
+            var recorded = current == CrossingBellChoice.Default ? attachment?.Session.RecordedCrossingBell(identity) : null;
+            if (recorded != null && recorded != current) {
+                currentIndex = labels.Count;
+                labels.Add("Default (saved sound unavailable)");
+            } else if (currentIndex < 0) {
+                currentIndex = labels.Count;
+                labels.Add(current == CrossingBellChoice.None ? "None" : current == CrossingBellChoice.Default ? "Default" : current ?? "Unavailable");
+            }
+
+            var picker = builder.AddDropdown(labels, currentIndex, index => {
+                if (index >= options.Count || index == currentIndex) return;
+                presentation.Action(() => Edit(BellSound, SupportedEdits.BellSound,
+                    (session, inspection) => session.SetCrossingBell(identity, options[index].Identifier, inspection)))();
+            }).Tooltip(BellSound, CommandBand.Tooltip(BellSoundTip, block));
+            var dropdown = picker.GetComponent<TMP_Dropdown>();
+            dropdown.interactable = block == null;
+            dropdown.captionText.richText = dropdown.itemText.richText = false;
+            // Keep the observed value while the queued edit verifies the inspected controller.
+            dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(currentIndex));
+        }
+
+        static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
+            sharedName && option.Identifier != CrossingBellChoice.None && option.Identifier != CrossingBellChoice.Default
+                ? option.Name + " (" + option.Identifier + ")" : option.Name;
+
         // The crossing's lights, gates and bells and the sources offered for them, below its coverage.
         void DrawEquipment(UIPanelBuilder builder) {
             var identity = selected.Identity;
@@ -1307,7 +1367,7 @@ namespace RailroaderScenePatcher {
                 Section(builder, "Replacement targets");
                 ReplacementRow(builder);
             }
-            if (coverage) { DrawCoverage(builder); DrawEquipment(builder); }
+            if (coverage) { DrawCoverage(builder); DrawCrossingBell(builder); DrawEquipment(builder); }
             // Only a track marker, milepost or crossing pad holds a track binding; one that the patcher refuses keeps its
             // fields, disabled with its own reason.
             if (HoldsBinding) {
@@ -2151,6 +2211,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Detection addition", "To give an extra track its own circuit, enter an ID, click Add detection, and select the tracks for its three spans. Use Delete to remove the addition." },
                     new[] { "Lights and gates", "To add a copy of a light or gate already loaded in the crossing's scene, click its Use button. The crossing controller operates it and shows or hides it with its own equipment. The list shows only usable choices. A source shared by several crossings appears once." },
                     new[] { "Bells", "Add a bell that sounds like one the game uses at grade crossings. It rings whenever the crossing controller rings its own bell. The list shows only usable choices. If several crossings use the same bell definition, it appears once." },
+                    new[] { "Bell sound", "Select None, Default, or a Bell definition from the edited map mod or a loaded dependency. Click Save in the Map Editor to keep the choice." },
                     new[] { "Crossing pad", "A pad uses its marker's binding. Setting the binding rebuilds the pad along the track at that location and leaves the pad object in place. To hide the pad, disable it. Detach is unavailable." },
                     new[] { "Milepost", "Set a milepost's track binding to register its marker at that track location. The post stays in place and keeps its model and mile value." },
                     new[] { "Replacement marker ID", "The game uses this ID to register the marker's track location. If scene markers share an ID, changing one removes all their registrations. The patcher therefore refuses changes to Enabled, the binding, and Follow. Click Generate or enter an unused ID, then click Set replacement ID. This marker gets the new ID and the others keep their registrations. Click Clear replacement ID to restore the underlying ID." },

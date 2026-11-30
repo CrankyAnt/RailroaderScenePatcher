@@ -484,7 +484,12 @@ namespace RailroaderScenePatcher.Core {
                 var placement = createsObject ? null : state.Placement;
                 if (added && placement != null && placement.Following == null && scene is IRecordedPlacementScene recorded)
                     placement = recorded.InMap(resolved, placement);
-                return ChangeLines(state, engine.Underlying(resolved), placement, added);
+                var lines = ChangeLines(state, engine.Underlying(resolved), placement, added).ToList();
+                if (state.CrossingBell != null) {
+                    var choice = (scene as ICrossingBellChoiceScene)?.BellOptions(resolved).FirstOrDefault(option => option.Identifier == state.CrossingBell);
+                    lines.Add("Bell sound: " + (choice?.Name ?? CrossingBellChoice.Label(state.CrossingBell)));
+                }
+                return lines;
             } catch (InvalidOperationException) { return new string[0]; }
         }
         // The lines for one modification's state against the underlying state.
@@ -669,7 +674,7 @@ namespace RailroaderScenePatcher.Core {
                 if (items.Count(i => !ReferenceEquals(i, item) && TargetKey(i) == key) != 0) return null;
                 desired = FollowDesired(target, parsed);
                 prior = scene.Read(target);
-                if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
+                if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || prior.CrossingBell != desired.CrossingBell || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
                 placement.PreflightPlacement(target);
             } catch (Exception) { return null; }
             var outcome = new Outcome { ResolvedTarget = target, Target = parsed.Identity };
@@ -1056,6 +1061,31 @@ namespace RailroaderScenePatcher.Core {
         public Outcome RemoveEquipment(TargetIdentity target, string id, InspectedTarget inspected = null) {
             return Change("Remove crossing equipment", target, inspected, existing => EquipmentValue(target, existing, null, id), null, "equip-", keepsRefusal: true);
         }
+        public string CrossingBell(TargetIdentity target) => scene.Read(engine.ResolveUnique(target)).CrossingBell;
+        public string RecordedCrossingBell(TargetIdentity target) {
+            if (scenePatchFile == null) return null;
+            var own = Own(engine.ResolveUnique(target));
+            return own.Count == 1 && own[0]["relationships"] is JObject relationships
+                && relationships[CrossingBellChoice.Member] is JValue choice && choice.Type == JTokenType.String
+                ? (string)choice : null;
+        }
+        public IReadOnlyList<CrossingBellOption> CrossingBellOptions(TargetIdentity target) {
+            var resolved = engine.ResolveUnique(target);
+            if (!(scene is ICrossingBellChoiceScene bell) || scene.Read(resolved).CrossingBell == null)
+                return Array.Empty<CrossingBellOption>();
+            return new[] {
+                new CrossingBellOption(CrossingBellChoice.None, "None"),
+                new CrossingBellOption(CrossingBellChoice.Default, "Default")
+            }.Concat(bell.BellOptions(resolved)).ToArray();
+        }
+        public Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget inspected = null) =>
+            Change("Set crossing bell sound", target, inspected, existing => {
+                var value = existing == null ? new JObject { ["target"] = TargetJson(target), ["dependsOn"] = new JArray() } : (JObject)existing.DeepClone();
+                var relationships = value["relationships"] as JObject ?? new JObject();
+                relationships[CrossingBellChoice.Member] = identifier;
+                if (relationships.Parent == null) value["relationships"] = relationships;
+                return value;
+            }, prefix: "bell-");
         // The crossing's current equipment, read from the scene.
         public CrossingEquipment Equipment(TargetIdentity target) {
             var resolved = engine.ResolveUnique(target);
@@ -1876,7 +1906,7 @@ namespace RailroaderScenePatcher.Core {
         // as current after its track turned by less than that angle, and the object would not follow.
         const double AngleToleranceDegrees = 0.01;
         static bool Same(ObjectState a, ObjectState b) {
-            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
+            if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.CrossingBell != b.CrossingBell || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !CrossingEquipment.Same(a.Equipment, b.Equipment) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
             for (var i = 0; i < 3; i++) if (Math.Abs(a.Placement.Position[i] - b.Placement.Position[i]) > 0.01) return false;
             double dot = 0, la = 0, lb = 0;
             for (var i = 0; i < 4; i++) { dot += a.Placement.Rotation[i] * b.Placement.Rotation[i]; la += a.Placement.Rotation[i] * a.Placement.Rotation[i]; lb += b.Placement.Rotation[i] * b.Placement.Rotation[i]; }
