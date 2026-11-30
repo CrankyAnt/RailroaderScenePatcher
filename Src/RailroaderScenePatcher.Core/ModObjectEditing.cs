@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core {
         // inspected object's group when it is a part: the part's copy then stands beside that group, on its own.
         // A mod object that is a scene marker gets a marker ID of its own, drawn with next as Generate draws one; a
         // milepost or Generic track marker binds to the track the game finds at the placed position, and stays unbound
-        // where the game finds none. A copied crossing pad needs track, including each pad in an unprotected crossing.
+        // where the game finds none. Every copied crossing pad needs track, including pads copied as part of a crossing.
         public Outcome PlaceModObject(TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null, Func<int, int> next = null) {
             const string name = "Place mod object";
             var outcome = new Outcome();
@@ -69,7 +69,7 @@ namespace RailroaderScenePatcher.Core {
                     if (isMarker) value[ReplacementMarkerIds.Member] = NewMarkerId(engine.ResolveUnique(from), next, drawn, file, other);
                     if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(part, next, drawn, file, other)).ToArray());
                 }
-                if (identity.Structure == CrossingObjectScene.Structure && parts.Count != 0) {
+                if (ModObjects.HasCrossingPads(identity.Structure) && parts.Count != 0) {
                     var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
                     var tracks = scene as ITrackPointLookup;
                     var locations = new JArray();

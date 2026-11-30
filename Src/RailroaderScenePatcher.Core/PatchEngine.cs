@@ -1214,7 +1214,7 @@ namespace RailroaderScenePatcher.Core {
             }
             TrackLocation[] partTrackLocations = null;
             if (item[ModObjects.PartTrackLocationsMember] != null) {
-                if (source == null || identity.Structure != CrossingObjectScene.Structure || partMarkerIds.Length == 0
+                if (source == null || !ModObjects.HasCrossingPads(identity.Structure) || partMarkerIds.Length == 0
                     || !(item[ModObjects.PartTrackLocationsMember] is JArray locations) || locations.Count != partMarkerIds.Length)
                     throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
                 if (locations.Any(token => !(token is JObject))) throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
