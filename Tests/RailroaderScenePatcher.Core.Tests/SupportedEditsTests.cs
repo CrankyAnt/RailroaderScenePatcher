@@ -111,7 +111,7 @@ static class SupportedEditsTests {
             == "Available: Move, Rotate, Follow a track, Disable, Set track binding | Unavailable: | • Its current ID can't be read: Set replacement marker ID", "unreadable marker ID");
         var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations,
             bindings: new[] { StarterPlacements.ReaderPrefix + new string('a', 1000), StarterPlacements.ReaderPrefix + new string('b', 1000) });
-        Check(Shown(starter) == "Available: Set track location | Unavailable: | • Has no effect on where cars start: " + Placed + " | " + NoReplacementId + " | • Several new-game car placements use it: Set Start derailed", "several readers do not expand the reason");
+        Check(Shown(starter) == "Available: Set track location, Set replacement marker ID | Unavailable: | • Has no effect on where cars start: " + Placed + " | • Several new-game car placements use it: Set Start derailed", "several readers do not expand the reason");
         Check(CommandBand.Tooltip("Binding.", CommandBand.NoBindingReason(board)) == "Only markers, mileposts and pads use bindings.", "binding fallback tooltip");
     }
 
@@ -295,7 +295,7 @@ static class SupportedEditsTests {
         Check(Shown(board, new SupportedEdits.Live { DisableProblem = GameSwitchActivity.UnsharedRefusal }) == "Available: Move, Rotate, Follow a track | Unavailable: | • Progression or a map feature controls it: Disable"
             && Shown(board, new SupportedEdits.Live { Enabled = false, DisableProblem = GameSwitchActivity.UnsharedRefusal }) == "Available: Move, Rotate, Follow a track, Enable", "the disable problem holds back Disable only");
         var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, bindings: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
-        Check(Shown(starter) == "Available: Set track location, Set Start derailed | Unavailable: | • Has no effect on where cars start: " + Placed + " | " + NoReplacementId, "one reader offers Start derailed");
+        Check(Shown(starter) == "Available: Set track location, Set replacement marker ID, Set Start derailed | Unavailable: | • Has no effect on where cars start: " + Placed, "one reader offers Start derailed");
         Check(Shown(starter, new SupportedEdits.Live { StartersError = "the setups are missing" }).EndsWith("• The new-game setups can't be read: Set Start derailed", StringComparison.Ordinal), "unreadable setups hold back Start derailed");
         var marker = Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations);
         Check(Shown(marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailable("Generic track marker", true, new string('x', 1000), 0, false) })
@@ -349,7 +349,6 @@ static class SupportedEditsTests {
 
     // The explicit expected Supported edits of each kind of object, in the window's words.
     const string Placed = "Move, Rotate, Follow a track, Disable";
-    const string NoReplacementId = "• Only the Generic track marker family: Set replacement marker ID";
     const string NoFollowEquipment = "• Uses fixed placement: Follow a track";
     const string RailNoFollow = "Unavailable: | " + NoFollowEquipment;
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
@@ -358,14 +357,14 @@ static class SupportedEditsTests {
         ["road bridge"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
         ["construction root"] = "Available: Move, Rotate, Disable, Set construction segments | " + RailNoFollow,
         ["marker"] = "Available: " + Placed + ", Set track binding, Set replacement marker ID",
-        ["pad"] = "Available: Disable, Set track binding, Set pad length | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track | " + NoReplacementId,
-        ["milepost"] = "Available: Move, Rotate, Disable, Set track binding | " + RailNoFollow + " | " + NoReplacementId,
+        ["pad"] = "Available: Disable, Set track binding, Set pad length, Set replacement marker ID | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track",
+        ["milepost"] = "Available: Move, Rotate, Disable, Set track binding, Set replacement marker ID | " + RailNoFollow,
         ["mast"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
         ["bell"] = "Available: Move, Disable | Unavailable: | • A bell's sound has no direction: Rotate | " + NoFollowEquipment,
-        ["crossing controller"] = "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment | Unavailable: | " + NoFollowEquipment + " | • Its activity can't be edited: Disable",
+        ["crossing controller"] = "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment, Set crossing bell sound | Unavailable: | " + NoFollowEquipment + " | • Its activity can't be edited: Disable",
         ["construction controller"] = "Available: Set construction segments | Unavailable: | • Its placement has no effect in the game: Move, Rotate, Follow a track | • The game needs it to show bridge parts: Disable",
-        ["starter"] = "Available: Set track location | Unavailable: | • Has no effect on where cars start: " + Placed
-            + " | " + NoReplacementId + " | • No new-game car placement uses it: Set Start derailed",
+        ["starter"] = "Available: Set track location, Set replacement marker ID | Unavailable: | • Has no effect on where cars start: " + Placed
+            + " | • No new-game car placement uses it: Set Start derailed",
         ["detection span"] = "Unavailable: | • Edit it on its crossing controller: " + Placed,
         ["marker group"] = "Available: Move, Rotate, Follow a track | Unavailable: | • Its activity can't be edited: Disable",
         ["refused marker"] = "Unavailable: | • Its structure isn't supported: " + Placed + ", Set track binding",
@@ -478,7 +477,7 @@ static class SupportedEditsTests {
         var controller = Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations, component: CrossingCoverageScene.ComponentType);
         var edits = SupportedEdits.Of(controller);
         const string reason = "Its activity can't be edited";
-        Check(Shown(controller) == "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment | Unavailable: | " + NoFollowEquipment + " | • " + reason + ": Disable",
+        Check(Shown(controller) == "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment, Set crossing bell sound | Unavailable: | " + NoFollowEquipment + " | • " + reason + ": Disable",
             "a crossing controller: " + Shown(controller));
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
             Check(SupportedEdits.ModeReason(edits, mode) == null, "placement mode " + mode + " of a crossing controller is offered: " + SupportedEdits.ModeReason(edits, mode));
@@ -487,7 +486,7 @@ static class SupportedEditsTests {
         // On a game build without the whole move, Move, Rotate and Follow are unavailable with that reason: Gizmo, Snap
         // and Follow are closed, and Numeric stays open to show the placement, its fields carrying the reason.
         var unsupported = new SupportedEdits.Live { WholeMoveReason = EditReasons.GameBuild };
-        Check(Shown(controller, unsupported) == "Available: Edit crossing coverage, Edit crossing equipment | Unavailable: | • Not supported on this game build: Move, Rotate, Follow a track | • " + reason + ": Disable",
+        Check(Shown(controller, unsupported) == "Available: Edit crossing coverage, Edit crossing equipment, Set crossing bell sound | Unavailable: | • Not supported on this game build: Move, Rotate, Follow a track | • " + reason + ": Disable",
             "a crossing controller without the whole move: " + Shown(controller, unsupported));
         var blocked = SupportedEdits.Of(controller, unsupported);
         foreach (var mode in new[] { CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
@@ -495,7 +494,7 @@ static class SupportedEditsTests {
         Check(SupportedEdits.ModeBlock(blocked, CommandBand.NumericMode, true) == null && SupportedEdits.ModeReason(blocked, CommandBand.NumericMode) == "Not supported on this game build", "Numeric stays open and its fields carry the reason");
         // Its lights, gates and bells are an edit of their own, unavailable with the reason the session gives when they cannot be read.
         var unread = new SupportedEdits.Live { EquipmentReason = "the crossing's equipment could not be read" };
-        Check(Shown(controller, unread) == "Available: Move, Rotate, Edit crossing coverage | Unavailable: | " + NoFollowEquipment + " | • " + reason + ": Disable | • Its lights, gates and bells can't be read: Edit crossing equipment",
+        Check(Shown(controller, unread) == "Available: Move, Rotate, Edit crossing coverage, Set crossing bell sound | Unavailable: | " + NoFollowEquipment + " | • " + reason + ": Disable | • Its lights, gates and bells can't be read: Edit crossing equipment",
             "a crossing controller whose equipment cannot be read: " + Shown(controller, unread));
     }
 }

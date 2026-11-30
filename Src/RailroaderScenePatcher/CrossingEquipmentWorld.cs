@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher {
     // restore notifier after it is enabled. The controller's GameObjectCuller switches the devices in its list on and off;
     // the copy joins that list and takes the culler's current state. Model, material and animation assets are shared with the
     // source and stay loaded with the map; the copy owns only its GameObjects.
-    internal sealed class CrossingEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics {
+    internal sealed class CrossingEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics, ICrossingBellChoiceWorld {
         const string LampType = "Track.KeyValueLampMaterialController", GateType = "RollingStock.Controls.KeyValueBoolAnimator", OwnerType = "KeyValue.Runtime.KeyValueObject",
             CullerType = CullerTypes.GameObjectCuller, SpanType = "Track.TrackSpan", BellType = "Audio.IntegerLoopingPlayer", AnimatorType = "UnityEngine.Animator",
             AudioSourceType = "UnityEngine.AudioSource", TransformerType = "Helpers.WorldTransformer";
@@ -90,6 +90,18 @@ namespace RailroaderScenePatcher {
         sealed class UnavailableBell { }
         static FieldInfo Field(Type type, string name) => type.GetField(name, Native.Flags) ?? throw new MissingFieldException(type.FullName, name);
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
+        bool CanChooseBell(GameObject destination) => bells != null && Loaded(destination) && destination.GetComponents(controller).Length == 1;
+        public string BellDefinition(object target) => target is GameObject destination && CanChooseBell(destination) ? bells.Selected(destination) : null;
+        public void CheckBellDefinition(object target, string identifier) {
+            if (!(target is GameObject destination) || !CanChooseBell(destination)) throw new InvalidOperationException("Crossing bell sounds are unavailable for this controller.");
+            bells.CheckChoice(destination, identifier);
+        }
+        public void SetBellDefinition(object target, string identifier) {
+            if (target is GameObject destination && CanChooseBell(destination)) bells.Select(destination, identifier);
+            else if (identifier != null) throw new InvalidOperationException("Crossing bell sounds are unavailable for this controller.");
+        }
+        public IReadOnlyList<CrossingBellOption> BellOptions(object target) => target is GameObject destination && CanChooseBell(destination)
+            ? bells.Options(destination) : Array.Empty<CrossingBellOption>();
         public void VerificationFailed(object target, string detail) {
             var path = BoardScene.PathOf(((GameObject)target).transform).Replace("\r", "\\r").Replace("\n", "\\n");
             PatcherLog.Debug("The crossing equipment check failed at " + path + ". " + detail);

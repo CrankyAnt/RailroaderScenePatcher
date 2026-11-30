@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core {
     public interface ITargetLiveness {
         bool IsLive(object target, TargetIdentity identity);
     }
-    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingEquipmentScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
+    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingEquipmentScene, ICrossingBellChoiceScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
         // Supplied by the host: what builds and removes mod objects. Without it no mod object is built.
         public IModObjectScene ModObjectWorld { get; set; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) =>
@@ -146,6 +146,11 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
         public bool RewritesRegistration(object target, ObjectState state) => Owner(target) is IMarkerIdScene ids && ids.RewritesRegistration(target, state);
         public string MarkerIdRefusal(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
+        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) {
+            var owner = Owner(target);
+            if (owner is IMarkerIdReadouts markers) markers.PreflightMarkerId(target, id);
+            else owner.Preflight(target);
+        }
         string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) =>
             ReplacementMarkerIds.CheckUse(Owner(target) as IMarkerIdScene, target, id, out windowReason);
         // An identical instance that stands in for a missing original was resolved by no capability: the marker ID
@@ -165,12 +170,15 @@ namespace RailroaderScenePatcher.Core {
             // Only the generic track markers take a replacement ID.
             if (state?.MarkerId != null && !(owner is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported);
             if (state?.PadLength != null && !(owner is CrossingPadScene)) throw new InvalidPatchDefinitionException(CrossingPadScene.LengthOnlyForPads);
+            if (state?.CrossingBell != null && !(owner is ICrossingBellChoiceScene)) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
             if (owner is IRelationshipScene relationships) { relationships.CheckRelationships(target, state); return; }
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
             if (state?.Equipment != null) throw new InvalidOperationException("This object has no supported crossing-equipment relationship");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         }
+        IReadOnlyList<CrossingBellOption> ICrossingBellChoiceScene.BellOptions(object target) =>
+            Owner(target) is ICrossingBellChoiceScene bell ? bell.BellOptions(target) : Array.Empty<CrossingBellOption>();
         // Equipment sources and additions belong to the adapter that resolved the object.
         public IReadOnlyList<SourceCandidate> EquipmentCandidates(object target) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.EquipmentCandidates(target) : throw new InvalidOperationException("This object has no supported crossing-equipment relationship");
         public string EquipmentStatus(object target, string scope, string id) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.EquipmentStatus(target, scope, id) : null;

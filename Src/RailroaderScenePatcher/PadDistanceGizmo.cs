@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 namespace RailroaderScenePatcher {
     // The distance gizmo of a crossing pad: the native move gizmo, standing on the pad's track location, that moves along
     // the entered segment. During a drag it stands on the point of the segment nearest to where it is dragged and reports
-    // that place as a location from end a, as every pad is bound; nothing in the scene changes until the drag ends, when
-    // its owner binds the pad there. Escape, Save, Undo, Redo and leaving the game window cancel a drag. Standing, it
+    // that place as a location from end a. The pad previews the binding until the owner commits it on release.
+    // Escape, Save, Undo, Redo and leaving the game window cancel a drag. Standing, it
     // blocks no native world input; its owner blocks it during a binding edit (Blocking). Only its move handles along the
     // track and in the ground plane take a drag.
     [DefaultExecutionOrder(-10000)]
@@ -29,9 +29,12 @@ namespace RailroaderScenePatcher {
         float activated;
         Vector3 anchor;
         TrackLocation start, live;
+        TrackLocation dragStart;
+        PadBindingGesture gesture;
+        Func<TrackLocation, PadBindingGesture> beginGesture;
         Action<TrackLocation> moved;
         Action<TrackLocation, TrackLocation> released;
-        Action cancelled;
+        Action<Exception> cancelled;
         internal static bool IsShown => current?.Shown == true;
         internal static bool RestingNativeGizmo(TransformGizmo instance) => IsShown && ReferenceEquals(current.nativeVisual, instance);
         // A binding edit runs with the gizmo (CommandBand.PadGizmoBlocks): the native world clicks, hover and box select are
@@ -48,8 +51,10 @@ namespace RailroaderScenePatcher {
         internal TrackLocation Location => live ?? start;
 
         // released gets the location the drag began at and the one it was released at, or null without a move.
-        internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation> released, Action cancelled) {
-            this.attachment = attachment; this.track = track; this.identity = identity; this.start = start; this.moved = moved; this.released = released; this.cancelled = cancelled;
+        internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start,
+            Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation> released, Action<Exception> cancelled) {
+            this.attachment = attachment; this.track = track; this.identity = identity; this.start = start;
+            this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
             try {
                 if (current != null || GizmoController.IsShown) throw new EditRefusal("Another scene-patch gizmo is shown");
                 controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as Behaviour;
@@ -103,7 +108,12 @@ namespace RailroaderScenePatcher {
         }
         void Begin() {
             dragging = true; live = null;
-            try { anchor = Map(start); } catch (Exception e) { Fail(e); }
+            try {
+                var length = PadDistance.Length(track, start.Segment) ?? throw new InvalidOperationException("The pad's track segment is unavailable");
+                dragStart = PadDistance.FromEndA(start, length);
+                anchor = Map(dragStart);
+                gesture = beginGesture(dragStart);
+            } catch (Exception e) { Finish(false, e); }
         }
         // The dragged point, projected onto the segment: the gizmo stands there, along the track's direction from end a,
         // and the owner shows the location.
@@ -111,31 +121,47 @@ namespace RailroaderScenePatcher {
             if (!Active || delta.Kind != GizmoTransformKind.Move) return;
             try {
                 var dragged = anchor + delta.TotalTranslation;
-                var location = PadDistance.At(track, start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
+                var location = delta.TotalTranslation.sqrMagnitude == 0
+                    ? dragStart : PadDistance.At(track, start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
                 var pose = Pose(location);
                 visual.SetPose(pose.Key, pose.Value);
-                if (live == null || !PadDistance.Same(live, location)) { live = location; moved?.Invoke(location); }
-            } catch (Exception e) { Fail(e); }
+                if (!PadDistance.Same(live ?? dragStart, location)) {
+                    live = location;
+                    gesture.Move(location);
+                    moved?.Invoke(location);
+                }
+            } catch (Exception e) { Finish(false, e); }
+        }
+        // Native drag callbacks collect the newest point; one preview uses it after the frame's input updates.
+        void LateUpdate() {
+            if (!Active) return;
+            try { gesture.PreviewFrame(Time.frameCount); }
+            catch (Exception e) { Finish(false, e); }
         }
         void Complete() {
-            if (!Active) return;
-            var location = live;
-            dragging = false;
-            Stop();
-            released?.Invoke(start, location);
+            if (Active) Finish(true);
         }
-        void Fail(Exception e) {
-            PatcherLog.Error("The distance gizmo stopped for " + identity.Label + ". Report this to the patcher maintainer.", e);
+        void Finish(bool commit, Exception problem = null) {
             dragging = false;
-            Stop();
-            cancelled?.Invoke();
+            TrackLocation final = null;
+            try {
+                if (commit) final = gesture.Complete();
+                else gesture?.Cancel();
+            }
+            catch (Exception e) {
+                attachment.Fault.Fail(EditingFailure.GizmoRestore, e.Message, identity.Path);
+                problem = e;
+            } finally {
+                gesture = null;
+                Stop();
+            }
+            if (commit && problem == null) released?.Invoke(dragStart, final);
+            else cancelled?.Invoke(problem);
         }
-        // Cancels a drag in progress; the binding stays as it was and the owner restores its fields.
+        // Cancels the preview and restores the owner's binding fields.
         internal void Cancel() {
-            var wasDragging = dragging;
-            dragging = false;
-            Stop();
-            if (wasDragging) cancelled?.Invoke();
+            if (dragging) Finish(false);
+            else Stop();
         }
         // Takes the gizmo away: the tab, the inspection or the pad's segment ended. A drag in progress is cancelled.
         internal void Close() => Cancel();

@@ -44,8 +44,8 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
     }
     // The vertex signature the native builder produces for this location and pad position.
-    string Signature(FakeMarker m) {
-        var location = Location(m);
+    string Signature(FakeMarker m, TrackLocation preview = null) {
+        var location = preview ?? Location(m);
         if (location == null || !SegmentLengths(location.Segment).Any() || location.Distance > SegmentLengths(location.Segment)[0]) return null;
         var shape = Shapes.TryGetValue(location.Segment, out var bent) ? "~" + bent : "";
         return location + "@" + Position(m)[0].ToString(System.Globalization.CultureInfo.InvariantCulture) + shape + (PadLength(m) == 20 ? "" : "/" + CrossingPadScene.DisplayLength(PadLength(m)));
@@ -67,6 +67,24 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
         var signature = EmptyGenerate ? null : Signature(m);
         EmptyGenerate = false;
         meshes[m] = new Mesh { Signature = signature, Source = signature == null ? null : Location(m), Origin = signature == null ? null : Position(m), CullingAligned = !StaleCulling, Length = PadLength(m), Curves = signature == null ? null : Curves(m), Token = signature == null || TokenUnavailable ? null : Curves(m) };
+    }
+    internal IPadBindingPreview Preview(FakeMarker pad) => new DragPreview(this, pad);
+    sealed class DragPreview : IPadBindingPreview {
+        readonly FakePadWorld world;
+        readonly FakeMarker pad;
+        readonly Mesh original;
+        internal DragPreview(FakePadWorld world, FakeMarker pad) {
+            this.world = world; this.pad = pad;
+            world.meshes.TryGetValue(pad, out original);
+        }
+        public void Rebuild(TrackLocation location) {
+            world.Generations++;
+            world.meshes[pad] = new Mesh { Signature = world.Signature(pad, location), Source = location, CullingAligned = true };
+        }
+        public void Dispose() {
+            if (original == null) world.meshes.Remove(pad);
+            else world.meshes[pad] = original;
+        }
     }
 }
 // Inspection of the pads with copied values, as the native inventory observes them: marker bindings, and hierarchy
@@ -119,6 +137,8 @@ static class CrossingPadTests {
     public static void Run() {
         GroundMaskTests.HeldMaskFollowsItsHolder("Crossing pad", masks => { var (world, pad, _, _) = Setup(); return (pad, new CrossingPadScene(world, Capability.Unchecked, masks)); }, Doc(Placed("move-pad")));
         RebindRegeneratesGeometry();
+        DragRebuildsOnlyForANewLocationOncePerFrame();
+        CancelRestoresTheCapturedMeshAndReleaseBindsTheLatestPoint();
         AFileLengthRebuildsOnlyItsPad();
         AnEditedLengthSurvivesSaveAndClearsIndependently();
         RepetitionAndReplacementConverge();
@@ -141,6 +161,56 @@ static class CrossingPadTests {
         CurveChangesAndRemovalRegenerateFromTheCurrentTrack();
         PlacementUpdatesOfAHeldPadDoNoSceneWideWork();
         Console.WriteLine("PASS: crossing-pad rebinding with regenerated geometry and culling");
+    }
+    static void DragRebuildsOnlyForANewLocationOncePerFrame() {
+        var (world, pad, rear, _) = Setup();
+        var drag = new PadBindingGesture(new TrackLocation("Sj7c", "a", 185.9477), () => world.Preview(pad));
+        drag.Move(new TrackLocation("Sj7c", "a", 185.948));
+        drag.PreviewFrame(1);
+        Assert(world.Generations == 0, "A stationary drag leaves the loaded pad geometry alone");
+
+        drag.Move(new TrackLocation("Sj7c", "a", 186.9477));
+        drag.PreviewFrame(2);
+        Assert(Mesh(world, pad) == Rebound && world.Generations == 1, "The pad itself rebuilds at a new track location");
+        Assert(Entry(world, pad) == "Sj7c|a|185.9477", "The preview leaves the current binding and graph registration in place");
+        drag.Move(new TrackLocation("Sj7c", "a", 188));
+        drag.PreviewFrame(2);
+        Assert(Mesh(world, pad) == Rebound && world.Generations == 1, "A second location in the same frame waits");
+        drag.PreviewFrame(3);
+        drag.PreviewFrame(4);
+        Assert(Mesh(world, pad) == "Sj7c|a|188@1020" && world.Generations == 2 &&
+            Mesh(world, rear) == "Sj7c|a|210@1045", "The next frame rebuilds at the latest location and a stationary hold does no work");
+    }
+    static void CancelRestoresTheCapturedMeshAndReleaseBindsTheLatestPoint() {
+        var (world, pad, _, session, editor, _) = Session();
+        var start = new TrackLocation("Sj7c", "a", 185.9477);
+        var moved = new TrackLocation("Sj7c", "a", 188);
+        var final = new TrackLocation("Sj7c", "a", 190);
+        var before = session.ScenePatchFileText;
+        world.Shapes["Sj7c"] = "curved";
+        PadBindingGesture BeginWithPreview() {
+            var drag = new PadBindingGesture(start, () => world.Preview(pad));
+            drag.Move(moved);
+            drag.PreviewFrame(1);
+            Assert(Mesh(world, pad) == "Sj7c|a|188@1020~curved", "The drag uses the current curves at its preview location");
+            return drag;
+        }
+        var cancelled = BeginWithPreview();
+        cancelled.Cancel();
+        Assert(Mesh(world, pad) == Baseline && Entry(world, pad) == "Sj7c|a|185.9477" &&
+            session.ScenePatchFileText == before && !editor.CanUndo, "Cancel restores the captured mesh after a track change and leaves the binding, document and history intact");
+
+        var completed = BeginWithPreview();
+        completed.Move(final);
+        var released = completed.Complete();
+        var fields = new[] { "Sj7c", "a", "188" };
+        Outcome outcome = null;
+        RailroaderScenePatcher.CommandBand.ReleasePad(fields, null, start, released,
+            () => outcome = session.Bind(Pad, MarkerBinding.At(new TrackLocation(fields[0], fields[1], Double.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture)))));
+        Assert(outcome?.Applied == true && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1,
+            "Release binds the final point even when it arrived after this frame's preview");
+        editor.Undo();
+        Assert(Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before, "One Undo restores the binding and document from before the drag");
     }
     static void RebindRegeneratesGeometry() {
         var (world, pad, rear, scene) = Setup();

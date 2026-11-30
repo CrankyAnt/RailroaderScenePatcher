@@ -481,7 +481,7 @@ namespace RailroaderScenePatcher {
                     if (!crossbuck && o.Family != PadFamily) return null;
                     var holder = go.transform.parent == null ? null : go.transform.parent.gameObject;
                     if (holder == null) return null;
-                    var id = crossbuck ? o.Identity.PadMarkerId : InventoryPresentationState.MarkerIdOf(o);
+                    var id = crossbuck ? o.Identity.PadMarkerId : o.OriginalPadMarkerId ?? InventoryPresentationState.MarkerIdOf(o);
                     return id != null && sharedPads.Contains(Tuple.Create(holder, id)) ? (object)Tuple.Create(holder, id) : holder;
                 }
                 if (all.Any(o => o.Family == ControllerFamily || o.Family == ConstructionFamily || Crossbuck(o)) || roots.Any(r => r) || storage.Count != 0) {

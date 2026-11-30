@@ -140,7 +140,7 @@ namespace RailroaderScenePatcher {
         // here. Returns the text of the running line, for a caller that keeps it current.
         // accessory builds a control at the right end of the caption's row, as the native Move button stands beside
         // the Position caption.
-        TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric, Action<UIPanelBuilder> accessory = null, bool freeText = false) {
+        TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric, Action<UIPanelBuilder> accessory = null) {
             if (accessory == null) FieldLabel(builder, CommandBand.GroupCaption(caption, unit, block == null));
             else builder.HStack(row => {
                 row.AddLabel("<style=FieldLabel>" + Literal(CommandBand.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
@@ -160,7 +160,6 @@ namespace RailroaderScenePatcher {
                     var input = row.AddInputField(values[index], value => values[index] = value);
                     // Every keystroke stores the value and lets the buttons that depend on it follow.
                     var field = input.GetComponent<TMP_InputField>();
-                    if (freeText) FreeText(field);
                     field.onValueChanged.AddListener(value => {
                         values[index] = value;
                         if (ReferenceEquals(values, binding)) UseBindingFields();
@@ -183,6 +182,34 @@ namespace RailroaderScenePatcher {
                 }
             });
             return null;
+        }
+        void IdRow(UIPanelBuilder builder, string caption, string value, Action<string> change, string block, string tip,
+            string generatorTitle, string generatorTip, Func<string> propose) {
+            const float width = 132, height = 30;
+            value = value ?? "";
+            void Update(string next) {
+                if (next == value) return;
+                value = next;
+                change(next);
+                FieldsChanged();
+            }
+            FieldLabel(builder, caption);
+            builder.HStack(row => {
+                row.ConfigureLayout(4f);
+                TMP_InputField field = null;
+                if (block != null) Line(row, Literal(value), caption, CommandBand.BlockedValueTip(block), height).Width(width);
+                else {
+                    var input = row.AddInputField(value, Update).Width(width).Height(height).Tooltip(caption, tip);
+                    field = input.GetComponent<TMP_InputField>();
+                    FreeText(field);
+                    field.onValueChanged.AddListener(Update);
+                }
+                Button(row, CommandBand.GenerateId, () => {
+                    var proposal = propose();
+                    if (proposal != null) field.text = proposal;
+                }).Inactive(block != null).Tooltip(generatorTitle, CommandBand.Tooltip(generatorTip, block));
+                row.Spacer();
+            }).ChildrenKeepHeight().Height(height);
         }
         // A field that keeps every character the modder types. The game's shared input field prefab dropped ':' from
         // a replacement ID, so a value that the mod's own rules check would otherwise never reach them as typed.
@@ -954,10 +981,12 @@ namespace RailroaderScenePatcher {
                 else if (selected.Identity.Structure == SceneObjects.Structure)
                     live.WholeMoveReason = sceneObjects?.DistanceRefusal(target);
             }
-            // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
-            if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
+            if (CommandBand.EditsCoverage(selected.Identity) && attachment != null) {
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
-            if (IsGenericMarker) {
+                ReadCrossingBell(selected.Identity, out var bellProblem);
+                live.BellSoundReason = bellProblem;
+            }
+            if (SupportsReplacementId) {
                 var reading = ReadSharers();
                 live.MarkerIdReason = CommandBand.MarkerIdUnavailable(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
             }
@@ -1120,27 +1149,19 @@ namespace RailroaderScenePatcher {
                         .Tooltip(buttonName, CommandBand.Tooltip(DetectionAddition.Id(key) == null ? "Select the tracks this circuit covers, or detach it. Circuits you do not edit keep their coverage." : "Change the tracks of this detection addition, or delete it.", wait));
                 }
                 if (current.Residue.Count > 0) builder.AddLabel(Tint(Amber, "Owned spans left by an incomplete cleanup: " + String.Join(", ", current.Residue) + ". Click Recheck."));
-                // An addition starts from an ID the modder chooses and tracks the modder selects; nothing is taken from
-                // nearby track.
+                // The modder chooses the ID and selects the tracks.
                 Section(builder, "Add detection");
-                FieldLabel(builder, "Detection addition ID");
-                var circuits = current;
-                // The ID field and its button share a row, so the button's short label reads with the field beside it.
-                builder.HStack(row => {
-                    if (block != null) Line(row, Literal(newAddition ?? ""), "Detection addition ID", block, 30).FlexibleWidth();
-                    else {
-                        var idInput = row.AddInputField(newAddition ?? "", value => newAddition = value);
-                        idInput.GetComponent<TMP_InputField>().onValueChanged.AddListener(value => newAddition = value);
-                        idInput.FlexibleWidth();
-                    }
-                    Button(row, "Add detection", () => {
-                        var id = (newAddition ?? "").Trim();
-                        if (id.Length == 0) { feedback.Refuse(CoveragePlace, "Detection addition", "the addition has no ID. " + WindowGuidance.GiveAdditionId); return; }
-                        var existing = circuits.Circuits.FirstOrDefault(c => c.Value.Kind == CircuitKind.Added && DetectionAddition.Id(c.Key) == id);
-                        CloseEquipmentForm(); coverageAddition = id; coverageCircuit = existing.Key ?? DetectionAddition.Key("", id); preparedCoverage = null; appliedCoverageRoutes = null; ReadCoverage(existing.Value);
-                        OpenedForm("Detection addition " + id + " is open. " + WindowGuidance.SelectTracksThenPreview);
-                    }).Inactive(wait != null).Tooltip("Add detection with this ID", CommandBand.Tooltip("Make the crossing detect an extra track: give the addition an ID that is unique in this mod's scene patch file, then select its tracks.", wait));
-                });
+                IdRow(builder, "Detection addition ID", newAddition, value => newAddition = value, wait,
+                    "Use an ID that is unique in this mod's scene patch file.", "Generate detection addition ID",
+                    "Fill the field with an unused detection addition ID. You can edit the ID.", attachment.Session.NewDetectionId);
+                Button(builder, "Add detection", () => {
+                    var id = (newAddition ?? "").Trim();
+                    if (id.Length == 0) { feedback.Refuse(CoveragePlace, "Detection addition", "the addition has no ID. " + WindowGuidance.GiveAdditionId); return; }
+                    var ownKey = DetectionAddition.Key(attachment.Session.ScenePatchFileKey, id);
+                    var existing = current.Circuits.FirstOrDefault(c => c.Value.Kind == CircuitKind.Added && c.Key == ownKey);
+                    CloseEquipmentForm(); coverageAddition = id; coverageCircuit = existing.Key ?? DetectionAddition.Key("", id); preparedCoverage = null; appliedCoverageRoutes = null; ReadCoverage(existing.Value);
+                    OpenedForm("Detection addition " + id + " is open. " + WindowGuidance.SelectTracksThenPreview);
+                }).Inactive(wait != null).Tooltip("Add detection with this ID", CommandBand.Tooltip("Make the crossing detect an extra track: give the addition an ID that is unique in this mod's scene patch file, then select its tracks.", wait));
             }
         }
         // Lights and gates added to the crossing: copies of eligible devices already loaded in the crossing's scene, which the
@@ -1165,13 +1186,13 @@ namespace RailroaderScenePatcher {
                     label.Tooltip("Equipment", equipmentLabel);
                     FitEquipmentText(label.GetComponent<TMP_Text>(), AddedEquipmentFamily(equipmentSource), equipmentLabel, value => "<b>" + Literal(value) + "</b>");
                 }
-                FieldLabel(builder, "Equipment ID");
-                if (block != null) Line(builder, Literal(equipmentFields[0] ?? ""), "Equipment ID", block, 30);
-                else {
-                    var idInput = builder.AddInputField(equipmentFields[0] ?? "", value => equipmentFields[0] = value);
-                    idInput.GetComponent<TMP_InputField>().onValueChanged.AddListener(value => { equipmentFields[0] = value; preparedEquipment = null; FieldsChanged(); });
-                    idInput.Tooltip("Equipment ID", "A persistent ID for this " + EquipmentKind + " in this mod's scene patch file. Use letters, digits, '.', '_', or '-'.");
-                }
+                IdRow(builder, "Equipment ID", equipmentFields[0], value => {
+                    equipmentFields[0] = value; preparedEquipment = null; presentation.RequestRefresh();
+                }, block,
+                    "A persistent ID for this " + EquipmentKind + " in this mod's scene patch file. Use letters, digits, '.', '_', or '-'.",
+                    "Generate equipment ID", equipmentEdited == null ? "Fill the field with an unused ID based on the source. You can edit the ID."
+                        : "Fill the field with the addition's current ID. You can edit the ID.",
+                    () => equipmentEdited ?? attachment.Session.NewEquipmentId(equipmentIdStem));
                 ValueRow(builder, "Position", "m", new[] { "X", "Y", "Z" }, equipmentFields, 1, block, bell ? "The bell's position in map coordinates. Its sound comes from this position." : "The copy's position in map coordinates.", column => true);
                 ValueRow(builder, "Rotation", "°", new[] { "X", "Y", "Z" }, equipmentFields, 4, block, bell ? "The bell's rotation in degrees." : "The copy's rotation in degrees.", column => true);
                 Section(builder, "Preview");
@@ -1180,6 +1201,64 @@ namespace RailroaderScenePatcher {
                 else foreach (var line in preparedEquipment.Preview.Lines) PlainLabel(builder, Breakable(line));
             }
         }
+        const string BellSound = "Bell sound";
+        const string BellSoundTip = "Choose the sound this crossing plays when it rings. Choose None to silence it.";
+
+        string ReadCrossingBell(TargetIdentity identity, out string problem) {
+            try {
+                var sound = attachment.Session.CrossingBell(identity);
+                problem = sound == null ? EditReasons.GameBuild : null;
+                return sound;
+            } catch (Exception e) {
+                problem = EditReasons.Matched(e.GetBaseException().Message) ?? EditReasons.State;
+                return null;
+            }
+        }
+
+        void DrawCrossingBell(UIPanelBuilder builder) {
+            Section(builder, BellSound);
+            var identity = selected.Identity;
+            var block = EditBlock();
+            string current = null;
+            IReadOnlyList<CrossingBellOption> options = Array.Empty<CrossingBellOption>();
+            if (attachment != null) {
+                current = ReadCrossingBell(identity, out var problem);
+                block = block ?? problem;
+                if (current != null) {
+                    try { options = attachment.Session.CrossingBellOptions(identity); }
+                    catch (Exception e) { block = block ?? EditReasons.Message(e.GetBaseException().Message); }
+                }
+            }
+            if (options.Count == 0) block = block ?? EditReasons.GameBuild;
+
+            var names = options.ToLookup(option => option.Name, StringComparer.OrdinalIgnoreCase);
+            var labels = options.Select(option => BellOptionLabel(option, names[option.Name].Count() > 1)).ToList();
+            var currentIndex = options.ToList().FindIndex(option => option.Identifier == current);
+            var recorded = current == CrossingBellChoice.Default ? attachment?.Session.RecordedCrossingBell(identity) : null;
+            if (recorded != null && recorded != current) {
+                currentIndex = labels.Count;
+                labels.Add("Default (saved sound unavailable)");
+            } else if (currentIndex < 0) {
+                currentIndex = labels.Count;
+                labels.Add(current == CrossingBellChoice.None ? "None" : current == CrossingBellChoice.Default ? "Default" : current ?? "Unavailable");
+            }
+
+            var picker = builder.AddDropdown(labels, currentIndex, index => {
+                if (index >= options.Count || index == currentIndex) return;
+                presentation.Action(() => Edit(BellSound, SupportedEdits.BellSound,
+                    (session, inspection) => session.SetCrossingBell(identity, options[index].Identifier, inspection)))();
+            }).Tooltip(BellSound, CommandBand.Tooltip(BellSoundTip, block));
+            var dropdown = picker.GetComponent<TMP_Dropdown>();
+            dropdown.interactable = block == null;
+            dropdown.captionText.richText = dropdown.itemText.richText = false;
+            // Keep the observed value while the queued edit verifies the inspected controller.
+            dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(currentIndex));
+        }
+
+        static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
+            sharedName && option.Identifier != CrossingBellChoice.None && option.Identifier != CrossingBellChoice.Default
+                ? option.Name + " (" + option.Identifier + ")" : option.Name;
+
         // The crossing's lights, gates and bells and the sources offered for them, below its coverage.
         void DrawEquipment(UIPanelBuilder builder) {
             var identity = selected.Identity;
@@ -1313,7 +1392,7 @@ namespace RailroaderScenePatcher {
                 Section(builder, "Replacement targets");
                 ReplacementRow(builder);
             }
-            if (coverage) { DrawCoverage(builder); DrawEquipment(builder); }
+            if (coverage) { DrawCoverage(builder); DrawCrossingBell(builder); DrawEquipment(builder); }
             // Only a track marker, milepost or crossing pad holds a track binding; one that the patcher refuses keeps its
             // fields, disabled with its own reason.
             if (HoldsBinding) {
@@ -1824,7 +1903,7 @@ namespace RailroaderScenePatcher {
                             }),
                             Slot("Remove", "Preview removing this " + EquipmentKind + ".", block ?? (inScenePatchFile ? null : "This " + EquipmentKind + " is not in the scene patch file yet."), () => PrepareEquipment(session, identity, null, equipmentId)),
                             Empty,
-                            Slot("Apply", "Apply the previewed change.", block ?? (prepared == null ? "Click Preview first." : null), () => Edit(EquipmentPlace, EquipmentPlace, (edit, inspection) => {
+                            Typed(Slot("Apply", "Apply the previewed change.", null, () => Edit(EquipmentPlace, EquipmentPlace, (edit, inspection) => {
                                 var done = prepared.Addition != null ? edit.AddEquipment(identity, prepared.Addition, inspection) : edit.RemoveEquipment(identity, prepared.RemoveId, inspection);
                                 if (done?.Applied == true && prepared.Addition == null) CloseEquipmentForm();
                                 // The open form now edits the addition just applied. Its submitted placement is the baseline
@@ -1834,7 +1913,7 @@ namespace RailroaderScenePatcher {
                                     FillEquipment(prepared.Addition.Placement);
                                 }
                                 return done;
-                            }, true)) };
+                            }, true)), () => block ?? (prepared == null || prepared != preparedEquipment ? "Click Preview first." : null)) };
                     }
                     if (attachment != null && structure == CrossingCoverageScene.Structure) {
                         var session = attachment.Session;
@@ -2177,6 +2256,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Detection addition", "To give an extra track its own circuit, enter an ID, click Add detection, and select the tracks for its three spans. Use Delete to remove the addition." },
                     new[] { "Lights and gates", "To add a copy of a light or gate already loaded in the crossing's scene, click its Use button. The crossing controller operates it and shows or hides it with its own equipment. The list shows only usable choices. A source shared by several crossings appears once." },
                     new[] { "Bells", "Add a bell that sounds like one the game uses at grade crossings. It rings whenever the crossing controller rings its own bell. The list shows only usable choices. If several crossings use the same bell definition, it appears once." },
+                    new[] { "Bell sound", "Select None, Default, or a Bell definition from the edited map mod or a loaded dependency. Click Save in the Map Editor to keep the choice." },
                     new[] { "Crossing pad", "A pad uses its marker's binding. Setting the binding rebuilds the pad along the track at that location and leaves the pad object in place. To hide the pad, disable it. Detach is unavailable." },
                     new[] { "Milepost", "Set a milepost's track binding to register its marker at that track location. The post stays in place and keeps its model and mile value." },
                     new[] { "Replacement marker ID", "The game uses this ID to register the marker's track location. If scene markers share an ID, changing one removes all their registrations. The patcher therefore refuses changes to Enabled, the binding, and Follow. Click Generate or enter an unused ID, then click Set replacement ID. This marker gets the new ID and the others keep their registrations. Click Clear replacement ID to restore the underlying ID." },

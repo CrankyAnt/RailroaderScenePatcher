@@ -127,7 +127,8 @@ namespace RailroaderScenePatcher.Core {
         }
         public const string PartMarkerIdsMember = "partMarkerIds";
         public const string PartTrackLocationsMember = "partTrackLocations";
-        public const string PartTrackLocationsShape = "An unprotected crossing copy needs one track location for each of its pad marker IDs.";
+        public const string PartTrackLocationsShape = "A crossing copy needs one track location for each of its pad marker IDs.";
+        internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
         internal static IModObjectPadScene PadScene(IScene scene) =>
             scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectPadScene : scene as IModObjectPadScene;
         public const string PartMarkerIdsShape = "Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.";

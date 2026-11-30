@@ -310,7 +310,11 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<KeyValuePair<object, string>> Crossbucks(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
                 .Select(g => new KeyValuePair<object, string>(g, VerdictOf(g).PadMarkerId)).ToArray();
-        public IReadOnlyList<KeyValuePair<object, string>> CrossbucksAt(string scene, string path) => Crossbucks(scene, path);
+        public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
+            Crossbucks(scene, path).Select(pair => {
+                var parent = ((GameObject)pair.Key).transform.parent;
+                return new CrossbuckPadIdentity(pair.Key, pair.Value, parent == null ? Array.Empty<string>() : CrossingObjectWorld.CurrentPadMarkerIds(parent.gameObject));
+            }).ToArray();
         // The pad marker ID a crossbuck's target carries: only where other crossbucks share its path, so its path alone
         // does not name it. Null for every other object.
         internal static string TargetPadMarkerId(GameObject go) {
@@ -352,7 +356,7 @@ namespace RailroaderScenePatcher {
             public string MarkerId {
                 get {
                     var marker = Transform.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == SceneObjectRules.Marker);
-                    try { return marker == null ? null : TrackMarkerWorld.Field(marker, "id") as string; } catch { return null; }
+                    try { return marker == null ? null : CrossingObjectWorld.OriginalMarkerId(marker); } catch { return null; }
                 }
             }
             public IReadOnlyList<IHierarchyNode> Children {
