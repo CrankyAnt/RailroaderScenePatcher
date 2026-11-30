@@ -26,7 +26,8 @@ namespace RailroaderScenePatcher.Core {
     }
     // The intended effect of a coverage edit on each circuit of a crossing, or why it would be refused.
     public sealed class CoveragePreview {
-        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false, string windowError = null) { Lines = lines; Error = error; Unchanged = unchanged; WindowError = windowError ?? error; }
+        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false, string windowError = null, IReadOnlyList<SpanRange> ranges = null) { Lines = lines; Error = error; Unchanged = unchanged; WindowError = windowError ?? error; Ranges = ranges; }
+        public IReadOnlyList<SpanRange> Ranges { get; }
         public IReadOnlyList<string> Lines { get; }
         public string Error { get; }
         public string WindowError { get; }
@@ -745,7 +746,7 @@ namespace RailroaderScenePatcher.Core {
                 return engine.StoredBinding(engine.ResolveUnique(target), binding);
             } catch (Exception) { return binding; }
         }
-        // Sets or replaces this mod's replacement ID of a generic track marker. A null id clears the mod's value: the
+        // Sets or replaces this mod's replacement ID of a supported scene marker. A null id clears the mod's value: the
         // marker returns to its effective underlying id. The capability checks the id against every scene marker, graph
         // registration and map object before anything changes. Clearing is refused while the modification still changes
         // the marker's activity, binding or track-following placement and another scene marker holds the underlying id.
@@ -770,7 +771,7 @@ namespace RailroaderScenePatcher.Core {
                     if (dependents.Count != 0) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.DependentRefusal(dependents));
                     if (!Empty(rest)) {
                         var state = PatchEngine.Parse(rest).State;
-                        if (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null) {
+                        if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Placement?.Following != null) {
                             var resolved = engine.ResolveUnique(target);
                             var underlying = engine.Underlying(resolved)?.MarkerId;
                             var user = underlying == null || !(scene is IMarkerIdScene markers) ? null : markers.MarkerIdUsers(resolved, underlying).FirstOrDefault();
@@ -786,7 +787,7 @@ namespace RailroaderScenePatcher.Core {
                 value[ReplacementMarkerIds.Member] = id;
                 if (value["dependsOn"] == null) value["dependsOn"] = new JArray();
                 return value;
-            }, null, "marker-id-");
+            }, null, "marker-id-", replacementId: id);
         }
         // Sets the teleport name of a duplicated spawn point: the object name the game's teleport command and quick
         // search find it by. Empty text clears it, and the copy takes the name its target path gives it again. The
@@ -834,11 +835,11 @@ namespace RailroaderScenePatcher.Core {
             try { return engine.Underlying(engine.ResolveUnique(target))?.MarkerId; } catch (Exception) { return null; }
         }
         // The duplicate marker ID that this object's replacement ID repaired, or null: its underlying ID, when the scene
-        // marker now holds another ID and another scene marker or registration still uses the underlying one.
+        // marker now holds another ID and another scene marker still uses the underlying one.
         public string RepairedMarkerId(TargetIdentity target) {
             var underlying = UnderlyingMarkerId(target);
             var current = MarkerIdOf(target);
-            return underlying != null && current != null && underlying != current && MarkerIdUsers(target, underlying).Count != 0 ? underlying : null;
+            return underlying != null && current != null && underlying != current && MarkerIdUsers(target, underlying).Any(name => name != ReplacementMarkerIds.ForeignOwner) ? underlying : null;
         }
         // The scene markers and registrations other than the object that use the id, by name; empty for an object that
         // takes no replacement ID.
@@ -854,7 +855,10 @@ namespace RailroaderScenePatcher.Core {
             if (!(scene is IMarkerIdScene markers)) return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
             try {
                 var resolved = engine.ResolveUnique(target);
-                return id == engine.Underlying(resolved)?.MarkerId ? null : ReplacementMarkerIds.CheckUse(markers, resolved, id, out windowReason);
+                if (id == engine.Underlying(resolved)?.MarkerId) return null;
+                var existing = scenePatchFile == null ? null : Own(resolved).FirstOrDefault();
+                return MarkerIdClaims.Refusal(id, FileMarkerIds(existing), engine.OtherMarkerIdClaims(scenePatchFileKey), out windowReason)
+                    ?? ReplacementMarkerIds.CheckUse(markers, resolved, id, out windowReason);
             } catch (Exception e) {
                 windowReason = ReferenceReadout.WindowReason(e);
                 return e.GetBaseException().Message;
@@ -865,17 +869,35 @@ namespace RailroaderScenePatcher.Core {
         // or crossing pad marker IDs of another modification in the scene patch file, and other than the object's
         // underlying ID. next draws a number from 0 up to but not including its argument. Nothing changes.
         public string GenerateMarkerId(TargetIdentity target, Func<int, int> next, out string reason) {
-            string underlying = null;
-            try { underlying = engine.Underlying(engine.ResolveUnique(target))?.MarkerId; } catch (Exception) { }
-            var file = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in scenePatchFile?.Items ?? Enumerable.Empty<JObject>()) {
-                if (item[ReplacementMarkerIds.Member]?.Type == JTokenType.String) file.Add((string)item[ReplacementMarkerIds.Member]);
-                foreach (var part in (item[ModObjects.PartMarkerIdsMember] as JArray)?.Where(t => t.Type == JTokenType.String) ?? Enumerable.Empty<JToken>()) file.Add((string)part);
-            }
+            if (!(scene is IMarkerIdScene markers)) { reason = ReplacementMarkerIds.NotSupported; return null; }
+            object resolved;
+            string underlying;
+            Dictionary<string, List<PatchSource>> other;
+            try {
+                resolved = engine.ResolveUnique(target);
+                underlying = engine.Underlying(resolved)?.MarkerId;
+                other = engine.OtherMarkerIdClaims(scenePatchFileKey);
+            } catch (Exception e) { reason = PatcherLog.Reason(e); return null; }
+            var file = FileMarkerIds();
             return ReplacementMarkerIds.Generate(next, id =>
                 id == underlying ? ReplacementMarkerIds.UsedBy(id, id)
-                : file.Contains(id) ? ReplacementMarkerIds.Shared(id)
-                : MarkerIdRefusal(target, id), out reason);
+                : MarkerIdClaims.Refusal(id, file, other, out _) ?? ReplacementMarkerIds.CheckUse(markers, resolved, id, out _), out reason);
+        }
+
+        HashSet<string> FileMarkerIds(JObject except = null) => new HashSet<string>(
+            (scenePatchFile?.Items ?? Enumerable.Empty<JObject>()).Where(item => !ReferenceEquals(item, except))
+                .SelectMany(MarkerIdClaims.Declarations), StringComparer.Ordinal);
+
+        void CheckMarkerIdDeclarations(JObject current, JObject value) {
+            if (value == null) return;
+            var ids = MarkerIdClaims.Declarations(value).Except(current == null ? Enumerable.Empty<string>() : MarkerIdClaims.Declarations(current), StringComparer.Ordinal).ToArray();
+            if (ids.Length == 0) return;
+            var file = FileMarkerIds(current);
+            var other = engine.OtherMarkerIdClaims(scenePatchFileKey);
+            foreach (var id in ids) {
+                var refusal = MarkerIdClaims.Refusal(id, file, other, out var windowReason);
+                if (refusal != null) throw new InvalidPatchDefinitionException(refusal, windowReason);
+            }
         }
         // Sets or replaces this mod's construction segments of a rail bridge construction with exactly the selected
         // segments. Null ids clear the mod's value: the construction returns to its effective underlying segments. detach
@@ -988,7 +1010,9 @@ namespace RailroaderScenePatcher.Core {
                 var current = scene.Read(resolved).Coverage;
                 var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
                 CheckEffectiveCoverage(resolved, desired);
-                return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged);
+                var circuitKey = addition ? DetectionAddition.Key(scenePatchFileKey, circuit) : circuit;
+                return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged,
+                    ranges: unchanged ? null : desired?[circuitKey]?.CurrentRanges);
             } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e), windowError: ReferenceReadout.WindowReason(e)); }
         }
         // The effective coverage an edit converges on must itself be valid: removing an entry can leave a crossing without
@@ -1329,7 +1353,7 @@ namespace RailroaderScenePatcher.Core {
         // keepsRefusal: an edit of a modification that is not applied, whose new value is still refused for its content
         // before any mutation, changes the scene patch file only and keeps the modification refused with the new reason.
         // corrected: the addition a correction changes; the file-only route needs another refused addition to keep the refusal.
-        Outcome Change(string name, TargetIdentity target, InspectedTarget inspected, Func<JObject, JObject> next, Action validateBeforeMutation = null, string prefix = "place-", bool keepsRefusal = false, string corrected = null) {
+        Outcome Change(string name, TargetIdentity target, InspectedTarget inspected, Func<JObject, JObject> next, Action validateBeforeMutation = null, string prefix = "place-", bool keepsRefusal = false, string corrected = null, string replacementId = null) {
             var outcome = new Outcome();
             try {
                 if (Blocked != null) throw new InvalidOperationException(Blocked);
@@ -1337,7 +1361,7 @@ namespace RailroaderScenePatcher.Core {
                 inspected?.Validate(scene, target, resolved);
                 outcome.ResolvedTarget = resolved;
                 if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
-                scene.Preflight(resolved);
+                engine.Preflight(resolved, replacementId);
                 var own = Own(resolved);
                 if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
                 var existing = own.FirstOrDefault();
@@ -1746,6 +1770,7 @@ namespace RailroaderScenePatcher.Core {
             return structure == null || target.Structure == null || structure == target.Structure;
         }
         void Commit(TargetIdentity identity, object target, InspectedTarget inspected, string key, JObject current, JObject value, Action validateBeforeMutation = null) {
+            CheckMarkerIdDeclarations(current, value);
             var mapContext = scene.MapIds.ToArray();
             var prior = scene.Read(target);
             engine.Underlying(target);
@@ -1765,11 +1790,11 @@ namespace RailroaderScenePatcher.Core {
                 CheckEffectiveCoverage(target, desired.Coverage);
                 contentChecked = true;
                 // Reading state and resolving the scene patch file may invoke native callbacks. Never redirect to a new match.
-                engine.GuardMutation(identity, target, mapContext, inspected);
+                engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
                 validateBeforeMutation?.Invoke();
                 // A prerequisite query can itself call native code. Keep its final check
                 // from redirecting a mutation to an object replaced during that query.
-                if (validateBeforeMutation != null) engine.GuardMutation(identity, target, mapContext, inspected);
+                if (validateBeforeMutation != null) engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
                 mutating = true;
                 scene.Apply(target, desired);
 #if SCENE_PATCHER_FAULTS

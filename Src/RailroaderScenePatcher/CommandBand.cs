@@ -673,17 +673,16 @@ namespace RailroaderScenePatcher {
         // that holds a duplicate marker ID (offersRepair), or that has this mod's replacement ID, the repaired state, where
         // they stay visible with their reasons. A marker that never shared its ID shows neither.
         internal static bool ShowsDuplicateRepairs(string structure, bool offersRepair, bool hasReplacementId) =>
-            structure == TrackMarkerScene.Structure && (offersRepair || hasReplacementId);
+            SupportsMarkerId(structure) && (offersRepair || hasReplacementId);
         // Why Repair duplicate ID is unavailable, or null. With a duplicate marker ID it follows replacementIdReason, the
         // reason the replacement ID can't be set now. Without one the marker already has its replacement ID, named when
         // it could be read. Set replacement ID on the Connections tab follows the Replacement marker ID section's own reason instead.
         internal static string DuplicateRepairReason(bool offersRepair, string replacementIdReason, string currentId) =>
             offersRepair ? replacementIdReason
-            : String.IsNullOrWhiteSpace(currentId) ? "This marker already has a replacement ID." : "This marker already has replacement ID " + currentId + ".";
-        // Whether the Object tab offers Repair duplicate ID: for a generic track marker whose explanation names a
-        // duplicate marker ID, active or not.
+            : String.IsNullOrWhiteSpace(currentId) ? "This marker already has a replacement ID." : "This marker already uses " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed) + " as its replacement ID.";
+        // The Object tab offers repair when a supported scene marker shares an ID, even if the marker is inactive.
         internal static bool OffersDuplicateRepair(string structure, bool duplicateMarkerId) =>
-            structure == TrackMarkerScene.Structure && duplicateMarkerId;
+            SupportsMarkerId(structure) && duplicateMarkerId;
         // What the Detected problems section says when the object has no problem. Beside Repair duplicate ID the holder
         // is inactive, which is never a problem, so the section says so and what the duplicate marker ID still refuses.
         internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
@@ -709,8 +708,8 @@ namespace RailroaderScenePatcher {
                 + " Click Repair with guided task, or set an existing track on the Connections tab.";
         }
         // What to enter in a Replacement ID field, on the Connections tab and in the guided task, shown as text beside the
-        // field: a new ID that the modder makes up, which is neither an existing marker ID nor a segment ID.
-        internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Don't use another marker's ID or a segment ID. Enter at least one character, with no spaces at either end. Don't start the ID with passengerStop: or flare:.";
+        // field: a new ID that is free in the map and in the applicable scene patch files.
+        internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.";
         // The tooltip of a Replacement ID field: what the ID does, beside the instruction that stands below the field.
         internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. A replacement ID repairs a duplicate marker ID. The patcher doesn't check Lua scripts or other mods that look up markers by ID.";
         internal static string MarkerIdUnavailable(string family, bool generic, string underlying, int sharers, bool hasValue) =>
@@ -777,9 +776,9 @@ namespace RailroaderScenePatcher {
             LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure, CrossingCoverageScene.Structure, CrossingPadScene.Structure,
             SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
             ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure, CrossingObjectScene.Structure };
-        // Whether the object takes a replacement ID: a Generic track marker, or a milepost or crossing pad that is a mod
-        // object, which holds a marker ID of its own from its placement.
-        internal static bool TakesMarkerId(TargetIdentity identity) => identity != null && ModObjects.IsSceneMarker(identity.Structure) && (identity.Structure == TrackMarkerScene.Structure || ModObjects.Within(identity.Path));
+        // The four supported families that take a replacement ID.
+        internal static bool SupportsMarkerId(string structure) => ModObjects.IsSceneMarker(structure) || structure == StarterPlacementScene.Structure;
+        internal static bool TakesMarkerId(TargetIdentity identity) => SupportsMarkerId(identity?.Structure);
         internal static bool EditableStructure(string structure) => structure != null && EditableStructures.Contains(structure);
         // Whether the Connections tab offers crossing coverage for an object: its Crossing coverage section with Edit
         // circuit and Edit detection addition, and the coverage choices of the compact rail. Only a crossing controller

@@ -59,7 +59,7 @@ namespace RailroaderScenePatcher.Core {
         readonly MaskFollowing masks;
         public MilepostScene(IMilepostWorld world, Capability capability, GroundMasks masks = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
-            relationship = new MarkerRelationship(world, Structure, new Preserved(world), modObjects: true);
+            relationship = new MarkerRelationship(world, Structure, new Preserved(world));
             Capability = capability; this.masks = new MaskFollowing(masks);
         }
         // A milepost that is a mod object holds a marker ID of its own and takes a replacement ID; a milepost of the map
@@ -68,6 +68,7 @@ namespace RailroaderScenePatcher.Core {
         public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
         public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
         public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => Preflight(target, id);
         string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
         string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
         public DependentOutput Output(object target) => masks.Output(target);
@@ -81,8 +82,9 @@ namespace RailroaderScenePatcher.Core {
         // origin flag that it finds for a prefix as that prefix's origin, so a second one would change a game scene object's
         // role. The host clears the flag on the copy (ModObjects.NotCopied); a mod object that still holds it is refused.
         public const string ModObjectOrigin = "A copied milepost can't be the origin for its prefix.";
-        public void Preflight(object target) {
-            relationship.Preflight(target);
+        public void Preflight(object target) => Preflight(target, null);
+        void Preflight(object target, string id) {
+            relationship.Preflight(target, id);
             if (world is IModObjectMarkers made && made.IsModObject(target) && world.Milepost(target).Origin) throw new InvalidOperationException(ModObjectOrigin);
         }
         public void PreflightPlacement(object target) => relationship.PreflightPlacement(target);

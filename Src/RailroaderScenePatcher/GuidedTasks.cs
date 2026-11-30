@@ -219,6 +219,7 @@ namespace RailroaderScenePatcher {
                     break;
                 default:
                     ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, guidedFields, 0, ChoiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
+                    DrawBindingProposal(builder, guidedFields, ChoiceBlock);
                     break;
             }
         }

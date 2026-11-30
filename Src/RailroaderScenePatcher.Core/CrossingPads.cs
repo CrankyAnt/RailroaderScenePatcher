@@ -91,15 +91,14 @@ namespace RailroaderScenePatcher.Core {
         readonly MaskFollowing masks;
         public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks masks = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
-            // A pad of the map takes no replacement ID; a pad that is a mod object, or stands in one, holds a marker ID
-            // of its own, which Set replacement marker ID changes.
-            relationship = new MarkerRelationship(world, Structure, new GeneratedGeometry(world), modObjects: true);
+            relationship = new MarkerRelationship(world, Structure, new GeneratedGeometry(world));
             Capability = capability; this.masks = new MaskFollowing(masks);
         }
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
         public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
         public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
         public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
         string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
         string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
         public DependentOutput Output(object target) => masks.Output(target);

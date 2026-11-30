@@ -26,7 +26,7 @@ After native Undo or Redo, the gizmo stays at the object's new placement. You ca
 
 When the gizmo is visible and no native tool owns the pointer, a station's click spot stays inactive. Moving over it shows no tooltip, and clicking it opens no station window. You can still use the camera controls.
 
-A crossing pad follows its track and has no gizmo. All its placement modes are inactive, and their tooltips explain why. To move a pad, change its binding as described in [rebind a crossing pad and regenerate its geometry](rebinding-crossing-pads.md).
+A crossing pad follows its track. Its gizmo is on the **Connections** tab. To move a pad, [drag it along its track or change its binding](rebinding-crossing-pads.md#move-the-pad-along-its-track-with-the-gizmo).
 
 The patcher refuses an edit if the target has changed, is missing, or is ambiguous. The refusal names what changed, such as the position, rotation, or first differing binding line. If another operation changes the object during a preview, cleanup preserves that independent change. If restoration can't be verified, further edits stay blocked. Refresh and inspect the object, then click **Recheck** in the footer. If its dependent state still can't be verified, reload the native map editor.
 

@@ -47,13 +47,24 @@ namespace RailroaderScenePatcher {
                 var root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
                 root.transform.SetParent(transform, false);
                 padGizmo = root.AddComponent<PadDistanceGizmo>();
-                padGizmo.Initialize(attachment, trackPoses, selected.Identity, start, PadMoved, PadReleased, PadCancelled);
+                padGizmo.Initialize(attachment, trackPoses, selected.Identity, start, BeginPadDrag, PadMoved, PadReleased, PadCancelled);
             } catch (Exception e) { padGizmo = null; GizmoUnavailable(e); }
         }
         // Takes the distance gizmo away; it is shown again once it is wanted.
         void CancelPadGizmo() {
             var standing = padGizmo; padGizmo = null; padGizmoKey = null;
             standing?.Close();
+        }
+        PadBindingGesture BeginPadDrag(TrackLocation start) {
+            var inspected = selected;
+            var world = ((ModObjectWorld)capabilities.ModObjectWorld).PadWorld;
+            return new PadBindingGesture(start, () => {
+                var guard = attachment.Session.GuardOutcome(inspected.Identity);
+                if (guard != null) throw new EditRefusal(guard.WindowError ?? guard.Error);
+                var observed = capabilities.Observe(inspected.Handle, inspected.Identity);
+                if (!inspected.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(inspected, observed));
+                return world.Preview(inspected.Handle);
+            });
         }
         // The fields follow the dragged place: End a and the distance from it.
         void PadMoved(TrackLocation location) {
@@ -73,9 +84,11 @@ namespace RailroaderScenePatcher {
         // Whether a binding edit of the inspected pad blocks the native world input now: the pointer on the gizmo's
         // handle, its drag, or a focused binding field on the pad's Connections tab.
         bool PadEditBlocks() => CommandBand.PadGizmoBlocks(padGizmo?.HandleUnderPointer == true, PadGizmoDragging, IsPad && inspectorTab.Value == ConnectionsTab && BindingFieldEdited);
-        void PadCancelled() {
+        void PadCancelled(Exception problem) {
             if (padDragFields != null) { Array.Copy(padDragFields, binding, binding.Length); padDragFields = null; ShowBindingFields(); }
             padGizmoKey = null; gizmoEnded = Time.frameCount;
+            if (problem != null)
+                feedback.Refuse(BindingPlace, "Track binding", problem.Message, windowReason: ReferenceReadout.WindowReason(problem));
             presentation?.RequestRefresh();
         }
         // The binding an edit of the inspected object stores, for the name of its result (CommandBand.StoredBinding).

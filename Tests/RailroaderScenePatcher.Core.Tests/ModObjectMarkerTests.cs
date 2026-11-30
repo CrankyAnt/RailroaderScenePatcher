@@ -150,7 +150,7 @@ static class ModObjectMarkerTests {
         AMarkerPartIsDuplicatedBesideItsGroup();
         ACopyOfAnOriginMilepostIsNoOrigin();
         AMarkerModObjectNeedsAFreeMarkerIdOfItsOwn();
-        AMilepostOfTheMapStillTakesNoReplacementId();
+        AMilepostOfTheMapTakesAReplacementId();
         SupportedEditsOfferSetReplacementMarkerIdOnAModObject();
         Console.WriteLine("PASS: mod object markers");
     }
@@ -259,12 +259,15 @@ static class ModObjectMarkerTests {
         Assert(applied.Applied && free.Builder.BuiltWith.SequenceEqual(new[] { "Mfree" }), "A free id of its own builds it: " + applied.Error);
     }
 
-    // A milepost of the map takes no replacement ID, as before: only a milepost that is a mod object holds one.
-    static void AMilepostOfTheMapStillTakesNoReplacementId() {
+    // A native milepost can leave a duplicate marker ID without changing the other holder.
+    static void AMilepostOfTheMapTakesAReplacementId() {
         var world = new World(true);
         var session = world.Session(out _, out _);
-        var refused = session.SetMarkerId(world.Id(PostPath), "Mnew1", null);
-        Assert(!refused.Applied && refused.Error == ReplacementMarkerIds.NotSupported && world.Source.Id == SecondDraw, "A milepost of the map is refused: " + refused.Error);
+        world.Markers.UnregisterOwn(world.Other);
+        world.Other.Id = world.Source.Id;
+        world.Markers.Register(world.Other);
+        var repair = session.SetMarkerId(world.Id(PostPath), "Mnew1", null);
+        Assert(repair.Applied && world.Source.Id == "Mnew1" && world.Other.Id == SecondDraw && world.Markers.Registrations(world.Other).Any(r => r.HoldsMarker), "The milepost repair preserves the other holder: " + repair.Error);
     }
 
     // Supported edits offers Set replacement marker ID on a milepost that is a mod object, and keeps the reason of a
@@ -275,8 +278,8 @@ static class ModObjectMarkerTests {
         var made = Row(ModObjects.Path(PostPath, "author/pack", "mod-object-post"));
         var live = new SupportedEdits.Live { Present = true, MarkerIdReason = CommandBand.MarkerIdUnavailable(SceneFamilies.Milepost, true, ThirdDraw, 0, true) };
         Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(made, live), SupportedEdits.MarkerId) == null, "A milepost mod object offers Set replacement marker ID");
-        Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(Row(PostPath), live), SupportedEdits.MarkerId) == EditReasons.Replacement, "A milepost of the map keeps its reason");
-        Assert(CommandBand.TakesMarkerId(made.Identity) && !CommandBand.TakesMarkerId(Row(PostPath).Identity), "Only the mod object takes a replacement ID");
+        Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(Row(PostPath), live), SupportedEdits.MarkerId) == null, "A milepost of the map offers Set replacement marker ID");
+        Assert(CommandBand.TakesMarkerId(made.Identity) && CommandBand.TakesMarkerId(Row(PostPath).Identity), "Both mileposts take a replacement ID");
     }
 
     // A marker mod object whose original is missing is built from the first identical instance (#165) with the marker

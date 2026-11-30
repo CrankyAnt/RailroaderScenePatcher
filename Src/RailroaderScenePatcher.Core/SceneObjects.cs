@@ -888,10 +888,17 @@ namespace RailroaderScenePatcher.Core {
     // to the group (PartHolds).
     // The root of a rail bridge construction that carries its construction controller, such as Bryson Bridge 1 and the
     // Almond Bridge, also holds the construction-segment relationship.
-    // The crossbucks a world lists at a hierarchy path, with the marker ID of each one's crossing pad, for the identity
-    // of crossbucks whose crossings share one path.
+    // The original pad key and live pad IDs of one crossbuck at a shared hierarchy path.
+    public readonly struct CrossbuckPadIdentity {
+        public object Crossbuck { get; }
+        public string OriginalId { get; }
+        public IReadOnlyList<string> CurrentIds { get; }
+        public CrossbuckPadIdentity(object crossbuck, string originalId, params string[] currentIds) {
+            Crossbuck = crossbuck; OriginalId = originalId; CurrentIds = currentIds;
+        }
+    }
     public interface ICrossbuckWorld {
-        IReadOnlyList<KeyValuePair<object, string>> CrossbucksAt(string scene, string path);
+        IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path);
     }
     // Why a group takes no activity at all, enabled or disabled, or null: a group that holds track markers
     // (SceneObjectRules.MarkerActivityRefusal). Checked before any mutation.
@@ -924,12 +931,14 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             if (identity.PadMarkerId == null) return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
-            // A pad marker ID names the crossbucks at the shared path whose crossing's pad holds it.
+            // Existing targets keep their original mapping even when a replacement ID reuses a released ID.
             var crossbucks = Crossbucks(identity);
-            return crossbucks.Count < 2 ? Array.Empty<object>() : crossbucks.Where(pair => pair.Value == identity.PadMarkerId).Select(pair => pair.Key).ToArray();
+            if (crossbucks.Count < 2) return Array.Empty<object>();
+            var original = crossbucks.Where(pad => pad.OriginalId == identity.PadMarkerId).Select(pad => pad.Crossbuck).ToArray();
+            return original.Length != 0 ? original : crossbucks.Where(pad => pad.CurrentIds.Contains(identity.PadMarkerId, StringComparer.Ordinal)).Select(pad => pad.Crossbuck).ToArray();
         }
-        IReadOnlyList<KeyValuePair<object, string>> Crossbucks(TargetIdentity identity) =>
-            (world as ICrossbuckWorld)?.CrossbucksAt(identity.Scene, identity.Path) ?? Array.Empty<KeyValuePair<object, string>>();
+        IReadOnlyList<CrossbuckPadIdentity> Crossbucks(TargetIdentity identity) =>
+            (world as ICrossbuckWorld)?.CrossbucksAt(identity.Scene, identity.Path) ?? Array.Empty<CrossbuckPadIdentity>();
         public string PadMarkerRefusal(TargetIdentity identity) {
             if (identity.PadMarkerId == null) return null;
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return TargetIdentity.PadMarkerNotAccepted;

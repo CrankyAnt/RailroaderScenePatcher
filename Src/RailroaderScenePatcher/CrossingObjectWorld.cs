@@ -34,10 +34,16 @@ namespace RailroaderScenePatcher {
         internal static bool IsListedCrossing(GameObject go) => IsCrossingObject(go) && PadMarkers(go).Any() && GroupWorld.FamilyOf(go) == null;
         // Whether other crossing objects stand at the object's path, as the three below Old River Rd do.
         internal static bool SharesPath(GameObject go) => BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(IsCrossingObject) > 1;
-        // The marker ID of the crossing object's first pad, which names it where crossings share a path, or null.
-        internal static string PadMarkerId(GameObject go) => PadMarkers(go).Select(m => TrackMarkerWorld.Field(m, "id") as string).FirstOrDefault(id => !String.IsNullOrEmpty(id));
+        internal static string OriginalMarkerId(Component marker) {
+            var key = TargetKeyCache.Of(marker);
+            return key == null ? TrackMarkerWorld.Field(marker, "id") as string : key.MarkerId;
+        }
+        // The original marker ID of the crossing object's first pad names it where crossings share a path.
+        internal static string PadMarkerId(GameObject go) => PadMarkers(go).Select(OriginalMarkerId).FirstOrDefault(id => !String.IsNullOrEmpty(id));
+        internal static string[] CurrentPadMarkerIds(GameObject go) =>
+            PadMarkers(go).Select(m => TrackMarkerWorld.Field(m, "id") as string).Where(id => !String.IsNullOrEmpty(id)).ToArray();
         public IReadOnlyList<string> PadMarkerIds(object crossing) =>
-            crossing is GameObject go && go != null ? PadMarkers(go).Select(m => TrackMarkerWorld.Field(m, "id") as string).Where(id => !String.IsNullOrEmpty(id)).ToArray() : new string[0];
+            crossing is GameObject go && go != null ? PadMarkers(go).Select(OriginalMarkerId).Where(id => !String.IsNullOrEmpty(id)).ToArray() : new string[0];
         public double[] Position(object crossing) {
             var go = (GameObject)crossing;
             var at = NativeInventory.MapPosition(go.transform.position, NativeInventory.MovesWithOrigin(go.transform));

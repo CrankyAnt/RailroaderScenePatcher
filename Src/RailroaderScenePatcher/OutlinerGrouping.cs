@@ -104,6 +104,8 @@ namespace RailroaderScenePatcher {
         static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
         // A row shows the game's own name of its object. A part is named with its group, and an object the patcher
         // added has no scene name of the game: both keep the name the inventory gives them.
+        internal static string RowName(SceneObservation row) => row.GroupPath != null && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
+
         static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
             : row.GroupPath != null || CommandBand.IsAddedFamily(row.Family) || row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
@@ -439,7 +441,7 @@ namespace RailroaderScenePatcher {
                     b.RootEntries.TryGetValue(holderAt, out var found);
                     holder = b.Make(found, holderAt, true);
                 }
-                var name = row.GroupPath != null && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
+                var name = RowName(row);
                 holder.Node.Children.Add(new OutlineNode { Key = new ScenePath(row.Identity.Scene, row.Identity.Path).ToString(), Label = name, Row = row, Count = 1 });
                 holder.Node.Count++;
             }
