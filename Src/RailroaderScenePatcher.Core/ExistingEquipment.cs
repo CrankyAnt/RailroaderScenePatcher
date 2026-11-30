@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Core {
         // Gates that stand beside the light object: below the object directly above it, when that is not the crossing
         // controller, and not at or below the light object. A move of the light object would leave them behind.
         public int GatesBeside;
-        public bool MissingScript, AddedByPatcher;
+        public bool MissingScript;
         // What the object holds at or below it besides lamps and gates.
         public int Controllers, KeyValueObjects, Spans, Cullers, Bells, Rigidbodies;
         // Whether the nearest key-value object above the light object is the one of a crossing controller.
@@ -35,16 +35,39 @@ namespace RailroaderScenePatcher.Core {
         public bool MissingScript;
         public int SharedPath = 1;
     }
+    public sealed class LampFacts {
+        public string Name = "lamp", Key;
+        public int Targets, MissingTargets, OutsideTargets;
+    }
+
+    public sealed class GateFacts {
+        public string Name = "gate", Key;
+    }
+
     // The supported patterns of existing crossing equipment. existing-crossing-mast-v1: the light object of a mast, whose lamps
     // observe the lights key its crossing controller publishes, with its gates at or below it observing that
     // controller's keys, and nothing below it that a move or a switch of the light object would leave stale.
     // existing-crossing-bell-v1: the bell player a crossing controller creates beneath itself and drives directly.
     public static class ExistingEquipmentPattern {
+        // The place a crossing stands at, for a label: the part after "Grade Crossing - " of its own name, or else the
+        // nearest enclosing object that names a place, without a leading "Roads ". ancestors run from the parent upwards.
+        // A mod object, such as a duplicated crossing, gives its place without its mod object mark, as the outliner names it.
+        public static string CrossingPlace(string crossing, IReadOnlyList<string> ancestors) {
+            const string Lead = "Grade Crossing - ";
+            crossing = ModObjects.Plain(crossing);
+            if (crossing != null && crossing.StartsWith(Lead, StringComparison.Ordinal) && crossing.Length > Lead.Length) return crossing.Substring(Lead.Length);
+            foreach (var named in ancestors ?? Array.Empty<string>()) {
+                var name = ModObjects.Plain(named);
+                if (String.IsNullOrWhiteSpace(name) || name == "World" || name == "Large Scenery" || name == "Roads") continue;
+                return name.StartsWith("Roads ", StringComparison.Ordinal) ? name.Substring("Roads ".Length) : name;
+            }
+            return crossing;
+        }
+
         // Why the light object does not conform, or null. keys are the lights and gates keys the controller publishes.
         public static string MastProblem(MastFacts m, IReadOnlyList<string> keys) {
             if (m == null) throw new ArgumentNullException(nameof(m));
             if (keys == null || keys.Count == 0) throw new ArgumentException("The controller's keys are required", nameof(keys));
-            if (m.AddedByPatcher) return "the patcher added this equipment; it isn't an independently editable native device. " + WindowGuidance.EditOnController;
             if (m.SharedPath > 1) return m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one";
             if (m.MissingScript) return "a script in its hierarchy is missing";
             if (!m.BelowController) return "its nearest key-value object does not belong to a crossing controller, so no crossing controller drives it";
@@ -132,7 +155,6 @@ namespace RailroaderScenePatcher.Core {
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. " + WindowGuidance.SetCoverageOnController);
-            if (state?.Equipment != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-equipment relationship. " + WindowGuidance.AddEquipmentOnController);
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             // The capability covers fixed placement: nothing here re-evaluates a placement when its track changes.
             if (state?.Placement?.Following != null) throw new InvalidOperationException(NoFollowing);

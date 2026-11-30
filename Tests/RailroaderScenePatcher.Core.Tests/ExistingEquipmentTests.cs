@@ -494,7 +494,7 @@ static class ExistingEquipmentTests {
     // keys their crossing controller publishes, and nothing in the mast would be left stale by a move or a switch.
     static void PatternsNameWhyEquipmentDoesNotConform() {
         var keys = new[] { "lights", "gates" };
-        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights", Targets = 1, Materials = 1, RendererUsesMaterial = true } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates", Animator = true, Clip = true } } };
+        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights", Targets = 1 } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates" } } };
         Assert(ExistingEquipmentPattern.MastProblem(Mast(), keys) == null, "A light object with a gate on its child conforms");
         var lightOnly = Mast(); lightOnly.Gates.Clear();
         Assert(ExistingEquipmentPattern.MastProblem(lightOnly, keys) == null, "A mast without a gate conforms");
@@ -503,7 +503,7 @@ static class ExistingEquipmentTests {
             (m => m.Gates[0].Key = "door", "gate Wishbone observes key 'door'"), (m => m.BelowController = false, "no crossing controller drives it"),
             (m => m.KeyValueObjects = 1, "its own key-value object"), (m => m.Cullers = 1, "its own culler"), (m => m.Spans = 1, "a detection span"), (m => m.Controllers = 1, "a crossing controller"),
             (m => m.Bells = 1, "a bell player"), (m => m.LampsBelow = 1, "another light object below it"), (m => m.MissingScript = true, "script in its hierarchy is missing"),
-            (m => m.SharedPath = 3, "3 objects share this hierarchy path"), (m => m.AddedByPatcher = true, "the patcher added this equipment"), (m => m.FollowsTrackGroup = true, "track group"),
+            (m => m.SharedPath = 3, "3 objects share this hierarchy path"), (m => m.FollowsTrackGroup = true, "track group"),
             (m => m.Lamps[0].OutsideTargets = 1, "outside the mast"), (m => m.Rigidbodies = 1, "rigidbody"),
             (m => m.GatesBeside = 1, "beside this light object") };
         foreach (var (change, says) in cases) {
@@ -598,7 +598,7 @@ static class ExistingEquipmentTests {
     // inspector cannot edit it: every placement mode, Numeric included, the rotation fields and Enabled are disabled with
     // the concrete reason, and the reason links to the operation guidance.
     static void NonconformingEquipmentHasItsOperationsDisabled() {
-        var problem = ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1, Materials = 1, RendererUsesMaterial = true } } }, new[] { "lights", "gates" });
+        var problem = ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1 } } }, new[] { "lights", "gates" });
         var bellProblem = ExistingEquipmentPattern.BellProblem(new ExistingBellFacts { ControllerActive = false });
         var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.NotEditable(problem), displayName: "Signal 1 at Bryson Everett");
         var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.NotEditable(bellProblem));
@@ -619,7 +619,5 @@ static class ExistingEquipmentTests {
         }
         Assert(!CommandBand.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), CommandBand.NumericMode, true) == null && CommandBand.InspectorEditBlock(true, conforming.Operations) == null,
             "A conforming mast keeps Numeric, rotation and Enabled");
-        var added = CommandBand.AddedEquipmentOperations("Added light at Bryson Everett");
-        Assert(!CommandBand.RefusedEquipment(ExistingEquipmentScene.MastFamily, added), "Added equipment is no refused mast: its crossing's Connections tab edits it");
     }
 }

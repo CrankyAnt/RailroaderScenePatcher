@@ -107,7 +107,7 @@ namespace RailroaderScenePatcher {
         }
         void SelectSharer(SceneObservation entry) {
             if (entry == null || !inventoryPresentation.CanSelect(inventory, entry)) return;
-            CancelGizmo(); ClearSnap(); coverageCircuit = coverageAddition = null; CloseEquipmentForm();
+            CancelGizmo(); ClearSnap(); coverageCircuit = coverageAddition = null;
             selected = inventoryPresentation.CurrentSelection(inventory, entry); ReadPlacement();
             inspectorTab.Value = ConnectionsTab;
         }

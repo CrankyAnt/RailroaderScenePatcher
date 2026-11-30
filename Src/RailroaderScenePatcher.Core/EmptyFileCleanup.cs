@@ -95,7 +95,7 @@ namespace RailroaderScenePatcher.Core {
                         if (resolved == null) throw new InvalidOperationException("The object of modification " + key + " could not be found.");
                         scene.Preflight(resolved);
                         Commit(target, resolved, null, key, value, null);
-                        RegisterPatchAction(() => Replay(RemoveAllName, key, target, value, generation, keyGeneration, false, false), RemoveAllName);
+                        RegisterPatchAction(() => Replay(RemoveAllName, key, target, value, generation, keyGeneration), RemoveAllName);
                     }
                     stepKeys.Add(key);
                 }

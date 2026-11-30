@@ -197,8 +197,6 @@ static class FailureRecoveryTests {
             new[] { "Start derailed", "Start derailed: Yes", StarterPlacementScene.Structure, "placing-starter-markers.md" },
             new[] { "Crossing coverage", "Crossing coverage", CrossingCoverageScene.Structure, "correcting-crossing-coverage.md" },
             new[] { "Crossing coverage", RecoveryGuidance.DetectionAddition, CrossingCoverageScene.Structure, "adding-crossing-detection.md" },
-            new[] { "Lights and gates", "Adding a gate", CrossingCoverageScene.Structure, "adding-crossing-equipment.md" },
-            new[] { "Bells", "Adding a bell", CrossingCoverageScene.Structure, "adding-crossing-bells.md" },
             new[] { "Modification", "Removal", ExistingEquipmentScene.MastStructure, "moving-crossing-equipment.md" },
             new[] { "Modification", "Removal", ChildObjects.Structure, "moving-scene-objects.md" },
             new[] { "Modification", "Recheck", BridgeScene.Structure, "placing-bridges.md" },

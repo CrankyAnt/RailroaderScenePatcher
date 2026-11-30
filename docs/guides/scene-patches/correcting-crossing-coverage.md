@@ -4,9 +4,13 @@
 
 Use the native map editor or `Data/scene-patches.json` to change which tracks an existing grade crossing detects or to detach one of its circuits. This guide explains how to move detection from an old route to tracks you choose.
 
-For tracks the crossing does not cover yet, see [add detection for extra tracks at an existing crossing](adding-crossing-detection.md). To add equipment, see [add lights and gates to an existing crossing](adding-crossing-equipment.md) or [add a bell to an existing crossing](adding-crossing-bells.md).
+For tracks the crossing does not cover yet, see [add detection for extra tracks at an existing crossing](adding-crossing-detection.md). To add a mast, [duplicate a crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast).
 
-Coverage edits apply only to existing crossings. They don't create crossings or change bells, models, signals, CTC, or interlocking.
+Coverage edits apply only to existing crossings. They don't create crossings or change models, signals, CTC, or interlocking.
+
+## Choose the crossing bell sound
+
+Select the crossing controller and open **Connections**. Under **Bell sound**, choose **None**, **Default**, or a Bell definition provided by the edited mod or a loaded dependency. **None** silences the crossing. **Default** uses the game's crossing bell. Click **Save** in the Map Editor to keep the choice; native Undo and Redo reverse it with other edits.
 
 ## How a crossing detects trains
 

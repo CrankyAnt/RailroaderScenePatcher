@@ -345,7 +345,7 @@ static class PartCullingTests {
         Assert(!f.Lamp.Active && f.Ramp.Active, "The own sphere switches the handed-over part");
         f.World.Show(sphere, true);
         Assert(f.Lamp.Active, "The own sphere shows it again");
-        // Other code, such as an added crossing light, joins the same list.
+        // Another part can join the same list.
         lamps.Lists.Add(f.Platform);
         Assert(Applies(f, Part("far-lamp", "Lamp", new[] { 1170.0, 12, 30 })), "The part moves again");
         Assert(lamps.Lists.SequenceEqual(new[] { f.Ramp, f.Platform }) && f.World.Culling.HandedOver(lamps).SequenceEqual(new object[] { f.Lamp }), "Objects other code adds to the list are untouched and never taken over");

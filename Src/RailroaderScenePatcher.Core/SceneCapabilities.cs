@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core {
     public interface ITargetLiveness {
         bool IsLive(object target, TargetIdentity identity);
     }
-    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingEquipmentScene, ICrossingBellChoiceScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
+    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingBellChoiceScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
         // Supplied by the host: what builds and removes mod objects. Without it no mod object is built.
         public IModObjectScene ModObjectWorld { get; set; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) =>
@@ -174,17 +174,10 @@ namespace RailroaderScenePatcher.Core {
             if (owner is IRelationshipScene relationships) { relationships.CheckRelationships(target, state); return; }
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
-            if (state?.Equipment != null) throw new InvalidOperationException("This object has no supported crossing-equipment relationship");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         }
         IReadOnlyList<CrossingBellOption> ICrossingBellChoiceScene.BellOptions(object target) =>
             Owner(target) is ICrossingBellChoiceScene bell ? bell.BellOptions(target) : Array.Empty<CrossingBellOption>();
-        // Equipment sources and additions belong to the adapter that resolved the object.
-        public IReadOnlyList<SourceCandidate> EquipmentCandidates(object target) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.EquipmentCandidates(target) : throw new InvalidOperationException("This object has no supported crossing-equipment relationship");
-        public string EquipmentStatus(object target, string scope, string id) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.EquipmentStatus(target, scope, id) : null;
-        public bool EquipmentLeftover(object target, ObjectState desired) => Owner(target) is ICrossingEquipmentScene equipment && equipment.EquipmentLeftover(target, desired);
-        public Placement EquipmentInMap(object target, Placement recorded) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.EquipmentInMap(target, recorded) : recorded;
-        public Placement RecordEquipment(object target, Placement inMap) => Owner(target) is ICrossingEquipmentScene equipment ? equipment.RecordEquipment(target, inMap) : inMap;
         // Only the adapter that resolved the object can confirm it; an object no adapter resolved is not confirmed.
         public bool StillIdentifies(object target, TargetIdentity identity) =>
             target != null && owners.TryGetValue(target, out var owner) && owner.Capability != Capability.Incompatible && owner is ITargetConfirmation confirmation && confirmation.StillIdentifies(target, identity);

@@ -164,7 +164,7 @@ static class ModObjectTests {
         Assert(world.World.Objects[Station].Single() == world.Building, "The source stays");
     }
 
-    // #38/#160: a mod object's identity is scoped to the mod that supplies its scene patch file, as an Equipment ID is.
+    // #38/#160: a mod object's identity is scoped to the mod that supplies its scene patch file.
     // Two mods whose files hold a mod object under the same modification key each build their own, with their own
     // mark; each leaves with its own file. A file whose mod object carries another mod's mark is refused with the
     // target shape and builds nothing, so one mod never takes another mod's mod object path.

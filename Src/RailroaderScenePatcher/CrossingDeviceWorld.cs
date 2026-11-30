@@ -90,7 +90,6 @@ namespace RailroaderScenePatcher {
             Component nearest = null;
             for (var t = go.transform; t != null && nearest == null; t = t.parent) nearest = t.GetComponent(keyOwner);
             var facts = new MastFacts {
-                AddedByPatcher = OwnedEquipment.Of(go) != null,
                 MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
                 BelowController = owner != null && nearest != null && nearest.gameObject == owner,
                 Controllers = All(go, controller).Length, KeyValueObjects = All(go, keyOwner).Length, Spans = All(go, span).Length, Cullers = All(go, switcher).Length,
@@ -207,7 +206,6 @@ namespace RailroaderScenePatcher {
         public void SetPlacement(object group, Placement placement) => groups.SetPlacement(Device(group, "crossing controller"), placement);
         // The objects below the controller that keep their map placement when the setup moves as a whole: each track
         // marker, a crossing pad or a whistle sign, whose place its track binding sets, and each detection span.
-        // Added equipment moves with the controller. The crossing capability verifies its placement separately.
         public IReadOnlyList<object> Stays(object group) {
             var root = Device(group, "crossing controller");
             var kept = new List<object>();
@@ -240,7 +238,7 @@ namespace RailroaderScenePatcher {
         }
         public IEnumerable<object> WholeMoveParts(object group) => groups.WholeMoveParts(group);
         public IReadOnlyList<object> FindParts(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && OwnedEquipment.Of(g) == null && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();
         public string PartRefusal(object part) {
             var go = part as GameObject;
             var problem = go == null ? "it no longer exists" : bells ? BellProblem(go) : MastProblem(go);

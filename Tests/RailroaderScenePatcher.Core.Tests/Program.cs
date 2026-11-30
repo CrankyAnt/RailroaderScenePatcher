@@ -201,6 +201,7 @@ class Program {
             Console.WriteLine("PASS: " + args[1]);
             return 0;
         }
+        LegacyCrossingEquipmentTests.Run();
         var doc = ScenePatchFile.Load(Doc("")); Assert(doc.CanWrite, "Valid scene patch file must be writable");
         Assert(!ScenePatchFile.Load(Doc("\"\":{}")).CanWrite, "Unidentifiable modifications must protect the scene patch file");
         var scene = new Scene(); var box = new Box(); scene.Objects["p"] = new List<object> { box };
@@ -382,9 +383,7 @@ class Program {
         RetainedWorldTests.Run();
         CoverageTests.RunRetained();
         SubscriptionTests.Run();
-        EquipmentTests.Run();
         ReferenceReadoutTests.Run();
-        BellTests.Run();
         CrossingJoinTests.Run();
         FailureRecoveryTests.Run();
         FaultInjectionTests.Run();

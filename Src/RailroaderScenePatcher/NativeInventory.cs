@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher {
     // Reads serialized bindings and direct references, never binding/cache getters or TryApply.
-    internal sealed class NativeInventory : ISteppedInspectionScene, IRelatedInspectionScene, IOwnedObjectScene, ICheckedObjectsScene, IHolderScene {
+    internal sealed class NativeInventory : ISteppedInspectionScene, IRelatedInspectionScene, ICheckedObjectsScene, IHolderScene {
         // The scene object rule's checks, for the window's reason on a map where it lists nothing. A failed read reports
         // no checks, so the window keeps its list.
         public IEnumerable<string> CheckedObjects() {
@@ -34,12 +34,8 @@ namespace RailroaderScenePatcher {
         }
         // The object an observed object stands in: its parent, which holds a crossing pad as its crossing object.
         public object HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
-        // Added crossing equipment is the patcher's own runtime state, not inventory.
-        // The wrapper of an addition is its added object and stays inventory; the copy's parts below it do not.
-        public bool IsOwned(object handle) => handle is GameObject go && go != null && go.GetComponent<OwnedEquipment>() == null && OwnedEquipment.Of(go) != null;
-        static bool CopyPart(Component c) => !(c is OwnedEquipment) && OwnedEquipment.Of(c.gameObject) != null;
-        public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded
-            && target.GetComponent<OwnedEquipment>()?.Retired != true;
+        static bool CopyPart(Component c) => false;
+        public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
         // The observed components of the object's hierarchy, which holds the lights, gates and bells of a crossing, and
         // for a crossing the spans this patcher owns in its scene: a coverage edit creates and removes those.
         public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
@@ -247,13 +243,7 @@ namespace RailroaderScenePatcher {
             try { starters = TrackMarkerWorld.StarterSetups(); }
             catch (Exception e) { starters = StarterSetups.Unreadable(e.GetBaseException().Message); }
         }
-        internal const string AddedEquipmentFamily = CommandBand.AddedEquipmentFamily;
         static string Family(Component c) {
-            // Each light or gate the patcher added is one added object: its wrapper, not the parts of its copy.
-            if (c is OwnedEquipment owned) {
-                if (owned.Retired) return null;
-                return owned.IsBell ? CommandBand.AddedBellFamily : AddedEquipmentFamily;
-            }
             var type = TypeName(c); var go = c.gameObject;
             // Every object below a scene root that holds signals, CTC and interlocking, game logic, native operations data or
             // editor helpers stays out; a starter placement marker below Setups keeps its family.
@@ -399,8 +389,6 @@ namespace RailroaderScenePatcher {
                     if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds);
                 },
                 (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds),
-                // Equipment the patcher added is edited through its crossing controller; its culling, initialization and history
-                // steps are the patcher's own changes and must not make the inventory stale.
                 component => CopyPart(component));
             foreach (var step in steps) yield return step;
         }
@@ -775,19 +763,13 @@ namespace RailroaderScenePatcher {
                 : spanHolder != null ? CommandBand.DetectionSpanOperations
                 : coverageEditable ? CommandBand.CrossingControllerOperations
                 : CommandBand.NotEditable(coverageRefusal);
-            // An added light, gate or bell is edited on its crossing's Connections tab, not as an object of its own.
             string displayName = null;
-            if (c is OwnedEquipment added) {
-                displayName = added.DisplayName;
-                structure = null;
-                operations = CommandBand.AddedEquipmentOperations(displayName);
-            }
             // A mast and a bell are named with their crossing, which tells the masts of several crossings apart.
             // A crossbuck is named with its crossing, and its place where crossings share a name, which tells the 52
             // crossbucks of the base map apart.
             string padMarkerId = null;
             if (topObject && verdict?.Crossbuck == true) Read(() => { padMarkerId = GroupWorld.TargetPadMarkerId(go); displayName = SceneObjectRules.CrossbuckName(verdict.Path, padMarkerId, GroupWorld.SharedCrossingNames()); });
-            if ((mast || ownBell) && controller != null) Read(() => displayName = go.name + " at " + CrossingEquipment.Place(controller.gameObject.name, Ancestors(controller.transform)));
+            if ((mast || ownBell) && controller != null) Read(() => displayName = go.name + " at " + ExistingEquipmentPattern.CrossingPlace(controller.gameObject.name, Ancestors(controller.transform)));
             string sharedPath = null;
             // A patch names its target by scene, path and component. Where another loaded object holds those too, the
             // target adds a key (TargetKeys): the marker ID where the object holds a track marker, else its map position,

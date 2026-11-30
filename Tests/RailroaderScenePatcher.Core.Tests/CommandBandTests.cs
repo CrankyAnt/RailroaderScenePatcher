@@ -30,13 +30,6 @@ static class CommandBandTests {
         APadGizmoBlocksTheWorldOnlyDuringABindingEdit();
         ThePatcherWindowIsBuiltOnceItsInputIsAvailableAgain();
         SessionDetailsSayTheyShowTheLastFullRead();
-        AddedEquipmentIsNamedBySourceAndEquipmentId();
-        AddedEquipmentIsNamedFromItsStoredSource();
-        EquipmentIdsSurviveNarrowLabels();
-        OutlinerRowsShortenAddedNamesOnlyWhenNarrow();
-        EquipmentDisplayHidesInternalIdentities();
-        EquipmentChoiceShowsItsModelWithoutItsCrossing();
-        WorldChoicesKeepAddedEquipmentIds();
         AClickOnTheInspectedRowClearsTheInspection();
         ClearActivityNeedsAnActivityValue();
         AClosedPanelCancelsTheWaitingRequest();
@@ -56,15 +49,6 @@ static class CommandBandTests {
     // keeps its ID and placement, instead of starting a new addition. A valid addition's form and no form start a new one.
     // The preview the form shows also stands in the footer, so a removal or correction that builds nothing says so there.
     static void ARefusedAdditionTakesItsCorrectionFromUse() {
-        var source = new EquipmentSource("BushnellWhittier", "World/Roads/Grade Crossing - Bryson Everett/Signal 1");
-        EquipmentAddition Item(string id) => new EquipmentAddition(id, EquipmentAddition.LightGatePattern, source, new Placement(new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }));
-        var entries = new[] { new EquipmentEntry(Item("bell-as-light-a"), null, "Equipment bell-as-light-a: the source does not conform"), new EquipmentEntry(Item("west"), Item("west"), null) };
-        Check(CommandBand.CorrectedAddition("bell-as-light-a", entries) == "bell-as-light-a", "Use in the form of a refused addition corrects that addition");
-        Check(CommandBand.CorrectedAddition("west", entries) == null && CommandBand.CorrectedAddition(null, entries) == null && CommandBand.CorrectedAddition("gone", entries) == null,
-            "Use in a valid addition's form, without a form, or for an addition the file no longer holds starts a new addition");
-        var lines = new[] { "Remove bell-as-light-a from the scene patch file. Nothing is built because the modification is still refused. Reason: Equipment bell-as-light-b: no." };
-        Check(CommandBand.PreviewReport("Equipment", lines) == "Equipment preview completed. " + lines[0] + " Click Apply to apply it.",
-            "The footer carries the preview line and asks for a click: " + CommandBand.PreviewReport("Equipment", lines));
         Check(CommandBand.PreviewReport("Coverage", new string[0]) == "Coverage preview completed. Click Apply to apply it.", "A preview without lines asks for the click only");
         // Apply of a coverage form waits for a preview, and stays inactive with the reason after a preview that changes nothing.
         Check(CommandBand.CoverageApplyBlock(false, false) == "Click Preview first." && CommandBand.CoverageApplyBlock(false, true) == "Click Preview first."
@@ -111,105 +95,6 @@ static class CommandBandTests {
     static void QueuingGizmoSetupKeepsTheConnectionsPreview() {
         Check(!CommandBand.ClearsConnectionsPreviewOnQueue(CommandBand.GizmoPlace), "Queuing gizmo setup must preserve a prepared Connections preview");
         Check(CommandBand.ClearsConnectionsPreviewOnQueue("Placement"), "Queuing a placement edit invalidates a prepared Connections preview");
-    }
-    // The name comes from the source the addition was built from, stored with it, so it reads the same whether or not its copy
-    // object still exists, and from the Equipment ID the modder chose.
-    static void AddedEquipmentIsNamedBySourceAndEquipmentId() {
-        Check(InventoryPresentationState.AddedEquipmentName("Signal 1", "north-signal") == "Signal 1 (added: north-signal)", "A light or gate is named by its source and Equipment ID");
-        Check(InventoryPresentationState.AddedEquipmentName("US&S Teardrop Crossing Bell", "north-bell") == "US&S Teardrop Crossing Bell (added: north-bell)", "A bell is named by its source and Equipment ID");
-        var first = InventoryPresentationState.AddedEquipmentName("Signal 1", "north-signal"); var second = InventoryPresentationState.AddedEquipmentName("Signal 1", "south-signal");
-        Check(first != second && !first.Contains(" of ") && !second.Contains(" of "), "Two additions from one source are told apart by their Equipment IDs, without a number");
-    }
-    // A light or gate is named after the source device, a bell after its definition's name, or its identifier without one.
-    static void AddedEquipmentIsNamedFromItsStoredSource() {
-        Check(InventoryPresentationState.AddedEquipmentName(new EquipmentSource("scene", "World/Crossings/Signal 1").StoredName(), "west") == "Signal 1 (added: west)", "A light or gate is named after its source device");
-        Check(InventoryPresentationState.AddedEquipmentName(EquipmentSource.ForDefinition("rr/bell-uss-teardrop").StoredName("US&S Teardrop Crossing Bell"), "ring") == "US&S Teardrop Crossing Bell (added: ring)", "A bell is named after its definition's name");
-        Check(InventoryPresentationState.AddedEquipmentName(EquipmentSource.ForDefinition("rr/bell-uss-teardrop").StoredName(" "), "ring-2") == "bell-uss-teardrop (added: ring-2)", "A bell definition without a name is named after its identifier, as its player is");
-    }
-    static void EquipmentIdsSurviveNarrowLabels() {
-        const string name = "US&S Teardrop Crossing Bell (added: north-bell)";
-        float Width(string value) => value.Sum(character => character == '&' ? 3 : 1);
-        foreach (var family in new[] { CommandBand.AddedBellFamily, CommandBand.AddedEquipmentFamily }) {
-            Check(InventoryPresentationState.NarrowName(family, name, 36, Width) == "US&S Teardrop… (added: north-bell)",
-                "The Equipment ID follows the shortened name for both added families: " + InventoryPresentationState.NarrowName(family, name, 36, Width));
-            Check(InventoryPresentationState.NarrowName(family, name, 100, Width) == name,
-                "A wide label fits the full added name and Equipment ID");
-        }
-        Check(InventoryPresentationState.NarrowName(CommandBand.AddedBellFamily, "ÜS&S Teardrop Crossing Bell (added: ring)", 16, Width) == "… (added: ring)",
-            "Shortening cannot split a letter from its combining mark");
-        Check(InventoryPresentationState.NarrowName("Other family", name, 32, Width) == name, "The narrow format only applies to added equipment");
-    }
-    // An outliner row is fitted to the width its cell has, with the row's markers and markup measured. The full name shows
-    // where it fits; a narrow row shortens the source name and keeps "(added: <Equipment ID>)".
-    static void OutlinerRowsShortenAddedNamesOnlyWhenNarrow() {
-        const string name = "Signal 1 (added: north-signal)";
-        string Markup(string value) => "<b>+</b> " + value + "  <alpha=#99>Sylva<alpha=#FF>";
-        float Width(string value) => System.Text.RegularExpressions.Regex.Replace(value, "<[^>]*>", "").Length;
-        var row = new InventoryPresentationState.FittedRow(CommandBand.AddedEquipmentFamily, name, Markup);
-        Check(row.Full == Markup(name), "A row starts with its full name");
-        Check(row.Fit(Width(Markup(name)), Width) == Markup(name), "A row wide enough for the full name shows it unshortened: " + row.Fit(Width(Markup(name)), Width));
-        Check(row.Fit(300, Width) == Markup(name), "A widened row shows the full name");
-        Check(row.Fit(Width(Markup(name)) - 1, Width) == Markup("Signal… (added: north-signal)"),
-            "A row slightly too narrow shortens only the source name: " + row.Fit(Width(Markup(name)) - 1, Width));
-        Check(row.Fit(Width(Markup("… (added: north-signal)")), Width) == row.Full,
-            "A deep row delegates end truncation to the outline when preserving the ID would erase the source name");
-        var other = new InventoryPresentationState.FittedRow("Other family", "Grade Crossing - Allen", Markup);
-        Check(other.Fit(5, Width) == other.Full, "Other rows keep the outliner's own shortening at the end of the row");
-    }
-    static void EquipmentChoiceShowsItsModelWithoutItsCrossing() {
-        var mast = new BaseMapFixture().Objects.First(o => o.Family == SceneFamilies.CrossingMast);
-        var path = mast.Path.Substring(0, mast.Path.LastIndexOf('/'));
-        var source = new SourceCandidate(new EquipmentSource("BushnellWhittier", path), "Crossing Signal Wishbone A (1)", null,
-            null, null, "Signal 1", "Bryson Everett [mod object author/pack copy]", null, null);
-        Check(InventoryPresentationState.EquipmentSourceName(source) == "Crossing Signal Wishbone A (1)",
-            "The Use label names the model without the crossing or its internal identity");
-        Check(InventoryPresentationState.EquipmentSourceName(SourceCandidate.Bell(FakeEquipmentWorld.CrossingBell, "US&S Teardrop Crossing Bell", null))
-            == "US&S Teardrop Crossing Bell", "The Use label names the bell without its definition identifier");
-    }
-    static void EquipmentDisplayHidesInternalIdentities() {
-        var addition = new EquipmentAddition("signal-1-added", EquipmentAddition.LightGatePattern, new EquipmentSource("scene", "World/Crossings/Signal 1"), null);
-        var source = new SourceCandidate(addition.Source, "source-model", null, null, null, "Signal 1", "Gov Island", null, null);
-        Check(InventoryPresentationState.EquipmentSourceName(addition.Source, new[] { source }) == "Signal 1 at Gov Island",
-            "The stored source of an addition retains its equipment and crossing names");
-        var other = new EquipmentAddition("signal-2-added", addition.Pattern, addition.Source, null);
-        Check(InventoryPresentationState.UnbuiltEquipmentName(addition, new[] { source }) == "signal-1-added: Signal 1 at Gov Island"
-            && InventoryPresentationState.UnbuiltEquipmentName(other, new[] { source }) == "signal-2-added: Signal 1 at Gov Island",
-            "Failed copies of one source show different equipment IDs and end with the source crossing");
-        var unbuiltName = InventoryPresentationState.UnbuiltEquipmentName(addition, new[] { source });
-        Check(InventoryPresentationState.NarrowName(CommandBand.AddedEquipmentFamily, unbuiltName, 27, value => ("Edit " + value).Length)
-            == "signal-1-added: Signa…", "A narrow Edit button can shorten an unbuilt name without losing its Equipment ID");
-        Check(InventoryPresentationState.EquipmentSourceName(EquipmentSource.ForDefinition("rr/missing-bell"), Array.Empty<SourceCandidate>()) == "missing-bell",
-            "An unavailable bell definition is named after the last part of its identifier, not its kind");
-        var unloaded = new EquipmentAddition("west", EquipmentAddition.LightGatePattern, new EquipmentSource("scene", "World/Crossings/Gone/Signal 3"), null);
-        Check(InventoryPresentationState.UnbuiltEquipmentName(unloaded, Array.Empty<SourceCandidate>()) == "west: Signal 3",
-            "An unbuilt light or gate whose source is not loaded is named after the last element of its source path");
-        var unavailableBell = new EquipmentAddition("ring", EquipmentAddition.BellPattern, EquipmentSource.ForDefinition("rr/bell-uss-teardrop"), null);
-        Check(InventoryPresentationState.UnbuiltEquipmentName(unavailableBell, null) == "ring: bell-uss-teardrop",
-            "An unbuilt bell whose definition is unavailable is named after its identifier's last part");
-        Check(InventoryPresentationState.UnbuiltEquipmentName(unavailableBell, new[] { SourceCandidate.Bell("rr/bell-uss-teardrop", "US&S Teardrop Crossing Bell", "refused") }) == "ring: US&S Teardrop Crossing Bell",
-            "An unbuilt bell whose definition is available uses its metadata name");
-        Check(InventoryPresentationState.EquipmentSourceName(SourceCandidate.Bell("rr/bell-plain", null, null)) == "bell-plain",
-            "A bell definition without a name is offered under its identifier's last part");
-        Check(InventoryPresentationState.EquipmentSourceName(SourceCandidate.UnavailableBells(EquipmentAddition.BellsUnavailable)) == "Bell",
-            "The rejected row that stands for unavailable bell definitions is not an addition and keeps the name Bell");
-        var identity = new TargetIdentity("scene", "World/Crossings/CrankyAnt Scene Patcher equipment author:pack signal-1-added", "OwnedEquipment");
-        var added = new SceneObservation(new object(), identity, CommandBand.AddedEquipmentFamily, true, Array.Empty<double>(), Array.Empty<double>(),
-            Array.Empty<string>(), Array.Empty<string>(), new[] { "Missing object at " + identity.Path }, null, displayName: "Signal 1 (added: north-signal)");
-        var copied = JObject.Parse(PatchEditingSession.CopyId(new[] { "rr/test-map" }, added));
-        var target = copied["target"];
-        Check((string)target["scene"] == "scene" && (string)target["path"] == identity.Path && (string)target["component"] == "OwnedEquipment",
-            "Copy ID writes the scene, internal path and component to the target JSON");
-        var candidate = new SelectionCandidate(added.Handle, SelectionIdentity.SceneObject(added.Identity), added.DisplayName);
-        Check(CommandBand.ChoiceLine("Object", 1, 1, candidate.Identity) == "Object: scene/World/Crossings/CrankyAnt Scene Patcher equipment author:pack signal-1-added [OwnedEquipment].",
-            "The footer shows the full target identity even before opening Details");
-    }
-    static void WorldChoicesKeepAddedEquipmentIds() {
-        var identity = new TargetIdentity("scene", "World/Crossings/Owned equipment bell-2", "OwnedEquipment");
-        var added = new SceneObservation(new object(), identity, CommandBand.AddedBellFamily, true, Array.Empty<double>(), Array.Empty<double>(),
-            Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null, displayName: "US&S Teardrop Crossing Bell (added: north-bell)");
-        var label = added.Family + ": " + identity.Path;
-        Check(CommandBand.ChoiceLabel(label, new[] { label }, 34, added) == "US&S Teardrop… (added: north-bell)",
-            "A long world choice retains the Equipment ID after the shortened name: " + CommandBand.ChoiceLabel(label, new[] { label }, 34, added));
     }
     static void NumericPlacementLeavesWorldInputBlockedOnlyDuringAnEdit() {
         var current = new[] { "8", "2", "3", "0", "90", "0" };
@@ -466,16 +351,7 @@ static class CommandBandTests {
         Check(CommandBand.CandidateDetailsReason(0) == "Click a marking or track in the world first." && CommandBand.CandidateDetailsReason(1) == null && CommandBand.CandidateDetailsReason(3) == null,
             "The details of a world choice open only once something was clicked");
         Check(CommandBand.NotEditable("the marker is inside a crossing") == "Not editable: the marker is inside a crossing", "An object of a supported family that cannot be edited keeps its own reason");
-        // An added light or gate is a supported family: its edits are on its crossing's Connections tab, so it is not inspection only.
-        Check(CommandBand.InspectionOnly(CommandBand.AddedEquipmentFamily, false) == null && CommandBand.InspectionOnly("Crossing light", false).StartsWith("Not yet supported: ", StringComparison.Ordinal)
-            && CommandBand.InspectionOnly("Crossing light", true) == null, "An added light or gate is not inspection only; another family without an edit is");
-        var operations = CommandBand.AddedEquipmentOperations("Signal 1 (added)");
-        Check(operations == "Signal 1 (added). Edit it on its crossing controller" && CommandBand.Refusal(operations) == null, "Its supported edits name the crossing controller: " + operations);
-        // An added bell is a supported family of its own, edited on its crossing's Connections tab as well.
-        var bellOperations = CommandBand.AddedEquipmentOperations("Brass bell (added)");
-        Check(CommandBand.InspectionOnly(CommandBand.AddedBellFamily, false) == null && CommandBand.IsAddedFamily(CommandBand.AddedBellFamily) && !CommandBand.IsAddedFamily("Crossing bell")
-            && bellOperations == "Brass bell (added). Edit it on its crossing controller" && CommandBand.Refusal(bellOperations) == null,
-            "An added bell is not inspection only and names where it is edited: " + bellOperations);
+        Check(CommandBand.InspectionOnly("Crossing light", false).StartsWith("Not yet supported: ", StringComparison.Ordinal) && CommandBand.InspectionOnly("Crossing light", true) == null, "Another family without an edit is inspection only");
         // A hierarchy path that more than one object holds: no edit, with the reason under Supported edits.
         Check(CommandBand.SharedPath(1) == null && CommandBand.SharedPath(0) == null, "A path one object holds can be edited");
         Check(CommandBand.SharedPath(2) == "2 objects have this hierarchy path. A scene patch file target can't single out this object"
@@ -559,11 +435,6 @@ static class CommandBandTests {
             new[] { "Fixed placement and activity", "Uses fixed placement" }, new[] { null, "Its state can't be read" }, new[] { " ", "Its state can't be read" } })
             Check(CommandBand.EditReason(row[0]) == row[1], "The editing message gives the object's own reason: " + row[1] + " / " + CommandBand.EditReason(row[0]));
         Check(!CommandBand.EditReason(CommandBand.NotYetSupported("x")).Contains("Object tab"), "The editing message does not send the user to another tab");
-        // An added light, gate or bell is edited on its crossing controller's Connections tab: its editing message and the
-        // The disabled controls name the same route as Supported edits.
-        foreach (var name in new[] { "Brass bell (added)", "Signal 1 (added)" })
-            Check(CommandBand.EditReason(CommandBand.AddedEquipmentOperations(name)) == "Edit it on its crossing controller",
-                "The editing message of added equipment names its edit route: " + CommandBand.EditReason(CommandBand.AddedEquipmentOperations(name)));
         // No placement mode moves a crossing pad: each is inactive for a pad, with the one reason.
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
             Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Crossing pad marker", CrossingPadScene.Structure, CommandBand.PadOperations)), mode, false) == CommandBand.PadFollowsTrack, "Placement mode " + mode + " is inactive for a crossing pad");
@@ -666,7 +537,6 @@ static class CommandBandTests {
             "Src/RailroaderScenePatcher.Core/ShownNumber.cs|0.###",   // the shared formatter itself
             "Src/RailroaderScenePatcher.Core/Bindings.cs|R",          // TrackLocation.ToString, a key form
             "Src/RailroaderScenePatcher/BridgeWorld.cs|R",            // the bridge's state signature
-            "Src/RailroaderScenePatcher.Core/CrossingEquipment.cs|R", // the verification record, whose tolerances need full precision
             "Src/RailroaderScenePatcher/NativeDiagnostics.cs|F1",     // the game's own warning text, matched exactly
             "Src/RailroaderScenePatcher/TrackMarkerWorld.cs|F1",      // the game's own warning text, matched exactly
             "Src/RailroaderScenePatcher/CrossingPadWorld.cs|X16",     // the pad geometry signature's mesh hash
@@ -779,7 +649,7 @@ static class CommandBandTests {
         Check(CommandBand.ChoiceLabel(twins[0], twins) != CommandBand.ChoiceLabel(twins[1], twins), "The two labels differ");
         Check(CommandBand.ChoiceLabel("Track segment Sdb78", new[] { "Track segment Sdb78", "Track segment S9728" }) == "Track segment Sdb78", "A track's label is kept");
         Check(CommandBand.ChoiceLabel(offered[0], offered, 12) == "wh-e-wate...", "A label longer than its room is cut at the end");
-        Check(CommandBand.ChoiceLabel(null, offered) == "" && AddedChoicesKeepTheirVisibleName(), "No label gives none; added-object list rows and candidate captions keep their visible name");
+        Check(CommandBand.ChoiceLabel(null, offered) == "", "No label gives none");
     }
     static SceneObservation Baked(string path, string groupPath, bool active = true) => new SceneObservation(new object(),
         new TargetIdentity("scene", path, "UnityEngine.Transform"), groupPath == null ? SceneObjectRules.Family : SceneObjectRules.ChildFamily, active, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
@@ -891,7 +761,6 @@ static class CommandBandTests {
     }
     static void AnOpenedFormScrollsIntoView() {
         // current, top, bottom, view, content: distances in units from the top of the scrolled content.
-        // The walkthrough: Use on a bell row near the bottom of the Connections tab opened the form at the tab's top.
         Check(CommandBand.RevealOffset(900, 0, 220, 400, 1400) == 0, "A form at the top of the tab, above the view, scrolls the tab to its top");
         Check(CommandBand.RevealOffset(100, 150, 300, 400, 1400) == 100, "A form already in view leaves the scroll where it is");
         Check(CommandBand.RevealOffset(0, 600, 800, 400, 1400) == 400, "A form below the view comes up until its bottom is in view");
@@ -908,18 +777,6 @@ static class CommandBandTests {
         var line = CommandBand.WindowLog("icon clicked", true, true, new float[] { 0, 520, 570, 600, 2560, 1440 });
         Check(line == "Scene Patcher window icon clicked: open, object active, at 0, 520 size 570 x 600 on a screen of 2560 x 1440.", "The icon click line: " + line);
         Check(CommandBand.WindowLog("opened as it was when the Map Editor was left", false, false, new float[] { 0, 0, 0, 0, 1920, 1080 }).Contains(": closed, object inactive,"), "A closed, inactive window says so");
-    }
-    static bool AddedChoicesKeepTheirVisibleName() {
-        SceneObservation Added(string id) => new SceneObservation(new object(),
-            new TargetIdentity("scene", "World/Roads Sylva/Grade Crossing - Allen/CrankyAnt Scene Patcher equipment crankyant:maptest " + id, "OwnedEquipment"),
-            "Added light or gate", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Inspection only", displayName: "Signal 1 (added)");
-        var entries = new[] { Added("signal-1-added-2"), Added("signal-1-added-3") };
-        var labels = entries.Select(entry => entry.Family + ": " + entry.Identity.Path).ToArray();
-        for (var i = 0; i < entries.Length; i++) {
-            if (CommandBand.ChoiceLabel(labels[i], labels, 60, entries[i]) != "Signal 1 (added)") return false;
-        }
-        return true;
     }
     static void AClickOnTheInspectedRowClearsTheInspection() {
         object inspected = new object(), other = new object();

@@ -33,9 +33,13 @@ You can duplicate an entire group, such as a station building with its parts, or
 
 1. Left-click the ground to place the object at the ghost's position. The mod object keeps the source object's rotation.
 
-   A crossing mast joins the nearest crossing controller within 100 m, and that controller operates the copy's lights and gate. If several controllers within range are within 1 cm of the nearest distance, select one in the Duplicate window and click **Place**. If none is within 100 m, choose a point closer to a crossing controller.
+   For a crossing mast, Scene Patcher joins the copy to the nearest controller within 100 m. If several controllers are within 1 cm of the nearest distance, choose one in the Duplicate window. If none is within 100 m, choose a point closer to a crossing controller.
 
    To stop placing without adding the object, click **Release** or press Esc. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
+
+### Duplicate a crossing mast
+
+The selected controller drives the duplicate's lights and gate, so the mast signals with that crossing. To move the mast after placement, edit it as an [existing crossing mast](moving-crossing-equipment.md).
 
 After placement, the window shows all four tabs for the mod object. The outliner lists it under its new location. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
 

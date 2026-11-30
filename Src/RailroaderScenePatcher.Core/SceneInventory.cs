@@ -22,12 +22,6 @@ namespace RailroaderScenePatcher.Core {
     // A scene that knows which observations belong with an object: the object itself, the observed parts of its
     // hierarchy and the objects this patcher keeps for it, such as the spans it owns for a crossing. An edit of the
     // object can change, add or remove those and no other observation.
-    // A scene that holds objects this patcher created at runtime, such as added crossing equipment. They are the patcher's
-    // own state, never inventory: the inventory takes no observation of them from any discovery or re-observation, so they
-    // neither add entries nor make the snapshot stale.
-    public interface IOwnedObjectScene {
-        bool IsOwned(object handle);
-    }
     // A scene that names the object an observed object stands in directly: its parent in the hierarchy. It reads the
     // object behind the handle and nothing else; null when that object is gone.
     public interface IHolderScene {
@@ -109,15 +103,13 @@ namespace RailroaderScenePatcher.Core {
     // skips them, as a discovery that starts at that moment would not find them: the observations that depended on them
     // then differ, and a component no observation depends on changes nothing.
     public static class DiscoveryWalk {
-        // read returns false when the owner walk stops: no further owner is read. family returns null for no candidate. owned
-        // marks the patcher's own runtime objects, such as added crossing equipment: they are dropped at the loaded check, so
-        // they are never read, classified or observed, and their runtime state never makes a snapshot stale.
+        // read returns false when the owner walk stops. family returns null for a component without a candidate.
         public static IEnumerable<SceneObservation> Steps<T>(Func<IEnumerable<T>> find, Func<T, bool> loaded, Func<T, bool> read, Action afterReads,
-            Func<T, string> family, Action beforeObservations, Func<T, string, SceneObservation> observe, Func<T, bool> owned = null) {
+            Func<T, string> family, Action beforeObservations, Func<T, string, SceneObservation> observe) {
             var found = find();
             yield return null;
             var all = new List<T>();
-            foreach (var component in found) { if (loaded(component) && (owned == null || !owned(component))) all.Add(component); yield return null; }
+            foreach (var component in found) { if (loaded(component)) all.Add(component); yield return null; }
             foreach (var owner in all) {
                 if (loaded(owner) && !read(owner)) break;
                 yield return null;
@@ -375,8 +367,7 @@ namespace RailroaderScenePatcher.Core {
             return new InspectedTarget(maps, entry);
         }
         // The observations that are inventory: every one except those of the patcher's own runtime objects.
-        IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation> observations) => observations.Where(o => o != null && !Owned(o));
-        bool Owned(SceneObservation observation) => scene is IOwnedObjectScene owned && owned.IsOwned(observation.Handle);
+        IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation> observations) => observations.Where(o => o != null);
         public void Refresh() {
             // A pass belongs to the snapshot it started against.
             CancelFreshnessCheck();
@@ -538,7 +529,7 @@ namespace RailroaderScenePatcher.Core {
                         return;
                     }
                     var current = check.Current;
-                    if (current == null || Owned(current)) continue;
+                    if (current == null) continue;
                     // More observations than entries, or a second match of one entry, cannot become equal again.
                     if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + current.Identity.Label);
                     for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.SameObjectObservations[i] = current;

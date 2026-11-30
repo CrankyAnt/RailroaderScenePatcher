@@ -107,7 +107,7 @@ namespace RailroaderScenePatcher {
         internal static string RowName(SceneObservation row) => row.GroupPath != null && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
 
         static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
-            : row.GroupPath != null || CommandBand.IsAddedFamily(row.Family) || row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
+            : row.GroupPath != null || row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
 
         static IReadOnlyDictionary<SceneObservation, string> modObjectNames = new Dictionary<SceneObservation, string>();
@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher {
             var names = new Dictionary<SceneObservation, string>();
             if (entries.Any(e => ModObjects.IsPath(e.Identity.Path))) {
                 var hidden = SignGroupsFor(entries).Hidden;
-                var groups = entries.Where(e => !hidden.Contains(e) && !IsNativeSpan(e) && !CommandBand.IsAddedFamily(e.Family))
+                var groups = entries.Where(e => !hidden.Contains(e) && !IsNativeSpan(e))
                     .GroupBy(e => {
                         var kind = ClassOf(e);
                         return (kind.Category, Kind: kind.Kind ?? e.Family);
@@ -163,7 +163,7 @@ namespace RailroaderScenePatcher {
         // with a sequence number (SharedPathSequence), numbered by where the game placed them.
         static void NumberSharedPaths(IReadOnlyList<SceneObservation> entries) {
             var names = new Dictionary<SceneObservation, string>();
-            foreach (var group in entries.Where(e => e.GroupPath == null && !CommandBand.IsAddedFamily(e.Family)).GroupBy(e => e.Identity.Scene + "|" + e.Identity.Path + "|" + e.Identity.Component).Where(g => g.Count() > 1)) {
+            foreach (var group in entries.Where(e => e.GroupPath == null).GroupBy(e => e.Identity.Scene + "|" + e.Identity.Path + "|" + e.Identity.Component).Where(g => g.Count() > 1)) {
                 var rows = group.ToArray();
                 var points = rows.Select(r => r.GamePosition != null && r.GamePosition.Count >= 2 ? new[] { r.GamePosition[0], r.GamePosition[1] }
                     : HasPosition(r) ? new[] { r.Position[0], r.Position[2] } : new[] { 0.0, 0.0 }).ToArray();
@@ -489,11 +489,10 @@ namespace RailroaderScenePatcher {
         // row's markers mean, and for a group or a part the window's word for it. It names no rule: only what the
         // outliner itself shows.
         internal static string Tooltip(Result result, SceneObservation item, bool changed, FailureKind? failure) {
-            var equipment = CommandBand.IsAddedFamily(item.Family);
             string[] shown = null;
             result?.Shown.TryGetValue(item, out shown);
             var lines = new List<string> { OwnName(item) };
-            if (!equipment) lines.Add(item.Identity.Path);
+            lines.Add(item.Identity.Path);
             // A group says that it is a group of scene objects, and a part names its group: the same in both views.
             var groupPath = GroupPathOf(result?.Signs, item);
             if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
@@ -511,8 +510,7 @@ namespace RailroaderScenePatcher {
             if (failure != null) lines.Add(CommandBand.FailureTooltipLine(failure.Value));
             else if (changed) lines.Add(ChangedLine);
             if (item.Problems.Count != 0) {
-                if (equipment) lines.Add("Detected problems: " + item.Problems.Count + ". See Detected problems on the Object tab.");
-                else lines.AddRange(item.Problems.Select(problem => "Problem: " + problem));
+                lines.AddRange(item.Problems.Select(problem => "Problem: " + problem));
             }
             return String.Join("\n", lines).Replace("<", "\\u003c").Replace(">", "\\u003e");
         }

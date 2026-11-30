@@ -1191,12 +1191,6 @@ namespace RailroaderScenePatcher {
         }
         string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<string> offers = null) {
             var observation = candidate.Observation;
-            if (CommandBand.IsAddedFamily(observation?.Family)) {
-                var state = offers != null && !observation.Active ? " [inactive]" : "";
-                var name = InventoryPresentationState.NarrowName(observation.Family, observation.DisplayName, LabelMaximumWidth,
-                    value => textStyle.CalcSize(new GUIContent(prefix + value + state)).x);
-                return prefix + name + state;
-            }
             return prefix + (offers != null ? CommandBand.ChoiceLabel(candidate.Choice.Label, offers, 60, observation)
                 : Short(observation?.DisplayName ?? candidate.Choice.Label));
         }

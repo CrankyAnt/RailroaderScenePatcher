@@ -176,12 +176,9 @@ namespace RailroaderScenePatcher {
                 }).ToArray();
                 var roleDetails = String.Join("\n", roles);
                 foreach (var role in roles) WrappedLine(builder, Literal(role)).Tooltip("Role segments", roleDetails);
-            } else if (equipmentSource != null) {
-                Line(builder, "<b>Equipment form</b> " + Literal(equipmentLabel ?? EquipmentKind), "Equipment form", "Switch to the full window to preview or apply this equipment form.", LineHeight);
-                CompactPositionOnlyLine(builder);
             } else {
                 CompactPositionOnlyLine(builder);
-                Line(builder, "<style=Footnote>Switch to the full window to edit coverage or equipment.</style>", null, null, LineHeight);
+                Line(builder, "<style=Footnote>Switch to the full window to edit coverage.</style>", null, null, LineHeight);
             }
         }
 
@@ -331,7 +328,7 @@ namespace RailroaderScenePatcher {
         }
 
         // The buttons that start a world choice, then Set and Picked or Cancel from the tab's track location row. An
-        // open coverage form has its three role choices instead; a crossing's coverage and equipment rows stay in the
+        // open coverage form has its three role choices instead; a crossing's coverage rows stay in the
         // full window.
         Act[] CompactConnectionsActs() {
             var coverage = CommandBand.EditsCoverage(selected.Identity);

@@ -177,7 +177,6 @@ namespace RailroaderScenePatcher.Core {
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Spawn points do not support track-marker relationships.");
             if (state?.Coverage != null) throw new InvalidOperationException("Spawn points do not support crossing-coverage relationships.");
-            if (state?.Equipment != null) throw new InvalidOperationException("Spawn points do not support crossing-equipment relationships.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         }
         public object Capture(object target) => world.Observe(target);

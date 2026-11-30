@@ -134,7 +134,7 @@ static class OutlinerGroupingTests {
             Func<SceneObservation, bool> changed = row => TargetIdentity.SameObject(target, row.Identity);
             Check(inventory.Entries.All(row => !changed(row)), "no row is the crossing object's own target");
             bool Added(SceneObservation row) => InventoryPresentationState.IsAdded(row, modId);
-            var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(changed, modId, null), null);
+            var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(changed, modId), null);
             Check(rows.Select(r => r.Identity.Path).SequenceEqual(copied.Select(r => r.Identity.Path)), "the Changed filter lists the copy's crossbucks and pad and no object of the source or of the second mod (got " + String.Join(", ", rows.Select(r => r.Identity.Path)) + ")");
             Check(copied.All(Added) && !own.Any(Added) && !theirs.Any(Added), "the copy's parts are added objects; the source's and the second mod's copy's are not");
             Check(CommandBand.RowText(CommandBand.RowMarkers(false, changed(copied[0]), Added(copied[0])), "Sign-Crossing0 (1)") == "+ Sign-Crossing0 (1)"
@@ -143,69 +143,19 @@ static class OutlinerGroupingTests {
             var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", true, null);
             Check(tree.Listed == copied.Length && OutlinerGrouping.Summary(tree, inventory.Entries) == copied.Length + " of " + inventory.Entries.Count + " objects", "the Changed count line counts the copy's rows (got " + OutlinerGrouping.Summary(tree, inventory.Entries) + ")");
             // Edited by the second mod, its copy is the added one and the first mod's is not.
-            var second = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, secondMod, null), null);
+            var second = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, secondMod), null);
             Check(second.SequenceEqual(theirs) && theirs.All(r => InventoryPresentationState.IsAdded(r, secondMod)) && !copied.Any(r => InventoryPresentationState.IsAdded(r, secondMod)), "for the second mod only its own copy is added and listed under Changed");
             // Without an edited mod no mod object is added and Changed lists nothing.
-            Check(OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(null, null, null), null).Count == 0
+            Check(OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(null, null), null).Count == 0
                 && !copied.Concat(theirs).Any(r => InventoryPresentationState.IsAdded(r, null) || InventoryPresentationState.IsAdded(r, "")), "without an edited mod nothing is added or listed under Changed");
-            // Any other mod object of the edited mod counts as added with its parts; a light the patcher added to a
-            // crossing is added whatever the edited mod, as before.
+            // Any other mod object of the edited mod counts as added with its parts.
             var other = ModObjects.Path(Dealer, modId, "mod-object-bryson-coal-dealer");
-            var light = Entry(Allen + "/Signal 1 copy", SceneFamilies.AddedEquipment, 0, 0);
-            Check(Added(Entry(other, Baked, 0, 0)) && Added(Entry(other + "/Heap", Baked, 0, 0, groupPath: other)) && !Added(Entry(Dealer, Baked, 0, 0)) && !Added(null)
-                && InventoryPresentationState.IsAdded(light, secondMod) && InventoryPresentationState.IsAdded(light, null) && !InventoryPresentationState.ChangedOrMade(row => false, modId, null)(light),
-                "every mod object of the edited mod with its parts is added and a map object is not; an added light keeps its + and, without the edited mod's scope, is not listed under Changed");
-            Check(!copied.Any(r => InventoryPresentationState.IsAdded(r, LoadedMod.PatcherId)) && OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, LoadedMod.PatcherId, null), null).Count == 0,
+            Check(Added(Entry(other, Baked, 0, 0)) && Added(Entry(other + "/Heap", Baked, 0, 0, groupPath: other)) && !Added(Entry(Dealer, Baked, 0, 0)) && !Added(null),
+                "every mod object of the edited mod with its parts is added and a map object is not");
+            Check(!copied.Any(r => InventoryPresentationState.IsAdded(r, LoadedMod.PatcherId)) && OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, LoadedMod.PatcherId), null).Count == 0,
                 "the patcher's ID makes no mod object added or listed under Changed");
             Check(ModObjects.MadeBy(copy, modId) && ModObjects.MadeBy(copy + "/Crossing Pad", modId) && !ModObjects.MadeBy(foreign, modId) && !ModObjects.MadeBy(Stenzel, modId) && !ModObjects.MadeBy(copy, null),
                 "a mod object is the mod's whose ID its mark carries");
-        } finally {
-            OutlinerGrouping.Scene = null; OutlinerGrouping.ByPlace = false; OutlinerGrouping.LogPending = true; OutlinerGrouping.InvalidatePlaces();
-        }
-    }
-    // A light, gate or bell the patcher added for the edited mod is listed under Changed with its crossing controller,
-    // which the mod changes; one another mod added keeps its + but is not listed. The wrapper the game lists as the added
-    // object carries the supplying mod's ID in its name, as in the game: "CrankyAnt Scene Patcher equipment
-    // crankyant:crossing-detection-fixture signal-1-added" below Grade Crossing - Bryson Everett.
-    static void AddedEquipmentOfTheEditedModIsListedUnderChanged() {
-        const string edited = "crankyant/fixed-placement-fixture", secondMod = "othermod/rail-extras";
-        var controller = Entry(Allen, "Grade crossing controller", 25100, -700);
-        var light = Entry(Allen + "/CrankyAnt Scene Patcher equipment crankyant:fixed-placement-fixture signal-1-a", SceneFamilies.AddedEquipment, 25104, -704, displayName: "Signal 1 (added: signal-1-a)");
-        var bell = Entry(Allen + "/CrankyAnt Scene Patcher equipment crankyant:fixed-placement-fixture bell", SceneFamilies.AddedBell, 25105, -705, displayName: "Brass bell (added: bell)");
-        var theirLight = Entry(Allen + "/CrankyAnt Scene Patcher equipment othermod:rail-extras signal-1-a", SceneFamilies.AddedEquipment, 25106, -706, displayName: "Signal 1 (added: signal-1-a)");
-        // A mod whose ID starts with the edited mod's ID is another mod.
-        var longer = Entry(Allen + "/CrankyAnt Scene Patcher equipment crankyant:fixed-placement-fixture-2 signal-1-b", SceneFamilies.AddedEquipment, 25107, -707, displayName: "Signal 1 (added: signal-1-b)");
-        var mast = Entry(Allen + "/Signal 1/Signal 1", "Crossing mast", 25102, -702);
-        var scene = new Inventory();
-        scene.Objects.AddRange(new[] { controller, mast, light, bell, theirLight, longer });
-        var inventory = new SceneInventory(scene); inventory.Refresh();
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = new World();
-        OutlinerGrouping.LogPending = false;
-        try {
-            // The addition lives in the controller's modification: the scene patch file targets the controller alone.
-            Func<SceneObservation, bool> changed = row => ReferenceEquals(row, controller);
-            string Paths(IEnumerable<SceneObservation> rows) => String.Join(", ", rows.Select(r => r.Identity.Path));
-            var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(changed, "crankyant/scene-patcher", edited), null);
-            Check(rows.SequenceEqual(new[] { controller, light, bell }), "the Changed filter lists the controller with the light and bell the edited mod added, and not another mod's (got " + Paths(rows) + ")");
-            var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", true, null);
-            Check(OutlinerGrouping.Summary(tree, inventory.Entries) == "3 of 6 objects", "the Changed count line counts the added light and bell (got " + OutlinerGrouping.Summary(tree, inventory.Entries) + ")");
-            Check(new[] { light, bell, theirLight, longer }.All(r => InventoryPresentationState.IsAdded(r, "crankyant/scene-patcher")) && !InventoryPresentationState.IsAdded(mast, "crankyant/scene-patcher"),
-                "every added light, gate or bell keeps its +, whichever mod added it");
-            bool AddedHere(SceneObservation row, string scope) => InventoryPresentationState.IsAddedByEditedMod(row, "crankyant/scene-patcher", scope);
-            Check(AddedHere(light, edited) && AddedHere(bell, edited) && !AddedHere(theirLight, edited)
-                && !AddedHere(longer, edited) && !AddedHere(light, null) && AddedHere(theirLight, secondMod),
-                "the Changes badge attributes added equipment to its exact scene patch file scope");
-            // Edited by the second mod, its light is listed and the first mod's are not.
-            var second = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, "crankyant/scene-patcher", secondMod), null);
-            Check(second.SequenceEqual(new[] { theirLight }), "for the second mod only its own added light is listed under Changed (got " + Paths(second) + ")");
-            // Without an edited mod no added equipment is listed.
-            Check(OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(null, null, null), null).Count == 0, "without an edited mod Changed lists nothing");
-            // The game names the wrapper with the same rule the outliner reads.
-            var addition = new EquipmentAddition("signal-1-a", EquipmentAddition.LightGatePattern, new EquipmentSource(SceneName, Allen + "/Signal 1/Signal 1"), null, edited);
-            Check(Allen + "/" + addition.WrapperName == light.Identity.Path && EquipmentAddition.AddedBy(light.Identity.Path, edited) && !EquipmentAddition.AddedBy(theirLight.Identity.Path, edited)
-                && !EquipmentAddition.AddedBy(longer.Identity.Path, edited) && !EquipmentAddition.AddedBy(mast.Identity.Path, edited) && !EquipmentAddition.AddedBy(light.Identity.Path, null),
-                "an added object's wrapper name carries the supplying mod's ID (got " + addition.WrapperName + ")");
         } finally {
             OutlinerGrouping.Scene = null; OutlinerGrouping.ByPlace = false; OutlinerGrouping.LogPending = true; OutlinerGrouping.InvalidatePlaces();
         }
@@ -276,8 +226,6 @@ static class OutlinerGroupingTests {
             // A crossing with a controller: the controller holds its mast, pad and detection span.
             Entry(Allen, "Grade crossing controller", 25100, -700), Entry(Allen + "/Track 1 East", "Track span", 25101, -701, holderPath: Allen),
             Entry(Allen + "/Signal 1/Signal 1", "Crossing mast", 25102, -702), Entry(Allen + "/Crossing Pad", "Crossing pad marker", 25103, -703),
-            // A light and a bell the patcher added stand with the crossing's own equipment, under the names the inventory gives them.
-            Entry(Allen + "/Signal 1 copy", SceneFamilies.AddedEquipment, 25104, -704, displayName: "Signal 1 (added)"), Entry(Allen + "/Brass bell", SceneFamilies.AddedBell, 25105, -705, displayName: "Brass bell (added)"),
             // A crossing without one: its crossing object is one node; its whistle sign is a sign.
             Entry(Stenzel + "/Sign-Crossing0 (2)", Baked, 12310, 5812, "Grade crossing"), Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing"),
             Entry(Stenzel + "/Crossing Pad", "Crossing pad marker", 12310, 5814), Entry(Stenzel + "/Whistle Sign E", "Generic track marker", 12400, 5900),
@@ -320,9 +268,9 @@ static class OutlinerGroupingTests {
             Check(Find(Find(sign.Children, "Bryson").Children, "Yard Limit") != null && Find(sign.Children, "Whistle Sign E") != null, "a sign in a sign container and a whistle sign at a crossing are signs of their own");
             // Crossings: the controller is the row that holds its equipment; a crossing without one is one node.
             var controller = Find(tree.Tops, "Grade Crossing - Allen");
-            Check(controller?.Row != null && controller.Children.Select(c => c.Label).SequenceEqual(new[] { "Signal 1", "Signal 1 (added)", "Brass bell (added)", "Crossing Pad", "Track 1 East" }) && controller.Count == 6, "a crossing controller holds its mast, the added light and bell, its pad and its detection span (got " + (controller == null ? "none" : Shape(controller.Children)) + ")");
+            Check(controller?.Row != null && controller.Children.Select(c => c.Label).SequenceEqual(new[] { "Signal 1", "Crossing Pad", "Track 1 East" }) && controller.Count == 4, "a crossing controller holds its mast, its pad and its detection span (got " + (controller == null ? "none" : Shape(controller.Children)) + ")");
             var copiedParts = controller.Children.Where(c => c.Row.Family != SceneFamilies.TrackSpan).Reverse().Select(c => c.Row);
-            Check(OutlinerGrouping.CrossingPartLabels(copiedParts).SequenceEqual(new[] { "Signal 1", "Signal 1 (added)", "Brass bell (added)", "Crossing Pad" }),
+            Check(OutlinerGrouping.CrossingPartLabels(copiedParts).SequenceEqual(new[] { "Signal 1", "Crossing Pad" }),
                 "the crossing's copied parts read in outliner order with the same names regardless of inventory order");
             var crossing = Find(tree.Tops, "Crossing Unprotected - Stenzel");
             Check(crossing != null && crossing.Row == null && crossing.Children.Select(c => c.Label).SequenceEqual(new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)", "Crossing Pad" }) && crossing.Count == 3,
@@ -333,7 +281,7 @@ static class OutlinerGroupingTests {
             // The place view: every place the world names, also without objects, in alphabetical order.
             OutlinerGrouping.ByPlace = true;
             var byPlace = OutlinerGrouping.Build(all, inventory.Entries, "", false, null);
-            Check(byPlace.Tops.Select(t => t.Label + ":" + t.Count).SequenceEqual(new[] { "Bryson:8", "Connelly Creek:1", "Log Camp:0", "Sylva:11", "Whittier:4" }), "every place is a top-level node, also without objects (got " + String.Join(", ", byPlace.Tops.Select(t => t.Label + ":" + t.Count)) + ")");
+            Check(byPlace.Tops.Select(t => t.Label + ":" + t.Count).SequenceEqual(new[] { "Bryson:8", "Connelly Creek:1", "Log Camp:0", "Sylva:9", "Whittier:4" }), "every place is a top-level node, also without objects (got " + String.Join(", ", byPlace.Tops.Select(t => t.Label + ":" + t.Count)) + ")");
             Check(byPlace.Tops[0].Children.Select(c => c.Label).SequenceEqual(new[] { "Industry building", "Lights", "Mileposts", "Sign" }), "a place holds its categories in alphabetical order");
             Check(OutlineTree.Violations(byPlace.Tops, true, byPlace.Tops.Select(t => t.Label)).Count == 0 && OutlineTree.Violations(tree.Tops, false, byPlace.Tops.Select(t => t.Label)).Count == 0, "both views keep the rules of the tree");
 
@@ -371,7 +319,6 @@ static class OutlinerGroupingTests {
         InspectionOnlyRowsStandUnderTheirCategory();
         AMovedObjectIsListedWhereItNowStands();
         AModObjectAndItsPartsCountAsAdded();
-        AddedEquipmentOfTheEditedModIsListedUnderChanged();
         Console.WriteLine("PASS: outliner grouping");
     }
 }
