@@ -22,6 +22,9 @@ static class MultipleModTests {
     public static void Run() {
         DiscoveryConsidersOnlyDeclaringApplicableMods();
         ApplicationFollowsNativeLoadOrder();
+        CompetingMarkerIdsFailBeforeEitherApplies();
+        APartMarkerIdClaimsTheSameIdAsAReplacement();
+        EditorChecksApplicableAndUnsavedDeclarations();
         PrerequisitesOrderOperationsIndependentOfArrayOrder();
         SameObjectFromSeveralModsGivesOneInformationalNotice();
         FailuresStayInsideTheirScenePatchFileOrOperation();
@@ -95,6 +98,93 @@ static class MultipleModTests {
             Check(reversed ? secondIndex < firstIndex : firstIndex < secondIndex, "Every operation of an earlier mod runs before those of a later mod");
             Check(sign.X == (reversed ? 10 : 20), "The later mod in load order writes the shared object last, without arbitration");
         }
+    }
+
+    static string MarkerId(string path, string id) =>
+        "\"replace\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\"},\"markerId\":\"" + id + "\",\"dependsOn\":[]}";
+
+    static void CompetingMarkerIdsFailBeforeEitherApplies() {
+        foreach (var reversed in new[] { false, true }) {
+            var world = new FakeMarkerWorld();
+            var first = new FakeMarker { Id = "Mfirst", Segment = "Sjdl", End = "a", Distance = 10 };
+            var second = new FakeMarker { Id = "Msecond", Segment = "S9sc", End = "a", Distance = 20 };
+            world.Objects["first"] = new List<object> { first };
+            world.Objects["second"] = new List<object> { second };
+            world.Load(first);
+            world.Load(second);
+            var scene = new SceneCapabilities(() => world.MapIds);
+            scene.Add(new TrackMarkerScene(world, Capability.Unchecked));
+            var runtime = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game");
+            var a = LoadedMod.Read("a/first", Info("First", Patcher), Doc(MarkerId("first", "Mshared") + ",\"independent\":{\"target\":{\"scene\":\"s\",\"path\":\"first\",\"component\":\"Track.TrackMarker\"},\"active\":false,\"dependsOn\":[]}"));
+            var b = LoadedMod.Read("b/second", Info("Second", Patcher), Doc(MarkerId("second", "Mshared")));
+            var wrongMap = LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), Doc(MarkerId("second", "Mshared"), "elsewhere"));
+            var undeclared = LoadedMod.Read("d/no-dependency", Info("Undeclared"), Doc(MarkerId("second", "Mshared")));
+            var order = (reversed ? new[] { b, a } : new[] { a, b }).Concat(new[] { wrongMap, undeclared }).ToArray();
+            IReadOnlyList<LoadedScenePatchFile> result = null;
+            var log = RecordingLog.Capture(false, () => { result = runtime.ApplyLoaded(order, null); runtime.ApplyLoaded(order, null); });
+            Check(first.Id == "Mfirst" && second.Id == "Msecond", "Neither claimant changes its marker ID in either load order");
+            Check(result.Take(2).All(file => file.Result.Outcomes["replace"].Failure == FailureKind.Refused), "Both competing declarations fail before mutation");
+            Check(result.Single(file => file.Mod == a).Result.Outcomes["independent"].Applied && !first.Active, "An independent modification still applies");
+            var warning = log.At(LogLevel.Warning).Single();
+            Check(warning.Contains("Mshared") && warning.Contains("a/first") && warning.Contains("b/second") &&
+                !warning.Contains("c/wrong-map") && !warning.Contains("d/no-dependency"), "One Player log warning names the marker ID and only the applicable supplying mods: " + warning);
+        }
+    }
+
+    static void APartMarkerIdClaimsTheSameIdAsAReplacement() {
+        const string crossing = "\"copy\":{\"target\":{\"scene\":\"s\",\"path\":\"Crossing Copy\",\"component\":\"c\"},"
+            + "\"source\":{\"scene\":\"s\",\"path\":\"Crossing Source\",\"component\":\"c\"},"
+            + "\"partMarkerIds\":[\"Mshared\"],\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+        var world = new FakeMarkerWorld();
+        var first = new FakeMarker { Id = "Mfirst", Segment = "Sjdl", End = "a", Distance = 10 };
+        world.Objects["first"] = new List<object> { first };
+        world.Load(first);
+        var scene = new SceneCapabilities(() => world.MapIds);
+        scene.Add(new TrackMarkerScene(world, Capability.Unchecked));
+        var runtime = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game");
+        var result = runtime.ApplyLoaded(new[] {
+            LoadedMod.Read("a/first", Info("First", Patcher), Doc(MarkerId("first", "Mshared"))),
+            LoadedMod.Read("b/second", Info("Second", Patcher), Doc(crossing))
+        }, null);
+        Check(first.Id == "Mfirst" && result.All(file => file.Result.Outcomes.Values.Single().Error?.Contains("Mshared") == true),
+            "A marker ID declared for a mod object's part and a replacement marker ID conflict in the same scope");
+    }
+
+    static void EditorChecksApplicableAndUnsavedDeclarations() {
+        const string owner = "a/edited";
+        var world = new FakeMarkerWorld();
+        var first = new FakeMarker { Id = "Mfirst", Segment = "Sjdl", End = "a", Distance = 10 };
+        var second = new FakeMarker { Id = "Msecond", Segment = "S9sc", End = "a", Distance = 20 };
+        world.Objects["first"] = new List<object> { first };
+        world.Objects["second"] = new List<object> { second };
+        world.Load(first);
+        world.Load(second);
+        var capabilities = new SceneCapabilities(() => world.MapIds);
+        capabilities.Add(new TrackMarkerScene(world, Capability.Unchecked));
+        var engine = new PatchEngine(capabilities) { AdditionalMarkerClaimSources = () => new[] {
+            LoadedMod.Read(owner, Info("Edited", Patcher), Doc(MarkerId("first", "Mold"))),
+            LoadedMod.Read("b/other", Info("Other", Patcher), Doc(MarkerId("absent", "AAAAAAAAAA"))),
+            LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), Doc(MarkerId("absent", "Melse"), "elsewhere"))
+        } };
+        var editor = new NativeMapEditor();
+        var session = new PatchEditingSession(engine, editor, new Store(), scenePatchFileKey: owner);
+        editor.Session = session;
+        var firstMarker = new TargetIdentity("s", "first", "Track.TrackMarker", TrackMarkerScene.Structure);
+        var secondMarker = new TargetIdentity("s", "second", "Track.TrackMarker", TrackMarkerScene.Structure);
+        var before = session.ScenePatchFileText;
+        Check(session.MarkerIdRefusal(firstMarker, "AAAAAAAAAA")?.Contains("b/other") == true, "Review explains a declaration from another applicable file");
+        Check(!session.SetMarkerId(firstMarker, "AAAAAAAAAA", null).Applied && first.Id == "Mfirst" && before == session.ScenePatchFileText && !editor.CanUndo,
+            "Apply refuses a file declaration before changing the world or undo history");
+        var draw = 0;
+        Check(session.GenerateMarkerId(firstMarker, _ => draw++ / ReplacementMarkerIds.GeneratedLength, out _) == "BBBBBBBBBB",
+            "Generate skips an ID declared by another applicable file even when it is absent from the world");
+        Check(session.SetMarkerId(firstMarker, "Melse", null).Applied && first.Id == "Melse", "The same ID in a file for another map is available");
+        world.UnregisterOwn(first);
+        world.SetMarkerId(first, "Mfirst");
+        world.Load(first);
+        Check(session.MarkerIdRefusal(secondMarker, "Melse") != null && !session.SetMarkerId(secondMarker, "Melse", null).Applied && second.Id == "Msecond",
+            "Another marker cannot use the ID declared only in the edited mod's unsaved document");
+        Check(session.SetMarkerId(secondMarker, "Mold", null).Applied && second.Id == "Mold", "The unsaved document takes the place of the edited mod's disk copy");
     }
 
     sealed class Notices : IOverlapNotices {

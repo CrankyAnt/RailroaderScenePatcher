@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections.Generic;
+using UnityEngine;
 using RailroaderScenePatcher.Core;
 using Track;
 using Track.Search;
@@ -28,12 +30,24 @@ namespace RailroaderScenePatcher {
                 if (subscribed != null) subscribed.NodeDidChange -= NodeChanged;
                 shared.NodeDidChange += NodeChanged;
                 subscribed = shared;
+                Revision++;
                 cache = new DetectionRouteCache(new CrossingDetectionTrack(shared));
             }
             return cache;
         }
+        internal static int Revision { get; private set; }
         internal static void Invalidate() => cache?.Clear();
-        static void NodeChanged(TrackNode node) => cache?.Clear();
+        static void NodeChanged(TrackNode node) { Invalidate(); Revision++; }
+
+        internal static IReadOnlyList<Vector3> PreviewRoute(SpanRange range) {
+            Current();
+            var track = new CrossingDetectionTrack(subscribed);
+            if (!track.HasRoute(range.From, range.To)) return Array.Empty<Vector3>();
+            var points = new List<Vector3>();
+            // Use the same native sampler and step as TrackSpan's applied route.
+            subscribed.FindPoints(track.Clamped(range.From), track.Clamped(range.To), 10f, "Scene Patcher", points);
+            return points;
+        }
         public double? SegmentLength(string segment) {
             var found = graph.GetSegment(segment);
             return found == null ? (double?)null : found.GetLength();

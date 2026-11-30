@@ -15,9 +15,9 @@ namespace RailroaderScenePatcher {
         const string MarkerIdPlace = "Marker ID";
         // The replacement ID field of the inspected marker.
         readonly string[] markerIdFields = { "" };
-        // A generic track marker, or a milepost that is a mod object: an object that takes a replacement ID.
-        bool IsGenericMarker => CommandBand.TakesMarkerId(selected?.Identity);
-        // The ID the inspected marker holds now: read from the scene for a generic track marker, otherwise from the
+        // The inspected marker belongs to a capability that takes a replacement ID.
+        bool SupportsReplacementId => CommandBand.TakesMarkerId(selected?.Identity);
+        // The ID the inspected marker holds now: read from the scene when available, otherwise from the
         // inventory's binding line of the marker, so a marker that takes no replacement ID still shows its ID. Empty for
         // any other object.
         string CurrentMarkerId() {
@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher {
             try { var read = attachment?.Session.MarkerIdOf(selected.Identity); if (read != null) return read; } catch { }
             return InventoryPresentationState.MarkerIdOf(selected) ?? "";
         }
-        // The underlying ID of the inspected generic marker and the other scene markers that use it, read once per frame:
+        // The underlying ID of the inspected scene marker and the other scene markers that use it, read once per frame:
         // the users are a scan of every loaded marker and of the track graph, and one panel build asks several times.
         sealed class SharerReading { internal object Handle; internal int Frame; internal string Underlying; internal IReadOnlyList<string> Sharers; }
         SharerReading sharerReading;
@@ -33,7 +33,7 @@ namespace RailroaderScenePatcher {
             var handle = selected?.Handle;
             if (sharerReading != null && ReferenceEquals(sharerReading.Handle, handle) && sharerReading.Frame == Time.frameCount) return sharerReading;
             var reading = new SharerReading { Handle = handle, Frame = Time.frameCount, Sharers = Array.Empty<string>() };
-            if (IsGenericMarker && attachment != null) {
+            if (SupportsReplacementId && attachment != null) {
                 try {
                     reading.Underlying = attachment.Session.UnderlyingMarkerId(selected.Identity);
                     if (reading.Underlying != null) reading.Sharers = attachment.Session.MarkerIdUsers(selected.Identity, reading.Underlying);
@@ -41,9 +41,9 @@ namespace RailroaderScenePatcher {
             }
             return sharerReading = reading;
         }
-        // The duplicate marker ID that the inspected generic marker's replacement ID repaired, or null.
+        // The duplicate marker ID that the inspected scene marker's replacement ID repaired, or null.
         string RepairedMarkerId() {
-            if (!IsGenericMarker || attachment == null) return null;
+            if (!SupportsReplacementId || attachment == null) return null;
             try { return attachment.Session.RepairedMarkerId(selected.Identity); } catch { return null; }
         }
         bool HasMarkerIdValue(TargetIdentity identity) {
@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher {
         // only the guided task reaches, takes no replacement ID for its family.
         string MarkerIdBlock() =>
             EditUnavailable(SupportedEdits.MarkerId) ?? (IsStarter ? StarterEditBlock() : EditBlock())
-            ?? (IsGenericMarker ? null : CommandBand.MarkerIdUnavailable(selected?.Family, false, null, 0, false));
+            ?? (SupportsReplacementId ? null : CommandBand.MarkerIdUnavailable(selected?.Family, false, null, 0, false));
         // The Replacement marker ID section: the field with Set replacement ID and Clear replacement ID, then the scene markers that hold the underlying ID.
         // The section stays visible for every marker; for a marker that takes no replacement ID it is disabled with the reason.
         void DrawMarkerId(UIPanelBuilder builder) {
@@ -81,33 +81,32 @@ namespace RailroaderScenePatcher {
             }).ChildrenKeepHeight().Height(RowHeight);
             if (reading.Underlying != null && reading.Sharers.Count != 0) {
                 FieldLabel(builder, CommandBand.SharersCaption(reading.Underlying, current));
-                DrawMarkerIdSharers(builder, reading.Sharers);
+                DrawMarkerIdSharers(builder, reading.Underlying, reading.Sharers);
             }
         }
         // One line per other scene marker that holds the ID, with Select, which inspects it so that it can receive the
         // replacement ID instead. A registration that no listed object owns has no Select.
-        void DrawMarkerIdSharers(UIPanelBuilder builder, IReadOnlyList<string> sharers) {
+        void DrawMarkerIdSharers(UIPanelBuilder builder, string id, IReadOnlyList<string> sharers) {
             foreach (var name in sharers) {
-                var entry = SharerEntry(name);
+                var entry = SharerEntry(name, id);
                 var shown = entry != null ? ReferenceReadout.Target(entry.Identity, ReferenceStatus.Observed)
                     : name == ReplacementMarkerIds.ForeignOwner ? name
                     : ReferenceReadout.TargetPath(name, TrackMarkerWorld.MarkerType, ReferenceStatus.Unverified);
                 builder.HStack(row => {
                     // The name gives way, ending in an ellipsis, so that Select stays clear of the scroll bar.
                     Line(row, Literal(shown), "Scene marker", shown, RowHeight).EqualFlexibleWidth(0);
-                    Button(row, "Select", () => SelectSharer(name)).Inactive(entry == null)
+                    Button(row, "Select", () => SelectSharer(entry)).Inactive(entry == null)
                         .Tooltip("Select scene marker", CommandBand.Tooltip("Inspect this scene marker. Its Connections tab can give it the replacement ID instead.",
-                            entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "This scene marker isn't in the inventory. Click Refresh."));
+                            entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "The inventory could not identify a supported marker for this row."));
                 }).ChildrenKeepHeight().Height(RowHeight);
             }
         }
-        // The object-list entry of a scene marker named by scene and path, or null.
-        SceneObservation SharerEntry(string name) =>
-            inventory?.Entries.FirstOrDefault(e => e.Identity.Component == TrackMarkerWorld.MarkerType && e.Identity.Scene + "/" + e.Identity.Path == name);
-        // Inspects another holder as Select group and Select controller inspect their object: what the inspection was
-        // doing ends first.
-        void SelectSharer(string name) {
-            var entry = SharerEntry(name);
+        SceneObservation SharerEntry(string name, string id) {
+            var matches = inventory?.Entries.Where(e => CommandBand.TakesMarkerId(e.Identity)
+                && !ReferenceEquals(e.Handle, selected?.Handle) && e.MarkerId == id && e.Identity.Scene + "/" + e.Identity.Path == name).Take(2).ToArray();
+            return matches?.Length == 1 ? matches[0] : null;
+        }
+        void SelectSharer(SceneObservation entry) {
             if (entry == null || !inventoryPresentation.CanSelect(inventory, entry)) return;
             CancelGizmo(); ClearSnap(); coverageCircuit = coverageAddition = null; CloseEquipmentForm();
             selected = inventoryPresentation.CurrentSelection(inventory, entry); ReadPlacement();
@@ -152,10 +151,10 @@ namespace RailroaderScenePatcher {
                     .Tooltip(CommandBand.SetIdOnConnections, CommandBand.Tooltip(CommandBand.SetIdOnConnectionsTip, section));
                 row.Spacer();
             }).ChildrenKeepHeight().Height(RowHeight);
-            var sharers = ReadSharers().Sharers;
-            if (!offers || sharers.Count == 0) return;
+            var reading = ReadSharers();
+            if (!offers || reading.Sharers.Count == 0) return;
             FieldLabel(builder, "Or give the replacement ID to");
-            DrawMarkerIdSharers(builder, sharers);
+            DrawMarkerIdSharers(builder, reading.Underlying, reading.Sharers);
         }
     }
 }

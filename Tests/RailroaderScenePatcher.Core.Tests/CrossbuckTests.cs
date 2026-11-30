@@ -19,6 +19,7 @@ static class CrossbuckTests {
         CrossbucksKnowTheirPadMarkerId();
         PadMarkerIdIsRefusedElsewhere();
         PadMarkerIdentityResolvesOneCrossbuck();
+        PadMarkerReplacementKeepsTheSameCrossbuck();
         MoveChangesOnlyThatCrossbuck();
         EnabledHoldsAndRepeatsWithoutOffset();
         PreflightRefusalLeavesEverythingUnchanged();
@@ -28,6 +29,57 @@ static class CrossbuckTests {
         ObjectTabAndOutliner();
         CopiedCrossbuckHeadingAndPathUseDisplayNames();
         Console.WriteLine("PASS: crossbucks at unprotected crossings");
+    }
+    static void PadMarkerReplacementKeepsTheSameCrossbuck() {
+        const string oldId = "M0sh", newId = "Mrepair";
+        const string path = OldRiver + "/Sign-Crossing0 (1)";
+        var fixture = new Fixture();
+        var buck = fixture.Bucks[Key(path, oldId)];
+        var oldTarget = new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, oldId);
+        var newTarget = new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, newId);
+        Check(ReferenceEquals(fixture.Scene.Resolve(oldTarget).SingleOrDefault(), buck), "an existing patch resolves to its crossbuck before the pad takes a replacement ID");
+
+        fixture.World.CrossbuckIds[path] = fixture.World.CrossbuckIds[path].Select(pad =>
+            ReferenceEquals(pad.Crossbuck, buck) ? new CrossbuckPadIdentity(buck, oldId, newId, "Msecondpad")
+                : pad.OriginalId == "Mgdu" ? new CrossbuckPadIdentity(pad.Crossbuck, pad.OriginalId, oldId) : pad).ToList();
+        Check(ReferenceEquals(fixture.Scene.Resolve(oldTarget).SingleOrDefault(), buck), "the stored pad key still resolves the same crossbuck after a pad repair");
+        Check(ReferenceEquals(fixture.Scene.Resolve(newTarget).SingleOrDefault(), buck), "the live pad ID also resolves the same crossbuck");
+
+        const string ownPath = Own + "/Sign-Crossing0 (1)";
+        fixture.World.CrossbuckIds[ownPath][0] = new CrossbuckPadIdentity(fixture.Bucks[ownPath], "Mown", newId);
+        var unsharedTarget = new TargetIdentity(Scene, ownPath, SceneObjects.ComponentType, SceneObjects.Structure, newId);
+        Check(fixture.Scene.Resolve(unsharedTarget).Count == 0 && fixture.Scene.PadMarkerRefusal(unsharedTarget) == SceneObjectRules.PadMarkerUnshared,
+            "the two pad IDs of a single crossbuck do not make its path shared");
+
+        var reload = new Fixture();
+        const string padPath = OldRiver + "/Crossing Pad";
+        const string secondPath = OldRiver + "/Sign-Crossing0 (2)";
+        var pad = new FakeMarker { Id = oldId, Segment = "Nnew", End = "a", Distance = 20 };
+        var peer = new FakeMarker { Id = oldId, Segment = "Sjdl", End = "a", Distance = 30 };
+        var padWorld = new FakePadWorld();
+        padWorld.Objects[padPath] = new List<object> { pad };
+        padWorld.Objects[Own + "/Crossing Pad"] = new List<object> { peer };
+        foreach (var marker in new[] { pad, peer }) { padWorld.Load(marker); padWorld.Relative(marker); padWorld.Generated(marker); }
+        reload.World.LivePads[reload.Bucks[Key(path, oldId)]] = pad;
+        reload.World.LivePads[reload.Bucks[Key(secondPath, oldId)]] = pad;
+        var capabilities = new SceneCapabilities(() => padWorld.MapIds);
+        capabilities.Add(reload.Scene);
+        capabilities.Add(new CrossingPadScene(padWorld, Capability.Unchecked));
+        var engine = new PatchEngine(capabilities);
+        var repair = "\"pad-repair\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + padPath
+            + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + CrossingPadScene.Structure
+            + "\"},\"markerId\":\"" + newId + "\",\"dependsOn\":[]}";
+        var fresh = Modification("new-key", secondPath, pad: newId).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"pad-repair\"]");
+        var result = engine.Apply(Doc(Modification("existing-key", path, pad: oldId), fresh, repair));
+        var existing = result.Outcomes["existing-key"];
+        var current = result.Outcomes["new-key"];
+        Check(result.Outcomes["pad-repair"].Applied && pad.Id == newId && peer.Id == oldId, "the pad takes its replacement on reload");
+        Check(existing.Applied && ReferenceEquals(existing.ResolvedTarget, reload.Bucks[Key(path, oldId)]),
+            "the stored edit on reload resolves before the repair and keeps its crossbuck");
+        Check(current.Applied && ReferenceEquals(current.ResolvedTarget, reload.Bucks[Key(secondPath, oldId)]),
+            "an edit that depends on the pad repair resolves the other crossbuck by the new pad ID");
+        Check(ReferenceEquals(reload.Scene.Resolve(oldTarget).SingleOrDefault(), existing.ResolvedTarget),
+            "the stored edit still names the same crossbuck after replaying the pad repair");
     }
 
     static Node Pad(string id) => new Node("Crossing Pad").With("Track.TrackMarker", "Track.TrackCurveMeshBuilder").Solid().Family().Id(id);
@@ -79,8 +131,14 @@ static class CrossbuckTests {
 
     // The controlled world of the crossbucks: one FakeGroup per crossbuck, at the hierarchy path the scene gives it, with
     // its renderer culler on the root and its model and LOD levels below. The pads and whistle signs stand beside them.
+    sealed class CrossbuckWorld : FakeGroupWorld, ICrossbuckWorld {
+        internal readonly Dictionary<object, FakeMarker> LivePads = new Dictionary<object, FakeMarker>();
+        public new IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
+            base.CrossbucksAt(scene, path).Select(pad => LivePads.TryGetValue(pad.Crossbuck, out var marker)
+                ? new CrossbuckPadIdentity(pad.Crossbuck, pad.OriginalId, marker.Id) : pad).ToArray();
+    }
     sealed class Fixture {
-        internal readonly FakeGroupWorld World = new FakeGroupWorld();
+        internal readonly CrossbuckWorld World = new CrossbuckWorld();
         // By raw path, and by raw path and pad marker ID for the crossbucks of crossings that share one path.
         internal readonly Dictionary<string, FakeGroup> Bucks = new Dictionary<string, FakeGroup>();
         internal readonly List<FakeGroup> Others = new List<FakeGroup>();
@@ -100,8 +158,8 @@ static class CrossbuckTests {
                 Bucks.Add(Key(verdict.Path, shared ? verdict.PadMarkerId : null), buck);
                 if (!World.Objects.TryGetValue(verdict.Path, out var at)) World.Objects[verdict.Path] = at = new List<object>();
                 at.Add(buck);
-                if (!World.CrossbuckIds.TryGetValue(verdict.Path, out var ids)) World.CrossbuckIds[verdict.Path] = ids = new List<KeyValuePair<object, string>>();
-                ids.Add(new KeyValuePair<object, string>(buck, verdict.PadMarkerId));
+                if (!World.CrossbuckIds.TryGetValue(verdict.Path, out var ids)) World.CrossbuckIds[verdict.Path] = ids = new List<CrossbuckPadIdentity>();
+                ids.Add(new CrossbuckPadIdentity(buck, verdict.PadMarkerId, verdict.PadMarkerId));
             }
             // A pad and whistle signs as objects of their own families: no group path names them.
             foreach (var other in verdicts.Where(v => v.Disposition == GroupDisposition.ExistingFamily)) {

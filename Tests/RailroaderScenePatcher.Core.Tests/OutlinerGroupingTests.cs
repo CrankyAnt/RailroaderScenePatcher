@@ -321,6 +321,9 @@ static class OutlinerGroupingTests {
             // Crossings: the controller is the row that holds its equipment; a crossing without one is one node.
             var controller = Find(tree.Tops, "Grade Crossing - Allen");
             Check(controller?.Row != null && controller.Children.Select(c => c.Label).SequenceEqual(new[] { "Signal 1", "Signal 1 (added)", "Brass bell (added)", "Crossing Pad", "Track 1 East" }) && controller.Count == 6, "a crossing controller holds its mast, the added light and bell, its pad and its detection span (got " + (controller == null ? "none" : Shape(controller.Children)) + ")");
+            var copiedParts = controller.Children.Where(c => c.Row.Family != SceneFamilies.TrackSpan).Reverse().Select(c => c.Row);
+            Check(OutlinerGrouping.CrossingPartLabels(copiedParts).SequenceEqual(new[] { "Signal 1", "Signal 1 (added)", "Brass bell (added)", "Crossing Pad" }),
+                "the crossing's copied parts read in outliner order with the same names regardless of inventory order");
             var crossing = Find(tree.Tops, "Crossing Unprotected - Stenzel");
             Check(crossing != null && crossing.Row == null && crossing.Children.Select(c => c.Label).SequenceEqual(new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)", "Crossing Pad" }) && crossing.Count == 3,
                 "a crossing without a controller is one node with its crossbucks and pad, under their game names (got " + (crossing == null ? "none" : Shape(crossing.Children)) + ")");

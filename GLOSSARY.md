@@ -163,7 +163,7 @@ A scene object that a mod's scene patch adds, rather than a scene object already
 _Avoid_: Authored addition
 
 **Existing crossing**:
-A protected road crossing already present in the map, whose crossing coverage or equipment can be extended or corrected.
+A protected road crossing already present in the map.
 _Avoid_: New standalone crossing
 
 **Map context**:
@@ -188,12 +188,6 @@ The state that remains for an existing target without a particular modification 
 
 **Informational overlap notice**:
 A notice that applicable scene patch files from different supplying mods attempt to modify the same resolved existing target. It indicates possible incompatibility, not a proven conflict.
-
-**Supported source pattern**:
-A supported equipment behavior with its required components, relationships and available dependent data. A model name or visual resemblance alone does not identify a pattern.
-
-**Eligible equipment source**:
-An available equipment source that conforms to a supported source pattern and satisfies its applicable requirements.
 
 **Format version**:
 The version that identifies the meaning of the data in a scene patch file. It is separate from the release versions of the patcher and supplying mod.
@@ -408,10 +402,10 @@ A scene object that forms the road surface along a length of track at a crossing
 The setting of a new-game car placement that decides whether its cars start derailed as a wreck.
 
 **Grade-crossing setup**:
-An existing crossing's controller with the scene objects below its top scene object other than its whistle signs, such as crossing masts, the bell, detection spans and crossing pads.
+A crossing's controller with the scene objects below its top scene object other than its whistle signs, such as crossing masts, the bell, detection spans and crossing pads.
 
 **Crossing mast**:
-One post of an existing crossing that carries its crossing light and, on a child at the same place, its gate. It is one inventory entry.
+A post at a protected road crossing that carries a crossing light and a gate.
 
 **Unprotected crossing**:
 A road crossing without a crossing controller, whose top scene object holds one or more crossing pads with whistle signs and crossbucks. It is distinct from an existing crossing.
@@ -420,7 +414,7 @@ A road crossing without a crossing controller, whose top scene object holds one 
 The X-shaped road sign beside an unprotected crossing.
 
 **Bell definition**:
-A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier. The bell's supported source pattern takes a bell definition as its equipment source.
+A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier.
 
 ### Editor terminology
 

@@ -365,6 +365,7 @@ class Program {
         CompositionTests.Run();
         StructureIdTests.Run();
         BindingTests.Run();
+        BindingProposalTests.Run();
         CrossingPadTests.Run();
         MilepostTests.Run();
         DuplicateMarkerIdTests.Run();

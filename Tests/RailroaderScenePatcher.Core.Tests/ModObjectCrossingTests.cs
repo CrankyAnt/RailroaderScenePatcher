@@ -298,9 +298,11 @@ static class ModObjectCrossingTests {
         var copy = world.Copy(placed.Target);
         var addition = session.PreviewAddition(placed.Target, "siding", NewTrack("Snew"));
         Assert(addition.Error == null && copy.Circuits.Count == 0, "Adding detection to the duplicate previews and changes nothing: " + addition.Error);
+        Assert(addition.Ranges?.Count == 3 && addition.Ranges.All(r => r.From.Segment == "Snew"), "A new detection addition supplies all three proposed routes");
         Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection is added to the duplicate");
         var changed = session.PreviewAddition(placed.Target, "siding", CircuitCoverage.Added(Range("Snew", 310, 560), Range("Snew", 290, 310), Range("Snew", 290, 40)));
         Assert(changed.Error == null && world.Triggers(copy, "Snew", 300) && !world.Triggers(copy, "Snew", 555), "A change of the duplicate's detection previews and changes nothing: " + changed.Error);
+        Assert(changed.Ranges?.Count == 3 && changed.Ranges[0].To.Distance == 560, "An edited detection addition supplies the changed routes");
         var coverage = session.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
         Assert(coverage.Error == null || !coverage.Error.StartsWith("Invalid mod object", StringComparison.Ordinal), "A coverage edit of the duplicate previews without the target shape refusal: " + coverage.Error);
         world.Equipment.Bell(FakeEquipmentWorld.CrossingBell);
@@ -424,8 +426,7 @@ static class ModObjectCrossingTests {
         Assert(renamed.Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "Set replacement marker ID gives it another ID: " + renamed.Error);
         var taken = session.SetMarkerId(placed.Target, "Mpad2", null);
         Assert(!taken.Applied && copy.Id == "Mnew1", "An ID a pad of the map holds is refused: " + taken.Error);
-        var map = session.SetMarkerId(source, "Mnew2", null);
-        Assert(!map.Applied && map.Error == ReplacementMarkerIds.NotSupported && world.SourcePad(0).Id == "Mpad1", "A pad of the map still takes no replacement ID: " + map.Error);
+
         session.BeginSave(); session.CompleteNativeSave();
         var next = new World();
         var result = next.Engine.Apply(store.Patch, "author/pack");
@@ -670,14 +671,15 @@ static class ModObjectCrossingTests {
         var alarka = nodes.Where(n => n.Identity.Path == AlarkaPath).ToArray();
         Assert(alarka.Length == 1 && alarka[0].Identity.PadMarkerId == null, "A crossing with a path of its own needs no key");
         // The three crossings at one path, as the inventory lists them: each crossbuck names its crossing's pad marker
-        // ID, and each pad shows its own.
+        // ID, and each pad shows its own, including a pad that took a replacement ID.
         var listed = new List<SceneObservation>();
         foreach (var id in new[] { "Mold1", "Mold2", "Mold3" }) {
             foreach (var sign in new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)" })
                 listed.Add(new SceneObservation(new object(), new TargetIdentity(Scene, OldRiverPath + "/" + sign, SceneObjects.ComponentType, SceneObjects.Structure, id), SceneFamilies.SceneObject, true,
                     new double[] { 5350, 10, 5747 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement", category: SceneObjectCategories.GradeCrossing));
+            var currentId = id == "Mold2" ? "Mreplacement" : id;
             listed.Add(new SceneObservation(new object(), PadId(OldRiverPath + "/Crossing Pad"), SceneFamilies.CrossingPad, true, new double[] { 5350, 10, 5747 }, new double[] { 0, 0, 0, 1 },
-                new[] { SceneObservation.MarkerIdBinding(id, "Generic"), "Marker segment=Nnew; end=a; distance=20" }, Array.Empty<string>(), Array.Empty<string>(), "binding"));
+                new[] { SceneObservation.MarkerIdBinding(currentId, "Generic"), "Marker segment=Nnew; end=a; distance=20" }, Array.Empty<string>(), Array.Empty<string>(), "binding", originalPadMarkerId: id));
         }
         var logPending = OutlinerGrouping.LogPending;
         OutlinerGrouping.Result built;
@@ -688,7 +690,7 @@ static class ModObjectCrossingTests {
         // crossings beside it.
         foreach (var node in built.GroupNodes.Values.Where(n => n.Identity?.Path == OldRiverPath)) {
             var id = node.Identity.PadMarkerId;
-            Assert(node.Members.Count >= 2 && node.Members.All(m => m.Identity.PadMarkerId == id || InventoryPresentationState.MarkerIdOf(m) == id)
+            Assert(node.Members.Count >= 2 && node.Members.All(m => m.Identity.PadMarkerId == id || m.OriginalPadMarkerId == id)
                 && node.Members.Any(m => m.Family == SceneFamilies.CrossingPad), "The node of crossing " + id + " lists only its own members: " + String.Join(", ", node.Members.Select(m => m.Identity.Path + "/" + m.Identity.PadMarkerId)));
         }
         // Each pad, with the marker ID line the inventory writes, stands in the node of its own crossing.
@@ -760,7 +762,7 @@ static class ModObjectCrossingTests {
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
         Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
         var mast = rows.First(r => r.Family == SceneFamilies.CrossingMast);
-        Assert(DuplicateState.Reason(mast, null) == "To add a light or gate, use the crossing controller's Connections tab.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
+        Assert(DuplicateState.Reason(mast, null) == "A crossing mast cannot be duplicated on its own. On the crossing controller's Connections tab, use Add a light or gate.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
     }
 
     // The game keeps the state of a crossing, its lights, gates and bell, under the global ID of its key-value object,

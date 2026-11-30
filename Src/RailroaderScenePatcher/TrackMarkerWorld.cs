@@ -453,14 +453,15 @@ namespace RailroaderScenePatcher {
         // The scene markers the current check may see that hold the id, then the owners of graph entries under the id
         // that are not among them, such as a marker in a scene that is not loaded or a passenger stop.
         public IReadOnlyList<string> IdUsers(string id, object except) {
+            var excluded = (except as GameObject)?.GetComponent(marker);
             var users = Resources.FindObjectsOfTypeAll(marker).OfType<Component>()
-                .Where(c => c != null && VisibleForCheck(c.gameObject) && !ReferenceEquals(c.gameObject, except) && Field(c, "id") as string == id)
+                .Where(c => c != null && VisibleForCheck(c.gameObject) && !ReferenceEquals(c, excluded) && Field(c, "id") as string == id)
                 .Select(c => c.gameObject).Distinct().Select(Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
             foreach (DictionaryEntry bucket in (IDictionary)Field(Graph(), "_namedLocationsBySegmentId")) {
                 var entries = (IDictionary)bucket.Value;
                 if (!entries.Contains(id)) continue;
                 var holder = Field(entries[id], "ObjectValue") as Component;
-                if (holder != null && ReferenceEquals(holder.gameObject, except)) continue;
+                if (holder != null && ReferenceEquals(holder, excluded)) continue;
                 var name = holder != null && holder.GetType().FullName == MarkerType ? Name(holder.gameObject) : ReplacementMarkerIds.ForeignOwner;
                 if (!users.Contains(name)) users.Add(name);
             }
