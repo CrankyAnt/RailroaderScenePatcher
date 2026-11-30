@@ -158,7 +158,16 @@ namespace RailroaderScenePatcher {
                     // Every keystroke stores the value and lets the buttons that depend on it follow.
                     var field = input.GetComponent<TMP_InputField>();
                     if (freeText) FreeText(field);
-                    field.onValueChanged.AddListener(value => { values[index] = value; if (ReferenceEquals(values, binding)) UseBindingFields(); FieldsChanged(); });
+                    field.onValueChanged.AddListener(value => {
+                        values[index] = value;
+                        if (ReferenceEquals(values, binding)) UseBindingFields();
+                        if (ReferenceEquals(values, coverageFields)) {
+                            preparedCoverage = null;
+                            appliedCoverageRoutes = null;
+                            if (coveragePreviewResult != null) coveragePreviewResult.SetActive(false);
+                        }
+                        FieldsChanged();
+                    });
                     if (ReferenceEquals(values, placementFields)) field.onSelect.AddListener(_ => BeginNumericWorldEdit(field));
                     // A drag of a crossing pad's distance gizmo sets the binding's texts in place.
                     if (ReferenceEquals(values, binding) && index < bindingInputs.Length) bindingInputs[index] = field;
@@ -956,7 +965,7 @@ namespace RailroaderScenePatcher {
             // A crossing whose lights, gates and bells the session cannot read offers no equipment edit, with that reason.
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null)
                 try { attachment.Session.Equipment(selected.Identity); } catch (Exception e) { live.EquipmentReason = e.GetBaseException().Message; }
-            if (IsGenericMarker) {
+            if (SupportsReplacementId) {
                 var reading = ReadSharers();
                 live.MarkerIdReason = CommandBand.MarkerIdUnavailable(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
             }
@@ -1094,10 +1103,12 @@ namespace RailroaderScenePatcher {
                     }
                 }
                 Section(builder, "Preview");
-                if (preparedCoverage == null || preparedCoverage.Circuit != coverageCircuit) Line(builder, "None", null, null);
-                else if (preparedCoverage.Preview.Error != null) builder.AddLabel(Tint(Red, "Preview refused: " + preparedCoverage.Preview.WindowError));
-                else foreach (var line in preparedCoverage.Preview.Lines) PlainLabel(builder, Breakable(line));
-                    }
+                coveragePreviewResult = builder.VStack(result => {
+                    if (preparedCoverage == null || preparedCoverage.Circuit != coverageCircuit || !preparedCoverage.Matches(coverageFields)) Line(result, "None", null, null);
+                    else if (preparedCoverage.Preview.Error != null) result.AddLabel(Tint(Red, "Preview refused: " + preparedCoverage.Preview.WindowError));
+                    else foreach (var line in preparedCoverage.Preview.Lines) PlainLabel(result, Breakable(line));
+                }).gameObject;
+            }
             Section(builder, "Crossing coverage");
             CrossingCoverage current = null;
             if (attachment != null) try { current = attachment.Session.Coverage(identity); }
@@ -1113,7 +1124,7 @@ namespace RailroaderScenePatcher {
                     var name = ReferenceReadout.Circuit(key, SpanStatus(key));
                     Field(builder, name, Breakable(ReferenceReadout.Coverage(value, id => selected.CoverageStatus(ReferenceKind.Segment, id, stale), SpanStatus)));
                     var buttonName = addition == null ? "Edit circuit " + key : "Edit detection addition " + addition;
-                    Button(builder, buttonName, () => { OpenedForm(null); CloseEquipmentForm(); coverageCircuit = key; coverageAddition = DetectionAddition.Id(key); preparedCoverage = null; ReadCoverage(value); }).Inactive(wait != null)
+                    Button(builder, buttonName, () => { OpenedForm(null); CloseEquipmentForm(); coverageCircuit = key; coverageAddition = DetectionAddition.Id(key); preparedCoverage = null; appliedCoverageRoutes = null; ReadCoverage(value); }).Inactive(wait != null)
                         .Tooltip(buttonName, CommandBand.Tooltip(DetectionAddition.Id(key) == null ? "Select the tracks this circuit covers, or detach it. Circuits you do not edit keep their coverage." : "Change the tracks of this detection addition, or delete it.", wait));
                 }
                 if (current.Residue.Count > 0) builder.AddLabel(Tint(Amber, "Owned spans left by an incomplete cleanup: " + String.Join(", ", current.Residue) + ". Click Recheck."));
@@ -1134,7 +1145,7 @@ namespace RailroaderScenePatcher {
                         var id = (newAddition ?? "").Trim();
                         if (id.Length == 0) { feedback.Refuse(CoveragePlace, "Detection addition", "the addition has no ID. " + WindowGuidance.GiveAdditionId); return; }
                         var existing = circuits.Circuits.FirstOrDefault(c => c.Value.Kind == CircuitKind.Added && DetectionAddition.Id(c.Key) == id);
-                        CloseEquipmentForm(); coverageAddition = id; coverageCircuit = existing.Key ?? DetectionAddition.Key("", id); preparedCoverage = null; ReadCoverage(existing.Value);
+                        CloseEquipmentForm(); coverageAddition = id; coverageCircuit = existing.Key ?? DetectionAddition.Key("", id); preparedCoverage = null; appliedCoverageRoutes = null; ReadCoverage(existing.Value);
                         OpenedForm("Detection addition " + id + " is open. " + WindowGuidance.SelectTracksThenPreview);
                     }).Inactive(wait != null).Tooltip("Add detection with this ID", CommandBand.Tooltip("Make the crossing detect an extra track: give the addition an ID that is unique in this mod's scene patch file, then select its tracks.", wait));
                 });
@@ -1285,7 +1296,7 @@ namespace RailroaderScenePatcher {
             var end = CoverageFormFields.EndCaption(to);
             return Slot(label, "Click a track in the world and confirm it to fill the segment, segment end, and distance of this end.", pickBlock, () => BeginSelection(SelectionKind.TrackSegment, selected, role, coverageTo: to), "Choose a segment for the " + end + " end of " + roleName);
         }
-        void CloseCoverageForm() { OpenedForm(null); coverageCircuit = coverageAddition = null; preparedCoverage = null; newAddition = ""; coverageForm.Clear(); }
+        void CloseCoverageForm() { OpenedForm(null); coverageCircuit = coverageAddition = null; preparedCoverage = null; appliedCoverageRoutes = null; newAddition = ""; coverageForm.Clear(); }
         // The message that says a form is open. It leaves when the form closes or another one opens.
         string openedForm;
         void OpenedForm(string message) {
@@ -1318,6 +1329,7 @@ namespace RailroaderScenePatcher {
                 ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, binding, 0, block, pad ? "This is where the pad's marker is registered on the track. Set a location to rebuild the pad there. The pad object stays in place. Enter a or b in End and a value in Distance. The distance counts in meters from that end along the segment. The patcher stores the same location from End a even if you enter End b. Drag the gizmo to move the pad along the segment." : "The track location this marker is registered at. A binding edit does not move the object. End is a or b.", column => column == 2, pad ? SegmentLengthLabel : (Action<UIPanelBuilder>)null);
                 if (pad) padEndNote = Line(builder, "<style=Footnote>" + Literal(PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true);
                 if (pad && padGizmo?.Shown == true) Line(builder, "<style=Footnote>" + Literal(CommandBand.PadGizmoState(false)) + "</style>", null, null);
+                DrawBindingProposal(builder, binding, block);
                 CurrentMarkerBinding(builder, "Current binding");
             }
             if (pad) DrawPadLength(builder);
@@ -1414,6 +1426,7 @@ namespace RailroaderScenePatcher {
             Section(builder, "Track location");
             ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, binding, 0, block,
                 "Where the start setup places the front of this marker's car cut; the cut extends from there towards the end the distance counts from. Set checks the whole cut with the setup's other cuts by the game's placement rule. End is a or b.", column => column == 2);
+            DrawBindingProposal(builder, binding, block);
             CurrentMarkerBinding(builder, "Current track location");
             foreach (var reference in selected.ConnectionReferences) ReferenceField(builder, reference);
             DrawMarkerId(builder);
@@ -1839,18 +1852,34 @@ namespace RailroaderScenePatcher {
                         try { current = session.Coverage(identity); } catch { }
                         // A crossing keeps at least one covered circuit; the preview and the edit refuse the last detach too.
                         var last = none == null && CrossingCoverage.LastCovered(current, circuitKey);
-                        var prepared = preparedCoverage != null && preparedCoverage.Circuit == circuitKey && preparedCoverage.Preview.Error == null ? preparedCoverage : null;
-                        Action apply = () => Edit(CoveragePlace, prepared?.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
-                            if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
-                            if (prepared.Value != null) return edit.AddDetection(identity, prepared.Addition, prepared.Value, inspection);
-                            var deleted = edit.DeleteDetection(identity, prepared.Addition, inspection);
-                            // The deleted addition's form closes with it.
-                            if (deleted?.Applied == true) CloseCoverageForm();
-                            return deleted;
-                        }, true);
-                        var preview = Slot("Preview", "Preview the selected tracks for every circuit.", none, () => {
+                        var prepared = preparedCoverage != null && preparedCoverage.Circuit == circuitKey && preparedCoverage.Preview.Error == null && preparedCoverage.Matches(coverageFields) ? preparedCoverage : null;
+                        Action apply = () => {
+                            if (prepared == null || prepared != preparedCoverage || !prepared.Matches(coverageFields)) {
+                                feedback.Refuse(CoveragePlace, "Crossing coverage", "Click Preview again before you apply.");
+                                presentation?.RequestRefresh();
+                                return;
+                            }
+                            var owner = selected?.Handle;
+                            Edit(CoveragePlace, prepared.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
+                                if (!prepared.Matches(coverageFields))
+                                    throw new InvalidOperationException("The track or the entered coverage changed. Click Preview again before you apply.");
+                                if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
+                                if (prepared.Value != null) return edit.AddDetection(identity, prepared.Addition, prepared.Value, inspection);
+                                var deleted = edit.DeleteDetection(identity, prepared.Addition, inspection);
+                                if (deleted?.Applied == true) CloseCoverageForm();
+                                return deleted;
+                            }, true, completed: applied => {
+                                if (applied && prepared.Routes != null && ReferenceEquals(owner, selected?.Handle))
+                                    ShowAppliedCoverageRoutes(owner, prepared.Addition == null ? prepared.Circuit : DetectionAddition.Key(session.ScenePatchFileKey, prepared.Addition));
+                            });
+                        };
+                        var preview = Slot("Preview", "Draw the proposed detection routes in the world.", none, () => {
                             var value = ParseCoverage(out var problem, additionId != null);
-                            if (value == null) feedback.Refuse(CoveragePlace, "Coverage preview", problem); else PrepareCoverage(session, identity, circuitKey, value, additionId);
+                            if (value == null) {
+                                preparedCoverage = null; appliedCoverageRoutes = null;
+                                feedback.Refuse(CoveragePlace, "Coverage preview", problem);
+                                presentation?.RequestRefresh();
+                            } else PrepareCoverage(session, identity, circuitKey, value, additionId);
                         });
                         if (additionId != null) {
                             // Deleting applies to an addition the scene patch file holds; a crossing keeps at least one detection.
@@ -1858,13 +1887,15 @@ namespace RailroaderScenePatcher {
                             return new[] { preview,
                                 Slot("Delete", "Preview deleting this detection addition.", block ?? (!inScenePatchFile ? "This addition is not in the scene patch file yet." : last ? "This is the crossing's last detection; return a native circuit to its coverage first." : null), () => PrepareCoverage(session, identity, circuitKey, null, additionId)),
                                 Empty,
-                                Slot("Apply", "Apply the previewed coverage.", block ?? CommandBand.CoverageApplyBlock(prepared != null, prepared?.Preview.Unchanged == true), apply) };
+                                Typed(Slot("Apply", "Apply the previewed coverage.", null, apply),
+                                    () => block ?? CommandBand.CoverageApplyBlock(prepared != null && prepared == preparedCoverage && prepared.Matches(coverageFields), prepared?.Preview.Unchanged == true)) };
                         }
                         return new[] { preview,
                             Slot("Detach", "Preview detaching this circuit.", none ?? (last ? "This is the crossing's last covered circuit; detaching it would leave the crossing without detection." : null), () => PrepareCoverage(session, identity, circuitKey, CircuitCoverage.Detached, null), null, 1, 72),
                             // Every Clear in a tab names what it clears.
                             Slot(CommandBand.ClearCircuit, "Preview clearing this mod's value for the circuit; it returns to its underlying coverage.", none, () => PrepareCoverage(session, identity, circuitKey, null, null), null, 1, 112),
-                            Slot("Apply", "Apply the previewed coverage.", none ?? CommandBand.CoverageApplyBlock(prepared != null, prepared?.Preview.Unchanged == true), apply, null, 1, 62) };
+                            Typed(Slot("Apply", "Apply the previewed coverage.", null, apply, null, 1, 62),
+                                () => none ?? CommandBand.CoverageApplyBlock(prepared != null && prepared == preparedCoverage && prepared.Matches(coverageFields), prepared?.Preview.Unchanged == true)) };
                     }
                     // An object that holds no track binding has no track location row.
                     if (!IsStarter && !HoldsConstructionSegments && !HoldsBinding) return new Act[0];

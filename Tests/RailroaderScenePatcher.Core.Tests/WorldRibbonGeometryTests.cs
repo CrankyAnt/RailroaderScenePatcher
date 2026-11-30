@@ -82,6 +82,16 @@ static class WorldRibbonGeometryTests {
         // Screen support is x20..80,y40..60, including full width and end caps.
         var orthoView=new ScreenRect(0,0,100,100);
         Func<WorldPoint,ClipPoint> ortho=p=>new ClipPoint(p.X/10,p.Z/10,-p.Y,1);
+        var route = new[] { new WorldPoint(-8, 0, -4), new WorldPoint(0, 0, -4), new WorldPoint(6, 0, 2) };
+        var routeZones = new[] { new ScreenRect(20, 0, 70, 100) };
+        var painted = WorldStrokeGeometry.ClipTriangles(WorldRibbonGeometry.ProjectPathStroke(route, ortho, orthoView, 3), routeZones);
+        Valid(painted, routeZones);
+        var pixels = WorldStrokeGeometry.Coverage(painted);
+        Check(pixels.Any(p => Inside(new ScreenPoint(30.5, 72.5), p)), "the proposed route is drawn three pixels to either side of the track centre");
+        Check(pixels.Any(p => Inside(new ScreenPoint(70.5, 49.5), p)), "the proposed route takes the diverging branch");
+        Check(!pixels.Any(p => Inside(new ScreenPoint(70.5, 70.5), p)), "the route does not mark the through track past the switch");
+        Check(!pixels.Any(p => Inside(new ScreenPoint(15.5, 70.5), p)), "the route stays out of covered UI");
+        Check(!pixels.Any(p => Inside(new ScreenPoint(84.5, 38.5), p)), "the route stops at the proposed endpoint");
         var broad=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(-4,0,0),new WorldPoint(4,0,0)),2,ortho,orthoView,1);
         Check(broad.Contains(new ScreenPoint(50,59)),"full broad width survives");
         Check(broad.Contains(new ScreenPoint(21,50)),"projected square end extension survives");

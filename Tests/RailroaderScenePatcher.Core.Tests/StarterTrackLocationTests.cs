@@ -131,6 +131,7 @@ static class StarterTrackLocationTests {
         CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements();
         ANativeFailureOnTheTrackIsARefusal();
         ADuplicateMarkerIdIsRefusedBeforeMutation();
+        AnInactiveStarterCanRepairADuplicateId();
         ObjectSettingsAndOtherRelationshipsAreRefused();
         OtherCapabilitiesRefuseAStarterPlacement();
         RepeatedApplicationConverges();
@@ -144,6 +145,19 @@ static class StarterTrackLocationTests {
     }
     // The controlled track itself: moving back from a front crosses nodes into the next segment, stops at a gap and at a
     // switch lined against the movement.
+    static void AnInactiveStarterCanRepairADuplicateId() {
+        var (world, wreck, shed, _, scene) = Setup();
+        shed.Id = wreck.Id;
+        var editor = new NativeMapEditor();
+        var session = new PatchEditingSession(new PatchEngine(scene), editor, new Store());
+        editor.Session = session;
+        var target = Shed;
+        var repair = session.SetMarkerId(target, "Mstarter-repair", null);
+        Check(repair.Applied && shed.Id == "Mstarter-repair" && !shed.Active && shed.Distance == 50 && !world.WreckOf(shed)
+            && ReferenceEquals(world.Setups().Reader(shed, out _).Marker, shed) && Entry(world, wreck) == "S1|a|50", "Repair leaves the inactive starter and its setup in place: " + repair.Error);
+        editor.Undo();
+        Check(shed.Id == wreck.Id && !shed.Active && Entry(world, wreck) == "S1|a|50", "Undo preserves the other starter's registration");
+    }
     static void TheFakeTrackMovesLikeTheGame() {
         var (world, _, _, _, _) = Setup();
         var back = world.Move(new TrackLocation("S2", "a", 10), -30);

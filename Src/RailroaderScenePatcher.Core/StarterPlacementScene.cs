@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Core {
     // part in where the cars start, so a starter placement leaves them alone. A new location must resolve on the loaded
     // track and must let the whole cut, with the cuts of the setup's other placements, pass the game's placement rule.
     // The starter placement also sets the wreck setting of the one car placement that reads the marker.
-    public sealed class StarterPlacementScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlannedStateScene {
+    public sealed class StarterPlacementScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlannedStateScene, IMarkerIdScene, IMarkerIdReadouts {
         public const string Structure = "starter-placement-v1", RequiredVersion = "0.5.0";
         readonly IStarterPlacementWorld world;
         readonly MarkerRelationship relationship;
@@ -35,6 +35,13 @@ namespace RailroaderScenePatcher.Core {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             relationship = new MarkerRelationship(world, Structure, null); Capability = capability;
         }
+        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
+        public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state) || state?.Starter?.Track != null;
+        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
+        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
         public IEnumerable<string> MapIds => world.MapIds;
         public Capability Capability { get; }
         // The track locations the scene patch file being checked sets for other markers, by the marker a car placement holds. The
@@ -81,7 +88,7 @@ namespace RailroaderScenePatcher.Core {
             var setups = world.Setups();
             var reader = setups.Reader(world.Marker(target), out _);
             return new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target), null, null,
-                new StarterSetting(reader?.Setup, MarkerBinding.Of(world.Location(target)), reader?.Wreck));
+                new StarterSetting(reader?.Setup, MarkerBinding.Of(world.Location(target)), reader?.Wreck)).WithMarkerId(relationship.MarkerId(target));
         }
         // Writes the wreck setting of the car placement that reads the marker, and the track location with its
         // registration; the object keeps its placement and activity. A setting the state leaves out is not written.
@@ -89,18 +96,22 @@ namespace RailroaderScenePatcher.Core {
             var starter = state?.Starter;
             var track = starter?.Track;
             if (track != null && track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
+            if (starter == null || track != null || state?.MarkerId != null)
+                relationship.Apply(target, new ObjectState(null, null, track).WithMarkerId(state?.MarkerId));
             if (starter?.Wreck != null) {
                 var reader = world.Setups().Reader(world.Marker(target), out var refusal) ?? throw new InvalidPatchDefinitionException(refusal);
                 if (reader.Wreck != starter.Wreck.Value) world.SetWreck(reader, starter.Wreck.Value);
             }
-            if (starter == null || track != null) relationship.Apply(target, new ObjectState(null, null, track ?? MarkerBinding.Of(world.Location(target))));
         }
         public void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
             if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings);
             if (state.Marker != null || state.Coverage != null) throw new InvalidPatchDefinitionException(StarterPlacements.OtherRelationships);
             var starter = state.Starter;
-            if (starter == null) return;
+            if (starter == null) {
+                relationship.CheckRelationships(target, new ObjectState(null, null).WithMarkerId(state.MarkerId));
+                return;
+            }
             var setups = world.Setups();
             var marker = world.Marker(target);
             var reader = setups.Reader(marker, out var refusal);
@@ -108,7 +119,10 @@ namespace RailroaderScenePatcher.Core {
             if (starter.Setup != reader.Setup)
                 throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.Place(reader));
             var track = starter.Track;
-            if (track == null) return;
+            if (track == null) {
+                if (state.MarkerId != null) relationship.CheckRelationships(target, new ObjectState(null, null).WithMarkerId(state.MarkerId));
+                return;
+            }
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
             var unresolved = Unresolved(track.Location, out var readout);
             if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
@@ -116,7 +130,7 @@ namespace RailroaderScenePatcher.Core {
             if (problem != null) throw new InvalidPatchDefinitionException(problem, windowReason);
             // The marker rules before any mutation, such as the refusal for a holder of a duplicate marker ID, whose
             // registration the game removes by marker ID from every holder.
-            relationship.CheckRelationships(target, new ObjectState(null, null, track));
+            relationship.CheckRelationships(target, new ObjectState(null, null, track).WithMarkerId(state.MarkerId));
         }
         // Why a track location cannot be the marker's, or null: its segment must exist exactly once and contain the distance.
         // No other segment is ever used instead.

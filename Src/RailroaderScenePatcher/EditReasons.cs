@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher {
             Scene = "Its scene isn't loaded", Members = "Required game support is unavailable",
             References = "Its marker references can't be read", Family = "This family has no supported edits",
             Fixed = "Uses fixed placement", Crossing = "Edit it on its crossing controller",
-            Starter = "Has no effect on where cars start", Replacement = "Only the Generic track marker family",
+            Starter = "Has no effect on where cars start", Replacement = "Requires a supported scene marker",
             NoReader = "No new-game car placement uses it", SeveralReaders = "Several new-game car placements use it",
             Setups = "The new-game setups can't be read", CurrentId = "Its current ID can't be read",
             UniqueId = "No other object uses its marker ID", Camera = "The game switches it by camera distance",
@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher {
             if (Has("new-game car placements read this marker")) return SeveralReaders;
             if (Has("No new-game car placement in an active setup")) return NoReader;
             if (Has("new-game car placement reads only this marker's track location")) return Starter;
-            if (Has("Only objects in the Generic track marker family")) return Replacement;
+            if (Has(ReplacementMarkerIds.NotSupported)) return Replacement;
             if (Has("marker ID could not be read")) return CurrentId;
             if (Has("Only this marker holds marker ID")) return UniqueId;
             if (Has("no implemented bridge-placement capability")) return Structure;
