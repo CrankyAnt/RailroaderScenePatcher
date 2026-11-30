@@ -253,13 +253,16 @@ namespace RailroaderScenePatcher {
             if (creating) DrawNewDetectionId(builder, current, ChoiceBlock ?? block);
             PlainLabel(builder, "Measure from segment end A or B.");
             const float directionWidth = 38, segmentMinWidth = 60, endWidth = 74, distanceWidth = 64, pickWidth = 82, spacing = 3;
+            const float endHeaderWidth = 98, distanceHeaderWidth = 96;
+            // Use space above Pick track for the wider headers while keeping the Segment column aligned with its fields.
+            const float headerSpacerWidth = endWidth + distanceWidth + pickWidth - endHeaderWidth - distanceHeaderWidth;
             builder.HStack(row => {
                 row.ConfigureLayout(spacing);
                 row.Spacer(directionWidth);
                 row.AddLabel(CoverageFormFields.EndLabels[0], ColumnLabel).EqualFlexibleWidth(segmentMinWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnLabel).Width(endWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnLabel).Width(distanceWidth);
-                row.Spacer(pickWidth);
+                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnLabel).Width(endHeaderWidth);
+                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnLabel).Width(distanceHeaderWidth);
+                row.Spacer(headerSpacerWidth);
             }).Height(RowHeight);
             for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 Section(builder, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), false);
