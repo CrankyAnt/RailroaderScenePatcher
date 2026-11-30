@@ -13,7 +13,8 @@ namespace RailroaderScenePatcher {
     internal static class SupportedEdits {
         // The edits, in the order Supported edits names them. Activity is named by its button: Disable or Enable.
         internal const string Move = "Move", Rotate = "Rotate", Follow = "Follow a track", Activity = "Activity", Binding = "Set track binding",
-            PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", Equipment = "Edit crossing equipment", Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set Start derailed";
+            PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", Equipment = "Edit crossing equipment", BellSound = "Set crossing bell sound",
+            Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set Start derailed";
         internal sealed class Edit {
             internal Edit(string key, string name, string reason) { Key = key; Name = name; Reason = EditReasons.Short(reason); }
             // The edit's constant above.
@@ -36,6 +37,8 @@ namespace RailroaderScenePatcher {
             internal string DisableProblem { get; set; }
             // Why the crossing's lights, gates and bells cannot be read now, so that none can be added, edited or removed.
             internal string EquipmentReason { get; set; }
+            internal string BellSoundReason { get; set; }
+            internal string DuplicateReason { get; set; }
             // Why the group, crossing object or crossing controller cannot move its parts as a whole.
             internal string WholeMoveReason { get; set; }
             // Why a generic track marker takes no replacement ID now, as its Replacement marker ID section reads it.
@@ -97,16 +100,22 @@ namespace RailroaderScenePatcher {
                 return InScene(edits, live);
             }
             if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, null)); return InScene(edits, live); }
-            // A crossing controller's Placement tab moves its setup as a whole; its Connections tab edits its coverage and,
-            // as a separate edit, its added lights, gates and bells.
-            if (coverage) { edits.Add(new Edit(Coverage, Coverage, null)); edits.Add(new Edit(Equipment, Equipment, live?.EquipmentReason == null ? null : EditReasons.EquipmentUnread)); }
+            if (coverage) {
+                edits.Add(new Edit(Coverage, Coverage, null));
+                edits.Add(new Edit(Equipment, Equipment, live?.EquipmentReason == null ? null : EditReasons.EquipmentUnread));
+                edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
+            }
             // An object that holds a track binding: its own reason when the patcher does not edit it, as for every other edit.
             if (HoldsBinding(entry.Family)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? CommandBand.EditReason(entry.Operations)));
             if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
             if (EditsBinding(structure))
                 edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : EditReasons.Replacement)));
+            if (ListsDuplicate(entry))
+                edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.Reason(entry, null)));
             return InScene(edits, live);
         }
+        internal static bool ListsDuplicate(SceneObservation entry) =>
+            entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingController;
         static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live live) => live?.Present == false
             ? edits.Select(edit => new Edit(edit.Key, edit.Name, EditReasons.Scene)).ToArray() : edits;
         // The reason of one edit, or null when it is available or not offered.

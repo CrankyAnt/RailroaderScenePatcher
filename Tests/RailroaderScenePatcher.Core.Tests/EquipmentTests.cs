@@ -33,7 +33,7 @@ class FakeBell {
 }
 // Controlled equipment world: devices by scene and path, bell definitions by identifier, and additions the patcher owns
 // beneath each crossing controller.
-class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics {
+class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificationDiagnostics, ICrossingBellChoiceWorld {
     public static readonly string[] Keys = { "lights", "gates" };
     public sealed class Added {
         public FakeCrossing Controller; public FakeDevice Copy; public EquipmentAddition Record;
@@ -49,6 +49,17 @@ class FakeEquipmentWorld : ICrossingEquipmentWorld, ICrossingEquipmentVerificati
     public const string CrossingBell = "rr/bell-uss-teardrop-crossing-rh";
     // The bell definitions the game uses at grade crossings: the bell sources.
     public readonly List<string> CrossingBells = new List<string> { CrossingBell };
+    readonly Dictionary<object, string> choices = new Dictionary<object, string>();
+    public string BellDefinition(object target) => choices.TryGetValue(target, out var choice) ? choice : CrossingBellChoice.Default;
+    public void CheckBellDefinition(object target, string identifier) {
+        if (identifier == CrossingBellChoice.None || identifier == CrossingBellChoice.Default) return;
+        if (!Bells.Any(bell => bell.Identifier == identifier)) throw CrossingBellChoice.Missing(identifier);
+    }
+    public void SetBellDefinition(object target, string identifier) {
+        if (identifier == null || identifier == CrossingBellChoice.Default) choices.Remove(target);
+        else { CheckBellDefinition(target, identifier); choices[target] = identifier; }
+    }
+    public IReadOnlyList<CrossingBellOption> BellOptions(object target) => Bells.Select(b => new CrossingBellOption(b.Identifier, b.Name)).ToArray();
     // Loaded audio references the bells hold; each release lowers it. A bell that is built and loading holds none yet.
     public int AudioReferences, PendingLoads;
     // Loads complete later, as in the game, where the load continues on a later frame: FinishLoads stands for that frame.
@@ -189,6 +200,8 @@ static class EquipmentTests {
         public bool Unchanged => World.Live(Crossing).Count() == 0 && World.Live(Other).Count() == 0 && Crossing.Circuits.Count == 1;
     }
     public static void Run() {
+        MissingBellRefusesTheEntireModification();
+        BellChoicesSurviveSaveAndReload();
         EquipmentChoicesDistinguishSameNamedDevicesBySetup();
         EquipmentChoicesCompareTheRemainingSetupWhenAMemberIsAbsent();
         EquipmentChoicesKeepTheFirstUsableSourceOfEachModel();
@@ -239,6 +252,39 @@ static class EquipmentTests {
         SmallMovesReachTheSceneAndUntouchedValuesStay();
         UnknownSourceOrPlacementContentIsUnsupported();
         Console.WriteLine("PASS: crossing light and gate eligibility, construction, refusal, restoration and scene patch editing");
+    }
+    static void MissingBellRefusesTheEntireModification() {
+        const string missing = "example/dutch-bell";
+        var f = new Fixture();
+        var result = new PatchEngine(f.Scene).Apply(Doc("\"bell\":{" + Target() +
+            ",\"relationships\":{\"crossingBell\":\"" + missing + "\",\"crossingCoverage\":{\"circuits\":{\"Pipr\":{\"detach\":true}}}},\"dependsOn\":[]}"));
+        var outcome = result.Outcomes["bell"];
+        Assert(!outcome.Applied && outcome.Cause == FailureCause.InvalidDefinition && outcome.Error.Contains(missing)
+            && outcome.Error.Contains("Install the mod that provides it, or report this to the mod author.")
+            && f.Scene.Read(f.Crossing).CrossingBell == CrossingBellChoice.Default
+            && f.Crossing.Circuits.Count == 1, "A missing Bell definition refuses the entire modification: " + outcome.Error);
+    }
+    static void BellChoicesSurviveSaveAndReload() {
+        const string custom = "example/dutch-bell";
+        var (f, session, mapEditor, store) = Session();
+        f.World.Bell(custom, b => b.Name = "Dutch crossing bell");
+        Assert(session.CrossingBellOptions(Crossing).Select(option => option.Identifier)
+            .SequenceEqual(new[] { "none", "default", custom }), "The crossing offers both built-in choices and the pack definition");
+        foreach (var choice in new[] { custom, "none", "default" }) {
+            var outcome = session.SetCrossingBell(Crossing, choice);
+            Assert(outcome.Applied && session.CrossingBell(Crossing) == choice && mapEditor.Save() == null,
+                "The selected sound applies and saves: " + choice + ". " + outcome.Error);
+            Assert((string)Only(session)["relationships"]["crossingBell"] == choice, "The scene patch file records the selected sound");
+            var fresh = new Fixture();
+            fresh.World.Bell(custom);
+            var reloaded = new PatchEngine(fresh.Scene).Apply(store.Patch);
+            Assert(reloaded.Outcomes.Values.Single().Applied && fresh.Scene.Read(fresh.Crossing).CrossingBell == choice
+                && fresh.Scene.Read(fresh.Other).CrossingBell == "default", "Reload applies the chosen sound to the edited crossing only");
+        }
+        mapEditor.Undo();
+        Assert(session.CrossingBell(Crossing) == "none", "Undo restores the previous sound choice");
+        mapEditor.Redo();
+        Assert(session.CrossingBell(Crossing) == "default", "Redo restores the default bell");
     }
     static void AdditionConstructsThroughTheController() {
         var f = new Fixture();

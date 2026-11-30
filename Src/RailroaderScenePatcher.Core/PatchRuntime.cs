@@ -39,6 +39,7 @@ namespace RailroaderScenePatcher.Core {
                 "Patcher " + patcherVersion + "; game " + gameVersion + ".";
             var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
             // A row says once whom to report to: the patcher maintainer alone, or the mod author by name.
+            if (cause == FailureCause.InvalidDefinition && error?.EndsWith(CrossingBellChoice.MissingGuidance, StringComparison.Ordinal) == true) return;
             if (ReportTo == "patcher maintainer") Message += " Report this to the patcher maintainer.";
             else {
                 Message += ReportTo == null ? (author == null ? "" : " Mod author: " + author + ".") : " Report this to the mod author" + (author == null ? "." : ": " + author + ".");

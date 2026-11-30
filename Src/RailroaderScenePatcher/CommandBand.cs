@@ -664,8 +664,7 @@ namespace RailroaderScenePatcher {
         // inspected marker, or null when it is offered: only a generic track marker whose native id another scene marker
         // shares takes one, and a marker that already has one keeps the row to change or clear it.
         internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate ID";
-        // Generate at the right end of the Replacement ID caption fills the field with a generated ID, which stays editable.
-        internal const string GenerateMarkerId = "Generate";
+        internal const string GenerateId = "Generate";
         internal const string GenerateMarkerIdTip = "Fill the field with a random, unused ID made of letters and digits. You can edit the ID.";
         // The Inspector route of the same repair, beside Repair duplicate ID: the Replacement marker ID section of the Connections tab.
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";

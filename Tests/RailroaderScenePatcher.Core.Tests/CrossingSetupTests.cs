@@ -493,7 +493,7 @@ static class CrossingSetupTests {
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
             Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, "Placement mode " + mode + " is open for a crossing controller");
         Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null, "Follow stays closed");
-        Assert(SupportedEdits.Lines(edits)[0] == "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment", "Supported edits lists the whole move: " + String.Join(" | ", SupportedEdits.Lines(edits)));
+        Assert(SupportedEdits.Lines(edits)[0] == "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment, Set crossing bell sound, Duplicate", "Supported edits lists the whole move: " + String.Join(" | ", SupportedEdits.Lines(edits)));
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null, "The guided placement tasks take a crossing controller");
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "The guided activity task gives the controller's reason");
         // The window reads from the capability whether it holds the whole move, and gives the reason where it does not.

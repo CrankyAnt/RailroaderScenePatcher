@@ -93,6 +93,8 @@ static class ExistingEquipmentTests {
     }
 
     public static void Run() {
+        MastDuplicateUsesNearestControllerAtTheLimit();
+        MastDuplicateWaitsForAnExplicitTieChoice();
         MastMovesAndTurnsWithItsGate();
         BellMovesOnItsOwn();
         EnabledIsItsOwnOperation();
@@ -112,6 +114,110 @@ static class ExistingEquipmentTests {
         DetectionSpansNameTheirController();
         InspectorNamesWhatAppliesAndWhy();
         Console.WriteLine("PASS: existing crossing equipment: mast and bell placement, rotation and Enabled, own culling, refusal, restoration, history, save, reload and removal");
+    }
+
+    static void MastDuplicateWaitsForAnExplicitTieChoice() {
+        var f = new Fixture();
+        var world = new MastCopyWorld(f);
+        f.Controller.Position[0] += 120;
+        var (_, _, session) = Session(f);
+        var nearest = session.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity));
+        Assert(nearest.Count == 1, "A 12 mm difference still gives one nearest controller");
+        var duplicate = new DuplicateState();
+        duplicate.Begin(f.Observe(f.Mast1, MastId()));
+        duplicate.Place();
+        Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) =>
+            session.PlaceModObject(source.Identity, at, mastController: controller);
+        Assert(duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt) == null
+            && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0,
+            "An equally near pair waits for an explicit choice despite the observed terrain-hit scatter");
+        var chosen = duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath);
+        duplicate.SelectMastController(chosen);
+        world.Other.Position[0] += 350;
+        Assert(duplicate.ConfirmMast(Place) == null && world.Copies.Count == 0, "Place checks that the selected controller is still among the nearest");
+        world.Other.Position[0] -= 350;
+        duplicate.Place();
+        duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt);
+        duplicate.SelectMastController(duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath));
+        Assert(duplicate.ConfirmMast(Place) != null && world.Copies.Single().Value.Group == world.Other,
+            "Place uses the selected controller at the original click");
+    }
+
+    sealed class TiedMastClick : IPlacingPointer {
+        public double[] Pointer => new double[2];
+        public double[] WorldClick => Pointer;
+        public double[] MapPoint(double[] screen) => new double[] { 1310.00146, 10, 20 };
+    }
+
+    static void MastDuplicateUsesNearestControllerAtTheLimit() {
+        var f = new Fixture();
+        var world = new MastCopyWorld(f);
+        var (store, history, session) = Session(f);
+        f.Controller.Position[0] += 250;
+        var nearest = session.MastControllersAt(new Placement(new double[] { 1390, 10, 20 }, Identity));
+        Assert(nearest.Count == 1 && nearest[0].Path == MastCopyWorld.OtherPath, "The closer controller wins when both are within 100 m");
+        var tooFar = session.PlaceModObject(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
+        Assert(!tooFar.Applied && (tooFar.WindowError ?? tooFar.Error).Contains("near enough"), "Place explains why a mast beyond 100 m cannot work: " + tooFar.Error);
+        var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
+        Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other,
+            "Place 100 m away joins the nearest crossing controller, even when that is not the source's: " + placed.Error);
+        Assert(Near(f.MapOf((FakePart)placed.ResolvedTarget).Position, new double[] { 1500, 10, 20 }), "The mast stands at the placing click");
+        Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath,
+            "The file records the destination controller");
+        history.Undo();
+        Assert(world.Copies.Count == 0, "Undo removes the mast copy");
+        world.Other.Position[0] += 20;
+        f.Controller.Position[0] += 290;
+        history.Redo();
+        Assert(world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other, "Redo uses the recorded controller after it moves");
+        var fresh = new Fixture();
+        var reload = new MastCopyWorld(fresh);
+        fresh.Controller.Position[0] += 380;
+        Assert(history.Save() == null, "The mast copy is saved");
+        var result = fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
+        Assert(result.Outcomes.Values.Single().Applied && reload.Copies.Count == 1 && reload.Copies.Single().Value.Group == reload.Other,
+            "Reload uses the recorded controller even when another is nearer: " + result.Outcomes.Values.Single().Error);
+        fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
+        Assert(reload.Copies.Count == 1, "Repeated application keeps one mast copy");
+    }
+
+    sealed class MastCopyWorld : IModObjectScene, IModObjectMastScene {
+        internal const string OtherPath = "World/Large Scenery/Bryson/Other crossing";
+        readonly Fixture fixture;
+        internal readonly FakeGroup Other = new FakeGroup { Position = new double[] { 400, 10, 20 } };
+        internal readonly Dictionary<string, FakePart> Copies = new Dictionary<string, FakePart>();
+        internal MastCopyWorld(Fixture fixture) {
+            this.fixture = fixture;
+            Other.Parts.Clear();
+            Other.Add(new FakePart { Id = "Native signal", Offset = new double[3] });
+            Other.Cullers.Clear();
+            Other.RootCulling = null;
+            fixture.World.Objects[OtherPath] = new List<object> { Other };
+            var crossings = new FakeCrossingWorld();
+            crossings.Objects[Crossing] = new List<object> { fixture.Controller };
+            crossings.Objects[OtherPath] = new List<object> { Other };
+            fixture.Scene.Add(new CrossingCoverageScene(crossings, Capability.Unchecked));
+            fixture.Scene.ModObjectWorld = this;
+        }
+        public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
+            fixture.World.Objects.Select(pair => (new TargetIdentity(SceneName, pair.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure),
+                fixture.World.Observe(pair.Value[0]).Root.Placement.Position));
+        public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+            var controller = (FakeGroup)destination;
+            var origin = fixture.World.Observe(controller).Root.Placement.Position;
+            var mast = controller.Add(new FakePart { Id = ModObjects.NameOf(identity.Path), Offset = placement.Position.Zip(origin, (x, y) => x - y).ToArray() });
+            fixture.World.PartsAt[identity.Path] = new List<object> { mast };
+            Copies.Add(identity.Path, mast);
+            return mast;
+        }
+        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("Expected a mast copy.");
+        public void Remove(object modObject) {
+            var mast = (FakePart)modObject;
+            var path = Copies.Single(pair => pair.Value == mast).Key;
+            mast.Group.Parts.Remove(mast);
+            fixture.World.PartsAt.Remove(path);
+            Copies.Remove(path);
+        }
     }
 
     static void MastMovesAndTurnsWithItsGate() {

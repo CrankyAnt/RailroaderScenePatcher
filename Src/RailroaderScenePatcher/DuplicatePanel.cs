@@ -52,11 +52,12 @@ namespace RailroaderScenePatcher {
         string DuplicateReason() {
             var subject = selected ?? CrossingNodeSource();
             if (subject == null) return "Inspect an object first.";
-            string rule;
-            try { rule = DuplicateState.Reason(subject, FamiliesBelow(subject)); }
-            catch (Exception e) { rule = "The object couldn't be read: " + e.GetBaseException().Message.TrimEnd('.') + "."; }
             // The source's own existence counts, not the inspected row's: a crossing node has none (CrossingNodeSource).
-            return DuplicateState.Inactive(rule, attachment?.Session.Blocked, EditingBlock(), Alive(subject), Requests.Pending);
+            return DuplicateState.Inactive(DuplicateRule(subject), attachment?.Session.Blocked, EditingBlock(), Alive(subject), Requests.Pending);
+        }
+        static string DuplicateRule(SceneObservation subject) {
+            try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
+            catch (Exception e) { return "The object couldn't be read: " + e.GetBaseException().Message.TrimEnd('.') + "."; }
         }
         // The crossing object of the crossing node the outliner has selected, as the source of Duplicate, or null. A
         // crossing without signals has no row of its own: its node stands for the object its crossbucks and pads stand in.
@@ -180,9 +181,8 @@ namespace RailroaderScenePatcher {
         void DrawDuplicateContents(UIPanelBuilder builder, SceneObservation source) {
             FieldLabel(builder, "Source");
             DuplicateNotice(builder, Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
-            var crossing = source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
-            DuplicateNotice(builder, DuplicateState.PropsNotice);
-            if (crossing) DuplicateNotice(builder, DuplicateState.DetectionNotice);
+            var crossing = DuplicateState.IsCrossingSource(source);
+            foreach (var notice in DuplicateState.ContentsNotices(source)) DuplicateNotice(builder, notice);
             if (source.Handle is GameObject root && root != null && inventory != null) {
                 var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
                 var parts = inventory.Entries.Where(entry => entry.Handle is GameObject part
@@ -210,8 +210,20 @@ namespace RailroaderScenePatcher {
             Heading(builder, "Object", null, null).Height(30);
             var view = presentation.Scroll(builder, TabBodyMinimumHeight, content => {
                 content.ConfigureLayout(4f);
-                PlainLabel(content, duplicate.Instruction);
+                if (duplicate.Instruction != null) PlainLabel(content, duplicate.Instruction);
                 if (duplicate.Message != null) PlainLabel(content, duplicate.Message);
+                for (var i = 0; i < duplicate.MastChoices.Count; i++) {
+                    var controller = duplicate.MastChoices[i];
+                    var label = CommandBand.ChoiceLabel(ModObjects.NameOf(controller.Path),
+                        duplicate.MastChoices.Select(choice => ModObjects.NameOf(choice.Path)));
+                    var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
+                    if (ReferenceEquals(controller, duplicate.SelectedMastController))
+                        Field(content, "Crossing controller", Breakable(reference));
+                    else
+                        Button(content, CommandBand.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + Literal(label),
+                            () => { duplicate.SelectMastController(controller); presentation?.RequestRefresh(); })
+                            .Tooltip("Crossing controller", reference);
+                }
                 DrawDuplicateContents(content, source);
                 Field(content, "Family", CommandBand.ShownFamily(source));
                 Field(content, "Position", DuplicateState.NotPlaced);
@@ -225,7 +237,10 @@ namespace RailroaderScenePatcher {
             ActionRow(builder, new[] {
                 PlacingModObject
                     ? Slot(DuplicateState.ReleaseLabel, DuplicateState.ReleaseTip, null, () => { duplicate.Release(); presentation?.RequestRefresh(); })
-                    : Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () => { duplicate.Place(); presentation?.RequestRefresh(); }),
+                    : duplicate.MastChoices.Count > 0
+                        ? Slot(DuplicateState.PlaceLabel, "Place the mast at the point you chose.", duplicate.CanConfirmMast ? null : ModObjects.ChooseMastController,
+                            () => RunDuplicate(() => duplicate.ConfirmMast(PlaceDuplicate)))
+                        : Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () => { duplicate.Place(); presentation?.RequestRefresh(); }),
                 Slot(DuplicateState.CancelLabel, DuplicateState.CancelTip, null, CancelDuplicate, "Cancel Duplicate") }, null);
         }
         // One frame of Duplicate: ends it when its window is gone, and while placing gives the frame's world click to
@@ -241,17 +256,7 @@ namespace RailroaderScenePatcher {
             placingPointer.At = presentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
             placingPointer.Click = inputBlocker?.WorldClick;
             var message = duplicate.Message;
-            TargetIdentity placed = null;
-            try {
-                placed = duplicate.Tick(placingPointer, (from, placement) =>
-                    TrackEditTerrain(() => attachment.Session.PlaceModObject(from.Identity, placement, null, from.GroupPath, markerIdRandom.Next)));
-            }
-            catch (Exception e) { duplicate.End(); feedback.Report(DuplicatePlace, "The object couldn't be placed: " + PatcherLog.Reason(e).TrimEnd('.') + "."); }
-            if (placed != null) {
-                placedModObject = placed;
-                feedback.Report(DuplicatePlace, DuplicateState.Placed);
-                ModObjectsChanged();
-            }
+            RunDuplicate(() => duplicate.Tick(placingPointer, (from, placement) => PlaceDuplicate(from, placement, null), attachment.Session.MastControllersAt));
             // A station map icon has no mesh in the world: its ghost is the map's icon, drawn with the pointer mark.
             if (PlacingModObject && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source)) {
                 var turn = duplicate.Source.Rotation;
@@ -259,7 +264,20 @@ namespace RailroaderScenePatcher {
                 catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placing ghost is unavailable: " + e.GetBaseException().Message); }
             }
             else placingGhost.Hide();
-            if (placed != null || !PlacingModObject || duplicate.Message != message) presentation?.RequestRefresh();
+            if (!PlacingModObject || duplicate.Message != message) presentation?.RequestRefresh();
+        }
+        Outcome PlaceDuplicate(SceneObservation from, Placement placement, TargetIdentity controller) =>
+            TrackEditTerrain(() => attachment.Session.PlaceModObject(from.Identity, placement, null, from.GroupPath, markerIdRandom.Next, controller));
+        void RunDuplicate(Func<TargetIdentity> place) {
+            TargetIdentity placed = null;
+            try { placed = place(); }
+            catch (Exception e) { duplicate.End(); feedback.Report(DuplicatePlace, "The object couldn't be placed: " + PatcherLog.Reason(e).TrimEnd('.') + "."); }
+            if (placed != null) {
+                placedModObject = placed;
+                feedback.Report(DuplicatePlace, DuplicateState.Placed);
+                ModObjectsChanged();
+            }
+            if (!PlacingModObject) presentation?.RequestRefresh();
         }
         // A mod object was placed, removed or put back: the scene holds other objects than the snapshot, so the
         // inventory reads the scene again, after the frames the game takes to create or destroy them.

@@ -750,7 +750,7 @@ static class ModObjectCrossingTests {
     }
 
     // Duplicate is offered for a crossing controller with what a crossing holds and for a crossing pad the patcher can
-    // edit. A mast alone and a pad at a shared path keep their reasons.
+    // edit. A crossing mast can also be duplicated on its own.
     static void DuplicateIsOfferedForACrossingAndAPad() {
         var rows = Map.Observations(out _);
         var controller = rows.Single(r => r.Identity.Path == CrossingPath && r.Family == SceneFamilies.CrossingController);
@@ -762,7 +762,7 @@ static class ModObjectCrossingTests {
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
         Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
         var mast = rows.First(r => r.Family == SceneFamilies.CrossingMast);
-        Assert(DuplicateState.Reason(mast, null) == "A crossing mast cannot be duplicated on its own. On the crossing controller's Connections tab, use Add a light or gate.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
+        Assert(DuplicateState.Reason(mast, null) == null, "Duplicate is available for a crossing mast");
     }
 
     // The game keeps the state of a crossing, its lights, gates and bell, under the global ID of its key-value object,
