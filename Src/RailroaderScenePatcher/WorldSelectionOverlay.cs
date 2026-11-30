@@ -900,8 +900,7 @@ namespace RailroaderScenePatcher {
             var oldContent = GUI.contentColor;
             try {
                 GUI.contentColor = Color.white;
-                DrawTracks(shapes, zones);
-                DrawCoverageRoutes(routes, zones, camera, origin);
+                DrawTracks(shapes, zones, routes, origin);
                 DrawOutlines(shapes, zones);
                 // A candidate that a row points at is drawn over the others on its spot.
                 // Neutral markers first, then hovered, clicked and related ones, then the one a row points at:
@@ -1404,15 +1403,17 @@ namespace RailroaderScenePatcher {
             } finally { GL.PopMatrix(); GL.InvalidateState(); }
         }
 
-        void DrawTracks(List<Shape> shapes, List<Rect> zones) {
+        void DrawTracks(List<Shape> shapes, List<Rect> zones, CoverageRoutes routes, Vector3 origin) {
             // A track's ribbon is drawn for a hovered or clicked candidate and for a relation; a candidate that only
             // carries its marker has none.
-            if (zones.Count == 0 || !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0)) return;
-            StrokeMaterial();
+            if (zones.Count == 0 || (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0))) return;
+            var material = StrokeMaterial();
             var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
+            var routeTriangles = routes == null ? null : WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
+                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(point + origin)).ToArray(), passProjection, passView, 3)), visible);
             GL.PushMatrix();
             try {
-                if (!trackMaterial.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");
+                if (!material.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");
                 // Geometry is already clipped in top-left screen pixels. No rotated GUI matrix or
                 // group scissor is relied upon to keep a wide stroke out of screen UI.
                 GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
@@ -1430,27 +1431,10 @@ namespace RailroaderScenePatcher {
                         }
                         DrawTriangles(WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
                     }
+                    if (routeTriangles != null) DrawTriangles(routeTriangles, routes.Color);
                 } finally { GL.End(); }
             } finally { GL.PopMatrix(); GL.InvalidateState(); }
-        }
-
-        void DrawCoverageRoutes(CoverageRoutes routes, List<Rect> zones, Camera camera, Vector3 origin) {
-            if (routes == null || zones.Count == 0) return;
-            var projection = Projection(camera);
-            var viewport = camera.pixelRect;
-            var screen = ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin);
-            var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
-            var triangles = routes.Paths.SelectMany(path => WorldRibbonGeometry.ProjectPath(
-                path.Select(p => Point(p + origin)).ToArray(), 0.5, projection, screen, 2).Centerline).ToArray();
-            StrokeMaterial();
-            GL.PushMatrix();
-            try {
-                if (!trackMaterial.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");
-                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
-                GL.Begin(GL.TRIANGLES);
-                try { DrawTriangles(WorldStrokeGeometry.ClipTriangles(triangles, visible), routes.Color); }
-                finally { GL.End(); }
-            } finally { GL.PopMatrix(); GL.InvalidateState(); }
+            if (routeTriangles != null) routes.LogDraw(routeTriangles.Count);
         }
 
         static void DrawTriangles(IReadOnlyList<ScreenTriangle> triangles, Color color) {

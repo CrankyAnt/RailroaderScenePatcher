@@ -191,7 +191,8 @@ namespace RailroaderScenePatcher {
                     && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))).ToArray();
                 if (parts.Length > 0) {
                     FieldLabel(builder, "Parts included");
-                    foreach (var part in parts) DuplicateNotice(builder, Breakable(OutlinerGrouping.RowName(part)));
+                    var labels = crossing ? OutlinerGrouping.CrossingPartLabels(parts) : parts.Select(OutlinerGrouping.RowName);
+                    foreach (var label in labels) DuplicateNotice(builder, Breakable(label));
                 }
             }
         }
