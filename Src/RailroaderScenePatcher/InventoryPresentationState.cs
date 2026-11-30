@@ -18,19 +18,27 @@ namespace RailroaderScenePatcher {
     internal sealed class OutlinerExpansion {
         bool searching;
         string revealed;
+        string pendingScroll;
         IReadOnlyList<string> revealedPath = Array.Empty<string>();
 
-        internal void ForgetSelection() => revealed = null;
+        internal void ForgetSelection() {
+            revealed = null;
+            pendingScroll = null;
+        }
+
+        internal void FinishScroll() => pendingScroll = null;
 
         internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection) Update(string search, string selected, IReadOnlyList<string> ancestors) {
             var cleared = searching && String.IsNullOrEmpty(search);
             searching = !String.IsNullOrEmpty(search);
+            if (cleared) pendingScroll = selected;
+            else if (searching || pendingScroll != selected) pendingScroll = null;
             if (searching) return (true, Array.Empty<string>(), false);
 
             var reveal = selected != null && (cleared || revealed != selected || !revealedPath.SequenceEqual(ancestors));
             revealed = selected;
             revealedPath = ancestors;
-            return (false, reveal ? ancestors : Array.Empty<string>(), cleared && selected != null);
+            return (false, reveal ? ancestors : Array.Empty<string>(), pendingScroll != null);
         }
     }
 

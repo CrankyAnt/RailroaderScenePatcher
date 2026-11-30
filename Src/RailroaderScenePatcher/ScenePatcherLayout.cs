@@ -568,7 +568,7 @@ namespace RailroaderScenePatcher {
                 if (tree != null) foreach (var top in tree.Tops) Nest(null, top, new string[0]);
                 var expansion = outlinerExpansion.Update(filter, selectedKey, selectedPath);
                 foreach (var ancestor in expansion.OpenPath) outlinerState.SetExpanded(ancestor, true);
-                var outlineSelection = new UIState<string>(null);
+                var outlineSelection = new UIState<string>(expansion.ScrollToSelection ? selectedKey : null);
                 var outline = items.AddOutlineView(rows, outlinerState, outlineSelection, key => {
                     if (!byKey.TryGetValue(key, out var observation)) {
                         // A click on a crossing node selects the crossing, so Focus goes to it.
@@ -580,15 +580,25 @@ namespace RailroaderScenePatcher {
                     presentation.Action(() => { if (!AskBeforeOutlinerSelection(observation, observation.DisplayName, () => SelectOutlinerRow(observation, true))) SelectOutlinerRow(observation, false); })();
                 });
                 outline.ForceExpand = expansion.ForceExpand;
-                if (selectedKey != null)
-                    outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, expansion.ScrollToSelection);
+                var scrollRect = outline.GetComponent<ScrollRect>();
+                if (selectedKey != null) {
+                    // Clear can rebuild the results before the next full-window rebuild. Keep the reveal pending
+                    // until the current controller has restored its offset and scrolled to its initial selection.
+                    Action afterReveal = null;
+                    if (expansion.ScrollToSelection) afterReveal = () => {
+                        if (presentation.OutlinerView != scrollRect) return;
+                        outlinerState.ScrollOffset = scrollRect.content.anchoredPosition.y;
+                        outlinerExpansion.FinishScroll();
+                    };
+                    outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
+                }
                 // A row's tooltip waits as long as a button's, also while the pointer moves from row to row.
                 if (outline.GetComponent<OutlineTooltipDelay>() == null) outline.gameObject.AddComponent<OutlineTooltipDelay>();
                 (outline.GetComponent<OutlineNameFit>() ?? outline.gameObject.AddComponent<OutlineNameFit>()).Use(fittedRows);
                 var listLayout = outline.GetComponent<LayoutElement>();
                 listLayout.minHeight = CommandBand.OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
                 // The compact rail trims this view to whole rows.
-                presentation.OutlinerView = outline.GetComponent<ScrollRect>();
+                presentation.OutlinerView = scrollRect;
             });
         }
         // A click on an object's row. After a cancelled duplicate the source is still inspected, and a click on its row

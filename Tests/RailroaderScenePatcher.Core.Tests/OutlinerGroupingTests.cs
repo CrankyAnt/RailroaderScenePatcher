@@ -276,8 +276,12 @@ static class OutlinerGroupingTests {
         Check(!cleared.ForceExpand && cleared.OpenPath.SequenceEqual(path) && cleared.ScrollToSelection,
             "Clear opens only the selected object's ancestors and scrolls to it");
         var refreshed = expansion.Update("", "Girder", path);
+        Check(!refreshed.ForceExpand && refreshed.OpenPath.Count == 0 && refreshed.ScrollToSelection,
+            "a rebuild before the cleared outliner finishes layout still scrolls to the selected row");
+        expansion.FinishScroll();
+        refreshed = expansion.Update("", "Girder", path);
         Check(!refreshed.ForceExpand && refreshed.OpenPath.Count == 0 && !refreshed.ScrollToSelection,
-            "the refresh after Clear leaves manual expansion and the viewport alone");
+            "ordinary rebuilds after the Clear reveal leave the viewport alone");
     }
 
     static void UpdatingRowsPreservesManualExpansionUntilTheSelectionMoves() {
