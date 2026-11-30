@@ -248,7 +248,15 @@ namespace RailroaderScenePatcher {
         bool choosingCoverageTo;
         readonly CoverageFormFields coverageForm = new CoverageFormFields();
         string[] coverageFields => coverageForm.Values;
-        sealed class PreparedCoverage { internal string Circuit, Addition; internal CircuitCoverage Value; internal CoveragePreview Preview; }
+        sealed class PreparedCoverage {
+            internal string Circuit, Addition;
+            internal CircuitCoverage Value;
+            internal CoveragePreview Preview;
+            internal CoverageRoutes Routes;
+            string[] draft;
+            internal void CaptureDraft(string[] fields) => draft = (string[])fields.Clone();
+            internal bool Matches(string[] fields) => draft.SequenceEqual(fields) && (Routes == null || Routes.Current);
+        }
         PreparedCoverage preparedCoverage;
         // A light or gate being added or edited: the chosen source, seven fields (ID, position x/y/z, rotation x/y/z in
         // degrees) and the previewed change, which holds the addition to add or the ID to remove. Null source: no form open.
@@ -1160,7 +1168,7 @@ namespace RailroaderScenePatcher {
                 // A selected station map icon shows the map's icon at its place, below its marking.
                 if (StationMapIconRules.ShowsMapIcon(selected) && selected.Handle is GameObject icon && icon != null)
                     WorldMapIcon.Draw(icon, icon.transform.position, covered);
-                selection.Draw(selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), CrossingNodeFrame(), MarkedEnds());
+                selection.Draw(selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), CrossingNodeFrame(), MarkedEnds(), ShownCoverageRoutes());
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
             }
@@ -1472,7 +1480,7 @@ namespace RailroaderScenePatcher {
             : gizmo?.Active == true || PadGizmoDragging ? "Complete or cancel the gizmo to edit." : null;
         static bool Alive(SceneObservation entry) => entry?.Handle is GameObject live && live != null;
         void ResetSnapState() { preparedSnap = null; choosingSnap = false; }
-        void ResetConnectionsPreview() { choosingCoverageRole = null; preparedCoverage = null; preparedEquipment = null; }
+        void ResetConnectionsPreview() { choosingCoverageRole = null; preparedCoverage = null; appliedCoverageRoutes = null; preparedEquipment = null; }
         void ClearSnap() { ResetSnapState(); ResetConnectionsPreview(); EndWorldEditAction(); }
         void DiscardSnap() {
             if (Requests.Place == SnapPlace) CancelRequest("you cancelled the snap before the action could run");
@@ -1626,11 +1634,22 @@ namespace RailroaderScenePatcher {
         }
         // The preview compares the scene as an edit does: without a blocking scan.
         void PrepareCoverage(PatchEditingSession session, TargetIdentity identity, string circuit, CircuitCoverage value, string addition) {
+            preparedCoverage = null; appliedCoverageRoutes = null;
+            var draft = (string[])coverageFields.Clone();
             Queue(CoveragePlace, "Coverage preview", pin => {
                 CoveragePreview preview;
-                try { preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected)); }
-                catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); preparedCoverage = null; return; }
-                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview };
+                CoverageRoutes routes = null;
+                try {
+                    preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected));
+                    if (preview.Ranges != null) routes = PreviewCoverageRoutes(preview.Ranges);
+                }
+                catch (Exception e) {
+                    feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
+                    presentation?.RequestRefresh();
+                    return;
+                }
+                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes };
+                preparedCoverage.CaptureDraft(draft);
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
                 else feedback.Report(CoveragePlace, CommandBand.PreviewReport("Coverage", null, preview.Unchanged));

@@ -25,7 +25,8 @@ namespace RailroaderScenePatcher.Core {
     }
     // The intended effect of a coverage edit on each circuit of a crossing, or why it would be refused.
     public sealed class CoveragePreview {
-        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false, string windowError = null) { Lines = lines; Error = error; Unchanged = unchanged; WindowError = windowError ?? error; }
+        internal CoveragePreview(IReadOnlyList<string> lines, string error, bool unchanged = false, string windowError = null, IReadOnlyList<SpanRange> ranges = null) { Lines = lines; Error = error; Unchanged = unchanged; WindowError = windowError ?? error; Ranges = ranges; }
+        public IReadOnlyList<SpanRange> Ranges { get; }
         public IReadOnlyList<string> Lines { get; }
         public string Error { get; }
         public string WindowError { get; }
@@ -1001,7 +1002,9 @@ namespace RailroaderScenePatcher.Core {
                 var current = scene.Read(resolved).Coverage;
                 var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
                 CheckEffectiveCoverage(resolved, desired);
-                return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged);
+                var circuitKey = addition ? DetectionAddition.Key(scenePatchFileKey, circuit) : circuit;
+                return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged,
+                    ranges: unchanged ? null : desired?[circuitKey]?.CurrentRanges);
             } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e), windowError: ReferenceReadout.WindowReason(e)); }
         }
         // The effective coverage an edit converges on must itself be valid: removing an entry can leave a crossing without

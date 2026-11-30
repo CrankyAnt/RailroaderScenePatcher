@@ -163,7 +163,7 @@ A scene object that a mod's scene patch adds, rather than a scene object already
 _Avoid_: Authored addition
 
 **Existing crossing**:
-A protected road crossing already present in the map, whose crossing coverage or equipment can be extended or corrected.
+A protected road crossing already present in the map.
 _Avoid_: New standalone crossing
 
 **Map context**:
@@ -188,12 +188,6 @@ The state that remains for an existing target without a particular modification 
 
 **Informational overlap notice**:
 A notice that applicable scene patch files from different supplying mods attempt to modify the same resolved existing target. It indicates possible incompatibility, not a proven conflict.
-
-**Supported source pattern**:
-A supported equipment behavior with its required components, relationships and available dependent data. A model name or visual resemblance alone does not identify a pattern.
-
-**Eligible equipment source**:
-An available equipment source that conforms to a supported source pattern and satisfies its applicable requirements.
 
 **Format version**:
 The version that identifies the meaning of the data in a scene patch file. It is separate from the release versions of the patcher and supplying mod.
@@ -307,7 +301,7 @@ A track span in native map data, which the native map editor edits, such as indu
 A spawn in native map data, which the native map editor edits and calls Spawn. It is distinct from a scene spawn point.
 
 **Complex**:
-A top scene object with the child objects below it, which Scene Patcher shows as one: a square marker, one object frame beyond 125 metres and one choice list. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
+A top scene object with the child objects below it. Beyond 125 metres, Scene Patcher shows the complex with one square marker and, within the frame distance, one object frame. Its choice list offers the complex itself and its eligible objects. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
 _Avoid_: Cluster
 
 **Child object**:
@@ -408,10 +402,10 @@ A scene object that forms the road surface along a length of track at a crossing
 The setting of a new-game car placement that decides whether its cars start derailed as a wreck.
 
 **Grade-crossing setup**:
-An existing crossing's controller with the scene objects below its top scene object other than its whistle signs, such as crossing masts, the bell, detection spans and crossing pads.
+A crossing's controller with the scene objects below its top scene object other than its whistle signs, such as crossing masts, the bell, detection spans and crossing pads.
 
 **Crossing mast**:
-One post of an existing crossing that carries its crossing light and, on a child at the same place, its gate. It is one inventory entry.
+A post at a protected road crossing that carries a crossing light and a gate.
 
 **Unprotected crossing**:
 A road crossing without a crossing controller, whose top scene object holds one or more crossing pads with whistle signs and crossbucks. It is distinct from an existing crossing.
@@ -420,7 +414,7 @@ A road crossing without a crossing controller, whose top scene object holds one 
 The X-shaped road sign beside an unprotected crossing.
 
 **Bell definition**:
-A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier. The bell's supported source pattern takes a bell definition as its equipment source.
+A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier.
 
 ### Editor terminology
 
@@ -474,7 +468,7 @@ One supported operation carried out in Guided mode, with its own pinned target a
 A world marking that shows an invisible scene object at its physical placement, so that the modder can place it. A helper marker is the square marker of an invisible scene object.
 
 **Square marker**:
-The marker, a square with a plus, of a scene object in the world, or of a complex beyond 125 metres. A click on a scene object's square marker makes that object the candidate; a click that picks a complex's square marker opens the complex's choice list.
+A square that marks a scene object in the world or a complex beyond 125 metres. An object's marker carries a plus. A complex's marker carries its own symbol. A click that picks an object's marker makes the object the candidate. A click that picks a complex's marker opens its choice list.
 
 **Object frame**:
 The outline around a scene object in the world, or around a complex beyond 125 metres, which shows within the frame distance.
@@ -486,5 +480,5 @@ The camera distance beyond which a scene object or a complex shows only its squa
 The scene object that a click or a choice from the choice list proposes, framed in blue, before Confirm makes it the inspected object. A candidate in a complex beyond 125 metres shows its own square marker and object frame. No operation uses a candidate.
 
 **Choice list**:
-The native dropdown next to the pointer that lists the scene objects of one click: those of square markers that overlap at the pointer, with a complex's objects in place of its square marker, or the objects of a complex that the click picks. A choice from it makes the candidate.
+The native dropdown beside the pointer for overlapping square markers or a picked complex. A complex's list starts with the complex itself, followed by its eligible objects. When square markers overlap, the list includes the choices for each marker. Selecting a row makes its object the candidate.
 _Avoid_: Picker, popup

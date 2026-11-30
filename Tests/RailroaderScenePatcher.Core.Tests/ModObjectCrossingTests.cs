@@ -300,9 +300,11 @@ static class ModObjectCrossingTests {
         var copy = world.Copy(placed.Target);
         var addition = session.PreviewAddition(placed.Target, "siding", NewTrack("Snew"));
         Assert(addition.Error == null && copy.Circuits.Count == 0, "Adding detection to the duplicate previews and changes nothing: " + addition.Error);
+        Assert(addition.Ranges?.Count == 3 && addition.Ranges.All(r => r.From.Segment == "Snew"), "A new detection addition supplies all three proposed routes");
         Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection is added to the duplicate");
         var changed = session.PreviewAddition(placed.Target, "siding", CircuitCoverage.Added(Range("Snew", 310, 560), Range("Snew", 290, 310), Range("Snew", 290, 40)));
         Assert(changed.Error == null && world.Triggers(copy, "Snew", 300) && !world.Triggers(copy, "Snew", 555), "A change of the duplicate's detection previews and changes nothing: " + changed.Error);
+        Assert(changed.Ranges?.Count == 3 && changed.Ranges[0].To.Distance == 560, "An edited detection addition supplies the changed routes");
         var coverage = session.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
         Assert(coverage.Error == null || !coverage.Error.StartsWith("Invalid mod object", StringComparison.Ordinal), "A coverage edit of the duplicate previews without the target shape refusal: " + coverage.Error);
         world.Equipment.Bell(FakeEquipmentWorld.CrossingBell);
@@ -754,7 +756,7 @@ static class ModObjectCrossingTests {
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
         Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
         var mast = rows.First(r => r.Family == SceneFamilies.CrossingMast);
-        Assert(DuplicateState.Reason(mast, null) == "To add a light or gate, use the crossing controller's Connections tab.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
+        Assert(DuplicateState.Reason(mast, null) == "A crossing mast cannot be duplicated on its own. On the crossing controller's Connections tab, use Add a light or gate.", "A mast names the route to add equipment: " + DuplicateState.Reason(mast, null));
     }
 
     // The game keeps the state of a crossing, its lights, gates and bell, under the global ID of its key-value object,
