@@ -30,6 +30,7 @@ namespace RailroaderScenePatcher {
                 PatcherLog.HideRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~");
             } catch { }
             PreferencesModsTab.Install(context.ModDirectory);
+            CrossingMastBells.Install();
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
@@ -46,6 +47,7 @@ namespace RailroaderScenePatcher {
         }
         void LoadWorld() {
             GroupWorld.WorldLoaded();
+            CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
             catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
@@ -119,6 +121,7 @@ namespace RailroaderScenePatcher {
         // The world's patcher state stays for a later load attempt over the same map context; the next attempt releases the
         // state of every object that did not survive. Parts bound to the native map editor end with the world.
         public void OnWorldUnload() {
+            CrossingMastBells.Suspend();
             DeferredRestores.HandBack();
             NativeRepairHooks.Reset();
             world?.State?.EndAttempt();
@@ -127,6 +130,7 @@ namespace RailroaderScenePatcher {
             ReleaseReporter();
         }
         public void OnModUnload() {
+            CrossingMastBells.Remove();
             NativeRepairHooks.Reset();
             world?.Release();
             ReleaseReporter();
@@ -160,6 +164,8 @@ namespace RailroaderScenePatcher {
         NativeRows rows;
         NativeRows Rows => rows ?? (rows = new NativeRows(new NativeRowOutput(() => loadId)));
         TrackMarkerWorld markerWorld;
+        MilepostScene milepostScene;
+        bool markerChecksFinished;
         TrackMarkerScene markerScene;
         SpawnPointScene spawnScene;
         internal bool Initialized { get; private set; }
@@ -292,6 +298,7 @@ namespace RailroaderScenePatcher {
                 // A runtime prepared before the world load, for a new game's start or a marker check, built the marker and
                 // spawn point capabilities without them.
                 markerScene?.UseMasks(groundMasks);
+                milepostScene?.UseMasks(groundMasks);
                 spawnScene?.UseMasks(groundMasks);
                 if (inMapEditor) {
                     inventory = new SceneInventory(native);
@@ -348,20 +355,10 @@ namespace RailroaderScenePatcher {
                     capabilities.AddUnavailable(CrossingPadScene.Structure, e.GetBaseException().Message);
                     PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + e.GetBaseException().Message);
                 }
-                try { capabilities.Add(new MilepostScene(new MilepostWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked, groundMasks)); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(MilepostScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change mileposts: " + e.GetBaseException().Message);
-                }
                 try { capabilities.Add(new StationMapIconScene(new MapIconWorld(), Capability.Unchecked, groundMasks)); }
                 catch (Exception e) {
                     capabilities.AddUnavailable(StationMapIconRules.Structure, e.GetBaseException().Message);
                     PatcherLog.Debug("The patcher couldn't prepare to change station map icons: " + e.GetBaseException().Message);
-                }
-                try { capabilities.Add(new StarterPlacementScene(new StarterPlacementWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked)); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(StarterPlacementScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change starter placement: " + e.GetBaseException().Message);
                 }
                 CrossingBellChoiceWorld bellChoiceWorld = null;
                 try { bellChoiceWorld = new CrossingBellChoiceWorld { Warn = Report }; }
@@ -414,6 +411,10 @@ namespace RailroaderScenePatcher {
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
             try { markerWorld = new TrackMarkerWorld(); markerWorld.KnownReferrers = KnownReferrers; capabilities.Add(markerScene = new TrackMarkerScene(markerWorld, Capability.Unchecked, groundMasks, trackPlaced)); }
             catch (Exception e) { capabilities.AddUnavailable(TrackMarkerScene.Structure, e.GetBaseException().Message); }
+            try { capabilities.Add(milepostScene = new MilepostScene(new MilepostWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked, groundMasks)); }
+            catch (Exception e) { capabilities.AddUnavailable(MilepostScene.Structure, e.GetBaseException().Message); }
+            try { capabilities.Add(new StarterPlacementScene(new StarterPlacementWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked)); }
+            catch (Exception e) { capabilities.AddUnavailable(StarterPlacementScene.Structure, e.GetBaseException().Message); }
             // A new game reads its start spawn point before the world load, so the spawn point capability is ready with the runtime.
             try { var spawnWorld = new SpawnPointWorld(); capabilities.Add(spawnScene = new SpawnPointScene(spawnWorld, Capability.Unchecked, groundMasks)); capabilities.SpawnPriorities = spawnWorld; }
             catch (Exception e) {
@@ -427,18 +428,16 @@ namespace RailroaderScenePatcher {
         }
         internal string BeforeMarkerCheck(IModContext value, Track.TrackMarker marker) {
             PrepareRuntime(value);
+            if (markerChecksFinished) return null;
             if (markerWorld == null) return "The patcher couldn't prepare track marker changes before the game's marker check";
-            var identity = new TargetIdentity(marker.gameObject.scene.name, BoardScene.PathOf(marker.transform), TrackMarkerWorld.MarkerType, TrackMarkerScene.Structure);
+            var component = TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.Milepost) == null ? TrackMarkerWorld.MarkerType : MilepostScene.Component;
+            var identity = new TargetIdentity(marker.gameObject.scene.name, BoardScene.PathOf(marker.transform), component);
             return markerWorld.DuringEnable(marker.gameObject, () => {
-                bool attempted = false;
-                string unavailable = null;
-                foreach (var mod in ModScenePatchFiles.Discover()) {
-                    if (!mod.Applicable) continue;
-                    var result = runtime.BeforeNativeCheck(mod.Json, mod.Source, identity);
-                    if (result.Outcomes.Count > 0) attempted = true;
-                    if (result.EarlyRouteUnavailable != null) unavailable = result.EarlyRouteUnavailable;
-                }
-                return attempted ? null : unavailable ?? "No applicable dependency-free relationship-only repair before TrackMarker.OnEnable";
+                var result = runtime.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject);
+                if (result?.EarlyRouteUnavailable != null)
+                    PatcherLog.Debug(() => identity.Label + ". " + result.EarlyRouteUnavailable);
+                // A change deferred by this route leaves the game's own message intact.
+                return result == null ? "No applicable early marker modification" : null;
             });
         }
         // Applies the spawn point modifications that can take effect now, before the game reads a new game's start spawn
@@ -455,6 +454,7 @@ namespace RailroaderScenePatcher {
         }
         internal void ApplyScenePatchFiles() {
             if (engine == null) return;
+            markerChecksFinished = true;
             if (world != null) {
                 try { world.Rebind(); }
                 catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + e.GetBaseException().Message + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
@@ -759,7 +759,10 @@ namespace RailroaderScenePatcher {
             else if (selected != null && !inventory.Entries.Any(e => ReferenceEquals(e, selected))) selected = inventoryPresentation.CurrentSelection(inventory, selected);
         }
         // After the game's own tooltip update of the frame.
-        void LateUpdate() { presentation?.PauseTooltip(); }
+        void LateUpdate() {
+            if (capabilities != null) CrossingMastBells.Update();
+            presentation?.PauseTooltip();
+        }
         bool applicationFocused, fileCheckAfterFocus;
         float nextFileVersionCheck;
         void OnApplicationFocus(bool focused) {
@@ -1105,6 +1108,7 @@ namespace RailroaderScenePatcher {
         internal void BeginAttempt() {
             if (engine == null) return;
             EndAttempt();
+            markerChecksFinished = false;
             var reentry = engine.Reenter();
             runtime = new PatchRuntime(engine, nativeDiagnostics, Version, Application.version);
             overlapNotices = null;
@@ -1152,7 +1156,7 @@ namespace RailroaderScenePatcher {
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
             groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
-            runtime = null; markerWorld = null; markerScene = null; spawnScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
+            runtime = null; markerWorld = null; markerScene = null; milepostScene = null; spawnScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);
         void OnDestroy() { Release(); }

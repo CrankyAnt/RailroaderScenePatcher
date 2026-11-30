@@ -33,6 +33,9 @@ namespace RailroaderScenePatcher {
         static EntryPoint owner;
         static object graph;
         static object restoredMarker;
+        static bool applying;
+        static readonly HashSet<Component> checkedMarkers = new HashSet<Component>();
+        internal static bool HasChecked(Component marker) => checkedMarkers.Contains(marker);
         // An intentional restoration must reach the game's check without reapplying the still-unsaved disk scene patch file.
         internal static void CheckRestoredBinding(object marker, Action nativeCheck) {
             var prior = restoredMarker; restoredMarker = marker;
@@ -56,24 +59,42 @@ namespace RailroaderScenePatcher {
                 harmony = new Harmony(Id);
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Finish)));
             } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to repair track markers before the game checks them: " + e.GetBaseException().Message; }
+            if (harmony == null) return;
+            try {
+                var relative = typeof(TrackRelativePosition);
+                var method = relative.GetMethod("ObserveTrackGroup", Native.Flags, null, Type.EmptyTypes, null);
+                if (method?.ReturnType != typeof(void) || relative.GetField("_marker", Native.Flags)?.FieldType != typeof(TrackMarker))
+                    throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(BeforeObserver)));
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare track group observation before the game reads the binding: " + e.GetBaseException().Message); }
         }
-        internal static void Reset() { warnings.Clear(); graph = null; }
+        internal static void Reset() { warnings.Clear(); checkedMarkers.Clear(); graph = null; }
         internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; owner = null; Reset(); }
+        static string TryEarly(TrackMarker marker) {
+            if (applying || marker == null || !marker.gameObject.scene.IsValid() || ReferenceEquals(restoredMarker, marker)) return null;
+            if (!ReferenceEquals(graph, Graph.Shared)) { Reset(); graph = Graph.Shared; }
+            if (Graph.Shared == null || !Graph.Shared.HasPopulatedCollections) return null;
+            applying = true;
+            try { return owner?.BeforeMarkerCheck(marker); }
+            finally { applying = false; }
+        }
+        static void BeforeObserver(TrackRelativePosition __instance) {
+            try {
+                if (Application.isPlaying && !applying) TryEarly(Native.Read(__instance, "_marker") as TrackMarker);
+            } catch (Exception e) { PatcherLog.Debug("Early track group observation deferred: " + PatcherLog.Reason(e)); }
+        }
         static void Before(TrackMarker __instance, out CheckState __state) {
             __state = null;
             if (ReferenceEquals(restoredMarker, __instance)) return;
             try {
-                if (!ReferenceEquals(graph, Graph.Shared)) { warnings.Clear(); graph = Graph.Shared; }
                 var marker = __instance;
                 if (marker == null || !marker.gameObject.scene.IsValid()) return;
+                var reason = TryEarly(marker);
+                if (reason == null) return;
                 var location = marker.Location;
                 if (location.HasValue && location.Value.IsValid) return;
                 // Shared native marker IDs cannot identify one registration or diagnostic safely.
                 if (String.IsNullOrEmpty(marker.id) || Resources.FindObjectsOfTypeAll<TrackMarker>().Count(m => m != null && m.gameObject.scene.IsValid() && m.id == marker.id) != 1) return;
-                string reason;
-                if (Graph.Shared == null || !Graph.Shared.HasPopulatedCollections) reason = "Graph unavailable or not populated before TrackMarker.OnEnable";
-                else reason = owner == null ? "Patcher lifecycle unavailable before TrackMarker.OnEnable" : owner.BeforeMarkerCheck(marker);
-                if (reason == null) return;
                 var serialized = Native.Read(marker, "_location");
                 var segment = Native.Read(serialized, "segmentId"); var distance = Convert.ToSingle(Native.Read(serialized, "distance"), CultureInfo.InvariantCulture);
                 var state = new CheckState { Marker = marker, Reason = reason, Collector = MessageCollector.Shared,
@@ -87,7 +108,8 @@ namespace RailroaderScenePatcher {
                 __state = state;
             } catch { /* Readiness or attribution uncertainty leaves the game's diagnostic intact. */ }
         }
-        static void After(CheckState __state, bool __runOriginal) {
+        static void After(TrackMarker __instance, CheckState __state, bool __runOriginal) {
+            if (__runOriginal && __instance != null && Graph.Shared != null && ReferenceEquals(graph, Graph.Shared)) checkedMarkers.Add(__instance);
             if (__state == null) return;
             Detach(__state);
             if (!__runOriginal || __state.Marker == null || __state.Emitted.Count != 1) return;

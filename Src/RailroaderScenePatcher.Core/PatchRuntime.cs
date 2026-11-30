@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core {
     // NotApplicable: a scene patch file that does not apply in the loaded map context. It is no fault, so its warning names no one to report to.
@@ -164,6 +165,40 @@ namespace RailroaderScenePatcher.Core {
             if (result.Error != null) ClearSource(source);
             ReportResult(result, source);
             return result;
+        }
+        IReadOnlyDictionary<(string Scene, string Path), List<LoadedMod>> earlyMarkerFiles;
+        (LoadedMod Mod, string Scene, string Path)[] earlyTargets;
+        IReadOnlyDictionary<string, string> earlyMarkerConflicts;
+
+        // Index once for the load attempt. The normal pass still reads the current files and confirms the revision.
+        public ScenePatchFileResult BeforeNativeCheck(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity target, object nativeTarget) {
+            if (earlyMarkerFiles == null) {
+                var mods = discover();
+                var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
+                foreach (var mod in mods.Where(mod => mod != null && mod.Applicable && mod.Error == null)) {
+                    var file = ScenePatchFile.Load(mod.Json);
+                    if (!file.CanWrite || SceneTargetMapCheck.Problem(engine.Scene, (string)file.Root["sourceMap"]["mapId"]) != null) continue;
+                    foreach (var entry in file.Modifications.Properties()) {
+                        var identity = (entry.Value as JObject)?["target"] as JObject;
+                        if (identity?["scene"]?.Type != JTokenType.String || identity["path"]?.Type != JTokenType.String) continue;
+                        targets.Add((mod, (string)identity["scene"], ModObjects.Canonical((string)identity["path"])));
+                    }
+                }
+                var claims = MarkerIdClaims.Loaded(engine.Scene, engine.AdditionalMarkerClaimSources?.Invoke() ?? mods);
+                earlyMarkerConflicts = claims.Where(claim => claim.Value.Count > 1).ToDictionary(
+                    claim => claim.Key, claim => MarkerIdClaims.Conflict(claim.Key, claim.Value), StringComparer.Ordinal);
+                earlyTargets = targets.ToArray();
+                earlyMarkerFiles = targets.GroupBy(item => (item.Scene, item.Path))
+                    .ToDictionary(group => group.Key, group => group.Select(item => item.Mod).Distinct().ToList());
+            }
+            if (!earlyMarkerFiles.TryGetValue((target.Scene, ModObjects.Canonical(target.Path)), out var candidates)) return null;
+            foreach (var mod in candidates) {
+                var result = engine.BeforeNativeCheck(mod.Json, mod.Source.Identifier, target, nativeTarget, earlyMarkerConflicts,
+                    earlyTargets.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path)));
+                ReportResult(result, mod.Source);
+                if (result.Outcomes.Count > 0 || result.EarlyRouteUnavailable != null) return result;
+            }
+            return null;
         }
         public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source) {
             var result = engine.BeforeNewGameStart(json, source.Identifier);

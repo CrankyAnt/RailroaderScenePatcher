@@ -28,6 +28,7 @@ namespace RailroaderScenePatcher {
         const string MapBuilderType = "UI.Map.MapBuilder", MapLabelType = "UI.Map.MapLabel", SetupType = "Game.Progression.SetupDescriptor";
         readonly Type marker, graph, segment, location, end, transformer, culler, mapBuilder, mapLabel;
         readonly PropertyInfo markerLocation;
+        readonly FieldInfo cullingToken;
         readonly MethodInfo addLabel, removeLabel, labelGroup, unsubscribe, observe;
         readonly FieldInfo groupEvent, setTargetActive;
         // The explicit-disable hold installed per relative position, so a hold can be recognised and released.
@@ -35,14 +36,27 @@ namespace RailroaderScenePatcher {
         // Direct references to marker components, scanned at most once per frame.
         ReferenceScan referrers;
         int referrersFrame = -1;
-        GameObject enablingTarget;
-        // Unity can invoke OnEnable before scene.isLoaded becomes true. Limit that allowance to the current native check.
+        static GameObject enablingTarget;
+        static int markerCheck;
+        int referrersCheck = -1;
+        protected static bool InMarkerCheck => enablingTarget != null;
+        // Unity can invoke Awake and OnEnable before scene.isLoaded becomes true. All marker adapters share this scope.
         internal T DuringEnable<T>(GameObject target, Func<T> action) {
-            var previous = enablingTarget; enablingTarget = target; referrersFrame = -1;
+            var previous = enablingTarget;
+            enablingTarget = target; markerCheck++;
             try { return action(); }
-            finally { enablingTarget = previous; referrersFrame = -1; }
+            finally { enablingTarget = previous; }
         }
-        bool VisibleForCheck(GameObject target) => Loaded(target) || enablingTarget != null && target != null && target.scene.IsValid();
+        protected static bool VisibleForCheck(GameObject target) => Loaded(target) || enablingTarget != null && target != null && target.scene.IsValid();
+        protected static string MarkerCheckReadiness(GameObject target) {
+            if (enablingTarget == null || target == null) return null;
+            if (GroundMaskWorld.Holds(target)) return "The marker's ground masks need world-load scheduling.";
+            var relative = Get(target, Relative);
+            if (relative != null && Field(relative, "targetActiveFollowsTrackGroup") is bool follows && follows &&
+                !(Field(relative, "_marker") is Component marker && marker != null))
+                return "The marker's track-group observer isn't ready.";
+            return null;
+        }
         internal TrackMarkerWorld() {
             marker = Native.Type(MarkerType); graph = Native.Type(GraphType); segment = Native.Type(SegmentType); location = Native.Type(LocationType);
             transformer = Native.Type("Helpers.WorldTransformer"); culler = Native.Type(BoardScene.CullerType);
@@ -63,6 +77,7 @@ namespace RailroaderScenePatcher {
             foreach (var method in new[] { "WorldToGame", "GameToWorld" })
                 if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1) throw new MissingMethodException(method);
             if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
+            cullingToken = NativeCulling.RendererToken(culler);
             // Map labels below a marker are dimmed by the track group of that marker's location; the map builder caches that group when a label registers.
             mapBuilder = Native.Type(MapBuilderType); mapLabel = Native.Type(MapLabelType);
             if (mapBuilder == null || mapLabel == null) throw new InvalidOperationException("Map-label prerequisites unavailable");
@@ -122,13 +137,18 @@ namespace RailroaderScenePatcher {
         // snapshot was compared with instead. Runtime application and the check while a marker is enabled never use it.
         internal Func<ReferenceScan> KnownReferrers;
         public virtual string PatternProblem(object target) =>
-            Problem(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), ReferenceEquals(target, enablingTarget));
+            MarkerCheckReadiness(target as GameObject) ??
+            Problem(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), VisibleForCheck(target as GameObject));
         // Direct references to marker components from the objects the current check may see: the scan the owner vouches
         // for, or one of the scene, made at most once per frame.
         protected ReferenceScan CurrentReferrers() {
-            var known = enablingTarget == null ? KnownReferrers?.Invoke() : null;
+            var known = InMarkerCheck ? null : KnownReferrers?.Invoke();
             if (known != null) return known;
-            if (referrersFrame != Time.frameCount) { referrers = Referrers(Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && VisibleForCheck(c.gameObject))); referrersFrame = Time.frameCount; }
+            var check = InMarkerCheck ? markerCheck : -1;
+            if (referrersFrame != Time.frameCount || referrersCheck != check) {
+                referrers = Referrers(Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && VisibleForCheck(c.gameObject)));
+                referrersFrame = Time.frameCount; referrersCheck = check;
+            }
             return referrers;
         }
         // Every direct field or list reference from a loaded component to a marker component. A relevant field that
@@ -172,9 +192,10 @@ namespace RailroaderScenePatcher {
         // Every car placement of every loaded setup, with the setup's identifier and activity, the cars of the cut and
         // the wreck setting, in the order the setups and their placements are read. An unreadable setup throws, so a
         // discovery never classifies markers by part of the setups.
-        internal static StarterSetups StarterSetups() {
+        internal static StarterSetups StarterSetups() => ReadStarterSetups(Loaded);
+        protected static StarterSetups ReadStarterSetups(Func<GameObject, bool> include) {
             var found = new List<StarterCarPlacement>();
-            foreach (var setup in Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && Loaded(c.gameObject) && c.GetType().FullName == SetupType)) {
+            foreach (var setup in Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && include(c.gameObject) && c.GetType().FullName == SetupType)) {
                 var name = Field(setup, "identifier") as string;
                 var active = setup.gameObject.activeInHierarchy;
                 var placements = (Field(setup, "placements") as IEnumerable)?.Cast<object>().ToArray() ?? new object[0];
@@ -289,13 +310,19 @@ namespace RailroaderScenePatcher {
             }
             return ids;
         }
-        public bool Registers(object target) { var m = MarkerOf(target); return ((Behaviour)m).isActiveAndEnabled; }
+        public bool Registers(object target) {
+            var m = MarkerOf(target);
+            // An enabled component can still be waiting for its first OnEnable. The original check owns that registration.
+            return ((Behaviour)m).isActiveAndEnabled && (enablingTarget == null || NativeRepairHooks.HasChecked(m) ||
+                Registrations(target).Any(entry => entry.HoldsMarker));
+        }
         public void SetLocation(object target, TrackLocation value) {
             // Preserve captured missing references; resolved locations use the native setter and its cache notifications.
             NativeMarkerLocation.Write(MarkerOf(target), value, value == null ? null : Segment(value.Segment), location, end);
         }
         // Crossing pads share this: a pad marker emits the same native warning for a binding that is not on the track.
         public void AfterVerifiedState(object target) {
+            if (enablingTarget != null) return;
             string markerId = null;
             try {
                 var m = MarkerOf(target);
@@ -412,8 +439,8 @@ namespace RailroaderScenePatcher {
             var local = Finite(NativeInventory.ScenePosition(p, moves));
             if ((NativeInventory.MapPosition(local, moves) - p).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             go.transform.SetPositionAndRotation(local, q);
-            foreach (var c in go.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.enabled && c.gameObject.activeInHierarchy))
-                Native.Call(c, "RequestUpdateCullingPosition");
+            foreach (var c in go.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.isActiveAndEnabled))
+                NativeCulling.RefreshRenderer(c, cullingToken);
             Physics.SyncTransforms();
         }
         // The native marker lifecycle registers or removes the marker when the object's activity changes. A marker a
@@ -467,15 +494,28 @@ namespace RailroaderScenePatcher {
             }
             return users;
         }
-        // The ids of the map context's map objects, which the game gives the track markers it spawns for them. Null while
-        // the game has no map object manager, so a replacement ID is refused rather than taken unchecked.
+        // The finalized map data already owns these IDs when the map loader publishes its graph.
         public IEnumerable<string> MapObjectIds {
             get {
+                if (InMarkerCheck) {
+                    var loader = Native.Type("Game.MapLoader");
+                    var ownerGraph = loader?.GetField("_graph", Native.Flags);
+                    var mapObjects = loader?.GetProperty("MapObjects", Native.Flags);
+                    if (ownerGraph?.FieldType != graph || mapObjects?.GetGetMethod() == null) return null;
+                    var currentGraph = Graph();
+                    var owners = Resources.FindObjectsOfTypeAll(loader).OfType<Component>()
+                        .Where(c => c != null && VisibleForCheck(c.gameObject) && ReferenceEquals(ownerGraph.GetValue(c), currentGraph)).ToArray();
+                    return owners.Length == 1 && mapObjects.GetValue(owners[0]) is IEnumerable definitions ? ObjectKeys(definitions) : null;
+                }
                 var type = Native.Type("Game.MapObjectManager");
                 var manager = type == null ? null : Native.Read(type, "Shared");
                 if (manager == null || !(Native.Read(manager, "Objects") is IEnumerable objects)) return null;
-                return objects.Cast<object>().Select(entry => entry.GetType().GetProperty("Key")?.GetValue(entry) as string).Where(key => key != null).ToArray();
+                return ObjectKeys(objects);
             }
+        }
+        static string[] ObjectKeys(IEnumerable objects) {
+            var keys = objects.Cast<object>().Select(entry => entry.GetType().GetProperty("Key")?.GetValue(entry) as string).ToArray();
+            return keys.Any(key => key == null) ? null : keys;
         }
     }
 }
