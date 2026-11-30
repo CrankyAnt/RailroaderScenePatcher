@@ -92,7 +92,6 @@ namespace RailroaderScenePatcher.Core {
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
-            if (state?.Equipment != null) throw new InvalidOperationException("This object has no supported crossing-equipment relationship.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
         }

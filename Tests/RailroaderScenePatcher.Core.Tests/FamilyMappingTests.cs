@@ -61,7 +61,7 @@ static class FamilyMappingTests {
             && SceneFamilies.CrossingController == "Grade crossing controller" && ObjectMarkingGeometry.ControllerFamily == "Grade crossing controller",
             "Location sign, Starter placement marker and Grade crossing controller are the renamed families");
         Check(SceneFamilies.CrossingMast == "Crossing mast" && SceneFamilies.CrossingBell == "Crossing bell" && SceneFamilies.Bridge == "Bridge"
-            && SceneFamilies.BridgeConstruction == "Bridge construction scenery" && SceneFamilies.AddedEquipment == "Added light or gate",
+            && SceneFamilies.BridgeConstruction == "Bridge construction scenery",
             "the families with no game class of their own keep their names");
         Check(SceneFamilies.TrackMarker == "Generic track marker", "the family of the Generic track markers that no more specific family claims is Generic track marker");
         Check(SceneClassification.TrackMarker == "Track marker", "the outliner category Track marker keeps its name; only its family is renamed");

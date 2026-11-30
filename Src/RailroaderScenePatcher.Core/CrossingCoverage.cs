@@ -276,57 +276,41 @@ namespace RailroaderScenePatcher.Core {
     // whole (WholeMove): its masts with their lights and gates and its bell move together, and its pads and detection
     // spans stay where they are, so the coverage is the same before and after. Without a whole move the capability
     // moves no crossing.
-    public sealed class CrossingCoverageScene : IScene, IRelationshipScene, IVersionedScene, IRetainedScene, IDisposable, ICrossingEquipmentScene, IDependentOutputScene {
+    public sealed class CrossingCoverageScene : IScene, IRelationshipScene, IVersionedScene, IRetainedScene, IDisposable, ICrossingBellChoiceScene, IDependentOutputScene {
         public const string Structure = "crossing-coverage-v1", RequiredVersion = VersionRequirement.Delivery, ComponentType = "Track.Crossings.GradeCrossingController";
         // The start of the ID of every span the patcher owns (NewId); CircuitSpanProblems.CircuitKey reads it back.
         internal const string OwnedPrefix = "CrankyAnt.ScenePatcher.";
         sealed class Circuit { internal string Key; internal object Set; internal object[] Original; }
         // The native circuits of a controller as first observed in this load, and every span the patcher owns for it.
         // Added holds the circuits the patcher owns for detection additions; their Original is null.
-        sealed class Baseline { internal List<Circuit> Circuits = new List<Circuit>(); internal List<Circuit> Added = new List<Circuit>(); internal List<object> Owned = new List<object>(); internal List<object> Equipment = new List<object>(); }
-        // The captured state a failed application restores: coverage, the complete equipment and the setup's layout.
-        sealed class Snapshot { internal CrossingCoverage Coverage; internal CrossingEquipment Equipment; internal object Setup; }
+        sealed class Baseline { internal List<Circuit> Circuits = new List<Circuit>(); internal List<Circuit> Added = new List<Circuit>(); internal List<object> Owned = new List<object>(); }
+        // The coverage, layout, and bell sound a failed application restores.
+        sealed class Snapshot { internal CrossingCoverage Coverage; internal object Setup; internal string Bell; }
         sealed class ByReference : IEqualityComparer<object> {
             public new bool Equals(object a, object b) => ReferenceEquals(a, b);
             public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
         }
         readonly ICrossingCoverageWorld world;
         readonly Dictionary<object, Baseline> baselines = new Dictionary<object, Baseline>(new ByReference());
-        readonly CrossingEquipmentPart equipment;
+        readonly ICrossingBellChoiceWorld bellChoice;
         // The whole move of the setup, or null: the capability then moves no crossing.
         readonly WholeMove setup;
-        // Without an equipment world the crossing-equipment relationship is refused; without a whole move, a placement.
-        public CrossingCoverageScene(ICrossingCoverageWorld world, Capability capability, ICrossingEquipmentWorld equipment = null, WholeMove setup = null) {
+        // A controller can move its setup only when a whole move is available.
+        public CrossingCoverageScene(ICrossingCoverageWorld world, Capability capability, WholeMove setup = null, ICrossingBellChoiceWorld bellChoice = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.setup = setup;
-            if (equipment != null) this.equipment = new CrossingEquipmentPart(equipment, setup);
+            this.bellChoice = bellChoice;
         }
+        IReadOnlyList<CrossingBellOption> ICrossingBellChoiceScene.BellOptions(object target) =>
+            bellChoice?.BellOptions(target) ?? Array.Empty<CrossingBellOption>();
         // The terrain output that follows a ground mask of the setup after a whole move, by the crossing controller.
         public DependentOutput Output(object target) => setup?.Output(target) ?? DependentOutput.None;
         public void RetryOutput(object target) => setup?.RetryOutput(target);
         // Why a track-following placement of a crossing controller is refused before any change.
         public const string NoFollowing = "A grade-crossing setup uses fixed placement. Track-following placement does not apply to it";
-        public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement, relationships.crossingCoverage, and relationships.crossingEquipment";
+        public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement and crossing relationships";
         // Whether a placement of a controller moves its setup as a whole; without it this capability moves no crossing.
         public bool MovesSetup => setup != null;
         public string DistanceRefusal(object target) => setup?.DistanceRefusal(target);
-        // Whether this crossing capability can add equipment.
-        public bool EquipmentAvailable => equipment != null;
-        // The loaded devices scene patch editing offers as equipment sources for the controller, eligible or with their rejection reason.
-        public IReadOnlyList<SourceCandidate> EquipmentCandidates(object target) {
-            if (equipment == null) throw new InvalidOperationException("Crossing equipment editing is unavailable");
-            BaselineOf(target);
-            return equipment.Candidates(target);
-        }
-        // The initialization and culling state of one addition, or null when it is not present.
-        public string EquipmentStatus(object target, string scope, string id) => equipment?.Status(BaselineOf(target).Equipment, scope ?? "", id);
-        public Placement EquipmentInMap(object target, Placement recorded) => equipment == null ? recorded : equipment.InMap(target, recorded);
-        public Placement RecordEquipment(object target, Placement inMap) => equipment == null ? inMap : equipment.Recorded(target, inMap);
-        public bool EquipmentLeftover(object target, ObjectState desired) {
-            if (equipment == null || desired?.Equipment == null) return false;
-            var baseline = BaselineOf(target);
-            var state = desired.Equipment.Complete ? desired.Equipment : CrossingEquipment.Overlay(equipment.Observed(target, baseline.Equipment), desired.Equipment);
-            return equipment.Clears(baseline.Equipment, state);
-        }
         public IEnumerable<string> MapIds => world.MapIds;
         public Capability Capability { get; }
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
@@ -389,12 +373,10 @@ namespace RailroaderScenePatcher.Core {
             }
             // A duplicated crossing starts without a circuit: its detection is what its mod adds.
             if (baseline.Circuits.Count == 0 && !IsModObject(target)) throw new InvalidOperationException(NoCircuits);
-            // Additions an earlier application left in this world are adopted, so a repeated application reconciles them.
-            equipment?.Adopt(target, baseline.Equipment);
             baselines.Add(target, baseline);
             return baseline;
         }
-        // Removes the spans and equipment the patcher owns for a crossing that no longer stands under its identity, and forgets the crossing.
+        // Removes the spans the patcher owns for a crossing that no longer stands under its identity, and forgets the crossing.
         // The map's own detection spans and circuits stay in place. The next release retries any owned spans still registered.
         public void Release(object target) {
             if (!baselines.TryGetValue(target, out var baseline)) return;
@@ -402,9 +384,8 @@ namespace RailroaderScenePatcher.Core {
             foreach (var span in baseline.Owned.ToList()) {
                 try { Retire(baseline, span); } catch (Exception e) { problem = problem ?? PatcherLog.Reason(e); }
             }
-            if (equipment != null) problem = equipment.ReleaseAll(baseline.Equipment) ?? problem;
             if (baseline.Owned.Count > 0) throw new InvalidOperationException("owned span " + String.Join(", ", baseline.Owned.Select(world.SpanId)) + " remains registered" + (problem == null ? "" : ": " + problem));
-            if (baseline.Equipment.Count > 0) throw new InvalidOperationException("added equipment remains" + (problem == null ? "" : ": " + problem));
+            bellChoice?.SetBellDefinition(target, null);
             baselines.Remove(target);
         }
         public bool Unsettled(object target) => world.Unsettled(target);
@@ -422,7 +403,7 @@ namespace RailroaderScenePatcher.Core {
                     }
                 } catch { /* The remaining patched state stays recognisable by its owned span IDs. */ }
                 foreach (var span in baseline.Owned.ToList()) { try { Retire(baseline, span); } catch { } }
-                try { equipment?.ReleaseAll(baseline.Equipment); } catch { }
+                try { bellChoice?.SetBellDefinition(target, null); } catch { }
             }
             baselines.Clear();
         }
@@ -437,35 +418,20 @@ namespace RailroaderScenePatcher.Core {
                     context + (readout ?? difference) + ". " + WindowGuidance.ReloadBeforeEditing);
             }
         }
-        // The equipment an application converges on, or null when it leaves the additions as they are. An operation that leaves
-        // them alone neither checks nor touches them, so a faulty addition does not block coverage edits of the same crossing.
-        // A wrapper whose copy is gone is not built, so it is not observed: its own mod's set builds it fresh or removes it.
-        CrossingEquipment EquipmentChange(object target, Baseline baseline, CrossingEquipment state) {
-            if (state == null) return null;
-            var observed = equipment.Observed(target, baseline.Equipment);
-            var desired = state.Complete ? state : CrossingEquipment.Overlay(observed, state);
-            return CrossingEquipment.Same(desired, observed) && !equipment.Clears(baseline.Equipment, desired) ? null : desired;
-        }
         public void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
+            if (state.CrossingBell != null) {
+                if (bellChoice == null) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
+                bellChoice.CheckBellDefinition(target, state.CrossingBell);
+            }
             if (setup == null) {
-                if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("A crossing-coverage target accepts only relationships.crossingCoverage and relationships.crossingEquipment; placement and activity of the crossing are not supported");
+                if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
             } else {
                 if (state.Active != null) throw new InvalidOperationException(NoActivity);
                 var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target, state.Placement);
                 if (refusal != null) throw new InvalidOperationException(refusal);
             }
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
-            if (state.Equipment != null) {
-                if (equipment == null) throw new InvalidOperationException("Crossing equipment editing is unavailable");
-                var baseline = BaselineOf(target);
-                equipment.Check(target, state.Equipment, baseline.Equipment);
-                var change = EquipmentChange(target, baseline, state.Equipment);
-                if (change != null) {
-                    var refusal = equipment.Refusal(baseline.Equipment, change);
-                    if (refusal != null) throw new InvalidOperationException(refusal);
-                }
-            }
             if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state.Coverage == null) return;
             // A complete coverage is an effective state, which may hold circuits on the map's own detection spans.
@@ -516,10 +482,10 @@ namespace RailroaderScenePatcher.Core {
             if (TrackLocation.Same(range.From, range.To)) return "the selected track has no length";
             return null;
         }
-        public object Capture(object target) { var baseline = BaselineOf(target); return new Snapshot { Coverage = Observed(target, baseline), Equipment = equipment?.Observed(target, baseline.Equipment), Setup = setup?.Capture(target) }; }
+        public object Capture(object target) { var baseline = BaselineOf(target); return new Snapshot { Coverage = Observed(target, baseline), Setup = setup?.Capture(target), Bell = bellChoice?.BellDefinition(target) }; }
         public ObjectState Read(object target) {
             var baseline = BaselineOf(target);
-            return new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target), null, Observed(target, baseline), equipment?.Observed(target, baseline.Equipment));
+            return new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target), null, Observed(target, baseline), null, bellChoice?.BellDefinition(target));
         }
         CrossingCoverage Observed(object target, Baseline baseline) {
             var members = world.Circuits(target) ?? Array.Empty<object>();
@@ -547,9 +513,8 @@ namespace RailroaderScenePatcher.Core {
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (setup == null && state.Placement != null && !Placements.Same(state.Placement, new Placement(world.Position(target), world.Rotation(target)))) throw new InvalidOperationException("Crossing coverage does not move the crossing");
             if (state.Active != null && state.Active.Value != world.Active(target)) throw new InvalidOperationException("Crossing coverage does not change the crossing's activity");
-            if (state.Equipment != null && equipment == null) throw new InvalidOperationException("Crossing equipment editing is unavailable");
             var baseline = BaselineOf(target);
-            if (setup != null && state.Placement != null && !setup.At(target, state.Placement)) MoveSetup(target, baseline, state.Placement);
+            if (setup != null && state.Placement != null && !setup.At(target, state.Placement)) setup.Move(target, state.Placement);
             if (state.Coverage != null) {
                 var desired = Effective(target, baseline, state.Coverage);
                 Validate(target, baseline, state.Coverage, true);
@@ -558,44 +523,24 @@ namespace RailroaderScenePatcher.Core {
                 if (difference != null) throw new ReferenceCheckException("Applied crossing coverage did not verify: " + difference,
                     "Applied crossing coverage did not verify: " + (readout ?? difference));
             }
-            // A complete set replaces the additions; a mod's set adds or replaces its own and leaves the others.
-            var change = EquipmentChange(target, baseline, state.Equipment);
-            if (change != null) {
-                var desired = change;
-                equipment.Write(target, baseline.Equipment, desired);
-                var difference = equipment.Verify(target, baseline.Equipment, desired);
-                if (difference != null) throw new InvalidOperationException("Applied crossing equipment did not verify: " + difference);
+            if (state.CrossingBell != null && state.CrossingBell != bellChoice?.BellDefinition(target)) {
+                if (bellChoice == null) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
+                bellChoice.SetBellDefinition(target, state.CrossingBell);
             }
-        }
-        void MoveSetup(object target, Baseline baseline, Placement placement) {
-            var before = equipment?.Observed(target, baseline.Equipment);
-            setup.Move(target, placement);
-            if (before != null && !equipment.Carried(target, baseline.Equipment, before))
-                throw new InvalidOperationException("Added crossing equipment did not move with the setup");
         }
         public bool Restore(object target, object snapshot) {
             try {
                 var baseline = BaselineOf(target);
                 var captured = (Snapshot)snapshot;
-                // The setup returns first: the equipment then stands in the controller as it was captured.
                 var restored = setup == null || captured.Setup == null || setup.Restore(target, captured.Setup);
-                EmptyEquipmentObjectException leftover = null;
-                // Equipment first: an addition rebuilt from its source does not depend on the coverage, and a failure of one
-                // part still lets the other restore.
-                // The captured equipment holds the built additions. An addition whose copy was already gone ends not built: a
-                // copy the failed attempt built for it is retired, and a wrapper the attempt left stays.
-                if (captured.Equipment != null && equipment != null && EquipmentChange(target, baseline, captured.Equipment) != null) {
-                    try { equipment.Write(target, baseline.Equipment, captured.Equipment); restored &= equipment.Verify(target, baseline.Equipment, captured.Equipment) == null; }
-                    catch (EmptyEquipmentObjectException e) { leftover = e; restored = false; }
+                if (captured.Bell != null && captured.Bell != bellChoice.BellDefinition(target)) {
+                    try { bellChoice.SetBellDefinition(target, captured.Bell); }
                     catch { restored = false; }
                 }
                 Write(target, baseline, captured.Coverage);
                 var coverageRestored = Verify(target, baseline, captured.Coverage, out _) == null;
-                // Preserve the typed failure only when coverage and all other equipment checks passed.
-                if (coverageRestored && leftover != null) throw leftover;
                 return coverageRestored && restored;
-            } catch (EmptyEquipmentObjectException) { throw; }
-            catch { return false; }
+            } catch { return false; }
         }
         // Converges the controller on the complete coverage from any state this adapter can leave: every circuit holds its native
         // spans or owned spans covering exactly its selected tracks, every listed addition has one owned circuit with such spans,

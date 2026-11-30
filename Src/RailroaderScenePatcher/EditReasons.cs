@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher {
             ConstructionController = "It has a construction controller", OnMilepost = "Edit it on its milepost",
             OnCrossingPad = "Edit it on its crossing pad", OnGroup = "Edit it on its group",
             WholeGroup = "Edit the whole group instead", Parts = "Edit its parts directly", Groups = "Edit its groups instead",
-            EquipmentUnread = "Its lights, gates and bells can't be read", WholeMoveDistanceLimit = "Moving parts are over 373 meters apart";
+            WholeMoveDistanceLimit = "Moving parts are over 373 meters apart";
 
         internal static string Short(string reason) => Describe(reason, Structure);
         // Other failures, such as an invalid entered value or incomplete cleanup, keep their own correction text.
@@ -112,7 +112,7 @@ namespace RailroaderScenePatcher {
             SharedActivity, ProgressionUnread, MapFeatureUnread,
             Replacement, CommandBand.SharedPathBlock, CurrentId, UniqueId, Crossing, Scene, State,
             CrossingPad, NoReader, SeveralReaders, Setups,
-            EquipmentUnread, CommandBand.NoTrackBinding, References, Members, Structure,
+            CommandBand.NoTrackBinding, References, Members, Structure,
             SpawnPoints, MapIcon, StationClickSpots, ConstructionController, Family,
             WholeGroup, Parts, Groups,
             GameBuild, ParentInactive, AttachedOutOfDate,

@@ -62,27 +62,13 @@ namespace RailroaderScenePatcher {
             return changed;
         }
 
-        // Whether the outliner marks the object as added, with "+" on its row and + ADDED on the state line: a light,
-        // gate or bell the patcher added to a crossing, or a mod object, with each of its parts, that the edited mod
-        // made (modId; its mark carries the mod's ID). A mod object of another mod, and every mod object while no mod
-        // is edited, is not added. A detection addition adds a circuit to an existing crossing and is no added object.
-        internal static bool IsAdded(SceneObservation entry, string modId) => entry != null && (CommandBand.IsAddedFamily(entry.Family) || IsOwnModObject(entry, modId));
-        // Whether the object is a mod object, or a part of one, that the edited mod made.
-        internal static bool IsOwnModObject(SceneObservation entry, string modId) => entry != null && ModObjects.MadeBy(entry.Identity?.Path, modId);
-        // Whether the object is a light, gate or bell the patcher added for the edited mod, whose scene patch file key
-        // (scope) the added object's wrapper name carries. The addition lives in its crossing controller's modification,
-        // so only the controller's row is a target of the scene patch file.
-        internal static bool IsOwnAddedEquipment(SceneObservation entry, string scope) =>
-            entry != null && CommandBand.IsAddedFamily(entry.Family) && EquipmentAddition.AddedBy(entry.Identity?.Path, scope);
-        internal static bool IsAddedByEditedMod(SceneObservation entry, string modId, string scope) =>
-            IsOwnModObject(entry, modId) || IsOwnAddedEquipment(entry, scope);
-        // What the Changed filter lists: what the edited mod's scene patch file modifies (changed), the mod objects it
-        // made with their parts, and the lights, gates and bells it added (scope: its scene patch file key). A mod
-        // object's own row is also changed, since its modification targets it; a crossing without signals has no row
-        // for its crossing object, which its modification targets, so only this lists its crossbucks and pad. Without
-        // an edited mod nothing is listed.
-        internal static Func<SceneObservation, bool> ChangedOrMade(Func<SceneObservation, bool> changed, string modId, string scope) =>
-            entry => changed != null && changed(entry) || IsAddedByEditedMod(entry, modId, scope);
+        // An edited mod's mod object and its parts take the added badge.
+        internal static bool IsAdded(SceneObservation entry, string modId) => entry != null && ModObjects.MadeBy(entry.Identity?.Path, modId);
+
+        // Changed lists objects the edited mod modifies as well as the mod objects it made and their parts.
+        internal static Func<SceneObservation, bool> ChangedOrMade(Func<SceneObservation, bool> changed, string modId) =>
+            entry => changed != null && changed(entry) || IsAdded(entry, modId);
+
         // Whether the filter lets an entry through. changed tells whether the edited mod modifies an entry; without
         // it nothing is changed.
         internal static bool Passes(SceneObservation entry, OutlinerFilter filter, Func<SceneObservation, bool> changed) =>
@@ -151,60 +137,19 @@ namespace RailroaderScenePatcher {
 
         internal static (string Label, string Value) ObjectOrigin(SceneObservation entry) {
             var path = entry.Identity.Path;
-            var fromMod = ModObjects.Within(path) || CommandBand.IsAddedFamily(entry.Family)
+            var fromMod = ModObjects.Within(path)
                 || path.StartsWith(CoverageRoot + "/", StringComparison.Ordinal);
             return ("Origin", fromMod ? "Mod" : "Map");
         }
 
-        // The suffix of an added name (AddedEquipmentName); an Equipment ID holds no parenthesis.
-        static readonly Regex AddedSuffix = new Regex(@" \(added(?:: [^()]+)?\)\z");
-        internal static string NarrowName(string family, string name, float width, Func<string, float> measure, int minimumPrefix = 0) {
-            if (!CommandBand.IsAddedFamily(family) || measure(name) <= width) return name;
-            var suffix = AddedSuffix.Match(name);
-            // Cut only the name, on a text-element boundary. Measure with the suffix and any caller-supplied markup.
-            var elements = StringInfo.ParseCombiningCharacters(suffix.Success ? name.Substring(0, suffix.Index) : name);
-            var shortened = minimumPrefix == 0 ? "…" + suffix.Value : name;
-            var lower = minimumPrefix;
-            var upper = elements.Length - 1;
-            while (lower <= upper) {
-                var middle = lower + (upper - lower) / 2;
-                var candidate = name.Substring(0, elements[middle]).TrimEnd() + "…" + suffix.Value;
-                if (measure(candidate) <= width) {
-                    shortened = candidate;
-                    lower = middle + 1;
-                } else upper = middle - 1;
-            }
-            return shortened;
-        }
-
-        // An outliner row fitted to the width its cell has. The cell first gets the full row; when an added name doesn't
-        // fit, its source name is shortened and "(added: <Equipment ID>)" stays if there is room for both.
-        // Deep and ordinary rows keep the full text for the outliner's end truncation.
+        // An outliner row keeps its full text for end truncation.
         internal sealed class FittedRow {
             readonly string family, name;
             readonly Func<string, string> markup;
             internal FittedRow(string family, string name, Func<string, string> markup) { this.family = family; this.name = name; this.markup = markup; }
             internal string Full => markup(name);
-            internal string Fit(float width, Func<string, float> measure) => markup(NarrowName(family, name, width, value => measure(markup(value)), minimumPrefix: 4));
+            internal string Fit(float width, Func<string, float> measure) => markup(name);
         }
-
-        internal static string EquipmentKind(EquipmentSource source) => source.IsDefinition ? "Bell" : "Light or gate";
-
-        internal static string EquipmentSourceName(SourceCandidate candidate) => candidate.ChoiceName;
-
-        internal static string EquipmentSourceName(EquipmentSource source, IEnumerable<SourceCandidate> candidates) {
-            var match = candidates?.FirstOrDefault(candidate => candidate.Source.Scene == source.Scene && candidate.Source.Path == source.Path
-                && candidate.Source.Definition == source.Definition);
-            var name = String.IsNullOrWhiteSpace(match?.Name) ? source.StoredName() : match.Name;
-            return String.IsNullOrEmpty(match?.Crossing) ? name : name + " at " + match.Crossing;
-        }
-
-        internal static string UnbuiltEquipmentName(EquipmentAddition item, IEnumerable<SourceCandidate> candidates) =>
-            item.Id + ": " + EquipmentSourceName(item.Source, candidates);
-
-        // An added light, gate or bell by the source name stored with it and the Equipment ID the modder chose, such as
-        // "Signal 1 (added: north-signal)". The ID tells additions from one source apart, so no number is needed.
-        internal static string AddedEquipmentName(string sourceName, string id) => sourceName + " (added: " + id + ")";
 
         // One node of the outliner: a folder (a category, kind, place or crossing), an object, or what stands beneath an
         // object (a part of a group, a detection span of a crossing controller, a member of a crossing). Row is the

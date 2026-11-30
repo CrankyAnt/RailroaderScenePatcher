@@ -24,10 +24,10 @@ namespace RailroaderScenePatcher.Core {
     public static class SceneFamilies {
         public const string SceneObject = SceneObjectRules.Family, ChildObject = SceneObjectRules.ChildFamily, TrackMarker = "Generic track marker", Milepost = "Milepost", LocationSign = "Location sign",
             CrossingController = ObjectMarkingGeometry.ControllerFamily, CrossingPad = "Crossing pad marker", CrossingMast = ExistingEquipmentScene.MastFamily, CrossingBell = ExistingEquipmentScene.BellFamily,
-            TrackSpan = FocusTarget.Span, AddedEquipment = "Added light or gate", AddedBell = "Added bell", Bridge = SceneObjectCategories.BridgeFamily, BridgeConstruction = SceneObjectCategories.ConstructionFamily,
+            TrackSpan = FocusTarget.Span, Bridge = SceneObjectCategories.BridgeFamily, BridgeConstruction = SceneObjectCategories.ConstructionFamily,
             SpawnPoint = SpawnPoints.Family, StarterPlacement = StarterPlacements.Family, StationMapIcon = StationMapIconRules.Family;
         // The families of a crossing's own objects: its controller, its equipment and its detection spans.
-        public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan, AddedEquipment, AddedBell });
+        public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan });
         // The family of a track marker that neither a milepost nor a starter placement claims, by the game's marker
         // type: a crossing pad's marker is a Crossing pad marker, a Generic marker a Generic track marker. A marker of
         // another type, such as Signal, Crossing, Flare or PassengerStop, is not listed. A marker whose type could not be

@@ -133,7 +133,7 @@ namespace RailroaderScenePatcher {
                         return;
                     }
                     CloseCoverageForm();
-                    CloseEquipmentForm();
+
                     crossingNodeKey = null;
                     crossingNode = null;
                     OwnChange();

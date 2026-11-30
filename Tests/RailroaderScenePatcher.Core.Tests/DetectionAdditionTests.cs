@@ -11,6 +11,15 @@ static partial class CoverageTests {
     // The extra track of the fixture: approach A 308-550, island 292-308, approach B 292-50 on one segment.
     static string Addition(string id, string segment = "Snew") => "\"" + id + "\":{\"approachA\":" + Range(segment, 308, 550) + ",\"island\":" + Range(segment, 292, 308) + ",\"approachB\":" + Range(segment, 292, 50) + "}";
     static CircuitCoverage Extra(string segment = "Snew") => CircuitCoverage.Added(R(segment, 308, 550), R(segment, 292, 308), R(segment, 292, 50));
+
+    static void DetectionIdProposalSkipsIdsInUse() {
+        var (_, session, _, _) = Session();
+        var first = session.NewDetectionId();
+        Assert(first == "detection" && session.AddDetection(Crossing, first, Extra()).Applied, "The proposed ID applies through the same edit as a typed ID");
+        Assert(session.PreviewAddition(Other, first, Extra("Sspur")).Error?.Contains("already used") == true, "A typed duplicate ID is refused at another crossing");
+        var second = session.NewDetectionId();
+        Assert(second == "detection-2" && session.AddDetection(Other, second, Extra("Sspur")).Applied, "The next proposal skips the unsaved ID and applies at another crossing");
+    }
     static bool DetectsBothWays(Fixture f, FakeCrossing crossing, string segment) => new[] { 500.0, 300, 100 }.All(d => f.World.Detects(crossing, segment, d));
     static bool DetectsNowhere(Fixture f, FakeCrossing crossing, string segment) => !new[] { 500.0, 300, 100 }.Any(d => f.World.Detects(crossing, segment, d));
     static int OwnedAnywhere(Fixture f) => f.World.Graph.Values.Count(s => s.Owned);
@@ -18,6 +27,7 @@ static partial class CoverageTests {
     static bool Untouched(Fixture f) => f.Crossing.Circuits.Count == 2 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && ReferenceEquals(f.Crossing.Circuits[1], f.Retained)
         && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && f.Spans(f.Retained) == "Pdlh,P6id,P1db";
     public static void RunAdditions() {
+        DetectionIdProposalSkipsIdsInUse();
         ScenePatchFileAddsDetectionForExplicitTracks();
         InvalidAdditionsChangeNothing();
         UnresolvedTracksAndMapMismatchChangeNothing();

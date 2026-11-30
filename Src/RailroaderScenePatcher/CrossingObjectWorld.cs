@@ -42,6 +42,7 @@ namespace RailroaderScenePatcher {
         internal static string PadMarkerId(GameObject go) => PadMarkers(go).Select(OriginalMarkerId).FirstOrDefault(id => !String.IsNullOrEmpty(id));
         internal static string[] CurrentPadMarkerIds(GameObject go) =>
             PadMarkers(go).Select(m => TrackMarkerWorld.Field(m, "id") as string).Where(id => !String.IsNullOrEmpty(id)).ToArray();
+        internal static bool HasSeveralPads(GameObject go) => PadMarkers(go).Skip(1).Any();
         public IReadOnlyList<string> PadMarkerIds(object crossing) =>
             crossing is GameObject go && go != null ? PadMarkers(go).Select(OriginalMarkerId).Where(id => !String.IsNullOrEmpty(id)).ToArray() : new string[0];
         public double[] Position(object crossing) {

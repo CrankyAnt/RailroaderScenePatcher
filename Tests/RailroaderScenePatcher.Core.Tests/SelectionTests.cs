@@ -362,11 +362,11 @@ static class SelectionTests {
         // The choice list of a complex. Beyond 125 metres a grade-crossing setup shows one square marker;
         // the click rule picks the group there, and its objects are the offers of the list.
         var parts = new[] { "controller", "light", "gate" }.Select(name => new Box { X = 40 }).ToArray();
-        var members = parts.Select((part, index) => new SelectionCandidate(part, SelectionIdentity.SceneObject(new TargetIdentity("s", "crossing/" + index, "c")), "Crossing part " + index)).ToArray();
+        var members = parts.Select((part, index) => new SelectionCandidate(part, SelectionIdentity.SceneObject(new TargetIdentity("s", "crossing/" + index, "c")), index == 0 ? "Crossing controller" : "Crossing part " + index)).ToArray();
         candidates.Items.AddRange(members);
         var offered = new[] { source }.Concat(members).ToArray();
         var marker = new PickTarget(300, 300, true, false);
-        var crossing = new PickGroup(marker, new[] { 1, 2, 3 }, kind: ComplexKind.GradeCrossingSetup);
+        var crossing = new PickGroup(marker, new[] { 2, 1, 3 }, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
         var picked = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
         undo = mapEditor.UndoGroups.ToArray(); redo = mapEditor.RedoGroups.ToArray(); scenePatchFile = editing.ScenePatchFileText; saved = store.Patch; dirty = mapEditor.IsDirty; writes = store.PatchWrites;
         var mutations = scene.MutationCalls;
@@ -375,7 +375,7 @@ static class SelectionTests {
         choices.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
         choices.Pending.Offer(picked.Objects.Select(index => offered[index]), picked.IsCrossingSetup);
         Check(choices.Pending.ListOpen && choices.Pending.Offers.SequenceEqual(members) && choices.Pending.Candidate == null && Unchanged(),
-            "A click that picks a group opens the choice list of the group's objects and changes nothing");
+            "A click that picks a crossing opens its choice list with the crossing itself before its eligible objects and changes nothing");
         Check(choices.Pending.OfferCountText + " " + choices.Pending.OfferListInstruction ==
             "3 objects from the crossing you clicked are listed next to the pointer. More than one world-choice candidate is available. Select a row from that list.", "The footer counts the listed objects and identifies the crossing that was clicked");
         choices.Pending.Highlight = members[2];
@@ -389,17 +389,34 @@ static class SelectionTests {
         Check(choices.Pending != null && choices.Pending.Offers.Count == 0 && Unchanged(), "Closing a group's choice list keeps the choice pending and changes nothing");
         var mixed = WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { crossing });
         choices.Pending.Offer(mixed.Objects.Select(index => offered[index]), mixed.IsCrossingSetup);
-        Check(choices.Pending.OfferCountText == "4 objects." && choices.Pending.OfferListInstruction == PendingSelection.SeveralOffers,
-            "An overlapping marker can add an unrelated object to the crossing list, giving it a generic footer");
-        var station = new PickGroup(marker, new[] { 1, 2, 3 }, kind: ComplexKind.SceneObject);
-        var otherGroup = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { station });
-        choices.Pending.Offer(otherGroup.Objects.Select(index => offered[index]), otherGroup.IsCrossingSetup);
-        Check(choices.Pending.OfferCountText == "3 objects." && choices.Pending.OfferListInstruction == PendingSelection.SeveralOffers,
-            "Other complexes have a generic footer even when they are picked on their own");
+        Check(choices.Pending.ListOpen && choices.Pending.Offers.SequenceEqual(new[] { source, members[0], members[1], members[2] }) &&
+            choices.Pending.OfferCountText == "4 objects." && choices.Pending.OfferListInstruction == PendingSelection.SeveralOffers,
+            "An overlapping marker shares the list with the crossing and its eligible objects, with a generic footer");
+        var station = new SelectionCandidate(new object(), SelectionIdentity.SceneObject(new TargetIdentity("s", "station", "Transform")), "Group: Station");
+        var platform = new SelectionCandidate(new object(), SelectionIdentity.SceneObject(new TargetIdentity("s", "station/platform", "Transform")), "Part: Platform");
+        var stationMarker = new PickGroup(marker, new[] { 0, 1 }, kind: ComplexKind.SceneObject, choiceRoot: 1);
+        var otherGroup = WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { stationMarker });
+        var stationOffers = new[] { platform, station };
+        choices.Pending.Offer(otherGroup.Objects.Select(index => stationOffers[index]), otherGroup.IsCrossingSetup);
+        Check(choices.Pending.ListOpen && choices.Pending.Offers.SequenceEqual(new[] { station, platform }) &&
+            choices.Pending.OfferCountText == "2 objects." && choices.Pending.OfferListInstruction == PendingSelection.SeveralOffers,
+            "A station choice starts with the group, followed by its platform, with a generic footer");
+        var overlappingPart = new PickGroup(marker, new[] { 0, 1 }, own: new[] { 0 }, choiceRoot: 1);
+        var pickedPart = WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { overlappingPart });
+        choices.Pending.Offer(pickedPart.Objects.Select(index => stationOffers[index]), pickedPart.IsCrossingSetup);
+        Check(choices.Pending.Offers.SequenceEqual(new[] { station, platform }), "A part that shares its group's square marker keeps one row after the group");
+        var padSection = new PickGroup(marker, new[] { 1, 2, 3 }, unlisted: new[] { 1 }, kind: ComplexKind.GradeCrossingSetup);
+        var pickedSection = WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { padSection });
+        choices.Pending.Offer(pickedSection.Objects.Select(index => offered[index]), pickedSection.IsCrossingSetup);
+        Check(choices.Pending.Offers.SequenceEqual(new[] { source, members[1], members[2] }),
+            "An overlapping marker and the parts of a pad-specific crossing group are offered without the whole crossing");
+        var single = WorldPick.Resolve(900, 300, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
+        choices.Pending.Offer(single.Objects.Select(index => offered[index]), single.IsCrossingSetup);
+        Check(!choices.Pending.ListOpen && ReferenceEquals(choices.Pending.Candidate, source), "A single square marker still makes its scene object the candidate");
         choices.Pending.Offer(picked.Objects.Select(index => offered[index]), picked.IsCrossingSetup);
         Check(!choices.Confirm() && choices.Pending.ListOpen, "A group's open choice list cannot be confirmed without a choice");
-        choices.Pending.Choose(members[2]);
-        Check(choices.Confirm() && choices.Confirmed.Identity.Equals(members[2].Identity) && Unchanged(), "Confirm makes the chosen object of the group the confirmed one, and no object of the group changed");
+        choices.Pending.Choose(choices.Pending.Offers[0]);
+        Check(choices.Confirm() && choices.Confirmed.Identity.Equals(members[0].Identity) && Unchanged(), "Confirm after selecting the first row confirms the crossing itself and changes nothing");
         Console.WriteLine("PASS: confirmed scene target scene patch editing and cancellation with shared history and saved placement");
     }
 

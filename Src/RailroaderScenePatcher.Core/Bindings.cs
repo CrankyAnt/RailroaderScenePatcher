@@ -701,7 +701,6 @@ namespace RailroaderScenePatcher.Core {
         }
         internal void CheckRelationships(object target, ObjectState state) {
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
-            if (state?.Equipment != null) throw new InvalidOperationException("This object has no supported crossing-equipment relationship");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             // A replacement ID applies first: a marker that leaves a duplicate marker ID holds an id of its own
             // for the rest of the modification.

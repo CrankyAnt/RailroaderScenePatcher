@@ -39,49 +39,11 @@ static class CrossingSetupTests {
         public Placement PlacementOf(object handle) => Observe(handle).Root.Placement;
         public readonly HashSet<object> Staying = new HashSet<object>();
         public IReadOnlyList<object> Stays(object group) => ((FakeGroup)group).Parts.Where(Staying.Contains).Cast<object>().ToArray();
-        // What stands below a controller beside its parts moves with it, as the wrapper of added equipment does: told
-        // the controller with its map placement before and after.
-        public Action<object, Placement, Placement> Carried;
-        public new void SetPlacement(object target, Placement placement) {
-            var before = Observe(target).Root.Placement;
-            base.SetPlacement(target, placement);
-            Carried?.Invoke(target, before, Observe(target).Root.Placement);
-        }
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
             var standing = kept.Select(part => new KeyValuePair<object, Placement>(part, ObservePart(part).Part.Placement)).ToArray();
             SetPlacement(group, placement);
             foreach (var pair in standing) SetPartPlacement(pair.Key, pair.Value);
         }
-    }
-    // The equipment world over the same controllers. An addition stands below its controller, so it moves with it.
-    sealed class Equipment : ICrossingEquipmentWorld {
-        readonly Crossings crossings;
-        public readonly FakeEquipmentWorld Inner = new FakeEquipmentWorld();
-        public Equipment(Groups groups, Crossings crossings) {
-            this.crossings = crossings;
-            groups.Carried = (controller, before, after) => {
-                var undo = Turn.Inverse(before.Rotation);
-                foreach (var added in Inner.Live(crossings.Of[controller])) {
-                    var offset = Turn.Rotate(undo, new[] { added.Position[0] - before.Position[0], added.Position[1] - before.Position[1], added.Position[2] - before.Position[2] });
-                    var turned = Turn.Rotate(after.Rotation, offset);
-                    added.Position = new[] { after.Position[0] + turned[0], after.Position[1] + turned[1], after.Position[2] + turned[2] };
-                    added.Rotation = Turn.Multiply(after.Rotation, Turn.Multiply(undo, added.Rotation));
-                }
-            };
-        }
-        public IReadOnlyList<object> ResolveSource(EquipmentSource source) => Inner.ResolveSource(source);
-        public string SourceProblem(object source, object controller, string pattern) => Inner.SourceProblem(source, crossings.Of[controller], pattern);
-        public IReadOnlyList<SourceCandidate> Candidates(object controller) => Inner.Candidates(crossings.Of[controller]);
-        public IReadOnlyList<object> Owned(object controller) => Inner.Owned(crossings.Of[controller]);
-        public EquipmentAddition Describe(object addition) => Inner.Describe(addition);
-        public object Construct(object controller, object source, EquipmentAddition addition) => Inner.Construct(crossings.Of[controller], source, addition);
-        public void Destroy(object addition) => Inner.Destroy(addition);
-        public bool Present(object addition) => Inner.Present(addition);
-        public bool Built(object addition) => Inner.Built(addition);
-        public Placement Placement(object addition) => Inner.Placement(addition);
-        public void SetPlacement(object addition, Placement placement) => Inner.SetPlacement(addition, placement);
-        public string Problem(object addition) => Inner.Problem(addition);
-        public string Status(object addition) => Inner.Status(addition);
     }
     // The crossing world over the same controllers: the controller's object is the group, and its circuits and spans
     // are those of the controlled crossing world.
@@ -157,7 +119,6 @@ static class CrossingSetupTests {
     sealed class Fixture {
         public readonly Groups World = new Groups();
         public readonly Crossings Crossings;
-        public readonly Equipment Equipment;
         public readonly FakeGroup Controller = new FakeGroup { RootCulling = null };
         public readonly FakeCrossing Crossing = new FakeCrossing();
         public readonly FakePart Outer1, Mast1, Gate1, Outer2, Mast2, Bell, Pad1, Pad2, East, Island, West, Sign;
@@ -167,9 +128,7 @@ static class CrossingSetupTests {
         public readonly PatchEngine Engine;
         public readonly SceneCapabilities Scene;
         public Fixture() {
-            Crossings = new Crossings(World); Equipment = new Equipment(World, Crossings);
-            Equipment.Inner.Device(Mast1Path);
-            Equipment.Inner.Bell();
+            Crossings = new Crossings(World);
             Controller.Parts.Clear(); Controller.Cullers.Clear();
             Outer1 = Controller.Add(new FakePart { Id = "Signal 1#1", Offset = new[] { -6.0, 0, 4 }, Empty = true });
             Mast1 = Controller.Add(new FakePart { Id = "Signal 1/Signal 1#2", Offset = new[] { -6.0, 0, 4 }, Parent = Outer1 });
@@ -194,7 +153,7 @@ static class CrossingSetupTests {
             Crossings.Of[Controller] = Crossing;
             Scene = new SceneCapabilities(() => World.Maps) { ModObjectWorld = new Builder(this) };
             Scene.Add(ExistingEquipmentScene.Masts(World, Holds));
-            Scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, Equipment, new WholeMove(World, Holds)));
+            Scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, new WholeMove(World, Holds)));
             Engine = new PatchEngine(Scene);
         }
         public double[] At(FakePart part) => World.ObservePart(part).Part.Placement.Position;
@@ -227,9 +186,6 @@ static class CrossingSetupTests {
         RotatingTheSetupTurnsThemAboutTheSetup();
         PadsSpansAndDetectionStayAfterAWholeMove();
         AMastWithItsOwnPlacementMovesWithTheSetup();
-        AddedEquipmentMovesWithTheSetup();
-        EditingAddedEquipmentUsesMapCoordinates();
-        AddedBellMovesWithADuplicatedSetup();
         AMovedSetupKeepsItsCulling();
         RefusalsLeaveSceneAndFileUnchanged();
         AFailureAfterMutationRestoresTheSetup();
@@ -298,82 +254,6 @@ static class CrossingSetupTests {
         Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), held), "The file keeps the mast's placement relative to the setup at its map placement: " + item["placement"]);
         // The other mast at 6 m east and 4 m south turns to 4 m west and 6 m south of the moved setup.
         Assert(Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "The other mast and the bell move with the setup: " + f.Where());
-    }
-
-    static void AddedEquipmentMovesWithTheSetup() {
-        var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        var at = new[] { 1108.0, 10, 30 };
-        var added = session.AddEquipment(ControllerId(), new EquipmentAddition("extra", EquipmentAddition.LightGatePattern, new EquipmentSource(SceneName, Mast1Path), new Placement(at, Identity)));
-        Assert(added.Applied && f.Equipment.Inner.Live(f.Crossing).Count() == 1, "A light is added to the crossing: " + added.Error);
-        var extra = f.Equipment.Inner.Live(f.Crossing).Single();
-        var moved = session.Edit(ControllerId(), new Placement(Shifted, Quarter), null);
-        Assert(moved.Applied && f.Together(Shifted, 90) && f.Kept(), "The setup moves and turns as a whole: " + moved.Error + " " + f.Where());
-        var carried = new[] { 1120.0, 10, 17 };
-        Assert(Near(extra.Position, carried) && SameTurn(extra.Rotation, Quarter) && f.Equipment.Inner.Live(f.Crossing).Single() == extra, "The added light moves and rotates with the setup: " + N(extra.Position));
-        var recorded = JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["relationships"]["crossingEquipment"]["extra"]["placement"];
-        Assert(Near(recorded["position"].Values<double>().ToArray(), at) && SameTurn(recorded["rotation"].Values<double>().ToArray(), Identity), "The file keeps the placement at the setup's map placement: " + recorded);
-        editor.Undo();
-        Assert(f.Together(Home) && Near(extra.Position, at) && SameTurn(extra.Rotation, Identity), "Undo returns the setup and the added light: " + f.Where() + " " + N(extra.Position));
-        editor.Redo();
-        Assert(f.Together(Shifted, 90) && Near(extra.Position, carried) && SameTurn(extra.Rotation, Quarter), "Redo moves the equipment with the setup again");
-        editor.Undo();
-        f.World.SkipCullingRefresh = true;
-        var failed = session.Edit(ControllerId(), new Placement(new[] { 1500.0, 10, 20 }, Identity), null);
-        Assert(!failed.Applied && f.Together(Home) && f.Kept() && Near(extra.Position, at), "A failed move returns the setup and the added light: " + failed.Error + " " + N(extra.Position));
-        // Another mod moves the setup. Both load orders produce the same layout.
-        Assert(editor.Save() == null, "Save writes the file");
-        foreach (var first in new[] { "author/pack", "other/pack" }) {
-            var fresh = new Fixture();
-            foreach (var mod in first == "author/pack" ? new[] { "author/pack", "other/pack" } : new[] { "other/pack", "author/pack" })
-                Assert(fresh.Engine.Apply(mod == "author/pack" ? store.Patch : Doc(Move("theirs", Shifted, Quarter)), mod).Outcomes.Values.All(o => o.Applied), mod + " applies in a fresh world");
-            var reloaded = fresh.Equipment.Inner.Live(fresh.Crossing).Single();
-            Assert(fresh.Together(Shifted, 90) && Near(reloaded.Position, carried) && SameTurn(reloaded.Rotation, Quarter), "With " + first + " first, the added light moves and rotates with the setup");
-        }
-    }
-
-    static void EditingAddedEquipmentUsesMapCoordinates() {
-        var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied, "The setup moves before equipment is added");
-        var requested = new[] { 1117.0, 12, 21 };
-        var addition = new EquipmentAddition("extra", EquipmentAddition.LightGatePattern, new EquipmentSource(SceneName, Mast1Path), new Placement(requested, Quarter));
-        Assert(session.PreviewEquipment(ControllerId(), addition, null).Error == null, "The map placement can be previewed");
-        var added = session.AddEquipment(ControllerId(), addition);
-        Assert(added.Applied, "The requested light and gate can be added: " + added.Error);
-        var extra = f.Equipment.Inner.Live(f.Crossing).Single();
-        var recorded = new[] { 1104.0, 12, 27 };
-        Assert(Near(extra.Position, requested) && SameTurn(extra.Rotation, Quarter), "The copy is built at the entered map placement");
-        Assert(Near(session.EquipmentEntries(ControllerId()).Single().Addition.Placement.Position, requested), "The Edit form reads the current map placement");
-        Assert(editor.Save() == null, "The crossing placement and its equipment save together");
-        var equipment = JObject.Parse(store.Patch)["modifications"].First.First["relationships"]["crossingEquipment"]["extra"]["placement"];
-        Assert(Near(equipment["position"].Values<double>().ToArray(), recorded) && SameTurn(equipment["rotation"].Values<double>().ToArray(), Identity), "The file stores the placement at the setup's map placement: " + equipment);
-        var fresh = new Fixture();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied), "The complete crossing modification reloads");
-        var reloaded = fresh.Equipment.Inner.Live(fresh.Crossing).Single();
-        Assert(Near(reloaded.Position, requested) && SameTurn(reloaded.Rotation, Quarter), "Reload reproduces the entered map placement");
-    }
-
-    static void AddedBellMovesWithADuplicatedSetup() {
-        var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        var built = new[] { 5200.0, 14, 5900 }; var moved = new[] { 5230.0, 14, 5910 };
-        var placed = session.PlaceModObject(ControllerId(), new Placement(built, Identity));
-        Assert(placed.Applied, "The crossing can be duplicated: " + placed.Error);
-        var copy = f.Copy(placed.Target);
-        var requested = new[] { 5203.0, 15, 5905 };
-        var added = session.AddEquipment(placed.Target, new EquipmentAddition("bell", EquipmentAddition.BellPattern,
-            EquipmentSource.ForDefinition(FakeEquipmentWorld.CrossingBell), new Placement(requested, Identity)));
-        Assert(added.Applied, "The duplicate can take an added bell: " + added.Error);
-        f.Equipment.Inner.FinishLoads();
-        var bell = f.Equipment.Inner.Live(f.Crossings.Of[copy]).Single();
-        var turn = session.Edit(placed.Target, new Placement(moved, Quarter), null);
-        var expected = new[] { 5235.0, 15, 5907 };
-        Assert(turn.Applied && Near(bell.Position, expected) && SameTurn(bell.Rotation, Quarter) && bell.AudioLoaded && f.Kept(built, copy), "The bell moves and rotates with the duplicate and keeps its player: " + turn.Error);
-        Assert(editor.Save() == null, "The duplicate and its equipment save together");
-        var equipment = JObject.Parse(store.Patch)["modifications"].First.First["relationships"]["crossingEquipment"]["bell"]["placement"];
-        Assert(Near(equipment["position"].Values<double>().ToArray(), new[] { 3.0, 1, 5 }), "The file records the bell at the duplicate's origin: " + equipment);
-        var fresh = new Fixture();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied), "The duplicate reloads with its bell");
-        var reloaded = fresh.Equipment.Inner.Live(fresh.Crossings.Of[fresh.Copy(placed.Target)]).Single();
-        Assert(Near(reloaded.Position, expected) && SameTurn(reloaded.Rotation, Quarter) && !fresh.Equipment.Inner.Live(fresh.Crossing).Any(), "The reloaded bell belongs to the moved duplicate");
     }
 
     // The crossing's culler follows the setup. A mast with its own placement moves with the setup: inside the culler's
@@ -451,7 +331,7 @@ static class CrossingSetupTests {
     static SceneCapabilities Later(Fixture f) {
         var scene = new SceneCapabilities(() => f.World.Maps);
         scene.Add(ExistingEquipmentScene.Masts(f.World, f.Holds));
-        scene.Add(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, f.Equipment, new WholeMove(f.World, f.Holds)));
+        scene.Add(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)));
         return scene;
     }
 
@@ -493,12 +373,12 @@ static class CrossingSetupTests {
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
             Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, "Placement mode " + mode + " is open for a crossing controller");
         Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null, "Follow stays closed");
-        Assert(SupportedEdits.Lines(edits)[0] == "Available: Move, Rotate, Edit crossing coverage, Edit crossing equipment", "Supported edits lists the whole move: " + String.Join(" | ", SupportedEdits.Lines(edits)));
+        Assert(SupportedEdits.Lines(edits)[0] == "Available: Move, Rotate, Edit crossing coverage, Set crossing bell sound, Duplicate", "Supported edits lists the whole move: " + String.Join(" | ", SupportedEdits.Lines(edits)));
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null, "The guided placement tasks take a crossing controller");
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "The guided activity task gives the controller's reason");
         // The window reads from the capability whether it holds the whole move, and gives the reason where it does not.
         var f = new Fixture();
-        Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, null, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "The capability says whether it moves a setup");
+        Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "The capability says whether it moves a setup");
         var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = EditReasons.GameBuild });
         Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Without the whole move, Move and Rotate give the game build reason");
         Assert(CommandBand.CrossingControllerOperations.StartsWith("Move or rotate the whole grade-crossing setup.", StringComparison.Ordinal), "The controller's supported operations start with the whole move: " + CommandBand.CrossingControllerOperations);

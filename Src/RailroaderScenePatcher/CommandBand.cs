@@ -126,8 +126,6 @@ namespace RailroaderScenePatcher {
         // The addition a Use corrects: the refused addition whose Edit form is open (editedId) takes the device as its
         // source and keeps its ID and placement. Null when Use starts a new addition: no form, a new addition's form, or
         // the form of an addition that is built or that the scene patch file no longer holds.
-        internal static string CorrectedAddition(string editedId, IEnumerable<EquipmentEntry> entries) =>
-            editedId == null ? null : (entries ?? Enumerable.Empty<EquipmentEntry>()).Any(e => e?.Addition?.Id == editedId && e.Problem != null) ? editedId : null;
         // The native alert for a refused Save while the Scene Patcher window is closed, or null while it is open, where the
         // message area shows the refusal. The Map Editor's Save button stays enabled, so a refusal must never look like an
         // ignored click.
@@ -664,8 +662,7 @@ namespace RailroaderScenePatcher {
         // inspected marker, or null when it is offered: only a generic track marker whose native id another scene marker
         // shares takes one, and a marker that already has one keeps the row to change or clear it.
         internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate ID";
-        // Generate at the right end of the Replacement ID caption fills the field with a generated ID, which stays editable.
-        internal const string GenerateMarkerId = "Generate";
+        internal const string GenerateId = "Generate";
         internal const string GenerateMarkerIdTip = "Fill the field with a random, unused ID made of letters and digits. You can edit the ID.";
         // The Inspector route of the same repair, beside Repair duplicate ID: the Replacement marker ID section of the Connections tab.
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
@@ -813,17 +810,7 @@ namespace RailroaderScenePatcher {
         // other line: the whole sentence without the "Not editable as a group" label.
         internal static string NotEditableAsGroup(string inspectionOnly) =>
             inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
-        // The families of a light or gate and of a bell this patcher added: supported families whose edits live on their
-        // crossing's Connections tab, not on the object itself.
-        internal const string AddedEquipmentFamily = SceneFamilies.AddedEquipment, AddedBellFamily = SceneFamilies.AddedBell;
-        internal static bool IsAddedFamily(string family) => family == AddedEquipmentFamily || family == AddedBellFamily;
-        // Where added equipment is edited, one sentence for its supported edits and for why it cannot be edited as an
-        // object of its own.
-        internal const string AddedEquipmentReason = EditReasons.Crossing;
-        internal static string AddedEquipmentOperations(string name) => name + ". " + AddedEquipmentReason;
-        // Why an object of the family is inspection only, or null when a supported operation covers it: a supported kind,
-        // or an added light, gate or bell, which its crossing edits.
-        internal static string InspectionOnly(string family, bool supportedKind) => supportedKind || IsAddedFamily(family) || family == ConstructionSceneryFamily ? null : NotYetSupported("Objects listed under " + family);
+        internal static string InspectionOnly(string family, bool supportedKind) => supportedKind || family == ConstructionSceneryFamily ? null : NotYetSupported("Objects listed under " + family);
         // The track element an object follows, as the world marks it: the anchor's node, or the segment of its
         // location. Null without a following placement.
         internal static SelectionIdentity Followed(TrackFollowing following) =>
@@ -847,7 +834,6 @@ namespace RailroaderScenePatcher {
         // one short reason; the tooltip adds its final full stop.
         internal static string EditReason(string operations) {
             if (String.IsNullOrWhiteSpace(operations)) return EditReasons.State;
-            if (operations.EndsWith(". " + AddedEquipmentReason, StringComparison.Ordinal)) return AddedEquipmentReason;
             return EditReasons.Short(operations);
         }
         const string NotYetSupportedPrefix = "Not yet supported: ", NotEditableAsGroupPrefix = "Not editable as a group: ";
@@ -958,8 +944,8 @@ namespace RailroaderScenePatcher {
         internal const string EquipmentNoFollow = EditReasons.Fixed;
         // A grade-crossing setup moves as a whole through its crossing controller, at a fixed placement.
         internal const string SetupNoFollow = EditReasons.Fixed;
-        // Supported edits of a crossing controller: the whole move of its setup, its coverage and its added equipment.
-        internal const string CrossingControllerOperations = "Move or rotate the whole grade-crossing setup. Its masts, lights, gates, and bell move together, and its crossing pads and detection spans stay in place. Set which tracks each circuit detects or detach the circuit. You can add detection for extra tracks, or add lights, gates, and bells.";
+        // Supported edits of a crossing controller: the whole move of its setup, its coverage and its bell sound.
+        internal const string CrossingControllerOperations = "Move or rotate the whole grade-crossing setup. Its masts, lights, gates, and bell move together, and its crossing pads and detection spans stay in place. Set which tracks each circuit detects or detach the circuit. Add detection for extra tracks. Choose a bell sound for the crossing.";
         // Why the rotation of an existing crossing bell cannot be set, or null for any other object: the bell is a
         // sound source at a point. Its position stays editable.
         internal const string BellNoRotation = "A bell's sound has no direction";
@@ -989,7 +975,7 @@ namespace RailroaderScenePatcher {
         // with the anchor of the refusal reasons.
         internal static readonly string[] EquipmentGuide = { "Why this equipment cannot be edited", "moving-crossing-equipment.md#refusal-reasons" };
         // Whether an inventory entry is an existing crossing mast or bell that does not conform to its pattern: it is
-        // listed in its family with its refusal under Supported edits. Added equipment, which its crossing edits, is not.
+        // listed in its family with its refusal under Supported edits.
         internal static bool RefusedEquipment(string family, string operations) =>
             (family == ExistingEquipmentScene.MastFamily || family == ExistingEquipmentScene.BellFamily) && Refusal(operations) != null;
         // Why the inspector cannot edit the inspected object at all, or null: the object's own reason when no capability
@@ -1128,15 +1114,10 @@ namespace RailroaderScenePatcher {
             if (Split(label, out var family, out var segments, out var inactive)) {
                 var observedPath = observation?.Identity.Path;
                 var visibleName = observation?.DisplayName;
-                if (IsAddedFamily(observation?.Family)) {
-                    var state = inactive ? " [inactive]" : "";
-                    var shortened = InventoryPresentationState.NarrowName(observation.Family, visibleName, length - state.Length, value => value.Length);
-                    if (shortened != visibleName || visibleName.Length + state.Length <= length) return shortened + state;
-                }
                 // A presentation name is not another hierarchy segment. Prepending a wrapper parent for equal
                 // added names would hide that name again when the line is shortened; list numbers distinguish them.
                 if (observedPath != null && visibleName != observedPath.Substring(observedPath.LastIndexOf('/') + 1))
-                    text = visibleName + (inactive ? " [inactive]" : "") + (IsAddedFamily(family) ? "" : " (" + family + ")");
+                    text = visibleName + (inactive ? " [inactive]" : "") + " (" + family + ")";
                 else {
                     var depth = 1;
                     var others = new List<string[]>();

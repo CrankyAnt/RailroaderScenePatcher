@@ -164,7 +164,7 @@ static class ModObjectTests {
         Assert(world.World.Objects[Station].Single() == world.Building, "The source stays");
     }
 
-    // #38/#160: a mod object's identity is scoped to the mod that supplies its scene patch file, as an Equipment ID is.
+    // #38/#160: a mod object's identity is scoped to the mod that supplies its scene patch file.
     // Two mods whose files hold a mod object under the same modification key each build their own, with their own
     // mark; each leaves with its own file. A file whose mod object carries another mod's mark is refused with the
     // target shape and builds nothing, so one mod never takes another mod's mod object path.
@@ -631,6 +631,24 @@ static class ModObjectTests {
             foreach (var entry in placed) shown[entry] = Label(entry, remaining);
             Place(nantahala); Place(alarka);
             Assert(shown[placed[placed.Count - 1]] == "Nantahala Station (12)", "The last placement after the removal comes last: " + shown[placed[placed.Count - 1]]);
+
+            const string crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
+            var masts = entries.Where(e => e.Family == SceneFamilies.CrossingMast && e.Identity.Path.StartsWith(crossing + "/", StringComparison.Ordinal)).ToArray();
+            Assert(masts.Length == 2, "Bryson Everett has two map masts of the same kind");
+            SceneObservation MastCopy(string key, double x) {
+                var path = ModObjects.Path(crossing + "/Signal 1", "author/pack", key);
+                var identity = new TargetIdentity(masts[0].Identity.Scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
+                var copy = new SceneObservation(path, identity, SceneFamilies.CrossingMast, true, new[] { x, 529, 5371 }, Upright,
+                    Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", holderPath: crossing);
+                facts[copy] = facts[masts[0]];
+                return copy;
+            }
+            var first = MastCopy("mod-object-signal-1", 4386.85);
+            var second = MastCopy("mod-object-signal-1-2", 4388.85);
+            Assert(Label(first, entries.Concat(new[] { first }).ToArray()) == "Bryson Signal 1 (3)", "The first mast copy follows both map masts");
+            var withBoth = entries.Concat(new[] { first, second }).ToArray();
+            Assert(Label(first, withBoth) == "Bryson Signal 1 (3)" && Label(second, withBoth) == "Bryson Signal 1 (4)",
+                "Two mast copies at Bryson have consecutive numbers in placement order");
         } finally {
             OutlinerGrouping.Scene = null;
             OutlinerGrouping.InvalidatePlaces();

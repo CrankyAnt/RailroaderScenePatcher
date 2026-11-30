@@ -13,10 +13,11 @@ namespace RailroaderScenePatcher {
     // or beside the identical instance that stands in for a missing original. The inventory and the capability of its
     // family then find it at that path like any object of the map. The scene asset is never
     // changed: the copy lives until its scene unloads or its modification leaves, and each load builds it again.
-    internal sealed class ModObjectWorld : IModObjectScene, IModObjectSources, IModObjectNames, IModObjectPartScene, IModObjectPadScene {
+    internal sealed class ModObjectWorld : IModObjectScene, IModObjectSources, IModObjectNames, IModObjectPartScene, IModObjectPadScene, IModObjectMastScene {
         internal CrossingPadWorld PadWorld { get; set; }
         // The mod objects that stand now. Unity reports a destroyed object as null, so an unloaded world leaves none.
         static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
+        readonly Dictionary<GameObject, GameObject> mastControllers = new Dictionary<GameObject, GameObject>();
         // Whether this patcher built the object as a mod object.
         internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
         // Whether the object is a mod object or stands in one, as a pad of a duplicated crossing does.
@@ -62,7 +63,7 @@ namespace RailroaderScenePatcher {
         static List<Component> Pads(GameObject crossing) {
             var marker = Native.Type(TrackMarkerWorld.MarkerType);
             if (marker == null) return new List<Component>();
-            return crossing.GetComponentsInChildren(marker, true).Where(m => m != null && m.gameObject != crossing && IsPad(m) && OwnedEquipment.Of(m.gameObject) == null).ToList();
+            return crossing.GetComponentsInChildren(marker, true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
         }
         static bool IsPad(Component marker) => TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder) != null;
         public IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
@@ -79,6 +80,64 @@ namespace RailroaderScenePatcher {
             Build(identity, source, placement, id, null, null, location);
         public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
+        public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() {
+            var type = Native.Type(ControllerType);
+            if (type == null) yield break;
+            var controllers = Resources.FindObjectsOfTypeAll(type).OfType<Component>()
+                .Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded)
+                .Select(c => c.gameObject).Distinct()
+                .GroupBy(go => (Scene: go.scene.name, Path: BoardScene.PathOf(go.transform)));
+            foreach (var group in controllers) {
+                var count = group.Count();
+                foreach (var go in group) {
+                    var key = count > 1 ? TargetKeyCache.Of(go) : null;
+                    var identity = TargetKeys.For(group.Key.Scene, group.Key.Path, ControllerType, key?.MarkerId, key?.MapPosition, count, CrossingCoverageScene.Structure);
+                    var position = NativeInventory.MapPosition(go.transform);
+                    yield return (identity, new double[] { position.x, position.y, position.z });
+                }
+            }
+        }
+        public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+            var from = source as GameObject;
+            var controller = destination as GameObject;
+            var type = Native.Type(ControllerType);
+            if (controller == null || type == null || controller.GetComponents(type).Length != 1)
+                throw new InvalidOperationException("The recorded crossing controller is unavailable.");
+            var problem = CrossingDeviceWorld.MastProblem(from);
+            if (problem != null) throw new InvalidOperationException(problem);
+            if (BoardScene.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
+            var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
+            var at = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(controller.transform));
+            var made = UnityEngine.Object.Instantiate(from, Holder(), true);
+            try {
+                made.name = ModObjects.NameOf(identity.Path);
+                Prepare(from, made);
+                made.SetActive(false);
+                if (made.scene != controller.scene) {
+                    made.transform.SetParent(null, true);
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(made, controller.scene);
+                }
+                made.transform.SetParent(controller.transform, true);
+                made.transform.SetPositionAndRotation(at, CopyRotation(placement));
+                if (made.scene.name != identity.Scene || BoardScene.PathOf(made.transform) != identity.Path
+                    || CrossingDeviceWorld.ControllerOf(made) != controller)
+                    throw new InvalidOperationException("The mast copy did not join the recorded crossing controller.");
+                problem = CrossingDeviceWorld.MastProblem(made);
+                if (problem != null) throw new InvalidOperationException(problem);
+                made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
+                Physics.SyncTransforms();
+                standing.RemoveWhere(go => go == null);
+                standing.Add(made);
+                foreach (var retired in mastControllers.Keys.Where(go => go == null).ToArray()) mastControllers.Remove(retired);
+                mastControllers.Add(made, controller);
+                GroupWorld.Invalidate();
+                return made;
+            } catch {
+                GroupWorld.UnregisterCrossingMast(controller, made);
+                Remove(made);
+                throw;
+            }
+        }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
             Build(identity, source, placement, markerId, partMarkerIds, null);
         object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations, TrackLocation padLocation = null) {
@@ -210,10 +269,9 @@ namespace RailroaderScenePatcher {
         // What the running game or a mod put below an object is no part of its model and build, so the signature of an
         // object is the same whatever the game has done with it: a mesh the game generated, such as the mesh of a
         // crossing pad, which the game marks as not saved; the bell player a crossing controller made beneath itself;
-        // and a light, gate or bell a mod added to a crossing.
         static bool MadeWhileRunning(Transform child) {
             var go = child.gameObject;
-            if ((go.hideFlags & HideFlags.DontSave) != 0 || go.GetComponent<OwnedEquipment>() != null) return true;
+            if ((go.hideFlags & HideFlags.DontSave) != 0) return true;
             var type = Native.Type(ControllerType); var parent = child.parent;
             var controller = type == null || parent == null ? null : parent.GetComponent(type);
             return controller != null && (type.GetField("_bellPlayer", Native.Flags)?.GetValue(controller) as Component)?.gameObject == go;
@@ -302,7 +360,8 @@ namespace RailroaderScenePatcher {
             var pads = markers.Where(IsPad).ToArray();
             if ((controllerType == null || root.GetComponent(controllerType) == null) && pads.Length == 0) return left;
             foreach (var marker in markers) if (marker.gameObject != root && !IsPad(marker)) left.Add(marker.gameObject);
-            foreach (var owned in root.GetComponentsInChildren<OwnedEquipment>(true)) left.Add(owned.gameObject);
+            foreach (var node in root.GetComponentsInChildren<Transform>(true))
+                if (node != root.transform && ModObjects.IsPath(node.name)) left.Add(node.gameObject);
             if (includePadMeshes) return left;
             foreach (var pad in pads) {
                 var builder = TrackMarkerWorld.Get(pad.gameObject, TrackMarkerWorld.PadBuilder);
@@ -317,8 +376,7 @@ namespace RailroaderScenePatcher {
         // marker does the same with its marker ID (TrackMarker.OnEnable, OnDisable), so a copy that started with its
         // source's spans or marker IDs would take the source's registrations and remove them when it leaves. The copy
         // therefore holds no circuit and no span: its detection starts empty and is what its mod adds. The whistle signs
-        // of the source, which are no members of the crossing, the lights, gates and bells a mod added to the source,
-        // and the bell player the source's controller made stay with the source. Each pad of the copy takes the
+        // and separately duplicated masts stay with the source, as does the source controller's bell player. Each pad of the copy takes the
         // marker ID given for it and no track location. Nothing here runs for a source that is no crossing.
         static void StandAlone(GameObject made, GameObject sourceBell, IReadOnlyList<string> partMarkerIds) {
             var controllerType = Native.Type(ControllerType);
@@ -500,6 +558,10 @@ namespace RailroaderScenePatcher {
             if (made != null) pathNames.Remove(made);
             standing.RemoveWhere(go => go == null);
             if (made == null) return;
+            if (mastControllers.TryGetValue(made, out var controller)) {
+                GroupWorld.UnregisterCrossingMast(controller, made);
+                mastControllers.Remove(made);
+            }
             // Disabling first lets its components leave what they registered with, such as the map and the cullers;
             // the game destroys the object at the end of the frame.
             // Until then it stands under no path of the map, so its target path is free again at once.

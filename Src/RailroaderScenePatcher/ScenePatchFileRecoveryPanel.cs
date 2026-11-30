@@ -41,7 +41,6 @@ namespace RailroaderScenePatcher {
                 // The fields show the object as it now stands: a draft or a value from before the choice never stays
                 // behind to be applied.
                 ReadPlacement();
-                if (useFile) ReplaceOpenEquipment();
                 if (useFile) feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(session.LastVersionApplication),
                     FilePanelState.FileVersionApplied(session.LastVersionApplication, diagnostic: true));
                 else feedback.Report(RecoveryPlace, "Editor version kept.");

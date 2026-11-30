@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher {
     // Reads serialized bindings and direct references, never binding/cache getters or TryApply.
-    internal sealed class NativeInventory : ISteppedInspectionScene, IRelatedInspectionScene, IOwnedObjectScene, ICheckedObjectsScene, IHolderScene {
+    internal sealed class NativeInventory : ISteppedInspectionScene, IRelatedInspectionScene, ICheckedObjectsScene, IHolderScene {
         // The scene object rule's checks, for the window's reason on a map where it lists nothing. A failed read reports
         // no checks, so the window keeps its list.
         public IEnumerable<string> CheckedObjects() {
@@ -34,12 +34,7 @@ namespace RailroaderScenePatcher {
         }
         // The object an observed object stands in: its parent, which holds a crossing pad as its crossing object.
         public object HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
-        // Added crossing equipment is the patcher's own runtime state, not inventory.
-        // The wrapper of an addition is its added object and stays inventory; the copy's parts below it do not.
-        public bool IsOwned(object handle) => handle is GameObject go && go != null && go.GetComponent<OwnedEquipment>() == null && OwnedEquipment.Of(go) != null;
-        static bool CopyPart(Component c) => !(c is OwnedEquipment) && OwnedEquipment.Of(c.gameObject) != null;
-        public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded
-            && target.GetComponent<OwnedEquipment>()?.Retired != true;
+        public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
         // The observed components of the object's hierarchy, which holds the lights, gates and bells of a crossing, and
         // for a crossing the spans this patcher owns in its scene: a coverage edit creates and removes those.
         public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
@@ -74,7 +69,7 @@ namespace RailroaderScenePatcher {
                 roots.AddRange(target.scene.GetRootGameObjects().Where(root => root != null && root.name == CrossingCoverageWorld.RootName));
             foreach (var root in roots)
                 foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true)) {
-                    if (!Loaded(component) || CopyPart(component)) continue;
+                    if (!Loaded(component)) continue;
                     var family = Family(component);
                     if (family != null) found.Add(observer(component, family));
                 }
@@ -108,6 +103,7 @@ namespace RailroaderScenePatcher {
         const string MastFamily = ExistingEquipmentScene.MastFamily, BellFamily = ExistingEquipmentScene.BellFamily;
         const string Marker = "Track.TrackMarker", Span = "Track.TrackSpan", Relative = "Track.TrackRelativePosition";
         const string Crossing = "Track.Crossings.GradeCrossingController", Milepost = "Helpers.MilePost";
+        const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
         const string ConstructionScenery = "Game.Mow.TrackConstructionScenery", Pile = "Scenery.Pile", LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         // Why a board candidate cannot be edited, from the board capability; null when that capability is unavailable.
@@ -142,18 +138,6 @@ namespace RailroaderScenePatcher {
             if (Field(scenery, "entries") is IEnumerable entries)
                 foreach (var entry in entries) if (entry != null && Field(entry, "targets") is GameObject[] targets) found.AddRange(targets.Where(target => target != null));
             return found.Distinct().ToArray();
-        }
-        // For each storage pile or log pond that an industry's storage fills, the scene object of that storage: the
-        // synchronizer that names it in its bulk scenery.
-        const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
-        internal static Dictionary<GameObject, GameObject> StorageDisplays() {
-            var found = new Dictionary<GameObject, GameObject>();
-            var type = Native.Type(StorageSynchronizer);
-            if (type == null) return found;
-            foreach (var storage in Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null && Loaded(c)).OrderBy(c => c.GetInstanceID()))
-                if (Field(storage, "bulkScenery") is IEnumerable filled)
-                    foreach (var item in filled) if (item is Component scenery && scenery != null && !found.ContainsKey(scenery.gameObject)) found[scenery.gameObject] = storage.gameObject;
-            return found;
         }
         // The game logic a top scene object or part of a building with pickable toggles owns, as bindings in the order the
         // scene lists it: its own object and the objects below it down to the next part. A toggle in a part below is
@@ -247,13 +231,7 @@ namespace RailroaderScenePatcher {
             try { starters = TrackMarkerWorld.StarterSetups(); }
             catch (Exception e) { starters = StarterSetups.Unreadable(e.GetBaseException().Message); }
         }
-        internal const string AddedEquipmentFamily = CommandBand.AddedEquipmentFamily;
         static string Family(Component c) {
-            // Each light or gate the patcher added is one added object: its wrapper, not the parts of its copy.
-            if (c is OwnedEquipment owned) {
-                if (owned.Retired) return null;
-                return owned.IsBell ? CommandBand.AddedBellFamily : AddedEquipmentFamily;
-            }
             var type = TypeName(c); var go = c.gameObject;
             // Every object below a scene root that holds signals, CTC and interlocking, game logic, native operations data or
             // editor helpers stays out; a starter placement marker below Setups keeps its family.
@@ -398,10 +376,7 @@ namespace RailroaderScenePatcher {
                     } catch (Exception e) { graphError = e.GetBaseException().Message; }
                     if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds);
                 },
-                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds),
-                // Equipment the patcher added is edited through its crossing controller; its culling, initialization and history
-                // steps are the patcher's own changes and must not make the inventory stale.
-                component => CopyPart(component));
+                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds));
             foreach (var step in steps) yield return step;
         }
         // The transforms of the top scene objects the scene object rule lists, in the family or as inspection only, and of the
@@ -775,19 +750,13 @@ namespace RailroaderScenePatcher {
                 : spanHolder != null ? CommandBand.DetectionSpanOperations
                 : coverageEditable ? CommandBand.CrossingControllerOperations
                 : CommandBand.NotEditable(coverageRefusal);
-            // An added light, gate or bell is edited on its crossing's Connections tab, not as an object of its own.
             string displayName = null;
-            if (c is OwnedEquipment added) {
-                displayName = added.DisplayName;
-                structure = null;
-                operations = CommandBand.AddedEquipmentOperations(displayName);
-            }
             // A mast and a bell are named with their crossing, which tells the masts of several crossings apart.
             // A crossbuck is named with its crossing, and its place where crossings share a name, which tells the 52
             // crossbucks of the base map apart.
             string padMarkerId = null;
             if (topObject && verdict?.Crossbuck == true) Read(() => { padMarkerId = GroupWorld.TargetPadMarkerId(go); displayName = SceneObjectRules.CrossbuckName(verdict.Path, padMarkerId, GroupWorld.SharedCrossingNames()); });
-            if ((mast || ownBell) && controller != null) Read(() => displayName = go.name + " at " + CrossingEquipment.Place(controller.gameObject.name, Ancestors(controller.transform)));
+            if ((mast || ownBell) && controller != null) Read(() => displayName = go.name + " at " + ExistingEquipmentPattern.CrossingPlace(controller.gameObject.name, Ancestors(controller.transform)));
             string sharedPath = null;
             // A patch names its target by scene, path and component. Where another loaded object holds those too, the
             // target adds a key (TargetKeys): the marker ID where the object holds a track marker, else its map position,

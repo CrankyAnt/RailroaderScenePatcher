@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher {
     public sealed class GizmoController : MonoBehaviour {
         const string HookId = "CrankyAnt.ScenePatcher.Gizmo";
         static GizmoController current;
-        TransformGizmo visual, nativeVisual;
+        TransformGizmo visual;
         Behaviour controller;
         MapEditorAttachment attachment;
         PatchEngine engine;
@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher {
         PlacementGesture gesture;
         Action<Outcome, string> finished;
         Harmony hooks;
-        bool stopping, holding, worldHooks, nativeVisualWasEnabled;
+        bool stopping, holding, worldHooks;
         IScene scene;
         object target;
         float activated;
@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher {
             try { return NativeGizmoInput.WorldToolOwnsPointer(current.controller); }
             catch { return false; }
         }
-        internal static bool RestingNativeGizmo(TransformGizmo instance) => IsShown && ReferenceEquals(current.nativeVisual, instance);
+        internal static TransformGizmo Visual => IsShown ? current.visual : null;
         // The controller has ended; its owner lets go of it.
         internal bool Closed => stopping;
         internal const string DraggingState = "Dragging. Release to apply; Escape restores the prior placement.";
@@ -111,9 +111,6 @@ namespace RailroaderScenePatcher {
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
                 NativeGizmoInput.PatchDragCancellation(hooks, controller, attachment, typeof(GizmoController), nameof(BeforeEscape), nameof(BeforeSaveOrHistory));
                 WorldInputHooks.Acquire(); worldHooks = true;
-                nativeVisual = native;
-                nativeVisualWasEnabled = native.enabled;
-                native.enabled = false;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
                 visual.Camera = Camera.main;
@@ -131,7 +128,7 @@ namespace RailroaderScenePatcher {
         // input from the native map editor, it waits for it.
         bool CanDrag() {
             if (!Shown || holding || inputBlocked() || Time.unscaledTime - activated < 0.2f || attachment.Session.Blocked != null) return false;
-            return NativeGizmoInput.CanStartDrag(controller);
+            return NativeGizmoInput.CanStartDrag(controller) && !WorldInputHooks.NativeHandleTakesPress();
         }
         // Switches between Move and Rotate while the gizmo stands; not during a drag.
         internal void SetMode(TransformGizmoMode mode) { if (Shown && !Active) visual.Mode = mode; }
@@ -145,6 +142,7 @@ namespace RailroaderScenePatcher {
             if (ReferenceEquals(owner.attachment.MapEditor, __instance) || ReferenceEquals(owner.attachment.Manager, __instance)) owner.Cancel();
         }
         void Begin() {
+            WorldInputHooks.PlacementAction();
             dragFault.Begin();
             try { beginEdit(); gesture = new PlacementGesture(engine, attachment.Session, identity, inspected); live = gesture.Initial; }
             catch (Exception e) { Fail(PatcherLog.Reason(e)); }
@@ -194,10 +192,6 @@ namespace RailroaderScenePatcher {
                 visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
             }
             if (ReferenceEquals(current, this)) current = null;
-            if (nativeVisual != null) {
-                try { nativeVisual.enabled = nativeVisualWasEnabled; } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
-                nativeVisual = null;
-            }
             if (worldHooks) {
                 worldHooks = false;
                 try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }

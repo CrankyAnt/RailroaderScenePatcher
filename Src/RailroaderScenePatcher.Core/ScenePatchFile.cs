@@ -130,12 +130,8 @@ namespace RailroaderScenePatcher.Core {
         // precision the game stores a transform in the old value, so KeepLiterals then keeps its source literal. A placement
         // read back from the game differs from the scene patch file's literal below that precision; an edit of one axis would
         // otherwise rewrite the others' text.
-        // The placements of crossing equipment entries with the same key follow the same rule.
         internal static void KeepStoredPrecision(JToken old, JToken value) {
             KeepPlacementPrecision(old?["placement"], value?["placement"]);
-            if (old?["relationships"]?["crossingEquipment"] is JObject before && value?["relationships"]?["crossingEquipment"] is JObject after)
-                foreach (var entry in after.Properties())
-                    if (before[entry.Name] is JObject was && entry.Value is JObject now) KeepPlacementPrecision(was["placement"], now["placement"]);
         }
         static void KeepPlacementPrecision(JToken old, JToken value) {
             if (!(old is JObject) || !(value is JObject)) return;
@@ -173,21 +169,18 @@ namespace RailroaderScenePatcher.Core {
             static readonly Shape Entries = new Shape { Member = name => Entry };
             static readonly Shape Coverage = new Shape { Known = new[] { "circuits", "additions" }, Member = name => name == "circuits" || name == "additions" ? Entries : Unknown };
             static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation" }, Member = name => name == "track" ? Location : Unknown };
-            static readonly Shape Source = new Shape { Known = new[] { "scene", "path", "definition" } };
-            static readonly Shape Equipment = new Shape { Known = new[] { "pattern", "source", "placement" }, Member = name => name == "source" ? Source : name == "placement" ? Placement : Unknown };
-            static readonly Shape EquipmentEntries = new Shape { Member = name => Equipment };
             // The construction segments are a set: their ids are written in ordinal order.
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };
-            static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "crossingEquipment", "constructionSegments" },
-                Member = name => name == "trackMarker" ? Location : name == "crossingCoverage" ? Coverage : name == "crossingEquipment" ? EquipmentEntries : name == "constructionSegments" ? ConstructionSegments : Unknown };
+            static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "constructionSegments", CrossingBellChoice.Member },
+                Member = name => name == "trackMarker" ? Location : name == "crossingCoverage" ? Coverage : name == "constructionSegments" ? ConstructionSegments : Unknown };
             static readonly Shape Target = new Shape { Known = new[] { "scene", "path", "component", "structure", TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember } };
             // A mod object's source: the members of a target, then the model and build of the source.
             static readonly Shape ModObjectSource = new Shape { Known = Target.Known.Concat(new[] { ModObjects.BuildMember }).ToArray() };
             static readonly Shape Dependencies = new Shape { SortedStrings = true };
             static readonly Shape Starter = new Shape { Known = new[] { "setup", "track", "wreck" }, Member = name => name == "track" ? Location : Unknown };
-            static readonly Shape Modification = new Shape { Known = new[] { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, "markerId", ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "relationships", "starterPlacement", CrossingPadScene.LengthMember, "placement", "dependsOn", "active" },
-                Member = name => name == "target" ? Target : name == ModObjects.SourceMember ? ModObjectSource : name == ModObjects.PartTrackLocationsMember ? PartLocations : name == "relationships" ? Relationships : name == "starterPlacement" ? Starter : name == "placement" ? Placement : name == "dependsOn" ? Dependencies : Unknown };
+            static readonly Shape Modification = new Shape { Known = new[] { "target", ModObjects.SourceMember, ModObjects.DestinationControllerMember, ModObjects.TeleportNameMember, "markerId", ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "relationships", "starterPlacement", CrossingPadScene.LengthMember, "placement", "dependsOn", "active" },
+                Member = name => name == "target" || name == ModObjects.DestinationControllerMember ? Target : name == ModObjects.SourceMember ? ModObjectSource : name == ModObjects.PartTrackLocationsMember ? PartLocations : name == "relationships" ? Relationships : name == "starterPlacement" ? Starter : name == "placement" ? Placement : name == "dependsOn" ? Dependencies : Unknown };
             static readonly Shape Modifications = new Shape { Member = name => Modification };
             static readonly Shape SceneTargetMap = new Shape { Known = new[] { "mapId" } };
             internal static readonly Shape ScenePatchFile = new Shape { Known = new[] { "formatVersion", "sourceMap", "modifications" },

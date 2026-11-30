@@ -93,6 +93,8 @@ static class ExistingEquipmentTests {
     }
 
     public static void Run() {
+        MastDuplicateUsesNearestControllerAtTheLimit();
+        MastDuplicateWaitsForAnExplicitTieChoice();
         MastMovesAndTurnsWithItsGate();
         BellMovesOnItsOwn();
         EnabledIsItsOwnOperation();
@@ -112,6 +114,110 @@ static class ExistingEquipmentTests {
         DetectionSpansNameTheirController();
         InspectorNamesWhatAppliesAndWhy();
         Console.WriteLine("PASS: existing crossing equipment: mast and bell placement, rotation and Enabled, own culling, refusal, restoration, history, save, reload and removal");
+    }
+
+    static void MastDuplicateWaitsForAnExplicitTieChoice() {
+        var f = new Fixture();
+        var world = new MastCopyWorld(f);
+        f.Controller.Position[0] += 120;
+        var (_, _, session) = Session(f);
+        var nearest = session.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity));
+        Assert(nearest.Count == 1, "A 12 mm difference still gives one nearest controller");
+        var duplicate = new DuplicateState();
+        duplicate.Begin(f.Observe(f.Mast1, MastId()));
+        duplicate.Place();
+        Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) =>
+            session.PlaceModObject(source.Identity, at, mastController: controller);
+        Assert(duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt) == null
+            && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0,
+            "An equally near pair waits for an explicit choice despite the observed terrain-hit scatter");
+        var chosen = duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath);
+        duplicate.SelectMastController(chosen);
+        world.Other.Position[0] += 350;
+        Assert(duplicate.ConfirmMast(Place) == null && world.Copies.Count == 0, "Place checks that the selected controller is still among the nearest");
+        world.Other.Position[0] -= 350;
+        duplicate.Place();
+        duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt);
+        duplicate.SelectMastController(duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath));
+        Assert(duplicate.ConfirmMast(Place) != null && world.Copies.Single().Value.Group == world.Other,
+            "Place uses the selected controller at the original click");
+    }
+
+    sealed class TiedMastClick : IPlacingPointer {
+        public double[] Pointer => new double[2];
+        public double[] WorldClick => Pointer;
+        public double[] MapPoint(double[] screen) => new double[] { 1310.00146, 10, 20 };
+    }
+
+    static void MastDuplicateUsesNearestControllerAtTheLimit() {
+        var f = new Fixture();
+        var world = new MastCopyWorld(f);
+        var (store, history, session) = Session(f);
+        f.Controller.Position[0] += 250;
+        var nearest = session.MastControllersAt(new Placement(new double[] { 1390, 10, 20 }, Identity));
+        Assert(nearest.Count == 1 && nearest[0].Path == MastCopyWorld.OtherPath, "The closer controller wins when both are within 100 m");
+        var tooFar = session.PlaceModObject(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
+        Assert(!tooFar.Applied && (tooFar.WindowError ?? tooFar.Error).Contains("near enough"), "Place explains why a mast beyond 100 m cannot work: " + tooFar.Error);
+        var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
+        Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other,
+            "Place 100 m away joins the nearest crossing controller, even when that is not the source's: " + placed.Error);
+        Assert(Near(f.MapOf((FakePart)placed.ResolvedTarget).Position, new double[] { 1500, 10, 20 }), "The mast stands at the placing click");
+        Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath,
+            "The file records the destination controller");
+        history.Undo();
+        Assert(world.Copies.Count == 0, "Undo removes the mast copy");
+        world.Other.Position[0] += 20;
+        f.Controller.Position[0] += 290;
+        history.Redo();
+        Assert(world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other, "Redo uses the recorded controller after it moves");
+        var fresh = new Fixture();
+        var reload = new MastCopyWorld(fresh);
+        fresh.Controller.Position[0] += 380;
+        Assert(history.Save() == null, "The mast copy is saved");
+        var result = fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
+        Assert(result.Outcomes.Values.Single().Applied && reload.Copies.Count == 1 && reload.Copies.Single().Value.Group == reload.Other,
+            "Reload uses the recorded controller even when another is nearer: " + result.Outcomes.Values.Single().Error);
+        fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
+        Assert(reload.Copies.Count == 1, "Repeated application keeps one mast copy");
+    }
+
+    sealed class MastCopyWorld : IModObjectScene, IModObjectMastScene {
+        internal const string OtherPath = "World/Large Scenery/Bryson/Other crossing";
+        readonly Fixture fixture;
+        internal readonly FakeGroup Other = new FakeGroup { Position = new double[] { 400, 10, 20 } };
+        internal readonly Dictionary<string, FakePart> Copies = new Dictionary<string, FakePart>();
+        internal MastCopyWorld(Fixture fixture) {
+            this.fixture = fixture;
+            Other.Parts.Clear();
+            Other.Add(new FakePart { Id = "Native signal", Offset = new double[3] });
+            Other.Cullers.Clear();
+            Other.RootCulling = null;
+            fixture.World.Objects[OtherPath] = new List<object> { Other };
+            var crossings = new FakeCrossingWorld();
+            crossings.Objects[Crossing] = new List<object> { fixture.Controller };
+            crossings.Objects[OtherPath] = new List<object> { Other };
+            fixture.Scene.Add(new CrossingCoverageScene(crossings, Capability.Unchecked));
+            fixture.Scene.ModObjectWorld = this;
+        }
+        public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
+            fixture.World.Objects.Select(pair => (new TargetIdentity(SceneName, pair.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure),
+                fixture.World.Observe(pair.Value[0]).Root.Placement.Position));
+        public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+            var controller = (FakeGroup)destination;
+            var origin = fixture.World.Observe(controller).Root.Placement.Position;
+            var mast = controller.Add(new FakePart { Id = ModObjects.NameOf(identity.Path), Offset = placement.Position.Zip(origin, (x, y) => x - y).ToArray() });
+            fixture.World.PartsAt[identity.Path] = new List<object> { mast };
+            Copies.Add(identity.Path, mast);
+            return mast;
+        }
+        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("Expected a mast copy.");
+        public void Remove(object modObject) {
+            var mast = (FakePart)modObject;
+            var path = Copies.Single(pair => pair.Value == mast).Key;
+            mast.Group.Parts.Remove(mast);
+            fixture.World.PartsAt.Remove(path);
+            Copies.Remove(path);
+        }
     }
 
     static void MastMovesAndTurnsWithItsGate() {
@@ -388,7 +494,7 @@ static class ExistingEquipmentTests {
     // keys their crossing controller publishes, and nothing in the mast would be left stale by a move or a switch.
     static void PatternsNameWhyEquipmentDoesNotConform() {
         var keys = new[] { "lights", "gates" };
-        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights", Targets = 1, Materials = 1, RendererUsesMaterial = true } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates", Animator = true, Clip = true } } };
+        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights", Targets = 1 } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates" } } };
         Assert(ExistingEquipmentPattern.MastProblem(Mast(), keys) == null, "A light object with a gate on its child conforms");
         var lightOnly = Mast(); lightOnly.Gates.Clear();
         Assert(ExistingEquipmentPattern.MastProblem(lightOnly, keys) == null, "A mast without a gate conforms");
@@ -397,7 +503,7 @@ static class ExistingEquipmentTests {
             (m => m.Gates[0].Key = "door", "gate Wishbone observes key 'door'"), (m => m.BelowController = false, "no crossing controller drives it"),
             (m => m.KeyValueObjects = 1, "its own key-value object"), (m => m.Cullers = 1, "its own culler"), (m => m.Spans = 1, "a detection span"), (m => m.Controllers = 1, "a crossing controller"),
             (m => m.Bells = 1, "a bell player"), (m => m.LampsBelow = 1, "another light object below it"), (m => m.MissingScript = true, "script in its hierarchy is missing"),
-            (m => m.SharedPath = 3, "3 objects share this hierarchy path"), (m => m.AddedByPatcher = true, "the patcher added this equipment"), (m => m.FollowsTrackGroup = true, "track group"),
+            (m => m.SharedPath = 3, "3 objects share this hierarchy path"), (m => m.FollowsTrackGroup = true, "track group"),
             (m => m.Lamps[0].OutsideTargets = 1, "outside the mast"), (m => m.Rigidbodies = 1, "rigidbody"),
             (m => m.GatesBeside = 1, "beside this light object") };
         foreach (var (change, says) in cases) {
@@ -492,7 +598,7 @@ static class ExistingEquipmentTests {
     // inspector cannot edit it: every placement mode, Numeric included, the rotation fields and Enabled are disabled with
     // the concrete reason, and the reason links to the operation guidance.
     static void NonconformingEquipmentHasItsOperationsDisabled() {
-        var problem = ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1, Materials = 1, RendererUsesMaterial = true } } }, new[] { "lights", "gates" });
+        var problem = ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1 } } }, new[] { "lights", "gates" });
         var bellProblem = ExistingEquipmentPattern.BellProblem(new ExistingBellFacts { ControllerActive = false });
         var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.NotEditable(problem), displayName: "Signal 1 at Bryson Everett");
         var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.NotEditable(bellProblem));
@@ -513,7 +619,5 @@ static class ExistingEquipmentTests {
         }
         Assert(!CommandBand.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), CommandBand.NumericMode, true) == null && CommandBand.InspectorEditBlock(true, conforming.Operations) == null,
             "A conforming mast keeps Numeric, rotation and Enabled");
-        var added = CommandBand.AddedEquipmentOperations("Added light at Bryson Everett");
-        Assert(!CommandBand.RefusedEquipment(ExistingEquipmentScene.MastFamily, added), "Added equipment is no refused mast: its crossing's Connections tab edits it");
     }
 }

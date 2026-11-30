@@ -594,6 +594,20 @@ namespace RailroaderScenePatcher {
         // A part's own activity is switched by a simple culler on it, or by a game-object culler that lists it.
         static bool Switched(Transform t, HashSet<GameObject> listed) => (simple != null && t.GetComponent(simple) != null) || listed.Contains(t.gameObject);
         static readonly FieldInfo switchedObjects = switcher?.GetField("gameObjects", Native.Flags);
+        internal static bool RegisterCrossingMast(GameObject controller, GameObject mast) {
+            var cullers = controller.GetComponents(switcher);
+            if (cullers.Length == 0) return true;
+            if (cullers.Length != 1 || !(switchedObjects.GetValue(cullers[0]) is IList list))
+                throw new InvalidOperationException("The crossing controller's culling list is unavailable.");
+            var visible = Convert.ToString(switcherState.GetValue(cullers[0])) != "NotVisible";
+            list.Add(mast);
+            return visible;
+        }
+        internal static void UnregisterCrossingMast(GameObject controller, GameObject mast) {
+            if (controller == null) return;
+            foreach (var culler in controller.GetComponents(switcher))
+                (switchedObjects.GetValue(culler) as IList)?.Remove(mast);
+        }
         static HashSet<GameObject> Listed(GameObject root) {
             var listed = new HashSet<GameObject>();
             if (switcher == null || switchedObjects == null) return listed;
@@ -646,11 +660,7 @@ namespace RailroaderScenePatcher {
             foreach (var part in root.GetComponentsInChildren<Transform>(true)) {
                 if (part == root) continue;
                 var go = part.gameObject;
-                // Added equipment counts at its wrapper. The copied model beneath it has no inventory entry.
-                if (go.GetComponent<OwnedEquipment>() is OwnedEquipment owned) {
-                    if (!owned.Retired) yield return go;
-                } else if (OwnedEquipment.Of(go) == null && (FamilyOf(go) != null ||
-                    go.GetComponents<MonoBehaviour>().Any(component => component != null && NativeInventory.FamilyOf(component) != null))) yield return go;
+                if (FamilyOf(go) != null || go.GetComponents<MonoBehaviour>().Any(component => component != null && NativeInventory.FamilyOf(component) != null)) yield return go;
             }
         }
         // listingRoot: the object whose game-object cullers list the parts, when the root is no scene object with child objects.

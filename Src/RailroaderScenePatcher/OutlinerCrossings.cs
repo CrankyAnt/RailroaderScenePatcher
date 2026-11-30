@@ -19,7 +19,7 @@ namespace RailroaderScenePatcher {
             String.IsNullOrEmpty(path) || path == "World" || path == "World/Large Scenery"
             || path.StartsWith(Scenery, StringComparison.Ordinal) && path.IndexOf('/', Scenery.Length) < 0;
         static readonly HashSet<string> CrossingEquipmentFamilies = new HashSet<string>(StringComparer.Ordinal) {
-            MastFamily, BellFamily, PadFamily, CommandBand.AddedEquipmentFamily, CommandBand.AddedBellFamily
+            MastFamily, BellFamily, PadFamily
         };
 
         // An unprotected crossing: the crossing object that holds its crossbucks and pads, and, where crossings share
@@ -45,9 +45,7 @@ namespace RailroaderScenePatcher {
             switch (row?.Family) {
                 case null: return 99;
                 case MastFamily: return 0;
-                case CommandBand.AddedEquipmentFamily: return 1;
                 case BellFamily: return 2;
-                case CommandBand.AddedBellFamily: return 3;
                 case PadFamily: return 4;
                 case SpanFamily: return 6;
                 default: return IsCrossbuck(row) ? 0 : 5;
@@ -76,7 +74,7 @@ namespace RailroaderScenePatcher {
         }
 
         // A protected crossing: the crossing controller is the clickable parent row. It holds its detection spans and the
-        // members below it: masts, bells, pads, added lights, gates and bells, and crossing track markers. Its own
+        // members below it: masts, the bell, pads, and crossing track markers. Its own
         // crossing folder, the folder directly above it when that folder says "crossing" and holds no other controller,
         // adds the members that stand directly in that folder. No folder further up absorbs anything.
         static void GroupProtectedCrossings(BuildContext b) {

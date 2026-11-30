@@ -57,29 +57,14 @@ namespace RailroaderScenePatcher.Core {
         public string Reason { get; }
         internal string WindowReason { get; }
     }
-    internal enum EquipmentCleanupContext { None, EditUndone, Recheck, WorldLoad }
-    internal sealed class EmptyEquipmentObjectException : InvalidOperationException {
-        internal EmptyEquipmentObjectException() : base(EquipmentAddition.EmptyEquipmentObject) { }
-    }
-    internal static class EquipmentCleanupText {
-        internal static string For(EquipmentCleanupContext context) {
-            if (context == EquipmentCleanupContext.WorldLoad)
-                return "The change was undone, but an empty object remains where a light, gate, or bell was added at this crossing. This leftover object won't be saved with the map.";
-            var description = EquipmentAddition.EmptyEquipmentObject + ". It won't be saved with the map.";
-            if (context == EquipmentCleanupContext.Recheck) description += " Your edits are kept.";
-            else description = "The change was undone. " + description;
-            return description + " " + WindowGuidance.RecheckEmptyObject;
-        }
-    }
     // A failure after a mutation started, with what it left behind.
     internal sealed class AttemptFailure : InvalidOperationException {
         internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false,
-            EquipmentCleanupContext equipmentCleanup = EquipmentCleanupContext.None, string windowMessage = null) : base(message) {
+            string windowMessage = null) : base(message) {
             Kind = kind; Remaining = remaining ?? Array.Empty<string>(); WasGuarded = wasGuarded;
-            EquipmentCleanup = equipmentCleanup; WindowMessage = windowMessage;
+            WindowMessage = windowMessage;
         }
         internal string WindowMessage { get; }
-        internal EquipmentCleanupContext EquipmentCleanup { get; }
         internal bool WasGuarded { get; }
         internal FailureKind Kind { get; }
         internal IReadOnlyList<string> Remaining { get; }
@@ -97,10 +82,6 @@ namespace RailroaderScenePatcher.Core {
         // state could not be read. When every read setting agrees, one line says that the capability's own checks, such as
         // registrations or generated output, did not verify, so that state is uncertain. before may be null when it could not be read.
         public static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, string reason = null) {
-            return Describe(before, readNow, out _, reason);
-        }
-        internal static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, out bool settingsMatch, string reason = null) {
-            settingsMatch = false;
             ObjectState now;
             try { now = readNow(); }
             catch (Exception e) { return new[] { "The object's current state could not be read. Every setting is uncertain. Reason: " + PatcherLog.Reason(e) }; }
@@ -124,8 +105,7 @@ namespace RailroaderScenePatcher.Core {
                 "Construction segments: now " + ReferenceReadout.Segments(now?.Segments, stored) + ", before " + ReferenceReadout.Segments(before.Segments, stored));
             if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue),
                 "Owned spans still registered: " + String.Join(", ", now.Coverage.Residue.Select(id => ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Observed, captionNamesKind: true))));
-            settingsMatch = lines.Count == 0;
-            if (settingsMatch) Text("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+            if (lines.Count == 0) Text("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
             return lines;
         }
         static string Activity(bool? active) => active == null ? "group-driven" : active.Value ? "Yes" : "No";
@@ -134,10 +114,8 @@ namespace RailroaderScenePatcher.Core {
     // The correction guidance for one failed scene patch editing action: what went wrong, what to do, and the guide of the operation.
     public sealed class Recovery {
         readonly bool wasGuarded;
-        readonly EquipmentCleanupContext equipmentCleanup;
-        internal Recovery(FailureKind kind, string problem, string correction, string guide, string guideTitle, IReadOnlyList<string> remaining, bool wasGuarded, EquipmentCleanupContext equipmentCleanup) {
+        internal Recovery(FailureKind kind, string problem, string correction, string guide, string guideTitle, IReadOnlyList<string> remaining, bool wasGuarded) {
             Kind = kind; Problem = problem; Correction = correction; Guide = guide; GuideTitle = guideTitle; Remaining = remaining; this.wasGuarded = wasGuarded;
-            this.equipmentCleanup = equipmentCleanup;
         }
         public FailureKind Kind { get; }
         // The reason the action reported.
@@ -163,7 +141,6 @@ namespace RailroaderScenePatcher.Core {
         // One line for the message area, read as one label followed by plain sentences, as every refusal in the message
         // area reads: the action with its heading, the problem, what remains and the correction.
         public string Line(string action, string problem = null, bool diagnostic = false) {
-            if (equipmentCleanup != EquipmentCleanupContext.None) return EquipmentCleanupText.For(equipmentCleanup);
             var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
             if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
                 const string reason = " Reason: ";
@@ -201,8 +178,6 @@ namespace RailroaderScenePatcher.Core {
                     return Pair("Track bindings", "repairing-track-bindings.md");
                 case "Start derailed": return Pair("Starter placement", "placing-starter-markers.md");
                 case "Crossing coverage": return Pair("Crossing coverage", "correcting-crossing-coverage.md");
-                case "Lights and gates": return Pair("Lights and gates", "adding-crossing-equipment.md");
-                case "Bells": return Pair("Bells", "adding-crossing-bells.md");
                 case "Construction segments": return Pair("Construction segments", "repairing-construction-segments.md");
                 case "Marker ID": return Pair("Marker IDs", "repairing-duplicate-marker-ids.md");
             }
@@ -230,7 +205,7 @@ namespace RailroaderScenePatcher.Core {
             if (outcome == null || outcome.Applied) return null;
             var guide = Guide(place, action, structure);
             var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "no reason was reported for the failure" : outcome.Error;
-            return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), guide.Value, guide.Key, outcome.Remaining, outcome.WasGuarded, outcome.EquipmentCleanup);
+            return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), guide.Value, guide.Key, outcome.Remaining, outcome.WasGuarded);
         }
         static string Correction(FailureKind kind, string problem) {
             switch (kind) {

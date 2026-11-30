@@ -38,6 +38,7 @@ namespace RailroaderScenePatcher.Core {
                 "Patcher " + patcherVersion + "; game " + gameVersion + ".";
             var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
             // A row says once whom to report to: the patcher maintainer alone, or the mod author by name.
+            if (cause == FailureCause.InvalidDefinition && error?.EndsWith(CrossingBellChoice.MissingGuidance, StringComparison.Ordinal) == true) return;
             if (ReportTo == "patcher maintainer") Message += " Report this to the patcher maintainer.";
             else {
                 Message += ReportTo == null ? (author == null ? "" : " Mod author: " + author + ".") : " Report this to the mod author" + (author == null ? "." : ": " + author + ".");
@@ -203,8 +204,7 @@ namespace RailroaderScenePatcher.Core {
             return ReferenceEquals(row.Token, original.Token) && row.Originator == original.Originator && row.Description == original.Description ? row : null;
         }
         // An incomplete cleanup reports the state it left behind, so the report states what remains uncertain.
-        static string WithRemaining(Outcome outcome) => outcome.EquipmentCleanup != EquipmentCleanupContext.None ? EquipmentCleanupText.For(outcome.EquipmentCleanup)
-            : outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
+        static string WithRemaining(Outcome outcome) => outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
             : outcome.Error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
         void Report(PatchSource source, string operation, TargetIdentity target, string error, FailureCause cause, bool scenePatchFile = false) {
             var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);

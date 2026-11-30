@@ -52,25 +52,7 @@ namespace RailroaderScenePatcher.Core {
         public const string SelectBridgeTrackSegments = "Select the segments of the bridge's track instead, or clear this mod's value to keep the native segments.";
         public const string EnterSegmentId = "Enter at least one segment ID.";
 
-        // Crossing equipment.
-        public const string ControllerDrivesCopy = "The crossing controller drives it.";
-        public const string ChooseMapDevice = "Choose a device already present in the map.";
-        public const string AddBellsFromDefinition = "Add bells from a bell definition using the bell pattern.";
-        public const string UseSupportedPattern = "Use a supported pattern or remove the addition.";
-        public const string ChangeSourceOrRemove = "Change its source in your scene patch file or remove the addition.";
-        public const string OnlyAvailableBells = "The patcher only uses bell definitions already available and will not choose a replacement.";
-        public const string OnlyMapLights = "The patcher only copies lights and gates already in the map and will not choose a replacement.";
-        public const string SelectAnotherBell = "Edit this addition on the crossing's Connections tab to select another bell definition, or remove the addition.";
-        public const string SelectAnotherLight = "Edit this addition on the crossing's Connections tab to select another light or gate, or remove the addition.";
-        public const string SelectEligibleSource = "Select an eligible source or remove the addition.";
-        public const string GivePlacement = "Give it a position and rotation or remove the addition.";
-        public const string RemoveOrReplaceBell = "Remove or replace that bell.";
-        public const string ReloadBeforeEditingEquipment = "Reload before editing the crossing's equipment.";
-        public const string CoverageStillEditable = "You can still edit crossing coverage.";
-        public const string EditOnController = "Edit or remove it on its crossing controller's Connections tab.";
         public const string SetCoverageOnController = "Set coverage on its crossing controller.";
-        public const string AddEquipmentOnController = "Add equipment on its crossing controller.";
-        public const string ChooseAddition = "Choose an addition.";
 
         // Incomplete cleanup.
         public const string Recheck = "Click Recheck or reload the Map Editor.";
@@ -78,7 +60,6 @@ namespace RailroaderScenePatcher.Core {
         public const string RecheckBeforeFollowing = "Click Recheck or reload the Map Editor before following the track again.";
         public const string RecheckBeforeImporting = "Click Recheck or reload the Map Editor before importing.";
         public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
-        public const string RecheckEmptyObject = "Click Recheck to try removing it, or reload the Map Editor.";
         public const string ReloadMapEditor = "Reload the Map Editor.";
 
         // Scene patch file versions, import, backups and recovery.

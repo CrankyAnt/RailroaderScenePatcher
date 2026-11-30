@@ -15,9 +15,8 @@ Current native target support covers:
 - Mileposts ([reposition a milepost](repositioning-mileposts.md)).
 - Rail bridge construction controllers ([repair construction segments](repairing-construction-segments.md)).
 - Crossing coverage ([correct the detection coverage of an existing crossing](correcting-crossing-coverage.md) and [add detection for extra tracks at an existing crossing](adding-crossing-detection.md)).
-- Crossing lights and gates ([add lights and gates to an existing crossing](adding-crossing-equipment.md)).
-- Crossing bells ([add a bell to an existing crossing](adding-crossing-bells.md)).
-- Existing crossing masts and bells ([move or disable an existing crossing mast or bell](moving-crossing-equipment.md)).
+- Crossing bell sound choice ([choose a crossing bell sound](correcting-crossing-coverage.md#choose-the-crossing-bell-sound)).
+- Crossing masts and bells ([duplicate a crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast) or [move and disable existing equipment](moving-crossing-equipment.md)).
 - Starter placements ([place a starter placement marker on the track](placing-starter-markers.md)).
 - Player spawn points ([move player spawn points](moving-spawn-points.md)).
 - Station map icons ([move or disable a station map icon](moving-station-map-icons.md)).
@@ -52,6 +51,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | --- | --- | --- |
 | `target` | object | Required. Must contain `scene`, `path`, and `component`. Optional `structure` is a string. Optional `padMarkerId` is a non-empty string that identifies a crossbuck or a whole crossing without signals at a shared hierarchy path. See [Objects that share a hierarchy path](#objects-that-share-a-hierarchy-path) for all three optional keys. |
 | `source` | object | Optional. Makes the modification a mod object: the scene object that the mod object is built from, written like a `target`. Requires `placement` and patcher 0.5.0 or later; see [Mod objects](#mod-objects). |
+| `destinationController` | object | Required for a duplicated crossing mast. Identifies its crossing controller, written like a `target`. |
 | `teleportName` | string | Optional. The teleport name of a duplicated spawn point: its object name in the game. Allowed only in the modification of a mod object made from a spawn point. Requires patcher 0.5.0 or later; see [Mod objects](#mod-objects). |
 | `markerId` | string | Optional. The replacement ID of a supported scene marker, or the marker ID of a mod object that is a scene marker. Requires patcher 0.5.0 or later; see Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
@@ -114,18 +114,20 @@ A mod object is a new object that a mod makes from a scene object in the map. It
 - The modification key is the mod object's ID. The mod assigns the ID, which identifies one mod object in that mod's scene patch file.
 - `source` names the original scene object used to build the mod object. It accepts the same members as `target`, including a key when objects share a path. The patcher reads the source but doesn't change it.
 - `source.build` is optional. It is a non-empty string that identifies the original's model and build. The native map editor writes it when you place the mod object. It covers the original and its parts in hierarchy order, including their components, meshes, and materials. It doesn't include object names. Don't write or edit this value by hand.
-- `target` names the mod object. Use the source's `scene`, `component`, and `structure` and leave out the key. For a part, use `scene-object-v1` as the target structure. The source keeps `child-object-v1`.
+- `target` names the mod object. Use the source's `scene`, `component`, and `structure` and leave out the key. For a part, use `scene-object-v1` as the target structure. The source keeps `child-object-v1`. For a crossing mast, use the destination controller's scene.
 
   The native map editor writes `path` with the mark ` [mod object <mod ID> <modification ID>]` at the end. The mod ID comes from the mod that supplies the scene patch file. The modification ID is the modification's key. Including both IDs lets two mods use the same key without sharing a path. Write each `/` in either ID as `:`.
 
-  The mod object stands beside its source in the hierarchy, so its path starts with the source's path. When the source is a part, the mod object stands beside the part's group. Its path starts with the group's parent path, followed by the part's name and the mark.
+  Most mod objects stand beside their source in the hierarchy, so their path starts with the source's path. When the source is a part, the mod object stands beside the part's group. Its path starts with the group's parent path, followed by the part's name and the mark.
 - `placement` is required. A mod object without a placement can't be built.
 - `markerId` is required when the mod object is a scene marker, such as a Generic track marker or milepost. It gives the mod object its own marker ID as soon as it is built. The mod object never takes its source's registration. The ID follows the replacement ID rules and must differ from the source's marker ID. A later `markerId` can give the mod object another ID, but can't restore the source's ID.
 
 - `teleportName` is optional and applies only to a mod object made from a spawn point (`spawn-point-v1`). If you set it, use a non-empty string without `/`. The game uses it as the mod object's name. To teleport there, enter `/tp` followed by that name. The `target` path remains the object's identity, and the patcher uses the mark to find the object and its descendants. Without `teleportName`, the game uses the last segment of the `target` path as the object's name.
 - `partMarkerIds` is required when the source is a crossing with crossing pads. It contains one string ID for each source pad, in hierarchy order. Each copied pad gets its ID as soon as it is built. Every ID follows the replacement ID rules and must differ from the other pad IDs, from `markerId`, and from every scene marker's ID. Only a mod object can have `partMarkerIds`. This member adds no version requirement because mod objects already require patcher 0.5.0.
 
-A mod object made from a crossing with signals is a separate crossing. Its target uses `crossing-coverage-v1`. It copies the source's controller, masts, bell, and crossing pads. It doesn't copy the source's detection spans, whistle signs, or added lights, gates, and bells.
+A mod object made from a crossing mast uses `existing-crossing-mast-v1` for both `source` and `target`. Its `destinationController` uses component `Track.Crossings.GradeCrossingController` and structure `crossing-coverage-v1`. The mast's target path is the destination controller's path, followed by the mast's name and mark. Its fixed placement uses the destination controller's frame. If the same scene patch file creates the destination controller, `dependsOn` names the modification that creates it. On reload, Scene Patcher uses the recorded controller.
+
+A mod object made from a crossing with signals is a separate crossing. Its target uses `crossing-coverage-v1`. It copies the source's controller, masts, and crossing pads. Its controller creates its own bell. Detection spans, whistle signs, and separately duplicated masts stay with the source.
 
 The mod object's controller starts without a circuit. Trains can trigger the crossing only after its modification adds detection through `relationships.crossingCoverage.additions`. The `circuits` object stays empty because the mod object has no circuit from the map.
 
@@ -155,7 +157,7 @@ Each time the world loads, the patcher builds a mod object from its original if 
 
 For a missing spawn point, the patcher uses the first loaded map spawn point in the same order, regardless of its `build`, even if `source` has no `build`. In that case the source lookup fails only if no map spawn point is loaded. For any other missing source, the lookup fails if `source` has no `build` or the patcher can't find a match. When the patcher uses a different source, the Player log warning names the mod object, the scene patch file, the original, and the object the patcher used.
 
-The mod object then stands beside the object the patcher used, under the same parent. For a part, it stands beside that part's group. The patcher creates no parent, names the mod object from its `target` path, and leaves that path as written. It uses the mark ` [mod object <mod ID> <modification ID>]` and the path after it to find the mod object and its descendants. Edits to them still apply wherever the mod object stands. Ordinary targets and crossing equipment sources don't use this fallback.
+The mod object then stands beside the object the patcher used, under the same parent. For a part, it stands beside that part's group. The patcher creates no parent, names the mod object from its `target` path, and leaves that path as written. It uses the mark ` [mod object <mod ID> <modification ID>]` and the path after it to find the mod object and its descendants. Edits to them still apply wherever the mod object stands. Ordinary targets don't use this fallback.
 
 The patcher builds each mod object at its placement, then applies the modification's other members, such as `active`. Applying the file again doesn't build another mod object. If the file no longer contains a mod object, the patcher removes it even when the world stays loaded.
 
@@ -246,7 +248,7 @@ In the native map editor only the edited mod's scene patch file applies. The pat
 
 ## Relationships
 
-The `relationships` object accepts `trackMarker`, `crossingCoverage`, `crossingEquipment`, and `constructionSegments`, and must contain at least one of them. Each relationship has three settings:
+The `relationships` object accepts `trackMarker`, `crossingCoverage`, `crossingBell`, and `constructionSegments`. It must contain at least one of them. The table describes how to set or clear a track relationship.
 
 | Setting | Meaning |
 | --- | --- |
@@ -254,7 +256,9 @@ The `relationships` object accepts `trackMarker`, `crossingCoverage`, `crossingE
 | A reference | Sets or replaces the relationship. |
 | `{ "detach": true }` | Clears the relationship. |
 
-The construction segments of a rail bridge cannot be detached; see [construction segments](#construction-segments).
+The construction segments of a rail bridge cannot be detached; see [construction segments](#construction-segments). The [crossing bell sound](#crossing-bell-sound) takes a string.
+
+A legacy `relationships.crossingEquipment` entry is unsupported. The affected modification fails with `This modification uses relationships.crossingEquipment, which is no longer supported.` Independent modifications still apply. Modifications that depend on the failed modification are skipped under the usual dependency rules.
 
 A `trackMarker` reference is an object with exactly these members:
 
@@ -308,45 +312,17 @@ Before changing anything, the engine checks an addition's selected tracks. Each 
 
 For each addition, the engine builds one circuit with three owned spans, registers the spans in the track graph, and adds the circuit after the controller's native circuits. Added circuits are ordered by their scoped identity. Within one mod, this is the ordinal order of their IDs, regardless of their order in the file. A repeated application reuses the circuit and every span whose tracks are unchanged. It replaces the spans for any role whose tracks changed. Deleting an addition removes its circuit from the controller, unregisters its spans, and destroys them. Native circuits and other additions keep their state.
 
-### Crossing equipment
+### Crossing bell sound
 
-`crossingEquipment` lists the lights, gates, and bells that the supplying mod adds to the target crossing. It requires patcher 0.5.0 or later. Each addition belongs to the controller targeted by the modification, and that controller drives it.
+`relationships.crossingBell` selects the sound for the target grade crossing. It requires patcher 0.5.0 or later. The value is a string: `none` silences the crossing, `default` uses the game's crossing bell, and a Bell definition identifier selects that sound from the edited mod or a loaded dependency. For example:
 
-The value is an object keyed by equipment ID, with at least one entry. Each key is the addition's persistent ID and contains 1 to 64 letters, digits, `.`, `_`, or `-`. IDs are scoped to the supplying mod, so another mod can use the same ID for a different addition. Within one scene patch file, an equipment ID may appear in only one modification. If two modifications use it, both fail with a message explaining the conflict. Each entry has the following members and no `id` member:
+```json
+"relationships": {
+  "crossingBell": "rr/bell-uss-teardrop-crossing-rh"
+}
+```
 
-| Field | Type | Requirement |
-| --- | --- | --- |
-| `pattern` | string | Required. The source must meet the requirements of this supported source pattern. Version 1 supports `crossing-light-gate-v1` for a light or gate and `crossing-bell-v1` for a bell. |
-| `source` | object | Required. For `crossing-light-gate-v1`, use `scene` and `path` to name the Unity scene and hierarchy path of a device loaded in the map. Both must be non-empty strings. For `crossing-bell-v1`, use only `definition`. It must be a non-empty string identifying a bell definition that the game uses at grade crossings, such as `rr/bell-uss-teardrop-crossing-rh`. |
-| `placement` | object | Required. The fixed placement of the copy's root or the bell, with `mode` set to `fixed`. Record `position` and `rotation` as they would be with the controller at its original map placement. For a duplicated crossing, use the controller at the map origin with no rotation as the reference. |
-
-Moving or rotating the controller carries all its equipment with it, including additions from other scene patch files. The equipment editor shows and accepts the current map coordinates. Changing the equipment list leaves other mods' additions in place relative to the controller. When you edit or remove an addition in the edited mod's scene patch file, the patcher removes any addition that file no longer lists. The next load does not rebuild it. Repeated application keeps one copy or bell per scoped ID, updates its placement if needed, and rebuilds it if its `source` or `pattern` changes. Each bell keeps one player, one observer of the bell key, and one loaded audio reference.
-
-The modification fails as an invalid definition in any of these cases:
-
-- `crossingEquipment` is empty or isn't an object.
-- A key is empty or invalid, an entry isn't an object, or a pattern is missing.
-- A light or gate source lacks a scene or path, or includes `definition`.
-- A bell source contains anything other than `definition` with a non-empty string.
-- A placement isn't fixed.
-
-A repeated key is a repeated property name, so the patcher rejects the whole scene patch file. An unknown pattern or an unknown member in an entry, its `source`, or its `placement` makes the modification unsupported. This includes an `id` member. The patcher preserves unsupported modifications without executing them.
-
-Before changing anything, the engine checks every addition in the modification. Its pattern must be supported. Its source must resolve to exactly one loaded object or one bell definition in the content library. The source must also meet the pattern's requirements for the target controller. See [ineligible sources](adding-crossing-equipment.md#ineligible-sources) and [ineligible bell definitions](adding-crossing-bells.md#ineligible-bell-definitions). A missing or ambiguous source fails the modification. This includes an object in an unloaded scene or a definition absent from the content library. The engine never loads a scene or substitutes another source or sound.
-
-`crossing-light-gate-v1` has these requirements:
-
-- Each lamp (`Track.KeyValueLampMaterialController`) and gate (`RollingStock.Controls.KeyValueBoolAnimator`) in the source observes the key the controller publishes as its lights or gates key.
-- Lamp targets lie inside the source and use the lamp material. Each gate has an `Animator` and a clip.
-- The source has at least one lamp or gate. It has no crossing controller, key-value object, track span, culler, bell player, or missing script.
-- The source is in the destination controller's Unity scene. The destination controller has exactly one key-value object and at most one culler.
-
-`crossing-bell-v1` requires a definition of kind `Bell` in the content library that the game uses at grade crossings. In the base game, `rr/bell-uss-teardrop-crossing-rh` is the only such definition. Locomotive bells and bell definitions added by other mods are refused. The crossing bell's audio asset must resolve in that library, its volume must be a number greater than 0, and its audio indexes must be times greater than 0 in ascending order. The destination controller must have exactly one key-value object and be active.
-
-Audio loads after the modification has been applied. Once it loads, the indexes must divide the clip into parts of at least one sample each. If loading fails or the indexes do not fit the clip, the bell remains built but silent. The game's log shows one warning under the supplying mod's scene patch file, with the bell's scope, ID, controller, and reason. The bell then fails its check. The patcher refuses edits that keep it, but you can still remove or replace it.
-
-While any addition at the target crossing fails its check, the patcher refuses equipment modifications before making a change. A modification that leaves the crossing's equipment as it is, such as a coverage change, neither checks nor touches the additions.
-
+The target is the crossing controller. The editor offers **None**, **Default**, and available Bell definitions on its **Connections** tab under **Bell sound**. If a selected definition is missing at runtime, that modification fails and reports the identifier. See [choose a crossing bell sound](correcting-crossing-coverage.md#choose-the-crossing-bell-sound).
 [Explicit snapping](snapping-to-track.md) writes a fixed placement. The editor computes a point on the explicitly selected segment's cubic curve or uses the selected node's position, preserving rotation, activity, and logical binding. The graph selection and geometry checks belong to editing preflight and are not serialized. Runtime application and reload use the resulting absolute placement without querying a snap target. Snapping adds no dependency minimum; later track movement does not change the saved placement. Track-following placement is the separate mode above.
 
 ## Starter placement
@@ -686,9 +662,9 @@ The capability is incompatible with a game build whose milepost does more than c
 
 ### Crossing
 
-The patcher recognizes an object with one `Track.Crossings.GradeCrossingController` whose circuit list is non-empty. Each circuit uses an approach A span, an island span, and an approach B span, each with an ID. The target `component` is `Track.Crossings.GradeCrossingController`; set `structure` to `crossing-coverage-v1`. A modification may set a fixed `placement`, `relationships.crossingCoverage`, and `relationships.crossingEquipment`; `active`, `trackMarker`, and a `trackFollowing` placement are refused before changing anything.
+The patcher recognizes an object with one `Track.Crossings.GradeCrossingController` whose circuit list is non-empty. Each circuit uses an approach A span, an island span, and an approach B span, each with an ID. The target `component` is `Track.Crossings.GradeCrossingController`; set `structure` to `crossing-coverage-v1`. A modification may set a fixed `placement`, `relationships.crossingCoverage`, and `relationships.crossingBell`; `active`, `trackMarker`, and a `trackFollowing` placement are refused before changing anything.
 
-A fixed `placement` moves the grade-crossing setup as a whole. The masts, lights, gates, and bells keep their placement relative to the controller as it moves. This includes masts and bells with their own placement and lights, gates, or bells added by a mod. Crossing pads, whistle signs, and detection spans keep their map placement. The circuits and their detection spans don't change, so the crossing detects the same tracks. The patcher then refreshes the culling spheres as for a [group](#group). A ground mask at or below the controller registers again where its holder stands.
+A fixed `placement` moves the grade-crossing setup as a whole. Its masts and bell keep their placement relative to the controller. This includes a mast or bell with its own placement and a duplicated mast that joined the controller. Crossing pads, whistle signs, and detection spans keep their map placement. The circuits and their detection spans don't change, so the crossing detects the same tracks. The patcher then refreshes the culling spheres as for a [group](#group). A ground mask at or below the controller registers again where its holder stands.
 
 After a whole move, the patcher verifies the controller's placement. Every object that moves with the setup must keep its placement relative to the controller, and every object that stays must keep its map placement. Each enabled culler's sphere must stand at its culler. A difference fails the modification and restores the captured layout; an unverified restoration blocks further operations on the crossing for the load. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup) for editing instructions and limits.
 
@@ -704,13 +680,7 @@ After a change, it checks those rules again, along with each circuit's coverage 
 
 The native map editor's Save does not write the controller's references, added circuits, or owned spans. Each load rebuilds them from the scene patch file. See [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md) and [add detection for extra tracks at an existing crossing](adding-crossing-detection.md) for editing instructions and limits.
 
-For each equipment addition the patcher creates a disabled wrapper with `HideFlags.DontSave` beneath the controller. It records the scope, ID, pattern, and source on the wrapper and instantiates the source beneath it at the placement. It checks that the copy's lamps and gates are its own components, that its gates keep their clip, and that the controller's key-value object is the copy's nearest one. The patcher then adds the copy to the controller's `Helpers.Culling.GameObjectCuller` list with the culler's current state and enables the wrapper. The copy's lamps and gates initialize through the game's restore notifier and observe the controller's keys. Removal takes the copy out of the culler list, then disables and destroys the wrapper.
-
-When the patcher first observes a controller in a load, it adopts wrappers left beneath it by an earlier application. Repeated world-load callbacks and retained worlds therefore reconcile without duplication. A crossing that no longer stands under its identity releases its additions with its owned spans. A construction failure removes the partial copy and restores the captured equipment; a copy that cannot be released makes cleanup unverified. See [add lights and gates to an existing crossing](adding-crossing-equipment.md) for editing instructions and limits.
-
-For a bell, the patcher creates the same wrapper at the specified placement and records the bell definition as its source. An object below the wrapper has an `Audio.IntegerLoopingPlayer` with the crossing bell's mixer group, priority, and audio distance. Through the controller's key-value object, the player observes the bell key's current value and every change.
-
-The patcher loads the definition's audio through the content library and keeps the audio reference on the bell. Once loading completes, it configures the player with the clip, indexes, and volume from the definition. Removing the bell stops the player, disposes the observer, cancels any pending load, releases the audio reference, and destroys the wrapper. If a load completes after removal, it releases its reference immediately. Bells do not join a culler. See [add a bell to an existing crossing](adding-crossing-bells.md) for editing instructions and limits.
+The editor records a crossing bell choice on the controller as `relationships.crossingBell`. It stores `none`, `default`, or a Bell definition identifier. The choice changes the controller's bell sound and does not create another player. The native map editor applies the choice to the controller's own bell.
 
 ### Crossing without signals
 
@@ -736,7 +706,7 @@ The native map editor's Save writes indented UTF-8 JSON with line-feed line endi
 
 - `bind-<object name>` for a track-marker relationship.
 - `cover-<object name>` for crossing coverage.
-- `equip-<object name>` for crossing equipment.
+- `bell-<object name>` for a crossing bell sound choice.
 - `starter-<object name>` for a starter placement.
 - `follow-<object name>` for track following.
 - `marker-id-<object name>` for a replacement ID.
@@ -798,16 +768,14 @@ When Save writes the scene patch file, it uses this order:
 
 - Scene patch file root: `formatVersion`, `sourceMap`, `modifications`, then unknown members.
 - `sourceMap`: `mapId`, then unknown members.
-- The keys of `modifications`, `circuits`, `additions`, and `crossingEquipment` are in ordinal order.
+- The keys of `modifications`, `circuits`, and `additions` are in ordinal order.
 - A modification: `target`, `source`, `teleportName`, `markerId`, `partMarkerIds`, `partTrackLocations`, `relationships`, `starterPlacement`, `padLength`, `placement`, `dependsOn`, `active`, then unknown members.
 - `target` and `source`: `scene`, `path`, `component`, `structure`, `padMarkerId`, `markerId`, `mapPosition`; in `source`, then `build`.
-- `relationships`: `trackMarker`, `crossingCoverage`, `crossingEquipment`, `constructionSegments`.
+- `relationships`: `trackMarker`, `crossingCoverage`, `constructionSegments`, `crossingBell`.
 - `constructionSegments`: `segments`, `detach`. The values of `segments` are in ordinal order when it is an array of strings.
 - `crossingCoverage`: `circuits`, `additions`.
 - `starterPlacement`: `setup`, `track`, `wreck`.
 - An entry under `circuits` or `additions`: `approachA`, `island`, `approachB`, `detach`.
-- An entry under `crossingEquipment`: `pattern`, `source`, `placement`.
-- `source`: `scene`, `path`, `definition`.
 - A span: `from`, `to`.
 - A track location, including a `trackMarker` reference and a `starterPlacement` track: `segment`, `end`, `distance`. A track-following `track` that names an endpoint contains only `node`, and a detach object contains only `detach`.
 - `placement`: `mode`, `position`, `track`, `offset`, `rotation`. A fixed placement uses `mode`, `position`, `rotation`; a track-following placement uses `mode`, `track`, `offset`, `rotation`.
@@ -836,7 +804,7 @@ The supplying mod's `Info.json` must list `crankyant/scene-patcher` under `depen
 | Any modification whose `placement.mode` is `trackFollowing` | `0.5.0` |
 | Any modification whose target `structure` is `existing-crossing-mast-v1` or `existing-crossing-bell-v1` | `0.5.0` |
 | Any modification with `relationships.crossingCoverage`, including a detection addition, a `Track.Crossings.GradeCrossingController` target component, or target `structure` `crossing-coverage-v1` | `0.5.0` |
-| Any modification with `relationships.crossingEquipment` | `0.5.0` |
+| Any modification with `relationships.crossingBell` | `0.5.0` |
 | Any modification with `relationships.constructionSegments`, or whose target `structure` is `bridge-construction-scenery-v1` | `0.5.0` |
 | Any modification with `padLength`, or whose target `structure` is `crossing-pad-v1` | `0.5.0` |
 | A modification with `Helpers.MilePost` as its target component or `milepost-v1` as its target `structure` | `0.5.0` |
@@ -875,7 +843,7 @@ Failed modifications are retried once per load attempt. A cleanup failure is rep
 
 Crossing changes follow the same rule on every peer. In the code of Railroader 0.6.3, a crossing controller computes its detection in each player's own game and sets its light, gate, and bell keys from it. Whether those keys also reach other players hasn't been determined.
 
-A player who leaves, loses the connection, or joins another session returns to the main menu, which unloads the map. A later join or reconnect is therefore a new world load on that peer. The patcher builds the mod's detection additions, lights, gates, and bells once in the new world, using the scene patch file's `crossingCoverage` addition IDs and `crossingEquipment` IDs. It also applies the circuits and the modifications of existing masts and bells once. Everything it built in the earlier session disappeared with the unloaded map, including each added bell's audio.
+A player who leaves, loses the connection, or joins another session returns to the main menu, which unloads the map. A later join or reconnect is therefore a new world load on that peer. The patcher builds the mod's detection additions once in the new world, using the scene patch file's `crossingCoverage` addition IDs. It also applies the crossing bell choice and the modifications of existing masts and bells once. This behavior has not been checked in a multiplayer session.
 
 A crossing modification that fails on one peer is reported on that peer only. The other modifications on that peer and all other peers keep their state. This behavior hasn't been checked in a multiplayer session.
 

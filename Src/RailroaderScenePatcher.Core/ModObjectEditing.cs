@@ -38,7 +38,12 @@ namespace RailroaderScenePatcher.Core {
         // A mod object that is a scene marker gets a marker ID of its own, drawn with next as Generate draws one; a
         // milepost or Generic track marker binds to the track the game finds at the placed position, and stays unbound
         // where the game finds none. Every copied crossing pad needs track, including pads copied as part of a crossing.
-        public Outcome PlaceModObject(TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null, Func<int, int> next = null) {
+        public IReadOnlyList<TargetIdentity> MastControllersAt(Placement placement) {
+            var world = ModObjects.MastScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            var at = PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation);
+            return ModObjects.NearestMastControllers(world, at.Position);
+        }
+        public Outcome PlaceModObject(TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null, Func<int, int> next = null, TargetIdentity mastController = null) {
             const string name = "Place mod object";
             var outcome = new Outcome();
             try {
@@ -48,13 +53,27 @@ namespace RailroaderScenePatcher.Core {
                 var at = PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation);
                 var origin = engine.ResolveUnique(inspectedObject);
                 inspected?.Validate(scene, inspectedObject, origin);
-                var from = DuplicateSource(inspectedObject);
+                var mastSource = engine.MastCopyOf(origin);
+                var from = mastSource?.Source ?? DuplicateSource(inspectedObject);
                 var key = NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
                 // A crossing pad's copy stands beside the crossing that holds the pad, as a part's copy beside its group.
                 if (group == null && ModObjects.StandsBesideHolder(from.Structure)) group = ModObjects.ParentOf(ModObjects.Plain(from.Path));
                 var beside = ModObjects.Beside(ModObjects.Within(inspectedObject.Path) && group == null ? inspectedObject.Path : from.Path, group);
                 var identity = new TargetIdentity(from.Scene, ModObjects.Path(beside, scenePatchFileKey, key), from.Component, ModObjects.StructureOf(from.Structure));
-                var value = new JObject { ["target"] = identity.ToJson(), [ModObjects.SourceMember] = SourceJson(inspectedObject, from, origin) };
+                TargetIdentity destination = null;
+                if (identity.Structure == ExistingEquipmentScene.MastStructure) {
+                    var nearest = MastControllersAt(at);
+                    if (nearest.Count == 0) throw new InvalidOperationException(ModObjects.NoMastController);
+                    destination = mastController == null && nearest.Count == 1 ? nearest[0]
+                        : nearest.FirstOrDefault(candidate => TargetIdentity.SameObject(candidate, mastController));
+                    if (destination == null) throw new InvalidOperationException(mastController == null ? ModObjects.ChooseMastController : ModObjects.MastControllerChanged);
+                    var controller = engine.ResolveUnique(destination);
+                    var masts = (scene as SceneCapabilities)?.MastCapability ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                    at = masts.RecordForController(controller, at);
+                    identity = new TargetIdentity(destination.Scene, destination.Path + "/" + ModObjects.Path(ModObjects.NameOf(from.Path), scenePatchFileKey, key), from.Component, identity.Structure);
+                }
+                var value = new JObject { ["target"] = identity.ToJson(), [ModObjects.SourceMember] = SourceJson(inspectedObject, from, origin, mastSource) };
+                if (destination != null) value[ModObjects.DestinationControllerMember] = destination.ToJson();
                 var drawn = new HashSet<string>(StringComparer.Ordinal);
                 var isMarker = ModObjects.IsSceneMarker(identity.Structure);
                 // Each pad of a duplicated crossing gets a marker ID of its own, in the order the scene lists the pads.
@@ -91,7 +110,8 @@ namespace RailroaderScenePatcher.Core {
                     value["relationships"] = new JObject { ["trackMarker"] = track == null ? new JObject { ["detach"] = true }
                         : TrackJson(track) };
                 }
-                value["dependsOn"] = new JArray();
+                var destinationKey = ModObjectKey(destination);
+                value["dependsOn"] = destinationKey == null ? new JArray() : new JArray(destinationKey);
                 outcome.ResolvedTarget = Establish(key, identity, value);
                 outcome.Target = identity;
                 var generation = versionGeneration; var keyGeneration = KeyGeneration(key);
@@ -119,11 +139,11 @@ namespace RailroaderScenePatcher.Core {
         // The source of a new mod object, with the model and build by which a later load finds an identical instance when
         // the original is missing. A mod object of this scene patch file passes on its own source as written, build
         // included; any other object gives its own build when the scene knows it.
-        JObject SourceJson(TargetIdentity inspectedObject, TargetIdentity from, object origin) {
+        JObject SourceJson(TargetIdentity inspectedObject, TargetIdentity from, object origin, PatchEngine.Modification mastSource) {
             var key = ModObjectKey(inspectedObject);
             if (key != null && scenePatchFile.Modifications[key]?[ModObjects.SourceMember] is JObject written) return (JObject)written.DeepClone();
             var json = from.ToJson();
-            var build = (scene as IModObjectSources)?.BuildOf(origin);
+            var build = mastSource == null ? (scene as IModObjectSources)?.BuildOf(origin) : mastSource.SourceBuild;
             if (!String.IsNullOrEmpty(build)) json[ModObjects.BuildMember] = build;
             return json;
         }
@@ -176,7 +196,8 @@ namespace RailroaderScenePatcher.Core {
         List<string> ModObjectChildKeys(string key, string path) {
             var below = path + "/";
             return scenePatchFile.Modifications.Properties()
-                .Where(p => p.Name != key && p.Value is JObject item && item["target"] is JObject target && target["path"]?.Type == JTokenType.String && ((string)target["path"]).StartsWith(below, StringComparison.Ordinal))
+                .Where(p => p.Name != key && p.Value is JObject item && item["target"] is JObject target && target["path"]?.Type == JTokenType.String
+                    && ((string)target["path"]).StartsWith(below, StringComparison.Ordinal) && ModObjects.MarkOf((string)target["path"]) == ModObjects.MarkOf(path))
                 .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
         }
         List<KeyValuePair<string, JObject>> Withdraw(string key, TargetIdentity identity) {
