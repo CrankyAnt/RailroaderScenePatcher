@@ -1008,7 +1008,7 @@ namespace RailroaderScenePatcher {
                     GUI.Label(rect, truncated ? FitChoiceLabel(row.Text, rowWidth) : row.Text, choiceStyle);
                 }
             } finally { GUI.EndClip(); }
-            if (truncatedHover != null) DrawChoiceTooltip(truncatedHover, area, backing);
+            if (truncatedHover != null) DrawChoiceTooltip(truncatedHover, backing);
         }
 
         string FitChoiceLabel(string text, float width) {
@@ -1024,16 +1024,36 @@ namespace RailroaderScenePatcher {
             return text.Substring(0, characters[start]) + "…";
         }
 
-        void DrawChoiceTooltip(Shape row, ScreenRect area, Texture2D backing) {
+        void DrawChoiceTooltip(Shape row, Texture2D backing) {
             var content = new GUIContent(row.Text);
-            var width = Mathf.Min((float)area.Width, LabelSize(row.Text).x);
-            var height = Mathf.Ceil(textStyle.CalcHeight(content, width));
-            var y = row.Label.yMax;
-            if (y + height > area.Bottom) y = row.Label.yMin - height;
-            var rect = new Rect(Mathf.Clamp(row.Label.x, (float)area.X, (float)area.Right - width),
-                Mathf.Max((float)area.Y, y), width, height);
-            GUI.DrawTexture(rect, backing);
-            GUI.Label(rect, content, textStyle);
+            var width = Mathf.Min(Screen.width, Mathf.Ceil(choiceStyle.CalcSize(content).x));
+            // At a screen edge, prefer another part of the visible world to covering the list.
+            // If the windows leave no space, keep the list clear even if the tooltip overlaps a window.
+            var rect = Fit(VisibleWorld(covered.Concat(new[] { ChoiceBounds }).ToArray()))
+                ?? Fit(VisibleWorld(new[] { ChoiceBounds }))
+                ?? Fit(VisibleWorld(new[] { row.Label }))
+                ?? Fit(new[] { new Rect(0, 0, Screen.width, Screen.height) });
+            if (!rect.HasValue) return;
+            GUI.DrawTexture(rect.Value, backing);
+            GUI.Label(rect.Value, content, textStyle);
+
+            Rect? Fit(IEnumerable<Rect> spaces) {
+                Rect? best = null;
+                var distance = float.PositiveInfinity;
+                foreach (var space in spaces) {
+                    var fitWidth = Mathf.Min(width, Mathf.Floor(space.width));
+                    if (fitWidth <= textStyle.padding.horizontal) continue;
+                    var height = Mathf.Ceil(textStyle.CalcHeight(content, fitWidth));
+                    if (height > space.height) continue;
+                    var x = Mathf.Clamp(row.Label.x, space.xMin, space.xMax - fitWidth);
+                    var y = Mathf.Clamp(row.Label.yMax, space.yMin, space.yMax - height);
+                    var delta = (new Vector2(x, y) - row.Label.position).sqrMagnitude;
+                    if (delta >= distance) continue;
+                    best = new Rect(x, y, fitWidth, height);
+                    distance = delta;
+                }
+                return best;
+            }
         }
 
         static Rect ScreenBounds(ScreenRect rect) =>
@@ -1296,7 +1316,7 @@ namespace RailroaderScenePatcher {
         }
         string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<string> offers = null) {
             var observation = candidate.Observation;
-            return prefix + (offers != null ? CommandBand.ChoiceLabel(candidate.Choice.Label, offers, 60, observation)
+            return prefix + (offers != null ? CommandBand.ChoiceLabel(candidate.Choice.Label, offers, length: null, observation: observation)
                 : Short(observation?.DisplayName ?? candidate.Choice.Label));
         }
         static Vector3 ScreenPoint(Camera camera, Vector3 point, Vector3 origin) {

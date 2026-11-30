@@ -933,14 +933,23 @@ namespace RailroaderScenePatcher {
         IConfigurableElement ProblemButton(UIPanelBuilder builder, string label, Action action) {
             var button = Button(builder, label, action);
             var text = button.RectTransform.GetComponentInChildren<TMP_Text>(true);
+            FitButton(button, label);
+            var layout = button.RectTransform.GetComponent<LayoutElement>();
+            layout.minWidth = 0;
+            button.Height(RowHeight);
+
+            // The native compact button measures itself around the label. Here the row sizes the
+            // frame, and the label needs a rect that follows that frame in both dimensions.
+            var rect = text.rectTransform;
+            var fitter = rect.GetComponent<ContentSizeFitter>();
+            if (fitter != null) fitter.enabled = false;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(CommandBand.ButtonPadding, 0);
+            rect.offsetMax = new Vector2(-CommandBand.ButtonPadding, 0);
+            text.margin = Vector4.zero;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Ellipsis;
-            var fitter = button.RectTransform.GetComponent<ContentSizeFitter>();
-            if (fitter != null) fitter.enabled = false;
-            var layout = button.RectTransform.GetComponent<LayoutElement>() ?? button.RectTransform.gameObject.AddComponent<LayoutElement>();
-            layout.minWidth = 0;
-            layout.preferredWidth = CommandBand.ButtonWidth(new[] { text.GetPreferredValues(label).x });
-            layout.flexibleWidth = 0;
             return button;
         }
         // The inspected object's Enabled value as the Object tab shows it.

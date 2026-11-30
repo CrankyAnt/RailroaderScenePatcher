@@ -1109,8 +1109,8 @@ namespace RailroaderScenePatcher {
         // A short label for one of several offered choices. A scene object's full label is "Family: path", whose start
         // is the same for neighbours, so the label leads with what tells them apart: the object's own name, with as
         // many parents as it needs to differ from the other offers, then "[inactive]" and the family. A label that is
-        // too long is cut at its end, which is the family. Any other label, such as a track segment's, is kept.
-        internal static string ChoiceLabel(string label, IEnumerable<string> offered, int length = 40, SceneObservation observation = null) {
+        // too long is cut at its end when a length is given. The world choice overlay measures the full label itself.
+        internal static string ChoiceLabel(string label, IEnumerable<string> offered, int? length = 40, SceneObservation observation = null) {
             if (label == null) return "";
             var text = label;
             if (Split(label, out var family, out var segments, out var inactive)) {
@@ -1129,7 +1129,7 @@ namespace RailroaderScenePatcher {
                     text = Tail(segments, depth) + (inactive ? " [inactive]" : "") + " (" + family + ")";
                 }
             }
-            return text.Length <= length ? text : text.Substring(0, Math.Max(1, length - 3)) + "...";
+            return length is int limit && text.Length > limit ? text.Substring(0, Math.Max(1, limit - 3)) + "..." : text;
         }
         static bool Split(string label, out string family, out string[] segments, out bool inactive) {
             family = null; segments = null; inactive = false;

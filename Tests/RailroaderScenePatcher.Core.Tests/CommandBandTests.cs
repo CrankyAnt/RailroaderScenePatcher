@@ -660,6 +660,10 @@ static class CommandBandTests {
         Check(CommandBand.ChoiceLabel(twins[0], twins) != CommandBand.ChoiceLabel(twins[1], twins), "The two labels differ");
         Check(CommandBand.ChoiceLabel("Track segment Sdb78", new[] { "Track segment Sdb78", "Track segment S9728" }) == "Track segment Sdb78", "A track's label is kept");
         Check(CommandBand.ChoiceLabel(offered[0], offered, 12) == "wh-e-wate...", "A label longer than its room is cut at the end");
+        const string ela = "Crossing without signals: World/Roads/Crossing Unprotected - Bryson Everett";
+        Check(CommandBand.ChoiceLabel(ela, new[] { ela }, length: null) ==
+            "Crossing Unprotected - Bryson Everett (Crossing without signals)",
+            "The Ela choice tooltip keeps the whole name and family");
         Check(CommandBand.ChoiceLabel(null, offered) == "", "No label gives none");
     }
     static SceneObservation Baked(string path, string groupPath, bool active = true) => new SceneObservation(new object(),
