@@ -108,6 +108,7 @@ namespace RailroaderScenePatcher {
         const string MastFamily = ExistingEquipmentScene.MastFamily, BellFamily = ExistingEquipmentScene.BellFamily;
         const string Marker = "Track.TrackMarker", Span = "Track.TrackSpan", Relative = "Track.TrackRelativePosition";
         const string Crossing = "Track.Crossings.GradeCrossingController", Milepost = "Helpers.MilePost";
+        const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
         const string ConstructionScenery = "Game.Mow.TrackConstructionScenery", Pile = "Scenery.Pile", LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         // Why a board candidate cannot be edited, from the board capability; null when that capability is unavailable.
@@ -142,18 +143,6 @@ namespace RailroaderScenePatcher {
             if (Field(scenery, "entries") is IEnumerable entries)
                 foreach (var entry in entries) if (entry != null && Field(entry, "targets") is GameObject[] targets) found.AddRange(targets.Where(target => target != null));
             return found.Distinct().ToArray();
-        }
-        // For each storage pile or log pond that an industry's storage fills, the scene object of that storage: the
-        // synchronizer that names it in its bulk scenery.
-        const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
-        internal static Dictionary<GameObject, GameObject> StorageDisplays() {
-            var found = new Dictionary<GameObject, GameObject>();
-            var type = Native.Type(StorageSynchronizer);
-            if (type == null) return found;
-            foreach (var storage in Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null && Loaded(c)).OrderBy(c => c.GetInstanceID()))
-                if (Field(storage, "bulkScenery") is IEnumerable filled)
-                    foreach (var item in filled) if (item is Component scenery && scenery != null && !found.ContainsKey(scenery.gameObject)) found[scenery.gameObject] = storage.gameObject;
-            return found;
         }
         // The game logic a top scene object or part of a building with pickable toggles owns, as bindings in the order the
         // scene lists it: its own object and the objects below it down to the next part. A toggle in a part below is

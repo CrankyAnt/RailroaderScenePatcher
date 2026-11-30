@@ -405,6 +405,11 @@ static class SelectionTests {
         var pickedPart = WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { overlappingPart });
         choices.Pending.Offer(pickedPart.Objects.Select(index => stationOffers[index]), pickedPart.IsCrossingSetup);
         Check(choices.Pending.Offers.SequenceEqual(new[] { station, platform }), "A part that shares its group's square marker keeps one row after the group");
+        var padSection = new PickGroup(marker, new[] { 1, 2, 3 }, unlisted: new[] { 1 }, kind: ComplexKind.GradeCrossingSetup);
+        var pickedSection = WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { padSection });
+        choices.Pending.Offer(pickedSection.Objects.Select(index => offered[index]), pickedSection.IsCrossingSetup);
+        Check(choices.Pending.Offers.SequenceEqual(new[] { source, members[1], members[2] }),
+            "An overlapping marker and the parts of a pad-specific crossing group are offered without the whole crossing");
         var single = WorldPick.Resolve(900, 300, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
         choices.Pending.Offer(single.Objects.Select(index => offered[index]), single.IsCrossingSetup);
         Check(!choices.Pending.ListOpen && ReferenceEquals(choices.Pending.Candidate, source), "A single square marker still makes its scene object the candidate");

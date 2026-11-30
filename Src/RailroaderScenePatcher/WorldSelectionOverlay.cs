@@ -466,10 +466,7 @@ namespace RailroaderScenePatcher {
                 // below it: its parts, and the objects of other families there.
                 bool TopSceneObject(SceneObservation o) => SceneObjectRules.InFamilies(o.Family) && o.GroupPath == null && o.Handle is GameObject go && go != null && GroupWorld.IsTopObject(go);
                 var roots = all.Select(TopSceneObject).ToArray();
-                // What a game component names: the piles an industry's storage fills, and the scene objects whose
-                // visibility a construction controller sets. A fact that cannot be read forms no group.
-                var storage = new Dictionary<GameObject, GameObject>();
-                try { storage = NativeInventory.StorageDisplays(); } catch (Exception e) { Skipped(null, "the industry storage displays could not be read: " + e.GetBaseException().Message); }
+                // A rail bridge construction controller names the objects whose visibility it sets.
                 GameObject[] Targets(SceneObservation o, GameObject go) {
                     if (o.Family != ConstructionFamily) return null;
                     try { return NativeInventory.ConstructionTargets(go); } catch (Exception e) { Skipped(go, "its construction targets could not be read: " + e.GetBaseException().Message); return null; }
@@ -479,6 +476,8 @@ namespace RailroaderScenePatcher {
                 bool Crossbuck(SceneObservation o) => SceneObjectRules.InFamilies(o.Family) && o.GroupPath == null && o.Category == SceneObjectCategories.GradeCrossing;
                 var sharedPads = new HashSet<Tuple<GameObject, string>>(all.Where(o => Crossbuck(o) && o.Identity.PadMarkerId != null && o.Handle is GameObject go && go != null && go.transform.parent != null)
                     .Select(o => Tuple.Create(((GameObject)o.Handle).transform.parent.gameObject, o.Identity.PadMarkerId)));
+                var splitCrossings = new HashSet<GameObject>(sharedPads.Select(pad => pad.Item1).Distinct()
+                    .Where(CrossingObjectWorld.HasSeveralPads));
                 object CrossingOf(SceneObservation o, GameObject go) {
                     var crossbuck = Crossbuck(o);
                     if (!crossbuck && o.Family != PadFamily) return null;
@@ -487,13 +486,13 @@ namespace RailroaderScenePatcher {
                     var id = crossbuck ? o.Identity.PadMarkerId : InventoryPresentationState.MarkerIdOf(o);
                     return id != null && sharedPads.Contains(Tuple.Create(holder, id)) ? (object)Tuple.Create(holder, id) : holder;
                 }
-                if (all.Any(o => o.Family == ControllerFamily || o.Family == ConstructionFamily || Crossbuck(o)) || roots.Any(r => r) || storage.Count != 0) {
+                if (all.Any(o => o.Family == ControllerFamily || o.Family == ConstructionFamily || Crossbuck(o)) || roots.Any(r => r)) {
                     var found = new List<InventoryGroup>();
                     foreach (var group in Complexes.Of(all.Select((o, i) => {
                             if (!(o.Handle is GameObject go) || go == null) return null;
                             var targets = Targets(o, go);
                             return new GroupObject(go, Above(go), o.Family == ControllerFamily, o.Family == MarkerFamily, o.Family == SpanFamily, roots[i], o.GroupPath != null,
-                                storage.TryGetValue(go, out var filledBy) ? filledBy : null, targets != null, targets, targets?.Select(Above), CrossingOf(o, go));
+                                targets != null, targets, targets?.Select(Above), CrossingOf(o, go));
                         }).ToArray())) {
                         var root = group.Anchor as GameObject ?? (group.Anchor as Tuple<GameObject, string>)?.Item1;
                         var read = skips.Read(() => RootPath(root), () => {
@@ -502,12 +501,10 @@ namespace RailroaderScenePatcher {
                             var choiceRoot = placed.FindIndex(m => m.Listed && ReferenceEquals(m.Object.Choice.Handle, root) &&
                                 (m.Object.Observation.Family == SceneObjectRules.Family || m.Object.Observation.Family == ControllerFamily ||
                                 m.Object.Observation.Family == ConstructionFamily));
-                            // A crossing without signals has a separate inventory entry for the crossing object. Its
-                            // crossbucks and pads still determine the group's bounds and its marker position.
-                            if (choiceRoot < 0 && root != null && group.Kind == ComplexKind.GradeCrossingSetup) {
-                                var pad = (group.Anchor as Tuple<GameObject, string>)?.Item2;
-                                var crossing = crossingObjects[root].FirstOrDefault(o => o.Position.Count == 3 && (pad == null ||
-                                    (o.Identity.PadMarkerId ?? CrossingObjectWorld.PadMarkerId(root)) == pad));
+                            // Only a group for the whole crossing can offer its inventory entry. A single-pad crossing
+                            // may use a pad key to distinguish it from another crossing at the same path.
+                            if (choiceRoot < 0 && root != null && group.Kind == ComplexKind.GradeCrossingSetup && !splitCrossings.Contains(root)) {
+                                var crossing = crossingObjects[root].FirstOrDefault(o => o.Position.Count == 3);
                                 if (crossing != null) {
                                     choiceRoot = placed.Count;
                                     placed.Add(new { Object = SpatialSelectionScene.Observe(crossing), Listed = false, Stands = false });
