@@ -320,8 +320,9 @@ namespace RailroaderScenePatcher.Core {
         public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
         // Spans the patcher owns for the controller in this load, for inspection.
         public IReadOnlyList<object> OwnedSpans(object target) => baselines.TryGetValue(target, out var b) ? b.Owned.ToArray() : Array.Empty<object>();
-        public IReadOnlyList<string> CoveredSegments(object target) {
-            return world.Circuits(target).SelectMany(world.Spans).Where(span => span != null)
+        public IReadOnlyList<string> CoveredSegments(object target, string circuit = null) {
+            var spans = circuit == null ? world.Circuits(target).SelectMany(world.Spans) : CircuitSpans(target, circuit);
+            return spans.Where(span => span != null)
                 .SelectMany(world.SegmentIds).Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
         }
         // The segment the selected role's From end, or with to its To end, currently lies on, or null when the circuit or
@@ -340,6 +341,11 @@ namespace RailroaderScenePatcher.Core {
                 if (key == circuit) return spans;
             }
             return Array.Empty<object>();
+        }
+        public IReadOnlyList<(object Handle, string Id)> CircuitSpanReferences(object target, string circuit, bool map) {
+            var spans = map ? BaselineOf(target).Circuits.FirstOrDefault(value => value.Key == circuit)?.Original
+                : CircuitSpans(target, circuit);
+            return (spans ?? Array.Empty<object>()).Select(span => (span, span == null ? null : world.SpanId(span))).ToArray();
         }
         public const string NoCircuits = "The crossing has no circuits";
         bool IsModObject(object target) => world is IModObjectCrossings made && made.IsModObject(target);

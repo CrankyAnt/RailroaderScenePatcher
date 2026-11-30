@@ -90,11 +90,11 @@ namespace RailroaderScenePatcher {
         // row of its own. Focus goes to the middle of its members.
         string crossingNodeKey;
         OutlinerGrouping.GroupNode crossingNode;
-        void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) {
+        void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => LeaveCircuitEditor(() => {
             if (selected != null) ClearInspection();
             if (selected != null) return;
             crossingNodeKey = key; crossingNode = node;
-        }
+        });
         void FocusCrossingNode() {
             var point = crossingNode?.Point;
             if (point == null) return;

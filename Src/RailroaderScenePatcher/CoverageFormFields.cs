@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher {
     // ends separately and routes between them, so the two ends of a role may lie on different segments.
     internal sealed class CoverageFormFields {
         internal const int PerEnd = 3, PerRole = 2 * PerEnd, Count = 3 * PerRole;
-        internal static readonly string[] EndLabels = { "Segment", "End", "Distance" };
+        internal static readonly string[] EndLabels = { "Segment", "Segment end", "Distance (m)" };
         internal readonly string[] Values = new string[Count];
         // The ends the form was filled from: a distance the modder leaves as it shows keeps its exact value, so a Preview
         // and Apply without a change write the track the circuit covers now.
@@ -58,24 +58,31 @@ namespace RailroaderScenePatcher {
             problem = null;
             var ranges = new SpanRange[3];
             for (var role = 0; role < 3; role++) {
-                var from = Location(role, false); var to = Location(role, true);
-                if (from == null || to == null) {
-                    problem = "enter a segment ID, end a or b, and a distance with a decimal point for the " + EndCaption(from != null) + " end of " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]);
-                    return null;
-                }
+                var from = Location(role, false, out problem);
+                if (from == null) return null;
+                var to = Location(role, true, out problem);
+                if (to == null) return null;
                 ranges[role] = new SpanRange(from, to);
             }
             return addition ? CircuitCoverage.Added(ranges[0], ranges[1], ranges[2]) : CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2]);
         }
-        TrackLocation Location(int role, bool to) {
+        TrackLocation Location(int role, bool to, out string problem) {
+            problem = null;
             var first = First(role, to);
             var segment = (Values[first] ?? "").Trim(); var end = (Values[first + 1] ?? "").Trim().ToLowerInvariant();
-            if (segment.Length == 0 || (end != "a" && end != "b")) return null;
+            var caption = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " " + EndCaption(to);
+            if (segment.Length == 0 || (end != "a" && end != "b") || String.IsNullOrWhiteSpace(Values[first + 2])) {
+                problem = "Preview needs a segment ID, segment end A or B, and distance for " + caption + ".";
+                return null;
+            }
             var own = read[role * 2 + (to ? 1 : 0)];
             double distance;
             var ok = own != null ? CommandBand.Entered(Values[first + 2], own.Distance, out distance)
                 : Double.TryParse(Values[first + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out distance);
-            if (!ok || Double.IsNaN(distance) || Double.IsInfinity(distance)) return null;
+            if (!ok || Double.IsNaN(distance) || Double.IsInfinity(distance)) {
+                problem = "Preview needs a distance in meters for " + caption + ". Enter a number, such as 45 or 45.5.";
+                return null;
+            }
             return new TrackLocation(segment, end, distance);
         }
     }

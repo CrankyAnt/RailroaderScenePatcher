@@ -35,7 +35,6 @@ namespace RailroaderScenePatcher {
 
     public sealed partial class PatcherBehaviour {
         CoverageRoutes appliedCoverageRoutes;
-        GameObject coveragePreviewResult;
 
         static CoverageRoutes PreviewCoverageRoutes(IReadOnlyList<SpanRange> ranges) {
             var paths = ranges.Select(range => range == null ? Array.Empty<Vector3>() : CrossingDetectionTrack.PreviewRoute(range)).ToArray();

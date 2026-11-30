@@ -16,6 +16,8 @@ static class ReferenceReadoutTests {
         Expect("Track segment Six2yxtlo", ReferenceReadout.Id(ReferenceKind.Segment, "Six2yxtlo", ReferenceStatus.Observed));
         Expect("cjwp8g (missing)", ReferenceReadout.Id(ReferenceKind.Segment, "cjwp8g", ReferenceStatus.Missing, captionNamesKind: true));
         Expect("Span ID Pabc", ReferenceReadout.Id(ReferenceKind.Span, "Pabc", ReferenceStatus.Observed));
+        Expect("Circuit at Track 1 Island (unverified)", ReferenceReadout.Circuit("Pabc", ReferenceStatus.Unverified, "Track 1 Island"));
+        Expect("Circuit at Track 1 Island (World/Roads/Track 1 Island)", ReferenceReadout.Circuit("Pabc", ReferenceStatus.Observed, "Track 1 Island", "World/Roads/Track 1 Island"));
         Expect("Marker ID Mg6m (unverified)", ReferenceReadout.Id(ReferenceKind.Marker, "Mg6m", ReferenceStatus.Unverified));
         Expect("World/Roads/Crossbuck [Track.TrackMarker] (pad marker ID Mbvm) (ambiguous)",
             ReferenceReadout.Target(new TargetIdentity("World", "Roads/Crossbuck", "Track.TrackMarker", padMarkerId: "Mbvm"), ReferenceStatus.Ambiguous));
