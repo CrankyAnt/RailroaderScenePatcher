@@ -652,6 +652,13 @@ namespace RailroaderScenePatcher {
             inputBlocker.WorldInspecting = open && pendingInspectOnly;
             inputBlocker.WorldEditing = open && (Requests.Busy || pendingEdit || worldEditActionOpen || placing);
             inputBlocker.GizmoShown = open && gizmoShown;
+            var placement = inspectorTab.Value == PlacementTab;
+            var connections = inspectorTab.Value == ConnectionsTab;
+            WorldInputHooks.GizmoEditOpen = open && (placement || connections) &&
+                (inputBlocker.WorldEditing || connections && BindingFieldEdited);
+            var gizmoContext = open && !guided.Enabled && selected != null &&
+                (placement && placementMode == CommandBand.GizmoMode && !IsPad || connections && IsPad);
+            WorldInputHooks.PlacementContext(gizmoContext ? selected.Handle : null);
         }
         void BeginWorldEditAction() {
             worldEditActionOpen = true;

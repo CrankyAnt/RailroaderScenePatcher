@@ -1031,6 +1031,7 @@ namespace RailroaderScenePatcher {
                             if (selection?.Pending != null || toolBlock != null) return;
                             gizmoTool = chosen;
                             gizmo?.SetMode(chosen);
+                            WorldInputHooks.PlacementAction();
                         })).Inactive(toolBlock != null).Tooltip(name, CommandBand.Tooltip(tool == UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
                     }
                 }, true);
