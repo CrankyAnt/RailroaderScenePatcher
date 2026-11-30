@@ -126,7 +126,8 @@ static partial class CoverageTests {
         var stored = new CoverageFormFields();
         stored.Read(session.Coverage(Crossing)["P6id"]);
         Assert(Shows(stored, 0, false, "Sother", "b", "210.123") && Shows(stored, 0, true, "Snew", "a", "40"), "Edit circuit reopens the stored circuit with its two ends: " + String.Join(",", stored.Values));
-        Assert(session.PreviewCoverage(Crossing, "P6id", stored.Parse(false, out _)).Unchanged, "The preview of the stored circuit unchanged says that it changes nothing");
+        var unchanged = session.PreviewCoverage(Crossing, "P6id", stored.Parse(false, out _));
+        Assert(unchanged.Unchanged && unchanged.Ranges == null, "An unchanged preview reports no change and supplies no routes to mark");
         Assert(session.Cover(Crossing, "P6id", stored.Parse(false, out _)).Unchanged, "Applying the stored circuit unchanged changes nothing");
     }
     static void StoredCircuitAndAdditionFillTheForm() {

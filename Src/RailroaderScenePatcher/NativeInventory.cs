@@ -817,17 +817,14 @@ namespace RailroaderScenePatcher {
             });
             // What the inspection could not read or check is a note, whatever the object's activity. Of the rest, a
             // disabled object keeps only what the game reads anyway.
-            // A holder that can receive a replacement ID, a supported generic track marker, has the duplicate marker ID
-            // as a problem while it is active, and its explanation offers the repair. Any other holder, such as a crossing
-            // pad, shows the explanation without a problem: the patcher cannot repair it there.
             if (markerHolders != null) {
-                var repairable = structure == TrackMarkerScene.Structure;
+                var repairable = CommandBand.SupportsMarkerId(structure);
                 if (markerHolders.Duplicate) {
                     markerIdNote = markerHolders.DependencySummary(repairable);
                     dependencyReferences.AddRange(markerHolders.Ordered(go).Select(holder => ObservedReference.ForTarget(
                         holder.Registers ? "Active marker ID holder" : "Inactive marker ID holder", holder.Identity, ReferenceStatus.Observed, "Unknown")));
                 }
-                if (markerHolders.Problem(go, repairable) is string shared) problems.Add(new InspectionProblem(shared));
+                if (markerHolders.Problem(go, repairable, enabled: enabled && ((Behaviour)marker).enabled) is string shared) problems.Add(new InspectionProblem(shared));
             }
             // A missing construction segment is a problem where the patcher can repair it: on the top scene object of an
             // editable rail bridge group and on the editable Ela controller. Elsewhere its remark on the Connections tab
@@ -867,7 +864,8 @@ namespace RailroaderScenePatcher {
                 hierarchyDependencies: OrderedReferences(hierarchyDependencies), runtimeReferences: OrderedReferences(runtimeReferences),
                 coverageReferences: CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds), markerIdNote: markerIdNote,
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
-                problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength);
+                problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
+                originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

@@ -193,9 +193,9 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     string PathOf(object handle) => Objects.FirstOrDefault(pair => pair.Value.Contains(handle)).Key;
     // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad, as GroupWorld.CrossbucksAt
     // reads them.
-    public Dictionary<string, List<KeyValuePair<object, string>>> CrossbuckIds = new Dictionary<string, List<KeyValuePair<object, string>>>();
-    public IReadOnlyList<KeyValuePair<object, string>> CrossbucksAt(string scene, string path) =>
-        CrossbuckIds.TryGetValue(path, out var found) ? found : new List<KeyValuePair<object, string>>();
+    public Dictionary<string, List<CrossbuckPadIdentity>> CrossbuckIds = new Dictionary<string, List<CrossbuckPadIdentity>>();
+    public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
+        CrossbuckIds.TryGetValue(path, out var found) ? found : new List<CrossbuckPadIdentity>();
     public IReadOnlyList<object> Find(string scene, string path) {
         if (GroupVerdicts != null && !SceneObjectRules.ResolvesGroup(GroupVerdict(path))) return new List<object>();
         return Objects.TryGetValue(path, out var found) ? found : new List<object>();

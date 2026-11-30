@@ -83,6 +83,7 @@ namespace RailroaderScenePatcher.Core {
         readonly IPatchDiagnostics diagnostics;
         readonly string patcherVersion, gameVersion;
         readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
+        readonly HashSet<string> reportedMarkerConflicts = new HashSet<string>(StringComparer.Ordinal);
         readonly Dictionary<string, Outcome> latest = new Dictionary<string, Outcome>(StringComparer.Ordinal);
         static string Key(PatchSource source, string operation) => source.Identifier.Length + ":" + source.Identifier + operation;
         public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion) {
@@ -93,8 +94,16 @@ namespace RailroaderScenePatcher.Core {
         // dependency, or the native map editor's edit target, reaches the engine, which checks whether its scene target map is in the map context.
         public IReadOnlyList<LoadedScenePatchFile> ApplyLoaded(IEnumerable<LoadedMod> loadOrder, IOverlapNotices notices) {
             if (loadOrder == null) throw new ArgumentNullException(nameof(loadOrder));
+            var mods = loadOrder.ToArray();
+            var markerConflicts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var claim in MarkerIdClaims.Loaded(engine.Scene, mods).Where(claim => claim.Value.Count > 1).OrderBy(claim => claim.Key, StringComparer.Ordinal)) {
+                var message = MarkerIdClaims.Conflict(claim.Key, claim.Value);
+                markerConflicts.Add(claim.Key, message);
+                var signature = claim.Key + "\n" + String.Join("\n", claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal));
+                if (reportedMarkerConflicts.Add(signature)) PatcherLog.Warning(message + " Report this to the maintainers of those mods.");
+            }
             var scenePatchFiles = new List<LoadedScenePatchFile>();
-            foreach (var mod in loadOrder) {
+            foreach (var mod in mods) {
                 if (mod == null) continue;
                 var scenePatchFile = new LoadedScenePatchFile(mod);
                 scenePatchFiles.Add(scenePatchFile);
@@ -102,7 +111,8 @@ namespace RailroaderScenePatcher.Core {
                 if (!mod.Applicable) { scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId; continue; }
                 // The engine isolates scene patch file and operation failures itself; presentation faults stay with this scene patch file.
                 ClearSource(mod.Source);
-                scenePatchFile.Result = engine.Apply(mod.Json, mod.Source.Identifier);
+                scenePatchFile.Result = mod.EditTarget && markerConflicts.Count == 0
+                    ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod, markerConflicts);
                 // In the native map editor only the edited mod loads, and its mismatch stays with scene patch editing's own diagnostic.
                 try {
                     ReportResult(scenePatchFile.Result, mod.Source);
@@ -169,7 +179,7 @@ namespace RailroaderScenePatcher.Core {
             void Deliver(Action report) { try { report(); } catch (Exception e) { fault = fault ?? e; } }
             if (result.Error != null && !result.MapEditorOnly) Deliver(() => Report(source, "document", null, result.Error, FailureCause.Unknown, true));
             foreach (var item in result.Outcomes)
-                if (!item.Value.Applied && !item.Value.MapEditorOnly) Deliver(() => Report(source, item.Key, item.Value.Target, WithRemaining(item.Value), item.Value.Cause));
+                if (!item.Value.Applied && !item.Value.MapEditorOnly && !item.Value.GroupedMarkerIdConflict) Deliver(() => Report(source, item.Key, item.Value.Target, WithRemaining(item.Value), item.Value.Cause));
             if (fault != null) throw fault;
         }
         // Removes only the unchanged row attributed at the native check, after a separate observation of repaired state.

@@ -90,6 +90,89 @@ namespace RailroaderScenePatcher {
                 ((c.GetType().FullName == Relative && field == "_marker") || (c.GetType().FullName == PadBuilder && field == "_marker")), placementOnly);
         }
         Component Builder(object target) => Get((GameObject)target, PadBuilder) ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
+        internal IPadBindingPreview Preview(object target) => new DragPreview(this, Builder(target));
+
+        // Generate on the pad's native builder with explicit curves and a temporary mesh container. The builder can
+        // cull the preview normally while the original mesh and graph registration remain available for Cancel.
+        sealed class DragPreview : IPadBindingPreview {
+            readonly CrossingPadWorld world;
+            readonly Component builder;
+            readonly FieldInfo containerField;
+            readonly MethodInfo curvesAt, generateCurves;
+            readonly Transform container;
+            readonly GameObject temporary;
+            readonly Renderer[] originalRenderers;
+            readonly (Renderer Renderer, bool ForceOff)[] visibility;
+            readonly Vector3 center;
+            readonly float radius;
+            Mesh previewMesh;
+
+            internal DragPreview(CrossingPadWorld world, Component builder) {
+                this.world = world;
+                this.builder = builder;
+                var builderBase = Native.Type(BuilderBase);
+                curvesAt = builder.GetType().GetMethod("GetCurvesFromLocation", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(Track.Location), typeof(float) }, null);
+                generateCurves = builderBase.GetMethod("Generate", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { world.curves.ReturnType }, null);
+                if (curvesAt?.ReturnType != world.curves.ReturnType || generateCurves == null)
+                    throw new InvalidOperationException("The game cannot preview a crossing pad on this build.");
+                containerField = Declared(builderBase, "meshContainer");
+                container = (Transform)containerField.GetValue(builder);
+                if (container == null) throw new InvalidOperationException("The pad builder has no mesh container.");
+                originalRenderers = (Renderer[])world.renderers.GetValue(builder);
+                visibility = container.GetComponentsInChildren<Renderer>(true).Select(r => (r, r.forceRenderingOff)).ToArray();
+                center = (Vector3)world.boundsCenter.GetValue(builder);
+                radius = (float)world.boundsRadius.GetValue(builder);
+                temporary = new GameObject("CrankyAnt Scene Patcher pad preview") { hideFlags = HideFlags.HideAndDontSave };
+                temporary.transform.SetParent(container, false);
+            }
+
+            public void Rebuild(TrackLocation location) {
+                var graph = Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+                var segment = graph.GetSegment(location.Segment);
+                if (segment == null) throw new InvalidOperationException("The pad's track segment is unavailable");
+                var trackPoint = new Track.Location(segment, (float)location.Distance, Track.TrackSegment.End.A).Clamped();
+                var length = (float)world.width.GetValue(builder);
+                var previousMesh = previewMesh;
+                previewMesh = null;
+                try {
+                    var curves = curvesAt.Invoke(null, new object[] { trackPoint, length / 2 });
+                    containerField.SetValue(builder, temporary.transform);
+                    generateCurves.Invoke(builder, new[] { curves });
+                    var renderer = ((Renderer[])world.renderers.GetValue(builder))?.SingleOrDefault();
+                    previewMesh = renderer?.GetComponent<MeshFilter>()?.sharedMesh;
+                    if (previewMesh == null) throw new InvalidOperationException("The game did not generate the pad's geometry.");
+                    foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = true;
+                    world.QueueCulling(builder);
+                } catch (TargetInvocationException e) when (e.GetBaseException() is ArgumentException inner && inner.Message.Contains("is greater than length")) {
+                    throw new ReferenceCheckException(PadDistance.CannotBuild(location, length),
+                        PadDistance.CannotBuild(location, length, ReferenceStatus.Observed), e);
+                } finally {
+                    if (previousMesh != null) UnityEngine.Object.Destroy(previousMesh);
+                }
+            }
+
+            public void Dispose() {
+                try {
+                    if (builder != null) {
+                        containerField.SetValue(builder, container);
+                        world.renderers.SetValue(builder, originalRenderers);
+                        world.boundsCenter.SetValue(builder, center);
+                        world.boundsRadius.SetValue(builder, radius);
+                        if (world.token.GetValue(builder) is Helpers.Culling.CullingManager.Token culling && !culling.IsRemoved)
+                            culling.UpdatePosition(builder.transform.position + center, radius);
+                        world.QueueCulling(builder);
+                    }
+                } finally {
+                    if (temporary != null) {
+                        temporary.SetActive(false);
+                        UnityEngine.Object.Destroy(temporary);
+                    }
+                    foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = item.ForceOff;
+                    if (previewMesh != null) UnityEngine.Object.Destroy(previewMesh);
+                }
+            }
+        }
+
         // The pad's length along the track: the builder walks width / 2 to either side of the marker location.
         public double PadLength(object target) => (float)width.GetValue(Builder(target));
         public void SetPadLength(object target, double length) => width.SetValue(Builder(target), (float)length);
@@ -228,6 +311,9 @@ namespace RailroaderScenePatcher {
             var signature = Signature(builder);
             records.Remove(builder);
             if (signature != null) records.Add(builder, new Record { Signature = signature, Source = Location(target), Origin = Position(target), Curves = SourceCurves(target), CurveToken = CurveToken(target), Length = PadLength(target) });
+            QueueCulling(builder);
+        }
+        void QueueCulling(Component builder) {
             var current = token.GetValue(builder);
             if (current != null && !(bool)Native.Read(current, "IsRemoved")) {
                 var queue = needsUpdate.GetValue(Native.Read(current, "Manager"));

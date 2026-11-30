@@ -394,7 +394,7 @@ namespace RailroaderScenePatcher {
         // its car cut stands on from that point back, in map coordinates, or null.
         // node is the crossing node the outliner has selected while no object is inspected, framed as the inspected object is.
         // ends is the segment the binding fields name with its two ends while a binding field is edited, or null.
-        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, Texture2D backing, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null) {
+        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, Texture2D backing, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null, CoverageRoutes routes = null) {
             if (Event.current.type != EventType.Repaint || (Pending == null && inspected == null && node == null)) return;
             var camera = Camera.main;
             if (camera == null) return;
@@ -412,7 +412,7 @@ namespace RailroaderScenePatcher {
                     path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
                 : null;
             overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, WorldOffset(), covered, backing, point,
-                inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends));
+                inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes);
         }
         // The marking of the segment the binding fields name, rebuilt from the graph a few times a second, as the bound
         // track's is.
