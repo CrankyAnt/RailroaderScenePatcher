@@ -76,8 +76,6 @@ namespace RailroaderScenePatcher {
         internal const string StarterMarker = "New game setups can't use mod objects.",
             InspectionOnly = "You can only inspect this object.",
             OtherFamily = "This family can't be duplicated.", HoldsOtherFamily = "It contains objects that can't be duplicated.";
-        internal const string ConnectionsLabel = "Connections";
-        internal const string MastEquipmentRoute = "To add a light or gate, use the crossing controller's " + ConnectionsLabel + " tab.";
         // The families whose objects a copy rebuilds soundly: a scene object with what stands below it, a part, which
         // becomes an object of its own, a station map icon, a location sign, which registers its own ground mask at its
         // place, and the Ela bridge. A copy of a bridge stands fully built and no construction controller switches it.
@@ -112,8 +110,9 @@ namespace RailroaderScenePatcher {
         internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
             if (selected == null) return null;
             if (selected.Family == SceneFamilies.StarterPlacement) return StarterMarker;
-            if (selected.Family == SceneFamilies.CrossingMast) return MastEquipmentRoute;
             if (selected.InspectionOnly != null) return InspectionOnly;
+            if (selected.Family == SceneFamilies.CrossingMast)
+                return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : CommandBand.EditReason(selected.Operations) ?? OtherFamily;
             // A crossing without signals is duplicated from its crossing object, which the outliner's crossing node stands for.
             var crossingObject = selected.Family == CrossingObjectScene.Family;
             if (selected.Family == SceneFamilies.CrossingController || crossingObject) {
@@ -144,7 +143,11 @@ namespace RailroaderScenePatcher {
         internal object Selecting { get; private set; }
         // Why the last placing click placed nothing, or null.
         internal string Message { get; private set; }
-        internal string Instruction => Step == DuplicateStep.Placing ? PlacingInstruction : Step == DuplicateStep.Blank ? BlankInstruction : null;
+        Placement pendingMastPlacement;
+        internal IReadOnlyList<TargetIdentity> MastChoices { get; private set; } = Array.Empty<TargetIdentity>();
+        internal TargetIdentity SelectedMastController { get; private set; }
+        internal bool CanConfirmMast => SelectedMastController != null && Selecting == null;
+        internal string Instruction => MastChoices.Count > 0 ? null : Step == DuplicateStep.Placing ? PlacingInstruction : Step == DuplicateStep.Blank ? BlankInstruction : null;
         // The controls of the blank object window: Place and Cancel, and while placing Release in Place's slot.
         internal string[] Actions => Step == DuplicateStep.Placing ? new[] { ReleaseLabel, CancelLabel } : Step == DuplicateStep.Blank ? new[] { PlaceLabel, CancelLabel } : new string[0];
 
@@ -154,7 +157,7 @@ namespace RailroaderScenePatcher {
             Source = source; Step = DuplicateStep.Blank; Message = null;
         }
         // Place: the pointer is marked and the next left click on the world places the object.
-        internal void Place() { if (Step == DuplicateStep.Blank && Selecting == null) { Step = DuplicateStep.Placing; Message = null; } }
+        internal void Place() { if (Step == DuplicateStep.Blank && Selecting == null && MastChoices.Count == 0) { Step = DuplicateStep.Placing; Message = null; } }
         // Release or Esc while placing: the ghost leaves the pointer, back to the blank window with Place.
         internal bool Release() {
             if (Step != DuplicateStep.Placing) return false;
@@ -184,11 +187,26 @@ namespace RailroaderScenePatcher {
             return chosen;
         }
         // Closing the window, a map reload or the end of editing: the unplaced mod object is gone.
-        internal void End() { Step = DuplicateStep.None; Source = null; Message = null; Ghost = null; Selecting = null; }
+        internal void End() { Step = DuplicateStep.None; Source = null; Message = null; Ghost = null; Selecting = null; ClearMastChoices(); }
+        void ClearMastChoices() {
+            pendingMastPlacement = null;
+            MastChoices = Array.Empty<TargetIdentity>();
+            SelectedMastController = null;
+        }
+        internal void SelectMastController(TargetIdentity controller) {
+            if (MastChoices.Contains(controller)) SelectedMastController = controller;
+        }
+        internal TargetIdentity ConfirmMast(Func<SceneObservation, Placement, TargetIdentity, Outcome> place) {
+            if (!CanConfirmMast) return null;
+            var outcome = place(Source, pendingMastPlacement, SelectedMastController);
+            ClearMastChoices();
+            return CompletePlacement(outcome);
+        }
         // One frame while placing. Only a left click on the world places: the object goes to the map point under it,
         // with the source's rotation. Returns the target of the placed mod object, or null while none was placed. A
         // click that places nothing, on no ground or refused by the edit, returns to the blank window with its reason.
-        internal TargetIdentity Tick(IPlacingPointer pointer, Func<SceneObservation, Placement, Outcome> place) {
+        internal TargetIdentity Tick(IPlacingPointer pointer, Func<SceneObservation, Placement, Outcome> place,
+            Func<Placement, IReadOnlyList<TargetIdentity>> mastControllers = null) {
             if (Step != DuplicateStep.Placing || pointer == null || place == null) return null;
             var at = pointer.Pointer;
             Ghost = at == null ? null : pointer.MapPoint(at);
@@ -196,7 +214,21 @@ namespace RailroaderScenePatcher {
             if (click == null) return null;
             var point = pointer.MapPoint(click);
             if (point == null) { Message = NoGround; return null; }
-            var outcome = place(Source, new Placement(point, Source.Rotation.ToArray()));
+            var placement = new Placement(point, Source.Rotation.ToArray());
+            if (Source.Identity.Structure == ExistingEquipmentScene.MastStructure && mastControllers != null) {
+                var nearest = mastControllers(placement);
+                if (nearest.Count > 1) {
+                    pendingMastPlacement = placement;
+                    MastChoices = nearest;
+                    Step = DuplicateStep.Blank;
+                    Ghost = null;
+                    Message = ModObjects.ChooseMastController;
+                    return null;
+                }
+            }
+            return CompletePlacement(place(Source, placement));
+        }
+        TargetIdentity CompletePlacement(Outcome outcome) {
             if (outcome == null || !outcome.Applied) {
                 Step = DuplicateStep.Blank; Ghost = null;
                 Message = outcome?.WindowError ?? outcome?.Error ?? "The object could not be placed.";

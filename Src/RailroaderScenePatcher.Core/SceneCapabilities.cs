@@ -86,6 +86,7 @@ namespace RailroaderScenePatcher.Core {
         public TrackLocation TrackAt(double[] position) => TrackLookup?.TrackAt(position);
         public TrackPose TrackPose(TrackAnchor anchor) => (Tracks ?? throw new InvalidOperationException("Track-following placement is unavailable: the track graph is not available")).TrackPose(anchor);
         public void Add(IScene capability) { capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability))); }
+        internal ExistingEquipmentScene MastCapability => capabilities.OfType<ExistingEquipmentScene>().FirstOrDefault(capability => capability.HandlesMasts);
         // Records a capability whose required game functions are missing. Targets naming its structure fail with the reason.
         public void AddUnavailable(string structure, string reason) { unavailable[structure] = new Unavailable { Structure = structure, Reason = reason }; }
         public IEnumerable<string> MapIds => mapIds();

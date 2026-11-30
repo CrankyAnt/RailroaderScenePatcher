@@ -104,6 +104,9 @@ namespace RailroaderScenePatcher.Core {
         public static ExistingEquipmentScene Bells(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) => new ExistingEquipmentScene(world, holds, BellComponent, BellStructure, "bell", capability);
         public IEnumerable<string> MapIds => world.MapIds;
         public Capability Capability { get; }
+        internal bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
+        internal Placement RecordForController(object controller, Placement placement) => holds.Recorded(world, controller, placement);
+        internal Placement MapForController(object controller, Placement placement) => holds.InMap(world, controller, placement);
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != component || (identity.Structure != null && identity.Structure != structure)) return Array.Empty<object>();
             return world.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
@@ -160,7 +163,12 @@ namespace RailroaderScenePatcher.Core {
             // A placement read in the object above returns the equipment there; any other placement is its own placement,
             // recorded in its crossing controller, which holds it there.
             var inMap = OwnPlacement.InMap(world, holds, before.Group, desired);
-            if (desired != null) Place(target, before.Group, inMap, desired.Frame == null ? desired : null, holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target));
+            if (desired != null) {
+                // A separately placed mast has no authored location at this controller. Its culling must cover its placement.
+                var mastCopy = HandlesMasts && world is IFrameWorld frames && ReferenceEquals(frames.ModObjectOf(target), target);
+                var authored = mastCopy ? null : holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target);
+                Place(target, before.Group, inMap, desired.Frame == null ? desired : null, authored);
+            }
             if (!switched && !active && before.Part.Active != false) world.SetPartActive(target, false);
             Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
         }

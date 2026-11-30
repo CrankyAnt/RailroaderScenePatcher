@@ -50,6 +50,10 @@ namespace RailroaderScenePatcher.Core {
         // Locations and IDs correspond to the source pads in hierarchy order.
         object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations);
     }
+    public interface IModObjectMastScene {
+        IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers();
+        object BuildMast(TargetIdentity identity, object source, Placement placement, object destination);
+    }
     // A crossing world that tells the mod objects among its controllers apart: a duplicated crossing starts without a
     // circuit and stands where its modification places it.
     public interface IModObjectCrossings {
@@ -101,6 +105,26 @@ namespace RailroaderScenePatcher.Core {
         public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
         // The marker IDs of the scene markers below a mod object, the pads of a duplicated crossing, in hierarchy order.
         public const string NoPadTrack = "The game couldn't find track near the crossing pad. Place it closer to the track.";
+        public const string DestinationControllerMember = "destinationController";
+        public const string NoMastController = "No crossing controller is near enough for the mast to work. Place it within 100 m of a crossing controller.";
+        public const string ChooseMastController = "Select a crossing controller. The nearest controllers are equally close.";
+        public const string MastControllerChanged = "The nearest crossing controller changed. Choose a placement again.";
+        internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
+        internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
+        internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
+        internal static IModObjectMastScene MastScene(IScene scene) =>
+            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectMastScene : scene as IModObjectMastScene;
+        // The range is inclusive. Allow one millimetre when comparing distances for ties because the game stores map coordinates as floats.
+        internal static IReadOnlyList<TargetIdentity> NearestMastControllers(IModObjectMastScene world, double[] at) {
+            const double limit = 100, tieTolerance = 0.001;
+            var nearby = world.MastControllers()
+                .Select(candidate => (candidate.Identity, Distance: Math.Sqrt(candidate.Position.Zip(at, (x, y) => (x - y) * (x - y)).Sum())))
+                .Where(candidate => candidate.Distance <= limit).ToArray();
+            if (nearby.Length == 0) return Array.Empty<TargetIdentity>();
+            var nearest = nearby.Min(candidate => candidate.Distance);
+            return nearby.Where(candidate => candidate.Distance - nearest <= tieTolerance).Select(candidate => candidate.Identity)
+                .OrderBy(identity => identity.Label, StringComparer.Ordinal).ToArray();
+        }
         public const string PartMarkerIdsMember = "partMarkerIds";
         public const string PartTrackLocationsMember = "partTrackLocations";
         public const string PartTrackLocationsShape = "An unprotected crossing copy needs one track location for each of its pad marker IDs.";
@@ -138,16 +162,17 @@ namespace RailroaderScenePatcher.Core {
         static bool IsName(string name) => name.EndsWith(Close, StringComparison.Ordinal) && name.IndexOf(Open, StringComparison.Ordinal) > 0;
         // Whether the path is the path of a mod object itself.
         public static bool IsPath(string path) => path != null && IsName(path.Substring(path.LastIndexOf('/') + 1));
-        // The path of the mod object that the path names or lies in, or null for any other path.
+        // The path of the nearest enclosing mod object, including a mod object under another mod object.
         public static string RootOf(string path) {
             if (path == null) return null;
+            string root = null;
             for (var start = 0; start <= path.Length;) {
                 var end = path.IndexOf('/', start);
                 if (end < 0) end = path.Length;
-                if (IsName(path.Substring(start, end - start))) return path.Substring(0, end);
+                if (IsName(path.Substring(start, end - start))) root = path.Substring(0, end);
                 start = end + 1;
             }
-            return null;
+            return root;
         }
         public static bool Within(string path) => RootOf(path) != null;
         // Whether the path names or lies in a mod object that the mod made: its mark carries the mod's ID. A mod

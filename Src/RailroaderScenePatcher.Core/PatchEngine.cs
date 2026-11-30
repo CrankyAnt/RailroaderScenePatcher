@@ -323,6 +323,7 @@ namespace RailroaderScenePatcher.Core {
             internal string Id; internal TargetIdentity Identity; internal ObjectState State; internal string[] Dependencies;
             // For a mod object, the scene object it is built from; null for a modification of an existing target.
             internal TargetIdentity Source;
+            internal TargetIdentity DestinationController;
             // For a mod object, the model and build of its source as the placing click recorded it; null when unknown.
             internal string SourceBuild;
             // For a mod object, the marker IDs of the scene markers below it, in hierarchy order; empty when it holds none.
@@ -422,7 +423,8 @@ namespace RailroaderScenePatcher.Core {
                 }
                 // A mod object exists only through its modification: one that an earlier application of this scene
                 // patch file built and the file no longer holds is removed. An early route applies only a part.
-                if (early == null) foreach (var gone in BuiltFor(scenePatchFileKey).Where(pair => !entries.TryGetValue(pair.Key, out var entry) || entry[ModObjects.SourceMember] == null).ToArray())
+                if (early == null) foreach (var gone in BuiltFor(scenePatchFileKey).Where(pair => !entries.TryGetValue(pair.Key, out var entry) || entry[ModObjects.SourceMember] == null)
+                    .OrderByDescending(pair => identities.TryGetValue(pair.Value, out var known) ? Standing(known).Path.Length : 0).ToArray())
                     try { RemoveModObject(scenePatchFileKey, gone.Key, gone.Value); } catch (Exception e) { PatcherLog.Debug("A mod object that left its scene patch file could not be removed: " + PatcherLog.Reason(e)); }
             } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); }
             finally { Unplan(); }
@@ -667,12 +669,20 @@ namespace RailroaderScenePatcher.Core {
                 if (refused != null) throw new InvalidPatchDefinitionException(refused, windowReason);
             }
             var from = source != null ? parsed.Source.Path : instead.Path;
-            var parent = ModObjects.StandsIn(parsed.Identity.Path, parsed.Source.Path, from);
+            var parent = parsed.DestinationController != null ? Standing(parsed.DestinationController).Path
+                : ModObjects.StandsIn(parsed.Identity.Path, parsed.Source.Path, from);
             var root = (parent == null ? "" : parent + "/") + ModObjects.NameOf(parsed.Identity.Path);
             var target = parsed.Identity.At(root);
             var template = source ?? instead.Handle;
             object built;
-            if (target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation) {
+            if (parsed.DestinationController != null) {
+                var mastWorld = ModObjects.MastScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                var masts = (scene as SceneCapabilities)?.MastCapability ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                var controllers = Matches(parsed.DestinationController);
+                if (UnresolvedTarget(controllers) != null) throw new InvalidOperationException(ModObjects.MastDestinationMissing);
+                var controller = controllers[0];
+                built = mastWorld.BuildMast(target, template, masts.MapForController(controller, placement), controller);
+            } else if (target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation) {
                 var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
                 built = pads.BuildPad(target, template, placement, markerId, padLocation);
             } else if (parsed.PartTrackLocations != null) {
@@ -689,8 +699,11 @@ namespace RailroaderScenePatcher.Core {
             if (source == null) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, parsed.Source.Path, instead.Path));
             standingRoots[ModObjects.MarkOf(root)] = root;
             BuiltFor(scenePatchFileKey)[parsed.Id] = built;
+            if (parsed.DestinationController != null) mastCopies.Add(built, parsed);
             return built;
         }
+        readonly ConditionalWeakTable<object, Modification> mastCopies = new ConditionalWeakTable<object, Modification>();
+        internal Modification MastCopyOf(object handle) => mastCopies.TryGetValue(handle, out var parsed) ? parsed : null;
         bool IsBuilt(object handle) => builtObjects.Values.Any(built => built.Values.Any(o => ReferenceEquals(o, handle)));
         // What a mod object of its family takes after it is built: a spawn point's copy a priority below every map spawn
         // point, and its teleport name as its object name. Its radius stays its source's.
@@ -722,6 +735,7 @@ namespace RailroaderScenePatcher.Core {
             var path = identities.TryGetValue(modObject, out var known) ? ModObjects.Canonical(known.Path) : null;
             (scene as IModObjectScene)?.Remove(modObject);
             BuiltFor(scenePatchFileKey).Remove(id);
+            mastCopies.Remove(modObject);
             var mark = known == null ? null : ModObjects.MarkOf(known.Path);
             if (mark != null) standingRoots.Remove(mark);
             foreach (var target in resolutionOrder.Where(t => ReferenceEquals(t, modObject) || (path != null && ModObjects.Canonical(identities[t].Path).StartsWith(path + "/", StringComparison.Ordinal))).ToArray()) Forget(target);
@@ -1017,7 +1031,7 @@ namespace RailroaderScenePatcher.Core {
             if (dependencies == null || dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)x))) throw new InvalidOperationException("Invalid dependencies");
             return dependencies.Select(x => (string)x).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
-        internal static readonly string[] Known = { "target", ModObjects.SourceMember, ModObjects.TeleportNameMember, ReplacementMarkerIds.Member, ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "placement", "active", "relationships", "starterPlacement", CrossingPadScene.LengthMember, "dependsOn" };
+        internal static readonly string[] Known = { "target", ModObjects.SourceMember, ModObjects.DestinationControllerMember, ModObjects.TeleportNameMember, ReplacementMarkerIds.Member, ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "placement", "active", "relationships", "starterPlacement", CrossingPadScene.LengthMember, "dependsOn" };
         // The modifications of a scene patch file by key, in ordinal key order.
         internal static SortedDictionary<string, JObject> Entries(JObject modifications) {
             var entries = new SortedDictionary<string, JObject>(StringComparer.Ordinal);
@@ -1043,7 +1057,15 @@ namespace RailroaderScenePatcher.Core {
             var dependencies = Dependencies(item);
             var identity = ParseTarget(item["target"] as JObject);
             // A mod object: the target names the object the mod makes, the source the scene object it is made from.
-            TargetIdentity source = null; string build = null;
+            TargetIdentity source = null, destinationController = null; string build = null;
+            var destination = item[ModObjects.DestinationControllerMember];
+            if (destination != null) {
+                destinationController = ParseTarget(destination as JObject);
+                if (item[ModObjects.SourceMember] == null || identity.Structure != ExistingEquipmentScene.MastStructure
+                    || destinationController.Structure != CrossingCoverageScene.Structure || destinationController.Component != CrossingCoverageScene.ComponentType
+                    || identity.Scene != destinationController.Scene || !ModObjects.SamePath(ModObjects.ParentOf(identity.Path), destinationController.Path))
+                    throw new InvalidPatchDefinitionException(ModObjects.MastDestinationShape);
+            }
             if (item[ModObjects.SourceMember] != null) {
                 var written = item[ModObjects.SourceMember] as JObject;
                 if (written?[ModObjects.BuildMember] != null) {
@@ -1052,8 +1074,10 @@ namespace RailroaderScenePatcher.Core {
                     written = (JObject)written.DeepClone(); written.Remove(ModObjects.BuildMember);
                 }
                 source = ParseTarget(written);
-                if (identity.Keyed || identity.PadMarkerId != null || identity.Scene != source.Scene || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsPath(identity.Path))
+                if (identity.Keyed || identity.PadMarkerId != null || (destinationController == null && identity.Scene != source.Scene) || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsPath(identity.Path))
                     throw new InvalidPatchDefinitionException(ModObjects.TargetShape);
+                if (identity.Structure == ExistingEquipmentScene.MastStructure && destinationController == null)
+                    throw new InvalidPatchDefinitionException(ModObjects.MastDestinationRequired);
                 if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id)) throw new InvalidPatchDefinitionException(ModObjects.TargetShape);
                 if (item["placement"] == null) throw new InvalidPatchDefinitionException(ModObjects.NeedsPlacement);
             }
@@ -1105,7 +1129,7 @@ namespace RailroaderScenePatcher.Core {
                 partTrackLocations = locations.Cast<JObject>().Select(location => ParseLocation(location, "crossing pad track location")).ToArray();
             }
             if (checkedPlacement == null && item["active"] == null && marker == null && coverage == null && equipment == null && starter == null && segments == null && markerId == null && padLength == null) throw new InvalidOperationException("Unsupported placement");
-            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength), Dependencies = dependencies, Source = source, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations };
+            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, equipment, starter).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength), Dependencies = dependencies, Source = source, DestinationController = destinationController, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations };
         }
         // A replacement ID: a non-empty string that does not begin with an id prefix the game reserves. Its
         // uniqueness depends on the world and is checked when the modification applies.

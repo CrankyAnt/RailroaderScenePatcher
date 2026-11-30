@@ -898,12 +898,7 @@ namespace RailroaderScenePatcher {
         }
         // A button for one action slot outside an action row: inactive with its reason, which its tooltip gives.
         IConfigurableElement ActButton(UIPanelBuilder row, Act act) =>
-            Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, ActionTooltip(act.Tip, act.Reason));
-        static string ActionTooltip(string tip, string reason) {
-            var text = CommandBand.Tooltip(tip, reason);
-            return reason == DuplicateState.MastEquipmentRoute ? MastEquipmentMarkup(text) : text;
-        }
-        static string MastEquipmentMarkup(string text) => text.Replace(DuplicateState.ConnectionsLabel, "<b>" + DuplicateState.ConnectionsLabel + "</b>");
+            Button(row, act.Label, act.Run).Inactive(act.Reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, act.Reason));
         // The inspected object's Enabled value as the Object tab shows it.
         string EnabledText() {
             var own = OwnActivity(selected);
@@ -1634,7 +1629,7 @@ namespace RailroaderScenePatcher {
                     var act = slot;
                     var reason = blocked ?? act.Reason;
                     var button = Button(row, act.Label, act.Run);
-                    if (act.Live == null) button.Inactive(reason != null).Tooltip(act.Title ?? act.Label, ActionTooltip(act.Tip, reason));
+                    if (act.Live == null) button.Inactive(reason != null).Tooltip(act.Title ?? act.Label, CommandBand.Tooltip(act.Tip, reason));
                     else {
                         // The state and the tooltip's reason are read from the fields as they are typed.
                         var live = act.Live; var title = act.Title ?? act.Label; var tip = act.Tip;
@@ -2128,7 +2123,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Runtime state", "Shows whether the game switches parts of the object on or off while it runs. These changes don't make the inventory stale. As with Dependencies, click the triangle beside the heading to switch between the short view and the full lines." },
                     new[] { "Copy ID", "Copies the object's ID, placement, and the map ID needed by the scene patch file." },
                     new[] { "Duplicate", "Creates a mod object from this object. Click Place to show a ghost that follows the pointer, then left-click the ground to place the mod object. To keep it unplaced, click Release or press Esc to hide the ghost. Click Cancel to discard it. If you select another object in the outliner before placing it, the window asks whether to cancel Duplicate. After placing it, you can edit it like any other object. Click Remove modification to remove it. The original stays as it is." },
-                    new[] { SceneFamilies.CrossingMast, MastEquipmentMarkup(DuplicateState.MastEquipmentRoute) } },
+                    new[] { SceneFamilies.CrossingMast, "Duplicate copies the mast with its lights and gate. The copy joins the nearest crossing controller within 100 m. If the nearest controllers are equally close, select one and click Place." } },
                 Guides = new[] { new[] { "Inspecting objects", "inspect-scene-objects.md" }, new[] { "Following a track and group activity", "following-track.md" }, new[] { "Duplicating objects", "duplicating-scene-objects.md" } } },
             [PlacementTab] = new HelpText { Title = "Placement", Intro = "Move or rotate the object without changing its logical binding.",
                 Terms = new[] {
