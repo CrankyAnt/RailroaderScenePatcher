@@ -28,6 +28,7 @@ namespace RailroaderScenePatcher {
         const string MapBuilderType = "UI.Map.MapBuilder", MapLabelType = "UI.Map.MapLabel", SetupType = "Game.Progression.SetupDescriptor";
         readonly Type marker, graph, segment, location, end, transformer, culler, mapBuilder, mapLabel;
         readonly PropertyInfo markerLocation;
+        readonly FieldInfo cullingToken;
         readonly MethodInfo addLabel, removeLabel, labelGroup, unsubscribe, observe;
         readonly FieldInfo groupEvent, setTargetActive;
         // The explicit-disable hold installed per relative position, so a hold can be recognised and released.
@@ -76,6 +77,7 @@ namespace RailroaderScenePatcher {
             foreach (var method in new[] { "WorldToGame", "GameToWorld" })
                 if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1) throw new MissingMethodException(method);
             if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
+            cullingToken = NativeCulling.RendererToken(culler);
             // Map labels below a marker are dimmed by the track group of that marker's location; the map builder caches that group when a label registers.
             mapBuilder = Native.Type(MapBuilderType); mapLabel = Native.Type(MapLabelType);
             if (mapBuilder == null || mapLabel == null) throw new InvalidOperationException("Map-label prerequisites unavailable");
@@ -437,8 +439,8 @@ namespace RailroaderScenePatcher {
             var local = Finite(NativeInventory.ScenePosition(p, moves));
             if ((NativeInventory.MapPosition(local, moves) - p).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             go.transform.SetPositionAndRotation(local, q);
-            foreach (var c in go.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.enabled && c.gameObject.activeInHierarchy))
-                Native.Call(c, "RequestUpdateCullingPosition");
+            foreach (var c in go.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.isActiveAndEnabled))
+                NativeCulling.RefreshRenderer(c, cullingToken);
             Physics.SyncTransforms();
         }
         // The native marker lifecycle registers or removes the marker when the object's activity changes. A marker a

@@ -441,9 +441,16 @@ namespace RailroaderScenePatcher.Core {
                     var selected = EarlyMarkerEntry(entries, scenePatchFileKey, marker, nativeTarget, markerConflicts, otherTargets, out var unavailable);
                     result.EarlyRouteUnavailable = unavailable;
                     if (selected != null) {
-                        Execute(selected, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, json);
-                        foreach (var item in outcomes.Where(item => item.Value.Applied))
-                            earlyMarkers[(scenePatchFileKey, item.Key)] = (json, item.Value.ResolvedTarget);
+                        Execute(selected, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, json, earlyMarker: true);
+                        foreach (var item in outcomes.ToArray()) {
+                            if (item.Value.Applied)
+                                earlyMarkers[(scenePatchFileKey, item.Key)] = (json, item.Value.ResolvedTarget);
+                            else if (!item.Value.WasGuarded && (item.Value.Failure == FailureKind.Refused ||
+                                    item.Value.Failure == FailureKind.Restored || item.Value.Failure == FailureKind.DependencyFailed)) {
+                                result.EarlyRouteUnavailable = result.EarlyRouteUnavailable ?? "Early marker application deferred: " + item.Value.Error;
+                                outcomes.Remove(item.Key);
+                            }
+                        }
                     }
                     return result;
                 }
@@ -581,7 +588,7 @@ namespace RailroaderScenePatcher.Core {
             } catch (InvalidOperationException) { return false; }
         }
         Outcome Execute(string id, SortedDictionary<string,JObject> entries, Dictionary<string,Outcome> outcomes, HashSet<string> visiting, string scenePatchFileKey, IReadOnlyDictionary<string, InspectedTarget> inspectedTargets, bool retryFailures,
-            IReadOnlyDictionary<string, string> markerConflicts, bool groupedMarkerConflicts, string revision) {
+            IReadOnlyDictionary<string, string> markerConflicts, bool groupedMarkerConflicts, string revision, bool earlyMarker = false) {
             Outcome prior;
             if (outcomes.TryGetValue(id, out prior)) return prior;
             var outcome = new Outcome();
@@ -622,7 +629,7 @@ namespace RailroaderScenePatcher.Core {
                 catch (InvalidOperationException e) { throw new InvalidPatchDefinitionException(PatcherLog.Reason(e)); }
                 foreach (var dep in dependencies) {
                     if (!entries.ContainsKey(dep)) throw new InvalidPatchDefinitionException("Dependency " + dep + " is missing from the scene patch file");
-                    var dependency = Execute(dep, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, revision);
+                    var dependency = Execute(dep, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, revision, earlyMarker);
                     if (!dependency.Applied) {
                         outcome.Cause = dependency.Cause;
                         outcome.MapEditorOnly = dependency.MapEditorOnly;
@@ -727,7 +734,8 @@ namespace RailroaderScenePatcher.Core {
                     outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
                     if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; outcome.EquipmentCleanup = attempt.EquipmentCleanup; }
                 }
-                if (!outcome.ExternalMarkerIdConflict) failed[key] = outcome;
+                // The normal pass owns runtime failure deduplication. Unverified restoration still guards the object.
+                if (!earlyMarker && !outcome.ExternalMarkerIdConflict) failed[key] = outcome;
                 Observe("failed", scenePatchFileKey, id, error: PatcherLog.Reason(e));
             }
             finally { visiting.Remove(id); }
