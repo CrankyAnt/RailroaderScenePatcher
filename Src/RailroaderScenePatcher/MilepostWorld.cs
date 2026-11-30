@@ -62,11 +62,12 @@ namespace RailroaderScenePatcher {
             return g != null && identity.Component == MilepostScene.Component && Loaded(g) && g.scene.name == identity.Scene && g.GetComponent(post) != null
                 && BoardScene.PathOf(g.transform) == identity.Path;
         }
-        public override string PatternProblem(object target) => MilepostProblem(target as GameObject, CurrentReferrers(), SetupHolders());
+        public override string PatternProblem(object target) => MarkerCheckReadiness(target as GameObject) ??
+            MilepostProblem(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject));
         public override string PlacementProblem(object target) => MilepostProblem(target as GameObject, null, null, true);
         // Why the object does not conform to the supported milepost pattern, or null. Shared with the inventory.
-        internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
-            if (!Loaded(go)) return "This object is not loaded, so its milepost cannot be edited";
+        internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
+            if (!availableForCheck && !Loaded(go)) return "This object is not loaded, so its milepost cannot be edited";
             var components = go.GetComponents<Component>();
             if (components.Any(c => c == null)) return "Missing script on the milepost object";
             var posts = components.Where(c => c.GetType().FullName == Milepost).ToArray();

@@ -304,6 +304,8 @@ namespace RailroaderScenePatcher.Core {
                 " nor one of its layers (" + (maps.Length < 2 ? "none" : String.Join(", ", maps.Skip(1))) + "). Its modifications weren't applied";
         }
         readonly Dictionary<string, Outcome> failed = new Dictionary<string, Outcome>();
+        readonly Dictionary<(string File, string Id), (string Revision, object Target)> earlyMarkers =
+            new Dictionary<(string, string), (string, object)>();
         readonly HashSet<object> unsafeTargets = new HashSet<object>(new ByReference());
         // The remaining or uncertain state each unsafe target was left with, for the recovery guidance.
         readonly Dictionary<object, IReadOnlyList<string>> remainingState = new Dictionary<object, IReadOnlyList<string>>(new ByReference());
@@ -361,6 +363,7 @@ namespace RailroaderScenePatcher.Core {
         // are retried in this one. A failed release is reported and retried by the next load attempt.
         public ReentryResult Reenter() {
             failed.Clear();
+            earlyMarkers.Clear();
             int retained = 0, released = 0;
             var failures = new List<string>();
             foreach (var target in resolutionOrder.ToArray()) {
@@ -392,10 +395,14 @@ namespace RailroaderScenePatcher.Core {
         internal ScenePatchFileResult ApplyFileVersion(string json, string scenePatchFileKey) {
             return ApplyScenePatchFile(json, scenePatchFileKey, null, null, true);
         }
-        // The complete envelope is checked before selecting a dependency-free relationship repair for this native check.
+        // The complete envelope and the selected dependency chain are checked before any early mutation.
         public ScenePatchFileResult BeforeNativeCheck(string json, string scenePatchFileKey, TargetIdentity target) {
+            return BeforeNativeCheck(json, scenePatchFileKey, target, null, null, null);
+        }
+        internal ScenePatchFileResult BeforeNativeCheck(string json, string scenePatchFileKey, TargetIdentity target, object nativeTarget,
+            IReadOnlyDictionary<string, string> markerConflicts, IEnumerable<(string Scene, string Path)> otherTargets) {
             if (target == null) throw new ArgumentNullException(nameof(target));
-            return ApplyScenePatchFile(json, scenePatchFileKey, null, (string id, JObject entry, out string unavailable) => EarlyRepair(id, entry, target, out unavailable), false);
+            return ApplyScenePatchFile(json, scenePatchFileKey, null, null, false, markerConflicts, target, nativeTarget, otherTargets);
         }
         // A new game reads the start setup's spawn point, or the first active spawn point, before the world-load apply
         // (StateManager.ApplyNewGameSetup, GlobalGameManager.InitializeDefaultSpawnIfNeeded). The complete envelope is
@@ -407,7 +414,8 @@ namespace RailroaderScenePatcher.Core {
         // Whether a modification runs in an early route; unavailable names why one that the route is for has to wait.
         delegate bool EarlyRoute(string id, JObject entry, out string unavailable);
         ScenePatchFileResult ApplyScenePatchFile(string json, string scenePatchFileKey, IReadOnlyDictionary<string, InspectedTarget> inspectedTargets, EarlyRoute early, bool retryFailures,
-            IReadOnlyDictionary<string, string> markerConflicts = null) {
+            IReadOnlyDictionary<string, string> markerConflicts = null, TargetIdentity marker = null, object nativeTarget = null,
+            IEnumerable<(string Scene, string Path)> otherTargets = null) {
             if (scenePatchFileKey == null) throw new ArgumentNullException(nameof(scenePatchFileKey));
             Observe("document-dispatch", scenePatchFileKey);
             var result = new ScenePatchFileResult();
@@ -426,13 +434,24 @@ namespace RailroaderScenePatcher.Core {
                 sharedAdditions = SharedAdditionIds(entries.Values);
                 Plan(scenePatchFile.Modifications, scenePatchFileKey, markerConflicts);
                 var visiting = new HashSet<string>();
+                if (marker != null) {
+                    var selected = EarlyMarkerEntry(entries, scenePatchFileKey, marker, nativeTarget, markerConflicts, otherTargets, out var unavailable);
+                    result.EarlyRouteUnavailable = unavailable;
+                    if (selected != null) {
+                        Execute(selected, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, json);
+                        foreach (var item in outcomes.Where(item => item.Value.Applied))
+                            earlyMarkers[(scenePatchFileKey, item.Key)] = (json, item.Value.ResolvedTarget);
+                    }
+                    return result;
+                }
                 // Modifications that dependsOn does not order run in ordinal key order, whatever the order of the text.
                 foreach (var id in entries.Keys) {
                     if (early != null && !early(id, entries[id], out var unavailable)) {
                         if (unavailable != null) result.EarlyRouteUnavailable = unavailable;
                         continue;
                     }
-                    Execute(id, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts);
+                    Execute(id, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts,
+                        early == null && inspectedTargets == null && !retryFailures ? json : null);
                 }
                 // A mod object exists only through its modification: one that an earlier application of this scene
                 // patch file built and the file no longer holds is removed. An early route applies only a part.
@@ -459,27 +478,78 @@ namespace RailroaderScenePatcher.Core {
             planned.Plan(desired);
         }
         internal void Unplan() { (scene as IPlannedStateScene)?.Plan(null); }
-        bool EarlyRepair(string id, JObject entry, TargetIdentity target, out string unavailable) {
+        static bool RelatedMarkerPath(string a, string b) {
+            if (a == null || b == null) return false;
+            a = ModObjects.Canonical(a); b = ModObjects.Canonical(b);
+            return a == b || a.StartsWith(b + "/", StringComparison.Ordinal) || b.StartsWith(a + "/", StringComparison.Ordinal);
+        }
+        string EarlyMarkerEntry(SortedDictionary<string, JObject> entries, string file, TargetIdentity marker, object nativeTarget,
+            IReadOnlyDictionary<string, string> conflicts, IEnumerable<(string Scene, string Path)> otherTargets, out string unavailable) {
             unavailable = null;
+            var roots = entries.Where(item => item.Value["target"] is JObject target && (string)target["scene"] == marker.Scene &&
+                ModObjects.SamePath((string)target["path"], marker.Path) && (string)target["component"] == marker.Component).ToArray();
+            if (roots.Length == 0) return null;
+
+            var visiting = new HashSet<string>(StringComparer.Ordinal);
+            var checkedIds = new HashSet<string>(StringComparer.Ordinal);
+            var renames = new Dictionary<object, string>(new ByReference());
+            var targets = new HashSet<object>(new ByReference());
+            var paths = new List<TargetIdentity>();
             try {
-                var parsed = Parse(entry, null, id); var identity = parsed.Identity;
-                if (identity.Scene != target.Scene || identity.Path != target.Path || identity.Component != target.Component ||
-                    identity.Structure != null && identity.Structure != target.Structure || parsed.State.Marker?.Location == null) return false;
-                // A replacement ID changes the id the native check registers under, so it waits for the world load.
-                if (parsed.Dependencies.Length != 0 || parsed.State.Placement != null || parsed.State.Active != null || parsed.State.MarkerId != null || parsed.State.PadLength != null) {
-                    unavailable = "Operation " + id + " needs world-load scheduling for dependencies, placement, activity, a replacement ID, or a crossing pad length.";
-                    return false;
+                if (roots.Length != 1) throw new InvalidOperationException("More than one modification addresses this marker.");
+                Check(roots[0].Key, true);
+                // Applying out of sequence is safe only if the skipped work cannot change any target in this chain.
+                var skipped = entries.Where(item => !checkedIds.Contains(item.Key)).Select(item => item.Value["target"] as JObject);
+                if (paths.Any(path => skipped.Any(target => target != null && (string)target["scene"] == path.Scene &&
+                        RelatedMarkerPath((string)target["path"], path.Path)) ||
+                    otherTargets != null && otherTargets.Any(target => target.Scene == path.Scene && RelatedMarkerPath(target.Path, path.Path))))
+                    throw new InvalidOperationException("Another modification overlaps a target in the early application.");
+                return roots[0].Key;
+            } catch (Exception e) {
+                unavailable = "Early marker application deferred: " + PatcherLog.Reason(e);
+                return null;
+            }
+
+            void Check(string id, bool root) {
+                if (checkedIds.Contains(id)) return;
+                if (!visiting.Add(id) || !entries.TryGetValue(id, out var entry))
+                    throw new InvalidOperationException("Early marker application needs an available, acyclic dependency chain.");
+                var parsed = Parse(entry, file, id);
+                var identity = parsed.Identity;
+                var state = parsed.State;
+                var markerComponent = identity.Component == TargetKeys.MarkerComponent || identity.Component == MilepostScene.Component;
+                var renameOnly = state.MarkerId != null && state.Marker == null && state.Starter == null && state.Placement == null;
+                if (!markerComponent || parsed.Source != null || state.Active != null || state.PadLength != null ||
+                    state.Coverage != null || state.Equipment != null || state.Segments != null ||
+                    state.Placement?.Following != null || (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
+                    throw new InvalidOperationException("This modification needs world-load scheduling.");
+                if (conflicts != null && MarkerIdClaims.Declarations(entry).Any(conflicts.ContainsKey))
+                    throw new InvalidOperationException("A declared marker ID conflicts with another scene patch file.");
+                if (state.MarkerId != null && entries.Any(item => item.Key != id && MarkerIdClaims.Declarations(item.Value).Contains(state.MarkerId)))
+                    throw new InvalidOperationException("Another modification in this file declares the marker ID.");
+                var matches = Matches(identity);
+                if (UnresolvedTarget(matches) != null || root && nativeTarget != null && !ReferenceEquals(nativeTarget, matches[0]))
+                    throw new InvalidOperationException("The target isn't yet uniquely identified and available.");
+                var resolved = matches[0];
+                if (!targets.Add(resolved) || IsUnsafe(resolved) || failed.ContainsKey(file.Length + ":" + file + id))
+                    throw new InvalidOperationException("The target isn't ready for early application.");
+                if (root && marker.Structure != null && identity.Structure != null && identity.Structure != marker.Structure)
+                    throw new InvalidOperationException("The target structure differs from the marker's structure.");
+
+                foreach (var dep in parsed.Dependencies) Check(dep, false);
+                Preflight(resolved, state.MarkerId);
+                var desired = Evaluate(RecordedState(resolved, state).LeavingActivity());
+                var generic = scene as TrackMarkerScene ?? (scene as SceneCapabilities)?.GenericMarkerScene(resolved);
+                if (generic != null && renames.Count != 0) generic.CheckEarlyRelationships(resolved, desired, renames);
+                else CheckRelationships(resolved, desired);
+                if (state.MarkerId != null) {
+                    if (renames.Values.Contains(state.MarkerId)) throw new InvalidOperationException("The early modifications declare the same marker ID.");
+                    renames.Add(resolved, state.MarkerId);
                 }
-                // A prerequisite missing at OnEnable is not yet a failed runtime attempt. The definitive world-load
-                // application still owns invalid-definition reporting and the existing guarded-failure policy.
-                try {
-                    var matches = Matches(identity);
-                    if (matches == null || matches.Count != 1 || matches[0] == null) throw new InvalidOperationException("Target is not yet unique and available");
-                    scene.Preflight(matches[0]);
-                    CheckRelationships(matches[0], parsed.State);
-                    return true;
-                } catch (Exception e) { unavailable = "Early repair prerequisites unavailable: " + PatcherLog.Reason(e); return false; }
-            } catch (InvalidOperationException) { return false; }
+                paths.Add(identity);
+                visiting.Remove(id);
+                checkedIds.Add(id);
+            }
         }
         // A spawn point modification runs early when it sets only a fixed placement or activity, has no dependencies, and its
         // target is unique and passes preflight now. Anything else waits for the world load, untouched and without a
@@ -507,7 +577,7 @@ namespace RailroaderScenePatcher.Core {
             } catch (InvalidOperationException) { return false; }
         }
         Outcome Execute(string id, SortedDictionary<string,JObject> entries, Dictionary<string,Outcome> outcomes, HashSet<string> visiting, string scenePatchFileKey, IReadOnlyDictionary<string, InspectedTarget> inspectedTargets, bool retryFailures,
-            IReadOnlyDictionary<string, string> markerConflicts, bool groupedMarkerConflicts) {
+            IReadOnlyDictionary<string, string> markerConflicts, bool groupedMarkerConflicts, string revision) {
             Outcome prior;
             if (outcomes.TryGetValue(id, out prior)) return prior;
             var outcome = new Outcome();
@@ -548,7 +618,7 @@ namespace RailroaderScenePatcher.Core {
                 catch (InvalidOperationException e) { throw new InvalidPatchDefinitionException(PatcherLog.Reason(e)); }
                 foreach (var dep in dependencies) {
                     if (!entries.ContainsKey(dep)) throw new InvalidPatchDefinitionException("Dependency " + dep + " is missing from the scene patch file");
-                    var dependency = Execute(dep, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts);
+                    var dependency = Execute(dep, entries, outcomes, visiting, scenePatchFileKey, inspectedTargets, retryFailures, markerConflicts, groupedMarkerConflicts, revision);
                     if (!dependency.Applied) {
                         outcome.Cause = dependency.Cause;
                         outcome.MapEditorOnly = dependency.MapEditorOnly;
@@ -590,6 +660,13 @@ namespace RailroaderScenePatcher.Core {
                 // One modification's own state: an omitted active leaves the activity another modification set.
                 var state = Evaluate(RecordedState(resolved, parsed.State).LeavingActivity());
                 CheckRelationships(resolved, state);
+                if (revision != null && earlyMarkers.TryGetValue((scenePatchFileKey, id), out var early) &&
+                    early.Revision == revision && ReferenceEquals(early.Target, resolved) && StillApplied(state, scene.Read(resolved))) {
+                    Observe("early-confirmed", scenePatchFileKey, id, identity.Path);
+                    outcome.Applied = true;
+                    outcomes[id] = outcome;
+                    return outcome;
+                }
                 Observe("capture", scenePatchFileKey, id, identity.Path);
                 Underlying(resolved);
                 // The state before this attempt, to name what an unverified restoration leaves behind. A read that fails
@@ -790,6 +867,16 @@ namespace RailroaderScenePatcher.Core {
         public const string TargetMissingAction = WindowGuidance.CompareTargetIdentity;
         public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
         public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
+        static bool StillApplied(ObjectState desired, ObjectState actual) =>
+            actual != null &&
+            (desired.MarkerId == null || desired.MarkerId == actual.MarkerId) &&
+            (desired.Marker == null || MarkerBinding.Same(desired.Marker, actual.Marker)) &&
+            (desired.Placement == null || actual.Placement != null &&
+                (desired.Placement.Position == null || MarkerRelationship.Near(desired.Placement.Position, actual.Placement.Position)) &&
+                (desired.Placement.Rotation == null || GroupChecks.SameRotation(desired.Placement.Rotation, actual.Placement.Rotation))) &&
+            (desired.Starter == null || actual.Starter != null && MarkerBinding.Same(desired.Starter.Track, actual.Starter.Track) &&
+                (!desired.Starter.Wreck.HasValue || desired.Starter.Wreck == actual.Starter.Wreck));
+
         static string UnresolvedTarget(IReadOnlyList<object> matches) =>
             matches == null || matches.Count == 0 || (matches.Count == 1 && matches[0] == null) ? TargetMissing : matches.Count != 1 ? TargetAmbiguous : null;
         internal object ResolveFresh(TargetIdentity identity) {

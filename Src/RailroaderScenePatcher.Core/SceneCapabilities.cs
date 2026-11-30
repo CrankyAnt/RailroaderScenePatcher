@@ -126,6 +126,7 @@ namespace RailroaderScenePatcher.Core {
             return owner;
         }
         public void Preflight(object target) { Owner(target).Preflight(target); }
+        internal TrackMarkerScene GenericMarkerScene(object target) => Owner(target) as TrackMarkerScene;
         // The adapter that resolved the object releases its own state for it; the object then has no owner.
         public void Release(object target) {
             if (target == null || !owners.TryGetValue(target, out var owner)) return;
