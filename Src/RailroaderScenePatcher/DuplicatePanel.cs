@@ -52,11 +52,12 @@ namespace RailroaderScenePatcher {
         string DuplicateReason() {
             var subject = selected ?? CrossingNodeSource();
             if (subject == null) return "Inspect an object first.";
-            string rule;
-            try { rule = DuplicateState.Reason(subject, FamiliesBelow(subject)); }
-            catch (Exception e) { rule = "The object couldn't be read: " + e.GetBaseException().Message.TrimEnd('.') + "."; }
             // The source's own existence counts, not the inspected row's: a crossing node has none (CrossingNodeSource).
-            return DuplicateState.Inactive(rule, attachment?.Session.Blocked, EditingBlock(), Alive(subject), Requests.Pending);
+            return DuplicateState.Inactive(DuplicateRule(subject), attachment?.Session.Blocked, EditingBlock(), Alive(subject), Requests.Pending);
+        }
+        static string DuplicateRule(SceneObservation subject) {
+            try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
+            catch (Exception e) { return "The object couldn't be read: " + e.GetBaseException().Message.TrimEnd('.') + "."; }
         }
         // The crossing object of the crossing node the outliner has selected, as the source of Duplicate, or null. A
         // crossing without signals has no row of its own: its node stands for the object its crossbucks and pads stand in.
@@ -180,10 +181,8 @@ namespace RailroaderScenePatcher {
         void DrawDuplicateContents(UIPanelBuilder builder, SceneObservation source) {
             FieldLabel(builder, "Source");
             DuplicateNotice(builder, Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
-            var crossing = source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
-            DuplicateNotice(builder, DuplicateState.PropsNotice);
-            if (crossing) DuplicateNotice(builder, DuplicateState.DetectionNotice);
-            if (source.Family == SceneFamilies.CrossingMast) DuplicateNotice(builder, "The copy keeps the mast's lights and any gate.");
+            var crossing = DuplicateState.IsCrossingSource(source);
+            foreach (var notice in DuplicateState.ContentsNotices(source)) DuplicateNotice(builder, notice);
             if (source.Handle is GameObject root && root != null && inventory != null) {
                 var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
                 var parts = inventory.Entries.Where(entry => entry.Handle is GameObject part

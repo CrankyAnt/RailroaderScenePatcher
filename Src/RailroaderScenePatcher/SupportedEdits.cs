@@ -38,6 +38,7 @@ namespace RailroaderScenePatcher {
             // Why the crossing's lights, gates and bells cannot be read now, so that none can be added, edited or removed.
             internal string EquipmentReason { get; set; }
             internal string BellSoundReason { get; set; }
+            internal string DuplicateReason { get; set; }
             // Why the group, crossing object or crossing controller cannot move its parts as a whole.
             internal string WholeMoveReason { get; set; }
             // Why a generic track marker takes no replacement ID now, as its Replacement marker ID section reads it.
@@ -109,8 +110,12 @@ namespace RailroaderScenePatcher {
             if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
             if (EditsBinding(structure))
                 edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : EditReasons.Replacement)));
+            if (ListsDuplicate(entry))
+                edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.Reason(entry, null)));
             return InScene(edits, live);
         }
+        internal static bool ListsDuplicate(SceneObservation entry) =>
+            entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingController;
         static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live live) => live?.Present == false
             ? edits.Select(edit => new Edit(edit.Key, edit.Name, EditReasons.Scene)).ToArray() : edits;
         // The reason of one edit, or null when it is available or not offered.

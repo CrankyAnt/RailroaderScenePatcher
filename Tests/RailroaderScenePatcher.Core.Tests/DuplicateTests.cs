@@ -56,7 +56,8 @@ static class DuplicateTests {
     }
     internal static void Run() {
         DuplicateIsInactiveWhereItDoesNotApply();
-        DuplicateIsNoSupportedEdit();
+        DuplicateIsNotListedForOtherFamilies();
+        ContentsDescribeTheSource();
         TheBlankWindowHoldsNothingOfTheModObject();
         OnlyALeftClickOnTheWorldPlaces();
         EscReturnsAndCancelEnds();
@@ -178,12 +179,21 @@ static class DuplicateTests {
             Assert(reason.Length <= 45 && reason.EndsWith(".", StringComparison.Ordinal), "A reason is short and a sentence: " + reason);
     }
 
-    // Supported edits lists the edits of an object; Duplicate makes a new object and is no entry of it.
-    static void DuplicateIsNoSupportedEdit() {
-        foreach (var row in Map.Observations(out _))
+    static void DuplicateIsNotListedForOtherFamilies() {
+        foreach (var row in Map.Observations(out _).Where(row => row.Family != SceneFamilies.CrossingMast && row.Family != SceneFamilies.CrossingController))
             foreach (var edit in SupportedEdits.Of(row))
                 Assert(edit.Key.IndexOf(DuplicateState.Label, StringComparison.OrdinalIgnoreCase) < 0, "Supported edits of " + row.Identity.Path + " lists " + edit.Key);
         Assert(SupportedEdits.Lines(SupportedEdits.Of(Row(ModObjectTests.Station))).All(line => line.IndexOf(DuplicateState.Label, StringComparison.OrdinalIgnoreCase) < 0), "No Supported edits line names Duplicate");
+    }
+
+    static void ContentsDescribeTheSource() {
+        const string crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
+        var mast = Row(crossing + "/Signal 1/Signal 1");
+        Assert(DuplicateState.ContentsNotices(mast).SequenceEqual(new[] { "The copy keeps the mast's lights and any gate." }),
+            "A mast's contents describe its lights and gate");
+        Assert(DuplicateState.ContentsNotices(Row(crossing)).SequenceEqual(new[] {
+            "Props placed in the Map Editor stay out of the mod object.", "The mod object starts without detection." }),
+            "A whole crossing's contents explain excluded Props and detection");
     }
 
     sealed class Window {

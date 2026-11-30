@@ -121,6 +121,8 @@ static class ExistingEquipmentTests {
         var world = new MastCopyWorld(f);
         f.Controller.Position[0] += 120;
         var (_, _, session) = Session(f);
+        var nearest = session.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity));
+        Assert(nearest.Count == 1, "A 12 mm difference still gives one nearest controller");
         var duplicate = new DuplicateState();
         duplicate.Begin(f.Observe(f.Mast1, MastId()));
         duplicate.Place();
@@ -128,7 +130,7 @@ static class ExistingEquipmentTests {
             session.PlaceModObject(source.Identity, at, mastController: controller);
         Assert(duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt) == null
             && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0,
-            "An equally near pair waits for an explicit choice");
+            "An equally near pair waits for an explicit choice despite the observed terrain-hit scatter");
         var chosen = duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath);
         duplicate.SelectMastController(chosen);
         world.Other.Position[0] += 350;
@@ -144,7 +146,7 @@ static class ExistingEquipmentTests {
     sealed class TiedMastClick : IPlacingPointer {
         public double[] Pointer => new double[2];
         public double[] WorldClick => Pointer;
-        public double[] MapPoint(double[] screen) => new double[] { 1310, 10, 20 };
+        public double[] MapPoint(double[] screen) => new double[] { 1310.00146, 10, 20 };
     }
 
     static void MastDuplicateUsesNearestControllerAtTheLimit() {

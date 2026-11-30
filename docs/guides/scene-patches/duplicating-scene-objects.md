@@ -33,7 +33,7 @@ You can duplicate an entire group, such as a station building with its parts, or
 
 1. Left-click the ground to place the object at the ghost's position. The mod object keeps the source object's rotation.
 
-   A crossing mast joins the nearest crossing controller within 100 m, and that controller operates the copy's lights and gate. If the nearest controllers are equally close, select one in the Duplicate window and click **Place**. If none is within 100 m, choose a point closer to a crossing controller.
+   A crossing mast joins the nearest crossing controller within 100 m, and that controller operates the copy's lights and gate. If several controllers within range are within 1 cm of the nearest distance, select one in the Duplicate window and click **Place**. If none is within 100 m, choose a point closer to a crossing controller.
 
    To stop placing without adding the object, click **Release** or press Esc. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
 

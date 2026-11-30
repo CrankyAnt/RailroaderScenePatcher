@@ -114,9 +114,10 @@ namespace RailroaderScenePatcher.Core {
         internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
         internal static IModObjectMastScene MastScene(IScene scene) =>
             scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectMastScene : scene as IModObjectMastScene;
-        // The range is inclusive. Allow one millimetre when comparing distances for ties because the game stores map coordinates as floats.
+        // The inclusive range is exact. A centimetre for ties absorbs the measured 2.9 mm distance difference
+        // from repeated float-based terrain hits while keeping visibly different distances distinct.
         internal static IReadOnlyList<TargetIdentity> NearestMastControllers(IModObjectMastScene world, double[] at) {
-            const double limit = 100, tieTolerance = 0.001;
+            const double limit = 100, tieTolerance = 0.01;
             var nearby = world.MastControllers()
                 .Select(candidate => (candidate.Identity, Distance: Math.Sqrt(candidate.Position.Zip(at, (x, y) => (x - y) * (x - y)).Sum())))
                 .Where(candidate => candidate.Distance <= limit).ToArray();

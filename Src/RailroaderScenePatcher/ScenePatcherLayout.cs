@@ -969,6 +969,7 @@ namespace RailroaderScenePatcher {
                 Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), Bridge = InspectedBridge, HoldsConstructionSegments = HoldsConstructionSegments,
                 StartersError = NativeInventory.StartersError,
             };
+            if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicateRule(selected);
             if (editable && target != null) {
                 live.ActivitySwitched = selected.GroupPath != null || SceneObjectRules.InFamilies(selected.Family) ? GroupWorld.ActivityProblem(target) : IsEquipment ? CrossingDeviceWorld.ActivityProblem(target) : null;
                 live.DisableProblem = GroupWorld.DisableProblem(target);
@@ -1994,7 +1995,6 @@ namespace RailroaderScenePatcher {
                         // Named by what it takes back, over two cells; disabled while this mod sets no activity.
                         Slot(CommandBand.ClearActivity, "Clear this mod's value for the activity; the object returns to its underlying activity.", block ?? ControllerActivity ?? CommandBand.ClearActivityReason(HasActivityValue(identity)),
                             () => Edit(ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection)), null, 2),
-                        // Duplicate makes a new object: it is no edit of this one, so Supported edits does not list it.
                         DuplicateAct() };
                 }
             }
