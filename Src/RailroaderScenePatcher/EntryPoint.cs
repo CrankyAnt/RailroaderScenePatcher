@@ -780,6 +780,7 @@ namespace RailroaderScenePatcher {
             rows?.Flush();
             ClickedTooltips.Tick();
             if (!Initialized || engine == null) return;
+            UpdateBellLocationDistances();
             // Own culling of moved parts installs what waited for a game culler to start. What it could not take out
             // again is information for the log, not a warning.
             GroupWorld.Tick();
@@ -1129,6 +1130,7 @@ namespace RailroaderScenePatcher {
         bool released;
         internal void Release() { if (released) return; released = true; ReleaseParts(); }
         void ReleaseParts() {
+            BellLocationPrototype.Remove();
             if (worldLabelBacking != null) Destroy(worldLabelBacking); worldLabelBacking = null;
             presentation?.Dispose(); presentation = null; attachedMapEditor = null;
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;

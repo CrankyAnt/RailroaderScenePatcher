@@ -1301,6 +1301,7 @@ namespace RailroaderScenePatcher {
             if (IsStarter) { DrawStarterLocation(builder); return; }
             if (HoldsConstructionSegments) { DrawConstructionSegments(builder); return; }
             var coverage = CommandBand.EditsCoverage(selected.Identity);
+            if (coverage) DrawBellLocationPrototype(builder);
             // A crossing pad has the binding of its marker: setting it regenerates the pad along the track there.
             var pad = selected.Identity.Structure == CrossingPadScene.Structure;
             var marker = pad || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
