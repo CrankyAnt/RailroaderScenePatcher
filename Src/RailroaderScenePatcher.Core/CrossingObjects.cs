@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.Core {
         // a mod object also where it is built. Without a whole move only the placement a mod object was built at.
         public void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
-            if (state.Marker != null || state.Coverage != null || state.Equipment != null || state.Starter != null || state.Segments != null || state.MarkerId != null) throw new InvalidPatchDefinitionException(NoEdits);
+            if (state.Marker != null || state.Coverage != null || state.Starter != null || state.Segments != null || state.MarkerId != null) throw new InvalidPatchDefinitionException(NoEdits);
             if (crossing == null) {
                 if (state.Active != null) throw new InvalidPatchDefinitionException(NoEdits);
                 if (state.Placement != null && (state.Placement.Following != null || !Placements.Same(state.Placement, Placed(target)))) throw new InvalidPatchDefinitionException(NoEdits);

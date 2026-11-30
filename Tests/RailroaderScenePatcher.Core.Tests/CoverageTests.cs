@@ -98,8 +98,7 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
         ((FakeCrossing)controller).Circuits = circuits.Cast<FakeCircuit>().ToList();
     }
     // A read of the crossing's placement that fails, as a native read can.
-    public bool FailRead;
-    public double[] Position(object controller) { if (FailRead) throw new InvalidOperationException("read injected"); return (double[])((FakeCrossing)controller).Position.Clone(); }
+    public double[] Position(object controller) => (double[])((FakeCrossing)controller).Position.Clone();
     public double[] Rotation(object controller) => (double[])((FakeCrossing)controller).Rotation.Clone();
     public bool Active(object controller) => true;
     // Whether a car at the location occupies a registered span of an evaluated circuit, as the controller's loop finds it.

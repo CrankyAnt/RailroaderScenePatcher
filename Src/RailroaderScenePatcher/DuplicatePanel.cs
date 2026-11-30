@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher {
         void BeginDuplicate() {
             var subject = selected ?? CrossingNodeSource();
             if (subject == null || Duplicating || DuplicateReason() != null) return;
-            CancelGizmo(); ClearSnap(); CloseCoverageForm(); CloseEquipmentForm(); EndWorldEditAction();
+            CancelGizmo(); ClearSnap(); CloseCoverageForm(); EndWorldEditAction();
             duplicate.Begin(subject);
             presentation?.RequestRefresh();
         }

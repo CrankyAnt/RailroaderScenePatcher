@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher {
     internal static class SupportedEdits {
         // The edits, in the order Supported edits names them. Activity is named by its button: Disable or Enable.
         internal const string Move = "Move", Rotate = "Rotate", Follow = "Follow a track", Activity = "Activity", Binding = "Set track binding",
-            PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", Equipment = "Edit crossing equipment", BellSound = "Set crossing bell sound",
+            PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", BellSound = "Set crossing bell sound",
             Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set Start derailed";
         internal sealed class Edit {
             internal Edit(string key, string name, string reason) { Key = key; Name = name; Reason = EditReasons.Short(reason); }
@@ -35,8 +35,7 @@ namespace RailroaderScenePatcher {
             internal string ActivitySwitched { get; set; }
             // Why the game would not keep the object disabled, such as a progression that cannot be read.
             internal string DisableProblem { get; set; }
-            // Why the crossing's lights, gates and bells cannot be read now, so that none can be added, edited or removed.
-            internal string EquipmentReason { get; set; }
+            // Why the crossing's bell sound is unavailable.
             internal string BellSoundReason { get; set; }
             internal string DuplicateReason { get; set; }
             // Why the group, crossing object or crossing controller cannot move its parts as a whole.
@@ -51,7 +50,7 @@ namespace RailroaderScenePatcher {
             internal BridgeKind? Bridge { get; set; }
         }
         // The reason that holds the activity edit of a crossing controller: its capability takes its placement, which
-        // moves the grade-crossing setup as a whole, its crossing coverage and its added equipment. A crossing object
+        // moves the grade-crossing setup as a whole, its crossing coverage and bell sound. A crossing object
         // takes only its placement, which moves its crossing without signals as a whole.
         internal const string CrossingNoActivity = "Its activity can't be edited";
         static readonly HashSet<string> MarkerStructures = new HashSet<string>(StringComparer.Ordinal) { CrossingPadScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure };
@@ -102,7 +101,6 @@ namespace RailroaderScenePatcher {
             if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, null)); return InScene(edits, live); }
             if (coverage) {
                 edits.Add(new Edit(Coverage, Coverage, null));
-                edits.Add(new Edit(Equipment, Equipment, live?.EquipmentReason == null ? null : EditReasons.EquipmentUnread));
                 edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
             }
             // An object that holds a track binding: its own reason when the patcher does not edit it, as for every other edit.

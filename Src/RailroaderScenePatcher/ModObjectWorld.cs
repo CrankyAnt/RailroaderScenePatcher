@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher {
         static List<Component> Pads(GameObject crossing) {
             var marker = Native.Type(TrackMarkerWorld.MarkerType);
             if (marker == null) return new List<Component>();
-            return crossing.GetComponentsInChildren(marker, true).Where(m => m != null && m.gameObject != crossing && IsPad(m) && OwnedEquipment.Of(m.gameObject) == null).ToList();
+            return crossing.GetComponentsInChildren(marker, true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
         }
         static bool IsPad(Component marker) => TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder) != null;
         public IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
@@ -269,10 +269,9 @@ namespace RailroaderScenePatcher {
         // What the running game or a mod put below an object is no part of its model and build, so the signature of an
         // object is the same whatever the game has done with it: a mesh the game generated, such as the mesh of a
         // crossing pad, which the game marks as not saved; the bell player a crossing controller made beneath itself;
-        // and a light, gate or bell a mod added to a crossing.
         static bool MadeWhileRunning(Transform child) {
             var go = child.gameObject;
-            if ((go.hideFlags & HideFlags.DontSave) != 0 || go.GetComponent<OwnedEquipment>() != null) return true;
+            if ((go.hideFlags & HideFlags.DontSave) != 0) return true;
             var type = Native.Type(ControllerType); var parent = child.parent;
             var controller = type == null || parent == null ? null : parent.GetComponent(type);
             return controller != null && (type.GetField("_bellPlayer", Native.Flags)?.GetValue(controller) as Component)?.gameObject == go;
@@ -361,7 +360,6 @@ namespace RailroaderScenePatcher {
             var pads = markers.Where(IsPad).ToArray();
             if ((controllerType == null || root.GetComponent(controllerType) == null) && pads.Length == 0) return left;
             foreach (var marker in markers) if (marker.gameObject != root && !IsPad(marker)) left.Add(marker.gameObject);
-            foreach (var owned in root.GetComponentsInChildren<OwnedEquipment>(true)) left.Add(owned.gameObject);
             foreach (var node in root.GetComponentsInChildren<Transform>(true))
                 if (node != root.transform && ModObjects.IsPath(node.name)) left.Add(node.gameObject);
             if (includePadMeshes) return left;
@@ -378,8 +376,7 @@ namespace RailroaderScenePatcher {
         // marker does the same with its marker ID (TrackMarker.OnEnable, OnDisable), so a copy that started with its
         // source's spans or marker IDs would take the source's registrations and remove them when it leaves. The copy
         // therefore holds no circuit and no span: its detection starts empty and is what its mod adds. The whistle signs
-        // of the source, which are no members of the crossing, the lights, gates and bells a mod added to the source,
-        // and the bell player the source's controller made stay with the source. Each pad of the copy takes the
+        // and separately duplicated masts stay with the source, as does the source controller's bell player. Each pad of the copy takes the
         // marker ID given for it and no track location. Nothing here runs for a source that is no crossing.
         static void StandAlone(GameObject made, GameObject sourceBell, IReadOnlyList<string> partMarkerIds) {
             var controllerType = Native.Type(ControllerType);

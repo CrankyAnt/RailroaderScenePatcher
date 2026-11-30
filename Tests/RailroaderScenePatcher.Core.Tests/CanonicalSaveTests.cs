@@ -337,7 +337,6 @@ static class CanonicalSaveTests {
                   "placement": { "rotation": [0, 0, 0, 1], "offset": [1, 2, 3], "track": { "distance": 5.0, "end": "a", "segment": "S1" }, "mode": "trackFollowing" },
                   "relationships": {
                     "crossingSignal": { "z": 1 },
-                    "crossingEquipment": { "gate-b": { "z": 1, "a": 2 }, "gate-a": {} },
                     "crossingCoverage": {
                       "additions": { "siding": { "island": {}, "approachB": {}, "approachA": { "to": { "distance": 2, "end": "a", "segment": "S" }, "from": { "distance": 1, "end": "a", "segment": "S" } } } },
                       "circuits": { "Pzz": { "detach": true }, "Paa": { "detach": true, "island": {}, "bell": { "to": 1, "from": 2, "a": 3 } } }
@@ -443,13 +442,6 @@ static class CanonicalSaveTests {
                           "island": {},
                           "approachB": {}
                         }
-                      }
-                    },
-                    "crossingEquipment": {
-                      "gate-a": {},
-                      "gate-b": {
-                        "a": 2,
-                        "z": 1
                       }
                     },
                     "crossingSignal": {

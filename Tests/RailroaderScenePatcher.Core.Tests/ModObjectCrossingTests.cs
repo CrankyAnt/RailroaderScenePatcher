@@ -153,8 +153,6 @@ static class ModObjectCrossingTests {
             PadsOf[crossing] = new List<KeyValuePair<string, FakeMarker>> { new KeyValuePair<string, FakeMarker>("Crossing Pad", pad) };
         }
         public readonly Builder Builder;
-        // The lights, gates and bells added to a crossing, so equipment edits reach the duplicate as they reach a map crossing.
-        public readonly FakeEquipmentWorld Equipment = new FakeEquipmentWorld();
         public readonly PatchEngine Engine;
         public readonly FakeSpan[] NativeSpans;
         public World() {
@@ -177,7 +175,7 @@ static class ModObjectCrossingTests {
             for (var i = 0; i < OldRiver.Length; i++) Hold(OldRiverPath, OldRiver[i], "Mold" + (i + 1), 20 + 10 * i);
             var scene = new SceneCapabilities(() => Crossings.MapIds) { ModObjectWorld = Builder = new Builder(this), TrackLookup = new TrackLookup() };
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
-            scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, Equipment));
+            scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked));
             scene.Add(new CrossingPadScene(Pads, Capability.Unchecked));
             Engine = new PatchEngine(scene);
         }
@@ -288,8 +286,8 @@ static class ModObjectCrossingTests {
 
     // #38/#160: the previews of the duplicate's edits parse its modification under the scene patch file's key with the
     // modification's own key, so a detached copy of the value keeps the mark that matches. Adding detection (the
-    // guide's Add detection steps), changing that detection, a coverage edit and a bell edit each preview without the
-    // target shape refusal and change nothing, and the added detection and bell then apply.
+    // guide's Add detection steps), changing that detection and editing coverage each preview without a target shape refusal.
+    // Preview leaves the crossing unchanged. Apply adds detection to the duplicate.
     static void EditsOfTheDuplicatePreviewAsTheyApply() {
         var world = new World();
         var session = world.Session(out _, out _);
@@ -305,14 +303,6 @@ static class ModObjectCrossingTests {
         Assert(changed.Ranges?.Count == 3 && changed.Ranges[0].To.Distance == 560, "An edited detection addition supplies the changed routes");
         var coverage = session.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
         Assert(coverage.Error == null || !coverage.Error.StartsWith("Invalid mod object", StringComparison.Ordinal), "A coverage edit of the duplicate previews without the target shape refusal: " + coverage.Error);
-        world.Equipment.Bell(FakeEquipmentWorld.CrossingBell);
-        var bell = new EquipmentAddition("bell", EquipmentAddition.BellPattern, EquipmentSource.ForDefinition(FakeEquipmentWorld.CrossingBell), new Placement(new[] { 10.0, 0, 7 }, Upright));
-        var preview = session.PreviewEquipment(placed.Target, bell, null);
-        Assert(preview.Error == null && world.Equipment.All.Count == 0, "A bell edit of the duplicate previews and changes nothing: " + preview.Error);
-        var added = session.AddEquipment(placed.Target, bell);
-        Assert(added.Applied && world.Equipment.All.Count(a => !a.Destroyed) == 1, "The bell is added to the duplicate: " + added.Error);
-        var removal = session.PreviewEquipment(placed.Target, null, "bell");
-        Assert(removal.Error == null, "The bell's removal previews: " + removal.Error);
     }
 
     // An edit of the original's coverage changes the original alone: the duplicate keeps its own detection.
@@ -754,7 +744,7 @@ static class ModObjectCrossingTests {
     static void DuplicateIsOfferedForACrossingAndAPad() {
         var rows = Map.Observations(out _);
         var controller = rows.Single(r => r.Identity.Path == CrossingPath && r.Family == SceneFamilies.CrossingController);
-        var below = new[] { SceneFamilies.CrossingController, SceneFamilies.CrossingMast, SceneFamilies.CrossingBell, SceneFamilies.CrossingPad, SceneFamilies.TrackSpan, SceneFamilies.TrackMarker, SceneFamilies.AddedEquipment, SceneFamilies.AddedBell, SceneFamilies.ChildObject };
+        var below = new[] { SceneFamilies.CrossingController, SceneFamilies.CrossingMast, SceneFamilies.CrossingBell, SceneFamilies.CrossingPad, SceneFamilies.TrackSpan, SceneFamilies.TrackMarker, SceneFamilies.ChildObject };
         Assert(DuplicateState.Reason(controller, below) == null, "A crossing can be duplicated: " + DuplicateState.Reason(controller, below));
         Assert(DuplicateState.Reason(controller, below.Concat(new[] { SceneFamilies.Milepost })) == DuplicateState.HoldsOtherFamily, "A crossing that holds a milepost is not copied");
         var pad = rows.Single(r => r.Identity.Path == CrossingPath + "/" + PadNames[0]);

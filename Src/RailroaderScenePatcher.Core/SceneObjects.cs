@@ -267,7 +267,7 @@ namespace RailroaderScenePatcher.Core {
         // The name of a crossbuck's entry: the crossbuck's own name at its crossing, as a crossing mast is named, so the
         // crossbucks of the base map read apart and a search finds them by crossing name. Where crossings at other paths
         // share the crossing's name, such as the two Crossing Unprotected - Robbinsville crossings, the name adds the
-        // place the crossing stands at (CrossingEquipment.Place). A crossbuck that the pad marker ID identifies names
+        // place the crossing stands at (ExistingEquipmentPattern.CrossingPlace). A crossbuck that the pad marker ID identifies names
         // that id. The full path stays in the tooltip.
         public static string CrossbuckName(string path, string padMarkerId = null, ISet<string> sharedCrossingNames = null) {
             if (path == null) return null;
@@ -276,7 +276,7 @@ namespace RailroaderScenePatcher.Core {
             var crossing = path.LastIndexOf('/', last - 1);
             var name = path.Substring(crossing + 1, last - crossing - 1);
             var place = sharedCrossingNames != null && sharedCrossingNames.Contains(name) && crossing > 0
-                ? " in " + CrossingEquipment.Place(null, path.Substring(0, crossing).Split('/').Reverse().ToArray()) : "";
+                ? " in " + ExistingEquipmentPattern.CrossingPlace(null, path.Substring(0, crossing).Split('/').Reverse().ToArray()) : "";
             return path.Substring(last + 1) + " at " + name + place + (padMarkerId == null ? "" : " (pad marker " + padMarkerId + ")");
         }
         // The crossing names that crossings at two or more hierarchy paths hold, from the paths of the listed crossbucks.
@@ -957,7 +957,6 @@ namespace RailroaderScenePatcher.Core {
             ConstructionSegmentRule.Check(Segments, target, state?.Segments);
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
-            if (state?.Equipment != null) throw new InvalidOperationException("This object has no supported crossing-equipment relationship.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
             var refusal = (state?.Active == null ? null : (world as IGroupActivityRefusal)?.GroupActivityRefusal(target))
@@ -1119,7 +1118,6 @@ namespace RailroaderScenePatcher.Core {
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Parts do not support track-marker relationships");
             if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
-            if (state?.Equipment != null) throw new InvalidOperationException("Parts do not support crossing-equipment relationships");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
             var refusal = (state?.Active == null ? null : world.ActivityRefusal(target)) ?? (state?.Placement == null ? null : world.PlacementRefusal(target))
