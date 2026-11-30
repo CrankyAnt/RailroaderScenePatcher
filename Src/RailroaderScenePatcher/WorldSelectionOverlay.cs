@@ -360,10 +360,11 @@ namespace RailroaderScenePatcher {
         internal void ClearInteraction() {
             inspectedMark = null;
             labels.Clear();
+            ResetChoiceList();
         }
 
         internal SelectionCandidate[] Pick(SpatialCandidate[] candidates, Camera camera, Vector3 origin, Vector2 pointer,
-            IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup) {
+            IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup, bool choiceListOpen = false) {
             listRow = false;
             isCrossingSetup = false;
             // Native windows can move between the last repaint and this click.
@@ -371,16 +372,18 @@ namespace RailroaderScenePatcher {
             budget.Begin();
             BeginPass(camera);
             if (covered.Any(r => r.Contains(pointer))) return Array.Empty<SelectionCandidate>();
+            if (choiceListOpen && ChoiceBounds.Contains(pointer)) {
+                var row = ChoiceRowAt(pointer);
+                listRow = row != null;
+                return row == null ? Array.Empty<SelectionCandidate>()
+                    : candidates.Where(c => row.Candidate.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
+            }
             var labelHits = labels.Where(s => s.Candidate != null && s.Label.Contains(pointer)).ToArray();
             var shapes = ProjectAll(candidates, camera, origin, chosen, out var measured);
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
             OwnFrames(candidates, shapes, measured, groups, camera, origin);
-            // A row of the list beside the click owns its click. Otherwise a click on a shown square marker reaches
-            // that marker, also where the label of another candidate lies over it. Any other opaque identity label
-            // owns its click; geometry hidden behind it is never selected.
-            var rows = labelHits.Where(s => s.Listed).ToArray();
-            if (rows.Length != 0) { labelHits = rows; listRow = true; }
-            else if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
+            // A shown square marker takes precedence over an ordinary object label.
+            if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
                 || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer)))) labelHits = new Shape[0];
             if (labelHits.Length != 0)
                 return candidates.Where(c => labelHits.Any(s => s.Candidate.Choice.Matches(c.Choice))).Select(c => c.Choice).ToArray();
@@ -390,7 +393,26 @@ namespace RailroaderScenePatcher {
         }
         // Where the last click fell: the list of the candidates of one spot opens beside it.
         Vector2 lastPick;
-        internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; }
+        float choiceScroll, choiceMaxScroll;
+        Rect choiceScrollbar;
+        readonly List<Shape> choiceRows = new List<Shape>();
+        internal Rect ChoiceBounds { get; private set; }
+        internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; ResetChoiceList(); }
+        void ResetChoiceList() {
+            choiceScroll = choiceMaxScroll = 0;
+            ChoiceBounds = choiceScrollbar = default;
+            choiceRows.Clear();
+        }
+        Shape ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Label.Contains(pointer));
+        internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
+        internal void ScrollChoiceList(float wheel) =>
+            choiceScroll = CommandBand.WheelOffset(choiceScroll, wheel,
+                CommandBand.WheelStep(Application.platform == RuntimePlatform.WindowsPlayer, Application.platform == RuntimePlatform.OSXPlayer),
+                choiceMaxScroll + ChoiceBounds.height, ChoiceBounds.height);
+        internal void DrawChoiceScrollbar() {
+            if (choiceMaxScroll > 0)
+                choiceScroll = GUI.VerticalScrollbar(choiceScrollbar, choiceScroll, ChoiceBounds.height, 0, choiceMaxScroll + ChoiceBounds.height);
+        }
         // The candidates a click at the pointer selects (WorldPick.Resolve): the rule of the click and of the hover.
         // A complex that shows as one takes part with its square marker and frame as one object, and
         // stands for its objects. A candidate that is not in view has no marker and no frame to meet the pointer.
@@ -760,7 +782,10 @@ namespace RailroaderScenePatcher {
             var overUi = covered.Any(r => r.Contains(pointer));
             // A group marker's label is no candidate's: the pointer over it keeps the hover of its group. What it says
             // is read before the kept shapes are marked anew.
-            var labelHit = overUi ? null : labels.FirstOrDefault(label => label.Candidate != null && label.Label.Contains(pointer));
+            bool several = pending?.ListOpen == true;
+            var overChoice = several && ChoiceBounds.Contains(pointer);
+            var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)
+                : labels.FirstOrDefault(label => label.Candidate != null && label.Label.Contains(pointer));
             var labelHitChoice = labelHit?.Candidate.Choice;
             var labelHitListed = labelHit != null && labelHit.Listed;
             labels.Clear();
@@ -802,9 +827,8 @@ namespace RailroaderScenePatcher {
             }
             foreach (var kept in projected) if (kept != null) Unmark(kept);
             foreach (var group in groups.Shown) if (group.Shape != null) Unmark(group.Shape);
-            var pointed = pending == null || overUi || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
+            var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
             var under = pointed?.HoveredObjects ?? Array.Empty<int>();
-            var several = pending?.ListOpen == true;
             var offerLabels = several ? pending.Offers.Select(o => o.Label).ToArray() : null;
             for (var index = 0; index < candidates.Length; index++) {
                 var candidate = candidates[index]; var shape = projected[index];
@@ -817,12 +841,9 @@ namespace RailroaderScenePatcher {
                 if (groups.Hidden[index]) {
                     if (!offered || !several) continue;
                     shape = rowHovered ? Project(candidate, camera, origin, Double.PositiveInfinity, out _) : null;
-                    if (shape == null) {
-                        shapes.Add(new Shape { Candidate = candidate, Listed = true, Color = Tone(CommandBand.CandidateMark(false, rowHovered)),
-                            Text = ObjectLabel(candidate, pending.Number(candidate.Choice) + "  ", offerLabels) });
-                        continue;
-                    }
                 }
+                // An open list retains its offers when the camera moves their markers out of view.
+                if (shape == null && offered && several) shape = new Shape { Candidate = candidate };
                 if (shape == null) continue;
                 // A candidate the panel points at, or whose label the pointer is over, is marked as one under the pointer.
                 bool hovered = under.Contains(index) || rowHovered;
@@ -901,14 +922,6 @@ namespace RailroaderScenePatcher {
             var zones = VisibleWorld(uiBounds);
             // The list of one spot stands beside the click; every other label under its own marker.
             var listed = shapes.Where(s => s.Listed).OrderBy(s => pending.Number(s.Candidate.Choice)).ToArray();
-            if (listed.Length != 0 && zones.Count != 0) {
-                var sizes = listed.Select(s => LabelSize(s.Text)).ToArray();
-                var rows = WorldPick.ListBeside(lastPick.x, lastPick.y, sizes.Max(size => size.x), sizes.Select(size => (double)size.y).ToArray(), ScreenRect.FromEdges(0, 0, Screen.width, Screen.height));
-                for (var i = 0; i < listed.Length; i++) {
-                    listed[i].Label = Rect.MinMaxRect((float)rows[i].X, (float)rows[i].Y, (float)rows[i].Right, (float)rows[i].Bottom);
-                    labels.Add(listed[i]);
-                }
-            }
             foreach (var shape in shapes.Where(s => s.Text != null && !s.Listed)) {
                 shape.Label = PlaceLabel(shape, shapes, uiBounds, zones);
                 if (shape.Label.width > 0) labels.Add(shape);
@@ -925,7 +938,8 @@ namespace RailroaderScenePatcher {
                 var ordered = new List<Shape>(shapes.Count);
                 for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (CommandBand.DrawRank(shape.Detailed, shape.Strong) == rank) ordered.Add(shape);
                 foreach (var zone in zones) {
-                    GUI.BeginGroup(zone);
+                    // Repaint-only clipping must not allocate control IDs before the scrollbar.
+                    GUI.BeginClip(zone);
                     try {
                         // Each marker is drawn in the zones it reaches into, not in every zone.
                         foreach (var shape in ordered) if (shape.Marker.width > 0 && zone.Overlaps(MarkerReach(shape))) DrawShape(shape, zone.position);
@@ -934,22 +948,67 @@ namespace RailroaderScenePatcher {
                             var rect = Offset(label.Label, zone.position);
                             GUI.color = Color.white;
                             GUI.DrawTexture(rect, backing);
-                            // The row of the list under the pointer is filled, as the native dropdown marks its row.
-                            if (label.Listed && label.Label.Contains(pointer)) {
-                                var fill = Tone(CommandBand.WorldMark.CandidateHover);
-                                GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
-                                GUI.DrawTexture(rect, Texture2D.whiteTexture);
-                            }
                             GUI.color = label.Color;
                             GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), Texture2D.whiteTexture);
                             GUI.color = Color.white;
                             GUI.Label(rect, label.Text, textStyle);
                         }
-                    } finally { GUI.EndGroup(); }
+                    } finally { GUI.EndClip(); }
                 }
+                if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
+                else DrawChoiceList(listed, zones, pointer, backing);
             } finally { GUI.color = oldColor; GUI.contentColor = oldContent; }
             } finally { observing = false; }
         }
+
+        void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
+            var contents = rows.Select(row => new GUIContent(row.Text)).ToArray();
+            double[] Heights(float width) => contents.Select(content => (double)Mathf.Ceil(textStyle.CalcHeight(content, width))).ToArray();
+            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(contents.Max(content => textStyle.CalcSize(content).x)));
+            var heights = Heights(width);
+            var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(r =>
+                ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax)));
+            var rowWidth = Mathf.Min(width, (float)area.Width);
+            if (rowWidth != width) heights = Heights(rowWidth);
+            var layout = WorldPick.ListBeside(lastPick.x, lastPick.y, rowWidth, heights, area, choiceScroll);
+            var scrollbarWidth = 0f;
+            if (layout.MaxScroll > 0) {
+                scrollbarWidth = Mathf.Min(Mathf.Max(16, GUI.skin.verticalScrollbar.fixedWidth), rowWidth * .5f);
+                var outerWidth = Mathf.Min(rowWidth + scrollbarWidth, (float)area.Width);
+                rowWidth = outerWidth - scrollbarWidth;
+                layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, Heights(rowWidth), area, choiceScroll);
+            }
+            ChoiceBounds = ScreenBounds(layout.Viewport);
+            choiceMaxScroll = (float)layout.MaxScroll;
+            choiceScroll = (float)layout.Scroll;
+            choiceScrollbar = new Rect(ChoiceBounds.x + rowWidth, ChoiceBounds.y, scrollbarWidth, ChoiceBounds.height);
+            choiceRows.Clear();
+            GUI.color = Color.white;
+            GUI.DrawTexture(ChoiceBounds, backing);
+            GUI.BeginClip(ChoiceBounds);
+            try {
+                for (var i = 0; i < rows.Length; i++) {
+                    var visible = layout.VisibleRow(i);
+                    if (visible.Height == 0) continue;
+                    var row = rows[i];
+                    row.Label = new Rect(ChoiceBounds.x, (float)visible.Y, rowWidth, (float)visible.Height);
+                    choiceRows.Add(row);
+                    var rect = new Rect(0, (float)layout.Rows[i].Y - ChoiceBounds.y, rowWidth, (float)layout.Rows[i].Height);
+                    if (row.Label.Contains(pointer)) {
+                        var fill = Tone(CommandBand.WorldMark.CandidateHover);
+                        GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
+                        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+                    }
+                    GUI.color = row.Color;
+                    GUI.DrawTexture(new Rect(0, rect.y, 3, rect.height), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.Label(rect, contents[i], textStyle);
+                }
+            } finally { GUI.EndClip(); }
+        }
+
+        static Rect ScreenBounds(ScreenRect rect) =>
+            Rect.MinMaxRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom);
 
         // What one pass measured of an object that no camera changes: the piece of its boxes the frame outlines
         // (ObjectMarkingGeometry.PieceOf), whether a box was still to be read (Waits) and how many mesh renderers

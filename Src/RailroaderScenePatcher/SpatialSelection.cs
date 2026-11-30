@@ -265,7 +265,7 @@ namespace RailroaderScenePatcher {
             var pending = Pending;
             if (pending == null || pending.InspectOnly) return;
             // A UI click never replaces the pending offers, even if input bounds changed this frame.
-            if (covered.Any(rect => rect.Contains(pointer))) return;
+            if (covered.Any(rect => rect.Contains(pointer)) || (pending.ListOpen && overlay.OverChoiceChrome(pointer))) return;
             var camera = Camera.main;
             if (camera == null) {
                 pending.Offer(Array.Empty<SelectionCandidate>());
@@ -280,6 +280,7 @@ namespace RailroaderScenePatcher {
         internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
             var pending = Pending;
             if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
+            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) return (true, null);
             var camera = Camera.main;
             if (camera == null) return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
             var pick = ResolvePick(pending, camera, pointer, covered);
@@ -301,7 +302,7 @@ namespace RailroaderScenePatcher {
 
         PickResult ResolvePick(PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
             var current = Offered(pending.Kind, pending.InspectOnly);
-            var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup);
+            var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup, pending.ListOpen);
             return new PickResult(current, hits, listRow, isCrossingSetup);
         }
 
@@ -388,6 +389,12 @@ namespace RailroaderScenePatcher {
             source = null;
             candidates = Array.Empty<SpatialCandidate>();
             excluded = null;
+        }
+
+        internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
+        internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
+        internal void DrawChoiceScrollbar() {
+            if (Pending?.ListOpen == true) overlay.DrawChoiceScrollbar();
         }
 
         // trackPoint is the inspected starter placement marker's track point in map coordinates, or null; cut is the track

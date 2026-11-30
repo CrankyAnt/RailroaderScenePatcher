@@ -45,6 +45,24 @@ namespace RailroaderScenePatcher.Core {
         // A single grade-crossing setup was picked, and every offered object is listed by that setup.
         public bool IsCrossingSetup { get; }
     }
+
+    public sealed class ChoiceListLayout {
+        internal ChoiceListLayout(ScreenRect viewport, IReadOnlyList<ScreenRect> rows, double scroll, double maxScroll) {
+            Viewport = viewport; Rows = rows; Scroll = scroll; MaxScroll = maxScroll;
+        }
+        public ScreenRect Viewport { get; }
+        public IReadOnlyList<ScreenRect> Rows { get; }
+        public double Scroll { get; }
+        public double MaxScroll { get; }
+
+        public ScreenRect VisibleRow(int index) {
+            var row = Rows[index];
+            var top = Math.Max(Viewport.Y, row.Y);
+            var bottom = Math.Min(Viewport.Bottom, row.Bottom);
+            return bottom <= top ? default : ScreenRect.FromEdges((float)row.X, (float)top, (float)row.Right, (float)bottom);
+        }
+    }
+
     // Which candidate a click selects, and so which one the pointer marks before the click. One rule for every world
     // choice: Select in world, a replacement object, segment or node, and the snap and follow picks.
     public static class WorldPick {
@@ -119,21 +137,45 @@ namespace RailroaderScenePatcher.Core {
                 objects.All(i => Listed(onlyGroup, i));
             return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
         }
-        // The rows of the list a click on one spot opens, next to the pointer: to its right and from its height down,
-        // or to its left without room on the right, moved up when the list would leave the screen at the bottom. The
-        // rows are as wide as the widest and stand directly under one another.
-        public static IReadOnlyList<ScreenRect> ListBeside(double x, double y, double width, IReadOnlyList<double> heights, ScreenRect screen) {
+        // Use the space that can show the most of the list, with the click as the anchor when several areas fit.
+        public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
+            IEnumerable<ScreenRect> available) {
+            var total = ListHeight(heights);
+            return available.Select(area => new { Area = area, View = ListViewport(x, y, width, total, area) })
+                .OrderByDescending(item => item.View.Width * item.View.Height)
+                .ThenBy(item => Math.Max(0, Math.Max(item.View.X - x, x - item.View.Right)) +
+                    Math.Max(0, Math.Max(item.View.Y - y, y - item.View.Bottom)))
+                .ThenByDescending(item => item.View.X)
+                .Select(item => item.Area).FirstOrDefault();
+        }
+
+        static double ListHeight(IReadOnlyList<double> heights) =>
+            heights.Sum() + ObjectMarkingGeometry.LabelStack * Math.Max(0, heights.Count - 1);
+
+        static ScreenRect ListViewport(double x, double y, double width, double height, ScreenRect area) {
             const double gap = 16;
-            var total = heights.Sum() + ObjectMarkingGeometry.LabelStack * Math.Max(0, heights.Count - 1);
-            var left = x + gap + width <= screen.Right ? x + gap : x - gap - width;
-            left = Math.Max(screen.X, Math.Min(left, screen.Right - width));
-            var top = Math.Max(screen.Y, Math.Min(y, screen.Bottom - total));
+            width = Math.Min(width, area.Width);
+            height = Math.Min(height, area.Height);
+            var left = x + gap + width <= area.Right ? x + gap : x - gap - width;
+            left = Math.Max(area.X, Math.Min(left, area.Right - width));
+            var top = Math.Max(area.Y, Math.Min(y, area.Bottom - height));
+            return ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
+        }
+
+        // A bounded viewport beside the click. Row coordinates move with scroll, but only their visible parts take clicks.
+        public static ChoiceListLayout ListBeside(double x, double y, double width, IReadOnlyList<double> heights,
+            ScreenRect area, double scroll = 0) {
+            var total = ListHeight(heights);
+            var viewport = ListViewport(x, y, width, total, area);
+            var maxScroll = Math.Max(0, total - viewport.Height);
+            scroll = Math.Max(0, Math.Min(scroll, maxScroll));
+            var top = viewport.Y - scroll;
             var rows = new List<ScreenRect>();
             foreach (var height in heights) {
-                rows.Add(ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height)));
+                rows.Add(ScreenRect.FromEdges((float)viewport.X, (float)top, (float)viewport.Right, (float)(top + height)));
                 top += height + ObjectMarkingGeometry.LabelStack;
             }
-            return rows;
+            return new ChoiceListLayout(viewport, rows, scroll, maxScroll);
         }
     }
 }
