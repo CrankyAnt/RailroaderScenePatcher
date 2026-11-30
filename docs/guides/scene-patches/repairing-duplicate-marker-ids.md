@@ -17,12 +17,12 @@ Two groups of scene markers in the base-game map share a marker ID:
 
 Use this guide when either of these is true:
 
-- An active generic track marker shows the detected problem `Duplicate marker ID <id> is shared with <N> other scene markers. Give one of them a replacement ID to repair it.`
-- An edit of a holder is refused, such as **Enable**, a new track location, or **Follow**. The refusal starts with `Duplicate marker ID <id> is used by <N> scene markers`, and it names each holder with its activity. For a generic track marker it ends with `Give one of them a replacement ID to repair it.`
+- An enabled supported scene marker shows the detected problem `Duplicate marker ID <id> is shared with <N> other scene markers. Give one of them a replacement ID to repair it.`
+- An edit of a holder is refused, such as **Enable**, a new track location, or **Follow**. The refusal starts with `Duplicate marker ID <id> is used by <N> scene markers`, and it names each holder with its activity. For a supported scene marker it ends with `Give one of them a replacement ID to repair it.`
 
-Under **Dependencies** on the **Object** tab, the explanation lists every holder of the duplicate marker ID. Only an active generic track marker that can receive a replacement ID shows a detected problem.
+Under **Dependencies** on the **Object** tab, the explanation lists every holder of the duplicate marker ID. Enabled Generic track markers, mileposts, starter placement markers, and crossing pad markers can show this problem. A signal can share the ID and appear among the holders. The inventory lists the problem and the repair on the supported marker.
 
-An inactive holder has no detected problem. Its explanation still ends with `Give one of them a replacement ID to repair it.`, and the **Object** tab offers **Repair duplicate ID** and **Set replacement ID on the Connections tab**. Its **Detected problems** section reads `None while this marker is inactive. The patcher refuses changes to its activity, binding, and track-following placement until its duplicate marker ID is repaired.` Crossing pads, mileposts, starter placement markers, and unsupported generic markers show the explanation without a problem or repair action.
+An inactive holder has no detected problem. Its explanation still ends with `Give one of them a replacement ID to repair it.`, and the **Object** tab offers **Repair duplicate ID** and **Set replacement ID on the Connections tab**. Its **Detected problems** section reads `None while this marker is inactive. The patcher refuses changes to its activity, binding, and track-following placement until its duplicate marker ID is repaired.`
 
 Each repair changes one holder, and each replacement ID belongs to one marker. Use a separate replacement ID for every holder you repair. Edits of a holder that keeps the shared ID stay refused until all other holders have their own IDs. To write the file for this case, see [order a holder that keeps the shared ID](#order-a-holder-that-keeps-the-shared-id).
 
@@ -30,7 +30,7 @@ Each repair changes one holder, and each replacement ID belongs to one marker. U
 
 1. Open **Scene Patcher**, click **Refresh** in the command band, and select the row of the marker you want to change in the outliner.
 1. On the **Connections** tab, find the **Replacement marker ID** section. From the **Object** tab, click **Set replacement ID on the Connections tab** below the **Detected problems** section to open it. The **Also using** caption gives the underlying ID. The list below it names the other scene markers that use that ID. To give the replacement ID to one of them instead, click **Select** beside its name. The patcher inspects that marker and opens its **Connections** tab. **Select** also closes an open coverage or equipment form.
-1. Click **Generate** beside **Replacement ID**, or type an unused ID in that field. **Generate** fills the field with a random ID made of letters and digits. It checks the ID against scene markers, game registrations, map objects in the map context, and other replacement IDs in the scene patch file. You can edit the generated ID. Follow the instruction below the field: `Click Generate or enter an unused ID. Don't use another marker's ID or a segment ID. Enter at least one character, with no spaces at either end. Don't start the ID with passengerStop: or flare:.`
+1. Click **Generate** beside **Replacement ID**, or type an unused ID in that field. **Generate** fills the field with a random ID made of letters and digits. It checks the ID against scene markers, game registrations, map objects in the map context, and IDs declared in applicable loaded scene patch files, including unsaved edits in the active file. You can edit the generated ID. Follow the instruction below the field: `Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.`
 1. Click **Set replacement ID**. The result appears in the footer's message area under **Marker ID**.
 1. Set the activity or the track location of the marker. Click **Enable** or **Disable** on the **Object** tab, or enter the location and click **Set** at the bottom of the **Connections** tab. The repaired marker accepts these edits. The other holders do not change.
 
@@ -38,7 +38,7 @@ If **Generate** can't find an unused ID, the field keeps its value. Look under *
 
 **Set replacement ID** is unavailable if the field is empty, contains only spaces, already contains the marker's current ID, begins with a reserved prefix, or begins or ends with a space. Its tooltip explains why.
 
-The **Replacement marker ID** section is disabled for objects outside the **Generic track marker** family. Its tooltip reads `Only the Generic track marker family.` Marker type **Generic** alone isn't enough: mileposts and starter placement markers can also have that type. The section is also disabled for a generic track marker whose underlying ID is unique, unless this mod already sets a replacement ID.
+The **Replacement marker ID** section is available when a supported scene marker shares its underlying ID or this mod already sets a replacement ID.
 
 After **Set replacement ID**, the caption above the other holders changes from **Also using** to **Still using** and includes the underlying ID, for example `Still using Mg6m, the underlying ID`. The list names the holders that keep that ID. The selected marker now has a unique replacement ID, so its detected problem disappears. The other holders keep sharing the underlying ID until each has its own.
 
@@ -136,16 +136,16 @@ Without `markerId`, the marker keeps its ID. A modification with `markerId` requ
 
 Before changing anything, the patcher checks the following rules. A refusal leaves the marker and its registrations unchanged.
 
-- **Target.** Only an object in the **Generic track marker** family takes a replacement ID: a target with the structure `track-marker-v1`. A modification with `markerId` on any other target fails with `Only objects in the Generic track marker family can have a replacement ID.` Such targets include crossing pads, mileposts, starter placement markers, and objects that are not markers. The other modifications of the file still apply.
+- **Target.** Generic track markers, mileposts, starter placement markers, and crossing pad markers can take a replacement ID. Other targets refuse the modification.
 - **Empty and invalid values.** The patcher refuses an empty or whitespace-only ID and any value that isn't a string, including `null`. It also refuses an ID that begins or ends with a space because it would look like another ID.
 - **Reserved prefixes.** An ID that begins with `passengerStop:` or `flare:` is refused. The game uses these prefixes for its own track registrations.
 - **Uniqueness.** The ID must not be used by another scene marker, by a graph registration of an object that is not a scene marker, or by a map object of the loaded map context. The refusal names the user, for example `Replacement ID <id> is already used by the scene marker <scene/path>. Choose an ID that no other scene marker uses.`
 - **Map objects not loaded.** When the game has not loaded the map object manager, every replacement ID is refused with `The game hasn't loaded the map objects in the map context, so replacement ID <id> couldn't be checked against them. Try again after the map has loaded.` The patcher does not treat an unchecked ID as free.
-- **Load order.** The check uses the world's state when the modification applies. If an earlier scene patch file in load order has already given the ID to a marker, the patcher refuses the later modification. The earlier modification stays applied.
+- **Multiple scene patch files.** If applicable loaded scene patch files declare the same new ID, the patcher refuses every declaration before any applies. The Player log names the ID and the mods in a single warning. The files' other modifications still apply.
 - **One scene patch file.** If two modifications of one scene patch file give the same ID, both fail with `Replacement ID <id> is used by more than one modification; a replacement ID names one marker in its scene patch file`.
 - **Order within a modification.** The replacement ID applies before the marker's track binding, its track following, and its activity. One modification can therefore give the ID and then enable, rebind, or make the marker follow a track. Without the ID, the game-registration rule refuses that edit for a holder of a duplicate marker ID.
 - **Other holders.** If the marker is active and its binding resolves, its registration moves to the new ID. Every other holder of the old ID keeps its registration.
-- **Editing.** Scene patch editing offers the **Replacement marker ID** section only for a generic track marker whose underlying ID another scene marker shares, or whose modification already sets a replacement ID.
+- **Editing.** Scene patch editing offers the **Replacement marker ID** section for a supported scene marker whose underlying ID another scene marker shares, or whose modification already sets a replacement ID.
 
 ## Limits
 

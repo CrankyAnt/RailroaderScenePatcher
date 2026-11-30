@@ -347,17 +347,19 @@ namespace RailroaderScenePatcher.Core {
         // The segment the selected role's From end, or with to its To end, currently lies on, or null when the circuit or
         // role has no span.
         public SelectionIdentity RoleSegment(object target, string circuit, int role, bool to = false) {
+            var span = CircuitSpans(target, circuit).ElementAtOrDefault(role);
+            var range = span == null ? null : world.Range(span);
+            var segment = range == null ? null : to ? range.To.Segment : range.From.Segment;
+            return String.IsNullOrWhiteSpace(segment) ? null : SelectionIdentity.Graph(SelectionKind.TrackSegment, segment);
+        }
+        public IReadOnlyList<object> CircuitSpans(object target, string circuit) {
             foreach (var set in world.Circuits(target)) {
                 var spans = world.Spans(set);
                 var island = spans.ElementAtOrDefault(1);
                 var key = CircuitSpanProblems.CircuitKey(island == null ? null : world.SpanId(island), world.AdditionKey(set));
-                if (key != circuit) continue;
-                var span = spans.ElementAtOrDefault(role);
-                var range = span == null ? null : world.Range(span);
-                var segment = range == null ? null : to ? range.To.Segment : range.From.Segment;
-                return String.IsNullOrWhiteSpace(segment) ? null : SelectionIdentity.Graph(SelectionKind.TrackSegment, segment);
+                if (key == circuit) return spans;
             }
-            return null;
+            return Array.Empty<object>();
         }
         public const string NoCircuits = "The crossing has no circuits";
         bool IsModObject(object target) => world is IModObjectCrossings made && made.IsModObject(target);

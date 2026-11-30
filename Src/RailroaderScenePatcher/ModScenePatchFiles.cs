@@ -82,7 +82,9 @@ namespace RailroaderScenePatcher {
         }
         // The mods carrying a scene patch file, in Railroader's load order (AssetPackManager.OrderedPacks). In the native map editor only the
         // edited mod is returned, marked as edit target. Whether a mod applies is decided by LoadedMod and the engine.
-        internal static IReadOnlyList<LoadedMod> Discover() {
+        internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
+        internal static IReadOnlyList<LoadedMod> DiscoverMarkerClaimSources() => Discover(onlyEditedMod: false);
+        static IReadOnlyList<LoadedMod> Discover(bool onlyEditedMod) {
             var manager = Native.Read(Native.Type("Model.Database.AssetPackManager"), "Shared");
             var mods = Native.Read(manager, "OrderedPacks") as IEnumerable;
             if (mods == null) throw new InvalidOperationException("Load order unavailable");
@@ -101,14 +103,15 @@ namespace RailroaderScenePatcher {
                     var store = Native.Read(entry, "Store");
                     identifier = Native.Read(store, "Identifier")?.ToString();
                     var root = Path.GetFullPath((string)Native.Read(store, "BasePath"));
-                    if (editedModRoot != null && !String.Equals(root, editedModRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    var editTarget = editedModRoot != null && String.Equals(root, editedModRoot, StringComparison.OrdinalIgnoreCase);
+                    if (onlyEditedMod && editedModRoot != null && !editTarget) continue;
                     var path = Path.Combine(root, "Data", "scene-patches.json");
                     if (!File.Exists(path)) continue;
                     if (String.IsNullOrWhiteSpace(identifier)) throw new InvalidOperationException("Mod identifier unavailable");
                     string info = null, json = null, error = null;
                     try { info = ReadUtf8(Path.Combine(root, "Info.json")); json = ReadUtf8(path); }
                     catch (Exception e) { error = "Cannot read scene patch file or supplying metadata: " + e.GetType().Name; }
-                    var mod = error == null ? LoadedMod.Read(identifier, info, json, editedModRoot != null) : new LoadedMod(new PatchSource(identifier, identifier, null), null, null, editedModRoot != null, error);
+                    var mod = error == null ? LoadedMod.Read(identifier, info, json, editTarget) : new LoadedMod(new PatchSource(identifier, identifier, null), null, null, editTarget, error);
                     found.Add(mod);
                 } catch (Exception e) {
                     // One unreadable mod entry does not hide the mods after it.

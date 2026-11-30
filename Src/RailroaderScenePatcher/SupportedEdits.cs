@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher {
                 ?? (enabled ? live?.DisableProblem : null) ?? CommandBand.ActivityReason(!enabled, FollowsGroup(entry))));
             if (starter) {
                 edits.Add(new Edit(TrackLocation, TrackLocation, null));
-                edits.Add(new Edit(MarkerId, MarkerId, EditReasons.Replacement));
+                edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
                 edits.Add(new Edit(Wreck, Wreck, CommandBand.WreckReason(live?.StartersError, entry.Bindings.Where(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).ToArray())));
                 return InScene(edits, live);
             }

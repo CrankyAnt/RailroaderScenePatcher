@@ -42,7 +42,7 @@ Open the pad's **Connections** tab. When **Segment** names a loaded segment, the
 
 Drag the arrow along the track or drag the square in the ground plane. The gizmo follows the nearest point on the entered segment and stops at either end. **End** and **Distance** update as you drag, and the patcher marks **End A** and **End B** in the world. The gizmo always measures from end `a`, the end used to store the binding.
 
-The pad stays in place while you drag. Release the mouse button to set the binding and rebuild the pad there, just as clicking **Set** does for the location in the fields. Press Escape during the drag to keep the current binding and restore the fields. If you release where you started, the binding stays as it was.
+The pad rebuilds along the track as you drag. Release the mouse button to set the binding at the final location, just as clicking **Set** does for the location in the fields. Press Escape during the drag to restore the pad and the fields. If you release where you started, the binding stays as it was.
 
 The patcher checks the target before it changes anything: the segment must exist in the loaded track graph and contain the distance. A missing segment, a distance beyond the segment, or an end other than `a` or `b` refuses the edit, and a refused distance names the segment's length; the pad keeps its binding, registration, and geometry.
 

@@ -145,6 +145,11 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
         public bool RewritesRegistration(object target, ObjectState state) => Owner(target) is IMarkerIdScene ids && ids.RewritesRegistration(target, state);
         public string MarkerIdRefusal(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
+        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) {
+            var owner = Owner(target);
+            if (owner is IMarkerIdReadouts markers) markers.PreflightMarkerId(target, id);
+            else owner.Preflight(target);
+        }
         string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) =>
             ReplacementMarkerIds.CheckUse(Owner(target) as IMarkerIdScene, target, id, out windowReason);
         // An identical instance that stands in for a missing original was resolved by no capability: the marker ID

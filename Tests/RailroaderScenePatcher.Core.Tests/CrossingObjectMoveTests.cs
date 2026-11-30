@@ -64,9 +64,12 @@ static class CrossingObjectMoveTests {
         }
         public IEnumerable<string> MapIds => new[] { "map" };
         public IReadOnlyList<object> Find(string scene, string path) => All.Where(n => n.Crossbuck && n.Path == path).Cast<object>().ToList();
-        public IReadOnlyList<KeyValuePair<object, string>> CrossbucksAt(string scene, string path) {
+        public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) {
             var found = All.Where(n => n.Crossbuck && n.Path == path).ToList();
-            return found.Select(n => new KeyValuePair<object, string>(n, n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId)).ToList();
+            return found.Select(n => {
+                var id = n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId;
+                return new CrossbuckPadIdentity(n, id, id);
+            }).ToList();
         }
         public string Refusal(object group) => null;
         public string DisableRefusal(object target) => null;

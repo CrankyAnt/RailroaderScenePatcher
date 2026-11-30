@@ -248,7 +248,15 @@ namespace RailroaderScenePatcher {
         bool choosingCoverageTo;
         readonly CoverageFormFields coverageForm = new CoverageFormFields();
         string[] coverageFields => coverageForm.Values;
-        sealed class PreparedCoverage { internal string Circuit, Addition; internal CircuitCoverage Value; internal CoveragePreview Preview; }
+        sealed class PreparedCoverage {
+            internal string Circuit, Addition;
+            internal CircuitCoverage Value;
+            internal CoveragePreview Preview;
+            internal CoverageRoutes Routes;
+            string[] draft;
+            internal void CaptureDraft(string[] fields) => draft = (string[])fields.Clone();
+            internal bool Matches(string[] fields) => draft.SequenceEqual(fields) && (Routes == null || Routes.Current);
+        }
         PreparedCoverage preparedCoverage;
         // A light or gate being added or edited: the chosen source, seven fields (ID, position x/y/z, rotation x/y/z in
         // degrees) and the previewed change, which holds the addition to add or the ID to remove. Null source: no form open.
@@ -421,6 +429,7 @@ namespace RailroaderScenePatcher {
                 PatcherLog.Debug("The patcher couldn't prepare to change spawn points: " + e.GetBaseException().Message);
             }
             engine = new PatchEngine(capabilities);
+            if (inMapEditor) engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
             nativeDiagnostics = new NativePatchDiagnostics(Report);
             runtime = new PatchRuntime(engine, nativeDiagnostics, Version, Application.version);
         }
@@ -943,8 +952,9 @@ namespace RailroaderScenePatcher {
                 // While a gizmo is active the placement of its target is this patcher's own preview: a pass would compare it
                 // with the snapshot and mark the inventory stale. The pass stops when the gizmo starts and waits until
                 // it ended and its target was observed again, after a release and after a cancellation alike.
-                if (gizmo?.Active == true) inventory.CancelFreshnessCheck();
-                if (!Requests.Pending && gizmo?.Active != true && refreshFrame == 0 && replayFrame == 0 && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
+                var previewing = gizmo?.Active == true || PadGizmoDragging;
+                if (previewing) inventory.CancelFreshnessCheck();
+                if (!Requests.Pending && !previewing && refreshFrame == 0 && replayFrame == 0 && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
                     Step(urgentCheck ? EditCheckBudgetMs : InventoryCheckBudgetMs);
                     if (!inventory.CheckInProgress) { nextInventoryCheck = Time.unscaledTime + 5f; urgentCheck = false; }
                 }
@@ -1015,7 +1025,7 @@ namespace RailroaderScenePatcher {
         // Objects of the edited scene patch file that follow a track move with it, a few times a second. No scene patch file or history changes.
         string surfaceStamp;
         void FollowTracks() {
-            if (attachment == null || gizmo?.Active == true || Time.unscaledTime < nextTrackFollow) return;
+            if (attachment == null || gizmo?.Active == true || PadGizmoDragging || Time.unscaledTime < nextTrackFollow) return;
             nextTrackFollow = Time.unscaledTime + 0.25f;
             try {
                 if (!attachment.Session.HasTrackFollowing) return;
@@ -1159,7 +1169,7 @@ namespace RailroaderScenePatcher {
                 // A selected station map icon shows the map's icon at its place, below its marking.
                 if (StationMapIconRules.ShowsMapIcon(selected) && selected.Handle is GameObject icon && icon != null)
                     WorldMapIcon.Draw(icon, icon.transform.position, covered);
-                selection.Draw(selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), CrossingNodeFrame(), MarkedEnds());
+                selection.Draw(selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), CrossingNodeFrame(), MarkedEnds(), ShownCoverageRoutes());
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
             }
@@ -1471,7 +1481,7 @@ namespace RailroaderScenePatcher {
             : gizmo?.Active == true || PadGizmoDragging ? "Complete or cancel the gizmo to edit." : null;
         static bool Alive(SceneObservation entry) => entry?.Handle is GameObject live && live != null;
         void ResetSnapState() { preparedSnap = null; choosingSnap = false; }
-        void ResetConnectionsPreview() { choosingCoverageRole = null; preparedCoverage = null; preparedEquipment = null; }
+        void ResetConnectionsPreview() { choosingCoverageRole = null; preparedCoverage = null; appliedCoverageRoutes = null; preparedEquipment = null; }
         void ClearSnap() { ResetSnapState(); ResetConnectionsPreview(); EndWorldEditAction(); }
         void DiscardSnap() {
             if (Requests.Place == SnapPlace) CancelRequest("you cancelled the snap before the action could run");
@@ -1625,11 +1635,22 @@ namespace RailroaderScenePatcher {
         }
         // The preview compares the scene as an edit does: without a blocking scan.
         void PrepareCoverage(PatchEditingSession session, TargetIdentity identity, string circuit, CircuitCoverage value, string addition) {
+            preparedCoverage = null; appliedCoverageRoutes = null;
+            var draft = (string[])coverageFields.Clone();
             Queue(CoveragePlace, "Coverage preview", pin => {
                 CoveragePreview preview;
-                try { preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected)); }
-                catch (Exception e) { feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); preparedCoverage = null; return; }
-                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview };
+                CoverageRoutes routes = null;
+                try {
+                    preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(selected)) : session.PreviewAddition(identity, addition, value, pin(selected));
+                    if (preview.Ranges != null) routes = PreviewCoverageRoutes(preview.Ranges);
+                }
+                catch (Exception e) {
+                    feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
+                    presentation?.RequestRefresh();
+                    return;
+                }
+                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes };
+                preparedCoverage.CaptureDraft(draft);
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
                 else feedback.Report(CoveragePlace, CommandBand.PreviewReport("Coverage", null, preview.Unchanged));
@@ -1672,7 +1693,8 @@ namespace RailroaderScenePatcher {
             equipmentLabel = InventoryPresentationState.EquipmentSourceName(candidate);
             var path = candidate.Source.Path ?? candidate.Source.Definition;
             var name = candidate.Name ?? path.Substring(path.LastIndexOf('/') + 1);
-            equipmentFields[0] = session.NewEquipmentId(name.ToLowerInvariant().Replace(' ', '-') + "-added");
+            equipmentIdStem = name.ToLowerInvariant().Replace(' ', '-') + "-added";
+            equipmentFields[0] = session.NewEquipmentId(equipmentIdStem);
             for (var i = 1; i < 7; i++) equipmentFields[i] = i < 4 ? "" : "0";
             if (selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return;
             FillEquipment(EquipmentPlacement.Propose(candidate.Position, candidate.Rotation, candidate.CrossingPosition, candidate.CrossingRotation, selected.Position.ToArray(), selected.Rotation.ToArray()));
@@ -1730,6 +1752,7 @@ namespace RailroaderScenePatcher {
         }
         // The ID of the addition the open form edits, or null for a new addition from Use.
         string equipmentEdited;
+        string equipmentIdStem;
         // After a setup move or native history step the open form for an addition reads its current map placement.
         // During a move its edited fields stay as entered. A new or removed addition's values stay as entered too.
         void ReadOpenEquipment(bool keepDraft = false) {
