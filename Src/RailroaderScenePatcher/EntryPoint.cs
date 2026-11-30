@@ -943,8 +943,9 @@ namespace RailroaderScenePatcher {
                 // While a gizmo is active the placement of its target is this patcher's own preview: a pass would compare it
                 // with the snapshot and mark the inventory stale. The pass stops when the gizmo starts and waits until
                 // it ended and its target was observed again, after a release and after a cancellation alike.
-                if (gizmo?.Active == true) inventory.CancelFreshnessCheck();
-                if (!Requests.Pending && gizmo?.Active != true && refreshFrame == 0 && replayFrame == 0 && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
+                var previewing = gizmo?.Active == true || PadGizmoDragging;
+                if (previewing) inventory.CancelFreshnessCheck();
+                if (!Requests.Pending && !previewing && refreshFrame == 0 && replayFrame == 0 && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
                     Step(urgentCheck ? EditCheckBudgetMs : InventoryCheckBudgetMs);
                     if (!inventory.CheckInProgress) { nextInventoryCheck = Time.unscaledTime + 5f; urgentCheck = false; }
                 }
@@ -1015,7 +1016,7 @@ namespace RailroaderScenePatcher {
         // Objects of the edited scene patch file that follow a track move with it, a few times a second. No scene patch file or history changes.
         string surfaceStamp;
         void FollowTracks() {
-            if (attachment == null || gizmo?.Active == true || Time.unscaledTime < nextTrackFollow) return;
+            if (attachment == null || gizmo?.Active == true || PadGizmoDragging || Time.unscaledTime < nextTrackFollow) return;
             nextTrackFollow = Time.unscaledTime + 0.25f;
             try {
                 if (!attachment.Session.HasTrackFollowing) return;
