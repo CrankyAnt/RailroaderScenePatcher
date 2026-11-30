@@ -22,15 +22,15 @@ namespace RailroaderScenePatcher {
 
         internal void ForgetSelection() => revealed = null;
 
-        internal (bool ForceExpand, IReadOnlyList<string> OpenPath) Update(string search, string selected, IReadOnlyList<string> ancestors) {
+        internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection) Update(string search, string selected, IReadOnlyList<string> ancestors) {
             var cleared = searching && String.IsNullOrEmpty(search);
             searching = !String.IsNullOrEmpty(search);
-            if (searching) return (true, Array.Empty<string>());
+            if (searching) return (true, Array.Empty<string>(), false);
 
             var reveal = selected != null && (cleared || revealed != selected || !revealedPath.SequenceEqual(ancestors));
             revealed = selected;
             revealedPath = ancestors;
-            return (false, reveal ? ancestors : Array.Empty<string>());
+            return (false, reveal ? ancestors : Array.Empty<string>(), cleared && selected != null);
         }
     }
 

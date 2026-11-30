@@ -8,22 +8,26 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher {
     // The native controller restores the saved offset on the next frame and may then scroll to its selection.
-    // Apply the highlight after that restore so the selected row cannot shift the viewport during a rebuild.
+    // Apply the highlight after that restore. Only clearing the search scrolls to the selected row.
     internal sealed class OutlineSelectionAfterLayout : MonoBehaviour {
         UIOutlineViewController outline;
         UIState<string> selection;
         string key;
+        bool scrollToSelection;
         int restoreFrame;
 
-        internal void Set(UIOutlineViewController view, UIState<string> state, string selectedKey) {
-            outline = view; selection = state; key = selectedKey;
+        internal void Set(UIOutlineViewController view, UIState<string> state, string selectedKey, bool scroll) {
+            outline = view; selection = state; key = selectedKey; scrollToSelection = scroll;
         }
 
         void OnEnable() => restoreFrame = Time.frameCount + 1;
 
         void LateUpdate() {
             if (Time.frameCount < restoreFrame) return;
-            if (selection.Value == null) outline.SetSelected(key);
+            if (selection.Value == null) {
+                outline.SetSelected(key);
+                if (scrollToSelection) outline.ScrollToVisible(key);
+            }
             Destroy(this);
         }
     }

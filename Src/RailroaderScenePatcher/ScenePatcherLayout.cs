@@ -571,7 +571,8 @@ namespace RailroaderScenePatcher {
                     presentation.Action(() => { if (!AskBeforeOutlinerSelection(observation, observation.DisplayName, () => SelectOutlinerRow(observation, true))) SelectOutlinerRow(observation, false); })();
                 });
                 outline.ForceExpand = expansion.ForceExpand;
-                if (selectedKey != null) outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey);
+                if (selectedKey != null)
+                    outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, expansion.ScrollToSelection);
                 // A row's tooltip waits as long as a button's, also while the pointer moves from row to row.
                 if (outline.GetComponent<OutlineTooltipDelay>() == null) outline.gameObject.AddComponent<OutlineTooltipDelay>();
                 (outline.GetComponent<OutlineNameFit>() ?? outline.gameObject.AddComponent<OutlineNameFit>()).Use(fittedRows);
