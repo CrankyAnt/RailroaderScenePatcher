@@ -24,6 +24,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/InspectedOutput.cs" Link="InspectedOutput.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/HierarchyDependencies.cs" Link="HierarchyDependencies.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/MarkerPattern.cs" Link="MarkerPattern.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/Native.cs" Link="Native.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/NativeCulling.cs" Link="NativeCulling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/NativeMarkerLocation.cs" Link="NativeMarkerLocation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/NativeMarkerWarnings.cs" Link="NativeMarkerWarnings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Src/RailroaderScenePatcher/InstanceSubscription.cs" Link="InstanceSubscription.cs" />

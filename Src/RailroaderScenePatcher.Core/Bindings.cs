@@ -521,6 +521,8 @@ namespace RailroaderScenePatcher.Core {
         public void CheckRelationships(object target, ObjectState state) {
             relationship.CheckRelationships(target, state);
         }
+        internal void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
+            relationship.CheckRelationships(target, state, priorRenames);
         sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Authored; }
         public object Capture(object target) => new Taken {
             Inner = relationship.Capture(target), Placed = placed?.Contains(target) == true,
@@ -699,7 +701,7 @@ namespace RailroaderScenePatcher.Core {
             windowReason = null;
             return world.DependentProblem(target);
         }
-        internal void CheckRelationships(object target, ObjectState state) {
+        internal void CheckRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames = null) {
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             // A replacement ID applies first: a marker that leaves a duplicate marker ID holds an id of its own
@@ -717,7 +719,9 @@ namespace RailroaderScenePatcher.Core {
             var dependent = renames || Changes(target, state) ? null : DependentProblem(target, out dependentReadout);
             if (!renames && (Changes(target, state) || dependent != null)) {
                 var holders = Holders(target);
-                if (holders != null && holders.Duplicate) {
+                if (holders != null && holders.Duplicate && (priorRenames == null ||
+                    holders.Holders.Any(holder => !ReferenceEquals(holder.Handle, target) &&
+                        (!priorRenames.TryGetValue(holder.Handle, out var newId) || newId == holders.Id)))) {
                     if (dependent != null) throw Mismatched(holders, target, dependent, dependentReadout ?? dependent);
                     throw new InvalidPatchDefinitionException(Refused(holders, target), holders.WindowRefusal(target, ids != null));
                 }

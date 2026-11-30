@@ -36,6 +36,7 @@ static class DiagnosticTests {
             "A patcher failure names only the maintainer as whom to report to: " + failure.Message);
         InvalidDefinitionsAndEditingRecovery();
         EarlyCheckUsesCompleteScenePatchFileProtection();
+        EarlyRepairAppliesRenameBeforeBindingWithoutRepeating();
         ExactFallbackRequiresVerifiedRepair();
         ScenePatchFileAndOperationDiagnosticsAreDistinct();
         IsolatedFailuresKeepIndependentWork();
@@ -238,6 +239,39 @@ static class DiagnosticTests {
         runtime.Apply(ScenePatchFile.Replace("\"formatVersion\":1", "\"formatVersion\":2"), source);
         runtime.Apply(ScenePatchFile.Replace("\"mapId\":\"map\"", "\"mapId\":\"other\""), source);
         Check(messages.Rows.Count == 1 && scene.MutationCalls == 0, "Unknown content, unreadable formats and inapplicable maps are reported only in the native map editor and never mutate");
+    }
+    static void EarlyRepairAppliesRenameBeforeBindingWithoutRepeating() {
+        var world = new FakeMarkerWorld();
+        var sign = new FakeMarker { Id = "shared", Segment = "missing" };
+        var peer = new FakeMarker { Id = "shared", Segment = "Sjdl" };
+        world.Objects["sign"] = new List<object> { sign };
+        world.Objects["yard"] = new List<object> { peer };
+        world.Load(peer);
+        var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
+        var target = new TargetIdentity("scene", "sign", "Track.TrackMarker", TrackMarkerScene.Structure);
+        const string json = @"{
+            ""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{
+                ""bind"":{""target"":{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""},
+                    ""dependsOn"":[""rename""],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}},
+                ""rename"":{""target"":{""scene"":""scene"",""path"":""yard"",""component"":""Track.TrackMarker""},
+                    ""dependsOn"":[],""markerId"":""yard""}
+            }}";
+        world.Segments.Remove("Nnew");
+        var deferred = engine.BeforeNativeCheck(json, "fixture", target);
+        Check(deferred.Outcomes.Count == 0 && deferred.EarlyRouteUnavailable.Contains("Nnew") &&
+            world.Mutations == 0 && peer.Id == "shared" && sign.Segment == "missing",
+            "An unavailable binding must leave the prerequisite rename and native warning state untouched");
+        world.Segments["Nnew"] = new List<double> { 120 };
+        var early = engine.BeforeNativeCheck(json, "fixture", target);
+        Check(early.Outcomes.TryGetValue("bind", out var binding) && binding.Applied &&
+            peer.Id == "yard" && sign.Segment == "Nnew", "The native check must see the prerequisite rename and repaired binding");
+        var mutations = world.Mutations;
+        var normal = engine.Apply(json, "fixture");
+        Check(normal.Outcomes.Count == 2 && normal.Outcomes.Values.All(o => o.Applied) && world.Mutations == mutations,
+            "The normal pass must confirm both early operations without writing them again");
+        var revised = engine.Apply(json.Replace(@"""distance"":10", @"""distance"":20"), "fixture");
+        Check(revised.Outcomes["bind"].Applied && sign.Distance == 20 && world.Mutations > mutations,
+            "A new file revision must apply its changed values");
     }
     static void EarlyCheckUsesCompleteScenePatchFileProtection() {
         var world = new FakeMarkerWorld();
