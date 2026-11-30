@@ -397,12 +397,32 @@ static class ObjectMarkingGeometryTests {
         }
         Check(WorldPick.SameSpot == 12 && WorldPick.Resolve(0, 0, null).Count == 0, "one spot is half a marker; no candidates select nothing");
         // The list of one spot stands beside the click.
-        var rowsBeside = WorldPick.ListBeside(500, 300, 200, new[] { 30.0, 30.0, 30.0 }, screen);
+        var rowsBeside = WorldPick.ListBeside(500, 300, 200, new[] { 30.0, 30.0, 30.0 }, screen).Rows;
         Check(rowsBeside.Count == 3 && rowsBeside[0].X == 516 && rowsBeside[0].Y == 300 && rowsBeside[1].Y == 332 && rowsBeside[2].Bottom == 394 && rowsBeside[2].Right == 716, "the list opens right of the click, rows under one another");
-        var rowsLeft = WorldPick.ListBeside(900, 300, 200, new[] { 30.0, 30.0 }, screen);
+        var rowsLeft = WorldPick.ListBeside(900, 300, 200, new[] { 30.0, 30.0 }, screen).Rows;
         Check(rowsLeft[0].Right == 884 && rowsLeft[0].X == 684, "without room on the right the list opens left of the click");
-        var rowsUp = WorldPick.ListBeside(500, 790, 200, new[] { 30.0, 30.0 }, screen);
+        var rowsUp = WorldPick.ListBeside(500, 790, 200, new[] { 30.0, 30.0 }, screen).Rows;
         Check(rowsUp[1].Bottom == 800 && rowsUp[0].Y == 738, "a list at the bottom moves up into the screen");
+        var dealerHeights = Enumerable.Repeat(30.0, 97).ToArray();
+        var dealer = WorldPick.ListBeside(500, 300, 200, dealerHeights, screen);
+        Check(dealer.Viewport.Y == 0 && dealer.Viewport.Bottom == 800 &&
+            dealer.VisibleRow(0).Height == 30 && dealer.VisibleRow(96).Height == 0,
+            "the Bryson list opens within the screen with the first row fully visible and off-screen rows unavailable");
+        var dealerEnd = WorldPick.ListBeside(500, 300, 200, dealerHeights, screen, 10000);
+        Check(dealerEnd.Scroll == dealerEnd.MaxScroll && dealerEnd.VisibleRow(0).Height == 0 &&
+            dealerEnd.VisibleRow(96).Height == 30 && dealerEnd.VisibleRow(96).Bottom == 800,
+            "scrolling the same list to its lower limit brings its last row fully into view");
+        var dealerScrolled = WorldPick.ListBeside(500, 300, 200, dealerHeights, screen, 10);
+        Check(dealerScrolled.Rows[0].Y == -10 && dealerScrolled.VisibleRow(0).Y == 0 &&
+            dealerScrolled.VisibleRow(0).Height == 20 && dealerScrolled.VisibleRow(1).Height == 30,
+            "a partly scrolled row takes clicks only inside the viewport");
+        var crossingHeights = Enumerable.Repeat(30.0, 7).ToArray();
+        var crossingAreas = new[] { new ScreenRect(0, 0, 1000, 60), new ScreenRect(0, 60, 740, 740) };
+        var crossingArea = WorldPick.ChoiceListArea(710, 650, 300, crossingHeights, crossingAreas);
+        var crossingList = WorldPick.ListBeside(710, 650, 300, crossingHeights, crossingArea);
+        Check(crossingList.Viewport.Right == 694 && crossingList.Viewport.Bottom == 800 &&
+            crossingList.Rows.All(row => row.Right <= 740) && crossingList.MaxScroll == 0,
+            "the seven-row Ela choice list opens clear of the window with every row visible");
 
         // The frame is the outline of the object's own box on screen, not a rectangle around it. A slab 20 m long
         // and 2 m wide, lying flat and turned 45 degrees, seen from above at a slant: the rectangle around it is far

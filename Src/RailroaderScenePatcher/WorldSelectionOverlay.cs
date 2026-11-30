@@ -360,10 +360,11 @@ namespace RailroaderScenePatcher {
         internal void ClearInteraction() {
             inspectedMark = null;
             labels.Clear();
+            ResetChoiceList();
         }
 
         internal SelectionCandidate[] Pick(SpatialCandidate[] candidates, Camera camera, Vector3 origin, Vector2 pointer,
-            IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup) {
+            IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup, bool choiceListOpen = false) {
             listRow = false;
             isCrossingSetup = false;
             // Native windows can move between the last repaint and this click.
@@ -371,16 +372,18 @@ namespace RailroaderScenePatcher {
             budget.Begin();
             BeginPass(camera);
             if (covered.Any(r => r.Contains(pointer))) return Array.Empty<SelectionCandidate>();
+            if (choiceListOpen && ChoiceBounds.Contains(pointer)) {
+                var row = ChoiceRowAt(pointer);
+                listRow = row != null;
+                return row == null ? Array.Empty<SelectionCandidate>()
+                    : candidates.Where(c => row.Candidate.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
+            }
             var labelHits = labels.Where(s => s.Candidate != null && s.Label.Contains(pointer)).ToArray();
-            var shapes = ProjectAll(candidates, camera, origin, out var measured);
+            var shapes = ProjectAll(candidates, camera, origin, chosen, out var measured);
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
             OwnFrames(candidates, shapes, measured, groups, camera, origin);
-            // A row of the list beside the click owns its click. Otherwise a click on a shown square marker reaches
-            // that marker, also where the label of another candidate lies over it. Any other opaque identity label
-            // owns its click; geometry hidden behind it is never selected.
-            var rows = labelHits.Where(s => s.Listed).ToArray();
-            if (rows.Length != 0) { labelHits = rows; listRow = true; }
-            else if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
+            // A shown square marker takes precedence over an ordinary object label.
+            if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
                 || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer)))) labelHits = new Shape[0];
             if (labelHits.Length != 0)
                 return candidates.Where(c => labelHits.Any(s => s.Candidate.Choice.Matches(c.Choice))).Select(c => c.Choice).ToArray();
@@ -390,7 +393,26 @@ namespace RailroaderScenePatcher {
         }
         // Where the last click fell: the list of the candidates of one spot opens beside it.
         Vector2 lastPick;
-        internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; }
+        float choiceScroll, choiceMaxScroll;
+        Rect choiceScrollbar;
+        readonly List<Shape> choiceRows = new List<Shape>();
+        internal Rect ChoiceBounds { get; private set; }
+        internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; ResetChoiceList(); }
+        void ResetChoiceList() {
+            choiceScroll = choiceMaxScroll = 0;
+            ChoiceBounds = choiceScrollbar = default;
+            choiceRows.Clear();
+        }
+        Shape ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Label.Contains(pointer));
+        internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
+        internal void ScrollChoiceList(float wheel) =>
+            choiceScroll = CommandBand.WheelOffset(choiceScroll, wheel,
+                CommandBand.WheelStep(Application.platform == RuntimePlatform.WindowsPlayer, Application.platform == RuntimePlatform.OSXPlayer),
+                choiceMaxScroll + ChoiceBounds.height, ChoiceBounds.height);
+        internal void DrawChoiceScrollbar() {
+            if (choiceMaxScroll > 0)
+                choiceScroll = GUI.VerticalScrollbar(choiceScrollbar, choiceScroll, ChoiceBounds.height, 0, choiceMaxScroll + ChoiceBounds.height);
+        }
         // The candidates a click at the pointer selects (WorldPick.Resolve): the rule of the click and of the hover.
         // A complex that shows as one takes part with its square marker and frame as one object, and
         // stands for its objects. A candidate that is not in view has no marker and no frame to meet the pointer.
@@ -400,14 +422,14 @@ namespace RailroaderScenePatcher {
             var targets = new PickTarget[shapes.Length];
             // The root of a near group with parts shows nothing of its own, so the pointer meets nothing of it.
             for (var i = 0; i < shapes.Length; i++) targets[i] = groups.Absent[i] ? Target(null, false) : Target(shapes[i], shapes[i] != null && Marked(shapes[i], candidates[i], camera, origin));
-            return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Unlisted, group.Kind)).ToArray());
+            return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Unlisted, group.Kind, group.ChoiceRoot)).ToArray());
         }
 
         // A complex that shows as one square marker: its objects among the candidates, as indices, those
         // of them that show on their own, those its choice list leaves out (its detection spans), what the group
         // shows and its one marking, or null when it is not in view.
         // Text is what its square marker says under the pointer: the group's name and that it is a group of scene objects.
-        sealed class ShownGroup { internal int[] Members; internal int[] Own; internal int[] Unlisted; internal GroupShows Shows; internal Shape Shape; internal ComplexKind Kind; internal string Text; }
+        sealed class ShownGroup { internal int[] Members; internal int[] Own; internal int[] Unlisted; internal int ChoiceRoot; internal GroupShows Shows; internal Shape Shape; internal ComplexKind Kind; internal string Text; }
         // The groups that show as one from this camera, for each candidate whether its group stands for it, the
         // candidates that show their own frame at their group's frame distance (Complexes.OwnFrameDistance).
         // The inspected object has its frame at any distance.
@@ -432,7 +454,8 @@ namespace RailroaderScenePatcher {
         // game component that anchors it, whose orientation the group's one box takes.
         // Stands is the index among Objects of a top scene object with parts, which stands for the
         // group (Complex.Root), or -1.
-        sealed class InventoryGroup { internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root; internal int Stands = -1; internal ComplexKind Kind; }
+        // ChoiceRoot is the index of the whole complex's observation, which may differ from Stands.
+        sealed class InventoryGroup { internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root; internal int Stands; internal int ChoiceRoot; internal ComplexKind Kind; }
         // The groups are decided once per inventory snapshot, and again when the snapshot is another one or has
         // another number of entries, and after the scene may have changed (ClearSurface, on every move of the
         // native map editor's history). Without a snapshot they are decided from the candidates of the choice.
@@ -458,15 +481,14 @@ namespace RailroaderScenePatcher {
             if (ReferenceEquals(from, groupedFrom) && count == groupedCount) return inventoryGroups;
             groupedFrom = from; groupedCount = count; mappedFor = null; inventoryGroups = new InventoryGroup[0]; groupPieces = new ObjectMarkingGroupPiece[0];
             try {
-                var all = (listed ? snapshot.ToArray() : candidates.Where(c => c.Observation != null).Select(c => c.Observation).ToArray()).Where(o => !ChosenInOutliner(o)).ToArray();
+                var observations = listed ? snapshot : candidates.Where(c => c.Observation != null).Select(c => c.Observation).ToArray();
+                var all = observations.Where(o => !OfferedOnlyByGroup(o)).ToArray();
+                var crossingObjects = observations.Where(OfferedOnlyByGroup).ToLookup(o => o.Handle);
                 // A root of the Scene object and Child object families anchors a scene object with child objects with the inventory objects
                 // below it: its parts, and the objects of other families there.
                 bool TopSceneObject(SceneObservation o) => SceneObjectRules.InFamilies(o.Family) && o.GroupPath == null && o.Handle is GameObject go && go != null && GroupWorld.IsTopObject(go);
                 var roots = all.Select(TopSceneObject).ToArray();
-                // What a game component names: the piles an industry's storage fills, and the scene objects whose
-                // visibility a construction controller sets. A fact that cannot be read forms no group.
-                var storage = new Dictionary<GameObject, GameObject>();
-                try { storage = NativeInventory.StorageDisplays(); } catch (Exception e) { Skipped(null, "the industry storage displays could not be read: " + e.GetBaseException().Message); }
+                // A rail bridge construction controller names the objects whose visibility it sets.
                 GameObject[] Targets(SceneObservation o, GameObject go) {
                     if (o.Family != ConstructionFamily) return null;
                     try { return NativeInventory.ConstructionTargets(go); } catch (Exception e) { Skipped(go, "its construction targets could not be read: " + e.GetBaseException().Message); return null; }
@@ -476,6 +498,8 @@ namespace RailroaderScenePatcher {
                 bool Crossbuck(SceneObservation o) => SceneObjectRules.InFamilies(o.Family) && o.GroupPath == null && o.Category == SceneObjectCategories.GradeCrossing;
                 var sharedPads = new HashSet<Tuple<GameObject, string>>(all.Where(o => Crossbuck(o) && o.Identity.PadMarkerId != null && o.Handle is GameObject go && go != null && go.transform.parent != null)
                     .Select(o => Tuple.Create(((GameObject)o.Handle).transform.parent.gameObject, o.Identity.PadMarkerId)));
+                var splitCrossings = new HashSet<GameObject>(sharedPads.Select(pad => pad.Item1).Distinct()
+                    .Where(CrossingObjectWorld.HasSeveralPads));
                 object CrossingOf(SceneObservation o, GameObject go) {
                     var crossbuck = Crossbuck(o);
                     if (!crossbuck && o.Family != PadFamily) return null;
@@ -484,19 +508,31 @@ namespace RailroaderScenePatcher {
                     var id = crossbuck ? o.Identity.PadMarkerId : o.OriginalPadMarkerId ?? InventoryPresentationState.MarkerIdOf(o);
                     return id != null && sharedPads.Contains(Tuple.Create(holder, id)) ? (object)Tuple.Create(holder, id) : holder;
                 }
-                if (all.Any(o => o.Family == ControllerFamily || o.Family == ConstructionFamily || Crossbuck(o)) || roots.Any(r => r) || storage.Count != 0) {
+                if (all.Any(o => o.Family == ControllerFamily || o.Family == ConstructionFamily || Crossbuck(o)) || roots.Any(r => r)) {
                     var found = new List<InventoryGroup>();
                     foreach (var group in Complexes.Of(all.Select((o, i) => {
                             if (!(o.Handle is GameObject go) || go == null) return null;
                             var targets = Targets(o, go);
                             return new GroupObject(go, Above(go), o.Family == ControllerFamily, o.Family == MarkerFamily, o.Family == SpanFamily, roots[i], o.GroupPath != null,
-                                storage.TryGetValue(go, out var filledBy) ? filledBy : null, targets != null, targets, targets?.Select(Above), CrossingOf(o, go));
+                                targets != null, targets, targets?.Select(Above), CrossingOf(o, go));
                         }).ToArray())) {
                         var root = group.Anchor as GameObject ?? (group.Anchor as Tuple<GameObject, string>)?.Item1;
                         var read = skips.Read(() => RootPath(root), () => {
-                            var placed = group.Members.Select(i => new { Object = SpatialSelectionScene.Observe(all[i]), Listed = group.Listed.Contains(i), Stands = i == group.Root }).Where(m => m.Object.Points.Length != 0).ToArray();
-                            if (placed.Length == 0) { skips.Skip(RootPath(root), "none of its objects has a usable position"); return null; }
-                            return new InventoryGroup { Root = root, Objects = placed.Select(m => m.Object).ToArray(), Listed = placed.Select(m => m.Listed).ToArray(), Stands = Array.FindIndex(placed, m => m.Stands), Kind = group.Kind };
+                            var placed = group.Members.Select(i => new { Object = SpatialSelectionScene.Observe(all[i]), Listed = group.Listed.Contains(i), Stands = i == group.Root }).Where(m => m.Object.Points.Length != 0).ToList();
+                            if (placed.Count == 0) { skips.Skip(RootPath(root), "none of its objects has a usable position"); return null; }
+                            var choiceRoot = placed.FindIndex(m => m.Listed && ReferenceEquals(m.Object.Choice.Handle, root) &&
+                                (m.Object.Observation.Family == SceneObjectRules.Family || m.Object.Observation.Family == ControllerFamily ||
+                                m.Object.Observation.Family == ConstructionFamily));
+                            // Only a group for the whole crossing can offer its inventory entry. A single-pad crossing
+                            // may use a pad key to distinguish it from another crossing at the same path.
+                            if (choiceRoot < 0 && root != null && group.Kind == ComplexKind.GradeCrossingSetup && !splitCrossings.Contains(root)) {
+                                var crossing = crossingObjects[root].FirstOrDefault(o => o.Position.Count == 3);
+                                if (crossing != null) {
+                                    choiceRoot = placed.Count;
+                                    placed.Add(new { Object = SpatialSelectionScene.Observe(crossing), Listed = false, Stands = false });
+                                }
+                            }
+                            return new InventoryGroup { Root = root, Objects = placed.Select(m => m.Object).ToArray(), Listed = placed.Select(m => m.Listed).ToArray(), Stands = placed.FindIndex(m => m.Stands), ChoiceRoot = choiceRoot, Kind = group.Kind };
                         });
                         if (read != null) found.Add(read);
                     }
@@ -512,9 +548,8 @@ namespace RailroaderScenePatcher {
         internal static void Skipped(GameObject root, string reason) => skips.Skip(RootPath(root), reason);
         // Reads the parts of one family group; a group whose parts cannot be read is skipped with one line.
         internal static void ReadParts(GameObject root, Action read) => skips.ReadParts(() => RootPath(root), read);
-        // Whether an inventory object is chosen only through its outliner row, and takes no part in world choices and
-        // complexes: the crossing object of a crossing without signals. Inspected, it is framed whole (FramesWhole).
-        internal static bool ChosenInOutliner(SceneObservation o) => o?.Family == CrossingObjectScene.Family;
+        // A crossing without signals has no independent world offer. Its crossing object is a row of its complex.
+        internal static bool OfferedOnlyByGroup(SceneObservation o) => o?.Family == CrossingObjectScene.Family;
         int[][] Mapped(SpatialCandidate[] candidates, InventoryGroup[] groups) {
             if (ReferenceEquals(candidates, mappedFor)) return mapped;
             var byHandle = new Dictionary<object, List<int>>();
@@ -538,6 +573,8 @@ namespace RailroaderScenePatcher {
         // candidate of the pending choice and inspected the inspected object: each shows its own marker and frame.
         GroupLayout Groups(SpatialCandidate[] candidates, Measured[] measured, Camera camera, Vector3 origin, SelectionCandidate chosen, SpatialCandidate inspected) {
             var layout = new GroupLayout { Hidden = new bool[candidates.Length], Absent = new bool[candidates.Length] };
+            for (var i = 0; i < candidates.Length; i++)
+                if (OfferedOnlyByGroup(candidates[i].Observation) && !Same(candidates[i], chosen)) layout.Hidden[i] = layout.Absent[i] = true;
             var groups = GroupsOf(candidates);
             if (groups.Length == 0) return layout;
             var map = Mapped(candidates, groups);
@@ -586,10 +623,11 @@ namespace RailroaderScenePatcher {
                 foreach (var m in members) layout.Hidden[m] = !Complexes.ShowsOwn(marking.Shows, Same(candidates[m], chosen), Inspected(candidates[m]), m == stands);
                 var ownDistance = Complexes.OwnFrameDistance(marking.Shows);
                 if (ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
-                var unlisted = indices.Where((i, k) => i >= 0 && !listed[k]).ToArray();
+                var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
+                var unlisted = indices.Where((i, k) => i >= 0 && !listed[k] && i != choiceRoot).ToArray();
                 var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
                 var text = CommandBand.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), CommandBand.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
-                shown.Add(new ShownGroup { Members = members, Own = own, Unlisted = unlisted, Shows = marking.Shows, Shape = GroupShape(marking, camera), Kind = groups[g].Kind, Text = text });
+                shown.Add(new ShownGroup { Members = members, Own = own, Unlisted = unlisted, ChoiceRoot = choiceRoot, Shows = marking.Shows, Shape = GroupShape(marking, camera), Kind = groups[g].Kind, Text = text });
             }
             layout.Shown = shown.ToArray();
             return layout;
@@ -597,9 +635,10 @@ namespace RailroaderScenePatcher {
         // Every candidate projected once, with what was measured of each.
         // moving, when given, receives the candidates with a part the game moves while it runs; waiting those still
         // waiting for reads.
-        Shape[] ProjectAll(SpatialCandidate[] candidates, Camera camera, Vector3 origin, out Measured[] measured, List<int> moving = null, List<int> waiting = null) {
+        Shape[] ProjectAll(SpatialCandidate[] candidates, Camera camera, Vector3 origin, SelectionCandidate chosen, out Measured[] measured, List<int> moving = null, List<int> waiting = null) {
             var shapes = new Shape[candidates.Length]; measured = new Measured[candidates.Length];
             for (var i = 0; i < candidates.Length; i++) {
+                if (OfferedOnlyByGroup(candidates[i].Observation) && !Same(candidates[i], chosen)) continue;
                 shapes[i] = Project(candidates[i], camera, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
                 if (lastMoves) moving?.Add(i);
                 if (lastWaits) waiting?.Add(i);
@@ -744,7 +783,10 @@ namespace RailroaderScenePatcher {
             var overUi = covered.Any(r => r.Contains(pointer));
             // A group marker's label is no candidate's: the pointer over it keeps the hover of its group. What it says
             // is read before the kept shapes are marked anew.
-            var labelHit = overUi ? null : labels.FirstOrDefault(label => label.Candidate != null && label.Label.Contains(pointer));
+            bool several = pending?.ListOpen == true;
+            var overChoice = several && ChoiceBounds.Contains(pointer);
+            var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)
+                : labels.FirstOrDefault(label => label.Candidate != null && label.Label.Contains(pointer));
             var labelHitChoice = labelHit?.Candidate.Choice;
             var labelHitListed = labelHit != null && labelHit.Listed;
             labels.Clear();
@@ -778,7 +820,7 @@ namespace RailroaderScenePatcher {
             } else {
                 passIncomplete = false;
                 moving.Clear(); waiting.Clear();
-                projected = ProjectAll(candidates, camera, origin, out measured, moving, waiting);
+                projected = ProjectAll(candidates, camera, origin, pending?.Candidate, out measured, moving, waiting);
                 groups = Groups(candidates, measured, camera, origin, pending?.Candidate, source);
                 OwnFrames(candidates, projected, measured, groups, camera, origin);
                 reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
@@ -786,9 +828,8 @@ namespace RailroaderScenePatcher {
             }
             foreach (var kept in projected) if (kept != null) Unmark(kept);
             foreach (var group in groups.Shown) if (group.Shape != null) Unmark(group.Shape);
-            var pointed = pending == null || overUi || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
+            var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
             var under = pointed?.HoveredObjects ?? Array.Empty<int>();
-            var several = pending?.ListOpen == true;
             var offerLabels = several ? pending.Offers.Select(o => o.Label).ToArray() : null;
             for (var index = 0; index < candidates.Length; index++) {
                 var candidate = candidates[index]; var shape = projected[index];
@@ -801,12 +842,9 @@ namespace RailroaderScenePatcher {
                 if (groups.Hidden[index]) {
                     if (!offered || !several) continue;
                     shape = rowHovered ? Project(candidate, camera, origin, Double.PositiveInfinity, out _) : null;
-                    if (shape == null) {
-                        shapes.Add(new Shape { Candidate = candidate, Listed = true, Color = Tone(CommandBand.CandidateMark(false, rowHovered)),
-                            Text = ObjectLabel(candidate, pending.Number(candidate.Choice) + "  ", offerLabels) });
-                        continue;
-                    }
                 }
+                // An open list retains its offers when the camera moves their markers out of view.
+                if (shape == null && offered && several) shape = new Shape { Candidate = candidate };
                 if (shape == null) continue;
                 // A candidate the panel points at, or whose label the pointer is over, is marked as one under the pointer.
                 bool hovered = under.Contains(index) || rowHovered;
@@ -885,14 +923,6 @@ namespace RailroaderScenePatcher {
             var zones = VisibleWorld(uiBounds);
             // The list of one spot stands beside the click; every other label under its own marker.
             var listed = shapes.Where(s => s.Listed).OrderBy(s => pending.Number(s.Candidate.Choice)).ToArray();
-            if (listed.Length != 0 && zones.Count != 0) {
-                var sizes = listed.Select(s => LabelSize(s.Text)).ToArray();
-                var rows = WorldPick.ListBeside(lastPick.x, lastPick.y, sizes.Max(size => size.x), sizes.Select(size => (double)size.y).ToArray(), ScreenRect.FromEdges(0, 0, Screen.width, Screen.height));
-                for (var i = 0; i < listed.Length; i++) {
-                    listed[i].Label = Rect.MinMaxRect((float)rows[i].X, (float)rows[i].Y, (float)rows[i].Right, (float)rows[i].Bottom);
-                    labels.Add(listed[i]);
-                }
-            }
             foreach (var shape in shapes.Where(s => s.Text != null && !s.Listed)) {
                 shape.Label = PlaceLabel(shape, shapes, uiBounds, zones);
                 if (shape.Label.width > 0) labels.Add(shape);
@@ -909,7 +939,8 @@ namespace RailroaderScenePatcher {
                 var ordered = new List<Shape>(shapes.Count);
                 for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (CommandBand.DrawRank(shape.Detailed, shape.Strong) == rank) ordered.Add(shape);
                 foreach (var zone in zones) {
-                    GUI.BeginGroup(zone);
+                    // Repaint-only clipping must not allocate control IDs before the scrollbar.
+                    GUI.BeginClip(zone);
                     try {
                         // Each marker is drawn in the zones it reaches into, not in every zone.
                         foreach (var shape in ordered) if (shape.Marker.width > 0 && zone.Overlaps(MarkerReach(shape))) DrawShape(shape, zone.position);
@@ -918,22 +949,67 @@ namespace RailroaderScenePatcher {
                             var rect = Offset(label.Label, zone.position);
                             GUI.color = Color.white;
                             GUI.DrawTexture(rect, backing);
-                            // The row of the list under the pointer is filled, as the native dropdown marks its row.
-                            if (label.Listed && label.Label.Contains(pointer)) {
-                                var fill = Tone(CommandBand.WorldMark.CandidateHover);
-                                GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
-                                GUI.DrawTexture(rect, Texture2D.whiteTexture);
-                            }
                             GUI.color = label.Color;
                             GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), Texture2D.whiteTexture);
                             GUI.color = Color.white;
                             GUI.Label(rect, label.Text, textStyle);
                         }
-                    } finally { GUI.EndGroup(); }
+                    } finally { GUI.EndClip(); }
                 }
+                if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
+                else DrawChoiceList(listed, zones, pointer, backing);
             } finally { GUI.color = oldColor; GUI.contentColor = oldContent; }
             } finally { observing = false; }
         }
+
+        void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
+            var contents = rows.Select(row => new GUIContent(row.Text)).ToArray();
+            double[] Heights(float width) => contents.Select(content => (double)Mathf.Ceil(textStyle.CalcHeight(content, width))).ToArray();
+            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(contents.Max(content => textStyle.CalcSize(content).x)));
+            var heights = Heights(width);
+            var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(r =>
+                ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax)));
+            var rowWidth = Mathf.Min(width, (float)area.Width);
+            if (rowWidth != width) heights = Heights(rowWidth);
+            var layout = WorldPick.ListBeside(lastPick.x, lastPick.y, rowWidth, heights, area, choiceScroll);
+            var scrollbarWidth = 0f;
+            if (layout.MaxScroll > 0) {
+                scrollbarWidth = Mathf.Min(Mathf.Max(16, GUI.skin.verticalScrollbar.fixedWidth), rowWidth * .5f);
+                var outerWidth = Mathf.Min(rowWidth + scrollbarWidth, (float)area.Width);
+                rowWidth = outerWidth - scrollbarWidth;
+                layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, Heights(rowWidth), area, choiceScroll);
+            }
+            ChoiceBounds = ScreenBounds(layout.Viewport);
+            choiceMaxScroll = (float)layout.MaxScroll;
+            choiceScroll = (float)layout.Scroll;
+            choiceScrollbar = new Rect(ChoiceBounds.x + rowWidth, ChoiceBounds.y, scrollbarWidth, ChoiceBounds.height);
+            choiceRows.Clear();
+            GUI.color = Color.white;
+            GUI.DrawTexture(ChoiceBounds, backing);
+            GUI.BeginClip(ChoiceBounds);
+            try {
+                for (var i = 0; i < rows.Length; i++) {
+                    var visible = layout.VisibleRow(i);
+                    if (visible.Height == 0) continue;
+                    var row = rows[i];
+                    row.Label = new Rect(ChoiceBounds.x, (float)visible.Y, rowWidth, (float)visible.Height);
+                    choiceRows.Add(row);
+                    var rect = new Rect(0, (float)layout.Rows[i].Y - ChoiceBounds.y, rowWidth, (float)layout.Rows[i].Height);
+                    if (row.Label.Contains(pointer)) {
+                        var fill = Tone(CommandBand.WorldMark.CandidateHover);
+                        GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
+                        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+                    }
+                    GUI.color = row.Color;
+                    GUI.DrawTexture(new Rect(0, rect.y, 3, rect.height), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.Label(rect, contents[i], textStyle);
+                }
+            } finally { GUI.EndClip(); }
+        }
+
+        static Rect ScreenBounds(ScreenRect rect) =>
+            Rect.MinMaxRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom);
 
         // What one pass measured of an object that no camera changes: the piece of its boxes the frame outlines
         // (ObjectMarkingGeometry.PieceOf), whether a box was still to be read (Waits) and how many mesh renderers
@@ -967,7 +1043,7 @@ namespace RailroaderScenePatcher {
             // A crossing pad lies on its track: the track's ballast and the road it crosses are not ground it
             // stands in, so the pad is framed whole and not cut off where its ends meet the road.
             // The crossing object of a crossing without signals holds its pads: its frame is not cut at the ground either.
-            var ground = PadFamilies.Contains(candidate.Observation.Family) || ChosenInOutliner(candidate.Observation) ? null : (Func<double, double, double?>)GroundAt;
+            var ground = PadFamilies.Contains(candidate.Observation.Family) || OfferedOnlyByGroup(candidate.Observation) ? null : (Func<double, double, double?>)GroundAt;
             var boxes = new List<ObjectMarkingBox>();
             // What is read once per renderer and per place is read within a share of the frame: a renderer whose
             // kind is not known yet, once that share is used up, leaves its object without boxes until a

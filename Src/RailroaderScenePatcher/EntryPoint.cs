@@ -304,6 +304,7 @@ namespace RailroaderScenePatcher {
                         inputBlocker.RefreshRegions = SyncInputRegions;
                         inputBlocker.ResolveInspectionClick = point => presentation?.IsOpen == true && !Requests.Busy
                             ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds()) : default;
+                        inputBlocker.ScrollChoiceList = selection.ScrollChoiceList;
                     }
                     catch (Exception e) {
                         inputBlocker?.Release(); inputBlocker = null;
@@ -637,6 +638,7 @@ namespace RailroaderScenePatcher {
             if (inputBlocker == null) return;
             var open = presentation != null && presentation.IsOpen;
             inputBlocker.SetRegions(open, open ? presentation.PanelBounds : Rect.zero, presentation == null ? Rect.zero : presentation.EntryBounds);
+            inputBlocker.ChoiceListBounds = open && !Requests.Busy && selection != null ? selection.ChoiceListBounds : default;
             var pendingInspectOnly = selection?.Pending?.InspectOnly == true;
             var pendingEdit = selection?.Pending != null && !pendingInspectOnly;
             // A crossing pad's distance gizmo that only stands blocks nothing; a binding edit with it does.
@@ -1118,7 +1120,7 @@ namespace RailroaderScenePatcher {
             // next native map editor session builds a new window and fills it from the scene as it is then.
             definitions.Reset();
             comparedKey = null; passKey = null; idleKey = null; urgentCheck = false; filled = false; fullRefresh = false;
-            terrainFor = null; revealed = null;
+            terrainFor = null; outlinerExpansion.ForgetSelection();
             CloseCoverageForm();
             feedback.Clear();
             status = "Load attempt over the retained world";
@@ -1159,8 +1161,12 @@ namespace RailroaderScenePatcher {
         string lastWorldMarkingException;
         void OnGUI() {
             try { DrawPlacingMark(); } catch (Exception e) { PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + e.GetBaseException().Message); }
-            if (presentation == null || !presentation.IsOpen || selection == null || Event.current.type != EventType.Repaint) return;
+            if (presentation == null || !presentation.IsOpen || selection == null) return;
             try {
+                if (Event.current.type != EventType.Repaint) {
+                    selection.DrawChoiceScrollbar();
+                    return;
+                }
                 if (worldLabelBacking == null) {
                     worldLabelBacking = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     worldLabelBacking.SetPixel(0, 0, new Color(.106f, .098f, .086f, 1)); worldLabelBacking.Apply();
@@ -1170,6 +1176,7 @@ namespace RailroaderScenePatcher {
                 if (StationMapIconRules.ShowsMapIcon(selected) && selected.Handle is GameObject icon && icon != null)
                     WorldMapIcon.Draw(icon, icon.transform.position, covered);
                 selection.Draw(selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), CrossingNodeFrame(), MarkedEnds(), ShownCoverageRoutes());
+                selection.DrawChoiceScrollbar();
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
             }

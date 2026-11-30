@@ -20,8 +20,6 @@ namespace RailroaderScenePatcher {
             if (OutlinerGrouping.ByPlace == place) return;
             OutlinerGrouping.ByPlace = place;
             OutlinerGrouping.LogPending = true;
-            // Reveal the currently inspected object in the new view's hierarchy.
-            revealed = null;
         }
 
         // Two compact native segments on the object count line: native segmentSelected / segment styling marks the

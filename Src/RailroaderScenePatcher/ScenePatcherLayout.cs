@@ -65,12 +65,9 @@ namespace RailroaderScenePatcher {
         bool dependenciesLong, runtimeLong;
         float outlinerWidth = OutlinerDefaultWidth;
         int placementMode;
-        object revealed;
-        // The folders the revealed object stood in when it was revealed.
-        string revealedIn;
         readonly UIState<string> inspectorTab = new UIState<string>(ObjectTab);
-        readonly UIOutlineViewState inventoryOutline = new UIOutlineViewState();
-        readonly UIOutlineViewState filteredOutline = new UIOutlineViewState(true);
+        readonly UIOutlineViewState outlinerState = new UIOutlineViewState();
+        readonly OutlinerExpansion outlinerExpansion = new OutlinerExpansion();
 
         IConfigurableElement Button(UIPanelBuilder builder, string label, Action action) {
             var button = builder.AddButtonCompact(label, presentation.Action(action));
@@ -497,8 +494,7 @@ namespace RailroaderScenePatcher {
                 // The crossing nodes, by the key of their outline row.
                 var crossingKeys = new Dictionary<string, string>();
                 string selectedKey = null;
-                var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
-                var state = narrowed ? filteredOutline : inventoryOutline;
+                var selectedPath = Array.Empty<string>();
                 var indices = new Dictionary<SceneObservation, int>();
                 if (inventory != null) for (var i = 0; i < inventory.Entries.Count; i++) indices[inventory.Entries[i]] = i;
                 var tree = OutlinerTree(out var shown);
@@ -510,18 +506,10 @@ namespace RailroaderScenePatcher {
                     OutlinerGrouping.Log(tree, shown.Count, filter, outlinerFilter.ToString());
                 }
                 var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
-                // One row: label is the name the row shows, and above the keys of the folders and rows it stands in.
+                // One row: label is the name the row shows.
                 // dimmed marks a group shown only to hold a matching part, which is no match itself.
-                UIOutlineItem Row(SceneObservation item, string label, IEnumerable<string> above, bool dimmed) {
-                    var key = indices[item].ToString(CultureInfo.InvariantCulture);
+                UIOutlineItem Row(string key, SceneObservation item, string label, bool dimmed) {
                     byKey[key] = item;
-                    if (ReferenceEquals(selected, item)) {
-                        selectedKey = key;
-                        // A newly inspected object is revealed once; afterwards its folder stays as the user leaves it. An edit
-                        // that moves it to another place reveals it there.
-                        var folders = String.Join("\n", above);
-                        if (!ReferenceEquals(revealed, item.Handle) || revealedIn != folders) { revealed = item.Handle; revealedIn = folders; foreach (var open in above) state.SetExpanded(open, true); }
-                    }
                     var changed = IsChanged(item); var added = IsAdded(item); var failure = CommandBand.ShownFailure(changed, changed ? FailureOf(item) : null);
                     // The native outline appends " *" and " +" to a name. Here the markers stand before the name, so
                     // that they stay visible when the end of a long name is cut off; they take room only on a row
@@ -549,11 +537,20 @@ namespace RailroaderScenePatcher {
                         made = new UIOutlineItem(key, "<alpha=#99>(" + node.Count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + Literal(node.Label)) { Tooltip = OutlinerGrouping.FolderTooltip(node) };
                         if (tree.GroupNodes.ContainsKey(node.Key)) {
                             crossingKeys[key] = node.Key;
-                            if (selected == null && crossingNodeKey == node.Key) { selectedKey = key; crossingNode = tree.GroupNodes[node.Key]; }
+                            if (selected == null && crossingNodeKey == node.Key) {
+                                selectedKey = key; selectedPath = above; crossingNode = tree.GroupNodes[node.Key];
+                            }
                         }
                     } else {
-                        key = indices[node.Row].ToString(CultureInfo.InvariantCulture);
-                        made = Row(node.Row, node.Label, above, node.Context);
+                        var item = node.Row;
+                        var index = indices[item].ToString(CultureInfo.InvariantCulture);
+                        // An inventory refresh can change row indices. Keep the expansion of a surviving object.
+                        key = item.Handle is UnityEngine.Object handle
+                            ? "row/" + handle.GetInstanceID().ToString(CultureInfo.InvariantCulture) + "/" + item.Identity.Component + "/" + item.Family
+                            : "index/" + index;
+                        if (byKey.ContainsKey(key)) key += "/" + index;
+                        if (ReferenceEquals(selected, item)) { selectedKey = key; selectedPath = above; }
+                        made = Row(key, item, node.Label, node.Context);
                     }
                     if (holder == null) rows.Add(made); else holder.AddChild(made);
                     var below = above.Concat(new[] { key }).ToArray();
@@ -571,7 +568,10 @@ namespace RailroaderScenePatcher {
                     return;
                 }
                 if (tree != null) foreach (var top in tree.Tops) Nest(null, top, new string[0]);
-                var outline = items.AddOutlineView(rows, state, new UIState<string>(selectedKey), key => {
+                var expansion = outlinerExpansion.Update(filter, selectedKey, selectedPath);
+                foreach (var ancestor in expansion.OpenPath) outlinerState.SetExpanded(ancestor, true);
+                var outlineSelection = new UIState<string>(expansion.ScrollToSelection ? selectedKey : null);
+                var outline = items.AddOutlineView(rows, outlinerState, outlineSelection, key => {
                     if (!byKey.TryGetValue(key, out var observation)) {
                         // A click on a crossing node selects the crossing, so Focus goes to it.
                         if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
@@ -581,13 +581,26 @@ namespace RailroaderScenePatcher {
                     // While a mod object is unplaced, the modder first confirms that the duplicate is cancelled.
                     presentation.Action(() => { if (!AskBeforeOutlinerSelection(observation, observation.DisplayName, () => SelectOutlinerRow(observation, true))) SelectOutlinerRow(observation, false); })();
                 });
+                outline.ForceExpand = expansion.ForceExpand;
+                var scrollRect = outline.GetComponent<ScrollRect>();
+                if (selectedKey != null) {
+                    // Clear can rebuild the results before the next full-window rebuild. Keep the reveal pending
+                    // until the current controller has restored its offset and scrolled to its initial selection.
+                    Action afterReveal = null;
+                    if (expansion.ScrollToSelection) afterReveal = () => {
+                        if (presentation.OutlinerView != scrollRect) return;
+                        outlinerState.ScrollOffset = scrollRect.content.anchoredPosition.y;
+                        outlinerExpansion.FinishScroll();
+                    };
+                    outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
+                }
                 // A row's tooltip waits as long as a button's, also while the pointer moves from row to row.
                 if (outline.GetComponent<OutlineTooltipDelay>() == null) outline.gameObject.AddComponent<OutlineTooltipDelay>();
                 (outline.GetComponent<OutlineNameFit>() ?? outline.gameObject.AddComponent<OutlineNameFit>()).Use(fittedRows);
                 var listLayout = outline.GetComponent<LayoutElement>();
                 listLayout.minHeight = CommandBand.OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
                 // The compact rail trims this view to whole rows.
-                presentation.OutlinerView = outline.GetComponent<ScrollRect>();
+                presentation.OutlinerView = scrollRect;
             });
         }
         // A click on an object's row. After a cancelled duplicate the source is still inspected, and a click on its row

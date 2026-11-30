@@ -205,7 +205,49 @@ static class OutlinerGroupingTests {
             OutlinerGrouping.Scene = null; OutlinerGrouping.ByPlace = false; OutlinerGrouping.LogPending = true; OutlinerGrouping.InvalidatePlaces();
         }
     }
+    static void SearchTemporarilyOpensBranchesWithMatches() {
+        var expansion = new OutlinerExpansion();
+        Check(!expansion.Update("", null, Array.Empty<string>()).ForceExpand, "without search, branches follow their manual expansion state");
+        Check(expansion.Update("Bridge", null, Array.Empty<string>()).ForceExpand, "search opens the branches in the matching tree");
+        Check(expansion.Update("Swing Bridge", null, Array.Empty<string>()).ForceExpand, "editing the query opens the branches in the new matching tree");
+        var cleared = expansion.Update("", null, Array.Empty<string>());
+        Check(!cleared.ForceExpand && cleared.OpenPath.Count == 0 && !cleared.ScrollToSelection,
+            "clearing search without a selection restores manual expansion and keeps the offset");
+    }
+
+    static void ClearingSearchReopensTheSelectedPath() {
+        var expansion = new OutlinerExpansion();
+        var path = new[] { "Bridge", "Rail bridges", "Bryson", "Bridge 9" };
+        Check(!expansion.Update("", "Girder", path).ScrollToSelection, "ordinary selection does not move the viewport");
+        var searching = expansion.Update("Girder", "Girder", path);
+        Check(searching.ForceExpand && searching.OpenPath.Count == 0 && !searching.ScrollToSelection,
+            "search leaves manual expansion and the viewport alone");
+        var cleared = expansion.Update("", "Girder", path);
+        Check(!cleared.ForceExpand && cleared.OpenPath.SequenceEqual(path) && cleared.ScrollToSelection,
+            "Clear opens only the selected object's ancestors and scrolls to it");
+        var refreshed = expansion.Update("", "Girder", path);
+        Check(!refreshed.ForceExpand && refreshed.OpenPath.Count == 0 && refreshed.ScrollToSelection,
+            "a rebuild before the cleared outliner finishes layout still scrolls to the selected row");
+        expansion.FinishScroll();
+        refreshed = expansion.Update("", "Girder", path);
+        Check(!refreshed.ForceExpand && refreshed.OpenPath.Count == 0 && !refreshed.ScrollToSelection,
+            "ordinary rebuilds after the Clear reveal leave the viewport alone");
+    }
+
+    static void UpdatingRowsPreservesManualExpansionUntilTheSelectionMoves() {
+        var expansion = new OutlinerExpansion();
+        expansion.Update("", "Bridge 9", new[] { "Bridge", "Rail bridges", "Bryson" });
+        var refreshed = expansion.Update("", "Bridge 9", new[] { "Bridge", "Rail bridges", "Bryson" });
+        Check(!refreshed.ForceExpand && refreshed.OpenPath.Count == 0, "ordinary updates leave a manually closed branch alone");
+        var moved = expansion.Update("", "Bridge 9", new[] { "Bridge", "Rail bridges", "Sylva" });
+        Check(moved.OpenPath.SequenceEqual(new[] { "Bridge", "Rail bridges", "Sylva" }) && !moved.ScrollToSelection,
+            "a moved selection opens its new path without scrolling");
+    }
+
     public static void Run() {
+        SearchTemporarilyOpensBranchesWithMatches();
+        ClearingSearchReopensTheSelectedPath();
+        UpdatingRowsPreservesManualExpansionUntilTheSelectionMoves();
         var scene = new Inventory();
         var dealer = Entry(Dealer, Baked, 4410, 5410, "Industry building");
         var yardLimit = Entry(Signs + "/Yard Limit", "Generic track marker", 4300, 5300);

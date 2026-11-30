@@ -142,37 +142,30 @@ static class ComplexTests {
         var almondGroups = Complexes.Of(almond);
         Check(Members(almondGroups) == "SceneObject:0,1,2,3" && almondGroups[0].Root == 0, "the Almond Bridge is one group with that scene object as its root and its abutments and steel as parts (got " + Members(almondGroups) + ")");
 
-        // An industry storage display holds the storage piles or log pond that one industry's storage fills. An
-        // industry building is its own group and no member of a storage display or another group.
+        // Piles and a pond without a listed root show individually. The log pile below the mill belongs to it.
         var industry = new[] {
-            new GroupObject("Pile 1", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper"), storage: "Paper storage"),   // 0
-            new GroupObject("Pile 2", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper"), storage: "Paper storage"),   // 1
-            new GroupObject("Log Pond", Up("World/Large Scenery/Whittier/Whittier Log Pond"), storage: "Mill storage"),       // 2
-            new GroupObject("Log Pile", Up("World/Large Scenery/Whittier/Whittier Saw Mill Culled"), storage: "Mill storage"), // 3: fills with the pond, below the mill
-            Object("Whittier Saw Mill Culled", "World/Large Scenery/Whittier", baked: true),                                // 4: the industry building
-            new GroupObject("Saw Shed", Up("World/Large Scenery/Whittier/Whittier Saw Mill Culled"), childObject: true),        // 5
-            Object("Coal & Oil", "World/Large Scenery/Andrews", baked: true),                                               // 6: an industry building without parts
-            new GroupObject("Lone Pile", Up("World/Large Scenery/Sylva/Sylva Paperboard"), storage: "Board storage"),        // 7: a display of one pile
+            new GroupObject("Pile 1", Up("World/Large Scenery/Stockyard/Pulpwood")),
+            new GroupObject("Pile 2", Up("World/Large Scenery/Stockyard/Pulpwood")),
+            new GroupObject("Log Pond", Up("World/Large Scenery/Stockyard")),
+            new GroupObject("Log Pile", Up("World/Large Scenery/Stockyard/Mill")),
+            Object("Mill", "World/Large Scenery/Stockyard", baked: true),
+            new GroupObject("Saw Shed", Up("World/Large Scenery/Stockyard/Mill"), childObject: true),
+            Object("Office", "World/Large Scenery/Stockyard", baked: true),
         };
         var displays = Complexes.Of(industry);
-        Check(Members(displays) == "IndustryStorageDisplay:0,1 | IndustryStorageDisplay:2,3 | SceneObject:4,5",
-            "an industry storage display holds the piles or log pond one industry's storage fills; an industry building is its own group (got " + Members(displays) + ")");
-        Check(ReferenceEquals(displays[0].Anchor, "Paper storage") && displays[2].Root == 4 && !displays.Any(g => g.Kind != ComplexKind.SceneObject && (g.Members.Contains(4) || g.Members.Contains(6))),
-            "a storage display is anchored by the industry's storage, and no industry building is a member of one");
-        Check(!displays.Any(g => g.Members.Contains(6) || g.Members.Contains(7)), "an industry building without parts and a display of one pile show as that one object");
+        Check(Members(displays) == "SceneObject:3,4,5" && displays[0].Root == 4,
+            "loose piles and the pond show individually, and the log pile below the mill stays in the mill group (got " + Members(displays) + ")");
 
-        // A storage display that is a scene object with child objects lists its piles as parts: each pile belongs to that group,
-        // its outermost group, whichever storage of the industry fills it, so the display is one group with its
-        // root standing for it. Connelly has two storages, logs and pulpwood, on one root.
+        // A hierarchy with several storage piles has one group. Nested piles still belong to its outermost root.
         var connelly = new[] {
-            Object("Connelly", "World/Large Scenery/Whittier", baked: true),                                                            // 0
-            new GroupObject("Log Pile L1a", Up("World/Large Scenery/Whittier/Connelly"), childObject: true, storage: "Log storage"),     // 1
-            new GroupObject("Log Pile L1b", Up("World/Large Scenery/Whittier/Connelly"), childObject: true, storage: "Log storage"),     // 2
-            new GroupObject("Pulpwood Pile P1a", Up("World/Large Scenery/Whittier/Connelly"), childObject: true, storage: "Pulpwood storage"), // 3
-            Object("Andrews Snowbird Paper", "World/Large Scenery/Andrews", baked: true),                                              // 4
-            new GroupObject("Pulpwood Piles", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper"), childObject: true),               // 5
-            new GroupObject("Pile", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true, storage: "Paper storage"), // 6
-            new GroupObject("Pile (1)", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true, storage: "Paper storage"), // 7
+            Object("Connelly", "World/Large Scenery/Whittier", baked: true),
+            new GroupObject("Log Pile L1a", Up("World/Large Scenery/Whittier/Connelly"), childObject: true),
+            new GroupObject("Log Pile L1b", Up("World/Large Scenery/Whittier/Connelly"), childObject: true),
+            new GroupObject("Pulpwood Pile P1a", Up("World/Large Scenery/Whittier/Connelly"), childObject: true),
+            Object("Andrews Snowbird Paper", "World/Large Scenery/Andrews", baked: true),
+            new GroupObject("Pulpwood Piles", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper"), childObject: true),
+            new GroupObject("Pile", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true),
+            new GroupObject("Pile (1)", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true),
         };
         var whole = Complexes.Of(connelly);
         Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7",
