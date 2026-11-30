@@ -18,13 +18,16 @@ namespace RailroaderScenePatcher.Core {
     // whether the pointer is inside the group's frame, the objects the group holds, as indices into the targets, and
     // those of them that show their own marker and frame: a candidate and the inspected object.
     public sealed class PickGroup {
-        public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, IReadOnlyList<int> unlisted = null, ComplexKind? kind = null) {
+        public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, IReadOnlyList<int> unlisted = null, ComplexKind? kind = null, int choiceRoot = -1) {
             Target = target; Objects = objects ?? throw new ArgumentNullException(nameof(objects)); Own = own ?? Array.Empty<int>(); Unlisted = unlisted ?? Array.Empty<int>(); Kind = kind;
+            ChoiceRoot = choiceRoot;
         }
         public ComplexKind? Kind { get; }
         public PickTarget Target { get; }
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Own { get; }
+        // The candidate that represents the whole complex, or -1 when the choice does not offer it.
+        public int ChoiceRoot { get; }
         // Objects of the group that its choice list leaves out, such as the detection spans of a grade-crossing setup.
         // They still take no part on their own unless they show on their own.
         public IReadOnlyList<int> Unlisted { get; }
@@ -84,7 +87,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // The click rule with complexes that show as one. A group's square marker and frame take part as
         // those of one object, in place of its objects other than those that show on their own. Where the rule picks
-        // the group, its objects other than its unlisted ones are picked, in their order; objects and groups that
+        // the group, its root comes first, followed by its listed objects in their order; objects and groups that
         // share the winner's spot come with it, and an object is listed once. Without groups this is the rule of one object each.
         public static WorldPickResult Resolve(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups) {
             targets = targets ?? Array.Empty<PickTarget>(); groups = groups ?? Array.Empty<PickGroup>();
@@ -94,18 +97,26 @@ namespace RailroaderScenePatcher.Core {
             var entries = new List<int>(); var shown = new List<PickTarget>();
             for (var i = 0; i < targets.Count; i++) if (!hidden.Contains(i)) { entries.Add(i); shown.Add(targets[i]); }
             for (var g = 0; g < groups.Count; g++) { entries.Add(-1 - g); shown.Add(groups[g].Target); }
-            var objects = new List<int>(); var picked = new List<int>();
-            foreach (var index in Resolve(x, y, shown)) {
-                var entry = entries[index];
-                if (entry >= 0) { if (!objects.Contains(entry)) objects.Add(entry); continue; }
-                picked.Add(-1 - entry);
+            var hits = Resolve(x, y, shown).Select(index => entries[index]).ToArray();
+            var picked = hits.Where(entry => entry < 0).Select(entry => -1 - entry).ToArray();
+            var objects = new List<int>();
+            bool Listed(PickGroup group, int member) => !group.Unlisted.Contains(member) &&
+                (member == group.ChoiceRoot || group.Objects.Contains(member));
+            foreach (var entry in hits) {
+                if (entry >= 0) {
+                    // An overlapping member with its own marker gets its row with the rest of the complex.
+                    if (!picked.Any(g => Listed(groups[g], entry)) && !objects.Contains(entry)) objects.Add(entry);
+                    continue;
+                }
                 var group = groups[-1 - entry];
+                var root = group.ChoiceRoot;
+                if (root >= 0 && root < targets.Count && !group.Unlisted.Contains(root) && !objects.Contains(root)) objects.Add(root);
                 foreach (var member in group.Objects) if (member >= 0 && member < targets.Count && !group.Unlisted.Contains(member) && !objects.Contains(member)) objects.Add(member);
             }
             var hovered = objects.Where(i => !hidden.Contains(i) && (targets[i].Area || OnMarker(targets[i], x, y))).ToArray();
-            var onlyGroup = picked.Count == 1 ? groups[picked[0]] : null;
+            var onlyGroup = picked.Length == 1 ? groups[picked[0]] : null;
             var isCrossingSetup = onlyGroup?.Kind == ComplexKind.GradeCrossingSetup && objects.Count > 0 &&
-                objects.All(i => onlyGroup.Objects.Contains(i) && !onlyGroup.Unlisted.Contains(i));
+                objects.All(i => Listed(onlyGroup, i));
             return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
         }
         // The rows of the list a click on one spot opens, next to the pointer: to its right and from its height down,

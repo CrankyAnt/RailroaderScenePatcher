@@ -101,7 +101,7 @@ At 125 meters or less, each object has its own square marker and object frame an
 
 Beyond 125 meters, only the group appears, with one square marker and one object frame around its visible objects. Its square marker contains a small hollow square rather than the `+` used for an object or part. Its object frame is one box, turned with the crossing or top scene object and cut off at the ground like an object's frame. The square marker stays at the center of this box as you zoom and turn the camera. The object frame appears within 500 meters; beyond that, only the square marker remains. A setup with just one inventory object appears as that object.
 
-Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The object frame turns blue wherever a click would select the group. The list contains the group's objects, excluding a grade-crossing setup's detection spans. If the group's square marker overlaps other markers at the pointer, those objects appear in the same list.
+Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The object frame turns blue wherever a click would select the group. When the group itself is available to select, it appears before its eligible objects. The list excludes a grade-crossing setup's detection spans. If the group's square marker overlaps other markers at the pointer, those objects appear in the same list.
 
 When you select a single grade-crossing setup and the list contains only its objects, the footer says `N objects from the crossing you clicked are listed next to the pointer. More than one world-choice candidate is available. Select a row from that list.`
 

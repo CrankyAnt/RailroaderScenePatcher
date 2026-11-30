@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher {
             return found;
         }
         public IEnumerable<string> MapIds => inventory.MapIds;
-        public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Scan(kind).Select(c => c.Choice);
+        public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Scan(kind, inspectOnly: true).Select(c => c.Choice);
 
         internal static SpatialCandidate Observe(SceneObservation entry) {
             var position = entry.Position.Count == 3
@@ -72,13 +72,13 @@ namespace RailroaderScenePatcher {
                 position, String.Join("\n", details), entry);
         }
 
-        internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind) {
+        internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind, bool inspectOnly = false) {
             if (kind == SelectionKind.SceneObject) {
                 var snapshot = entries?.Invoke();
-                // The crossing object of a crossing without signals is chosen through its outliner node: in the world its
-                // crossbucks and pads show, as one complex beyond 125 m.
+                // The crossing object of a crossing without signals can be inspected from its complex's choice list.
+                // It is not a replacement target picked in the world.
                 foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
-                    if (!WorldSelectionOverlay.ChosenInOutliner(observation)) yield return Observe(observation);
+                    if (inspectOnly || !WorldSelectionOverlay.OfferedOnlyByGroup(observation)) yield return Observe(observation);
                 yield break;
             }
 
@@ -229,7 +229,7 @@ namespace RailroaderScenePatcher {
         // The candidates a choice shows and offers: every candidate of its kind with a usable position, less those a
         // patch could not name when the choice is for a scene patch file (SelectionOffers).
         SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly) {
-            var all = scene.Scan(kind).Where(c => c.Points.Length != 0).ToArray();
+            var all = scene.Scan(kind, inspectOnly).Where(c => c.Points.Length != 0).ToArray();
             if (inspectOnly) return all;
             var offered = new HashSet<SelectionCandidate>(SelectionOffers.For(all.Select(c => c.Choice), false, excluded));
             return all.Where(c => offered.Contains(c.Choice)).ToArray();
