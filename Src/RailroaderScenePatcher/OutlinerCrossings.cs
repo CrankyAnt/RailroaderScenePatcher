@@ -57,12 +57,18 @@ namespace RailroaderScenePatcher {
         // list adds to tell them apart.
         static string CrossingMemberLabel(SceneObservation row, string label) =>
             row != null && !ModObjects.IsPath(row.Identity.Path) && (row.Family == MastFamily || row.Family == BellFamily || IsCrossbuck(row)) ? Last(row.Identity.Path) : label;
-        static void SortCrossingChildren(OutlineNode node) => node.Children.Sort((a, b) => {
+        static int CompareCrossingChildren(OutlineNode a, OutlineNode b) {
             var byKind = CrossingChildRank(a.Row).CompareTo(CrossingChildRank(b.Row));
             if (byKind != 0) return byKind;
             var byName = StringComparer.OrdinalIgnoreCase.Compare(a.Label, b.Label);
             return byName != 0 ? byName : StringComparer.Ordinal.Compare(a.Row?.Identity.Path ?? a.Key, b.Row?.Identity.Path ?? b.Key);
-        });
+        }
+        static void SortCrossingChildren(OutlineNode node) => node.Children.Sort(CompareCrossingChildren);
+        internal static string[] CrossingPartLabels(IEnumerable<SceneObservation> parts) {
+            var rows = parts.Select(part => new OutlineNode { Row = part, Label = CrossingMemberLabel(part, RowName(part)) }).ToArray();
+            Array.Sort(rows, CompareCrossingChildren);
+            return rows.Select(row => row.Label).ToArray();
+        }
         static void Join(Unit holder, Unit member) {
             member.Node.Label = CrossingMemberLabel(member.Row, member.Node.Label);
             holder.Node.Children.Add(member.Node);

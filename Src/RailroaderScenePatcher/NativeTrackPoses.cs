@@ -89,7 +89,7 @@ namespace RailroaderScenePatcher {
         }
         // The radius within which the native map editor reprojects a track-anchored object onto the track after a move
         // (Game.MapEditor.ObjectsEditor.ReprojectTrackAnchor).
-        internal const float LookupRadius = 25f;
+        internal const float LookupRadius = BindingProposal.LookupRadius;
         // The game's own lookup from a map position to the track: Graph.TryGetLocationFromGamePoint takes, over every
         // segment whose group is enabled, the nearest point within the radius, the earlier segment on a tie. Map
         // coordinates are game coordinates. Null when no track lies within the radius.

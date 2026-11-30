@@ -54,6 +54,24 @@ namespace RailroaderScenePatcher.Core {
             return new ProjectedWorldRibbon(ribbon, centerline);
         }
 
+        // A stroke on a sampled path has a width in screen pixels and stops at the sampled ends.
+        public static IReadOnlyList<ScreenTriangle> ProjectPathStroke(IReadOnlyList<WorldPoint> points,
+            Func<WorldPoint, ClipPoint> project, ScreenRect viewport, double radius) {
+            if (points == null) throw new ArgumentNullException(nameof(points));
+            if (project == null) throw new ArgumentNullException(nameof(project));
+            var triangles = new List<ScreenTriangle>();
+            if (points.Count < 2) return triangles;
+            var zones = new[] { viewport };
+            var from = project(points[0]);
+            for (var i = 1; i < points.Count; i++) {
+                var to = project(points[i]);
+                if (TryProjectLine(from, to, viewport, out var start, out var end))
+                    triangles.AddRange(WorldStrokeGeometry.Triangulate(start, end, radius, false, zones));
+                from = to;
+            }
+            return triangles;
+        }
+
         // A path of straight pieces as one ribbon, such as the track a car cut stands on: each piece is a straight cubic
         // from one point to the next, projected as a curve is.
         public static ProjectedWorldRibbon ProjectPath(IReadOnlyList<WorldPoint> points, double worldRadius,
@@ -146,9 +164,7 @@ namespace RailroaderScenePatcher.Core {
                 for (int plane = 0; plane < 6; plane++) polygon = ClipPolygon(polygon, plane);
                 foreach (var p in polygon) if (p.W > 0) points.Add(Screen(p, viewport));
             }
-            var line = new List<ClipPoint> { project(a), project(d) };
-            if (Valid(line[0]) && Valid(line[1]) && ClipLine(line) && line[0].W > 0 && line[1].W > 0) {
-                var start = Screen(line[0], viewport); var end = Screen(line[1], viewport);
+            if (TryProjectLine(project(a), project(d), viewport, out var start, out var end)) {
                 var zones = new[] { viewport };
                 foreach (var t in WorldStrokeGeometry.Triangulate(start, end, minimum, true, zones)) {
                     points.Add(t.A); points.Add(t.B); points.Add(t.C);
@@ -200,6 +216,15 @@ namespace RailroaderScenePatcher.Core {
                 if (a < 0) line[0] = Lerp(line[0], line[1], a / (a - b));
                 else if (b < 0) line[1] = Lerp(line[0], line[1], a / (a - b));
             }
+            return true;
+        }
+        static bool TryProjectLine(ClipPoint from, ClipPoint to, ScreenRect viewport, out ScreenPoint start, out ScreenPoint end) {
+            start = default;
+            end = default;
+            var line = new List<ClipPoint> { from, to };
+            if (!Valid(from) || !Valid(to) || !ClipLine(line) || line[0].W <= 0 || line[1].W <= 0) return false;
+            start = Screen(line[0], viewport);
+            end = Screen(line[1], viewport);
             return true;
         }
         static double Distance(ClipPoint p, int plane) {
