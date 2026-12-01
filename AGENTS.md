@@ -70,7 +70,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates the core library's behaviour without game assemblies and that the normal build has no fault injection switch; append `-- --suite <test-class>` to run one test class
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
 - `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
-- `pwsh -NoProfile -File Tools/ControlWarning/Build-ControlWarning.ps1 -GameManaged <Railroader_Data/Managed>`: builds ControlWarning and validates its mod metadata
+- `pwsh -NoProfile -File Tests/ControlWarning.Tests/Test-ControlWarning.ps1 -Dll <ControlWarning.dll> -GameManaged <Railroader_Data/Managed>`: validates ControlWarning mod metadata against the installed game API
 - `dotnet run --project Tests/CameraHelper.Tests --configuration Release -- <scratch-directory>`: validates camera requests and presets
 - `dotnet run --project Tests/VariantDevices.Tests --configuration Release -- <scratch-directory>`: validates device variant requests
 - `dotnet run --project Tests/TopBarProbe.Tests --configuration Release`: validates top bar observations

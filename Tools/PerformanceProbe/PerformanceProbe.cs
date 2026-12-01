@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-// Stable PerformanceProbe for the spec #38 game test (GameTest/Probe).
-// Differences from the Issue45 packet build:
-// - Product identity is hashed at runtime from the loaded assemblies, not compile-time constants.
-// - No helper challenge/response: initialChallenge/finalChallenge carry a self-observed runtime identity
-//   (kind "probe-runtime-identity") so the result format keeps its fields.
-// - All Harmony usage lives in ProbeHarmony; a missing 0Harmony assembly or a missing patch target is
-//   logged loudly and disables the probe instead of failing mod load.
+// Performance probe for frame timing and scene observations.
+// The probe hashes loaded assemblies at runtime and records their identity in initialChallenge and finalChallenge
+// as kind "probe-runtime-identity".
+// ProbeHarmony handles patching. If Harmony or a required target is missing, the probe logs the error and disables itself.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -89,12 +86,12 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.NativePresentation","RequestRefresh","0",""},
         new[]{"RailroaderScenePatcher.Core.SceneInventory","Refresh","0",""},
         // Optional targets (fifth field "optional"): timed and counted when present; a build without them logs them
-        // as missing and the probe keeps working. Added for the #70 round-4 timing and lag steps (checked at 2d30f01).
+        // as missing and the probe keeps working.
         new[]{"RailroaderScenePatcher.Core.InspectedTarget","Validate","3","","optional"},
         new[]{"RailroaderScenePatcher.PatcherBehaviour","Inspect","0","","optional"},
         new[]{"RailroaderScenePatcher.Core.PatchEditingSession","ReconcileTrackFollowing","0","","optional"},
         new[]{"RailroaderScenePatcher.BoardScene","Find","2","","optional"},
-        // #70 rounds 6-7 (checked at c5edf54). Scan is an iterator: its MoveNext is timed, one call per element plus the last.
+        // Scan is an iterator. The probe times each MoveNext call, including the final one.
         new[]{"RailroaderScenePatcher.PatcherBehaviour","Step","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.SceneInventory","PinCompared","1","","optional"},
         new[]{"RailroaderScenePatcher.NativeInventory","Observe","2","","optional"},
@@ -103,7 +100,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.SpatialSelectionScene","Scan","1","iterator","optional"},
         new[]{"RailroaderScenePatcher.TrackMarkerWorld","Referrers","2","","optional"},
         new[]{"RailroaderScenePatcher.BoardScene","LoadedAt","2","","optional"},
-        // Select in world per-frame cost (#38, research Research-SelectInWorldCost-063). Methods called once per
+        // Measure the per-frame cost of Select in world. Methods called once per
         // candidate, ground place or marker each frame (WorldSelectionOverlay.Project, GroundAt, DrawShape) are left
         // out: the timing of thousands of calls a frame would itself slow the frames it measures.
         new[]{"RailroaderScenePatcher.EntryPoint","OnGUI","0","","optional"},

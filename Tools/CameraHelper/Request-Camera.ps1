@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the CameraHelper folder (cameraHelper.requestDirectory).
+#
 # Script control of the GameTest camera helper for the current GameTest run (started with -CameraHelper).
 #   Request-Camera.ps1 -Get
 #   Request-Camera.ps1 -Set -X <x> -Y <y> -Z <z> -Yaw <deg> -Pitch <deg> -Distance <m>
@@ -31,10 +34,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
 if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper' }

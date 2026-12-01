@@ -165,9 +165,9 @@ namespace RailroaderScenePatcher {
  public class PatcherBehaviour { string PresentationSnapshot()=>""; string TerrainSnapshot()=>""; }
  public class TrackMarkerWorld { public string PatternProblem(object x)=>null; public object Resolve(object x)=>null; }
  public class NativePresentation { void RequestRefresh() {} }
- // Optional #70 target present in this stub build; InspectedTarget.Validate and PatcherBehaviour.Inspect are deliberately absent.
+ // BoardScene supplies optional targets. This stub omits InspectedTarget.Validate and PatcherBehaviour.Inspect.
  public class BoardScene { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IReadOnlyList<object> Find(string scene,string path)=>new object[0]; [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] internal static IReadOnlyList<object> LoadedAt(string scene,string path)=>new object[0]; }
- // #70 rounds 6-7: Scan is an iterator (timed through its MoveNext); PatcherBehaviour.Step, SceneInventory.PinCompared/ReobserveRelated,
+ // The probe times Scan through MoveNext. PatcherBehaviour.Step, SceneInventory.PinCompared/ReobserveRelated,
  // NativeInventory.Observe and TrackMarkerWorld.Referrers are deliberately absent from this stub build.
  public class SpatialSelectionScene { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IEnumerable<object> Find(object identity)=>new List<object>{identity}; internal IEnumerable<int> Scan(int kind) { for(int i=0;i<3;i++) yield return i+kind; } }
 }

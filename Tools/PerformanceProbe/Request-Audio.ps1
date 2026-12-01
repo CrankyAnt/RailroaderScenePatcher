@@ -1,15 +1,17 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
 # Starts or stops a crossing-bell audio capture for the current GameTest run (probe runs only).
 #   Request-Audio.ps1 -Start -Scene BushnellWhittier-MapManager -Path 'World/Large Scenery/Bryson/Grade Crossing - Bryson Everett' [-IntervalSeconds 0.1] [-MaxSeconds 180]
 #       prints the capture id once the probe has resolved the controller (or throws with the probe's rejection).
 #   Request-Audio.ps1 -Stop -Id <id>
 #       ends the capture (unless it already ended at -MaxSeconds), prints the summary and the result path.
 # The probe samples in Update every IntervalSeconds: every AudioSource at or below the controller (its path, wrapper, isPlaying,
-# time, volume, clip and position), and the controller's SignalBell and KeyBell. Samples go to Runs/<run>/probe/Audio-<id>.samples.jsonl,
-# the result to Audio-<id>.result.json and the summary to Audio-<id>.summary.json. GameTest.ps1 Collect copies the whole Probe folder.
-# Summary logic: Audio-Summary.ps1 (checked by Test-AudioSummary.ps1).
+# time, volume, clip and position), and the controller's SignalBell and KeyBell. The probe folder holds the samples
+# (Audio-<id>.samples.jsonl), result (Audio-<id>.result.json) and summary (Audio-<id>.summary.json).
 [CmdletBinding(DefaultParameterSetName = 'Start')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Start')][switch]$Start,
@@ -24,10 +26,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Audio-Summary.ps1')
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
 if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }

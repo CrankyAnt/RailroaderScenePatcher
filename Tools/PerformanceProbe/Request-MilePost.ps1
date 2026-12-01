@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
 # Requests one read-only snapshot of Helpers.MilePost's origin cache for the current GameTest run (started with -Probe).
 # The cache is the static _originMilePosts dictionary, keyed by prefix. It reports "not cached", "cached null" (the origin lookup
 # found none) or the cached origin's scene path and mileage, with alive false when that object was destroyed.
@@ -11,8 +14,7 @@
 #   Request-MilePost.ps1 -Prefix T -Scene <scene> -Path '<hierarchy/path>' -CallOrigin
 #       also calls that MilePost's Origin getter, which the game itself calls, and reports the result and the cache afterwards.
 #       This is the only request that changes the probe's view of the game, and it changes only the cache entry for T.
-# Prints the summary and returns the result path. The result is Runs/<run>/probe/MilePost-<id>.result.json, which GameTest.ps1
-# Collect copies with the rest of the Probe folder. Summary logic: Milepost-Summary.ps1 (checked by Test-MilepostSummary.ps1).
+# Prints the summary and returns the path to MilePost-<id>.result.json in the probe folder.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,32}$')][string]$Prefix,
@@ -20,14 +22,10 @@ param(
     [ValidateNotNullOrEmpty()][string]$Path,
     [switch]$CallOrigin,
     [ValidateRange(2, 120)][int]$TimeoutSeconds = 15,
-    # The GameTest Runs folder that holds current.json.
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 . (Join-Path $PSScriptRoot 'Milepost-Summary.ps1')
 if ([bool]$Scene -ne [bool]$Path) { throw 'Give -Scene and -Path together' }
 if ($CallOrigin -and !$Scene) { throw "-CallOrigin needs -Scene and -Path of a MilePost with prefix $Prefix" }

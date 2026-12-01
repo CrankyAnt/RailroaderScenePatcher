@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
 # Requests one read-only PerformanceProbe UI style capture for the current GameTest run.
 #   Request-UiStyle.ps1 -Phase <name> -Root '<hierarchy/path prefix>' [-Summary]
 # -Root selects the object at that full hierarchy path (from the scene root, for example
@@ -12,7 +15,7 @@
 # current selection state and Toggle.isOn. Also the screen size and every root canvas with its scale factor and its
 # first-level children, so a prefix that matches nothing shows the paths on offer. The probe never modifies UI.
 # The console lists nodes that carry a graphic, layout or selectable component (-Summary: counts only); the result JSON
-# holds every node. It stays in Runs/<run>/Probe and is copied by GameTest.ps1 Collect.
+# holds every node in the probe folder.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(Mandatory)][ValidateScript({ $_ -and -not ($_.Split('/') -contains '') })][string]$Root,
@@ -21,10 +24,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
 if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }

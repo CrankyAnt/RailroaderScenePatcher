@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the VariantDevices folder (variantDevices.requestDirectory).
+#
 # Script control of the GameTest variant-device helper for the current GameTest run (started with -VariantDevices).
 #   Request-VariantDevices.ps1 -Status
 #   Request-VariantDevices.ps1 -Create     builds the variant and the broken variant beneath the Allen crossing controller
@@ -16,10 +19,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
 if (!$deploy.ContainsKey('variantDevices') -or !$deploy.variantDevices.deployed) { throw 'The current run was started without -VariantDevices' }

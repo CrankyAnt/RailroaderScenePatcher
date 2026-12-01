@@ -9,7 +9,7 @@
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(GameManaged)/UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup><None Update="Info.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
-  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.Modding.dll')">
-    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory. Game assemblies are not distributed with this repository." />
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
   </Target>
 </Project>

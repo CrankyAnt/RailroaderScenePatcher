@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the AudioCapture folder (audioCapture.requestDirectory).
+#
 #   Request-AudioCapture.ps1 -Start -Label crossing-east [-Seconds 10]
 #   Request-AudioCapture.ps1 -Stop
 # Prints the capture state and returns the WAV path when one is available.
@@ -17,10 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$Start -and !$Stop) { throw 'Pass -Start or -Stop' }
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $currentPath = Join-Path $RunsRoot 'current.json'
 if (!(Test-Path -LiteralPath $currentPath -PathType Leaf)) { throw 'No current GameTest run. Use GameTest.ps1 Run with -AudioCapture.' }
 $current = Get-Content -LiteralPath $currentPath -Raw | ConvertFrom-Json -AsHashtable

@@ -45,6 +45,7 @@ parts:
       - script: Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1
         paths:
           - Tools/PerformanceProbe/Request-Window.ps1
+          - Tools/Resolve-GameTestRunsRoot.ps1
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
@@ -55,7 +56,6 @@ dependabot:
     - /Tests/TopBarProbe.Tests
     - /Tests/VariantDevices.Tests
     - /Tools/AudioCapture
-    - /Tools/BellProbe
     - /Tools/CameraHelper
     - /Tools/ControlWarning
     - /Tools/CrossingPadTimingReadout

@@ -1,23 +1,17 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# Build within a resource slot and check the helper's metadata offline.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$GameManaged,
-    [string]$BuildArtifactsRoot = (Join-Path ([IO.Path]::GetTempPath()) 'RailroaderScenePatcherBuild')
+    [Parameter(Mandatory)][string]$Dll,
+    [Parameter(Mandatory)][string]$GameManaged
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$dll = (Resolve-Path -LiteralPath $Dll).Path
 $GameManaged = (Resolve-Path -LiteralPath $GameManaged).Path
-$BuildArtifactsRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildArtifactsRoot)
-$project = Join-Path $PSScriptRoot 'ControlWarning.csproj'
-$output = Join-Path $BuildArtifactsRoot 'ControlWarning/bin/Release/net472'
-
-dotnet build $project --configuration Release "-p:GameManaged=$GameManaged" "-p:BuildArtifactsRoot=$BuildArtifactsRoot"
-if ($LASTEXITCODE) { throw 'ControlWarning build failed' }
-$dll = Join-Path $output 'ControlWarning.dll'
+$output = Split-Path -LiteralPath $dll
 $infoPath = Join-Path $output 'Info.json'
 $extra = @(Get-ChildItem -LiteralPath $output -File | Where-Object { $_.Name -cnotin ('ControlWarning.dll', 'Info.json') })
 if ($extra.Count) { throw "Unexpected build output: $($extra.Name -join ', ')" }

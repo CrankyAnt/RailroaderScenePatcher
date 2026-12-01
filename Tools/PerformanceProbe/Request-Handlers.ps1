@@ -1,9 +1,20 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# Requests one read-only PerformanceProbe event-handler snapshot for the current GameTest run (started with -Probe).
-#   Request-Handlers.ps1 -Phase load-1 [-Set world|editor|gizmo|all]      preset targets for ticket #61 (default all)
-#   Request-Handlers.ps1 -Phase load-1 -TargetsFile <targets.json>         your own target array (see Gametester.md)
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
+# Requests one read-only PerformanceProbe event-handler snapshot.
+#   Request-Handlers.ps1 -Phase load-1 [-Set world|editor|gizmo|all]
+#   Request-Handlers.ps1 -Phase load-1 -TargetsFile <targets.json>
+# The default set is all. -TargetsFile takes a JSON array of 1 to 32 targets.
+# A target needs the fields listed for its kind. Each target can include a label.
+#   static    type, path and member (for example Game.Diagnostics.MessageCollector, Shared, OnMessageAdded)
+#   objects   type and member (all live scene instances of the type)
+#   scene     scene, path, component and member (one component on an object at a full hierarchy path)
+#   eventBus  type (the full name of the subscribed message type)
+# For static and objects, path is a dot-separated chain of field or property names. For objects, path and
+# pathContains are optional. The static, objects and scene kinds accept field to name a separate backing field.
 # Presets (member names checked against Railroader 0.6.2 build 26335745):
 #   world  : Map.Runtime.MapManager._instance OnTileBuilt (the current instance, read from the field so the Instance
 #            getter's lookup does not run), every live MapManager's OnTileBuilt, MessageCollector.Shared
@@ -13,22 +24,18 @@
 #   gizmo  : EventBus subscribers of Game.Events.WorldDidMoveEvent
 # Patcher handlers are those whose method is in RailroaderScenePatcher or RailroaderScenePatcher.* (such as .Core).
 # A target whose source is absent (for example the editor targets outside the map editor) reports an error line and the
-# snapshot status is incomplete; the other targets are still read. Prints one line per source and returns the result
-# path. The result JSON stays in Runs/<run>/Probe and is copied by GameTest.ps1 Collect.
+# snapshot status is incomplete. The probe still reads the other targets. The script prints one line per
+# source and returns the path to the result JSON in the probe folder.
 [CmdletBinding(DefaultParameterSetName = 'Set')]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(ParameterSetName = 'Set')][ValidateSet('world', 'editor', 'gizmo', 'all')][string]$Set = 'all',
     [Parameter(Mandatory, ParameterSetName = 'File')][string]$TargetsFile,
     [ValidateRange(2, 120)][int]$TimeoutSeconds = 15,
-    # The GameTest Runs folder that holds current.json.
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
 if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }

@@ -1,6 +1,9 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
 # Requests one read-only track-marker registration snapshot for the current GameTest run (started with -Probe).
 # Shows how many registrations Track.Graph holds for a marker id and where each one is (segment, end, distance). A milepost
 # binding that leaves exactly one registration after two world loads shows as "exactly one registration" with its object alive.
@@ -8,22 +11,17 @@
 #       every registration of that marker id in Track.Graph
 #   Request-TrackMarker.ps1 -Scene <scene> -Path '<hierarchy/path>'
 #       the single TrackMarker on that object; its id is read, then that id's registrations are listed
-# Prints the summary and returns the result path. The result is Runs/<run>/probe/TrackMarker-<id>.result.json, which
-# GameTest.ps1 Collect copies with the rest of the Probe folder. Summary logic: Milepost-Summary.ps1 (checked by Test-MilepostSummary.ps1).
+# Prints the summary and returns the path to TrackMarker-<id>.result.json in the probe folder.
 [CmdletBinding(DefaultParameterSetName = 'Marker')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Marker')][ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')][string]$Marker,
     [Parameter(Mandatory, ParameterSetName = 'Scene')][ValidateNotNullOrEmpty()][string]$Scene,
     [Parameter(Mandatory, ParameterSetName = 'Scene')][ValidateNotNullOrEmpty()][string]$Path,
     [ValidateRange(2, 120)][int]$TimeoutSeconds = 15,
-    # The GameTest Runs folder that holds current.json.
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 . (Join-Path $PSScriptRoot 'Milepost-Summary.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json

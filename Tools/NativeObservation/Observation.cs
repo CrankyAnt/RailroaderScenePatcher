@@ -504,8 +504,9 @@ public sealed class Observation : MonoBehaviour {
             var source = "live";
             if (inventory == null) {
                 source = "fresh";
-                var native = nativeType.GetConstructors(F).Single().Invoke(new object[] { null });
-                inventory = TypeNamed("RailroaderScenePatcher.Core.SceneInventory").GetConstructors(F).Single().Invoke(new object[] { native });
+                const BindingFlags constructorFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                var native = nativeType.GetConstructors(constructorFlags).Single().Invoke(new object[] { null });
+                inventory = TypeNamed("RailroaderScenePatcher.Core.SceneInventory").GetConstructors(constructorFlags).Single().Invoke(new object[] { native });
                 Call(inventory, "Refresh");
             }
             var stale = (bool)Read(inventory, "IsStale");

@@ -1,15 +1,17 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# Repeatable lag check for the current GameTest run (needs -Probe or -Baseline, and -CameraHelper).
-#   Request-LagCheck.ps1 -Phase <name> -ScreenshotScript <Capture-Screenshot.ps1> [-Steps 36] [-Degrees 360] [-ZoomFactor 0.5] [-ZoomSteps 8] [-StepSeconds 0.25] [-ShotsPerSecond 1] [-ShotScale 0.5]
-# Starts a probe frames window, then has the camera helper drive a fixed path on a fixed schedule inside the game:
-# Steps equal yaw steps over Degrees, then ZoomSteps steps to distance*ZoomFactor and ZoomSteps steps back, one step
-# per StepSeconds, ending on the start view. Meanwhile it takes a screenshot burst (ShotsPerSecond, 0 = none; each shot
-# stored at ShotScale of the screen size) into
-# Runs/<run>/Screenshots/lag-<phase>-<time>. It writes Runs/<run>/probe/LagCheck-<id>.json with frame-time statistics
-# (max, p50, p95, frames over 33 ms and over 100 ms) for the whole window and for the camera path interval, the window
-# duration, the camera schedule, the burst folder and the probe identity block. Collect copies both folders.
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the probe and camera folders (probe.outputDirectory and cameraHelper.requestDirectory).
+#
+# Measures frame times while the camera pans 360 degrees in 36 steps, zooms to half its distance in eight steps,
+# and returns to the start view in eight steps. The camera moves every 0.25 seconds by default.
+#   Request-LagCheck.ps1 -Phase <name>
+#   Request-LagCheck.ps1 -Phase <name> -ScreenshotScript <path> [-ShotsPerSecond 1] [-ShotScale 0.5]
+# The capture script must accept -Label, -Folder, -Scale and -RunsRoot and write PNGs to the run's Screenshots folder.
+# With a capture script, the default burst takes one shot per second at half size. -ShotsPerSecond 0 disables it.
+# The probe folder holds LagCheck-<id>.json with frame times for the full window and for the camera path,
+# camera timing, any captured screenshots, and the probe identity.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [ValidateRange(1, 720)][int]$Steps = 36,
@@ -17,7 +19,6 @@ param(
     [ValidateRange(0.01, 100)][double]$ZoomFactor = 0.5,
     [ValidateRange(0, 100)][int]$ZoomSteps = 8,
     [ValidateRange(0.02, 5)][double]$StepSeconds = 0.25,
-    # The report needs only the timing; the burst shows what was on screen. 1 per second at half size keeps it small.
     [ValidateRange(0, 5)][int]$ShotsPerSecond = 1,
     [ValidateRange(0.1, 1.0)][double]$ShotScale = 0.5,
     [string]$ScreenshotScript,
@@ -25,10 +26,22 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
+if (!$PSBoundParameters.ContainsKey('ShotsPerSecond') -and
+    !$PSBoundParameters.ContainsKey('ScreenshotScript') -and
+    !$PSBoundParameters.ContainsKey('ShotScale')) {
+    $ShotsPerSecond = 0
 }
+$pathSteps = $Steps + 2 * $ZoomSteps
+$plannedSeconds = $pathSteps * $StepSeconds
+$burstRequested = [int][Math]::Floor($plannedSeconds * $ShotsPerSecond)
+if ($burstRequested -gt 0) {
+    if (!$ScreenshotScript -or !(Test-Path -LiteralPath $ScreenshotScript -PathType Leaf)) {
+        throw 'Pass -ScreenshotScript with the path to an existing PowerShell capture script that accepts -Label, -Folder, -Scale and -RunsRoot.'
+    }
+    $ScreenshotScript = (Resolve-Path -LiteralPath $ScreenshotScript).ProviderPath
+}
+
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $runDir = $current.runDirectory
 $deploy = Get-Content -LiteralPath (Join-Path $runDir 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -37,15 +50,6 @@ if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { t
 $probeDir = $deploy.probe.outputDirectory; $cameraDir = $deploy.cameraHelper.requestDirectory
 $isBaseline = [bool]($deploy.ContainsKey('baseline') -and $deploy.baseline -and $deploy.baseline.enabled)
 
-$pathSteps = $Steps + 2 * $ZoomSteps
-$plannedSeconds = $pathSteps * $StepSeconds
-$burstRequested = [int][Math]::Floor($plannedSeconds * $ShotsPerSecond)
-if ($burstRequested -gt 0) {
-    if (!$ScreenshotScript -or !(Test-Path -LiteralPath $ScreenshotScript -PathType Leaf)) {
-        throw 'Pass -ScreenshotScript with the GameTest Capture-Screenshot.ps1 path to take screenshots.'
-    }
-    $ScreenshotScript = (Resolve-Path -LiteralPath $ScreenshotScript).ProviderPath
-}
 # The window opens before the path and closes after it: 1 s lead (the probe and the helper poll 4 times a second) and 1 s tail.
 $windowSeconds = [int][Math]::Ceiling($plannedSeconds + 2)
 if ($windowSeconds -gt 30) { throw "The path takes $plannedSeconds s; with lead and tail the window would be $windowSeconds s, above the probe's 30 s limit. Use fewer steps or a shorter -StepSeconds." }

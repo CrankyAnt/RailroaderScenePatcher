@@ -15,14 +15,23 @@
   <ItemGroup><None Update="Info.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- The build commit, with a marker when the work tree has changes, as the embedded resource BuildCommit. -->
   <Target Name="RecordBuildCommit" BeforeTargets="PrepareForBuild">
-    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="ObservationHead" /></Exec>
-    <Exec Command="git status --porcelain" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="ObservationDirty" /></Exec>
+    <Exec Command="git rev-parse --short HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ObservationHead" />
+      <Output TaskParameter="ExitCode" PropertyName="ObservationHeadExitCode" />
+    </Exec>
+    <Exec Command="git status --porcelain" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(ObservationHeadExitCode)' == '0'" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ObservationDirty" />
+      <Output TaskParameter="ExitCode" PropertyName="ObservationStatusExitCode" />
+    </Exec>
     <PropertyGroup>
-      <ObservationHead Condition="'$(ObservationHead)' == ''">unknown</ObservationHead>
-      <ObservationBuildCommit>$(ObservationHead)</ObservationBuildCommit>
-      <ObservationBuildCommit Condition="'$(ObservationDirty)' != ''">$(ObservationHead) (uncommitted changes)</ObservationBuildCommit>
+      <ObservationBuildCommit>unknown</ObservationBuildCommit>
+      <ObservationBuildCommit Condition="'$(ObservationHeadExitCode)' == '0' And '$(ObservationStatusExitCode)' == '0' And '$(ObservationHead)' != ''">$(ObservationHead)</ObservationBuildCommit>
+      <ObservationBuildCommit Condition="'$(ObservationBuildCommit)' != 'unknown' And '$(ObservationDirty)' != ''">$(ObservationHead) (uncommitted changes)</ObservationBuildCommit>
     </PropertyGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)BuildCommit.txt" Lines="$(ObservationBuildCommit)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup><EmbeddedResource Include="$(IntermediateOutputPath)BuildCommit.txt" LogicalName="BuildCommit" /></ItemGroup>
+  </Target>
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
   </Target>
 </Project>

@@ -17,7 +17,7 @@
   <ItemGroup>
     <None Update="Info.json;Info.baseline.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.Modding.dll')">
-    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory. Game assemblies are not distributed with this repository." />
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
   </Target>
 </Project>

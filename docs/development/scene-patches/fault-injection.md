@@ -21,7 +21,7 @@ dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Rel
 
 ## Install and arm
 
-1. Install the fault build of the patcher from `<fault build root>\RailroaderScenePatcher\bin\faults\Release\net472` in the isolated test home, `C:\TMP\RailroaderMapResearch\RuntimeHome\Mods`, in place of the normal build. Install `SceneFaultSwitch.dll` and its `Info.json` from `<fault build root>\FaultInjection\bin\Release\net472` in a mod folder of its own there, and enable both mods in the test profile.
+1. Install the fault build of the patcher from `<fault build root>\RailroaderScenePatcher\bin\faults\Release\net472` in the isolated test home, `C:\TMP\RailroaderMapResearch\RuntimeHome\Mods`, in place of the normal build. Install `SceneFaultSwitch.dll` and its `Info.json` from `<fault build root>\SceneFaultSwitch\bin\Release\net472` in a mod folder of its own there, and enable both mods in the test profile.
 2. Start Railroader with the single `-homedir` of that test home. The switch shows a window titled **Scene Patcher fault switch (test only, F9 hides)**. In any other home it says it is inactive. With a normal patcher build it says that nothing can be armed.
 3. Click one **Arm** button. **Armed** shows the point. The failure trips at the next mutation that reaches that point: an edit, an Undo or Redo step, or a world-load application. It then disarms, and **Last** shows what tripped and when, in UTC. **Disarm** cancels an armed failure that has not tripped.
 

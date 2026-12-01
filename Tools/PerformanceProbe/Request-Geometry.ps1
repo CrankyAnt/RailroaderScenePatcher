@@ -1,12 +1,15 @@
 #Requires -Version 7.2
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
+# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
+# supplies the PerformanceProbe folder (probe.outputDirectory).
+#
 # Requests one read-only PerformanceProbe geometry snapshot of a scene object for the current GameTest run.
 #   Request-Geometry.ps1 -Phase before -Scene <scene> -Path '<hierarchy/path>' [-Compare <earlier result.json>]
 # Prints, per node of the object and its generated children: child count, per MeshFilter the vertex count and
 # SHA-256 of the local vertex positions, per Renderer the world bounds, and for a curve-mesh builder (crossing pad)
 # the culling sphere as the native culling token holds it. -Compare reports which of those values differ from an
-# earlier snapshot. The result JSON stays in Runs/<run>/Probe and is copied by GameTest.ps1 Collect.
+# earlier snapshot. The probe folder holds the result JSON.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Scene,
@@ -16,10 +19,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-if (!$RunsRoot) {
-    if (!$env:GAMETEST_DATAROOT) { throw 'Pass -RunsRoot or set GAMETEST_DATAROOT.' }
-    $RunsRoot = Join-Path $env:GAMETEST_DATAROOT 'Runs'
-}
+. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
 if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }

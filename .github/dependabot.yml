@@ -10,7 +10,6 @@ updates:
       - /Tests/TopBarProbe.Tests
       - /Tests/VariantDevices.Tests
       - /Tools/AudioCapture
-      - /Tools/BellProbe
       - /Tools/CameraHelper
       - /Tools/ControlWarning
       - /Tools/CrossingPadTimingReadout
