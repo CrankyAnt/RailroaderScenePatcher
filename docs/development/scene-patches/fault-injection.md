@@ -6,11 +6,11 @@ A native journey cannot make a scene edit fail on demand with the normal patcher
 
 ## Build the fault build and the switch
 
-Build the patcher with `-p:SceneFaults=true`. The property defines `SCENE_PATCHER_FAULTS` in every project of that build through `Directory.Build.props`, which compiles `RailroaderScenePatcher.Core.FaultInjection` and its hooks. Build the switch mod `Tests/FaultInjection` beside it. Give the fault build its own build root, separate from a normal build:
+Build the patcher with `-p:SceneFaults=true`. The property defines `SCENE_PATCHER_FAULTS` in every project of that build through `Directory.Build.props`, which compiles `RailroaderScenePatcher.Core.FaultInjection` and its hooks. Build the switch mod `Tools/SceneFaultSwitch` beside it. Give the fault build its own build root, separate from a normal build:
 
 ```powershell
 dotnet build Src/RailroaderScenePatcher --configuration Release -p:SceneFaults=true -p:GameManaged=<Railroader_Data/Managed> -p:BuildArtifactsRoot=<fault build root>
-dotnet build Tests/FaultInjection --configuration Release -p:GameManaged=<Railroader_Data/Managed> -p:BuildArtifactsRoot=<fault build root>
+dotnet build Tools/SceneFaultSwitch --configuration Release -p:GameManaged=<Railroader_Data/Managed> -p:BuildArtifactsRoot=<fault build root>
 ```
 
 The core test project has two Release variants. The normal run checks that the core assembly has no `FaultInjection` type. Set `SceneFaults=true` to build the tests and core library with `SCENE_PATCHER_FAULTS` and run only the fault suites, which arm each point against controlled scenes. The fault build writes its outputs and intermediate files under `faults/`, so both variants can share a build root.
