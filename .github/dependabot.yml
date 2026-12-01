@@ -7,18 +7,12 @@ updates:
       - /Tests/CameraHelper.Tests
       - /Tests/PerformanceProbe.Tests
       - /Tests/RailroaderScenePatcher.Core.Tests
-      - /Tests/TopBarProbe.Tests
-      - /Tests/VariantDevices.Tests
       - /Tools/AudioCapture
       - /Tools/CameraHelper
-      - /Tools/ControlWarning
-      - /Tools/CrossingPadTimingReadout
       - /Tools/NativeObservation
       - /Tools/PerformanceProbe
       - /Tools/SceneFaultSwitch
       - /Tools/TerrainHeightReadout
-      - /Tools/TopBarProbe
-      - /Tools/VariantDevices
     schedule:
       interval: weekly
     cooldown:

@@ -47,7 +47,7 @@ When in doubt about a place, ask the user.
 - `Src/` holds the mod. The mod's package contains only the build output of `Src/RailroaderScenePatcher`.
 - `Tests/` holds code whose run passes or fails, and the fixtures it reads.
 - `Tools/` holds development tools. A mod that observes or drives the game, a probe included, is a tool even when a test uses it. Each tool has its own folder; its unit tests go to `Tests/<Tool>.Tests/`.
-- Commit a tool's source to its place when it's first used.
+- Track a tool here when another test could reuse it. Use and extend the tracked tool instead of writing a new one, and commit its changes with the work that needed them. Code for one test only stays untracked.
 
 ## Project overview
 
@@ -70,10 +70,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates the core library's behaviour without game assemblies and that the normal build has no fault injection switch; append `-- --suite <test-class>` to run one test class
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
 - `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
-- `pwsh -NoProfile -File Tests/ControlWarning.Tests/Test-ControlWarning.ps1 -Dll <ControlWarning.dll> -GameManaged <Railroader_Data/Managed>`: validates ControlWarning mod metadata against the installed game API
 - `dotnet run --project Tests/CameraHelper.Tests --configuration Release -- <scratch-directory>`: validates camera requests and presets
-- `dotnet run --project Tests/VariantDevices.Tests --configuration Release -- <scratch-directory>`: validates device variant requests
-- `dotnet run --project Tests/TopBarProbe.Tests --configuration Release`: validates top bar observations
 - `dotnet run --project Tests/PerformanceProbe.Tests --configuration Release -- <scratch-directory>`: validates probe measurements and capture logic
 - `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1`: validates the probe's audio summaries
 - `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1`: validates the probe's milepost summaries
