@@ -8,6 +8,7 @@ updates:
       - /Tools/NativeObservation
       - /Tests/FaultInjection
       - /Tools/TerrainHeightReadout
+      - /Tools/CrossingPadTimingReadout
     schedule:
       interval: weekly
     cooldown:
