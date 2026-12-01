@@ -60,6 +60,27 @@ One line per validation or test command and per CI workflow the repository runs.
 - `automation` (shared, `v1`): runs the configured parts that write, including Dependabot auto-merge, additions, full recording and issue-title normalisation
 - `release` (shared, `v1`): runs the configured release part on a pushed tag or a start by hand and publishes nothing without release configuration
 
+## Testing policy
+
+Decide tests per plausible failure. First match wins:
+
+1. **Damage.** Destroys, overwrites, or corrupts saved work or files, or reports false success. Test failure and recovery paths automatically, and verify once on the real system.
+2. **Silent.** Saves or acts on a wrong result without it being obvious. Write one automated test per rule, with variants in one table.
+3. **Seen.** Immediately visible in normal use (UI, copy, layout, tooltips, logs). Write no permanent automated test; verify once in the diff or live product.
+4. **Nothing.** No loss or consequence. Write no test.
+
+Do not write permanent automated tests for:
+
+- UI copy, tooltips, help text, log wording, colours, or layout widths (assert exact text only for file formats or protocols).
+- One-off renames, migrations, or cleanups.
+- Development-only tooling.
+
+A bug that returns after a fix moves up one tier. Do not prune existing tests proactively; when an unrelated change breaks a `Seen` or excluded test, delete it instead of updating it.
+
+### Repository specifics
+
+- Verify UI, layout, tooltips, and in-game behaviour with the in-game test agent or manual play, not in `RailroaderScenePatcher.Core.Tests`.
+
 ## Code style
 
 Keep `README.md` user-facing. Describe the product, its audience and its availability; keep development plans, implementation decisions and unresolved development choices at their appropriate owners. Add usage instructions only when they describe established behavior.
