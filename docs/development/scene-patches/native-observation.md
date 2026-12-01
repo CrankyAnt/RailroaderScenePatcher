@@ -36,3 +36,11 @@ The readout never calls `TrackSpan.Length`, because that getter builds the span'
 - `currentRoute`: the route the game would build now. The readout makes the same call as the span, `RouteSearchPoints.FindPoints` from the clamped ends with a 10 m step, into lists of its own, and sums the distances between the points as the span does. It holds that length, the point count, `noRoute` and the segments with their lengths. When the search fails, the game logs `<span name>: Search failed`, as it does for the span itself.
 
 `unchanged` is true when the span's stored ends and its cached route (points, segments and length) are the same after the readout as before it. Reading a segment's length can build that segment's curve cache. That cache holds no span state, and the game rebuilds it the same way on its next read. The readout writes nothing to the span, the controller or the graph.
+
+## Animation readout
+
+In the **Animation readout** window, use **Object readout** for the scene object paths entered, **Time readout** for the game clock, or **Prop readout** for the prop ID entered. Separate multiple object paths with a semicolon. Each readout appends a row to `Evidence/animation/readout.jsonl` under the mod directory and includes the label entered in the window.
+
+## Inventory dump
+
+Click **Inventory dump** in the window of the same name to append a header and rows to `Evidence/inventory/inventory.jsonl` under the mod directory. The dump records objects listed in the patcher's scene inventory and objects from its discovery sources that the inventory leaves out. The header records the build commit, including a marker when the worktree had uncommitted changes. Both windows work on any map in the isolated home.

@@ -380,6 +380,173 @@ public sealed class Observation : MonoBehaviour {
             cullingStatus = "Pointer readout written: " + hits.Count + " hits" + (hits.Count == 0 ? "" : ", top " + hits[0].gameObject.name);
         } catch (Exception e) { cullingStatus = "Pointer readout failed: " + e.GetBaseException().Message; }
     }
+    // Animation and prop readout. The object readout takes scene object paths separated by ';' (exactly one loaded match
+    // each) and writes the transform, activity and every component with its enabled state. A KeyValueBoolAnimator adds its
+    // key and that key's value in the nearest KeyValueObject above; a CarContentSwapper adds its loadingBoolKey,
+    // maximumSpeedInMph, carTypeFilter and outputContent, and the value of its loading key. The time readout writes the game
+    // clock. The prop readout finds the PropInstance whose identifier or GameObject name is the prop ID and dumps its child
+    // hierarchy. Everything goes to Evidence/animation/readout.jsonl under the mod folder.
+    string animationPaths = "World/Large Scenery/Robinson Gap Mine/Coal Loader;World/Large Scenery/Bryson/Bryson Depot/Clock Simple", animationPropId = "aj-coal-loader-mine", animationLabel = "", animationStatus = "No readout yet";
+    long animationSequence; Rect animationWindow = new Rect(1130, 30, 380, 340);
+    static JToken Attempt(Func<JToken> read) { try { return read(); } catch (Exception e) { return new JValue("error: " + e.GetBaseException().Message); } }
+    static bool Primitive(Type t) => t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal);
+    // A value as a readout shows it: a Unity object by name, a primitive as it is, anything else by type, text and its primitive fields.
+    static JToken Shallow(object o) {
+        if (o == null) return JValue.CreateNull();
+        if (o is UnityEngine.Object u) return u == null ? (JToken)JValue.CreateNull() : new JValue(u.name);
+        var t = o.GetType(); if (Primitive(t)) return JToken.FromObject(o);
+        var fields = new JObject();
+        foreach (var f in t.GetFields(F).Take(40)) { var v = f.GetValue(o); fields[f.Name] = v == null ? (JToken)JValue.CreateNull() : Primitive(v.GetType()) ? JToken.FromObject(v) : new JValue("<" + v.GetType().Name + ">"); }
+        return new JObject { ["type"] = t.FullName, ["text"] = o.ToString(), ["fields"] = fields };
+    }
+    static JToken Member(object o, string name) => Attempt(() => Shallow(Read(o, name)));
+    // The value of a key in the nearest KeyValueObject at or above the component, read through its string indexer.
+    static JToken KeyValueFor(Component from, string key) {
+        if (String.IsNullOrEmpty(key)) return JValue.CreateNull();
+        var kvo = from.GetComponentInParent(TypeNamed("KeyValue.Runtime.KeyValueObject")) as Component;
+        if (kvo == null) return new JObject { ["key"] = key, ["found"] = false };
+        var indexer = kvo.GetType().GetProperties(F).FirstOrDefault(p => p.GetIndexParameters().Length == 1 && p.GetIndexParameters()[0].ParameterType == typeof(string));
+        if (indexer == null) throw new MissingMemberException("KeyValueObject string indexer");
+        var value = indexer.GetValue(kvo, new object[] { key });
+        return new JObject { ["key"] = key, ["found"] = true, ["object"] = PathOf(kvo.transform), ["valueType"] = value == null ? null : value.GetType().FullName, ["text"] = value == null ? null : value.ToString(), ["boolValue"] = Attempt(() => Shallow(Read(value, "BoolValue"))) };
+    }
+    // One transform row: its placement and every component on it, with the animation fields of the two game types.
+    static JObject ObjectRow(Transform t) {
+        var row = new JObject { ["path"] = PathOf(t), ["instanceId"] = t.gameObject.GetInstanceID(), ["worldPosition"] = V(t.position), ["localPosition"] = V(t.localPosition), ["localRotationEuler"] = V(t.localEulerAngles), ["activeSelf"] = t.gameObject.activeSelf, ["activeInHierarchy"] = t.gameObject.activeInHierarchy };
+        var components = new JArray();
+        foreach (var c in t.GetComponents<Component>()) {
+            if (c == null) { components.Add(new JObject { ["type"] = "<missing script>" }); continue; }
+            var type = c.GetType().FullName; var entry = new JObject { ["type"] = type };
+            if (c is Behaviour behaviour) { entry["enabled"] = behaviour.enabled; entry["isActiveAndEnabled"] = behaviour.isActiveAndEnabled; }
+            else if (c.GetType().GetProperty("enabled")?.GetValue(c, null) is bool plainEnabled) entry["enabled"] = plainEnabled;
+            if (type == "RollingStock.Controls.KeyValueBoolAnimator") {
+                entry["key"] = Member(c, "key"); entry["speed"] = Member(c, "speed"); entry["invert"] = Member(c, "invert"); entry["animationClip"] = Member(c, "animationClip");
+                entry["nearestKeyValue"] = Attempt(() => KeyValueFor(c, Convert.ToString(Read(c, "key"))));
+            }
+            if (type == "RollingStock.CarContentSwapper") {
+                entry["loadingBoolKey"] = Member(c, "loadingBoolKey"); entry["maximumSpeedInMph"] = Member(c, "maximumSpeedInMph"); entry["carTypeFilter"] = Member(c, "carTypeFilter"); entry["outputContent"] = Member(c, "outputContent");
+                entry["rootKeyValue"] = Attempt(() => KeyValueFor(c, Convert.ToString(Read(c, "loadingBoolKey"))));
+            }
+            components.Add(entry);
+        }
+        row["components"] = components; return row;
+    }
+    static JObject ClockValues() => new JObject {
+        ["timeScale"] = Time.timeScale, ["time"] = Time.time, ["frame"] = Time.frameCount,
+        ["timeMultiplier"] = Attempt(() => JToken.FromObject(Read(TypeNamed("Game.TimeWeather"), "TimeMultiplier"))),
+        ["now"] = Attempt(() => { var now = Read(TypeNamed("Game.TimeWeather"), "Now"); return new JObject { ["text"] = now.ToString(), ["hours"] = Attempt(() => JToken.FromObject(Read(now, "Hours"))), ["totalHours"] = Attempt(() => JToken.FromObject(Read(now, "TotalHours"))) }; })
+    };
+    JObject AnimationHeader(string readout) => new JObject { ["evidenceKind"] = "animation-readout", ["readout"] = readout, ["schemaVersion"] = 1, ["label"] = animationLabel, ["sequence"] = ++animationSequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version };
+    static void AppendAnimation(string directory, JObject data) { var path = Path.Combine(directory, "Evidence", "animation", "readout.jsonl"); Directory.CreateDirectory(Path.GetDirectoryName(path)); File.AppendAllText(path, data.ToString(Formatting.None) + "\n"); }
+    void ObjectReadout() {
+        try {
+            if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
+            var paths = animationPaths.Split(';').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
+            if (paths.Length == 0) throw new InvalidOperationException("No object path");
+            var objects = new JArray();
+            foreach (var path in paths) {
+                try { objects.Add(ObjectRow(One(path))); }
+                catch (Exception e) { objects.Add(new JObject { ["path"] = path, ["error"] = e.GetBaseException().Message }); }
+            }
+            var data = AnimationHeader("object"); data["time"] = ClockValues(); data["objects"] = objects;
+            AppendAnimation(directory, data);
+            animationStatus = "Object readout " + animationSequence + " written: " + objects.Count + " paths";
+        } catch (Exception e) { animationStatus = "Object readout failed: " + e.GetBaseException().Message; }
+    }
+    void TimeReadout() {
+        try {
+            if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
+            var data = AnimationHeader("time"); data["time"] = ClockValues();
+            AppendAnimation(directory, data);
+            animationStatus = "Time readout " + animationSequence + " written";
+        } catch (Exception e) { animationStatus = "Time readout failed: " + e.GetBaseException().Message; }
+    }
+    void PropReadout() {
+        try {
+            if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
+            var id = animationPropId.Trim(); if (id.Length == 0) throw new InvalidOperationException("No prop ID");
+            var all = Resources.FindObjectsOfTypeAll(TypeNamed("Helpers.PropInstance")).OfType<Component>().Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded).ToArray();
+            var matches = all.Where(c => Convert.ToString(Read(c, "identifier")) == id || c.gameObject.name == id).ToArray();
+            if (matches.Length != 1) throw new InvalidOperationException("Prop " + id + " match count=" + matches.Length + " of " + all.Length + " loaded prop instances; identifier / name: " + String.Join(", ", all.Select(c => Convert.ToString(Read(c, "identifier")) + " / " + c.gameObject.name).Distinct().Take(20)));
+            var prop = matches[0]; var transforms = prop.transform.GetComponentsInChildren<Transform>(true); var rows = new JArray();
+            foreach (var t in transforms.Take(400)) rows.Add(ObjectRow(t));
+            var data = AnimationHeader("prop"); data["time"] = ClockValues();
+            data["prop"] = new JObject { ["id"] = id, ["matchedBy"] = Convert.ToString(Read(prop, "identifier")) == id ? "identifier" : "gameObject.name", ["identifier"] = Convert.ToString(Read(prop, "identifier")), ["instanceId"] = prop.GetInstanceID(), ["path"] = PathOf(prop.transform), ["transformCount"] = transforms.Length, ["rowsWritten"] = Math.Min(transforms.Length, 400) };
+            data["hierarchy"] = rows;
+            AppendAnimation(directory, data);
+            animationStatus = "Prop readout " + animationSequence + " written: " + rows.Count + " transforms";
+        } catch (Exception e) { animationStatus = "Prop readout failed: " + e.GetBaseException().Message; }
+    }
+    // Inventory dump. The patcher's inventory is read through reflection, as the other readouts reach the patcher. Listed rows
+    // are the entries of the patcher's SceneInventory: the live one of PatcherBehaviour when it exists, else a fresh whole scan
+    // that uses the same NativeInventory. Kept-out rows are the loaded components of the patcher's discovery sources that no
+    // listed row covers; the patcher gives no reason for them, so the reason is the family rule's result. Each dump appends a
+    // header line and one row per object to Evidence/inventory/inventory.jsonl under the mod folder.
+    string inventoryStatus = "No dump yet"; long inventorySequence; Rect inventoryWindow = new Rect(1130, 380, 380, 140);
+    static string BuildCommit() {
+        try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BuildCommit")) { if (s == null) return "unknown"; using (var r = new StreamReader(s)) return r.ReadToEnd().Trim(); } }
+        catch { return "unknown"; }
+    }
+    static JToken Tok(object value) => value == null ? (JToken)JValue.CreateNull() : JToken.FromObject(value);
+    static Transform TransformOf(object handle) { var c = handle as Component; if (c != null) return c.transform; var g = handle as GameObject; return g != null ? g.transform : null; }
+    static JObject InventoryRow(object handle, Transform t) {
+        var go = t.gameObject; var components = new JArray(); var parents = new JArray();
+        foreach (var c in go.GetComponents<Component>()) components.Add(new JValue(c == null ? "<missing script>" : c.GetType().FullName));
+        for (var p = t.parent; p != null; p = p.parent) parents.Add(new JValue(p.name));
+        return new JObject { ["path"] = PathOf(t), ["scene"] = go.scene.name, ["name"] = go.name, ["active"] = go.activeInHierarchy, ["activeSelf"] = go.activeSelf, ["components"] = components, ["parentChain"] = parents, ["root"] = t.root.name, ["worldPosition"] = V(t.position), ["handleType"] = handle.GetType().FullName };
+    }
+    void InventoryDump() {
+        try {
+            if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
+            var nativeType = TypeNamed("RailroaderScenePatcher.NativeInventory");
+            var patchers = Resources.FindObjectsOfTypeAll(TypeNamed("RailroaderScenePatcher.PatcherBehaviour")).OfType<Component>().Where(c => c != null).ToArray();
+            var inventory = patchers.Length == 1 ? Read(patchers[0], "inventory") : null;
+            var source = "live";
+            if (inventory == null) {
+                source = "fresh";
+                var native = nativeType.GetConstructors(F).Single().Invoke(new object[] { null });
+                inventory = TypeNamed("RailroaderScenePatcher.Core.SceneInventory").GetConstructors(F).Single().Invoke(new object[] { native });
+                Call(inventory, "Refresh");
+            }
+            var stale = (bool)Read(inventory, "IsStale");
+            var mapId = String.Join(",", ((IEnumerable)Read(inventory, "maps")).Cast<object>().Select(v => Convert.ToString(v)));
+            var entries = ((IEnumerable)Read(inventory, "Entries")).Cast<object>().ToArray();
+            var rows = new List<JObject>(); var listed = new HashSet<object>();
+            foreach (var entry in entries) {
+                var handle = Read(entry, "Handle"); var t = TransformOf(handle); listed.Add(handle);
+                if (t == null) { rows.Add(new JObject { ["evidenceKind"] = "inventory-row", ["listed"] = true, ["error"] = "handle has no transform", ["handleType"] = handle.GetType().FullName }); continue; }
+                var identity = Read(entry, "Identity");
+                var row = InventoryRow(handle, t);
+                row["evidenceKind"] = "inventory-row"; row["listed"] = true; row["reason"] = null;
+                row["path"] = Tok(Read(identity, "Path")); row["scene"] = Tok(Read(identity, "Scene")); row["name"] = Tok(Read(entry, "DisplayName")); row["patcherActive"] = Tok(Read(entry, "Active"));
+                row["family"] = Tok(Read(entry, "Family")); row["category"] = Tok(Read(entry, "Category")); row["kind"] = Tok(Read(identity, "Structure")); row["place"] = null;
+                var mapPosition = new JArray(); foreach (var v in (IEnumerable)Read(entry, "Position")) mapPosition.Add(Tok(v)); row["mapPosition"] = mapPosition;
+                rows.Add(row);
+            }
+            var keptOut = 0; var keptOutRows = new List<JObject>();
+            var candidates = Resources.FindObjectsOfTypeAll<MonoBehaviour>().Cast<Component>()
+                .Concat(((IEnumerable)Call(nativeType, "TopObjects")).Cast<Component>());
+            foreach (var c in candidates) {
+                if (c == null || !c.gameObject.scene.IsValid() || !c.gameObject.scene.isLoaded) continue;
+                if (listed.Contains(c) || listed.Contains(c.gameObject)) continue;
+                string family = null, reason;
+                try { family = (string)Call(nativeType, "Family", c); reason = family == null ? "no family rule" : "family set but not listed (owned-object filter or stale list)"; }
+                catch (Exception e) { reason = "family read failed: " + e.GetBaseException().Message; }
+                var root = c.transform.root.name;
+                var row = InventoryRow(c, c.transform);
+                row["evidenceKind"] = "inventory-row"; row["listed"] = false; row["reason"] = reason; row["candidateFamily"] = family;
+                row["family"] = null; row["category"] = null; row["kind"] = null; row["place"] = null;
+                row["candidateType"] = c.GetType().FullName; row["sceneRootListed"] = (bool)Call(TypeNamed("RailroaderScenePatcher.Core.SceneObjectRules"), "ListedBelow", root, false);
+                keptOutRows.Add(row); keptOut++;
+            }
+            var header = new JObject { ["evidenceKind"] = "inventory-dump", ["schemaVersion"] = 1, ["sequence"] = ++inventorySequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["buildCommit"] = BuildCommit(), ["mapId"] = mapId, ["inventorySource"] = source, ["inventoryStale"] = stale, ["listedCount"] = entries.Length, ["keptOutCount"] = keptOut };
+            var path = Path.Combine(directory, "Evidence", "inventory", "inventory.jsonl"); Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var lines = new List<string> { header.ToString(Formatting.None) };
+            foreach (var r in rows.Concat(keptOutRows)) { r["sequence"] = inventorySequence; lines.Add(r.ToString(Formatting.None)); }
+            File.AppendAllLines(path, lines);
+            inventoryStatus = "Inventory dump " + inventorySequence + " written: " + entries.Length + " listed, " + keptOut + " kept out (" + source + (stale ? ", stale" : "") + ")";
+        } catch (Exception e) { inventoryStatus = "Inventory dump failed: " + e.GetBaseException().Message; }
+    }
     void OnGUI() {
         if (loaded && HomeValid())
             cullingWindow = GUI.Window(0x4933394E, cullingWindow, id => {
@@ -392,6 +559,23 @@ public sealed class Observation : MonoBehaviour {
                 if (GUILayout.Button("Crossing span readout")) SpanReadout();
                 GUI.DragWindow(new Rect(0, 0, 10000, 20));
             }, "Culling readout");
+        if (loaded && HomeValid())
+            animationWindow = GUI.Window(0x49333950, animationWindow, id => {
+                GUILayout.Label(animationStatus);
+                GUILayout.Label("Object paths (separate with ;)"); animationPaths = GUILayout.TextField(animationPaths);
+                GUILayout.Label("Prop ID"); animationPropId = GUILayout.TextField(animationPropId);
+                GUILayout.Label("Label"); animationLabel = GUILayout.TextField(animationLabel);
+                if (GUILayout.Button("Object readout")) ObjectReadout();
+                if (GUILayout.Button("Time readout")) TimeReadout();
+                if (GUILayout.Button("Prop readout")) PropReadout();
+                GUI.DragWindow(new Rect(0, 0, 10000, 20));
+            }, "Animation readout");
+        if (loaded && HomeValid())
+            inventoryWindow = GUI.Window(0x49333951, inventoryWindow, id => {
+                GUILayout.Label(inventoryStatus);
+                if (GUILayout.Button("Inventory dump")) InventoryDump();
+                GUI.DragWindow(new Rect(0, 0, 10000, 20));
+            }, "Inventory dump");
         if (!ready) return;
         window = GUI.Window(0x4933394F, window, id => {
             GUILayout.Label(status);

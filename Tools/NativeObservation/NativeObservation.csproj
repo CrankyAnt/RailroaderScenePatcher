@@ -13,4 +13,16 @@
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup><None Update="Info.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- The build commit, with a marker when the work tree has changes, as the embedded resource BuildCommit. -->
+  <Target Name="RecordBuildCommit" BeforeTargets="PrepareForBuild">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="ObservationHead" /></Exec>
+    <Exec Command="git status --porcelain" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low"><Output TaskParameter="ConsoleOutput" PropertyName="ObservationDirty" /></Exec>
+    <PropertyGroup>
+      <ObservationHead Condition="'$(ObservationHead)' == ''">unknown</ObservationHead>
+      <ObservationBuildCommit>$(ObservationHead)</ObservationBuildCommit>
+      <ObservationBuildCommit Condition="'$(ObservationDirty)' != ''">$(ObservationHead) (uncommitted changes)</ObservationBuildCommit>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildCommit.txt" Lines="$(ObservationBuildCommit)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup><EmbeddedResource Include="$(IntermediateOutputPath)BuildCommit.txt" LogicalName="BuildCommit" /></ItemGroup>
+  </Target>
 </Project>
