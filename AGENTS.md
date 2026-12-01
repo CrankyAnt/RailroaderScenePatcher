@@ -42,6 +42,13 @@ When in doubt about a place, ask the user.
 
 ### Exceptions
 
+## Code placement
+
+- `Src/` holds the mod. The mod's package contains only the build output of `Src/RailroaderScenePatcher`.
+- `Tests/` holds code whose run passes or fails, and the fixtures it reads.
+- `Tools/` holds development tools. A mod that observes or drives the game, a probe included, is a tool even when a test uses it. Each tool has its own folder; its unit tests go to `Tests/<Tool>.Tests/`.
+- Commit a tool's source to its place when it's first used.
+
 ## Project overview
 
 Every tracked top-level folder whose name does not start with a dot gets one line: the path and at most one short clause that names the folder's purpose, not its contents. No explanation, rules, status, subfolders, nested lists or file pointers. A new top-level folder adds its line; a removed one removes its line; a change that makes a clause untrue rewrites it in the same change.
@@ -49,7 +56,7 @@ Every tracked top-level folder whose name does not start with a dot gets one lin
 - `LICENSES/`: canonical license texts
 - `Src/`: production mod and document engine
 - `Tests/`: automated behavioral validation
-- `Tools/`: development helpers for game journeys
+- `Tools/`: development tools, never part of the mod
 - `docs/`: maintained repository documentation
 
 ## Testing instructions
@@ -62,10 +69,15 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet build Src/RailroaderScenePatcher --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the DLL mod against the installed game assemblies
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates the core library's behaviour without game assemblies and that the normal build has no fault injection switch; append `-- --suite <test-class>` to run one test class
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
-- `dotnet build Tests/FaultInjection --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the test-only switch that arms a failure in a fault build during a native journey
-- `dotnet build Tools/TerrainHeightReadout --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the terrain height readout for native journeys
-- `dotnet build Tools/NativeObservation --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the isolated native observation artifact
-- `dotnet build Tools/CrossingPadTimingReadout --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the development readout for native crossing pad rebuild times
+- `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
+- `pwsh -NoProfile -File Tools/ControlWarning/Build-ControlWarning.ps1 -GameManaged <Railroader_Data/Managed>`: builds ControlWarning and validates its mod metadata
+- `dotnet run --project Tests/CameraHelper.Tests --configuration Release -- <scratch-directory>`: validates camera requests and presets
+- `dotnet run --project Tests/VariantDevices.Tests --configuration Release -- <scratch-directory>`: validates device variant requests
+- `dotnet run --project Tests/TopBarProbe.Tests --configuration Release`: validates top bar observations
+- `dotnet run --project Tests/PerformanceProbe.Tests --configuration Release -- <scratch-directory>`: validates probe measurements and capture logic
+- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1`: validates the probe's audio summaries
+- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1`: validates the probe's milepost summaries
+- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1`: validates window requests and their receipt handling
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates baseline-derived fixture generation with synthetic measurements
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates test-copy ownership and cleanup in a synthetic home
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the separation of active-world and unassigned attempt evidence

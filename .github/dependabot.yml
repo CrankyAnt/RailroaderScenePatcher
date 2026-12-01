@@ -2,12 +2,24 @@ version: 2
 updates:
   - package-ecosystem: nuget
     directories:
-      - /Src/RailroaderScenePatcher.Core
       - /Src/RailroaderScenePatcher
+      - /Src/RailroaderScenePatcher.Core
+      - /Tests/CameraHelper.Tests
+      - /Tests/PerformanceProbe.Tests
       - /Tests/RailroaderScenePatcher.Core.Tests
+      - /Tests/TopBarProbe.Tests
+      - /Tests/VariantDevices.Tests
+      - /Tools/AudioCapture
+      - /Tools/BellProbe
+      - /Tools/CameraHelper
+      - /Tools/ControlWarning
+      - /Tools/CrossingPadTimingReadout
       - /Tools/NativeObservation
-      - /Tests/FaultInjection
+      - /Tools/PerformanceProbe
+      - /Tools/SceneFaultSwitch
       - /Tools/TerrainHeightReadout
+      - /Tools/TopBarProbe
+      - /Tools/VariantDevices
     schedule:
       interval: weekly
     cooldown:

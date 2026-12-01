@@ -36,5 +36,32 @@ parts:
           - Src/**/*.cs
           - docs/guides/**/*.md
           - GLOSSARY.md
+      - script: Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1
+        paths:
+          - Tools/PerformanceProbe/Audio-Summary.ps1
+      - script: Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1
+        paths:
+          - Tools/PerformanceProbe/Milepost-Summary.ps1
+      - script: Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1
+        paths:
+          - Tools/PerformanceProbe/Request-Window.ps1
 dependabot:
-  nuget: [/Src/RailroaderScenePatcher.Core, /Src/RailroaderScenePatcher, /Tests/RailroaderScenePatcher.Core.Tests, /Tools/NativeObservation, /Tests/FaultInjection, /Tools/TerrainHeightReadout]
+  nuget:
+    - /Src/RailroaderScenePatcher
+    - /Src/RailroaderScenePatcher.Core
+    - /Tests/CameraHelper.Tests
+    - /Tests/PerformanceProbe.Tests
+    - /Tests/RailroaderScenePatcher.Core.Tests
+    - /Tests/TopBarProbe.Tests
+    - /Tests/VariantDevices.Tests
+    - /Tools/AudioCapture
+    - /Tools/BellProbe
+    - /Tools/CameraHelper
+    - /Tools/ControlWarning
+    - /Tools/CrossingPadTimingReadout
+    - /Tools/NativeObservation
+    - /Tools/PerformanceProbe
+    - /Tools/SceneFaultSwitch
+    - /Tools/TerrainHeightReadout
+    - /Tools/TopBarProbe
+    - /Tools/VariantDevices
