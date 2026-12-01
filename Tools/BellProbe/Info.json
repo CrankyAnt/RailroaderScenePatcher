@@ -1,0 +1,13 @@
+{
+  "identifier": "kitcheck/native-bell-probe",
+  "name": "Native Bell Probe",
+  "author": "CrankyAnt",
+  "version": "0.1.0",
+  "assemblies": ["BellProbe.dll"],
+  "dependencies": {
+    "required": [
+      "rr/game >=0.6.3",
+      "kitcheck/native-bell >=0.1.0"
+    ]
+  }
+}

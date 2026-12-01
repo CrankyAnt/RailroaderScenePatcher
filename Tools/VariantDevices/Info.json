@@ -1,0 +1,10 @@
+{
+  "identifier": "crankyant/gametest-variant-devices",
+  "name": "GameTest variant-device helper (test only)",
+  "author": "CrankyAnt",
+  "version": "1.0.0",
+  "assemblies": ["VariantDevices.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.2"]
+  }
+}

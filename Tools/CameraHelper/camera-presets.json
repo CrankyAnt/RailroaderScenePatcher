@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "presets": {
+    "A-first": {
+      "x": 4106.889,
+      "y": 529.0,
+      "z": 5269.223,
+      "yaw": 70.0,
+      "pitch": 20.0,
+      "distance": 40.0,
+      "savedUtc": "2026-11-13T12:00:00.0000000Z"
+    },
+    "crossing east": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "yaw": 0.0,
+      "pitch": 0.0,
+      "distance": 10.0,
+      "savedUtc": "2026-11-13T12:00:00.0000000Z"
+    }
+  }
+}

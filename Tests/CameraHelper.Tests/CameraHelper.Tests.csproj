@@ -1,0 +1,10 @@
+<!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the Unity-free camera helper core (request protocol, view operations, presets). -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net472</TargetFramework><AssemblyName>Tests</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="../../Tools/CameraHelper/CameraCore.cs" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
+  </ItemGroup>
+</Project>
