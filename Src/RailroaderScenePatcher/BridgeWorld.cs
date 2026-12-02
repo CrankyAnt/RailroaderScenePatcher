@@ -19,15 +19,14 @@ namespace RailroaderScenePatcher {
         internal static readonly string[] SupportedPaths = { "World/Large Scenery/Ela/Ela Bridge" };
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
-        readonly Type transformer, culler, trestle, scenery;
+        readonly Type culler, trestle, scenery;
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
         readonly Dictionary<GameObject, Component[]> trestles = new Dictionary<GameObject, Component[]>();
         internal BridgeWorld() {
-            transformer = Native.Type("Helpers.WorldTransformer"); culler = Native.Type(BoardScene.CullerType);
+            culler = Native.Type(BoardScene.CullerType);
             trestle = Native.Type(TrestleType); scenery = Native.Type(SceneryType);
-            if (transformer == null || culler == null || trestle == null || scenery == null) throw new InvalidOperationException("Bridge prerequisites unavailable");
-            foreach (var method in new[] { "WorldToGame", "GameToWorld" })
-                if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1) throw new MissingMethodException(method);
+            if (!SceneCoordinates.Available || culler == null || trestle == null || scenery == null) throw new InvalidOperationException("Bridge prerequisites unavailable");
+            SceneCoordinates.CheckHooks();
             if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
             foreach (var field in new[] { "controlPoints", "_beamMatrices", "_hasGenerated" }) if (FieldOf(trestle, field) == null) throw new MissingFieldException(TrestleType, field);
             foreach (var field in new[] { "segmentIds", "entries" }) if (FieldOf(scenery, field) == null) throw new MissingFieldException(SceneryType, field);
@@ -52,7 +51,7 @@ namespace RailroaderScenePatcher {
         public void CheckPattern(object target) {
             var problem = PatternProblem(target as GameObject);
             if (problem != null) throw new InvalidOperationException(problem);
-            Convert("WorldToGame", ((GameObject)target).transform.position);
+            SceneCoordinates.CheckedMap(((GameObject)target).transform.position);
         }
         // Why the object does not conform to the supported bridge pattern, or null. Shared with the inventory.
         internal static string PatternProblem(GameObject bridge) {
@@ -81,7 +80,7 @@ namespace RailroaderScenePatcher {
             var bridge = (GameObject)target;
             Physics.SyncTransforms();
             var root = bridge.transform;
-            var position = Convert("WorldToGame", root.position); var rotation = root.rotation;
+            var position = SceneCoordinates.CheckedMap(root.position); var rotation = root.rotation;
             var state = new ObjectState(new Placement(new double[] { position.x, position.y, position.z }, new double[] { rotation.x, rotation.y, rotation.z, rotation.w }), bridge.activeSelf);
             var colliders = new List<ColliderState>();
             foreach (var c in bridge.GetComponentsInChildren<Collider>(true)) {
@@ -175,20 +174,14 @@ namespace RailroaderScenePatcher {
             var position = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
             var rotation = new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
             if (Math.Abs(Quaternion.Dot(rotation, rotation) - 1f) > 0.001f) throw new InvalidOperationException("Rotation must be a unit quaternion");
-            var local = Convert("GameToWorld", position);
-            if ((Convert("WorldToGame", local) - position).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
+            var local = SceneCoordinates.CheckedScene(position);
+            if ((SceneCoordinates.CheckedMap(local) - position).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             bridge.transform.SetPositionAndRotation(local, rotation);
             // An inactive culler holds no culling sphere; it registers at the current placement when it is enabled.
             foreach (var c in bridge.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.enabled && c.gameObject.activeInHierarchy))
                 Native.Call(c, "RequestUpdateCullingPosition");
             // Physics reads moved static colliders at the next simulation step; synchronise now so queries and checks agree.
             Physics.SyncTransforms();
-        }
-        Vector3 Convert(string direction, Vector3 position) {
-            if (Native.Read(transformer, "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
-            var value = (Vector3)Native.Call(transformer, direction, position);
-            if (Single.IsNaN(value.x) || Single.IsNaN(value.y) || Single.IsNaN(value.z) || Single.IsInfinity(value.x) || Single.IsInfinity(value.y) || Single.IsInfinity(value.z)) throw new InvalidOperationException("Invalid origin conversion");
-            return value;
         }
         static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
     }

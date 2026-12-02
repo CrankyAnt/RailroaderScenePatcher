@@ -209,7 +209,7 @@ namespace RailroaderScenePatcher {
                 } else if (notify) finished?.Invoke(result, result?.Error == null ? "Gizmo drag cancelled; the prior placement is restored." : "Gizmo cancellation failed: " + result.Error);
             } finally { if (gameObject != null) Destroy(gameObject); }
         }
-        // The gizmo stands at its object's marking (MapOrigin.MarkPosition) and shifts with every origin change, also for
+        // The gizmo stands at its object's marking (SceneCoordinates.ToScene) and shifts with every origin change, also for
         // an object the game does not move with the origin, as the native gizmo shifts with it. Writes keep the object's
         // own rule through its capability.
         void OriginChanged(WorldDidMoveEvent change) {
@@ -231,7 +231,7 @@ namespace RailroaderScenePatcher {
         void OnDestroy() { if (!stopping) Stop(Active); }
         static Quaternion Rotation(Placement placement) => new Quaternion((float)placement.Rotation[0], (float)placement.Rotation[1], (float)placement.Rotation[2], (float)placement.Rotation[3]);
         static Vector3 MapToWorld(Placement placement) {
-            if (Native.Read(Native.Type("Helpers.WorldTransformer"), "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
+            SceneCoordinates.RequireShared();
             var map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
             var world = NativeInventory.MarkPosition(map);
             if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f) throw new InvalidOperationException("Map/origin conversion did not round trip");

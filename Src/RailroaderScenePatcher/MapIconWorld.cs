@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher {
         internal MapIconWorld() {
             if (icon == null || builder == null) throw new InvalidOperationException("The map icon types are unavailable.");
             if (registry == null || !typeof(IEnumerable).IsAssignableFrom(registry.FieldType) || shared == null) throw new MissingMemberException(MapBuilderType, "_mapIcons or Shared");
-            if (Native.Type("Helpers.WorldTransformer") == null) throw new InvalidOperationException("The floating origin is unavailable.");
+            if (!SceneCoordinates.Available) throw new InvalidOperationException("The floating origin is unavailable.");
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;

@@ -115,6 +115,7 @@ static class InspectionTests {
         TheGuardObservesOnlyTheTarget();
         AnObjectOutsideTheMovingOriginDoesNotMarkStale();
         APlacementOutsideTheMovingOriginKeepsItsMapPosition();
+        RecordedPositionsKeepTheirCoordinates();
         FocusLandsOnTheObject();
         CullerDrivenActivityDoesNotMarkStale();
         AnOwnEditTakesItsRelatedObservations();
@@ -890,6 +891,27 @@ static class InspectionTests {
         Check(MapOrigin.MarkPosition(map, offset).SequenceEqual(MapOrigin.ScenePosition(map, offset, true)) &&
             MapOrigin.MarkPosition(map, moved).SequenceEqual(MapOrigin.ScenePosition(map, moved, true)),
             "The gizmo of a shifted object stands on the object before and after an origin change");
+    }
+
+    static void RecordedPositionsKeepTheirCoordinates() {
+        // SceneFactsDump item 225, Map Editor site 04, recorded both positions and the origin of the Sylva sign.
+        var sign = new[] { 25692.9765625, 633.4856, 441.8125 };
+        var shiftedSign = new[] { 40192.9765625, 633.4856, 9941.8125 };
+        var signOffset = new[] { 14500d, 0, 9500 };
+        // The placement test above uses the recorded starter marker and its review origin.
+        var starter = new[] { 4174.06, 528.62, 5327.77 };
+        var starterOffset = new[] { -4500d, 0, -5500 };
+        var rows = new[] {
+            (Name: "Sylva sign replayed at zero offset", Map: sign, Scene: sign, Offset: new double[3], Moves: true),
+            (Name: "Sylva sign at its recorded origin", Map: sign, Scene: shiftedSign, Offset: signOffset, Moves: true),
+            (Name: "Starter marker outside the moving origin", Map: starter, Scene: starter, Offset: starterOffset, Moves: false)
+        };
+        foreach (var row in rows) {
+            Check(MapOrigin.Position(row.Scene, row.Offset, row.Moves).SequenceEqual(row.Map),
+                row.Name + " keeps its map coordinates");
+            Check(MapOrigin.ScenePosition(row.Map, row.Offset, row.Moves).SequenceEqual(row.Scene),
+                row.Name + " keeps its scene coordinates");
+        }
     }
 
     // Focus moves the camera to where the object is on the map. A track span is its track locations, not its transform:

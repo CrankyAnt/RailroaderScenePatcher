@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher {
         internal const string CullerType = LocationSigns.CullerType;
         internal const string MaskType = "Map.Runtime.MaskComponents.CircleMapMask";
         internal const string Structure = LocationSigns.Structure;
-        readonly Type transformer, culler, mask, maskBase;
+        readonly Type culler, mask, maskBase;
         object terrain;
         readonly EventInfo tileEvent;
         readonly Action<Bounds> tileHandler;
@@ -26,14 +26,12 @@ namespace RailroaderScenePatcher {
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         internal BoardScene() {
             _ = ModScenePatchFiles.MapIds();
-            transformer = Native.Type("Helpers.WorldTransformer");
             culler = Native.Type(CullerType); mask = Native.Type(MaskType); maskBase = Native.Type("Map.Runtime.MaskComponents.MaskComponentBase");
             var manager = Native.Type("Map.Runtime.MapManager");
             terrain = manager == null ? null : Native.Read(manager, "Instance");
-            if (transformer == null || culler == null || mask == null || maskBase == null || terrain == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
+            if (!SceneCoordinates.Available || culler == null || mask == null || maskBase == null || terrain == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
             // Check this capability's required members before any target is resolved.
-            foreach (var method in new[] { "WorldToGame", "GameToWorld" })
-                if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1) throw new MissingMethodException(method);
+            SceneCoordinates.CheckHooks();
             if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null || mask.GetMethod("Rebuild", Native.Flags) == null) throw new MissingMethodException("Board refresh functions unavailable");
             token = culler.GetField("_cullingToken", Native.Flags);
             keys = maskBase.GetField("_modifierKeys", Native.Flags);
@@ -119,14 +117,14 @@ namespace RailroaderScenePatcher {
             return null;
         }
         public string Label(object board) { var go = board as GameObject; return go == null ? "missing board" : go.scene.name + "/" + PathOf(go.transform); }
-        public double[] Position(object board) { var p = ConvertPosition("WorldToGame", Board(board).transform.position); return new double[] { p.x, p.y, p.z }; }
+        public double[] Position(object board) { var p = SceneCoordinates.CheckedMap(Board(board).transform.position); return new double[] { p.x, p.y, p.z }; }
         public double[] Rotation(object board) { var r = Board(board).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }
         public bool Active(object board) => Board(board).activeSelf;
         public void SetPlacement(object target, double[] position, double[] rotation) {
             var board = Board(target);
             var game = new Vector3(CheckedFloat(position[0]), CheckedFloat(position[1]), CheckedFloat(position[2]));
-            var local = ConvertPosition("GameToWorld", game);
-            if ((ConvertPosition("WorldToGame", local) - game).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
+            var local = SceneCoordinates.CheckedScene(game);
+            if ((SceneCoordinates.CheckedMap(local) - game).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             board.transform.SetPositionAndRotation(local, new Quaternion(CheckedFloat(rotation[0]), CheckedFloat(rotation[1]), CheckedFloat(rotation[2]), CheckedFloat(rotation[3])));
         }
         public void SetActive(object board, bool active) => Board(board).SetActive(active);
@@ -140,7 +138,7 @@ namespace RailroaderScenePatcher {
                 var index = (int)Native.Read(current, "Index");
                 var all = (BoundingSphere[])spheres.GetValue(Native.Read(current, "Manager"));
                 if (index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
-                var center = ConvertPosition("WorldToGame", all[index].position);
+                var center = SceneCoordinates.CheckedMap(all[index].position);
                 sphere = new double[] { center.x, center.y, center.z };
             }
             var centers = new List<double[]>(); var missing = 0;
@@ -169,12 +167,7 @@ namespace RailroaderScenePatcher {
         public double Now => Time.realtimeSinceStartup;
         // Native OnTileBuilt bounds use map coordinates, independently of origin.
         void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(new double[] { bounds.min.x, bounds.min.y, bounds.min.z }, new double[] { bounds.max.x, bounds.max.y, bounds.max.z });
-        internal Vector3 ConvertPosition(string direction, Vector3 position) {
-            if (Native.Read(transformer, "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
-            var value = (Vector3)Native.Call(transformer, direction, position);
-            if (Single.IsNaN(value.x) || Single.IsNaN(value.y) || Single.IsNaN(value.z) || Single.IsInfinity(value.x) || Single.IsInfinity(value.y) || Single.IsInfinity(value.z)) throw new InvalidOperationException("Invalid origin conversion");
-            return value;
-        }
+
         static float CheckedFloat(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
         // A load attempt over a retained world can find a replaced map manager. Terrain calls and the completion event then
         // move to the current instance, so the board keeps exactly one subscription. Without a current instance nothing changes.

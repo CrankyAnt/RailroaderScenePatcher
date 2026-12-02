@@ -1422,8 +1422,7 @@ namespace RailroaderScenePatcher {
             try {
                 var point = selection.ClickedPoint(candidate);
                 if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
-                var offset = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
-                var at = trackPoses.Nearest(segment, point.Value + offset);
+                var at = trackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value));
                 if (at == null || at.Segment != segment) throw new ReferenceCheckException("the click gave no distance on segment " + segment,
                     "The click gave no distance on " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed));
                 coverageForm.Pick(role, to, at);
@@ -1441,8 +1440,7 @@ namespace RailroaderScenePatcher {
             try {
                 var point = selection.ClickedPoint(candidate);
                 if (point == null) { feedback.Refuse(BindingPlace, action, "the clicked point wasn't found on the track segment's curve. " + WindowGuidance.EnterByHand); return; }
-                var offset = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
-                var at = trackPoses.Nearest(picked.Identity.Identifier, point.Value + offset);
+                var at = trackPoses.Nearest(picked.Identity.Identifier, SceneCoordinates.ToScene(point.Value));
                 if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
                 pickedTrackLocation = at;
             } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }

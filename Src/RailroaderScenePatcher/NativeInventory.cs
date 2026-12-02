@@ -85,18 +85,13 @@ namespace RailroaderScenePatcher {
             for (var t = transform; t != null; t = t.parent) if (targets.Contains(t)) return true;
             return false;
         }
-        // The object's map position (MapOrigin.Position): the inventory shows it and Focus moves the camera to it.
+        // The inventory shows the object's map position and Focus moves the camera to it.
         internal static Vector3 MapPosition(Transform transform) => MapPosition(transform.position, MovesWithOrigin(transform));
-        // The MapOrigin rule between scene and map positions, for an object that does or does not move with the origin.
-        // Focus, the inventory, the marker capability and the gizmo use it.
         internal static Vector3 MapPosition(Vector3 scene, bool movesWithOrigin) =>
-            Vector(MapOrigin.Position(Doubles(scene), movesWithOrigin ? OriginOffset() : null, movesWithOrigin));
+            SceneCoordinates.ToMap(scene, movesWithOrigin);
         internal static Vector3 ScenePosition(Vector3 map, bool movesWithOrigin) =>
-            Vector(MapOrigin.ScenePosition(Doubles(map), movesWithOrigin ? OriginOffset() : null, movesWithOrigin));
-        internal static Vector3 MarkPosition(Vector3 map) => Vector(MapOrigin.MarkPosition(Doubles(map), OriginOffset()));
-        static double[] OriginOffset() => Doubles((Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero));
-        static double[] Doubles(Vector3 v) => new double[] { v.x, v.y, v.z };
-        static Vector3 Vector(double[] v) => new Vector3((float)v[0], (float)v[1], (float)v[2]);
+            SceneCoordinates.ToScene(map, movesWithOrigin);
+        internal static Vector3 MarkPosition(Vector3 map) => SceneCoordinates.ToScene(map);
         const string GameObjectCuller = CullerTypes.GameObjectCuller;
         // The equipment of a crossing whose activity the game switches by camera distance through a culler.
         static readonly HashSet<string> CulledFamilies = new HashSet<string>(StringComparer.Ordinal) { MastFamily, BellFamily };

@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher {
         internal const string Relative = "Track.TrackRelativePosition", Milepost = "Helpers.MilePost";
         internal const string PadBuilder = "Track.TrackCurveMeshBuilder";
         const string MapBuilderType = "UI.Map.MapBuilder", MapLabelType = "UI.Map.MapLabel", SetupType = "Game.Progression.SetupDescriptor";
-        readonly Type marker, graph, segment, location, end, transformer, culler, mapBuilder, mapLabel;
+        readonly Type marker, graph, segment, location, end, culler, mapBuilder, mapLabel;
         readonly PropertyInfo markerLocation;
         readonly FieldInfo cullingToken;
         readonly MethodInfo addLabel, removeLabel, labelGroup, unsubscribe, observe;
@@ -59,8 +59,8 @@ namespace RailroaderScenePatcher {
         }
         internal TrackMarkerWorld() {
             marker = Native.Type(MarkerType); graph = Native.Type(GraphType); segment = Native.Type(SegmentType); location = Native.Type(LocationType);
-            transformer = Native.Type("Helpers.WorldTransformer"); culler = Native.Type(BoardScene.CullerType);
-            if (marker == null || graph == null || segment == null || location == null || transformer == null || culler == null) throw new InvalidOperationException("Track-marker prerequisites unavailable");
+            culler = Native.Type(BoardScene.CullerType);
+            if (marker == null || graph == null || segment == null || location == null || !SceneCoordinates.Available || culler == null) throw new InvalidOperationException("Track-marker prerequisites unavailable");
             end = segment.GetNestedType("End", Native.Flags) ?? throw new MissingMemberException(SegmentType, "End");
             markerLocation = marker.GetProperty("Location", Native.Flags) ?? throw new MissingMemberException(MarkerType, "Location");
             if (markerLocation.GetSetMethod(true) == null) throw new MissingMethodException(MarkerType, "set_Location");
@@ -74,8 +74,7 @@ namespace RailroaderScenePatcher {
             foreach (var method in new[] { "GetSegment", "AddNamedLocation", "RemoveNamedLocation" }) if (graph.GetMethods(Native.Flags).Count(m => m.Name == method) != 1) throw new MissingMethodException(GraphType, method);
             if (segment.GetMethod("GetLength", Native.Flags, null, Type.EmptyTypes, null) == null || FieldOf(segment, "id") == null) throw new MissingMemberException(SegmentType, "GetLength or id");
             if (location.GetConstructor(Native.Flags, null, new[] { segment, typeof(float), end }, null) == null) throw new MissingMethodException(LocationType, ".ctor");
-            foreach (var method in new[] { "WorldToGame", "GameToWorld" })
-                if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1) throw new MissingMethodException(method);
+            SceneCoordinates.CheckHooks();
             if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
             cullingToken = NativeCulling.RendererToken(culler);
             // Map labels below a marker are dimmed by the track group of that marker's location; the map builder caches that group when a label registers.
@@ -423,7 +422,7 @@ namespace RailroaderScenePatcher {
         // position as its map position (MapOrigin); converting it would carry the origin's offset into the placement.
         public double[] Position(object target) {
             var transform = ((GameObject)target).transform;
-            var p = Finite(NativeInventory.MapPosition(transform.position, MovesWithOrigin(transform)));
+            var p = SceneCoordinates.Finite(NativeInventory.MapPosition(transform.position, MovesWithOrigin(transform)));
             return new double[] { p.x, p.y, p.z };
         }
         public double[] Rotation(object target) { var r = ((GameObject)target).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }
@@ -436,7 +435,7 @@ namespace RailroaderScenePatcher {
             var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
             if (Math.Abs(Quaternion.Dot(q, q) - 1f) > 0.001f) throw new InvalidOperationException("Rotation must be a unit quaternion");
             var moves = MovesWithOrigin(go.transform);
-            var local = Finite(NativeInventory.ScenePosition(p, moves));
+            var local = SceneCoordinates.Finite(NativeInventory.ScenePosition(p, moves));
             if ((NativeInventory.MapPosition(local, moves) - p).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             go.transform.SetPositionAndRotation(local, q);
             foreach (var c in go.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.isActiveAndEnabled))
@@ -453,12 +452,8 @@ namespace RailroaderScenePatcher {
         }
         bool MovesWithOrigin(Transform transform) {
             var moves = NativeInventory.MovesWithOrigin(transform);
-            if (moves && Native.Read(transformer, "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
+            if (moves) SceneCoordinates.RequireShared();
             return moves;
-        }
-        static Vector3 Finite(Vector3 value) {
-            if (Single.IsNaN(value.x) || Single.IsNaN(value.y) || Single.IsNaN(value.z) || Single.IsInfinity(value.x) || Single.IsInfinity(value.y) || Single.IsInfinity(value.z)) throw new InvalidOperationException("Invalid origin conversion");
-            return value;
         }
         static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
         // A replacement ID: the marker's id field, a removal of this marker's own graph entries only, the users of

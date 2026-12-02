@@ -237,13 +237,13 @@ namespace RailroaderScenePatcher {
         SelectionCandidate[] CurrentBindingHits(Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
             var left = new HashSet<SelectionIdentity>(excluded.Where(identity => identity != null));
             var current = scene.Scan(Pending.Kind).Where(c => c.Points.Length != 0 && left.Contains(c.Choice.Identity)).ToArray();
-            return current.Length == 0 ? null : overlay.Pick(current, camera, WorldOffset(), pointer, covered, null, out _, out _);
+            return current.Length == 0 ? null : overlay.Pick(current, camera, SceneCoordinates.Offset(), pointer, covered, null, out _, out _);
         }
         IReadOnlyList<SelectionIdentity> excluded;
         internal void Begin(SelectionKind kind, SceneObservation origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity> excluded = null, string purpose = null) {
             if (Pending != null) return;
             if (Camera.main == null) throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
-            WorldOffset();
+            SceneCoordinates.Offset();
             this.excluded = excluded;
             var current = Offered(kind, inspectOnly);
             var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
@@ -302,7 +302,7 @@ namespace RailroaderScenePatcher {
 
         PickResult ResolvePick(PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
             var current = Offered(pending.Kind, pending.InspectOnly);
-            var hits = overlay.Pick(current, camera, WorldOffset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup, pending.ListOpen);
+            var hits = overlay.Pick(current, camera, SceneCoordinates.Offset(), pointer, covered, pending.Candidate, out var listRow, out var isCrossingSetup, pending.ListOpen);
             return new PickResult(current, hits, listRow, isCrossingSetup);
         }
 
@@ -324,13 +324,13 @@ namespace RailroaderScenePatcher {
         internal Vector3? ClickedPoint(SpatialCandidate candidate) {
             var camera = Camera.main;
             if (candidate?.ControlPoints == null || candidate.ControlPoints.Length != 4 || lastPointer == null || camera == null) return null;
-            var origin = WorldOffset();
+            var origin = SceneCoordinates.Offset();
             Vector3 p0 = candidate.ControlPoints[0], p1 = candidate.ControlPoints[1], p2 = candidate.ControlPoints[2], p3 = candidate.ControlPoints[3];
             Vector3? best = null; var nearest = float.PositiveInfinity;
             for (var i = 0; i <= 400; i++) {
                 float t = i / 400f, s = 1 - t;
                 var point = s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3;
-                var screen = camera.WorldToScreenPoint(point + origin);
+                var screen = camera.WorldToScreenPoint(SceneCoordinates.ToScene(point, origin));
                 if (screen.z <= 0) continue;
                 // GUI coordinates run down from the top of the screen.
                 var gui = new Vector2(screen.x, Screen.height - screen.y);
@@ -418,7 +418,7 @@ namespace RailroaderScenePatcher {
                     new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, null,
                     path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
                 : null;
-            overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, WorldOffset(), covered, backing, point,
+            overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, SceneCoordinates.Offset(), covered, backing, point,
                 inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes,
                 quietBound: CommandBand.EditsCoverage(inspected?.Identity));
         }
@@ -443,8 +443,5 @@ namespace RailroaderScenePatcher {
                 new[] { new Vector3((float)at[0], (float)at[1], (float)at[2]) }, null);
             return new[] { Mark("a", ends.A), Mark("b", ends.B) };
         }
-
-        static Vector3 WorldOffset() =>
-            (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "GameToWorld", Vector3.zero);
     }
 }

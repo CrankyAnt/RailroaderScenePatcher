@@ -88,7 +88,7 @@ namespace RailroaderScenePatcher {
             if (rendererRadius?.FieldType != typeof(float) || switcherRadius?.FieldType != typeof(float) || switcherState == null) throw new MissingMemberException("Culling radius members unavailable");
             var token = rendererToken.FieldType;
             if (token.GetProperty("Index") == null || token.GetField("Manager") == null || token.GetProperty("IsRemoved") == null) throw new MissingMemberException("Culling token members unavailable");
-            if (Native.Type("Helpers.WorldTransformer") == null) throw new InvalidOperationException("Floating origin unavailable");
+            if (!SceneCoordinates.Available) throw new InvalidOperationException("Floating origin unavailable");
             // The private culling fields that own culling reads and writes are checked here: a missing one fails the
             // adapter with its name, not a scene edit.
             var next = new PartCullingHost();

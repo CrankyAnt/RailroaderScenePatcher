@@ -200,7 +200,7 @@ namespace RailroaderScenePatcher {
         // Where a candidate stands in the world now: the transform of its scene object, which follows every placement
         // change, gizmo preview and Undo, or its observed position for anything else.
         static Vector3 Live(SpatialCandidate candidate, Vector3 origin) =>
-            candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null ? go.transform.position : candidate.Position + origin;
+            candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null ? go.transform.position : SceneCoordinates.ToScene(candidate.Position, origin);
         // The families of the inventory objects on each scene object, from the inventory snapshot, read again when the
         // snapshot is another one: an object framed whole leaves out the renderers of some objects below it
         // (ObjectMarkingGeometry.WholeCounts).
@@ -701,7 +701,7 @@ namespace RailroaderScenePatcher {
         SpatialCandidate inspectedMark;
         // Whether a candidate carries its "+" without the pointer over it: a track only within a distance of the camera.
         static bool Marked(Shape shape, SpatialCandidate candidate, Camera camera, Vector3 origin) =>
-            CommandBand.ShowsMarker(shape.Track != null, shape.Track == null ? 0 : (camera.transform.position - (candidate.Position + origin)).magnitude, false);
+            CommandBand.ShowsMarker(shape.Track != null, shape.Track == null ? 0 : (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude, false);
 
         // One colour table with the panel, CommandBand.WorldColor: gold frames the inspected object; a candidate is blue,
         // more saturated under the pointer and plain blue once clicked; a current relation is green, more saturated under the
@@ -1180,7 +1180,7 @@ namespace RailroaderScenePatcher {
             if (waits) boxes.Clear();
             var t = go.transform;
             return new Geometry {
-                Piece = ObjectMarkingGeometry.PieceOf(Point(candidate.Position + origin), boxes, Basis(t), ObjectMarkingGeometry.FramesWhole(candidate.Observation.Family)),
+                Piece = ObjectMarkingGeometry.PieceOf(Point(SceneCoordinates.ToScene(candidate.Position, origin)), boxes, Basis(t), ObjectMarkingGeometry.FramesWhole(candidate.Observation.Family)),
                 Waits = waits, Moves = moves, Unseen = unseen, Until = Time.frameCount + 90 + (go.GetInstanceID() & 63),
                 Position = t.position, Rotation = t.rotation, Scale = t.lossyScale, Origin = origin, Anchor = candidate.Position
             };
@@ -1245,12 +1245,12 @@ namespace RailroaderScenePatcher {
                 } else if (result.Marker.HasValue && InFront(camera, ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero))) {
                     // Beyond the frame distance the marker stays on the middle of the object.
                     anchor = ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero);
-                    if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - (candidate.Position + origin)).magnitude)) {
+                    if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude)) {
                         shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
                         var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
                         shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
                     }
-                } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - (candidate.Position + origin)).magnitude))) {
+                } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))) {
                     // Its boxes are still being read (waits), or a hidden renderer's box is not known yet (unseen):
                     // until then the object has a frame within the frame distance, about its marker. An object that is asked for at its group's frame distance has it
                     // wherever its marker stands.
@@ -1272,7 +1272,8 @@ namespace RailroaderScenePatcher {
                 var viewport = camera.pixelRect;
                 shape.Track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(p => new WorldPoint(p.x, p.y, p.z)).ToArray(),
                     trackRadius, p => {
-                        var clip = matrix * new Vector4((float)(p.X + origin.x), (float)(p.Y + origin.y), (float)(p.Z + origin.z), 1);
+                        var scene = SceneCoordinates.ToScene(p, origin);
+                        var clip = matrix * new Vector4(scene.x, scene.y, scene.z, 1);
                         return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
                     }, ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin), TrackMinimumRadius);
             }
@@ -1281,7 +1282,8 @@ namespace RailroaderScenePatcher {
                 var matrix = camera.projectionMatrix * camera.worldToCameraMatrix;
                 var viewport = camera.pixelRect;
                 shape.Track = WorldRibbonGeometry.ProjectPath(candidate.Path.Select(p => new WorldPoint(p.x, p.y, p.z)).ToArray(), StarterCutRule.CarHalfWidth, p => {
-                    var clip = matrix * new Vector4((float)(p.X + origin.x), (float)(p.Y + origin.y), (float)(p.Z + origin.z), 1);
+                    var scene = SceneCoordinates.ToScene(p, origin);
+                    var clip = matrix * new Vector4(scene.x, scene.y, scene.z, 1);
                     return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
                 }, ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin), 2);
             }
@@ -1321,7 +1323,7 @@ namespace RailroaderScenePatcher {
                 : Short(observation?.DisplayName ?? candidate.Choice.Label));
         }
         static Vector3 ScreenPoint(Camera camera, Vector3 point, Vector3 origin) {
-            var projected = camera.WorldToScreenPoint(point + origin);
+            var projected = camera.WorldToScreenPoint(SceneCoordinates.ToScene(point, origin));
             projected.y = Screen.height - projected.y;
             return projected;
         }
@@ -1530,7 +1532,7 @@ namespace RailroaderScenePatcher {
             var material = StrokeMaterial();
             var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
             var routeTriangles = routes == null ? null : WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
-                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(point + origin)).ToArray(), passProjection, passView, 3)), visible);
+                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
             GL.PushMatrix();
             try {
                 if (!material.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");

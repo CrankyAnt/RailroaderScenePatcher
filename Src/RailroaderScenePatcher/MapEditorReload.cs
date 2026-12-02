@@ -134,7 +134,7 @@ namespace RailroaderScenePatcher {
         static Vector3 GroundPoint(object selector) {
             if (selector as UnityEngine.Object == null || Native.Read(selector, "_currentCamera") == null)
                 throw new InvalidOperationException("Native camera unavailable");
-            return (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "WorldToGame", (Vector3)Native.Read(selector, "CurrentCameraGroundPosition"));
+            return SceneCoordinates.ToMap((Vector3)Native.Read(selector, "CurrentCameraGroundPosition"));
         }
         static double[] Coordinates(Vector3 point) => new double[] { point.x, point.y, point.z };
         internal static void Poll(MapEditorAttachment current) {

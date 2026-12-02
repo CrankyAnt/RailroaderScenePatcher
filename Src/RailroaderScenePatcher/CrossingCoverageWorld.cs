@@ -184,8 +184,8 @@ namespace RailroaderScenePatcher {
             foreach (var circuit in circuits) sets.Add(circuit);
         }
         public double[] Position(object target) {
-            if (Native.Read(Native.Type("Helpers.WorldTransformer"), "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
-            var p = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "WorldToGame", ((GameObject)target).transform.position);
+            SceneCoordinates.RequireShared();
+            var p = SceneCoordinates.ToMap(((GameObject)target).transform.position);
             return new double[] { p.x, p.y, p.z };
         }
         public double[] Rotation(object target) { var r = ((GameObject)target).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }

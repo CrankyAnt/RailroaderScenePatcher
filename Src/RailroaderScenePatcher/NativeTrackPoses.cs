@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher {
             var shared = Native.Read(graph, "Shared") ?? throw new InvalidOperationException("The track graph is unavailable");
             var segment = Native.Call(shared, "GetSegment", segmentId) ?? throw MissingSegment(segmentId);
             var length = (float)Native.Call(segment, "GetLength");
-            var target = (Vector3)Native.Call(Native.Type("Helpers.WorldTransformer"), "WorldToGame", world);
+            var target = SceneCoordinates.ToMap(world);
             double best = 0, distance = Double.PositiveInfinity;
             var steps = Math.Max(1, Math.Min(4000, (int)Math.Ceiling(length / 0.5f)));
             for (var i = 0; i <= steps; i++) {

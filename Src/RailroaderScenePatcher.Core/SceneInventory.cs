@@ -43,20 +43,23 @@ namespace RailroaderScenePatcher.Core {
     // subtracts the shift again to get a map position. An object it did not register stays where it is in the scene,
     // so the same subtraction would move its map position with every shift although nothing moved it.
     public static class MapOrigin {
+        public static double ConvertCoordinate(double coordinate, double offset, bool toScene) =>
+            toScene ? coordinate + offset : coordinate - offset;
+
         // The position that stays the same while the origin moves: the scene position less the origin's offset for an
         // object that moves with the origin, and the scene position itself for one that does not.
         public static double[] Position(IReadOnlyList<double> scenePosition, IReadOnlyList<double> originOffset, bool movesWithOrigin) {
             if (scenePosition == null) throw new ArgumentNullException(nameof(scenePosition));
             if (!movesWithOrigin) return scenePosition.ToArray();
             if (originOffset == null || originOffset.Count != scenePosition.Count) throw new ArgumentException("The origin offset does not fit the position", nameof(originOffset));
-            return scenePosition.Select((value, index) => value - originOffset[index]).ToArray();
+            return scenePosition.Select((value, index) => ConvertCoordinate(value, originOffset[index], toScene: false)).ToArray();
         }
         // The scene position that puts an object at a map position at the current origin: the inverse of Position.
         public static double[] ScenePosition(IReadOnlyList<double> mapPosition, IReadOnlyList<double> originOffset, bool movesWithOrigin) {
             if (mapPosition == null) throw new ArgumentNullException(nameof(mapPosition));
             if (!movesWithOrigin) return mapPosition.ToArray();
             if (originOffset == null || originOffset.Count != mapPosition.Count) throw new ArgumentException("The origin offset does not fit the position", nameof(originOffset));
-            return mapPosition.Select((value, index) => value + originOffset[index]).ToArray();
+            return mapPosition.Select((value, index) => ConvertCoordinate(value, originOffset[index], toScene: true)).ToArray();
         }
         // Where an object's marking stands in the scene: its map position at the current origin, as the world marking
         // and Focus place it, for any object. The transform gizmo stands there too and shifts with every origin change;
