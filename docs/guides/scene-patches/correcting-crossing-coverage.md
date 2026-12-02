@@ -4,13 +4,17 @@
 
 Use the native map editor or `Data/scene-patches.json` to change which tracks an existing grade crossing detects or to detach one of its circuits. This guide explains how to move detection from an old route to tracks you choose.
 
-For tracks the crossing does not cover yet, see [add detection for extra tracks at an existing crossing](adding-crossing-detection.md). To add a mast, [duplicate a crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast).
+To cover more tracks, [add detection](adding-crossing-detection.md). To add a mast, [duplicate a crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast).
 
 Coverage edits apply only to existing crossings. They don't create crossings or change models, signals, CTC, or interlocking.
 
 ## Choose the crossing bell sound
 
-Select the crossing controller and open **Connections**. Open **Map equipment** to see the crossing's lights, gates, and bell. Under **Change this crossing**, use **Bell sound** to choose **None**, **Default**, or a Bell definition provided by the edited mod or a loaded dependency. **None** silences the crossing. **Default** uses the game's crossing bell. Click **Save** in the Map Editor to keep the choice. Native Undo and Redo reverse it with other edits.
+Select the crossing controller and open the **Connections** tab. Expand **Map equipment** to see the crossing's lights, gates, and bell.
+
+In **Bell sound** under **Change this crossing**, select **None** to silence the bell or **Default** to use the game's crossing bell. You can also select a Bell definition from the mod you're editing or one of its loaded dependencies.
+
+Click **Save** in the Map Editor to keep your choice. Native Undo and Redo reverse and reapply the choice like other edits.
 
 ## How a crossing detects trains
 
@@ -36,14 +40,21 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
 ## Edit coverage in the native map editor
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
-2. On the **Connections** tab, under **At this crossing**, select the circuit row. Its label identifies the circuit by the map's island span, and the row shows whether it uses **Map spans**, **Selected tracks**, or is **Detached**. Open **Details** to inspect its three spans and endpoints. With one circuit, it is selected by default.
-3. Under **Change this crossing**, click **Edit circuit**. For a detached circuit, the form shows the endpoints from the map. **Approach A**, **Island**, and **Approach B** each have two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) to measure from, and the distance in meters. A span's ends can lie on different segments; it covers the route between them. For each approach, **From** is the end next to the island. For the island, **From** is its lower end. To fill an end from the world, click **Pick track** next to that end, click the track, then click **Confirm**. This fills the segment and distance from end `a` to where you clicked. The other end keeps its values. You can pick segments used by other roles.
-4. Click **Preview**. The world shows the proposed routes; review them and the message in the tab before applying. Nothing changes yet. A change to any field means you must preview again.
-5. Click **Apply** to use the previewed coverage. Click **Close editor** to return to the crossing summary without applying a change.
+2. On the **Connections** tab, select the circuit row under **At this crossing**. If there's only one circuit, Scene Patcher selects it for you.
 
-For a native or edited circuit, **Preview** reports when the coverage would stay the same. **Apply** stays inactive. For a detached circuit, previewing and applying the map endpoints stores them as selected tracks. The crossing then detects trains on those tracks again. To restore the map's own detection, click **Clear circuit**, then **Apply**.
+   The row identifies the circuit by the map's island span and shows its status as **Map spans**, **Selected tracks**, or **Detached**. Expand **Details** to inspect its three spans and endpoints.
+3. Under **Change this crossing**, click **Edit circuit**. For a detached circuit, the editor shows the map's endpoints.
+4. Set the **From** and **To** endpoints for **Approach A**, **Island**, and **Approach B**. For each approach, **From** is the endpoint nearer the island. For **Island**, **From** is its lower endpoint. The span covers the route between its endpoints, which can be on different segments.
 
-To detach a circuit, click **Detach** in its editor. When the preview is ready, the row shows **Detached** and the endpoint fields close. If the preview marks tracks in the world, check that they belong to the selected circuit. Click **Apply** to stop detection on that circuit. To return a circuit to its coverage without this mod, click **Clear circuit** and apply the prepared change. **Remove modification** in the footer returns every circuit of the crossing at once. Native Undo and Redo reverse and repeat each applied change, including the spans the patcher created.
+   For each endpoint, enter the segment ID in **Segment**, `A` or `B` in **Segment end**, and the distance in **Distance (m)**. The distance counts from the end you enter. To set an endpoint from the world, click **Pick track** beside it, click the track, then click **Confirm**. This fills in the segment and the distance from end A to where you clicked. The other endpoint keeps its values. You can pick a segment another span uses.
+5. Click **Preview** and review the proposed routes in the world and the message in the tab. The crossing's coverage stays as it was. Click **Preview** again after changing any field.
+6. Click **Apply** to use the previewed coverage, or click **Close editor** to return to the crossing summary without applying the change.
+
+If the coverage of a native or edited circuit would stay the same, **Preview** tells you so and **Apply** stays inactive. For a detached circuit, click **Preview** and **Apply** with the map's endpoints to save them as selected tracks. The crossing detects trains on those tracks again. To restore the map's own detection, click **Clear circuit**, then click **Apply**.
+
+To detach a circuit, click **Detach** in its editor. When the preview is ready, the row shows **Detached** and the endpoint fields close. If the preview marks tracks in the world, check that they belong to the selected circuit. Click **Apply** to stop detection on that circuit.
+
+To restore a circuit's coverage without this mod, click **Clear circuit**, then click **Apply**. To restore coverage for all circuits at this crossing, click **Remove modification** in the footer. Native Undo and Redo reverse and reapply each change, including changes to the spans Scene Patcher created.
 
 Save writes the coverage to `Data/scene-patches.json` and raises the patcher dependency in `Info.json` to `>=0.5.0`. The game does not save the patcher's spans in map data; the patcher rebuilds them from the scene patch file on every load, so a reload never duplicates them.
 

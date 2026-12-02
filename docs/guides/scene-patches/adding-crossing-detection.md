@@ -29,14 +29,17 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 ## Add detection in the native map editor
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
-2. On the **Connections** tab, under **Change this crossing**, click **Add detection**. Enter an ID in **Detection addition ID**. Click **Generate** to fill the field with an available ID, or type your own. You can change a generated ID.
-3. Each of **Approach A**, **Island**, and **Approach B** has two ends, **From** and **To**. For each end, enter a segment ID, the segment end (`a` or `b`) the distance is measured from, and the distance in meters. The two ends of a role can lie on different segments; the detection span covers the route between them. **From** is the end next to the island for each approach, and the island's lower end for the island. To fill an end from the world, click **Pick track** next to that end, click the track, then click **Confirm**. The end takes the segment and the distance of the click from end `a`; the other end keeps its values. You can pick segments used by other roles.
-4. Click **Preview**. The world shows the proposed routes. Review them and the message in the tab; nothing changes yet. Preview again after you change a field.
-5. Click **Apply** to use the previewed tracks. Click **Close editor** to return to the crossing summary without applying a change.
+2. On the **Connections** tab, under **Change this crossing**, click **Add detection**.
+3. Type an ID in **Detection addition ID**, or click **Generate** to fill the field with an available ID. You can edit the generated ID.
+4. Set the **From** and **To** endpoints for **Approach A**, **Island**, and **Approach B**. For each approach, **From** is the endpoint nearer the island. For **Island**, **From** is its lower endpoint. The span covers the route between its endpoints, which can be on different segments.
 
-To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The form opens with the addition's current From and To ends. Change the fields, preview, and apply. The patcher replaces the addition's spans and keeps its circuit. Open **Details** on a circuit row to inspect its spans and endpoints.
+   For each endpoint, enter the segment ID in **Segment**, `A` or `B` in **Segment end**, and the distance in **Distance (m)**. The distance counts from the end you enter. To set an endpoint from the world, click **Pick track** beside it, click the track, then click **Confirm**. This fills in the segment and the distance from end A to where you clicked. The other endpoint keeps its values. You can pick a segment another span uses.
+5. Click **Preview** and review the proposed routes in the world and the message in the tab. The crossing's detection stays as it was. Click **Preview** again after changing any field.
+6. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
 
-To delete an addition, select its row, click **Edit detection addition**, then click **Delete** and apply the prepared change. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
+To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor shows the current **From** and **To** endpoints. Change the endpoints, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
+
+To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
 
 **Remove modification** in the footer deletes every addition of the crossing and returns its native circuits to the coverage they have without your mod.
 

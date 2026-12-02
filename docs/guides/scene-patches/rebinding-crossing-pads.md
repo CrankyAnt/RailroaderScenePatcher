@@ -42,11 +42,11 @@ Open the pad's **Connections** tab. When **Segment** names a loaded segment, the
 
 Drag the arrow along the track or drag the square in the ground plane. The gizmo follows the nearest point on the entered segment and stops at either end. **End** and **Distance** update as you drag, and the patcher marks **End A** and **End B** in the world. The gizmo always measures from end `a`, the end used to store the binding.
 
-The pad rebuilds along the track as you drag. Release the mouse button to set the binding at the final location, just as clicking **Set** does for the location in the fields. Press Escape during the drag to restore the pad and the fields. If you release where you started, the binding stays as it was.
+As you drag, Scene Patcher rebuilds a preview of the pad along the track. Release the mouse button to set the binding there. Clicking **Set** sets the binding at the location in the fields. Press <kbd>Esc</kbd> during the drag to restore the pad and the fields. If you release the mouse button where you started, the binding stays as it was.
 
 The patcher checks the target before it changes anything: the segment must exist in the loaded track graph and contain the distance. A missing segment, a distance beyond the segment, or an end other than `a` or `b` refuses the edit, and a refused distance names the segment's length; the pad keeps its binding, registration, and geometry.
 
-If the game can't build the pad at a location, for example where the pad runs into a short neighbouring segment, the patcher undoes the edit and tells you to move the pad along the track.
+If the game can't build the pad at the new location, Scene Patcher undoes the edit and tells you to move the pad along the track. This can happen when the pad runs into a short neighboring segment.
 
 After the check, the patcher changes the marker's named location to the new location, as for a Generic marker, and then runs the game's pad generation. Generation replaces the pad mesh with one built along the track at the new location and moves the pad's culling sphere to the new mesh bounds. The game's culling then decides on the next frame whether the new mesh is shown. The pad object itself does not move.
 
@@ -55,13 +55,13 @@ The patcher checks the stored track location and that the game has exactly one n
 ## Change the pad length
 
 1. Select the pad and open the **Connections** tab in the full window.
-2. Enter the total length in meters in **Pad length**.
+2. In **Pad length (m)**, enter the total length in meters.
 3. Click **Set length**. The game rebuilds the pad along its bound track at the same marker location.
 4. Click **Save** in the Map Editor to record the length in the scene patch file.
 
-If the track ends before the pad can reach the length you entered, enter a shorter length.
+If the track is too short for the pad at that location, enter a shorter length.
 
-To remove the length this mod sets, click **Clear length** and save again. The pad returns to its underlying length. Any track binding set by this mod still applies.
+To restore the pad's length without this mod's setting, click **Clear length**, then click **Save** again. Any track binding you've set in this mod still applies.
 
 ## Detaching is refused
 
@@ -71,11 +71,11 @@ A pad without a track location has no geometry. The game logs an error each time
 
 Placement and activity are separate settings of the same modification. The pad mesh follows the track, not the pad object. After a placement change the patcher generates the pad again, so the mesh stays on the track at the bound location while the object moves. A disabled pad keeps its binding without a registration and without a culling sphere; enabling it registers it again.
 
-Scene Patcher records the track curves it uses to build a pad you edit. The game's pad builder reads the curves within half the pad length on either side of its marker location. Moving a track node can change those curves while the pad's binding and placement stay the same.
+When you edit a pad, Scene Patcher records the track curves the game uses to build it. The game reads the curves from the marker location out to half the pad's length in each direction. Moving a track node can change those curves while the pad's binding and placement stay the same.
 
 While you edit, the patcher checks the curves a few times a second. It regenerates the pad once the changed curves stay still between two checks, about half a second. A single track edit, including a drag, therefore regenerates the pad once. Both the track edit and its native Undo or Redo leave the pad on the current track. While the track is unchanged, the check compares a short summary of the nearby track without building curves.
 
-Removing the modification restores the loaded map's binding and rebuilds the pad from the current track if its geometry needs to change.
+When you remove the modification, Scene Patcher restores the loaded map's binding. It rebuilds the pad from the current track if the geometry needs to change.
 
 ## Undo, clear and remove
 
@@ -102,9 +102,9 @@ Copy the inspected identity with **Copy ID** in the command band and add a modif
 }
 ```
 
-Use `"end": "a"` to measure from End A or `"end": "b"` to measure from End B. When the patcher applies a binding from End B, it subtracts the distance from the loaded segment's length and registers the pad at that distance from End A. The game builds the pad at the same track point, and the patcher leaves the file as written.
+Use `"end": "a"` if the distance counts from end A, or `"end": "b"` if it counts from end B. For end B, Scene Patcher subtracts your distance from the loaded segment's length and registers the pad at the result measured from end A. The game builds the pad at the point you specified. Scene Patcher leaves the file as written.
 
-On every world load the patcher applies the binding and generates the pad from it once. A repeated application leaves current geometry alone and keeps one registration.
+Each time the world loads, Scene Patcher applies the binding and builds the pad once. Applying the same binding again leaves the geometry in place and keeps one registration.
 
 ## Limits
 

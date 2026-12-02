@@ -58,7 +58,7 @@ If the game has not rebuilt an affected position within 30 seconds, the **Terrai
 2. Click **Retry** on the **Changes** tab. The patcher asks the game to rebuild the outstanding tiles again. The section keeps the positions outstanding until the rebuild completes; it never reports them complete because of the retry alone.
 3. If the output still does not complete, save your work and reload the native map editor. Loading regenerates all terrain from the saved location sign position.
 
-In ordinary play, incomplete terrain output produces a warning in the game's message log. The warning names the location sign and the completed and outstanding positions. Its last sentence is `Report this to the Scene Patcher author.` The location sign keeps its placement. Reloading the map regenerates the output.
+In ordinary play, the patcher warns in the game's **Log** if terrain output doesn't finish. The warning identifies the location sign and lists the completed and outstanding positions. It ends with `Report this to the Scene Patcher author.` The location sign keeps its placement. Reload the map to regenerate the output.
 
 ## When an edit fails
 

@@ -33,7 +33,7 @@ A logical binding identifies the track or other resource the game uses. For exam
 | Give a new station an existing station building or map icon | [Duplicate a scene object](duplicating-scene-objects.md) |
 | Move an existing mast, bell, or crossbuck | [Existing crossing equipment](moving-crossing-equipment.md) and [crossbucks](moving-scene-objects.md#crossbucks-at-unprotected-crossings) |
 | Remove obsolete detection or cover another track at an existing crossing | [Correct coverage](correcting-crossing-coverage.md) or [add detection](adding-crossing-detection.md). Check the approach spans and island for every affected circuit before applying. |
-| Add a mast to an existing crossing | Duplicate a crossing mast and place it near the crossing controller. The duplicate joins the nearest controller within 100 meters. See [duplicate scene objects](duplicating-scene-objects.md#duplicate-a-crossing-mast). |
+| Add a mast to an existing crossing | Duplicate a crossing mast and place the mod object near the crossing controller. It joins the nearest controller within 100 meters. See [duplicate a crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast). |
 | Choose a crossing bell sound | Select the crossing controller and choose a sound on its **Connections** tab. See [correct crossing coverage](correcting-crossing-coverage.md#choose-the-crossing-bell-sound). |
 
 ## Save, restore or recover

@@ -4,7 +4,7 @@
 
 Use the patcher to move, rotate, disable, or restore groups and their parts. These groups include platforms, lamps, signs, and small buildings that the native map editor does not edit. A part might be a sawmill jetty or a station lamp.
 
-Moving a group moves its members, including their colliders and culling. Each part keeps its activity. Editing a part changes that part and the objects it carries. The top scene object and the other parts stay in place.
+When you move a group, its members move with their colliders and culling spheres. Each part keeps its activity. When you edit a part, the change affects that part and the objects below it. The top scene object and the other parts stay in place.
 
 The map's scene stores these groups. Props, masks, and other objects in the map's `Map.json` are native map data. Edit those in the native map editor. Editing a group requires patcher 0.5.0 or later. When you click **Save** in the native map editor, the patcher derives the dependency minimum from the scene patch file's content. See [the scene patch file reference](scene-patch-file-v1.md#dependency-minimum).
 
@@ -41,30 +41,30 @@ Some objects below a top scene object are not listed as parts:
 
 ## Move a group in the native map editor
 
-Scene Patcher groups the largest set of parts under the same top scene object whose map positions are all within 373 meters of each other. When sets are the same size, it uses the first in the game's hierarchy order. Parts whose track binding sets their placement stay on the track and don't count toward the range. Other parts outside the set have their own outliner rows. The **Object** tab identifies them as separate parts.
+Under each top scene object, the patcher finds the largest set of parts that are all within 373 meters of one another. If sets tie, it uses the first in the game's hierarchy order. Parts whose track binding sets their placement stay on the track and don't count toward the range. Other parts outside the set have their own outliner rows, and the **Object** tab identifies them as separate parts.
 
 1. Open **Scene Patcher** and click **Refresh** in the command band. Search for the group, for example `Bryson House Track`, and select its row in the outliner. You can also use **Select in world** to select it by its marking, as described in [select world targets](select-world-targets.md). On the **Object** tab, **Identity** shows the component `UnityEngine.Transform` and the structure `scene-object-v1`. **Use in the game** identifies the group as decorative.
 2. Click **Focus** in the command band to see the group.
 3. On the **Placement** tab, change the six **Numeric** fields for position in map coordinates and rotation in degrees. Click **Apply** at the bottom of the tab. You can also use **Gizmo** or **Snap**, as for other objects, unless a ground mask refuses the move; see [buildings with ground masks](#buildings-with-ground-masks). See [using transform gizmos](using-transform-gizmos.md) and [snapping to track](snapping-to-track.md).
 
-The top scene object moves with the parts in its group. Separate parts stay where they were. Save, Undo, Redo, and **Remove modification** in the footer work as described in [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). Removal returns the group to the placement the loaded map gives it, together with the values other mods still set.
+Moving the group moves its top scene object and its member parts. Separate parts stay in place. Save, Undo, Redo, and **Remove modification** in the footer work as described in [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). Removing the modification restores the placement from the loaded map and leaves any values other mods still set in effect.
 
 If **Supported edits** on the **Object** tab lists the group's edits under **Unavailable:**, the reason on that line follows, for example a hierarchy path that two groups share.
 
 ## Disable or enable a group
 
-Click **Disable** at the bottom of the **Object** tab. This hides the group members and stops their colliders from colliding. Separate parts keep their activity. The game can still switch the top scene object and everything below it. Parts keep their own **Enabled** settings, so **Enable**, Undo, or removal restores the same group.
+Click **Disable** at the bottom of the **Object** tab to hide the group members and stop their colliders from colliding. Separate parts keep their activity. The game can still switch the top scene object and everything below it. Each part keeps its own **Enabled** setting, so clicking **Enable**, using Undo, or removing the modification restores the same group.
 
-If the group has no separate parts and its top scene object has a simple culler, disabling the group pauses the top object's culler. When you enable the group again, the culler resumes its work.
+Disabling a group pauses the top scene object's simple culler if it has one and the group has no separate parts. Enabling the group resumes the culler.
 
 ## Move or disable a single part
 
 1. Select the part's row in the outliner, for example `Bryson House Track / Ramp`. On the **Object** tab, **Identity** shows the component `UnityEngine.Transform` and the structure `child-object-v1`. **Use in the game** identifies the part as decorative.
 2. On the **Placement** tab, change the **Numeric** fields and click **Apply**, or use **Gizmo** or **Snap** as for other objects, unless a ground mask refuses the move. To switch the part off, click **Disable** at the bottom of the **Object** tab.
 
-A part you place belongs to the group if it is within the group range of every other member. The footer tells you when it becomes a separate part or joins the group again. Members retain their placement relative to the group when it moves. Separate parts keep their map placement. Save records the membership, and it applies across scene patch files regardless of key order or load order.
+When you place a part within the group range of every other member, it belongs to the group. The footer tells you when it becomes a separate part or rejoins the group. Members keep their placement relative to the group when it moves. Separate parts keep their map placement. Saving records the membership, which applies across scene patch files regardless of key order or load order.
 
-Click **Remove modification** to restore a part's unmodified placement and the membership from the map's placements. A member returns to its unmodified placement relative to its parent, which stays where it is. A part the map places outside the group returns to its unedited map placement.
+Click **Remove modification** to restore the part's unmodified placement and its membership based on the placements in the map. A member returns to its unmodified placement relative to its parent, which stays where it is. A part the map places outside the group returns to its unedited map placement.
 
 **Disable** is unavailable for a part that a game culler switches on and off by camera distance; the editor shows the reason. The culler would override a stored disable, so the patcher cannot maintain it. A placement edit leaves the part in the state set by the culler.
 
@@ -72,7 +72,7 @@ Click **Remove modification** to restore a part's unmodified placement and the m
 
 A group can contain track markers. In either outliner view, find `Bryson Signs`, `Sylva Signs`, or `Signs` at Ela. Expand the group to see its signs. Each sign keeps its **Generic track marker** family and its own edits. From a sign's **Object** tab, click **Select group** beside **Part of** to inspect the whole group.
 
-Select the group's row to [move or rotate its parts and fixed markers together](#move-a-group-in-the-native-map-editor). Some signs in Bryson and Ela stand outside the group range. Select those signs by their own rows to move them individually. Each marker keeps its segment, end, and distance. To bind a marker to the place where it now stands, select the marker and set its binding. See [repair track bindings](repairing-track-bindings.md).
+Select the group's row to [move or rotate its parts and fixed markers together](#move-a-group-in-the-native-map-editor). Some signs in Bryson and Ela are outside the group range. Select a sign's own row to move it individually. Each marker keeps its segment, end, and distance. To bind a marker to its new location, select it and set its binding. See [repair track bindings](repairing-track-bindings.md).
 
 A marker that follows a track stays on its track point when the group moves or rotates, as a crossing pad does. The rest of the group moves around it. To make the marker move with the group again, select it and click **Stop** on the **Placement** tab's **Follow** mode, as described in [follow a track](following-track.md).
 
@@ -164,7 +164,7 @@ You can move, rotate, or disable a rail bridge outside Ela so that it stands whe
 
 The bridge's colliders and culling move with it. After every edit, the patcher checks that each collider keeps its shape and enabled state. It checks that the physics bounds of box, sphere, and capsule colliders follow the bridge, but doesn't compare mesh collider bounds. It also verifies that nearby generated trestles remain unchanged. A bridge with a track component or generated trestle is refused.
 
-Move the track in the native map editor. It remains native map data and keeps its own trestle or steel flags. To make a rail bridge or one of its parts move with the track, place it under the rails and use [Follow](following-track.md). If you use **Snap**, check the bridge's alignment under the rails and adjust its placement by hand if needed before starting **Follow**. The bridge keeps its position and rotation relative to the selected track. For fixed placement, use these steps.
+Move the track in the native map editor. The track is native map data and keeps its trestle or steel flags. To make a rail bridge or one of its parts move with the track, place it under the rails and use [**Follow**](following-track.md). If you use **Snap**, check the bridge's alignment under the rails. Adjust its placement by hand if needed before starting **Follow**. The bridge keeps its position and rotation relative to the selected track. For fixed placement, use the following steps.
 
 1. In the native map editor, move the track that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Rail bridges** in the outliner and move it onto the moved track, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only the steel or the abutments, select that part instead.
@@ -193,7 +193,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road remains native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. The patcher refuses a hand-written track-following placement for these bridges before changing anything. Move the road first, then move the bridge onto it:
+The road is native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. If you write a track-following placement for one of these bridges in the scene patch file, the patcher refuses it before changing anything. Move the road before moving the bridge onto it.
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.
@@ -210,7 +210,7 @@ Two bridges differ:
 - The mask of `Old Home Town Road Bridge` also flattens the ground. It moves with the bridge, and the game rebuilds the terrain at both positions, as with the station buildings.
 - The mask component of `Whittier Road Bridge` is disabled in the scene. It has no registration, so the bridge moves without a rebuild and without terrain output. Its **Dependencies** name no ground mask, **Use in the game** names no terrain, and the **Changes** tab shows no **Terrain** section for it.
 
-The 60-meter bridge at US19 Gov Island stands beside the grade-crossing setup under the same `World/Roads Bryson/US19 Gov Island` object. The bridge is separate from the crossing setup. A move of the bridge leaves the crossing, its masts, and its bell where they are. To move the crossing's equipment, see [move existing crossing equipment](moving-crossing-equipment.md).
+The 60-meter bridge at US19 Gov Island is separate from the grade-crossing setup beside it. Both are under `World/Roads Bryson/US19 Gov Island`. When you move the bridge, the crossing, its masts, and its bell stay where they are. See [move existing crossing equipment](moving-crossing-equipment.md).
 
 Two smoke decals at Dillsboro, `World/Roads Dillsboro/Bridge Smoke Decal Projector` and `Bridge Smoke Decal Projector (1)`, stand 9 m from the top scene object of `Dillsboro Road Bridge 1` and 4 m from the top scene object of `Old Home Town Road Bridge`, and are expected to darken those bridges above the track. They are scene objects of their own beside the bridges, not parts of them, and the patcher does not list them because a decal projector has no renderer, collider, or light. The decal keeps its position. At Dillsboro Road Bridge 1, the soot stopped appearing after the bridge moved and returned on Undo.
 
@@ -304,11 +304,11 @@ For a part, the path must name exactly one listed part, and its group must pass 
 
 After changing a group, the patcher checks that the top scene object's placement and activity match the mod values. Parts must keep their placement relative to the top scene object, including those with their own placement. Each part must keep its activity unless a culler switches it.
 
-Every enabled culler's sphere must stay at the culler with the radius set in the scene. When a group with separate parts is disabled, culling stays active for the separate parts. After a move, every enabled ground mask must register at its holder's new center and direction. If a mask doesn't follow its holder, the edit fails.
+The sphere of each enabled culler must stay at the culler and keep its radius from the scene. When you disable a group with separate parts, culling stays active for those parts. After a move, each enabled ground mask must register at its holder's new center and direction. If a mask doesn't follow its holder, the edit fails.
 
 After changing a part, the patcher checks its placement and activity. The top scene object and every other part must keep their placement and activity. Objects below the edited part must keep their placement relative to it. A culler on a moved part moves with it.
 
-A game culler hides its objects when its sphere leaves the camera's view. A moved or separate part outside an ancestor culler's sphere can get a culling sphere of its own. The patcher centers this sphere on the part's renderers, colliders, and lights, encloses them, and registers it with the game's culling manager. The part can then appear when its own sphere is in view, however far it is from its group.
+A game culler hides its objects when its sphere leaves the camera's view. A moved or separate part outside an ancestor culler's sphere can get a sphere of its own. The patcher centers the sphere on the bounds of the part's renderers, colliders, and lights, sizes it to enclose them, and registers it with the game's culling manager. The part can then appear whenever its own sphere is in view, regardless of how far it is from its group.
 
 The original culler keeps the radius set in the scene, and the group's other parts continue to use its sphere. Objects between that culler and the moved part stay on while either sphere is in view.
 

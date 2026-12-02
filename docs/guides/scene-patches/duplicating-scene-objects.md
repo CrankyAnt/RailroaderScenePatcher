@@ -29,17 +29,17 @@ You can duplicate an entire group, such as a station building with its parts, or
 
 1. Move the camera to the new location as usual. You can still use the native map editor. Other Scene Patcher controls, including **Select in world**, are unavailable until you place the object or click **Cancel**.
 
-1. Click **Place**. A ghost of the object follows the pointer over the ground, with the instruction **Left-click to place**. Crossing ghosts show the pads and omit whistle signs. The pointer moves the crossing's placement point, which can be away from the visible parts. Line up each ghost pad with its destination track. Scene Patcher refuses placement if the game finds no track near a pad. For a station map icon, the ghost shows the map's icon. The ghost disappears when the pointer is over the Scene Patcher window or there's no ground under the pointer.
+1. Click **Place**. A ghost of the object follows the pointer over the ground. The pointer shows **Left-click to place**. The ghost disappears when you move the pointer over the Scene Patcher window or away from the ground.
+
+   For a crossing, the ghost shows the pads and leaves out the whistle signs. The pointer moves the crossing's placement point, which may be away from its visible parts. Line up each pad in the ghost with its destination track. If the game finds no track near a pad, Scene Patcher refuses placement.
+
+   For a station map icon, the ghost shows the map's icon.
 
 1. Left-click the ground to place the object at the ghost's position. The mod object keeps the source object's rotation.
 
-   For a crossing mast, Scene Patcher joins the copy to the nearest controller within 100 m. If several controllers are within 1 cm of the nearest distance, choose one in the Duplicate window. If none is within 100 m, choose a point closer to a crossing controller.
+   For a crossing mast, see [Duplicate a crossing mast](#duplicate-a-crossing-mast).
 
-   To stop placing without adding the object, click **Release** or press Esc. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
-
-### Duplicate a crossing mast
-
-The selected controller drives the duplicate's lights and gate, so the mast signals with that crossing. To move the mast after placement, edit it as an [existing crossing mast](moving-crossing-equipment.md).
+   To stop placing without adding the object, click **Release** or press <kbd>Esc</kbd>. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
 
 After placement, the window shows all four tabs for the mod object. The outliner lists it under its new location. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
 
@@ -47,14 +47,26 @@ To stop duplicating without adding an object, click **Cancel**. The window retur
 
 If you select another object in the outliner before placing the mod object, Scene Patcher asks whether to cancel. Click **Cancel Duplicate** to inspect the selected object and discard the unplaced mod object. Click **Keep duplicating** to return to the blank object window.
 
+### Duplicate a crossing mast
+
+When you place a crossing mast, Scene Patcher connects it to the nearest crossing controller within 100 meters. If no controller is within range, choose a point closer to a controller. If several controllers within range are no more than one centimeter farther away than the nearest one, click the numbered choice for your controller, then click **Place**.
+
+That controller runs the mast's lights and any gate, so the mast signals with that crossing. To move the mast after placement, edit it as an [existing crossing mast](moving-crossing-equipment.md).
+
 ## Finish the mod object
 
 Some mod objects need another step before they work in the game. See [Mod objects](scene-patch-file-v1.md#mod-objects) for what each mod object contains.
 
 - **Generic track marker or milepost.** The game binds the mod object to the nearest track within 25 meters of where you placed it. The **Connections** tab shows the track. If there's no track within 25 meters, the mod object appears under **Problems** in the outliner. Set the binding on the **Connections** tab. To change the marker ID, click **Set replacement ID** on the same tab. **Clear replacement ID** is unavailable because the mod object always has its own marker ID.
-- **Crossing with signals.** Each pad binds to nearby track when you place the crossing. To change a binding later, use the pad's **Connections** tab. See [Rebind crossing pads](rebinding-crossing-pads.md). Trains can't trigger the new crossing until you add detection. The controller appears under **Problems** until then. On the controller's **Connections** tab, enter a unique ID under **Add detection**, click **Add detection**, and select the tracks. To change detection later, click **Edit detection addition**. See [Add crossing detection](adding-crossing-detection.md). To move the duplicated crossing later, move or rotate its controller. Its masts and bell move together, and its pads stay where they are. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup). Move a single mast or the bell as you would for any crossing.
-- **Crossing without signals.** Each pad binds to nearby track when you place the crossing. If the game finds no track near a pad, Scene Patcher refuses placement. Move the whole crossing from its row in the outliner, as described in [move a crossing as a whole](moving-scene-objects.md#move-a-crossing-as-a-whole), or move each crossbuck as you would any other object. The crossing stays where you placed it until you move it. If several crossings share a name, as the three below Old River Rd do, Scene Patcher duplicates the crossing you selected.
-- **Crossing pad.** The pad binds to nearby track when you place it and follows that track's curve. If the game finds no track nearby, Scene Patcher refuses placement. To change the binding later, use the pad's **Connections** tab.
+- **Crossing with signals.** Each pad binds to nearby track when you place the crossing. To change a pad's binding later, use its **Connections** tab. See [Rebind a crossing pad](rebinding-crossing-pads.md).
+
+  Trains can't trigger the crossing until you add detection. Until then, the controller appears under **Problems**. On the controller's **Connections** tab, click **Add detection**, enter a unique ID, and select the tracks. To change detection later, select the addition and click **Edit detection addition**. See [Add crossing detection](adding-crossing-detection.md).
+
+  To move or rotate the crossing later, edit its controller. The masts and bell move together, and the pads stay in place. See [Move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup). You can also move a mast or bell on its own, as at any crossing.
+- **Crossing without signals.** Each pad binds to nearby track when you place the crossing. If the game finds no track near a pad, Scene Patcher refuses placement.
+
+  The crossing stays where you placed it until you move it. To [move the whole crossing](moving-scene-objects.md#move-a-crossing-as-a-whole), select its row in the outliner. You can also move each crossbuck as you would any other object. If several crossings share a name, like the three below Old River Rd, Scene Patcher duplicates the one you selected.
+- **Crossing pad.** When you place the pad, it binds to nearby track and follows its curve. If the game finds no track nearby, Scene Patcher refuses placement. To change the binding later, use the pad's **Connections** tab.
 - **Rail bridge.** Lay track over the bridge in the native map editor.
 - **Station map icon.** The icon isn't linked to a station. To add a station, create it in the native map editor.
 - **Spawn point.** Without a teleport name, players have to type the full object name. Give the spawn point a shorter name they can use. On the **Object** tab, enter a name in **Teleport name** and click **Set**. The name can't contain a slash (`/`). Players teleport there by typing `/tp` followed by the name in the console. Put quotation marks around names with spaces, for example `/tp "Bryson Yard"`. To remove the name, clear the field and click **Set**. A new game never starts at a duplicated spawn point.
@@ -65,7 +77,7 @@ You can move, rotate, enable, or disable a mod object if its family supports tha
 
 To remove a mod object, inspect it and click **Remove modification**. This removes the object and edits made to its parts. For a crossing without signals, select the crossing's row in the outliner and click **Remove modification**.
 
-Placing a mod object adds one step to the native map editor's history. Undo removes the mod object, and Redo places it again. When you redo or reload a crossing mast copy, it rejoins the controller recorded when you placed it.
+Placing a mod object adds one step to the native map editor's history. Undo removes the mod object, and Redo places it again. On Redo and on reload, a duplicated mast reconnects to the controller recorded when you first placed it.
 
 Click **Save** to write the mod object's modification. The modification names the original scene object as its `source`. See [Mod objects](scene-patch-file-v1.md#mod-objects) for the saved format and how Scene Patcher rebuilds the mod object each time the map loads.
 

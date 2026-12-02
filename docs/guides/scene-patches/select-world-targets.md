@@ -13,7 +13,7 @@ Use world markings to inspect a supported inventory object or choose a target fo
 
 Each square marker is at its object's position. Click its `+` to choose the object. If you click inside object frames without hitting a `+`, the patcher chooses the object whose `+` is nearest on screen. The candidate is blue and becomes a more saturated blue under the pointer. After you click, it stays plain blue. Click **Confirm** to turn its object frame and square marker gold. For an editable object, **Numeric** mode on the **Placement** tab shows the inspected placement.
 
-The footer's first message slot, **World choice**, tells you what to choose, for example `Choose an object in the world.` A click on a candidate's marker, label, or frame selects the candidate. Clicks elsewhere reach the native map editor and its world objects, such as a station agent.
+The first slot in the footer, **World choice**, tells you what to choose. For example, it can say `Choose an object in the world.` Click a candidate's marker, label, or frame to select it. Clicks elsewhere reach the native map editor and its world objects, such as a station agent.
 
 After you click a candidate, the footer shows it on a blue `Object <n>: …` line and enables **Details**. Click **Details** to show its scene, path, component, and any binding identifiers below that line. Click it again to hide them.
 
@@ -101,7 +101,7 @@ At 125 meters or less, each object has its own square marker and object frame an
 
 Beyond 125 meters, only the group appears, with one square marker and one object frame around its visible objects. Its square marker contains a small hollow square rather than the `+` used for an object or part. Its object frame is one box, turned with the crossing or top scene object and cut off at the ground like an object's frame. The square marker stays at the center of this box as you zoom and turn the camera. The object frame appears within 500 meters; beyond that, only the square marker remains. A setup with just one inventory object appears as that object.
 
-Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The object frame turns blue wherever a click would select the group. When the group itself is available to select, it appears before its eligible objects. The list excludes a grade-crossing setup's detection spans. If the group's square marker overlaps other markers at the pointer, those objects appear in the same list.
+Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The frame turns blue where a click would select the group. If you can select the group itself, it appears first, followed by its eligible objects. The list excludes detection spans in a grade-crossing setup. If other markers overlap the group's square marker at the pointer, their objects appear in the same list.
 
 When you select a single grade-crossing setup and the list contains only its objects, the footer says `N objects from the crossing you clicked are listed next to the pointer. More than one world-choice candidate is available. Select a row from that list.`
 
