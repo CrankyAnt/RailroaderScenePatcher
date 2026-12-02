@@ -35,7 +35,7 @@ static class RailBridgeTests {
         ExplicitDisableHoldsAgainstTheController();
         OwnCullingFollowsTheController();
         OwnCullingTakesOverAnObjectOutOfView();
-        RailBridgesDoNotFollowTrack();
+        RailBridgesFollowTrack();
         SeparateTrackSceneryStays();
         FailuresRestoreColliderState();
         LoadFailuresShowAsNotApplied();
@@ -349,21 +349,37 @@ static class RailBridgeTests {
         Assert(f.AlmondSteel.Active, "The controller showing the steel again shows it in view");
     }
 
-    // A rail bridge does not follow its track: track-following placement of a construction or of a part is refused
-    // before any mutation, and the Follow placement mode is unavailable with the reason.
-    static void RailBridgesDoNotFollowTrack() {
-        var f = new Bridges(); f.Scene.Tracks = new FixedTrack();
-        string Follow(string id, string path, string structure) =>
-            "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}," +
-            "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-        var result = f.Engine.Apply(Doc(Follow("follow-bryson", Bryson, SceneObjects.Structure), Follow("follow-steel", Bryson + "/Steel", ChildObjects.Structure)));
-        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused && o.Error.Contains("fixed placement")) && f.World.Mutations == 0 && Near(f.At(f.Bridge1), BridgeAuthored),
-            "Track-following placement of a rail bridge is refused before mutation: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Failure + " " + o.Error)));
-        var railEdits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, BridgeKind.Rail));
-        Assert(SupportedEdits.ModeBlock(railEdits, CommandBand.FollowMode, true) == CommandBand.RailBridgeNoFollow && CommandBand.RailBridgeNoFollow.Contains("fixed placement")
-            && SupportedEdits.ModeBlock(railEdits, CommandBand.NumericMode, true) == null, "Follow is unavailable for a rail bridge with the reason; Numeric stays");
+    static void RailBridgesFollowTrack() {
+        var anchor = TrackAnchor.At(new TrackLocation("S1", "a", 10));
+        foreach (var target in new[] { GroupId(Bryson), PartId(Bryson + "/Steel") }) {
+            var group = target.Structure == SceneObjects.Structure;
+            var f = new Bridges();
+            var tracks = new TrackScene();
+            tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2391.0, 534, 4315 }, Upright);
+            f.Scene.Tracks = tracks;
+            var editor = new NativeMapEditor();
+            var store = new Store();
+            var session = new PatchEditingSession(f.Engine, editor, store);
+            editor.Session = session;
+            var initial = group ? f.At(f.Bridge1) : f.At(f.Steel);
+            var followed = session.Follow(target, anchor);
+            Assert(followed.Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial),
+                target.Path + " starts following without moving: " + followed.Error);
+
+            tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2416.0, 534, 4315 }, Upright);
+            var moved = session.ReconcileTrackFollowing().Single().Value;
+            var expected = new[] { initial[0] + 25, initial[1], initial[2] };
+            Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeAuthored),
+                target.Path + " moves with the track: " + f.Where() + " " + moved.Error);
+
+            Assert(editor.Save() == null && store.Patch.Contains("trackFollowing"), target.Path + " saves its following placement");
+            var fresh = new Bridges();
+            fresh.Scene.Tracks = tracks;
+            var reloaded = fresh.Engine.Apply(store.Patch).Outcomes.Values.Single();
+            Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeAuthored),
+                target.Path + " reloads at the saved offset from the moved track: " + fresh.Where() + " " + reloaded.Error);
+        }
     }
-    sealed class FixedTrack : ITrackPoseScene { public TrackPose TrackPose(TrackAnchor anchor) => new TrackPose(new[] { 3000.0, 530, 4300 }, new[] { 0.0, 0, 0, 1 }); }
 
     // The separate track-owned scenery beside a rail bridge, such as its track's generated trestles, stays unchanged:
     // an edit that changes it fails and is restored.

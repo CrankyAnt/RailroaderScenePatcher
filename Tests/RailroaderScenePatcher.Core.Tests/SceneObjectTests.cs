@@ -112,9 +112,8 @@ class FakeGroup {
     // A construction controller switches the root itself, or the game switch Switch names does.
     public bool Constructed;
     public GameSwitch Switch = GameSwitch.Construction;
-    // A rail bridge and its parts take no track-following placement, and its separate track-owned
-    // scenery is described by Scenery.
     public bool RailBridge;
+    // The separate track-owned scenery near the group.
     public string Scenery;
     public FakeGroup() { foreach (var part in Parts) part.Group = this; }
     public FakePart Add(FakePart part) { part.Group = this; Parts.Add(part); return part; }
@@ -326,7 +325,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     public string ActivityRefusal(object part) => ((FakePart)part).Switched || ListedPart((FakePart)part) ? "A culler of the game switches this part by camera distance" : null;
     public string FollowingRefusal(object target) {
         var group = target is FakeGroup root ? root : ((FakePart)target).Group;
-        return group.RailBridge ? SceneObjectRules.RailBridgeNoFollowing : SceneObjectRules.FollowingRefusal(GroupVerdict(PathOf(group))?.Bridge ?? BridgeKind.None);
+        return SceneObjectRules.FollowingRefusal(GroupVerdict(PathOf(group))?.Bridge ?? BridgeKind.None);
     }
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;

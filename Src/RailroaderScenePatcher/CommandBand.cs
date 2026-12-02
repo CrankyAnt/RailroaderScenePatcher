@@ -963,8 +963,6 @@ namespace RailroaderScenePatcher {
         internal static string RoleCaption(string role) => CircuitCoverage.RoleCaption(role);
         // A road bridge does not follow track: move the road natively, then the bridge onto it.
         internal const string RoadBridgeNoFollow = EditReasons.Fixed;
-        // A rail bridge uses fixed placement. Move the track in the native map editor, then move the bridge onto it.
-        internal const string RailBridgeNoFollow = EditReasons.Fixed;
         // Why Follow is inactive for an existing crossing mast or bell: the capability covers fixed placement and activity.
         internal const string EquipmentNoFollow = EditReasons.Fixed;
         // A grade-crossing setup moves as a whole through its crossing controller, at a fixed placement.

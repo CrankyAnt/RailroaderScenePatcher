@@ -297,7 +297,7 @@ Wilmot | Wilmot Station | Group | Station building";
         const string mask = "Map.Runtime.MaskComponents.RectangleMapMask";
         foreach (var (components, kind, refusal) in new[] {
             (new[] { SceneObjectRules.RendererCuller, mask }, BridgeKind.Road, SceneObjectRules.RoadBridgeNoFollowing),
-            (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, SceneObjectRules.RailBridgeNoFollowing),
+            (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, null),
             (new[] { SceneObjectRules.RendererCuller }, BridgeKind.None, (string)null),
             (new[] { mask }, BridgeKind.None, (string)null),
         }) {

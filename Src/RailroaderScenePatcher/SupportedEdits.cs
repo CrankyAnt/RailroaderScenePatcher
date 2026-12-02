@@ -87,7 +87,7 @@ namespace RailroaderScenePatcher {
                 new Edit(Move, Move, move),
                 new Edit(Rotate, Rotate, move ?? CommandBand.RotationBlock(structure)),
                 new Edit(Follow, Follow, move ?? (structure == MilepostScene.Structure ? CommandBand.MilepostNoFollow : equipment ? CommandBand.EquipmentNoFollow : whole ? CommandBand.SetupNoFollow
-                    : bridge == BridgeKind.Rail ? CommandBand.RailBridgeNoFollow : bridge == BridgeKind.Road ? CommandBand.RoadBridgeNoFollow : null)),
+                    : bridge == BridgeKind.Road ? CommandBand.RoadBridgeNoFollow : null)),
             };
             var enabled = live?.Enabled ?? entry.Enabled;
             edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable", own ?? (controller ? CommandBand.ControllerNoActivity : whole ? CrossingNoActivity : null) ?? live?.ActivitySwitched

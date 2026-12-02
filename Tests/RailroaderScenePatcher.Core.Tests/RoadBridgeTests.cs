@@ -60,8 +60,8 @@ static class RoadBridgeTests {
     // or of one of its parts is refused before any mutation, and the Follow placement mode is unavailable with the reason.
     static void RoadBridgesDoNotFollowTrack() {
         Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) == "Road bridges use fixed placement. They don't support track-following placement."
-            && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == SceneObjectRules.RailBridgeNoFollowing && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
-            "Bridges of both kinds refuse track following, each with its reason; other groups do not: " + SceneObjectRules.FollowingRefusal(BridgeKind.Road));
+            && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
+            "The road bridge refuses track following: " + SceneObjectRules.FollowingRefusal(BridgeKind.Road));
         var f = new Span(); var scene = f.Scene(); scene.Tracks = new FixedTrack();
         string Follow(string id, string path, string structure) =>
             "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}," +

@@ -261,7 +261,7 @@ namespace RailroaderScenePatcher {
             return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? SceneObjectRules.MarkerActivityRefusal : null;
         }
         public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
-        // Why the top scene object or part takes no track-following placement, or null: a rail or road bridge and its parts.
+        // Use the top scene object's bridge kind for the group and its parts.
         internal static string FollowingProblem(GameObject go) {
             if (go == null) return null;
             var verdict = NativeSceneObjects.VerdictOf(go);

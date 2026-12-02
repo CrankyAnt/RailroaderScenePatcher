@@ -49,9 +49,8 @@ namespace RailroaderScenePatcher.Core {
         // Which coverage rule keeps the object out; null for a listed part and for an object an existing family lists.
         public string Reason { get; }
     }
-    // The bridge a top scene object is for its edits: a rail bridge stands on native track and a road bridge on a native
-    // road, so each takes fixed placement only, and a rail bridge may hold its own construction controller. This is
-    // the group's technical kind. The outliner's category does not decide it.
+    // A rail bridge can follow native track and may hold a construction controller. A road bridge uses fixed placement.
+    // The outliner's category does not decide the kind.
     public enum BridgeKind { None, Rail, Road }
     public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
     // What the rule decided for one candidate: a top scene object of the Scene object family, a top scene object that is
@@ -393,16 +392,11 @@ namespace RailroaderScenePatcher.Core {
         // Why a group that holds a construction controller but is no supported rail bridge construction is left out. The
         // group's Placement tab gives this reason instead of its controls.
         public const string ConstructionOutsideBridge = "This group can't be moved as a whole because it contains a construction controller and isn't a supported rail bridge.";
-        // Why a rail bridge or a part of one takes no track-following placement: its track is native map
-        // data, and the bridge is placed onto the moved track with fixed placement.
-        public const string RailBridgeNoFollowing = "Rail bridges use fixed placement. They don't support track-following placement.";
         // Why a road bridge or a part of one takes no track-following placement: it stands where its road
         // goes, which is native map data, and track following follows track.
         public const string RoadBridgeNoFollowing = "Road bridges use fixed placement. They don't support track-following placement.";
-        // Why a bridge, or a part of one, takes no track-following placement, or null: a bridge of either kind is
-        // placed onto its moved track or road with fixed placement.
         public static string FollowingRefusal(BridgeKind bridge) =>
-            bridge == BridgeKind.Rail ? RailBridgeNoFollowing : bridge == BridgeKind.Road ? RoadBridgeNoFollowing : null;
+            bridge == BridgeKind.Road ? RoadBridgeNoFollowing : null;
         // Why a rail bridge with track-owned components in its hierarchy cannot be edited: the track and
         // what the game builds for it belong to the native map data, which a bridge move must leave in place. A track
         // marker and its relative position are no part of the track: a marker moves with its group and keeps its binding.
@@ -772,8 +766,7 @@ namespace RailroaderScenePatcher.Core {
         // Why the part's activity cannot be set, or null: a game-object culler switches it by camera distance and would
         // override a stored setting. The patcher then never sets that part's activity.
         string ActivityRefusal(object part);
-        // Why the top scene object or part takes no track-following placement, or null: a rail or road bridge
-        // and its parts use fixed placement. Refused before any mutation.
+        // Why the top scene object or part refuses track following before mutation, or null.
         string FollowingRefusal(object target);
         // Why the placement of the top scene object or part cannot be set, or null: a lake surface at or below it whose water
         // mesh is part of a static batch would stay drawn at its old place while every transform check passes. A

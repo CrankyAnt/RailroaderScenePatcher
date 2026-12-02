@@ -306,7 +306,7 @@ static class SupportedEditsTests {
         var refusedPad = Entry("Crossing pad marker", null, CommandBand.NotEditable("Missing script on the pad object"));
         Check(Shown(refusedPad) == "Unavailable: | • Its structure isn't supported: " + Placed + ", Set track binding", "a refused pad groups its unavailable edits");
         var part = Entry(SceneObjectRules.ChildFamily, ChildObjects.Structure, CommandBand.PartOperations, groupPath: "World/G");
-        Check(Shown(part, new SupportedEdits.Live { Bridge = BridgeKind.Rail }) == Expected["rail bridge"], "a bridge part uses fixed placement");
+        Check(Shown(part, new SupportedEdits.Live { Bridge = BridgeKind.Rail }) == Expected["rail bridge"], "a rail bridge part can follow a track");
         var signGroup = Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bindings: new[] { "Marker segment: Abc" });
         Check(!Shown(signGroup).Contains(SupportedEdits.Binding), "binding lines do not invent a binding edit");
         var unreadMarker = Entry("Generic track marker", null, CommandBand.NotEditable("the marker reference scan failed: scan error"));
@@ -348,16 +348,16 @@ static class SupportedEditsTests {
     // The explicit expected Supported edits of each kind of object, in the window's words.
     const string Placed = "Move, Rotate, Follow a track, Disable";
     const string NoFollowEquipment = "• Uses fixed placement: Follow a track";
-    const string RailNoFollow = "Unavailable: | " + NoFollowEquipment;
+    const string FixedPlacementOnly = "Unavailable: | " + NoFollowEquipment;
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
         ["scenery"] = "Available: " + Placed,
-        ["rail bridge"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
-        ["road bridge"] = "Available: Move, Rotate, Disable | " + RailNoFollow,
-        ["construction root"] = "Available: Move, Rotate, Disable, Set construction segments | " + RailNoFollow,
+        ["rail bridge"] = "Available: " + Placed,
+        ["road bridge"] = "Available: Move, Rotate, Disable | " + FixedPlacementOnly,
+        ["construction root"] = "Available: " + Placed + ", Set construction segments",
         ["marker"] = "Available: " + Placed + ", Set track binding, Set replacement marker ID",
         ["pad"] = "Available: Disable, Set track binding, Set pad length, Set replacement marker ID | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track",
-        ["milepost"] = "Available: Move, Rotate, Disable, Set track binding, Set replacement marker ID | " + RailNoFollow,
-        ["mast"] = "Available: Move, Rotate, Disable, Duplicate | " + RailNoFollow,
+        ["milepost"] = "Available: Move, Rotate, Disable, Set track binding, Set replacement marker ID | " + FixedPlacementOnly,
+        ["mast"] = "Available: Move, Rotate, Disable, Duplicate | " + FixedPlacementOnly,
         ["bell"] = "Available: Move, Disable | Unavailable: | • A bell's sound has no direction: Rotate | " + NoFollowEquipment,
         ["crossing controller"] = "Available: Move, Rotate, Edit crossing coverage, Set crossing bell sound, Duplicate | Unavailable: | " + NoFollowEquipment + " | • Its activity can't be edited: Disable",
         ["construction controller"] = "Available: Set construction segments | Unavailable: | • Its placement has no effect in the game: Move, Rotate, Follow a track | • The game needs it to show bridge parts: Disable",

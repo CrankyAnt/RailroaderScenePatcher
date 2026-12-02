@@ -164,7 +164,7 @@ You can move, rotate, or disable a rail bridge outside Ela so that it stands whe
 
 The bridge's colliders and culling move with it. After every edit, the patcher checks that each collider keeps its shape and enabled state. It checks that the physics bounds of box, sphere, and capsule colliders follow the bridge, but doesn't compare mesh collider bounds. It also verifies that nearby generated trestles remain unchanged. A bridge with a track component or generated trestle is refused.
 
-Move the track in the native map editor. It remains native map data and keeps its own trestle or steel flags. A rail bridge doesn't follow its track. **Follow** is unavailable for a rail bridge and its parts, and the patcher refuses a hand-written track-following placement. Move the track first, then move the bridge onto it:
+Move the track in the native map editor. It remains native map data and keeps its own trestle or steel flags. To make a rail bridge or one of its parts move with the track, place it under the rails and use [Follow](following-track.md). If you use **Snap**, check the bridge's alignment under the rails and adjust its placement by hand if needed before starting **Follow**. The bridge keeps its position and rotation relative to the selected track. For fixed placement, use these steps.
 
 1. In the native map editor, move the track that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Rail bridges** in the outliner and move it onto the moved track, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only the steel or the abutments, select that part instead.
@@ -193,7 +193,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road remains native map data. Move it in the native map editor; moving the bridge leaves it in place. A road bridge doesn't follow track. **Follow** is unavailable for a road bridge and its parts, with the reason `Road bridges use fixed placement. They don't support track-following placement. Move the road in the native map editor, then move the bridge onto it.` The patcher also refuses a hand-written track-following placement before changing anything. Move the road first, then move the bridge onto it:
+The road remains native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. The patcher refuses a hand-written track-following placement before changing anything. Move the road first, then move the bridge onto it:
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.
