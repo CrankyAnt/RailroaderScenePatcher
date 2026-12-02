@@ -51,7 +51,6 @@ namespace RailroaderScenePatcher {
     // location, so it does not follow a move. A crossbuck with its own placement takes its place in the moved crossing
     // object through the own placements the groups share (PartHolds).
     internal sealed class CrossingObjectGroupWorld : IWholeMoveWorld, IFrameWorld {
-        static readonly Type marker = Native.Type(TrackMarkerWorld.MarkerType);
         readonly GroupWorld groups;
         internal CrossingObjectGroupWorld(GroupWorld groups) { this.groups = groups ?? throw new ArgumentNullException(nameof(groups)); }
         static GameObject Crossing(object group) => group as GameObject ?? throw new InvalidOperationException("The crossing object no longer exists");
@@ -66,11 +65,7 @@ namespace RailroaderScenePatcher {
         public void SetPlacement(object group, Placement placement) => groups.SetPlacement(group, placement);
         public IReadOnlyList<object> Stays(object group) {
             var root = Crossing(group);
-            if (marker == null) return Array.Empty<object>();
-            var kept = new List<object>();
-            foreach (var held in root.GetComponentsInChildren(marker, true))
-                if (held != null && held.gameObject != root && !kept.Contains(held.gameObject)) kept.Add(held.gameObject);
-            return kept;
+            return GroupPlacement.StayingTrackObjects(root, includeSpans: false);
         }
         // Each kept object keeps the scene position and rotation it has, read before the root moves and written back after.
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {

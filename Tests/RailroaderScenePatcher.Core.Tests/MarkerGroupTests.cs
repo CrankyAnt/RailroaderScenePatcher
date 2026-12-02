@@ -141,6 +141,7 @@ static class MarkerGroupTests {
     const string Bound = "Mspd=S9sc|a|120 registered S9sc|a|120 cache ela; Myrd=Sjdl|b|38.6 registered Sjdl|b|38.6 cache alarka; Myr1=S9sc|b|10 registered S9sc|b|10 cache ela";
 
     internal static void Run() {
+        TurningAboutTheGroupMiddleKeepsBindings();
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();
         EachMarkerKeepsItsTrackBinding();
@@ -153,6 +154,58 @@ static class MarkerGroupTests {
         TheGroupsActivityStaysRefused();
         AMarkerThatFollowsItsTrackStaysOnItsTrackPoint();
         Console.WriteLine("PASS: marker groups");
+    }
+
+    static void TurningAboutTheGroupMiddleKeepsBindings() {
+        WorldPoint P(double x, double z = 0) => new WorldPoint(x, 0, z);
+        var root = new Placement(new[] { 0.0, 0, 0 }, Identity);
+        var bounds = new[] { P(4200, 5000), P(4200, 5004), P(4204, 5000), P(4204, 5004) };
+        (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) first = (P(4200, 5000), bounds, true);
+        (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) second = (P(4212, 5002), null, true);
+        (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) stays = (P(4600), null, false);
+        (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) separate = (P(9000), null, false);
+        foreach (var row in new[] {
+            (Parts: new[] { second }, Center: P(4212, 5002)),
+            (Parts: new[] { first, second }, Center: P(4206, 5002)),
+            (Parts: new[] { first, second, stays, separate }, Center: P(4206, 5002))
+        }) {
+            var middle = ObjectMarkingGeometry.MovingGroupPiece(row.Parts).Center;
+            Assert(Near(new[] { middle.X, middle.Y, middle.Z }, new[] { row.Center.X, row.Center.Y, row.Center.Z }), "The marker uses moving bounds and positions only");
+        }
+        Assert(Near(GizmoDrag.Turned(new Placement(Home, Identity), Quarter).Position, Home), "A single object turns at its position");
+        var piece = ObjectMarkingGeometry.MovingGroupPiece(new[] { first, second, stays, separate });
+        var localMiddle = piece.Center;
+        foreach (var distance in new[] { 70, 200, 600 }) {
+            var marking = ObjectMarkingGeometry.GroupFrame(piece, P(4206, 5002 - distance), (_, _) => 1,
+                point => new ClipPoint((point.X - 4206) / 50, (point.Z - 5002) / 50, 0, 1),
+                ScreenRect.FromEdges(0, 0, 1000, 1000));
+            Assert(Near(new[] { marking.Marker.X, marking.Marker.Y, marking.Marker.Z }, new[] { 4206.0, 0, 5002 }),
+                "The marker has the same middle at " + distance + " metres");
+        }
+        var turn = GizmoDrag.Turned(root, Quarter, localMiddle);
+        Assert(Near(turn.Position, new[] { -796.0, 0, 9208 }), "A distant root must orbit the parts' middle");
+        var numeric = GizmoDrag.AtMiddle(turn, localMiddle);
+        Assert(Near(numeric.Position, new[] { 4206.0, 0, 5002 }), "The numeric position remains at the group's middle after a turn");
+        Assert(Near(GizmoDrag.AtRoot(numeric, localMiddle).Position, new[] { -796.0, 0, 9208 }), "Numeric placement writes the same root pose");
+
+        var f = new Fixture();
+        var session = f.Session(out var store, out var editor);
+        var anchor = TrackAnchor.At(new TrackLocation("Sitz", "a", 0));
+        f.Tracks.Poses["Sitz|a|0"] = new TrackPose(f.At(f.Yard), Identity);
+        Assert(session.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "The yard limit follows its track");
+        var trackPoint = f.At(f.Yard);
+        var bindings = f.Bindings();
+        var move = GizmoDrag.Turned(new Placement(Home, Identity), Quarter, new WorldPoint(4421, 10, 5345.5));
+        var result = session.Edit(GroupId(), move, null);
+        Assert(result.Applied && Near(f.Root(), new[] { 4420.5, 10, 5366.5 })
+            && Near(f.At(f.Speed), new[] { 4459.5, 10, 5274.5 }) && Near(f.At(f.Yard1), new[] { 4382.5, 10, 5416.5 }),
+            "The turn carries the two signs around the group's middle: " + f.Where());
+        Assert(Near(f.At(f.Yard), trackPoint) && f.Bindings() == bindings, "The following marker stays on the track and every marker keeps its binding and registration");
+        Assert(editor.Save() == null, "Save writes the turn");
+        var saved = JObject.Parse(store.Patch)["modifications"].Children<JProperty>()
+            .Single(item => (string)item.Value["target"]["structure"] == SceneObjects.Structure).Value["placement"];
+        Assert((string)saved["mode"] == "fixed" && Near(saved["position"].Values<double>().ToArray(), new[] { 4420.5, 10, 5366.5 }),
+            "The scene patch file stores the root pose in the existing fixed placement format");
     }
 
     // The base map's sign groups that hold track markers are groups of the Scene object family: no longer inspection

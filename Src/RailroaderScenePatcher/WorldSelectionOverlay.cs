@@ -145,7 +145,7 @@ namespace RailroaderScenePatcher {
         // The eight corners of the box a pile lays its logs out in (Scenery.Pile's own bounds gizmo): its width across,
         // its height up from the ground plus one log's radius, and the logs' length along it. Null when the pile has no
         // profile or its settings cannot be read.
-        static WorldPoint[] PileBox(Component pile) {
+        internal static WorldPoint[] PileBox(Component pile) {
             if (pondType != null && pondType.IsInstanceOfType(pile)) return PondBox(pile);
             try {
                 var profile = pileProfile?.GetValue(pile);
@@ -438,19 +438,23 @@ namespace RailroaderScenePatcher {
             // at the group distance or less, where only its parts show.
             internal bool[] Absent;
         }
-        // What one pass measured of a scene object: its frame, with the bounds and the boxes of its framed piece. A
-        // group takes its bounds and its one box from these, without reading the object again.
+        // What one pass measured of an object. A complex without a whole placement takes its box from these frames.
         sealed class Measured { internal ObjectMarkingFrame Frame; }
         // The inventory snapshot, set by the owner: a group holds inventory objects, whatever a choice offers, so
         // Select in world and a choice for a scene patch file show one crossing the same way.
         internal Func<IReadOnlyList<SceneObservation>> Inventory;
+        internal Func<SceneObservation, ObjectMarkingGroupPiece> GroupPlacementPiece;
         // One group of the inventory: its objects that have a usable position, for each of them whether the group's
         // choice list offers it and its frame surrounds it (Complex.Listed), and the scene object of the
         // game component that anchors it, whose orientation the group's one box takes.
         // Stands is the index among Objects of a top scene object with parts, which stands for the
         // group (Complex.Root), or -1.
         // ChoiceRoot is the index of the whole complex's observation, which may differ from Stands.
-        sealed class InventoryGroup { internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root; internal int Stands; internal int ChoiceRoot; internal ComplexKind Kind; }
+        sealed class InventoryGroup {
+            internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root;
+            internal int Stands; internal int ChoiceRoot; internal ComplexKind Kind;
+            internal SceneObservation PlacementTarget; internal ObjectMarkingGroupPiece PlacementPiece;
+        }
         // The groups are decided once per inventory snapshot, and again when the snapshot is another one or has
         // another number of entries, and after the scene may have changed (ClearSurface, on every move of the
         // native map editor's history). Without a snapshot they are decided from the candidates of the choice.
@@ -489,13 +493,16 @@ namespace RailroaderScenePatcher {
                             choiceRoot = placed.Count;
                             placed.Add((SpatialSelectionScene.Observe(group.WholeCrossing), false, false, false));
                         }
+                        var placementTarget = choiceRoot < 0 ? null : placed[choiceRoot].Object.Observation;
                         return new InventoryGroup {
                             Root = group.Anchor,
                             Objects = placed.Select(member => member.Object).ToArray(),
                             Listed = placed.Select(member => member.Listed).ToArray(),
                             Stands = placed.FindIndex(member => member.Stands),
                             ChoiceRoot = choiceRoot,
-                            Kind = group.Kind
+                            Kind = group.Kind,
+                            PlacementTarget = placementTarget,
+                            PlacementPiece = GroupPlacementPiece?.Invoke(placementTarget)
                         };
                     });
                     if (read != null) found.Add(read);
@@ -537,28 +544,29 @@ namespace RailroaderScenePatcher {
             for (var g = 0; g < groups.Length; g++) {
                 var objects = groups[g].Objects; var indices = map[g];
                 var members = indices.Where(i => i >= 0).ToArray();
-                // The group's bounds, its one box and its list hold its listed objects: the invisible detection spans
-                // of a grade-crossing setup do not count. A choice that offers none of the listed objects, only
-                // detection spans, shows no group: its spans show on their own.
+                // A choice that offers none of the listed objects shows no group. Detection spans show on their own.
                 var listed = groups[g].Listed;
                 if (!indices.Where((i, k) => i >= 0 && listed[k]).Any()) continue;
-                // A candidate was measured when it was projected. A listed object of the group that the choice does
-                // not offer is measured here, once per pass: it bounds the group and outlines it like the others.
-                var parts = new Measured[objects.Length];
-                for (var k = 0; k < objects.Length; k++) {
-                    if (indices[k] >= 0) parts[k] = measured[indices[k]];
-                    else if (listed[k]) Project(objects[k], camera, origin, ObjectMarkingGeometry.FrameDistance, out parts[k]);
-                }
-                var anchors = objects.Select(member => Point(Live(member, origin))).ToArray();
-                var frames = parts.Select(part => part?.Frame).ToArray();
-                // The group's one box follows its objects (ObjectMarkingGeometry.BoxAlong), around the boxes of their pieces,
-                // with the orientation of the scene object that anchors it, the crossing controller's root, as its
-                // fallback, and is cut at the surface like the box of an object.
                 var root = groups[g].Root;
-                var orientation = root != null ? Basis(root.transform) : (WorldBasis?)null;
-                if (groupPieces.Length != groups.Length) groupPieces = new ObjectMarkingGroupPiece[groups.Length];
-                var piece = groupPieces[g];
-                if (piece == null || !piece.Holds(anchors, frames, orientation, listed)) groupPieces[g] = piece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, listed);
+                var fixedPiece = GizmoController.GroupPieceFor(groups[g].PlacementTarget) ?? groups[g].PlacementPiece;
+                ObjectMarkingGroupPiece piece;
+                if (fixedPiece != null && root != null) {
+                    piece = GroupPlacement.InScene(fixedPiece, root.transform, origin);
+                } else {
+                    // Complexes without a whole placement still take their box from the listed object markings.
+                    var parts = new Measured[objects.Length];
+                    for (var k = 0; k < objects.Length; k++) {
+                        if (indices[k] >= 0) parts[k] = measured[indices[k]];
+                        else if (listed[k]) Project(objects[k], camera, origin, ObjectMarkingGeometry.FrameDistance, out parts[k]);
+                    }
+                    var anchors = objects.Select(member => Point(Live(member, origin))).ToArray();
+                    var frames = parts.Select(part => part?.Frame).ToArray();
+                    var orientation = root != null ? Basis(root.transform) : (WorldBasis?)null;
+                    if (groupPieces.Length != groups.Length) groupPieces = new ObjectMarkingGroupPiece[groups.Length];
+                    piece = groupPieces[g];
+                    if (piece == null || !piece.Holds(anchors, frames, orientation, listed))
+                        groupPieces[g] = piece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, listed);
+                }
                 var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, GroundAt, passProjection, passView);
                 // Objects that stand apart, such as the signs of a container along the track, form no group: each shows
                 // on its own.
@@ -631,7 +639,7 @@ namespace RailroaderScenePatcher {
         internal static WorldBasis Basis(Transform transform) => new WorldBasis(Point(transform.right), Point(transform.up), Point(transform.forward));
         // The one marking of a group: its square marker at the centre of its frame, or, beyond the frame distance,
         // at the middle of its bounds. Null when neither is in view.
-        Shape GroupShape(GroupMarking marking, Camera camera) {
+        Shape GroupShape(GroupMarking marking, Camera camera, bool showDetails = false) {
             var shape = new Shape { Group = true };
             // The group's marker stands on the center of its one box, a fixed world point.
             var anchor = ScreenPoint(camera, Vector(marking.Marker), Vector3.zero);
@@ -642,7 +650,7 @@ namespace RailroaderScenePatcher {
                 shape.Outline = ObjectMarkingGeometry.VisibleOutline(marking.Outline);
                 anchor = MarkerOn(camera, marking.Marker, rect);
             } else if (!InFront(camera, anchor)) return null;
-            else if (marking.Shows == GroupShows.MarkerAndFrame) {
+            else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) {
                 // None of its objects has an outline in view: the least frame about the group's marker.
                 shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
                 var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
@@ -1150,6 +1158,17 @@ namespace RailroaderScenePatcher {
             if (candidate.Points.Length == 0) return null;
             // The surface heights are kept by world place: an origin move makes every place another one.
             if (origin != groundOrigin) { grounds.Clear(); groundOrigin = origin; }
+            if (candidate.Choice.Handle is GameObject root && root != null) {
+                var groupPiece = GizmoController.GroupPieceFor(candidate.Observation) ?? GroupPlacementPiece?.Invoke(candidate.Observation);
+                if (groupPiece != null) {
+                    var world = GroupPlacement.InScene(groupPiece, root.transform, origin);
+                    var details = fresh || Double.IsPositiveInfinity(frameDistance);
+                    var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, GroundAt, passProjection, passView, details);
+                    var group = GroupShape(marking, camera, details);
+                    if (group != null) group.Candidate = candidate;
+                    return group;
+                }
+            }
             var shape = new Shape { Candidate = candidate };
             var anchor = ScreenPoint(camera, candidate.Position, origin);
             if (candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null) {

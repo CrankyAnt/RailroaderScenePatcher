@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher {
         const string ControllerType = CrossingCoverageScene.ComponentType, LampType = ExistingEquipmentScene.MastComponent, GateType = ExistingEquipmentScene.GateComponent,
             BellType = ExistingEquipmentScene.BellComponent, OwnerType = "KeyValue.Runtime.KeyValueObject", SpanType = "Track.TrackSpan", RelativeType = "Track.TrackRelativePosition";
         static readonly Type controller = Native.Type(ControllerType), lamp = Native.Type(LampType), gate = Native.Type(GateType), bell = Native.Type(BellType), keyOwner = Native.Type(OwnerType),
-            span = Native.Type(SpanType), relative = Native.Type(RelativeType), switcher = Native.Type(GroupWorld.GameObjectCullerType), marker = Native.Type(TrackMarkerWorld.MarkerType);
+            span = Native.Type(SpanType), relative = Native.Type(RelativeType), switcher = Native.Type(GroupWorld.GameObjectCullerType);
         static readonly FieldInfo lampKey = lamp?.GetField("key", Native.Flags), lampTargets = lamp?.GetField("targetObjects", Native.Flags), gateKey = gate?.GetField("key", Native.Flags),
             bellPlayer = controller?.GetField("_bellPlayer", Native.Flags), circuitSets = controller?.GetField("circuitSets", Native.Flags), followsGroup = relative?.GetField("targetActiveFollowsTrackGroup", Native.Flags);
         static readonly string[] keys = Keys();
@@ -208,13 +208,7 @@ namespace RailroaderScenePatcher {
         // marker, a crossing pad or a whistle sign, whose place its track binding sets, and each detection span.
         public IReadOnlyList<object> Stays(object group) {
             var root = Device(group, "crossing controller");
-            var kept = new List<object>();
-            foreach (var type in new[] { marker, span }) {
-                if (type == null) continue;
-                foreach (var held in root.GetComponentsInChildren(type, true))
-                    if (held != null && held.gameObject != root && !kept.Contains(held.gameObject)) kept.Add(held.gameObject);
-            }
-            return kept;
+            return GroupPlacement.StayingTrackObjects(root, includeSpans: true);
         }
         // Each kept object keeps the scene position and rotation it has, read before the root moves and written back
         // afterwards, so a pad that stays is not placed again from a map position computed through its moved root.
@@ -228,13 +222,13 @@ namespace RailroaderScenePatcher {
         // The transforms at and below an animator move while the game runs, as a gate's arm does: they keep only
         // their identity and activity in the check that nothing but the equipment changed.
         static readonly Type animator = Native.Type("UnityEngine.Animator");
-        static bool Moves(Transform part, Transform root) {
+        internal static bool AnimatedPart(Transform part, Transform root) {
             for (var t = part; t != null && t != root; t = t.parent) if (animator != null && t.GetComponent(animator) != null) return true;
             return false;
         }
         public GroupObservation Observe(object group) {
             var root = group as GameObject ?? throw new InvalidOperationException("The crossing controller no longer exists");
-            return groups.Observe(root, root, part => Moves(part, root.transform));
+            return groups.Observe(root, root, part => AnimatedPart(part, root.transform));
         }
         public IReadOnlyList<object> FindParts(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();

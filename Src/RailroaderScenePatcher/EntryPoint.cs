@@ -302,7 +302,9 @@ namespace RailroaderScenePatcher {
                 spawnScene?.UseMasks(groundMasks);
                 if (inMapEditor) {
                     inventory = new SceneInventory(native);
-                    selection = new SpatialSelection(native, () => inventory?.Entries);
+                    selection = new SpatialSelection(native, () => inventory?.Entries, row =>
+                        row != null && selected != null && ReferenceEquals(row.Handle, selected.Handle) && TargetIdentity.SameObject(row.Identity, selected.Identity)
+                            ? InspectedGroupPiece(selected) : ReadGroupPiece(row));
                 }
                 if (inMapEditor) {
                     try {
@@ -1336,7 +1338,6 @@ namespace RailroaderScenePatcher {
             try {
                 if (gizmo != null && gizmo.TryPlacement(out var map, out var rotation)) { var angles = rotation.eulerAngles; values = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z }.Select(v => CommandBand.Number(v)).ToArray(); }
                 else if (selected.Position.Count == 3 && selected.Rotation.Count == 4) {
-                    var angles = new Quaternion((float)selected.Rotation[0], (float)selected.Rotation[1], (float)selected.Rotation[2], (float)selected.Rotation[3]).eulerAngles;
                     values = CurrentPlacement();
                 }
             } catch { }
@@ -1578,7 +1579,22 @@ namespace RailroaderScenePatcher {
         double[] PlacementValues() {
             if (selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return null;
             var angles = new Quaternion((float)selected.Rotation[0], (float)selected.Rotation[1], (float)selected.Rotation[2], (float)selected.Rotation[3]).eulerAngles;
-            return new[] { selected.Position[0], selected.Position[1], selected.Position[2], angles.x, angles.y, angles.z };
+            var middle = InspectedGroupPiece(selected)?.Center;
+            var position = middle.HasValue
+                ? GizmoDrag.AtMiddle(new Placement(selected.Position.ToArray(), selected.Rotation.ToArray()), middle.Value).Position
+                : selected.Position;
+            return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
+        }
+        SceneObservation groupPlacementRead;
+        ObjectMarkingGroupPiece groupPlacementPiece;
+        ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) =>
+            GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
+        ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation row) {
+            if (!ReferenceEquals(groupPlacementRead, row)) {
+                groupPlacementPiece = ReadGroupPiece(row);
+                groupPlacementRead = row;
+            }
+            return groupPlacementPiece;
         }
         // Fills the binding fields from the inspected marker location.
         void ReadBinding() {
@@ -1778,7 +1794,7 @@ namespace RailroaderScenePatcher {
                 gizmo = root.AddComponent<GizmoController>();
                 var terrainBeforeGizmo = TerrainRevision();
                 EditDrafts drafts = null;
-                gizmo.Initialize(engine, capabilities, attachment, selected.Identity, inspection, mode, () => Requests.Busy, () => {
+                gizmo.Initialize(engine, capabilities, attachment, selected.Identity, inspection, mode, trackPlaced, () => Requests.Busy, () => {
                     terrainBeforeGizmo = TerrainRevision();
                     drafts = ReadEditDrafts();
                 }, (outcome, message) => {

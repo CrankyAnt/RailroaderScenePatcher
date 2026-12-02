@@ -148,13 +148,16 @@ namespace RailroaderScenePatcher.Core {
             Box = box; Center = center; Spread = spread; this.sources = sources; this.orientation = orientation; this.listed = listed;
         }
         internal WorldPoint[] Box { get; }
-        internal WorldPoint Center { get; }
+        public WorldPoint Center { get; }
         internal bool Spread { get; }
+        internal bool HasFixedMiddle => sources == null;
+        public ObjectMarkingGroupPiece InWorld(Func<WorldPoint, WorldPoint> toWorld) =>
+            new ObjectMarkingGroupPiece(Box?.Select(toWorld).ToArray(), toWorld(Center), Spread, sources, orientation, listed);
         readonly object[] sources; readonly WorldBasis? orientation; readonly bool[] listed;
         // Whether the piece still stands for the group: each object lends the same kept boxes, an object without boxes
         // stands where it stood, and the anchor's orientation and the counted objects are the same.
         public bool Holds(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames, WorldBasis? currentOrientation, IReadOnlyList<bool> currentListed) {
-            if (anchors == null || anchors.Count != sources.Length || !SameBasis(orientation, currentOrientation)) return false;
+            if (sources == null || anchors == null || anchors.Count != sources.Length || !SameBasis(orientation, currentOrientation)) return false;
             if ((listed == null) != (currentListed == null)) return false;
             if (listed != null) {
                 if (listed.Length != currentListed.Count) return false;
@@ -649,11 +652,20 @@ namespace RailroaderScenePatcher.Core {
                 if (boxes != null && boxes.Count != 0) held.AddRange(boxes);
                 else if (Valid(counted[k])) held.Add(new[] { counted[k] });
             }
+            // Objects that stand apart form no group: no frame, and its objects show on their own.
+            return GroupPiece(held, orientation, Sources(anchors, frames), listed?.ToArray());
+        }
+        // The group membership already decides which parts move. Their authored bounds and positions are supplied
+        // in the group's own frame, so the box and its middle turn with the group.
+        public static ObjectMarkingGroupPiece MovingGroupPiece(IEnumerable<(WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves)> parts) {
+            var held = parts.Where(part => part.Moves).Select(part => part.Bounds?.Count > 0 ? part.Bounds : new[] { part.Position }).ToArray();
+            return GroupPiece(held.Length == 0 ? new[] { new[] { default(WorldPoint) } } : held, null, null, null);
+        }
+        static ObjectMarkingGroupPiece GroupPiece(IReadOnlyList<IReadOnlyList<WorldPoint>> held, WorldBasis? orientation, object[] sources, bool[] listed) {
             var box = BoxAlongPieces(held, orientation ?? WorldBasis.World);
             var center = box == null ? default : CenterOf(new List<Piece> { new Piece { Corners = box } }) ?? default;
-            // Objects that stand apart form no group: no frame, and its objects show on their own.
-            var spread = box != null && held.Count > 1 && Spread(held);
-            return new ObjectMarkingGroupPiece(box, center, spread, Sources(anchors, frames), orientation, listed?.ToArray());
+            var spread = sources != null && box != null && held.Count > 1 && Spread(held);
+            return new ObjectMarkingGroupPiece(box, center, spread, sources, orientation, listed);
         }
         // What a group piece was made from, per object: the boxes its frame lends (by reference), or where it stands.
         internal static object[] Sources(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames) {
@@ -665,7 +677,7 @@ namespace RailroaderScenePatcher.Core {
             return sources;
         }
         // A kept group piece seen from a camera.
-        public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?> ground, Func<WorldPoint, ClipPoint> project, ScreenRect view) {
+        public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?> ground, Func<WorldPoint, ClipPoint> project, ScreenRect view, bool showDetails = false) {
             if (kept == null) throw new ArgumentNullException(nameof(kept));
             if (project == null) throw new ArgumentNullException(nameof(project));
             var box = kept.Box;
@@ -676,13 +688,13 @@ namespace RailroaderScenePatcher.Core {
             var center = kept.Center;
             if (kept.Spread) return new GroupMarking(distance, center, null, null, null, true);
             var shows = Complexes.Shows(distance);
-            if (shows == GroupShows.Objects) return new GroupMarking(distance, center, null, null);
+            if (!showDetails && shows == GroupShows.Objects) return new GroupMarking(distance, center, null, null);
             // Beyond the frame distance the group shows only its marker, on the center of its box uncut by the ground.
-            if (shows != GroupShows.MarkerAndFrame) return new GroupMarking(distance, center, null, null, center);
+            if (!showDetails && shows != GroupShows.MarkerAndFrame) return new GroupMarking(distance, center, null, null, center);
             var pieces = Pieces(box, ground);
             var above = pieces.Where(q => q.Above && !q.Whole).ToList();
             var drawn = above.Count != 0 ? Standing(pieces) : Whole(pieces);
-            var marker = CenterOf(drawn);
+            var marker = kept.HasFixedMiddle ? center : CenterOf(drawn);
             var points = Project(drawn, false, project, view, out _);
             if (points == null || points.Count == 0) return new GroupMarking(distance, center, null, null, marker);
             return new GroupMarking(distance, center, Rect(points.Min(q => q.X) - Margin, points.Min(q => q.Y) - Margin, points.Max(q => q.X) + Margin, points.Max(q => q.Y) + Margin), Grown(points, Margin), marker);

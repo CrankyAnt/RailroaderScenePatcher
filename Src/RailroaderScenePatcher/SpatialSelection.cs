@@ -209,11 +209,13 @@ namespace RailroaderScenePatcher {
         bool withdrawn;
         internal ConfirmedSelection Confirmed => withdrawn ? null : session.Confirmed;
 
-        internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null) {
+        internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null,
+            Func<SceneObservation, ObjectMarkingGroupPiece> groupPlacement = null) {
             scene = new SpatialSelectionScene(inventory, entries);
             session = new SelectionSession(scene);
             // The overlay decides the complexes from the inventory snapshot.
             overlay.Inventory = entries;
+            overlay.GroupPlacementPiece = groupPlacement;
             // The overlay asks which objects are inventory objects; the set follows the inventory snapshot.
             IReadOnlyList<SceneObservation> known = null; HashSet<object> handles = null; var counted = -1;
             overlay.IsInventory = go => {

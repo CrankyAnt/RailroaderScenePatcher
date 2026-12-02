@@ -30,6 +30,9 @@ namespace RailroaderScenePatcher {
         bool stopping, holding, worldHooks;
         IScene scene;
         object target;
+        ObjectMarkingGroupPiece groupPiece;
+        TrackPlacedObjects trackPlaced;
+        WorldPoint? turnMiddle;
         float activated;
         // A drag is in progress: the one state in which the gizmo owns input and blocks other edits.
         internal bool Active => !stopping && gesture?.Active == true;
@@ -43,6 +46,9 @@ namespace RailroaderScenePatcher {
             catch { return false; }
         }
         internal static TransformGizmo Visual => IsShown ? current.visual : null;
+        internal static ObjectMarkingGroupPiece GroupPieceFor(SceneObservation row) =>
+            IsShown && row != null && ReferenceEquals(current.target, row.Handle) && TargetIdentity.SameObject(current.identity, row.Identity)
+                ? current.groupPiece : null;
         // The controller has ended; its owner lets go of it.
         internal bool Closed => stopping;
         internal const string DraggingState = "Dragging. Release to apply; Escape restores the prior placement.";
@@ -84,12 +90,18 @@ namespace RailroaderScenePatcher {
         });
 
         // Where the target stands in map coordinates: an object with its own placement in a frame reads it as recorded there.
-        Placement ShownPlacement() { var read = scene.Read(target).Placement; return scene is IRecordedPlacementScene recorded ? recorded.InMap(target, read) : read; }
+        Placement ShownPlacement() {
+            var read = scene.Read(target).Placement;
+            var root = scene is IRecordedPlacementScene recorded ? recorded.InMap(target, read) : read;
+            groupPiece = GroupPlacement.Read(target as GameObject, identity, trackPlaced);
+            return DisplayPlacement(root);
+        }
+        Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
         Action beginEdit;
         Func<bool> inputBlocked;
-        internal void Initialize(PatchEngine engine, IScene scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
+        internal void Initialize(PatchEngine engine, IScene scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
             this.engine = engine; this.scene = scene; this.attachment = attachment; this.identity = identity; this.inspected = inspected; this.finished = finished;
-            this.inputBlocked = inputBlocked; this.beginEdit = beginEdit;
+            this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
             try {
                 if (current != null) throw new EditRefusal("Another scene-patch gizmo is shown");
@@ -144,7 +156,12 @@ namespace RailroaderScenePatcher {
         void Begin() {
             WorldInputHooks.PlacementAction();
             dragFault.Begin();
-            try { beginEdit(); gesture = new PlacementGesture(engine, attachment.Session, identity, inspected); live = gesture.Initial; }
+            try {
+                beginEdit();
+                gesture = new PlacementGesture(engine, attachment.Session, identity, inspected);
+                live = DisplayPlacement(gesture.Initial);
+                if (groupPiece != null) turnMiddle = new WorldPoint(live.Position[0], live.Position[1], live.Position[2]);
+            }
             catch (Exception e) { Fail(PatcherLog.Reason(e)); }
         }
         void Preview(TransformGizmoDelta delta) {
@@ -155,9 +172,9 @@ namespace RailroaderScenePatcher {
                 var start = gesture.Initial;
                 var placement = delta.Kind == GizmoTransformKind.Move
                     ? GizmoDrag.Moved(start, new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z })
-                    : GizmoDrag.Turned(start, new double[] { delta.TotalRotation.x, delta.TotalRotation.y, delta.TotalRotation.z, delta.TotalRotation.w });
+                    : GizmoDrag.Turned(start, new double[] { delta.TotalRotation.x, delta.TotalRotation.y, delta.TotalRotation.z, delta.TotalRotation.w }, turnMiddle);
                 var result = gesture.Preview(placement);
-                if (!result.Applied) Fail(result.Error); else live = placement;
+                if (!result.Applied) Fail(result.Error); else live = DisplayPlacement(placement);
             } catch (Exception e) {
                 // An exception outside the gesture's own checks is a patcher failure, written as a player error.
                 dragFault.Fail(EditingFailure.GizmoPreview, e.GetBaseException().Message, identity?.Path);

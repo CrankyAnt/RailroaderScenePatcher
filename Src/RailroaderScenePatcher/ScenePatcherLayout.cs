@@ -1826,8 +1826,11 @@ namespace RailroaderScenePatcher {
             var rotation = Quaternion.Euler((float)x, (float)y, (float)z);
             return new double[] { rotation.x, rotation.y, rotation.z, rotation.w };
         }
-        static Placement EnteredPlacement(string[] fields, double[] own, SceneObservation observation) =>
-            EnteredEditValues.Placement(fields, own, observation?.Rotation, EnteredRotation);
+        Placement EnteredPlacement(string[] fields, double[] own, SceneObservation observation) {
+            var entered = EnteredEditValues.Placement(fields, own, observation?.Rotation, EnteredRotation);
+            var middle = InspectedGroupPiece(observation)?.Center;
+            return entered != null && middle.HasValue ? GizmoDrag.AtRoot(entered, middle.Value) : entered;
+        }
         void ApplyStarterLocation() {
             var identity = selected.Identity;
             var location = EnteredEditValues.TrackLocation(binding);
