@@ -199,6 +199,7 @@ namespace RailroaderScenePatcher.Core {
         // detection span, a track span that a crossing controller holds in a circuit, names its controller. Null for every other
         // object. Presentation metadata: the outliner lists the object under its holder.
         public string HolderPath { get; }
+        public bool PatcherOwnedSpan { get; }
         // For a storage pile, the storage it shows, named for the Object tab; null for every other object. Presentation
         // metadata: the industry and load names resolve once the game has read its operations data, so the name is no
         // part of what an inspection pins. The pile's bindings hold the ids its storage is read by.
@@ -231,7 +232,7 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
             IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null,
-            bool holdsTrackMarkers = false) {
+            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false) {
             MarkerLocation = markerLocation;
             PadLength = padLength;
             OriginalPadMarkerId = originalPadMarkerId;
@@ -250,6 +251,7 @@ namespace RailroaderScenePatcher.Core {
             GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
             Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
             HoldsTrackMarkers = holdsTrackMarkers;
+            PatcherOwnedSpan = patcherOwnedSpan;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
             InspectionOnly = inspectionOnly;
             var noted = (notes ?? Array.Empty<string>()).ToArray();

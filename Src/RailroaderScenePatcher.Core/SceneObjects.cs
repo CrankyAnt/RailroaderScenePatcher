@@ -9,6 +9,7 @@ namespace RailroaderScenePatcher.Core {
     // One loaded scene object as the scene object rule reads it: its name, the components on it, and its children.
     public interface IHierarchyNode {
         string Name { get; }
+        IHierarchyNode Parent { get; }
         // Full type names of the components on this object itself.
         IReadOnlyList<string> Components { get; }
         // A renderer, collider or light on this object itself.
@@ -22,6 +23,10 @@ namespace RailroaderScenePatcher.Core {
         bool LodLevel { get; }
         // The game turns or moves this object's transform while it runs, such as the clock hand a gauge needle turns.
         bool Animated { get; }
+        bool DirectionalLight { get; }
+        bool Collider { get; }
+        bool PatcherOwned { get; }
+        IReadOnlyList<IHierarchyNode> ConstructionTargets { get; }
         // The id of the track marker on this object itself, or null without one. Read only for the crossing pads of an
         // unprotected crossing.
         string MarkerId { get; }
@@ -93,8 +98,8 @@ namespace RailroaderScenePatcher.Core {
         // The families of a top scene object and of its child objects, split by structure id.
         public const string Family = "Scene object", ChildFamily = "Child object";
         public static bool InFamilies(string family) => family == Family || family == ChildFamily;
-        public const string WorldRoot = "World", LargeScenery = "Large Scenery";
-        public const string MapLabels = "Map Labels", StationIcons = "Station Icons", BuilderPhotoSetup = "Builder Photo Setup";
+        public const string WorldRoot = "World";
+        public const string MapLabels = "Map Labels", StationIcons = "Station Icons";
         // The coverage rules that keep a candidate out, by the name of their row in the coverage statement.
         public const string NoPhysicalPresence = "Objects without physical presence", RuntimeObject = "Objects the game creates while running",
             NativeMapData = "Native track spans, passenger stops, industries, native spawns, turntables, and other native map data", MapLabel = "Map labels",
@@ -106,29 +111,90 @@ namespace RailroaderScenePatcher.Core {
         public static bool GivesPresence(string type, bool renderer, bool collider, bool light) => collider || light || (renderer && !EffectRenderers.Contains(type));
         // A component the game spawns from Map.json carries; the native map editor edits such an object.
         public const string MapObject = "Game.MapObjectActivation";
+        public const string WorldTransformer = "Helpers.WorldTransformer";
+        public const string SetupDescriptor = "Game.Progression.SetupDescriptor";
+        public const string Milepost = "Helpers.MilePost";
+        public const string PhotoController = "RollingStock.BuilderPhotoController";
+        public const string MapLabelComponent = "UI.Map.MapLabel";
+        public const string AreaProgression = "Game.Progression.ProgressionEntityObjectController";
+        public const string SystemObject = "Game systems, CTC and interlocking";
+        public const string GroupContainsNativeData = "This group contains native map data. Edit the native objects in the Map Editor.";
         // Components of a World category holder whose children the game builds while it runs: track geometry with its
         // trestles and pads, objects spawned from map data, and telegraph poles.
         public static readonly IReadOnlyList<string> Generators = Array.AsReadOnly(new[] { "Track.TrackObjectManager", "Game.MapLoader", "TelegraphPoles.TelegraphPoleManager" });
-        // Every candidate below World with what the rule decided for it. A root that is not World holds no top scene objects.
+        static readonly HashSet<string> NativeComponents = new HashSet<string>(StringComparer.Ordinal) {
+            MapObject, "Track.TurntableController", "Track.TrackObjectManager", "Track.TrackRebuilder",
+            "Track.TrackLodController", "Track.SwitchStand", "Track.SwitchPointRails", "Track.TrackSegment",
+            "Track.TrackNode", "AutoTrestle.AutoTrestle", "Model.StationAgent", "Game.MapLoader",
+        };
+        static readonly HashSet<string> SystemComponents = new HashSet<string>(StringComparer.Ordinal) {
+            SetupDescriptor, "Model.Ops.OpsController", "Game.Progression.MapFeature",
+            "Game.Progression.MapFeatureManager", "Game.Progression.ProgressionManager",
+            "Map.Runtime.MapManager", "Cameras.MapCameraUpdater", "Cameras.StationaryCameraController",
+            "UI.Map.MapBuilder", "UnityEngine.LightProbeGroup", CullerTypes.CullingManager,
+        };
+        public static string ScopeExclusion(IHierarchyNode node, bool starterPlacement = false) {
+            string exclusion = null;
+            for (var current = node; current != null; current = current.Parent) {
+                var types = current.Components;
+                if (types.Any(NativeComponents.Contains)) return NativeMapData;
+                if (exclusion != null) continue;
+                if ((current.Name == "Cube" || current.Name == "Bryson Appalachian Hardwoods") &&
+                    SceneObjectCategories.WithoutFunction.Any(path => MatchesPath(current, path.Split('/')))) exclusion = NoFunction;
+                else if (types.Any(Generators.Contains)) exclusion = RuntimeObject;
+                else if (types.Contains(PhotoController)) exclusion = BuilderPhotoRig;
+                else if (types.Contains(MapLabelComponent)) exclusion = MapLabel;
+                else if (types.Any(type => type != null && (type.StartsWith("Track.Signals.", StringComparison.Ordinal)
+                    || (SystemComponents.Contains(type) && (type != SetupDescriptor || !starterPlacement)))) || current.DirectionalLight)
+                    exclusion = SystemObject;
+                else if (!Equals(current, node) && types.Contains(Milepost)) exclusion = SystemObject;
+            }
+            return exclusion;
+        }
+        static bool MatchesPath(IHierarchyNode node, string[] names) {
+            for (var i = names.Length - 1; i >= 0; i--) {
+                if (node == null || node.Name != names[i]) return false;
+                node = node.Parent;
+            }
+            return node == null;
+        }
+
+        public static bool StationIcon(IHierarchyNode node) =>
+            node.Serialized && node.Components.Contains(StationMapIconRules.Component) && node.Components.Contains("UnityEngine.Canvas")
+            && ScopeExclusion(node) == null && Ancestors(node).Any(parent => parent.Components.Contains(WorldTransformer));
+
+        static IEnumerable<IHierarchyNode> Ancestors(IHierarchyNode node) {
+            for (var parent = node.Parent; parent != null; parent = parent.Parent) yield return parent;
+        }
+        static bool ContainsCollider(IHierarchyNode node) =>
+            node.Serialized && (node.Collider || node.Children.Any(ContainsCollider));
+
+        // A separate construction controller refers to parts below one renderer culler with physical colliders.
+        // A group that carries its own controller, such as Almond Bridge, keeps the group's construction edits.
+        public static IHierarchyNode ControlledBridge(IHierarchyNode controller) {
+            if (!controller.Components.Contains(ConstructionController) || ScopeExclusion(controller) != null) return null;
+            var targets = controller.ConstructionTargets;
+            if (targets.Count == 0) return null;
+            foreach (var root in Ancestors(targets[0])) {
+                if (Equals(root, controller) || !root.Components.Contains(RendererCuller) || ScopeExclusion(root) != null ||
+                    Ancestors(root).Any(parent => Equals(parent, controller)) || Ancestors(controller).Any(parent => Equals(parent, root))) continue;
+                if (targets.All(target => Ancestors(target).Any(parent => Equals(parent, root))) && ContainsCollider(root)) return root;
+            }
+            return null;
+        }
+        // Every group candidate under the map's world transform, with its verdict.
         public static IReadOnlyList<SceneObjectVerdict> Classify(IHierarchyNode world) {
             if (world == null) throw new ArgumentNullException(nameof(world));
             var verdicts = new List<SceneObjectVerdict>();
-            if (world.Name != WorldRoot) return verdicts;
             foreach (var category in world.Children) {
-                var categoryPath = WorldRoot + "/" + category.Name;
-                string rule = !category.Serialized || category.Components.Any(Generators.Contains) ? RuntimeObject : category.Name == BuilderPhotoSetup ? BuilderPhotoRig : null;
+                var categoryPath = world.Name + "/" + category.Name;
+                var rule = !category.Serialized || category.Components.Any(Generators.Contains) ? RuntimeObject : ScopeExclusion(category);
+                if (rule == null && GroupItself(category)) {
+                    Candidate(null, category, categoryPath, verdicts);
+                    continue;
+                }
                 foreach (var (town, root, path) in Roots(category, categoryPath)) {
                     if (rule != null) verdicts.Add(new SceneObjectVerdict(root, path, GroupDisposition.NotListed, rule));
-                    else if (category.Name == MapLabels && root.Name != StationIcons) verdicts.Add(new SceneObjectVerdict(root, path, GroupDisposition.NotListed, MapLabel));
-                    // The Station Icons holder holds the station map icons. Each gets an entry in its own family.
-                    // A direct child with a map icon is a candidate in that family. Other children,
-                    // including subgroups, and the map labels beside Station Icons stay out of the inventory.
-                    else if (category.Name == MapLabels)
-                        foreach (var icon in root.Children) {
-                            var at = path + "/" + icon.Name;
-                            if (icon.Components.Contains(StationMapIconRules.Component)) Candidate(town, icon, at, verdicts);
-                            else verdicts.Add(new SceneObjectVerdict(icon, at, GroupDisposition.NotListed, MapLabel));
-                        }
                     else Candidate(town, root, path, verdicts);
                 }
             }
@@ -174,30 +240,25 @@ namespace RailroaderScenePatcher.Core {
                 foreach (var name in NamesBelow(child)) yield return name;
             }
         }
-        // The scene roots whose objects are kept out whatever their family. CTC and CTC Auxiliary hold signals, CTC and
-        // interlocking; the others hold game logic, native operations data or editor helpers.
-        public static readonly IReadOnlyList<string> KeptOutRoots = Array.AsReadOnly(new[] { "CTC", "CTC Auxiliary", "Setups", "Ops", "MapFeatures", "Progressions", "MapManager", "Editor Directional Light" });
-        public const string Setups = "Setups";
-        // Whether an object below a scene root of this name can be listed at all. A track marker below Setups is a starter
-        // placement marker and keeps its family.
-        public static bool ListedBelow(string sceneRoot, bool trackMarker) => !KeptOutRoots.Contains(sceneRoot) || (trackMarker && sceneRoot == Setups);
         // A span the game builds from the map's operations data is not serialized and not listed; the spans the patcher
         // adds for a crossing are listed.
-        public static bool SpanListed(bool serialized, bool patcherOwned) => !NativeOwnsSpan(serialized, patcherOwned);
-        static bool NativeOwnsSpan(bool serialized, bool patcherOwned) => !serialized && !patcherOwned;
+        public static bool SpanListed(bool serialized, bool patcherOwned, bool crossingHeld) => serialized || patcherOwned || crossingHeld;
         public const string CrossingCoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
         // A serialized span can be inspected in the inventory. It belongs to the native editor when no crossing
-        // controller holds it and it is outside this patcher's crossing coverage root.
+        // controller holds it and this patcher did not create it.
         public static bool NativeSpanInOutliner(SceneObservation row) =>
-            row.Family == SceneFamilies.TrackSpan && row.HolderPath == null && !row.Identity.Path.StartsWith(CrossingCoverageRoot, StringComparison.Ordinal);
-        // The objects one level below a category holder, and below World/Large Scenery one level below a scene object there, with
-        // the name of that scene object below World/Large Scenery.
+            row.Family == SceneFamilies.TrackSpan && row.HolderPath == null && !row.PatcherOwnedSpan;
+        // Place folders have area progression controllers among their peers. Objects that carry their own scenery
+        // and copied objects can stand beside those folders and are candidates in their own right.
         static IEnumerable<(string, IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {
-            if (category.Name != LargeScenery) { foreach (var root in category.Children) yield return (null, root, categoryPath + "/" + root.Name); yield break; }
+            if (!category.Children.Any(child => child.Components.Contains(AreaProgression))) {
+                foreach (var root in category.Children) yield return (null, root, categoryPath + "/" + root.Name);
+                yield break;
+            }
             foreach (var town in category.Children) {
                 // A scene object there that is itself an object of the game, such as Almond Bridge, is the top scene object,
                 // and so is a mod object there, such as a part copied from Almond Bridge: it is never a folder of a place.
-                if (GroupItself(town) || ModObjects.IsPath(town.Name)) { yield return (town.Name, town, categoryPath + "/" + town.Name); continue; }
+                if (GroupItself(town) || town.PatcherOwned) { yield return (town.Name, town, categoryPath + "/" + town.Name); continue; }
                 foreach (var root in town.Children) yield return (town.Name, root, categoryPath + "/" + town.Name + "/" + root.Name);
             }
         }
@@ -205,14 +266,13 @@ namespace RailroaderScenePatcher.Core {
         // place: it carries a culler or a construction controller, or has a renderer, collider or light of its own, as
         // the Almond Bridge object carries the culler and the construction controller of its bridge.
         static bool GroupItself(IHierarchyNode town) =>
-            !town.HasFamily && (Present(town) || town.Components.Any(type => Cullers.Contains(type) || type == ConstructionController));
+            (Present(town) || town.Components.Any(type => Cullers.Contains(type) || type == ConstructionController)) && !town.HasFamily;
         const string TransformType = "UnityEngine.Transform";
-        // A holder: an object without components of its own and without a name that says what it is,
-        // whose children are all prefab roots that cull themselves (a renderer culler on each), such as the yard lamp
-        // posts of Bryson Yard. It is no group: each child is a top scene object of its own.
+        // A holder has several prefab roots that cull themselves and no components of its own. A wrapper around
+        // one prefab can move it as a group, as with the single lamp at Bryson Oil.
         public static bool GroupHolder(IHierarchyNode node) =>
-            node != null && !node.HasFamily && node.Children.Count != 0 && node.Components.All(type => type == TransformType)
-            && node.Children.All(child => !child.HasFamily && child.Components.Contains(RendererCuller)) && SceneClassification.ByName(node.Name) == null;
+            node != null && !node.HasFamily && node.Children.Count > 1 && node.Components.All(type => type == TransformType)
+            && node.Children.All(child => !child.HasFamily && child.Components.Contains(RendererCuller));
         // A component anywhere in a group that keeps the group from being edited as a whole, with the kind it stands for
         // and the whole reason the group is listed for inspection only.
         public sealed class Exclusion {
@@ -331,15 +391,20 @@ namespace RailroaderScenePatcher.Core {
             var ids = crossing.Children.Where(Pad).Select(pad => pad.MarkerId).Where(id => !String.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToArray();
             return ids.Length == 1 ? ids[0] : null;
         }
-        static bool RoadBridge(IHierarchyNode node) => RoadBridge(node.Name);
+        static bool RoadStructure(IHierarchyNode node) => node.Components.Contains(RendererCuller)
+            && node.Components.Contains("Map.Runtime.MaskComponents.RectangleMapMask");
         // One or more crossings, or crossings and road bridges.
         static bool CrossingGroupHolder(IHierarchyNode node) =>
-            !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadBridge(child));
+            !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadStructure(child));
         static void Candidate(string town, IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts) {
             if (!node.Serialized) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, RuntimeObject)); return; }
-            if (node.Components.Contains(MapObject)) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, NativeMapData)); return; }
+            var scope = ScopeExclusion(node);
+            if (scope != null) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, scope)); return; }
             if (node.HasFamily) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.ExistingFamily, null)); return; }
-            if (SceneObjectCategories.WithoutFunction.Contains(path)) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, NoFunction)); return; }
+            if (node.Children.Count != 0 && node.Children.All(StationIcon)) {
+                foreach (var icon in node.Children) verdicts.Add(new SceneObjectVerdict(icon, path + "/" + icon.Name, GroupDisposition.ExistingFamily, null));
+                return;
+            }
             // A holder, such as Bryson Yard, is no group: its children are. It keeps a verdict of its own, so
             // a modification that names it fails with its reason.
             var container = GroupHolder(node);
@@ -349,7 +414,9 @@ namespace RailroaderScenePatcher.Core {
                 var pad = PadMarkerId(node);
                 foreach (var child in node.Children) {
                     var at = path + "/" + child.Name;
+                    var childScope = ScopeExclusion(child);
                     if (!child.Serialized) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, RuntimeObject));
+                    else if (childScope != null) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, childScope));
                     else if (child.HasFamily) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.ExistingFamily, null));
                     else if (MarkerObject(child)) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, GroupHolderRule));
                     // Every other child is a crossbuck: a group of its own under Grade crossing, wherever the crossing stands.
@@ -364,8 +431,11 @@ namespace RailroaderScenePatcher.Core {
             var road = RoadBridge(node.Name);
             var rail = RailBridge(town, node.Name);
             // A supported rail bridge construction holds its own construction controller; any other group holding one is left out.
-            var excluded = FirstExclusion(node, rail ? ConstructionController : null);
-            var verdict = excluded != null ? new SceneObjectVerdict(node, path, GroupDisposition.InspectionOnly, excluded.Reason, true) : new SceneObjectVerdict(node, path, GroupDisposition.Group, null);
+            var integratedController = node.Components.Contains(ConstructionController) && node.Components.Any(Cullers.Contains);
+            var excluded = FirstExclusion(node, integratedController ? ConstructionController : null);
+            var reason = excluded?.Reason ?? (HasNativeDescendant(node) ? GroupContainsNativeData : null);
+            var verdict = reason == null ? new SceneObjectVerdict(node, path, GroupDisposition.Group, null)
+                : new SceneObjectVerdict(node, path, GroupDisposition.InspectionOnly, reason, true);
             verdict.HoldsTrackMarkers = HoldsTrackMarker(node);
             if (road || rail) { verdict.Category = SceneObjectCategories.Bridge; verdict.Subcategory = road ? SceneObjectCategories.RoadBridges : SceneObjectCategories.RailBridges; verdict.Bridge = road ? BridgeKind.Road : BridgeKind.Rail; }
             verdicts.Add(verdict);
@@ -374,6 +444,8 @@ namespace RailroaderScenePatcher.Core {
         // the game builds while it runs does not count: a storage pile builds its collider only while the camera is
         // near, so counting that collider would list its group by camera distance. The pile itself counts.
         static bool Physical(IHierarchyNode node) => node.Serialized && (Present(node) || node.Children.Any(Physical));
+        static bool HasNativeDescendant(IHierarchyNode node) =>
+            node.Children.Any(child => child.Components.Any(NativeComponents.Contains) || HasNativeDescendant(child));
         // A storage pile of an industry (Scenery.Pile) draws its logs through the game's instancer and builds its
         // collider only near the camera: the scene gives it no renderer or collider, but a track change runs into it.
         public const string StoragePile = "Scenery.Pile";
@@ -454,6 +526,8 @@ namespace RailroaderScenePatcher.Core {
             foreach (var child in parent.Children) {
                 var path = parentPath + "/" + child.Name;
                 if (rule != null) { found.Add(new PartVerdict(child, path, groupPath, PartDisposition.NotListed, rule)); Walk(child, path, groupPath, rule, found); continue; }
+                var scope = ScopeExclusion(child);
+                if (scope != null) { found.Add(new PartVerdict(child, path, groupPath, PartDisposition.NotListed, scope)); continue; }
                 if (!child.Serialized) { found.Add(new PartVerdict(child, path, groupPath, PartDisposition.NotListed, RuntimeObject)); continue; }
                 // A transform the game animates, such as a clock hand, changes while nothing edits it, and so does
                 // everything below it: as a part it would make the inventory stale by itself. It moves with its group.

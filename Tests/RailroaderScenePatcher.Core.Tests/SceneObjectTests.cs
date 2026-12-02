@@ -8,6 +8,11 @@ using RailroaderScenePatcher.Core;
 // A controlled scene hierarchy: names, the components on each object, and whether it renders, collides or lights.
 class Node : IHierarchyNode {
     public string Name { get; set; }
+    public IHierarchyNode Parent { get; private set; }
+    public bool DirectionalLight { get; set; }
+    public bool Collider { get; set; }
+    public bool PatcherOwned { get; set; }
+    public IReadOnlyList<IHierarchyNode> ConstructionTargets { get; set; } = Array.Empty<IHierarchyNode>();
     public List<string> Own = new List<string>();
     public List<Node> Kids = new List<Node>();
     public bool Physical { get; set; }
@@ -17,8 +22,12 @@ class Node : IHierarchyNode {
     public bool Animated { get; set; }
     public string MarkerId { get; set; }
     public IReadOnlyList<string> Components => Own;
-    public IReadOnlyList<IHierarchyNode> Children => Kids;
+    public IReadOnlyList<IHierarchyNode> Children {
+        get { foreach (var child in Kids) child.Parent = this; return Kids; }
+    }
     public Node(string name, params Node[] children) { Name = name; Kids.AddRange(children); }
+    public static Node Scenery(params Node[] children) => new Node("Large Scenery",
+        children.Concat(new[] { new Node("Area progression").With(SceneObjectRules.AreaProgression) }).ToArray());
     public Node With(params string[] components) { Own.AddRange(components); return this; }
     public Node Solid() { Physical = true; return this; }
     public Node Family() { HasFamily = true; return this; }
@@ -448,6 +457,8 @@ static class SceneObjectTests {
         APartModObjectDirectlyBelowLargeSceneryIsATopObject();
         LeavesOutGroupsThatHoldAnExcludedKind();
         CoverageRulesKeepObjectsOut();
+        NativeObjectsStayOutRegardlessOfNames();
+        BridgeScopeFollowsConstructionTargets();
         CrossingContainersHoldTheirChildren();
         GroupMoveMovesTheWholeGroup();
         EnabledChangesOnlyTheRoot();
@@ -459,20 +470,91 @@ static class SceneObjectTests {
         IncompleteCleanupBlocksRetry();
         EditingHistoryRemovalAndSave();
         VersionHoldsWithoutTheCapability();
-        SceneRootsAndBuiltSpansStayOut();
+        SpanScopeFollowsProvenance();
         EffectsGiveNoPresence();
         ListingDoesNotFollowTheCamera();
         Console.WriteLine("PASS: scene object with child objects rule, coverage rules, group placement and activity, refusal, restoration and scene patch editing");
     }
-    // Every object below CTC and CTC Auxiliary is kept out, and a span the game builds from operations data is not
-    // serialized; the patcher's own spans are listed.
-    static void SceneRootsAndBuiltSpansStayOut() {
-        foreach (var root in new[] { "CTC", "CTC Auxiliary", "Setups", "Ops", "MapFeatures", "Progressions", "MapManager", "Editor Directional Light" })
-            Assert(!SceneObjectRules.ListedBelow(root, false), "Objects below " + root + " are not listed");
-        Assert(SceneObjectRules.ListedBelow("World", false) && SceneObjectRules.ListedBelow("Setups", true) && !SceneObjectRules.ListedBelow("CTC", true),
-            "Objects below World are listed, and starter placement markers in Setups keep their family; signal markers below CTC do not");
-        Assert(!SceneObjectRules.SpanListed(serialized: false, patcherOwned: false), "A span the game builds while it runs is not listed");
-        Assert(SceneObjectRules.SpanListed(serialized: true, patcherOwned: false) && SceneObjectRules.SpanListed(serialized: false, patcherOwned: true), "A scene span and the patcher's own spans are listed");
+    static void NativeObjectsStayOutRegardlessOfNames() {
+        var rules = new (string Type, string Reason)[] {
+            ("Game.MapObjectActivation", SceneObjectRules.NativeMapData),
+            ("Track.TurntableController", SceneObjectRules.NativeMapData),
+            ("Track.TrackObjectManager", SceneObjectRules.NativeMapData),
+            ("Track.TrackRebuilder", SceneObjectRules.NativeMapData),
+            ("Track.TrackLodController", SceneObjectRules.NativeMapData),
+            ("Track.SwitchStand", SceneObjectRules.NativeMapData),
+            ("Track.SwitchPointRails", SceneObjectRules.NativeMapData),
+            ("Track.Signals.SignalStorage", SceneObjectRules.SystemObject),
+            ("Track.Signals.CTCSwitchMonitor", SceneObjectRules.SystemObject),
+            ("Track.Signals.CTCPanelController", SceneObjectRules.SystemObject),
+            ("Track.Signals.CTCSignalModelController", SceneObjectRules.SystemObject),
+            ("Cameras.StationaryCameraController", SceneObjectRules.SystemObject),
+            ("Game.Progression.MapFeature", SceneObjectRules.SystemObject),
+            ("Game.Progression.SetupDescriptor", SceneObjectRules.SystemObject),
+            ("Model.Ops.OpsController", SceneObjectRules.SystemObject),
+            ("Map.Runtime.MapManager", SceneObjectRules.SystemObject),
+            ("RollingStock.BuilderPhotoController", SceneObjectRules.BuilderPhotoRig),
+            ("UI.Map.MapLabel", SceneObjectRules.MapLabel),
+        };
+        foreach (var name in new[] { "CTC", "Renamed", "Depot" }) {
+            foreach (var rule in rules) {
+                var part = new Node("Part").Solid();
+                var holder = new Node(name, part).With(rule.Type);
+                var world = new Node("Renamed world", holder);
+                var verdicts = SceneObjectRules.Classify(world);
+                Assert(SceneObjectRules.ScopeExclusion(holder) == rule.Reason && SceneObjectRules.ScopeExclusion(part) == rule.Reason,
+                    rule.Type + " keeps the object and its parts out under " + name);
+                Assert(verdicts.Count == 1 && verdicts[0].Disposition == GroupDisposition.NotListed, "A kept-out part is not a group");
+            }
+        }
+        var marker = new Node("Renamed placement").With(SceneObjectRules.Marker);
+        var setup = new Node("Renamed setup", marker).With(SceneObjectRules.SetupDescriptor);
+        _ = setup.Children;
+        Assert(SceneObjectRules.ScopeExclusion(marker, starterPlacement: true) == null, "A placement reference admits the marker under a setup");
+        Assert(SceneObjectRules.ScopeExclusion(marker) == SceneObjectRules.SystemObject, "A setup descendant without the reference stays out");
+        var ordinary = new Node("CTC", new Node("MapManager").Solid());
+        Assert(SceneObjectRules.Classify(new Node("Renamed world", ordinary)).Single().Disposition == GroupDisposition.Group, "Former root names do not exclude scenery");
+        foreach (var directional in new[] { true, false }) {
+            var light = new Node("Renamed light").With("UnityEngine.Light");
+            light.DirectionalLight = directional;
+            Assert(SceneObjectRules.ScopeExclusion(light) == (directional ? SceneObjectRules.SystemObject : null), "Only a directional light is a system light");
+        }
+        var model = new Node("Mesh").Solid();
+        var milepost = new Node("Renamed milepost", model).With(SceneObjectRules.Milepost);
+        _ = milepost.Children;
+        Assert(SceneObjectRules.ScopeExclusion(milepost) == null && SceneObjectRules.ScopeExclusion(model) != null, "A milepost stays in scope as one object");
+        var prop = new Node("Renamed prop").With(SceneObjectRules.MapObject).Solid();
+        var shed = new Node("Shed", prop, new Node("Roof").Solid());
+        var places = Node.Scenery(new Node("Renamed town", shed));
+        places.Name = "Renamed scenery";
+        var group = SceneObjectRules.Classify(new Node("Renamed world", places)).Single();
+        Assert(group.Node == shed && group.Disposition == GroupDisposition.InspectionOnly
+            && group.Reason == SceneObjectRules.GroupContainsNativeData, "A renamed group cannot move the native object it holds");
+    }
+    static void SpanScopeFollowsProvenance() {
+        foreach (var row in new[] { (false, false, false, false), (true, false, false, true), (false, true, false, true), (false, false, true, true) })
+            Assert(SceneObjectRules.SpanListed(row.Item1, row.Item2, row.Item3) == row.Item4, "A native runtime span stays out; crossings keep their spans");
+    }
+    static void BridgeScopeFollowsConstructionTargets() {
+        foreach (var row in new (string Name, string Shape, bool Listed)[] {
+            ("Bridge", "separate", true),
+            ("Renamed", "separate", true),
+            ("Bridge", "no-collider", false),
+            ("Bridge", "no-culler", false),
+            ("Bridge", "no-targets", false),
+            ("Bridge", "unrelated-target", false),
+            ("Bridge", "on-bridge", false),
+        }) {
+            var deck = new Node("Renamed deck") { Collider = row.Shape != "no-collider" };
+            var root = new Node(row.Name, deck);
+            if (row.Shape != "no-culler") root.With(SceneObjectRules.RendererCuller);
+            var control = row.Shape == "on-bridge" ? root : new Node("Renamed controller");
+            control.With(SceneObjectRules.ConstructionController);
+            control.ConstructionTargets = row.Shape == "no-targets" ? Array.Empty<Node>() :
+                row.Shape == "unrelated-target" ? new[] { deck, new Node("Unrelated") } : new[] { deck };
+            _ = root.Children;
+            Assert(ReferenceEquals(SceneObjectRules.ControlledBridge(control), row.Listed ? root : null), "Bridge scope for " + row.Shape);
+        }
     }
     // A storage pile (Scenery.Pile) builds a "Pile Collider" child the scene does not save while its culling sphere is
     // near the camera and destroys it when the camera moves away, as at Sylva Paperboard and Connelly. The pile itself
@@ -485,14 +567,14 @@ static class SceneObjectTests {
                 if (near) { var collider = new Node("Pile Collider").With("UnityEngine.MeshCollider").Solid(); collider.Serialized = false; pile.Kids.Add(collider); }
                 return pile;
             }
-            return new Node("World", new Node("Large Scenery", new Node("Sylva", new Node("Sylva Paperboard", Pile("Pile"), Pile("Pile (1)")).With("Scenery.BulkIndustryStorageSynchronizer"))));
+            return new Node("World", Node.Scenery(new Node("Sylva", new Node("Sylva Paperboard", Pile("Pile"), Pile("Pile (1)")).With("Scenery.BulkIndustryStorageSynchronizer"))));
         }
         SceneObjectVerdict Verdict(bool near) => At(SceneObjectRules.Classify(Paperboard(near)), "World/Large Scenery/Sylva/Sylva Paperboard");
         Assert(Verdict(false).Disposition == GroupDisposition.Group, "Far away, the piles give the group physical presence: " + Verdict(false).Disposition + " " + Verdict(false).Reason);
         Assert(Verdict(true).Disposition == Verdict(false).Disposition && Verdict(true).Reason == Verdict(false).Reason, "Near the camera, the collider the pile builds does not change the group's verdict: " + Verdict(true).Disposition + " " + Verdict(true).Reason);
         // A runtime child with a component of a kind a later ticket covers does not change the reason of a listed group.
         var runtime = new Node("Spawned Marker").With("Track.TrackMarker").Solid(); runtime.Serialized = false;
-        var shed = At(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Shed", new Node("Wall").Solid(), runtime))))), "World/Large Scenery/Town/Shed");
+        var shed = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Shed", new Node("Wall").Solid(), runtime))))), "World/Large Scenery/Town/Shed");
         Assert(shed.Disposition == GroupDisposition.Group, "A runtime child does not make a listed group inspection only: " + shed.Disposition);
     }
     // The components of World/Environment Effects/Fireflies * in the base-game map: a VFX Graph effect, whose VFXRenderer is a
@@ -650,10 +732,11 @@ static class SceneObjectTests {
         var setup = new Node("Grade Crossing Setup", new Node("Mast").Solid()).With("Track.Crossings.GradeCrossingController").Family();
         var world = new Node("World",
             new Node("Roads Bryson",
-                new Node("US19 Gov Island", setup, new Node("Concrete Road Bridge - 60m").Solid()),
+                new Node("US19 Gov Island", setup, new Node("Concrete Road Bridge - 60m")
+                    .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask").Solid()),
                 new Node("Old River Rd", Unprotected("Crossing Unprotected"), Unprotected("Crossing Unprotected"), Unprotected("Crossing Unprotected")),
                 Unprotected("Crossing Unprotected (1)")),
-            new Node("Large Scenery", new Node("Bryson", new Node("Station Yard", Pad(), new Node("Shed").Solid()))));
+            Node.Scenery(new Node("Bryson", new Node("Station Yard", Pad(), new Node("Shed").Solid()))));
         var verdicts = SceneObjectRules.Classify(world);
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island") == null, "A crossing and a road bridge make a scene object that only holds other groups, not a group");
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "The crossing in the scene object that only holds other groups keeps its family");
@@ -674,10 +757,10 @@ static class SceneObjectTests {
         var world = new Node("World",
             new Node("Signs", new Node("Loc: Sylva Int").Solid().Family(), new Node("USGS Comment").With("Helpers.Comment")),
             new Node("Roads Bryson", runtime, new Node("br-depot").With("Game.MapObjectActivation").Solid()),
-            new Node("Map Labels", new Node("Bryson").With("UI.Map.MapLabel").Solid(), new Node("Station Icons", new Node("Icon").With("UI.Map.MapIcon").Solid().Family())),
-            new Node("Builder Photo Setup", new Node("Backdrop").Solid()),
+            new Node("Map Labels", new Node("Bryson").With("UI.Map.MapLabel").Solid(), new Node("Station Icons", new Node("Icon").With("UI.Map.MapIcon", "UnityEngine.Canvas").Solid().Family())),
+            new Node("Builder Photo Setup", new Node("Backdrop").Solid()).With(SceneObjectRules.PhotoController),
             new Node("Track", new Node("Segment Mesh").Solid()).With("Track.TrackObjectManager", "Game.MapLoader"),
-            new Node("Telegraph Poles", new Node("Pole").Solid()).With("TelegraphPoles.TelegraphPoleManager"));
+            new Node("Telegraph Poles", new Node("Pole").Solid()).With("TelegraphPoles.TelegraphPoleManager")).With(SceneObjectRules.WorldTransformer);
         var verdicts = SceneObjectRules.Classify(world);
         void Expect(string path, GroupDisposition disposition, string rule) {
             var verdict = At(verdicts, path);
@@ -693,7 +776,6 @@ static class SceneObjectTests {
         Expect("World/Builder Photo Setup/Backdrop", GroupDisposition.NotListed, SceneObjectRules.BuilderPhotoRig);
         Expect("World/Track/Segment Mesh", GroupDisposition.NotListed, SceneObjectRules.RuntimeObject);
         Expect("World/Telegraph Poles/Pole", GroupDisposition.NotListed, SceneObjectRules.RuntimeObject);
-        Assert(SceneObjectRules.Classify(new Node("CTC", new Node("Panels", new Node("Panel").Solid()))).Count == 0, "No root outside World holds top scene objects");
     }
     // Each excluded kind anywhere below the root keeps the group out of the family and lists it as inspection only,
     // with its reason.
@@ -704,14 +786,14 @@ static class SceneObjectTests {
         };
         foreach (var item in cases) {
             // The excluded component sits on a part, not on the root, and the root has no renderer of its own.
-            var world = new Node("World", new Node("Large Scenery", new Node("Town", new Node(item.Name, new Node("Part").With(item.Component), new Node("Shell").Solid()))));
+            var world = new Node("World", Node.Scenery(new Node("Town", new Node(item.Name, new Node("Part").With(item.Component), new Node("Shell").Solid()))));
             var verdict = At(SceneObjectRules.Classify(world), "World/Large Scenery/Town/" + item.Name);
             Assert(verdict != null && verdict.Disposition == GroupDisposition.InspectionOnly, "A group that holds a " + item.Kind + " is inspection only");
             Assert(verdict.Reason.Contains(item.Kind), "The reason names the " + item.Kind + ": " + verdict.Reason);
         }
         // A group that holds track markers moves as a whole: each marker moves with it and keeps its track binding, and
         // stays an object of its own family.
-        var signs = At(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Bryson", new Node("Bryson Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family()))))), "World/Large Scenery/Bryson/Bryson Signs");
+        var signs = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", new Node("Bryson Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family()))))), "World/Large Scenery/Bryson/Bryson Signs");
         Assert(signs?.Disposition == GroupDisposition.Group && signs.Reason == null, "A group with track markers is a group of the family: " + signs?.Disposition + " " + signs?.Reason);
         ResearchHierarchy();
     }
@@ -719,14 +801,14 @@ static class SceneObjectTests {
     // (the classified records of the top scene objects, buckets X1 to X3).
     static void ResearchHierarchy() {
         var verdicts = SceneObjectRules.Classify(new Node("World",
-            new Node("Large Scenery",
+            Node.Scenery(
                 new Node("Almond Bridge", new Node("Abutments", new Node("Abutment").Solid()), new Node("Steel", new Node("Girder").Solid())).With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"),
                 new Node("Plate Girder Bridge", new Node("Plate Girder Bridge").Solid(), new Node("Plate Girder Bridge (1)").Solid(), new Node("Plate Girder Bridge End", new Node("End").Solid())),
                 new Node("Bryson", new Node("Bridge 1", new Node("Deck").Solid()).With("Helpers.Culling.RendererCuller", "Game.Mow.TrackConstructionScenery")),
                 new Node("Almond", new Node("Almond Road Bridge", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller"))),
             new Node("Roads Sylva", new Node("Sylva Road Bridge 20m", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller")),
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
-            new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))));
+            new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer));
         // The rail bridges outside Ela are groups of the family: the Almond Bridge top scene object, which carries
         // the construction's controller and culler, each plate girder bridge and Bryson Bridge 1.
         foreach (var path in new[] { "World/Large Scenery/Almond Bridge", "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge",
@@ -748,9 +830,9 @@ static class SceneObjectTests {
     // a folder of a place whose children are listed instead.
     static void APartModObjectDirectlyBelowLargeSceneryIsATopObject() {
         var made = ModObjects.Path("World/Large Scenery/Deck", "author/pack", "mod-object-deck");
-        var world = new Node("World", new Node("Large Scenery",
+        var world = new Node("World", Node.Scenery(
             new Node("Almond Bridge", new Node("Deck", new Node("Mesh").Solid())).Solid(),
-            new Node(ModObjects.NameOf(made), new Node("Mesh").Solid())));
+            new Node(ModObjects.NameOf(made), new Node("Mesh").Solid()) { PatcherOwned = true }));
         var verdicts = SceneObjectRules.Classify(world);
         Assert(At(verdicts, "World/Large Scenery/Almond Bridge")?.Disposition == GroupDisposition.Group, "Almond Bridge is a top scene object");
         Assert(At(verdicts, made)?.Disposition == GroupDisposition.Group, "The part's mod object is a top scene object: " + String.Join(", ", verdicts.Select(v => v.Path + "=" + v.Disposition)));
@@ -761,7 +843,7 @@ static class SceneObjectTests {
     }
     static void ListsSimpleTopObjects() {
         var world = new Node("World",
-            new Node("Large Scenery", new Node("Bryson", new Node("Bryson House Track", new Node("Platform").Solid()))),
+            Node.Scenery(new Node("Bryson", new Node("Bryson House Track", new Node("Platform").Solid()))),
             new Node("Roads Barkers", new Node("1932 Chevy Truck LP").Solid()));
         var verdicts = SceneObjectRules.Classify(world);
         var house = At(verdicts, "World/Large Scenery/Bryson/Bryson House Track");

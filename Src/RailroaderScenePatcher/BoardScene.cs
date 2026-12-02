@@ -59,7 +59,7 @@ namespace RailroaderScenePatcher {
         internal static string PathOf(Transform t) => t.parent == null ? ModObjectWorld.PathName(t) : PathOf(t.parent) + "/" + ModObjectWorld.PathName(t);
         static GameObject Board(object board) => board as GameObject ?? throw new InvalidOperationException("The board no longer exists");
         public IReadOnlyList<object> Find(string scene, string path) =>
-            LoadedAt(scene, path).Where(g => g != null && g.GetComponent(culler) != null).Cast<object>().ToArray();
+            LoadedAt(scene, path).Where(g => g != null && g.GetComponent(culler) != null && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         // The loaded objects at a scene and path. The walk goes down from the roots of the scenes of that name and follows
         // only the children whose name continues the path, so its cost follows the path and not the size of the scene.
         // A name may hold a slash; each child is therefore matched against the rest of the path, not against a segment.

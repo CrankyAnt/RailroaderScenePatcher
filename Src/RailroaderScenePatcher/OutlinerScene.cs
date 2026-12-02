@@ -117,23 +117,22 @@ namespace RailroaderScenePatcher {
                 } catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " " + (name ?? "?") + " could not be read: " + e.GetBaseException().Message); }
             }
         }
-        // Every scene object outside kept-out roots and runtime objects that names a place and that the inventory does
-        // not list: the folders of the map labels, and Loc: objects, each where the map put it.
+        // Map labels and unlisted Loc: objects name a place where the map put them.
         static void ReadUnlisted(IReadOnlyList<SceneObservation> entries, List<PlaceSource> sources) {
             var listed = new HashSet<string>(entries.Select(e => e.Identity.Path), StringComparer.Ordinal);
             for (var s = 0; s < UnityEngine.SceneManagement.SceneManager.sceneCount; s++) {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
                 if (!scene.isLoaded) continue;
-                foreach (var root in scene.GetRootGameObjects()) {
-                    if (root == null || !SceneObjectRules.ListedBelow(root.name, false)) continue;
+                foreach (var root in scene.GetRootGameObjects().Where(root => root != null))
                     foreach (var t in root.GetComponentsInChildren<Transform>(true)) {
                         if (t == null || (t.gameObject.hideFlags & HideFlags.DontSave) != 0) continue;
                         var label = t.parent != null && t.parent.name == SceneObjectRules.MapLabels && t.name != SceneObjectRules.StationIcons;
                         if (!label && !t.name.StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal)) continue;
+                        var scope = NativeSceneObjects.ScopeExclusion(t.gameObject);
+                        if (scope != null && scope != SceneObjectRules.MapLabel) continue;
                         var path = BoardScene.PathOf(t);
                         if (!listed.Contains(path)) sources.AddRange(ScenePlaces.SourcesOf(path, Placed(t.gameObject)));
                     }
-                }
             }
         }
     }

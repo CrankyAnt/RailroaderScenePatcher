@@ -242,14 +242,11 @@ static class SpawnPointTests {
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, priority == null ? new[] { SpawnPoints.NameBinding(name) } : new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority.Value) }, new[] { SpawnPoints.Dependency }, BindingRules.Problems(enabled, new string[0], new string[0]),
             SpawnPoints.Operations, new string[0], enabled, new string[0], null);
     static void InventoryListsEachSpawnPointOnceWithoutProblems() {
-        Assert(SpawnPoints.FamilyOf(SpawnPoints.Component, "World") == SpawnPoints.Family, "A spawn point below World is listed in the Spawn point family");
-        Assert(SpawnPoints.FamilyOf("Helpers.MilePost", "World") == null, "Another component is not a spawn point");
-        Assert(SpawnPoints.FamilyOf(SpawnPoints.Component, "Setups") == null, "An object below a kept-out root stays out");
         var rows = new[] { Row("Bryson", true), Row("Alarka", false), Row("Whittier", true) };
         Assert(rows.All(r => r.Problems.Count == 0 && r.InspectionOnly == null), "An inactive spawn point shows no problem and none is inspection only");
     }
     static void GroupsWithSpawnPointsPointToTheFamily() {
-        var verdict = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Depot", new Node("Spawn").With(SpawnPoints.Component), new Node("Shell").Solid())))))
+        var verdict = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Spawn").With(SpawnPoints.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Reason == SceneObjectRules.SpawnPointReason && verdict.ReasonIsSentence,
             "A group that holds a spawn point names the Spawn point family: " + verdict.Reason);
@@ -373,6 +370,5 @@ static class SpawnPointTests {
             new Node("Bryson").With(SpawnPoints.Component, "UnityEngine.BoxCollider").Solid().Family())));
         foreach (var path in new[] { "World/POIs/Alarka", "World/POIs/Bryson" })
             Assert(verdicts.Single(v => v.Path == path).Disposition == GroupDisposition.ExistingFamily, path + " is no group row: " + verdicts.Single(v => v.Path == path).Disposition);
-        Assert(SpawnPoints.FamilyOf(SpawnPoints.Component, SceneObjectRules.WorldRoot) == SpawnPoints.Family, "The family rule the inventory calls lists it");
     }
 }

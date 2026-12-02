@@ -86,7 +86,7 @@ static class CommandBandTests {
     // never reads "Not yet supported:".
     static void GroupVerdictsSayWhyTheyAreNotEditable() {
         SceneObjectVerdict Verdict(string name, Node part) =>
-            SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node(name, part, new Node("Shell").Solid())))))
+            SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node(name, part, new Node("Shell").Solid())))))
                 .Single(v => v.Path == "World/Large Scenery/Town/" + name);
         const string family = "Scene object";
         var markers = Verdict("Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family());

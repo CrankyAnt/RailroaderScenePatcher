@@ -156,6 +156,7 @@ Wilmot | Wilmot Station | Group | Station building";
                 if (at.Name.StartsWith("Tall Post Shade", StringComparison.Ordinal)) at.With("Helpers.Culling.RendererCuller");
             }
         }
+        Find(Find(world, "Large Scenery"), "Almond").With(SceneObjectRules.AreaProgression);
         // Each unprotected crossing has its pad, which an existing family lists.
         void Pads(Node node) {
             if (node.Kids.Any(k => k.Name.StartsWith("Sign-Crossing0", StringComparison.Ordinal))) node.Kids.Add(new Node("Pad").With("Track.TrackCurveMeshBuilder").Solid().Family());
@@ -176,7 +177,7 @@ Wilmot | Wilmot Station | Group | Station building";
         var listed = verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly).ToArray();
         Check(listed.Length == Rows.Count(r => !r.Container), "the catalogue's groups are the listed top scene objects, no more (got " + listed.Length + ")");
         // Whittier Stenzel is a Lights group whose two spotlights stay parts nested under it.
-        var stenzel = new Node("World", new Node("Large Scenery", new Node("Whittier", new Node("Whittier Stenzel", new Node("Spotlight Outdoor").Solid(), new Node("Spotlight Outdoor (1)").Solid()))));
+        var stenzel = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Stenzel", new Node("Spotlight Outdoor").Solid(), new Node("Spotlight Outdoor (1)").Solid()))));
         var lights = SceneObjectRules.Classify(stenzel);
         Check(At(lights, "World/Large Scenery/Whittier/Whittier Stenzel")?.Category == "Lights" && SceneObjectRules.Parts(lights).Count(p => p.Disposition == PartDisposition.Part && p.GroupPath == "World/Large Scenery/Whittier/Whittier Stenzel") == 2,
             "Whittier Stenzel is a Lights group and its two spotlights are its parts");
@@ -184,12 +185,12 @@ Wilmot | Wilmot Station | Group | Station building";
         Check(Rows.Where(r => r.Category == "Industry building").All(r => At(verdicts, r.Path).Category == "Industry building"), "an industry building is a top scene object of its own in Industry building");
     }
 
-    // A holder, an object without components or a telling name whose children all cull themselves, has no
+    // A holder, an object without components and with several children that cull themselves, has no
     // group entry; its children are the top scene objects, each with its parts.
     static void GroupHolderHasNoGroupEntry() {
         var posts = new[] { "", " (1)", " (2)", " (3)", " (4)", " (6)", " (7)", " (8)", " (9)", " (10)", " (11)", " (12)", " (13)" }.Select(n => "Tall Post Shade" + n).ToArray();
         var yard = new Node("Bryson Yard", posts.Select(name => new Node(name, new Node("Post").Solid(), new Node("Bulb").Solid()).With("Helpers.Culling.RendererCuller")).ToArray());
-        var verdicts = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Bryson", yard, new Node("Bryson Depot", new Node("Roof").Solid())))));
+        var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", yard, new Node("Bryson Depot", new Node("Roof").Solid())))));
         const string Yard = "World/Large Scenery/Bryson/Bryson Yard";
         Check(At(verdicts, Yard)?.Disposition == GroupDisposition.GroupHolder, "Bryson Yard is a scene object that only holds other groups: it has no group entry");
         var lamps = verdicts.Where(v => v.Path.StartsWith(Yard + "/", StringComparison.Ordinal)).ToArray();
@@ -198,18 +199,21 @@ Wilmot | Wilmot Station | Group | Station building";
         Check(posts.All(name => parts.Count(p => p.GroupPath == Yard + "/" + name) == 2) && !parts.Any(p => p.GroupPath == Yard), "each lamp post lists its own parts, and none is a part of the scene object that only holds other groups");
         // The rule holds wherever the object stands and whatever it is called: a yard of lamp posts in another town is a
         // holder too.
-        var elsewhere = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Sylva", new Node("East Yard", new Node("Tall Post Shade", new Node("Post").Solid()).With("Helpers.Culling.RendererCuller"))))));
+        var elsewhere = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("East Yard",
+            new Node("Tall Post Shade", new Node("Post").Solid()).With(SceneObjectRules.RendererCuller),
+            new Node("Tall Post Shade (1)", new Node("Post").Solid()).With(SceneObjectRules.RendererCuller))))));
         Check(At(elsewhere, "World/Large Scenery/Sylva/East Yard")?.Disposition == GroupDisposition.GroupHolder && At(elsewhere, "World/Large Scenery/Sylva/East Yard/Tall Post Shade")?.Category == "Lights",
             "a yard of lamp posts in another town is a scene object that only holds other groups and each post a Lights group");
-        // An object whose children do not cull themselves stays a group, and so does one whose name says what it is.
-        var other = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Sylva", new Node("Bryson Yard", new Node("Tall Post Shade", new Node("Post").Solid())),
+        // One self-culling child stays in its group, and a group with ordinary children stays a group.
+        var other = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Bryson Yard", new Node("Tall Post Shade", new Node("Post").Solid())),
             new Node("Sylva Oil", new Node("Tall Post Shade", new Node("Post").Solid()).With("Helpers.Culling.RendererCuller"))))));
         Check(At(other, "World/Large Scenery/Sylva/Bryson Yard")?.Disposition == GroupDisposition.Group && At(other, "World/Large Scenery/Sylva/Bryson Yard").Category == "Lights", "an object whose children do not cull themselves stays a top scene object, and is what it holds");
-        Check(At(other, "World/Large Scenery/Sylva/Sylva Oil")?.Disposition == GroupDisposition.Group && At(other, "World/Large Scenery/Sylva/Sylva Oil").Category == "Industry building", "an object whose name says what it is stays a top scene object");
+        Check(At(other, "World/Large Scenery/Sylva/Sylva Oil")?.Disposition == GroupDisposition.Group,
+            "a wrapper around one self-culling child stays a group");
     }
 
     static void VerdictsKeepObjectsOut() {
-        var world = new Node("World", new Node("Large Scenery",
+        var world = new Node("World", Node.Scenery(
             new Node("Almond", new Node("Cube").Solid()),
             new Node("Bryson", new Node("Bryson Appalachian Hardwoods", new Node("A").Solid(), new Node("B").Solid())),
             new Node("Sylva", new Node("New Shed", new Node("Wall").Solid()), new Node("Thing", new Node("Wall").Solid()), new Node("Masked Thing", new Node("Wall").Solid()).With("Character.SpawnPoint"))));
@@ -265,8 +269,10 @@ Wilmot | Wilmot Station | Group | Station building";
     // controller and bridge, which other families list, stand under Bridge / Rail bridges too.
     static void BridgesOutsideTheTable() {
         var world = new Node("World", new Node("Roads Bryson", new Node("Concrete Road Bridge - 20m", new Node("Deck").Solid()),
-            new Node("US19 Gov Island", new Node("Grade Crossing Setup").With(SceneObjectRules.CrossingController).Family(), new Node("Concrete Road Bridge - 60m", new Node("Deck").Solid()))),
-            new Node("Large Scenery", new Node("Newtown", new Node("Plate Girder Bridge Span", new Node("Girder").Solid()))));
+            new Node("US19 Gov Island", new Node("Grade Crossing Setup").With(SceneObjectRules.CrossingController).Family(),
+                new Node("Concrete Road Bridge - 60m", new Node("Deck").Solid())
+                    .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask"))),
+            Node.Scenery(new Node("Newtown", new Node("Plate Girder Bridge Span", new Node("Girder").Solid()))));
         var verdicts = SceneObjectRules.Classify(world);
         foreach (var path in new[] { "World/Roads Bryson/Concrete Road Bridge - 20m", "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m" }) {
             var verdict = At(verdicts, path);
@@ -284,7 +290,7 @@ Wilmot | Wilmot Station | Group | Station building";
     // RoadBridge), not the outliner's category: a group the outliner files under Bridge by another word, or by what it
     // holds, is edited as any group.
     static void BridgeEditsDoNotFollowTheCategory() {
-        var world = new Node("World", new Node("Large Scenery", new Node("Newtown",
+        var world = new Node("World", Node.Scenery(new Node("Newtown",
             new Node("Bridge 2", new Node("Steel").Solid()), new Node("Newtown Road Bridge", new Node("Deck").Solid()),
             new Node("Timber Trestle", new Node("Bent").Solid()), new Node("Newtown Culled", new Node("Road Bridge Abutment").Solid(), new Node("Road Bridge Side").Solid()).With("Helpers.SimpleCuller"),
             new Node("Newtown Depot", new Node("Roof").Solid()))));

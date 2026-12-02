@@ -19,7 +19,7 @@ static class RailBridgeTests {
     const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge", Girders = Large + "Plate Girder Bridge/";
     const string Controller = "Game.Mow.TrackConstructionScenery", RendererCuller = "Helpers.Culling.RendererCuller", SimpleCuller = "Helpers.SimpleCuller";
     static readonly string[] GirderNames = { "Plate Girder Bridge", "Plate Girder Bridge (1)", "Plate Girder Bridge (2)", "Plate Girder Bridge (3)", "Plate Girder Bridge (4)", "Plate Girder Bridge End", "Plate Girder Bridge End (1)" };
-    internal static Node World() => new Node("World", new Node("Large Scenery",
+    internal static Node World() => new Node("World", Node.Scenery(
         new Node("Almond Bridge", new Node("Abutments", new Node("Bridge Abutment").Solid(), new Node("Bridge Abutment End").Solid()),
             new Node("Steel", new Node("Girder Beam (1)").Solid(), new Node("Truss").Solid())).With(SimpleCuller, Controller),
         new Node("Bryson", new Node("Bridge 1", new Node("Abutments", new Node("Bridge Abutment").Solid(), new Node("Bridge Abutment (1)").Solid()).Solid(),
@@ -481,11 +481,11 @@ static class RailBridgeTests {
         Assert(!parts.Any(p => p.GroupPath.StartsWith(Girders, StringComparison.Ordinal)), "A plate girder bridge is one object without parts");
         Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "A part is named with its construction");
         // A group that holds a construction controller but is no supported rail bridge stays inspection only.
-        var other = At(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
+        var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
         Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRules.ConstructionOutsideBridge && other.ReasonIsSentence,
             "A controller outside a supported rail bridge keeps its group inspection only: " + other?.Disposition + " " + other?.Reason);
         // A rail bridge that holds another excluded kind stays inspection only under its category.
-        var masked = At(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Plate Girder Bridge", new Node("Plate Girder Bridge", new Node("Deck").Solid()).With("Character.SpawnPoint"))))), Girders + "Plate Girder Bridge");
+        var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Plate Girder Bridge", new Node("Plate Girder Bridge", new Node("Deck").Solid()).With("Character.SpawnPoint"))))), Girders + "Plate Girder Bridge");
         Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Subcategory == SceneObjectCategories.RailBridges, "An excluded kind keeps a rail bridge inspection only under Rail bridges");
         // Track-owned components belong to the native track: a rail bridge holding one is refused.
         Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "A construction controller is no track-owned component");

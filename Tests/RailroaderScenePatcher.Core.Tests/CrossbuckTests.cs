@@ -92,7 +92,7 @@ static class CrossbuckTests {
         new Node("Roads Bryson",
             new Node("Old River Rd", oldRiverIds.Select(id => Crossing("Crossing Unprotected", id)).ToArray()),
             Crossing("Crossing Unprotected (1)", "Mown")),
-        new Node("Large Scenery", new Node("Nantahala", Crossing("Crossing Unprotected", "Mnan"), new Node("Nantahala Station", new Node("Depot").Solid()))));
+        Node.Scenery(new Node("Nantahala", Crossing("Crossing Unprotected", "Mnan"), new Node("Nantahala Station", new Node("Depot").Solid()))));
     static readonly string[] OldRiverIds = { "Mbkd", "M0sh", "Mgdu" };
     static SceneObjectVerdict At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 

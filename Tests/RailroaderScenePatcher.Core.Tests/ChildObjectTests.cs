@@ -127,7 +127,7 @@ static class ChildObjectTests {
     // inspection-only group has no part entries at all.
     static void PartRuleListsSceneObjectsOfListedGroups() {
         var spawned = new Node("Spawned Sawdust").Solid(); spawned.Serialized = false;
-        var world = new Node("World", new Node("Large Scenery",
+        var world = new Node("World", Node.Scenery(
             new Node("Whittier",
                 new Node("Whittier Saw Mill",
                     new Node("Jetty", new Node("Piece").Solid(), new Node("Piece (1)").Solid()),
@@ -156,7 +156,7 @@ static class ChildObjectTests {
     // An object with a culler and a renderer of its own is an ordinary part.
     static void CullerOnlyChildrenAreNoPartsButTheirChildrenAre() {
         const string House = "World/Large Scenery/Bryson/Bryson House Track", Sylva = "World/Large Scenery/Sylva/Sylva Culled";
-        var world = new Node("World", new Node("Large Scenery",
+        var world = new Node("World", Node.Scenery(
             new Node("Bryson", new Node("Bryson House Track",
                 new Node("Culled", new Node("Wood Platform 2 x 2").Solid(), new Node("Wood Platform 2 x 2 (1)").Solid(),
                     new Node("Culled Ramp", new Node("Ramp").Solid()).With(SceneObjectRules.SimpleCuller)).With(SceneObjectRules.SimpleCuller),
@@ -192,14 +192,16 @@ static class ChildObjectTests {
     static void GroupHolderAndTopObjectPathsFailBeforeMutation() {
         const string Yard = "World/Large Scenery/Bryson/Bryson Yard", Post = Yard + "/Tall Post Shade";
         var f = new Fixture();
-        var verdicts = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Bryson", new Node("Bryson Yard", new Node("Tall Post Shade", new Node("Bulb").Solid()).With("Helpers.Culling.RendererCuller"))))));
+        var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", new Node("Bryson Yard",
+            new Node("Tall Post Shade", new Node("Bulb").Solid()).With(SceneObjectRules.RendererCuller),
+            new Node("Tall Post Shade (1)", new Node("Bulb").Solid()).With(SceneObjectRules.RendererCuller))))));
         var yardVerdict = verdicts.Single(v => v.Path == Yard);
         var lamp = verdicts.Single(v => v.Path == Post);
         Assert(yardVerdict.Disposition == GroupDisposition.GroupHolder && SceneObjectRules.GroupRefusal(yardVerdict) == "This path names an object that only contains other groups, which isn't a group itself. Edit the groups inside it." && SceneObjectRules.GroupRefusal(lamp) == null && SceneObjectRules.GroupRefusal(null) == null, "Only a scene object that only holds other groups is refused with the scene object that only holds other groups message");
         Assert(SceneObjectRules.PartRefusal(null, lamp) == SceneObjectRules.TopObjectRefusal && SceneObjectRules.PartRefusal(null, null) == null, "A top scene object is refused as a part with its own reason");
         Assert(SceneObjectRules.ResolvesGroup(yardVerdict) && SceneObjectRules.ResolvesGroup(lamp) && !SceneObjectRules.ResolvesGroup(null), "A scene object that only holds other groups resolves as a group target so that it fails with its reason; any other unlisted path does not resolve");
         f.World.GroupVerdicts = verdicts.ToDictionary(v => v.Path);
-        f.World.GroupVerdicts[Mill] = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Whittier", new Node("Whittier Saw Mill", new Node("Platform").Solid()))))).Single();
+        f.World.GroupVerdicts[Mill] = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Saw Mill", new Node("Platform").Solid()))))).Single();
         var post = new FakeGroup();
         f.World.Objects[Yard] = new List<object> { new FakeGroup() }; f.World.Objects[Post] = new List<object> { post };
         var before = f.World.Mutations;
@@ -235,7 +237,7 @@ static class ChildObjectTests {
         // world resolves and refuses paths by those verdicts, as GroupWorld does.
         var mill = new Node("Whittier Saw Mill", new Node("Platform").Solid(), new Node("Ramp").Solid(), new Node("Lamp").Solid(), new Node("Jetty", new Node("Post").Solid()).Solid(),
             new Node("Culled", new Node("Piece").Solid()).With(SceneObjectRules.SimpleCuller));
-        f.World.Verdicts = SceneObjectRules.Parts(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Whittier", mill))))).ToDictionary(v => v.Path);
+        f.World.Verdicts = SceneObjectRules.Parts(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", mill))))).ToDictionary(v => v.Path);
         f.World.PartsAt[Mill + "/Culled"] = new List<object> { f.Group.Add(new FakePart { Id = "Culled#8", Offset = new[] { 4.0, 0, 4 } }) };
         f.World.PartsAt[Mill + "/Culled/Piece"] = new List<object> { f.Group.Add(new FakePart { Id = "Culled/Piece#9", Offset = new[] { 4.0, 0, 5 } }) };
         Assert(f.World.FindParts(SceneName, Mill + "/Culled").Count == 1 && f.World.FindParts(SceneName, Mill + "/Culled/Piece").Count == 1, "A child object that only carries a simple culler and the part in it resolve");
@@ -503,7 +505,7 @@ static class ChildObjectTests {
     // rotation never makes the inventory stale, and the group's layout guard does not count it, so the group still moves.
     // The hand stays in its group and moves with it. A native edit of a sibling part still makes the inventory stale.
     static void PartsTheGameAnimatesDoNotMakeTheInventoryStale() {
-        var world = new Node("World", new Node("Large Scenery", new Node("Whittier", new Node("Whittier Saw Mill",
+        var world = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Saw Mill",
             new Node("Ramp").Solid(),
             new Node("Clock", new Node("Minutes", new Node("Hand", new Node("Tip").Solid()).Solid().Driven())).Solid()))));
         var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));

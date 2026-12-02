@@ -17,9 +17,11 @@ namespace RailroaderScenePatcher {
         internal CrossingPadWorld PadWorld { get; set; }
         // The mod objects that stand now. Unity reports a destroyed object as null, so an unloaded world leaves none.
         static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
+        static readonly HashSet<GameObject> bridgeCopies = new HashSet<GameObject>();
         readonly Dictionary<GameObject, GameObject> mastControllers = new Dictionary<GameObject, GameObject>();
         // Whether this patcher built the object as a mod object.
         internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
+        internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && bridgeCopies.Contains(go);
         // Whether the object is a mod object or stands in one, as a pad of a duplicated crossing does.
         internal static bool Within(GameObject go) {
             for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (standing.Contains(t.gameObject)) return true;
@@ -158,6 +160,8 @@ namespace RailroaderScenePatcher {
             var name = above == null ? identity.Path : identity.Path.Substring(above.Length + 1);
             var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
             var rotation = CopyRotation(placement);
+            // The structure comes from the resolved source or its identical model and build.
+            var bridge = identity.Structure == BridgeScene.Structure;
             // Whether it moves with the world origin follows the parent it stands in; a root object follows its source.
             var scene = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(parent != null ? parent : from.transform));
             GameObject made = null;
@@ -199,6 +203,10 @@ namespace RailroaderScenePatcher {
                 if (BoardScene.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
+                if (bridge) {
+                    bridgeCopies.RemoveWhere(go => go == null);
+                    bridgeCopies.Add(made);
+                }
                 // The rules read the hierarchy again, so the mod object gets its verdict and its key.
                 NativeSceneObjects.Invalidate();
                 return made;
@@ -309,7 +317,7 @@ namespace RailroaderScenePatcher {
                     var go = pair.Key.gameObject;
                     if (go.GetComponent(component) == null || IsModObject(go)) continue;
                     var path = BoardScene.PathOf(pair.Key);
-                    if (ModObjects.Within(path) || !keep(go, pair.Value)) continue;
+                    if (ModObjects.Within(path) || NativeSceneObjects.ScopeExclusion(go) != null || !keep(go, pair.Value)) continue;
                     found.Add(new KeyValuePair<Transform, string>(pair.Key, path));
                 }
             }
@@ -556,6 +564,7 @@ namespace RailroaderScenePatcher {
         public void Remove(object modObject) {
             var made = modObject as GameObject;
             standing.Remove(made);
+            bridgeCopies.Remove(made);
             if (made != null) pathNames.Remove(made);
             standing.RemoveWhere(go => go == null);
             if (made == null) return;

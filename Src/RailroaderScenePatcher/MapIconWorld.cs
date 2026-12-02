@@ -9,8 +9,8 @@ using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // The native operations of the station map icon capability: the transform and activity of a UI.Map.MapIcon below
-    // World/Map Labels/Station Icons, and the map's icon registry (MapBuilder._mapIcons). An icon registers with the map
+    // The native operations of the station map icon capability and the map's icon registry (MapBuilder._mapIcons).
+    // An icon registers with the map
     // in its OnEnable and leaves it in its OnDisable; the map draws it where its object stands. The rules live in Core's
     // StationMapIconScene.
     internal sealed class MapIconWorld : IMapIconWorld, IDisableRefusal {
@@ -27,12 +27,12 @@ namespace RailroaderScenePatcher {
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static GameObject Icon(object target) => target as GameObject ?? throw new InvalidOperationException("The station map icon no longer exists.");
         public IReadOnlyList<object> Find(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && g.GetComponent(icon) != null).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.StationIcon(g)).Cast<object>().ToArray();
         public string Refusal(object target) => Problem(target as GameObject);
         // Why a station map icon cannot be edited, or null. Shared with the inventory.
         internal static string Problem(GameObject go) {
             if (!Loaded(go)) return "The station map icon's scene isn't loaded.";
-            if (icon == null || go.GetComponent(icon) == null || !StationMapIconRules.Listed(BoardScene.PathOf(go.transform))) return "This object isn't a station map icon.";
+            if (icon == null || !NativeSceneObjects.StationIcon(go)) return "This object isn't a station map icon.";
             var components = go.GetComponentsInChildren<Component>(true);
             if (components.Any(c => c == null)) return "The station map icon has a missing script.";
             if (components.Any(c => c is Rigidbody)) return "The station map icon has a rigidbody. Only static colliders are supported.";

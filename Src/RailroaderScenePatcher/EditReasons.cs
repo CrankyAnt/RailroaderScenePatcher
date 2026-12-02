@@ -76,6 +76,7 @@ namespace RailroaderScenePatcher {
             if (Has("contains spawn points") || Has("groups that hold a spawn point")) return SpawnPoints;
             if (Has("contains a map icon")) return MapIcon;
             if (Has("contains a station click spot")) return StationClickSpots;
+            if (Has(SceneObjectRules.GroupContainsNativeData)) return Structure;
             if (Has("contains a construction controller")) return ConstructionController;
             if (Has("Use the milepost's own settings")) return OnMilepost;
             if (Has("Edit this marker through its crossing pad")) return OnCrossingPad;

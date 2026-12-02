@@ -23,7 +23,7 @@ static class IndustryObjectTests {
         if (near) { var collider = new Node("Pile Collider").With("UnityEngine.MeshCollider").Solid(); collider.Serialized = false; pile.Kids.Add(collider); }
         return pile;
     }
-    internal static Node World(bool near = false) => new Node("World", new Node("Large Scenery",
+    internal static Node World(bool near = false) => new Node("World", Node.Scenery(
         new Node("Andrews", new Node("Andrews Snowbird Paper", new Node("Pulpwood Piles", Pile("Pile", near), Pile("Pile (1)", near)), new Node("Retaining Wall").Solid()).With(Synchronizer)),
         new Node("Sylva", new Node("Sylva Paperboard", new Node("Pulpwood Piles", Pile("Pile", near), Pile("Pile (1)", near))).With(Synchronizer)),
         new Node("Whittier",

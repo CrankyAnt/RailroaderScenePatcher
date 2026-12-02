@@ -51,15 +51,14 @@ namespace RailroaderScenePatcher {
             catch (TargetInvocationException e) { throw new InvalidOperationException("The construction controller couldn't show the construction based on its segments: " + PatcherLog.Reason(e), e); }
         }
     }
-    // A construction controller on an object of its own: Ela Bridge Scenery, the one the inventory lists in the Bridge
-    // construction scenery family. Any other controller is no target of this capability.
+    // A construction controller on a separate object from the bridge whose parts it switches.
     internal sealed class ConstructionSceneryWorld : IConstructionSceneryWorld {
         internal ConstructionSceneryWorld() { if (ConstructionSegmentNative.Problem != null) throw new InvalidOperationException(ConstructionSegmentNative.Problem); }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        static bool OwnObject(GameObject g) => ConstructionSegmentNative.On(g) != null && NativeSceneObjects.IsConstructionSceneryPath(BoardScene.PathOf(g.transform));
+        static bool OwnObject(GameObject g) => NativeSceneObjects.ConstructionSceneryForBridge(g);
         public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && OwnObject(g)).Cast<object>().ToArray();
-        public string Refusal(object target) => !(target is GameObject g) || !Loaded(g) ? "The controller's scene isn't loaded." : !OwnObject(g) ? "Only the Ela Bridge Scenery construction controller has construction segments of its own. For another rail bridge, set the construction segments on its group." : null;
+        public string Refusal(object target) => !(target is GameObject g) || !Loaded(g) ? "The controller's scene isn't loaded." : !OwnObject(g) ? "This controller does not switch parts of a separate bridge. For an integrated controller, set the construction segments on its group." : null;
         static Component Controller(object target) => ConstructionSegmentNative.On(target as GameObject);
         public Placement Placement(object target) {
             var t = ((GameObject)target).transform; var position = NativeInventory.MapPosition(t); var rotation = t.rotation;

@@ -33,7 +33,7 @@ static class InteractiveBuildingTests {
     // The part rule finds the stall's animator itself, as the game's adapter does. Flame is the lantern's filament
     // renderer, which its LanternController turns to the camera and scales every frame: the adapter finds it through
     // SceneObjectRules.DrivenFields and marks it animated, as the fixture does.
-    internal static Node World() => new Node("World", new Node("Large Scenery",
+    internal static Node World() => new Node("World", Node.Scenery(
         new Node("Bryson",
             new Node("Bryson Section House", new Node("Common Standard Tool House", Solid("Cylinder"), Solid("Plane"), Solid("Plane.001")), TrainmanLantern()).With(KeyObject, GlobalKeyObject),
             new Node("Bryson Tower Chance Clayton", new Node("Culling Container",

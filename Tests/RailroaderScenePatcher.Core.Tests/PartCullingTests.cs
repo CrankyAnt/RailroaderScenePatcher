@@ -641,7 +641,7 @@ static class PartCullingTests {
 
     // The paths among listed that are a child object, or stand below one: an object a game-object culler lists
     // there would be one that own culling could have to take over. The hierarchy is built from component rows and the
-    // listed paths; a crossing controller's object belongs to the crossing families, and every object renders or collides.
+    // listed paths. A crossing controller belongs to the crossing families and each leaf has physical presence.
     static string[] ListedChildObjects(IEnumerable<string[]> rows, IEnumerable<string> listed) {
         var world = new Node("World");
         Node At(string path) {
@@ -651,7 +651,7 @@ static class PartCullingTests {
         }
         foreach (var row in rows) At(row[1]).With(row[0]);
         foreach (var path in listed) At(path);
-        void Mark(Node node) { node.Physical = true; node.HasFamily = node.Own.Contains(SceneObjectRules.CrossingController); foreach (var kid in node.Kids) Mark(kid); }
+        void Mark(Node node) { node.Physical = node.Kids.Count == 0; node.HasFamily = node.Own.Contains(SceneObjectRules.CrossingController); foreach (var kid in node.Kids) Mark(kid); }
         Mark(world);
         var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world)).Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path).ToArray();
         return listed.Where(path => parts.Any(part => path == part || path.StartsWith(part + "/", StringComparison.Ordinal))).ToArray();
@@ -667,7 +667,9 @@ static class PartCullingTests {
         Assert(found.Length == 0, "No object a game-object culler lists is a child object: " + String.Join(", ", found));
         // The check finds a listed child object where one exists: a lamp of a shed that is a listed group.
         const string lamp = "World/Large Scenery/Town/Shed/Lamp";
-        var withLamp = ListedChildObjects(rows.Concat(new[] { new[] { "UnityEngine.MeshRenderer", lamp }, new[] { "Helpers.Culling.GameObjectCuller", "World/Large Scenery/Town/Shed" } }), listed.Select(l => l[1]).Concat(new[] { lamp }));
+        var withLamp = ListedChildObjects(rows.Concat(new[] { new[] { "UnityEngine.MeshRenderer", lamp },
+            new[] { "Helpers.Culling.GameObjectCuller", "World/Large Scenery/Town/Shed" },
+            new[] { SceneObjectRules.AreaProgression, "World/Large Scenery/Town" } }), listed.Select(l => l[1]).Concat(new[] { lamp }));
         Assert(withLamp.SequenceEqual(new[] { lamp }), "A listed child object is found: " + String.Join(", ", withLamp));
     }
 

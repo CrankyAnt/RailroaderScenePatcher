@@ -11,11 +11,6 @@ namespace RailroaderScenePatcher.Core {
         // The holder that holds the station map icons. Each icon in it is an entry of
         // the family, and the holder itself gets no row.
         public const string IconsPath = SceneObjectRules.WorldRoot + "/" + SceneObjectRules.MapLabels + "/" + SceneObjectRules.StationIcons;
-        // Whether a map icon at this scene path is a station map icon: one on a direct child of the Station Icons holder,
-        // as SceneObjectRules.Classify reads that holder. Map icons deeper in the holder, and elsewhere, such as those
-        // the game creates for cars and players while it runs, are not.
-        public static bool Listed(string path) =>
-            path != null && path.Length > IconsPath.Length + 1 && path.StartsWith(IconsPath + "/", StringComparison.Ordinal) && path.IndexOf('/', IconsPath.Length + 1) < 0;
         public const string Operations = "Move, rotate, enable, or disable this station map icon. Edit the station's track span, house, and station agent in the Map Editor.";
         public const string Dependency = "Map window: the map shows the icon at its position. Enabling the icon registers it with the map.";
 
@@ -81,7 +76,6 @@ namespace RailroaderScenePatcher.Core {
         public Capability Capability { get; }
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity == null || identity.Component != StationMapIconRules.Component || (identity.Structure != null && identity.Structure != StationMapIconRules.Structure)) return Array.Empty<object>();
-            if (!StationMapIconRules.Listed(identity.Path)) return Array.Empty<object>();
             return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
         public void Preflight(object target) {

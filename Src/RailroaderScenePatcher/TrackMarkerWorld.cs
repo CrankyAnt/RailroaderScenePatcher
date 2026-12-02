@@ -127,9 +127,12 @@ namespace RailroaderScenePatcher {
             if (identity.Component != component) return Array.Empty<object>();
             // The walk goes down the identity's path. While a marker is being enabled its scene is not loaded yet and the
             // scene manager does not list it: then every marker component is searched.
-            if (enablingTarget == null) return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent(marker) != null && belongs(g)).Cast<object>().ToArray();
+            bool InScope(GameObject go) => NativeSceneObjects.ScopeExclusion(go, this is StarterPlacementWorld) == null;
+            if (enablingTarget == null) return BoardScene.LoadedAt(identity.Scene, identity.Path)
+                .Where(g => Loaded(g) && g.GetComponent(marker) != null && InScope(g) && belongs(g)).Cast<object>().ToArray();
             return Resources.FindObjectsOfTypeAll(marker).OfType<Component>().Where(c => c != null).Select(c => c.gameObject).Distinct()
-                .Where(g => VisibleForCheck(g) && g.scene.name == identity.Scene && BoardScene.PathOf(g.transform) == identity.Path && belongs(g)).Cast<object>().ToArray();
+                .Where(g => VisibleForCheck(g) && g.scene.name == identity.Scene && BoardScene.PathOf(g.transform) == identity.Path
+                    && InScope(g) && belongs(g)).Cast<object>().ToArray();
         }
         // The reference scan of a discovery the owner vouches for, or null. The check of a marker reads every field of
         // every loaded component, which is most of a discovery; the Scene Patcher window supplies the scan of the discovery its

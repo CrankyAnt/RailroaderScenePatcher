@@ -43,6 +43,7 @@ namespace RailroaderScenePatcher.Core {
         public static StarterSetups Unreadable(string error) => new StarterSetups(null) { Error = String.IsNullOrEmpty(error) ? "unknown error" : error };
         // Why the setups could not be read, or null.
         public string Error { get; private set; }
+        public IEnumerable<object> Markers => placements.Select(placement => placement.Marker);
         // What the inventory takes from the setups for one marker: what the game needs from its binding, the setups and
         // car placements that read it, and a note when the setups could not be read.
         public StarterReading Reading(object marker, string markerType, bool crossingPad) =>
@@ -53,14 +54,14 @@ namespace RailroaderScenePatcher.Core {
             return holding.Length == 0 ? StarterUse.None : holding.Any(p => p.SetupActive) ? StarterUse.Used : StarterUse.Unused;
         }
         // The family a marker is listed in: Starter placement marker when it is used, none for an unused one, which stays out
-        // of the inventory, and its own family when no setup holds it. A marker below Setups (inSetups) that no setup holds
-        // is a starter placement marker that no setup uses: it stays out of the inventory too. Setups that could not be
+        // of the inventory, and its own family when no setup holds it. A marker with the same holder as a referenced
+        // starter placement marker also stays out when no setup uses it. Setups that could not be
         // read leave every marker its own family.
-        public string Family(object marker, string otherwise, bool inSetups = false) {
+        public string Family(object marker, string otherwise, bool sharesSetupHolder = false) {
             switch (Use(marker)) {
                 case StarterUse.Used: return StarterPlacements.Family;
                 case StarterUse.Unused: return null;
-                default: return inSetups && Error == null ? null : otherwise;
+                default: return sharesSetupHolder && Error == null ? null : otherwise;
             }
         }
         // Every car placement of an active setup that reads the marker, one line each, in the order they were read:

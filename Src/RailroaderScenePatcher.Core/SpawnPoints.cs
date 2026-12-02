@@ -28,10 +28,6 @@ namespace RailroaderScenePatcher.Core {
         public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
         public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
         public const string Dependency = "Player start, rescue, and teleport read this spawn point's placement when they run. Only active spawn points are offered. A start setup reads it even when it's disabled.";
-        // The family of a component below a scene root of this name, or null: every scene spawn point that the inventory
-        // can list at all, wherever it stands.
-        public static string FamilyOf(string componentType, string sceneRoot) =>
-            componentType == Component && SceneObjectRules.ListedBelow(sceneRoot, false) ? Family : null;
         // The binding lines of a spawn point: the name teleport offers, its priority for the default
         // start, and each start setup that names it, by that setup's identifier. A setup without an identifier has no
         // line here: the adapter names it by its object, as the starter placement markers do. When the setups cannot

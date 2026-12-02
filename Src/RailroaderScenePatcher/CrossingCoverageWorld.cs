@@ -30,7 +30,9 @@ namespace RailroaderScenePatcher {
         readonly MethodInfo spanForId, invalidate;
         readonly PropertyInfo isValid, length;
         readonly ConstructorInfo newLocation;
-        readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
+        static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
+        internal static GameObject OwnedRoot(Scene scene) => roots.TryGetValue(scene, out var root) && root != null ? root : null;
+        internal static bool Owns(Component value) => value != null && OwnedRoot(value.gameObject.scene) == value.transform.root.gameObject;
         internal CrossingCoverageWorld() {
             controller = Native.Type(CrossingCoverageScene.ComponentType); span = Native.Type(SpanType); graph = Native.Type(GraphType); segment = Native.Type(SegmentType); location = Native.Type(LocationType);
             if (controller == null || span == null || graph == null || segment == null || location == null) throw new InvalidOperationException("Crossing-coverage prerequisites unavailable");
@@ -60,7 +62,8 @@ namespace RailroaderScenePatcher {
         Component ControllerOf(object target) => ((GameObject)target).GetComponent(controller) ?? throw new InvalidOperationException("The object no longer has a crossing controller");
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != CrossingCoverageScene.ComponentType) return Array.Empty<object>();
-            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent(controller) != null).Cast<object>().ToArray();
+            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent(controller) != null
+                && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         }
         public string PatternProblem(object target) => Problem(target as GameObject);
         // A crossing whose scene is valid but not loaded still exists while the scene loads or unloads; a destroyed one does not.
@@ -120,7 +123,9 @@ namespace RailroaderScenePatcher {
         }
         // The owned spans live under one root per map scene, so they unload with the map. The game never saves the root.
         GameObject Root(Scene scene) {
-            if (roots.TryGetValue(scene, out var root) && root != null) return root;
+            var root = OwnedRoot(scene);
+            if (root != null) return root;
+            foreach (var stale in roots.Where(pair => pair.Value == null).Select(pair => pair.Key).ToArray()) roots.Remove(stale);
             root = new GameObject(RootName) { hideFlags = HideFlags.DontSave };
             SceneManager.MoveGameObjectToScene(root, scene);
             roots[scene] = root;

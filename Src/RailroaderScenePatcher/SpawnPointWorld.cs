@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher {
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         public IReadOnlyList<object> Find(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && g.GetComponent(spawn) != null).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && g.GetComponent(spawn) != null && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         public string Refusal(object target) => Problem(target as GameObject);
         // Why a spawn point cannot be edited now, or null. Shared with the inventory.
         internal static string Problem(GameObject go) {

@@ -19,7 +19,7 @@ static class CoalLoaderTests {
     internal const string Loader = "World/Large Scenery/Robinson Gap Mine/Coal Loader";
     static readonly string[] MineLoaderRenderers = { "Chute", "Cube", "Cube.001", "Cube.002", "Cube.003", "Cube.004", "Cube.005", "Cube.006", "Cube.007", "Cube.008",
         "Post", "Post.001", "Post.002", "Post.003", "Post.004" };
-    internal static Node World() => new Node("World", new Node("Large Scenery", new Node("Robinson Gap Mine",
+    internal static Node World() => new Node("World", Node.Scenery(new Node("Robinson Gap Mine",
         new Node("Coal Loader",
             new Node("Model",
                 new Node("MineLoader", MineLoaderRenderers.Select(name => new Node(name).Solid()).ToArray()).With("UnityEngine.Animator", "RollingStock.Controls.KeyValueBoolAnimator"),
@@ -59,7 +59,7 @@ static class CoalLoaderTests {
             && parts[Loader + "/Model/MineLoader"].Reason == SceneObjectRules.AnimatedParts && parts[Chute].Reason == SceneObjectRules.AnimatedParts,
             "The part rule decides the loader's objects as in any group: " + String.Join("; ", parts.Values.Select(p => p.Path + " " + p.Disposition + " " + p.Reason)));
         // A car loader elsewhere keeps no group out either.
-        var elsewhere = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Tipple", new Node("Chute").With("RollingStock.CarContentSwapper").Solid())))))
+        var elsewhere = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Tipple", new Node("Chute").With("RollingStock.CarContentSwapper").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Tipple");
         Assert(elsewhere.Disposition == GroupDisposition.Group && elsewhere.Reason == null, "A car loader deeper in a group keeps it listed: " + elsewhere.Disposition + " " + elsewhere.Reason);
     }
@@ -190,7 +190,7 @@ static class CoalLoaderTests {
         Assert(SceneObjectRules.Animates(new[] { "UnityEngine.Animator", "RollingStock.Controls.KeyValueBoolAnimator" }) && !SceneObjectRules.Animates(new[] { "UnityEngine.Animator" })
             && !SceneObjectRules.Animates(new[] { "UnityEngine.Light" }) && !SceneObjectRules.Animates(null),
             "A key-value animator marks its object as animated; the game's adapter reads the same list");
-        var verdicts = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Shed",
+        var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Shed",
             new Node("Doors", new Node("Leaf").Solid()).With("UnityEngine.Animator", "RollingStock.Controls.KeyValueBoolAnimator"), new Node("Walls").Solid())))));
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
         const string shed = "World/Large Scenery/Town/Shed";

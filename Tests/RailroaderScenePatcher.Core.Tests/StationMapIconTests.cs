@@ -14,16 +14,15 @@ using RailroaderScenePatcher.Core;
 static class StationMapIconTests {
     static void Assert(bool value, string message) { if (!value) throw new Exception("Station map icons: " + message); }
     const string SceneName = "level4", IconsPath = StationMapIconRules.IconsPath, Bryson = IconsPath + "/Bryson", Cochran = IconsPath + "/Cochran", Whittier = IconsPath + "/Whittier";
-    static Node Icon(string name) => new Node(name, new Node("Text").With("TMPro.TextMeshProUGUI")).With(StationMapIconRules.Component, "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family();
+    static Node Icon(string name) => new Node(name, new Node("Text").With("TMPro.TextMeshProUGUI")).With(StationMapIconRules.Component, "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family();
     internal static Node World() => new Node("World",
         new Node("Map Labels", new Node("Bryson").With("UI.Map.MapLabel").Solid(), new Node("Station Icons", Icon("Bryson"), Icon("Cochran"), Icon("Whittier"))),
-        new Node("Large Scenery", new Node("Bryson", new Node("Bryson House Track", new Node("Platform").Solid()))));
+        Node.Scenery(new Node("Bryson", new Node("Bryson House Track", new Node("Platform").Solid())))).With(SceneObjectRules.WorldTransformer);
 
     public static void Run() {
         GroundMaskTests.HeldMaskFollowsItsHolder("Station map icon", masks => { var icons = new Icons(); return (icons.BrysonIcon, new StationMapIconScene(icons.World, Capability.Unchecked, masks)); }, Doc(Mod("move-icon", Bryson, BrysonTarget)));
         InventoryListsEveryStationMapIconOnce();
         OnlyStationIconsAreListed();
-        ContainerChildrenWithoutMapIconsStayOut();
         IconEditsApplyRepeatAndRestore();
         IconEditsInScenePatchEditing();
         RefusalInScenePatchEditingLeavesTheFile();
@@ -50,18 +49,29 @@ static class StationMapIconTests {
 
     // Only map icons below the Station Icons holder are station map icons; the capability resolves no other target.
     static void OnlyStationIconsAreListed() {
-        Assert(StationMapIconRules.Listed(Bryson), "An icon directly in the scene object that only holds other groups is listed");
-        Assert(!StationMapIconRules.Listed(IconsPath + "/Group/Deep") && !StationMapIconRules.Listed(IconsPath + "/"), "An icon in a subgroup of the scene object that only holds other groups is not listed");
-        Assert(!StationMapIconRules.Listed(IconsPath) && !StationMapIconRules.Listed("World/Map Labels/Bryson") && !StationMapIconRules.Listed("Car/Map Icon") && !StationMapIconRules.Listed(null)
-            && !StationMapIconRules.Listed(IconsPath + " (1)/Bryson"), "The scene object that only holds other groups itself, map labels and runtime icons are not listed");
+        var cases = new[] {
+            (Icon: Icon("Renamed station"), World: true, Signal: false, Runtime: false, Listed: true),
+            (Icon: Icon("Deep icon"), World: true, Signal: false, Runtime: true, Listed: false),
+            (Icon: Icon("Runtime icon"), World: false, Signal: false, Runtime: false, Listed: false),
+            (Icon: Icon("Renamed indicator"), World: true, Signal: true, Runtime: false, Listed: false),
+            (Icon: new Node("No canvas").With(StationMapIconRules.Component), World: true, Signal: false, Runtime: false, Listed: false),
+        };
+        foreach (var item in cases) {
+            item.Icon.Serialized = !item.Runtime;
+            var holder = new Node("Renamed holder", item.Icon);
+            if (item.Signal) holder.With("Track.Signals.CTCSwitchMonitor");
+            var root = new Node("Renamed root", holder);
+            if (item.World) root.With(SceneObjectRules.WorldTransformer);
+            _ = root.Children;
+            _ = holder.Children;
+            Assert(SceneObjectRules.StationIcon(item.Icon) == item.Listed, item.Icon.Name);
+        }
         var f = new Icons();
         Assert(f.Scene.Resolve(Id(Bryson)).Count == 1, "A station map icon resolves");
         Assert(f.Scene.Resolve(new TargetIdentity(SceneName, Bryson, SceneObjects.ComponentType, SceneObjects.Structure)).Count == 0
             && f.Scene.Resolve(new TargetIdentity(SceneName, Bryson, StationMapIconRules.Component, ChildObjects.Structure)).Count == 0, "Another component or structure does not resolve");
-        f.World.Objects["World/Map Labels/Bryson"] = new List<object> { new FakeIcon() };
-        Assert(f.Scene.Resolve(new TargetIdentity(SceneName, "World/Map Labels/Bryson", StationMapIconRules.Component, StationMapIconRules.Structure)).Count == 0, "A map icon outside the scene object that only holds other groups does not resolve");
         // A group elsewhere that holds a map icon is not moved as a whole, without a ticket.
-        var held = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Depot", new Node("Icon").With(StationMapIconRules.Component), new Node("Shell").Solid())))))
+        var held = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Icon").With(StationMapIconRules.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(held.Disposition == GroupDisposition.InspectionOnly && held.Reason == SceneObjectRules.MapIconReason
             && CommandBand.GroupInspectionOnly(held, SceneObjectRules.Family) == "Not editable as a group: " + SceneObjectRules.MapIconReason, "A group with a map icon elsewhere states why it is left out: " + held.Reason);
@@ -69,30 +79,12 @@ static class StationMapIconTests {
         Assert(SceneObjectRules.MapIconReason.IndexOf("family", StringComparison.OrdinalIgnoreCase) < 0 && SceneObjectRules.MapIconReason.IndexOf("edited", StringComparison.OrdinalIgnoreCase) < 0,
             "The map icon reason promises no edit: " + SceneObjectRules.MapIconReason);
         // The station click spot is a child of the station group. The native map editor edits it.
-        var spot = SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Town", new Node("Depot", new Node("Click").With("Model.StationAgent"), new Node("Shell").Solid())))))
+        var spot = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Click").With("Model.StationAgent"), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(spot.Reason == SceneObjectRules.StationAgentReason && CommandBand.GroupInspectionOnly(spot, SceneObjectRules.Family) == "Not editable as a group: " + SceneObjectRules.StationAgentReason,
             "A group with a station click spot reads Not editable as a group: " + spot.Reason);
         Assert(CommandBand.InspectionOnly(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
         Assert(RecoveryGuidance.Guide("Object", null, StationMapIconRules.Structure).Value == "moving-station-map-icons.md", "A failed icon edit opens the station map icon guide");
-    }
-
-    // Only a direct child of the Station Icons holder that carries a map icon is an icon. A child without one is not
-    // listed, and neither is a subgroup that holds an icon: no editable group, no inspection-only row, and no row for the
-    // icon inside it, which Listed does not accept either.
-    static void ContainerChildrenWithoutMapIconsStayOut() {
-        var verdicts = SceneObjectRules.Classify(new Node("World", new Node("Map Labels", new Node("Station Icons",
-            Icon("Bryson"),
-            new Node("Backdrop").With("UnityEngine.MeshRenderer").Solid(),
-            new Node("Group", Icon("Nested")).Solid()))));
-        Assert(verdicts.Single(v => v.Path == Bryson).Disposition == GroupDisposition.ExistingFamily, "The icon keeps its family");
-        foreach (var path in new[] { IconsPath + "/Backdrop", IconsPath + "/Group" }) {
-            var verdict = verdicts.SingleOrDefault(v => v.Path == path);
-            Assert(verdict?.Disposition == GroupDisposition.NotListed && verdict.Reason == SceneObjectRules.MapLabel, path + " is not listed: " + verdict?.Disposition + " " + verdict?.Reason);
-        }
-        Assert(!verdicts.Any(v => v.Path == IconsPath + "/Group/Nested"), "The icon in a subgroup gets no verdict");
-        Assert(!verdicts.Any(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly), "Nothing in the scene object that only holds other groups is an editable or inspection-only group");
-        Assert(!StationMapIconRules.Listed(IconsPath + "/Group/Nested"), "The nested icon is in no family");
     }
 
     // A preflight refusal in scene patch editing changes neither the icon nor the scene patch file, and nothing waits to be saved.
@@ -181,7 +173,7 @@ static class StationMapIconTests {
         var icon = (FakeIcon)f.World.Objects[made].Single();
         Assert(Near(f.At(icon), CochranTarget) && f.World.Registered.Contains(icon), "The duplicated icon stands at its placement and the map shows it");
         Assert(Near(f.At(f.BrysonIcon), BrysonAuthored) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is: " + f.Where());
-        Assert(StationMapIconRules.Listed(made) && !ScenePlaces.SourcesOf(made, new[] { CochranTarget[0], CochranTarget[2] }).Any(), "It is a station map icon that names no place and no station");
+        Assert(f.Scene.Resolve(Id(made)).Count == 1 && !ScenePlaces.SourcesOf(made, new[] { CochranTarget[0], CochranTarget[2] }).Any(), "It is a station map icon that names no place and no station");
         // It takes the edits of its family, and Remove modification takes it off the map.
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = doc }, LoadedMod.PatcherId, "author/pack");
         Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");

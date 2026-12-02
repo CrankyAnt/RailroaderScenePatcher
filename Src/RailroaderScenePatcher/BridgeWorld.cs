@@ -12,9 +12,8 @@ using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // The retained Ela bridge pattern: a renderer-culler root whose descendants hold the bridge colliders.
-    // Generated trestles belong to track segments and the construction-scenery controller sits beside the
-    // bridge; both are separate scenery that a bridge placement must leave unchanged.
+    // A renderer-culler root whose descendants hold the bridge colliders and the construction controller's targets.
+    // Generated trestles and the separate construction controller stay in place when the bridge moves.
     internal sealed class BridgeWorld : IBridgeWorld {
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
@@ -40,10 +39,10 @@ namespace RailroaderScenePatcher {
             return field.GetValue(owner);
         }
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridgePath(BoardScene.PathOf(g.transform));
+        static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridge(g);
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity.Component != BoardScene.CullerType || !NativeSceneObjects.IsBridgePath(identity.Path)) return Array.Empty<object>();
-            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent(culler) != null).Cast<object>().ToArray();
+            if (identity.Component != BoardScene.CullerType) return Array.Empty<object>();
+            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(IsSupported).Cast<object>().ToArray();
         }
         public void CheckPattern(object target) {
             var problem = PatternProblem(target as GameObject);

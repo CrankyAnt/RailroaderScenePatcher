@@ -293,7 +293,7 @@ A station map icon has no mesh in the world: the map draws its image on the map 
 
 ## Implement the station map icon capability
 
-`StationMapIconScene` implements `IScene`, `IVersionedScene` and `IRelationshipScene` over `IMapIconWorld`, which `MapIconWorld` implements with Unity. Its target component is `UI.Map.MapIcon` and its structure `station-map-icon-v1` (`StationMapIconRules`). `Resolve` takes only a path directly in `World/Map Labels/Station Icons` (`StationMapIconRules.Listed`), the same objects that `SceneObjectRules.Classify` makes candidates there, so the map icons the game creates for cars and players never resolve.
+`StationMapIconScene` implements `IScene`, `IVersionedScene` and `IRelationshipScene` over `IMapIconWorld`, which `MapIconWorld` implements with Unity. Its target component is `UI.Map.MapIcon` and its structure is `station-map-icon-v1`. The native adapter resolves the exact saved identity and checks the same scene, Canvas and world-transform facts that the inventory uses for station icons (`SceneObjectRules.StationIcon`).
 
 - `MapIconWorld.Problem` refuses an unloaded scene, an object outside the Station Icons object, missing scripts, rigidbodies and any culler (`Helpers.Culling.*`, `Helpers.SimpleCuller`) in the icon's own hierarchy, because the capability moves no culling sphere; another icon stays editable. The inventory shows the same reason under Supported edits.
 - `Observe` returns a `MapIconObservation`: the icon's own placement in map coordinates and `activeSelf`, `activeInHierarchy`, its parent object, and whether `MapBuilder.Shared._mapIcons` holds its `MapIcon`, or null while there is no map builder.

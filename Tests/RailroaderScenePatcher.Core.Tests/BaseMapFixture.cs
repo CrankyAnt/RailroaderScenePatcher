@@ -27,7 +27,7 @@ sealed class BaseMapObject {
 sealed class BaseMapFixture {
     public readonly List<BaseMapObject> Objects = new List<BaseMapObject>();
     public readonly List<PlaceSource> MapData = new List<PlaceSource>();
-    public readonly Node World = new Node("World");
+    public readonly Node World = new Node("World").With(SceneObjectRules.WorldTransformer);
     public ScenePlaces Places;
     public IReadOnlyList<SceneObjectVerdict> Verdicts;
     readonly string[] lines; readonly string file;

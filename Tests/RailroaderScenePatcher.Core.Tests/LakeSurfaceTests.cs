@@ -18,7 +18,7 @@ static class LakeSurfaceTests {
         Fontana1 = "World/Rivers/Fontana Lake (1)", Fontana2 = "World/Rivers/Fontana Lake (2)";
     const string Lake = "LakePolygon", Renderer = "UnityEngine.MeshRenderer", Culler = "Helpers.Culling.RendererCuller";
     internal static Node World() => new Node("World",
-        new Node("Large Scenery", new Node("Whittier",
+        Node.Scenery(new Node("Whittier",
             new Node("Whittier Log Pond", new Node("Whittier Saw Mill Log Pond").With(Lake, Renderer).Solid(), new Node("LogPond").With("Scenery.LogPond")),
             new Node("Whittier Saw Mill Culled", new Node("Saw Shed").Solid()))),
         new Node("Rivers",
@@ -56,7 +56,7 @@ static class LakeSurfaceTests {
         Assert(SceneObjectRules.PartName(LogPond, Logs) == "Whittier Log Pond / LogPond", "The logs are named with their group");
         // The logs have no renderer or collider in the scene: they count as physical presence, as a storage pile does,
         // so a log pond root that holds only its logs is still a listed group.
-        var bare = At(SceneObjectRules.Classify(new Node("World", new Node("Large Scenery", new Node("Whittier", new Node("Whittier Log Pond", new Node("LogPond").With("Scenery.LogPond")))))), LogPond);
+        var bare = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Log Pond", new Node("LogPond").With("Scenery.LogPond")))))), LogPond);
         Assert(bare?.Disposition == GroupDisposition.Group, "The logs alone give the log pond physical presence: " + bare?.Disposition + " " + bare?.Reason);
     }
 

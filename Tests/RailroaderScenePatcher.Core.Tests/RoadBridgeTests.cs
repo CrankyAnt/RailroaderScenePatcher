@@ -36,7 +36,7 @@ static class RoadBridgeTests {
         }
         folders["Roads Bryson"].Add(new Node("US19 Gov Island", island.ToArray()));
         var towns = new[] { "Almond", "Nantahala" }.Select(town => new Node(town, folders[town].ToArray())).ToArray();
-        return new Node("World", new[] { new Node("Large Scenery", towns) }.Concat(folders.Where(f => f.Key.StartsWith("Roads ", StringComparison.Ordinal)).Select(f => new Node(f.Key, f.Value.ToArray()))).ToArray());
+        return new Node("World", new[] { Node.Scenery(towns) }.Concat(folders.Where(f => f.Key.StartsWith("Roads ", StringComparison.Ordinal)).Select(f => new Node(f.Key, f.Value.ToArray()))).ToArray());
     }
     static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 

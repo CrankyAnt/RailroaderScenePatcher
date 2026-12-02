@@ -17,11 +17,30 @@ namespace RailroaderScenePatcher {
             MastFamily = ExistingEquipmentScene.MastFamily, BellFamily = ExistingEquipmentScene.BellFamily;
 
         static Component Get(GameObject go, string type) => TrackMarkerWorld.Get(go, type);
-        // A copy of the supported bridge may resolve under its source path with a mod object mark.
-        internal static bool IsBridgePath(string path) => ModObjects.Plain(path) == "World/Large Scenery/Ela/Ela Bridge";
-        internal static bool IsConstructionSceneryPath(string path) => path == "World/Large Scenery/Ela/Ela Bridge Scenery";
+        static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
+        internal static string ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
+        internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
+        static readonly Type constructionType = Native.Type(ConstructionScenery);
+        static Dictionary<GameObject, GameObject> separateConstruction;
+        static int constructionFrame = -1;
+        static IReadOnlyDictionary<GameObject, GameObject> SeparateConstruction() {
+            if (separateConstruction != null && constructionFrame == Time.frameCount) return separateConstruction;
+            var found = new Dictionary<GameObject, GameObject>();
+            if (constructionType != null)
+                foreach (var controller in Resources.FindObjectsOfTypeAll(constructionType).OfType<Component>()) {
+                    if (controller == null || !TrackMarkerWorld.Loaded(controller.gameObject)) continue;
+                    if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
+                        found[controller.gameObject] = root.Transform.gameObject;
+                }
+            constructionFrame = Time.frameCount;
+            return separateConstruction = found;
+        }
+        internal static bool ConstructionSceneryForBridge(GameObject go) => go != null && SeparateConstruction().ContainsKey(go);
+        internal static bool IsBridge(GameObject go) {
+            if (go == null || ScopeExclusion(go) != null) return false;
+            return ModObjectWorld.IsBridgeCopy(go) || (Get(go, BoardScene.CullerType) != null && SeparateConstruction().Values.Contains(go));
+        }
 
-        const string PhotoController = "RollingStock.BuilderPhotoController";
         internal static string MarkerKind(Component marker) { try { return Convert.ToString(NativeInventory.Field(marker, "type"), CultureInfo.InvariantCulture); } catch { return null; } }
         // The markers a builder photo rig holds, read once per discovery.
         static HashSet<object> photoMarkers;
@@ -29,7 +48,7 @@ namespace RailroaderScenePatcher {
             if (photoMarkers != null && !again) return photoMarkers;
             var found = new HashSet<object>();
             try {
-                var type = Native.Type(PhotoController);
+                var type = Native.Type(SceneObjectRules.PhotoController);
                 if (type != null) foreach (var rig in Resources.FindObjectsOfTypeAll(type)) {
                     var held = rig == null ? null : NativeInventory.Field(rig, "marker") as Component;
                     if (held != null) found.Add(held);
@@ -41,35 +60,40 @@ namespace RailroaderScenePatcher {
         // classified by them, as it takes the reference scan of that discovery. Setups that could not be read classify
         // no marker as a starter placement marker; every marker then carries a note that says so.
         static StarterSetups starters = new StarterSetups(null);
+        static HashSet<Transform> starterHolders = new HashSet<Transform>();
         // Why the last discovery could not read the setups, or null: the Refresh reports it.
         internal static string StartersError => starters.Error;
         internal static void ReadStarters() {
             try { starters = TrackMarkerWorld.StarterSetups(); }
             catch (Exception e) { starters = StarterSetups.Unreadable(e.GetBaseException().Message); }
+            starterHolders = new HashSet<Transform>(starters.Markers.OfType<Component>()
+                .Where(marker => marker != null && marker.transform.parent != null).Select(marker => marker.transform.parent));
         }
         internal static string FamilyOf(Component c) {
             var type = c.GetType().FullName; var go = c.gameObject;
-            // Every object below a scene root that holds signals, CTC and interlocking, game logic, native operations data or
-            // editor helpers stays out; a starter placement marker below Setups keeps its family.
-            if (!SceneObjectRules.ListedBelow(c.transform.root.name, type == Marker)) return null;
+            if (!(c is Transform) && type != Milepost && type != SpawnPoints.Component && type != Marker && type != Span
+                && type != Crossing && type != ExistingEquipmentScene.MastComponent && type != ExistingEquipmentScene.GateComponent
+                && type != ExistingEquipmentScene.BellComponent && type != BoardScene.CullerType
+                && type != ConstructionScenery && type != StationMapIconRules.Component) return null;
+            var starter = type == Marker && starters.Use(c) == StarterUse.Used;
+            if (SceneObjectRules.ScopeExclusion(Facts(go), starter) != null) return null;
             // A top scene object of the scene object rule, and a part of a listed group, is listed through its transform, and
             // so is the crossing object of a crossing without signals, which its outliner node stands for.
             if (c is Transform) return TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null);
             if (type == Milepost) return "Milepost";
-            if (SpawnPoints.FamilyOf(type, c.transform.root.name) is string spawnFamily) return spawnFamily;
+            if (type == SpawnPoints.Component) return SpawnPoints.Family;
             if (type == Marker) {
                 // Kinds the inventory does not list: signals, map objects whose track anchor the native map editor owns, and
                 // the builder photo marker. A milepost's marker is part of the Milepost row.
-                if (!BindingRules.Listed(MarkerKind(c), Get(go, SceneObjectRules.MapObject) != null, PhotoMarkers().Contains(c)) || Get(go, Milepost) != null) return null;
-                // A marker an active setup's car placement holds is a starter placement marker; one only inactive
-                // setups hold, or one below Setups that no setup holds, is never read and stays out of the inventory. A
-                // marker elsewhere that no setup holds keeps its kind: a crossing pad's marker or a Generic track marker; a
-                // marker of another type is not listed.
-                return starters.Family(c, SceneFamilies.OfMarker(MarkerKind(c), Get(go, "Track.TrackCurveMeshBuilder") != null), c.transform.root.name == SceneObjectRules.Setups);
+                var kind = MarkerKind(c);
+                if (!BindingRules.Listed(kind, false, PhotoMarkers().Contains(c)) || Get(go, Milepost) != null) return null;
+                // A car placement's reference also identifies the holder of its setup's markers.
+                return starters.Family(c, SceneFamilies.OfMarker(kind, Get(go, SceneObjectRules.PadBuilder) != null), starterHolders.Contains(c.transform.parent));
             }
             // A span the game builds from the map's operations data is not serialized and stays with the native map
             // editor; the spans this patcher adds for a crossing are listed.
-            if (type == Span) return SceneObjectRules.SpanListed(!Transient(c.transform, null), c.transform.root.name == CrossingCoverageWorld.RootName) ? "Track span" : null;
+            if (type == Span) return SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
+                CrossingDeviceWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null;
             if (type == Crossing) return "Grade crossing controller";
             // A crossing mast is one entry: its light object. The gate on a child of that object is a part of the
             // entry and gets no row. A gate that stands on no light object stays visible as a mast that does not
@@ -78,17 +102,17 @@ namespace RailroaderScenePatcher {
                 if (type == ExistingEquipmentScene.BellComponent) return BellFamily;
                 return type == ExistingEquipmentScene.GateComponent && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
             }
-            if (type == BoardScene.CullerType && IsBridgePath(BoardScene.PathOf(c.transform))) return SceneFamilies.Bridge;
+            if (type == BoardScene.CullerType && IsBridge(go)) return SceneFamilies.Bridge;
             if (type == BoardScene.CullerType && Get(go, BoardScene.MaskType) != null && Get(go, Marker) == null) return "Location sign";
-            if (type == ConstructionScenery && IsConstructionSceneryPath(BoardScene.PathOf(c.transform))) return CommandBand.ConstructionSceneryFamily;
-            if (type == StationMapIconRules.Component && StationMapIconRules.Listed(BoardScene.PathOf(c.transform))) return StationMapIconRules.Family;
+            if (type == ConstructionScenery && ConstructionSceneryForBridge(go)) return CommandBand.ConstructionSceneryFamily;
+            if (type == StationMapIconRules.Component && StationIcon(go)) return StationMapIconRules.Family;
             return null;
         }
         internal static void RefreshPhotoMarkers() => PhotoMarkers(true);
         internal static StarterReading StarterReading(Component marker, string kind, bool pad) => starters.Reading(marker, kind, pad);
 
         internal static bool IsCrossingObject(GameObject go) {
-            if (go == null || !TrackMarkerWorld.Loaded(go)) return false;
+            if (go == null || !TrackMarkerWorld.Loaded(go) || ScopeExclusion(go) != null) return false;
             var controller = Native.Type(CrossingCoverageScene.ComponentType); var marker = Native.Type(TrackMarkerWorld.MarkerType);
             if ((controller != null && go.GetComponentInParent(controller) != null) || (marker != null && go.GetComponent(marker) != null)) return false;
             return ModObjectWorld.IsModObject(go) || CrossingObjectWorld.PadMarkers(go).Any();
@@ -173,8 +197,11 @@ namespace RailroaderScenePatcher {
                 var scenery = Get(controller, ConstructionScenery);
                 if (scenery == null) return Array.Empty<GameObject>();
                 var found = new List<GameObject>();
-                if (NativeInventory.Field(scenery, "entries") is IEnumerable entries)
-                    foreach (var entry in entries) if (entry != null && NativeInventory.Field(entry, "targets") is GameObject[] targets) found.AddRange(targets.Where(target => target != null));
+                if (!(NativeInventory.Field(scenery, "entries") is IEnumerable entries)) return null;
+                foreach (var entry in entries) {
+                    if (entry == null || !(NativeInventory.Field(entry, "targets") is GameObject[] targets)) return null;
+                    found.AddRange(targets.Where(target => target != null).Select(target => GroupWorld.HeldThrough(target) ?? target));
+                }
                 return found.Distinct().ToArray();
             } catch (Exception e) {
                 SkipGroup(controller, "its construction targets could not be read: " + e.GetBaseException().Message);
@@ -231,7 +258,7 @@ namespace RailroaderScenePatcher {
         static int verdictFrame = -1;
         // The transforms the game animates below the loaded World roots, read with the verdicts.
         static HashSet<Transform> driven = new HashSet<Transform>();
-        internal static void Invalidate() { verdicts = null; verdictKey = null; }
+        internal static void Invalidate() { verdicts = null; verdictKey = null; separateConstruction = null; }
         internal static IReadOnlyDictionary<GameObject, SceneObjectVerdict> Verdicts() {
             // One check of the hierarchy per frame serves every question asked in it.
             if (verdicts != null && verdictFrame == Time.frameCount) return verdicts;
@@ -243,7 +270,7 @@ namespace RailroaderScenePatcher {
                 if (!scene.IsValid() || !scene.isLoaded) continue;
                 key.Append(scene.handle).Append(':');
                 foreach (var root in scene.GetRootGameObjects())
-                    if (root != null && root.name == SceneObjectRules.WorldRoot) { worlds.Add(root); Signature(root.transform, 0, key); }
+                    if (root != null && Get(root, SceneObjectRules.WorldTransformer) != null) { worlds.Add(root); Signature(root.transform, 0, key); }
                 key.Append(';');
             }
             var text = key.ToString();
@@ -306,11 +333,10 @@ namespace RailroaderScenePatcher {
         // The identity of the objects from World down to the top scene objects: World, its holders, the objects for each place below
         // World/Large Scenery and the candidates below them.
         // Objects below the candidates, such as the children of a crossing holder, are read again at the next whole discovery.
-        static void Signature(Transform t, int depth, System.Text.StringBuilder key, int limit = 2) {
+        static void Signature(Transform t, int depth, System.Text.StringBuilder key) {
             key.Append(t.GetInstanceID()).Append(',');
-            if (depth == 1 && t.name == SceneObjectRules.LargeScenery) limit = 3;
-            if (depth >= limit) return;
-            for (var i = 0; i < t.childCount; i++) Signature(t.GetChild(i), depth + 1, key, limit);
+            if (depth >= 3) return;
+            for (var i = 0; i < t.childCount; i++) Signature(t.GetChild(i), depth + 1, key);
             key.Append('/');
         }
         // Each candidate of the rule and each scene object below a listed top scene object, as its scene path with its verdict,
@@ -374,6 +400,20 @@ namespace RailroaderScenePatcher {
             }
             internal HierarchyNode(Transform transform, HashSet<Transform> driven) { Transform = transform; this.driven = driven; }
             public string Name => Transform.name;
+            public IHierarchyNode Parent => Transform.parent == null ? null : new HierarchyNode(Transform.parent, driven);
+            public bool DirectionalLight => Transform.GetComponents<Light>().Any(light => light.type == LightType.Directional);
+            public bool Collider => Transform.GetComponent<Collider>() != null;
+            public bool PatcherOwned => ModObjectWorld.IsModObject(Transform.gameObject);
+            public override bool Equals(object obj) => obj is HierarchyNode node && Transform == node.Transform;
+            public override int GetHashCode() => Transform.GetHashCode();
+            public IReadOnlyList<IHierarchyNode> ConstructionTargets {
+                get {
+                    var targets = NativeSceneObjects.ConstructionTargets(Transform.gameObject);
+                    return targets == null || targets.Any(target => target.scene != Transform.gameObject.scene)
+                        ? Array.Empty<IHierarchyNode>()
+                        : targets.Select(target => (IHierarchyNode)new HierarchyNode(target.transform, driven)).ToArray();
+                }
+            }
             void Read() {
                 if (components != null) return;
                 var own = Transform.GetComponents<Component>();

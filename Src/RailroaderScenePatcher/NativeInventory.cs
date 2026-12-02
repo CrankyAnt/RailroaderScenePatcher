@@ -45,8 +45,7 @@ namespace RailroaderScenePatcher {
             var roots = new List<GameObject> { target };
             var found = new List<SceneObservation>();
             foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(target)) found.Add(observer(transform, family));
-            if (Get(target, Crossing) != null)
-                roots.AddRange(target.scene.GetRootGameObjects().Where(root => root != null && root.name == CrossingCoverageWorld.RootName));
+            if (Get(target, Crossing) != null && CrossingCoverageWorld.OwnedRoot(target.scene) is GameObject coverage) roots.Add(coverage);
             foreach (var root in roots)
                 foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true)) {
                     if (!Loaded(component)) continue;
@@ -733,7 +732,7 @@ namespace RailroaderScenePatcher {
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
                 originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
-                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true);
+                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c));
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();
