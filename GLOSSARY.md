@@ -237,7 +237,7 @@ An entry in a scene patch file, identified by its modification ID, that holds th
 A supplying mod's declared dependency on the patcher, with the minimum patcher version that the mod requires.
 
 **Fixed placement**:
-Physical placement independent of any track, fixed in map coordinates for a scene object. A child object's recorded fixed placement is its placement when its scene object is at its map placement, and the child moves with that scene object at the same relative placement.
+Physical placement independent of any track, fixed in map coordinates for a scene object. The recorded fixed placement of a child object in its complex is its placement when its scene object is at its map placement, and the child moves with that scene object at the same relative placement. That of a separate child object is in map coordinates.
 
 **Owned state**:
 State that a supplying mod's coherent operation constructs or registers, such as an owned span or an added object. Cleanup removes only owned state.
@@ -285,6 +285,16 @@ _Avoid_: Other
 **Kind**:
 What tells the objects of one category apart, such as Rail bridges and Road bridges under Bridge, or Speed signs and Whistle signs under Sign.
 
+**Characteristic**:
+What a scene object shows by itself, such as one of its components, a field value or its shape.
+_Avoid_: Property, feature
+
+**Relationship**:
+A link between a scene object and another object: its place below or above it, or a reference that one holds to the other.
+
+**Name fallback**:
+A word in a scene object's name that fills its category or kind where no characteristic or relationship settles it. It decides nothing else.
+
 **Place**:
 A place on the map that the game names, such as Alarka Jct or Connelly Creek, and at which a scene object stands.
 
@@ -301,11 +311,19 @@ A track span in native map data, which the native map editor edits, such as indu
 A spawn in native map data, which the native map editor edits and calls Spawn. It is distinct from a scene spawn point.
 
 **Complex**:
-A top scene object with the child objects below it. Beyond 125 metres, Scene Patcher shows the complex with one square marker and, within the frame distance, one object frame. Its choice list offers the complex itself and its eligible objects. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
+A top scene object with the child objects below it. Beyond 125 metres, Scene Patcher shows the complex with one square marker and, within the frame distance, one object frame. Its choice list offers the complex itself and its eligible objects. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Only child objects that the game holds under one top scene object form a complex, and only within its group range. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
 _Avoid_: Cluster
 
+**Group range**:
+The distance of about 373 metres within which the child objects of a complex lie: the diagonal of a 1920 × 1080 view straight down from a strategy camera 250 metres away.
+_Avoid_: Group radius
+
+**Separate child object**:
+A child object outside its complex's group range, by the map's placement or because a modder placed it there. Scene Patcher treats it as an object of its own: what a modder does with the complex leaves it as it is. The window calls it a separate part.
+_Avoid_: Loose part
+
 **Child object**:
-A scene object below a top scene object, in the same complex, that can receive its own physical placement or activity. The window calls a child object a "part". A component or mesh inside one scene object is not a child object. A child object that only carries a simple culler (the game's SimpleCuller) and has no renderer, collider, light, storage pile or log pond of its own is not an editable child object: the child objects it holds stay listed and are edited under their top scene object.
+A scene object below a top scene object that can receive its own physical placement or activity. The window calls a child object a "part". A component or mesh inside one scene object is not a child object. A child object that only carries a simple culler (the game's SimpleCuller) and has no renderer, collider, light, storage pile or log pond of its own is not an editable child object: the child objects it holds stay listed and are edited under their top scene object.
 
 **Game culler**:
 A game component that culls the objects it covers: the object it stands on, the renderers below it, or the objects on its list. Its three kinds are the simple culler, the renderer culler and the game-object culler.
@@ -343,11 +361,14 @@ _Avoid_: Water surface
 **Log pond**:
 The game's bulk scenery component for an industry's logs on water, in an industry storage display beside its lake surface.
 
+**Rail bridge**:
+A bridge that carries track, under Bridge in the kind Rail bridges.
+
 **Rail bridge construction**:
 A rail bridge whose top scene object holds a construction controller, which shows or hides its child objects as its construction segments change. It is a complex and needs its construction segments.
 
 **Road bridge**:
-A bridge for a road, a complex whose top scene object holds no construction controller. It is not a rail bridge construction.
+A bridge for a road, a complex whose top scene object holds no construction controller. It is not a rail bridge.
 _Avoid_: Road bridge construction
 
 **Construction segment**:
