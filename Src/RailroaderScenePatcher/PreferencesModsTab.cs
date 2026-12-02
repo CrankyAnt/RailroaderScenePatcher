@@ -88,7 +88,11 @@ namespace RailroaderScenePatcher {
                 lock (list) sections = list.ToArray();
                 foreach (var draw in sections) {
                     try { draw(scroll); }
-                    catch (Exception e) { PatcherLog.Warning("A mod's section in Preferences > Mods couldn't be drawn. " + PatcherLog.ReportToAuthor, e); }
+                    catch (Exception e) {
+                        var report = ReferenceEquals(draw, section) ? PatcherLog.ReportToAuthor : PatcherLog.ReportToModAuthor;
+                        var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
+                        PatcherLog.Warning((owner ?? "A mod") + " couldn't draw its section in Preferences > Mods. " + report, e);
+                    }
                 }
             });
         }
@@ -114,7 +118,11 @@ namespace RailroaderScenePatcher {
     internal sealed class SettingsFile : ISettingsStore {
         readonly string path;
         internal SettingsFile(string path) { this.path = path; }
-        public string Read() => path != null && File.Exists(path) ? File.ReadAllText(path) : null;
+        public string Read() {
+            if (path == null) return null;
+            try { return File.ReadAllText(path); }
+            catch (FileNotFoundException) { return null; }
+        }
         public void Write(string text) {
             if (path == null) throw new InvalidOperationException("the patcher's mod folder is unknown");
             var temporary = path + ".tmp";

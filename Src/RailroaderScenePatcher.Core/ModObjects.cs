@@ -90,6 +90,7 @@ namespace RailroaderScenePatcher.Core {
         public static string FallbackWarning(string scenePatchFile, string id, string original, string instance) =>
             "The patcher built mod object " + id + " in " + scenePatchFile + " from " + instance + " because its source " + original + " isn't in the loaded map.";
         public const string Taken = "Another object already has this mod object's path.";
+        public const string UnfinishedRemoval = "The unfinished mod object still needs to be removed.";
         public const string NeedsMarkerId = "Invalid mod object: a mod object that is a scene marker needs a marker ID of its own.";
         // The member of a duplicated spawn point's modification that holds its teleport name, and its refusals.
         public const string TeleportNameMember = "teleportName";

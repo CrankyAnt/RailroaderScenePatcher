@@ -19,7 +19,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
 if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }

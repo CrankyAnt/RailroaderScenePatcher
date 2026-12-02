@@ -268,7 +268,7 @@ namespace RailroaderScenePatcher.Core {
             if (overview == null) { outcome.Error = "There is no open Import"; return outcome; }
             if (!overview.Ready) { outcome.Error = overview.ApplyRefusal; return outcome; }
             var original = scenePatchFile;
-            var snapshots = new List<Tuple<object, object>>();
+            var snapshots = new List<(object Target, object Snapshot, ObjectState Before)>();
             var mutationStarted = false;
             try {
                 if (Blocked != null) throw new InvalidOperationException(Blocked);
@@ -329,7 +329,12 @@ namespace RailroaderScenePatcher.Core {
                         targets.Add(Tuple.Create(identity, resolved));
                     }
                 }
-                foreach (var target in targets) { engine.Underlying(target.Item2); snapshots.Add(Tuple.Create(target.Item2, scene.Capture(target.Item2))); }
+                foreach (var target in targets) {
+                    engine.Underlying(target.Item2);
+                    ObjectState before;
+                    try { before = scene.Read(target.Item2); } catch { before = null; }
+                    snapshots.Add((target.Item2, scene.Capture(target.Item2), before));
+                }
                 var modifications = merged.Modifications;
                 engine.Plan(modifications, scenePatchFileKey);
                 try {
@@ -368,15 +373,35 @@ namespace RailroaderScenePatcher.Core {
                 outcome.Applied = true;
             } catch (Exception e) {
                 scenePatchFile = original;
-                var unverified = false;
-                foreach (var snapshot in mutationStarted ? snapshots : Enumerable.Empty<Tuple<object, object>>()) {
+                var incomplete = new List<string>();
+                foreach (var snapshot in snapshots) {
+                    if (!mutationStarted) break;
                     var restored = false;
-                    try { restored = scene.Restore(snapshot.Item1, snapshot.Item2); } catch { }
-                    if (!restored) { engine.SetUnsafe(snapshot.Item1, true); unverified = true; }
+                    Exception restoreError = null;
+                    try {
+#if SCENE_PATCHER_FAULTS
+                        FaultInjection.TripRestoration();
+#endif
+                        restored = scene.Restore(snapshot.Target, snapshot.Snapshot);
+                    } catch (Exception r) { restoreError = r; }
+                    if (restored) continue;
+                    var left = Core.RemainingState.Describe(snapshot.Before, () => scene.Read(snapshot.Target), PatcherLog.Reason(restoreError));
+                    engine.SetUnsafe(snapshot.Target, true, left);
+                    incomplete.AddRange(left);
                 }
-                outcome.Error = "Scene patch editing is back as it was before Import. " + ScenePatchFile.Sentence(PatcherLog.Reason(e)) + "."
-                    + (unverified ? " Cleanup could not be verified; the affected objects stay guarded until Recheck or a Map Editor reload." : "");
+                var reason = ScenePatchFile.Sentence(PatcherLog.Reason(e)) + ".";
+                if (incomplete.Count > 0) {
+                    outcome.Failure = FailureKind.IncompleteCleanup;
+                    outcome.Remaining = incomplete;
+                    outcome.Error = "Cleanup is incomplete. Some objects may still have changes from Import. " + reason + " " + WindowGuidance.Recheck;
+                } else {
+                    outcome.Failure = mutationStarted ? FailureKind.Restored : FailureKind.Refused;
+                    outcome.Error = "Scene patch editing is back as it was before Import. " + reason;
+                }
             }
+#if SCENE_PATCHER_FAULTS
+            finally { FaultInjection.EndAttempt(); }
+#endif
             if (outcome.Applied) { try { OutstandingMayHaveChanged?.Invoke(); } catch { } }
             return outcome;
         }

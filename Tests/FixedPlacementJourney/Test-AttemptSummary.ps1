@@ -14,7 +14,7 @@ try {
         $lines+=$record|ConvertTo-Json -Compress -Depth 5
     }
     [IO.File]::WriteAllText($path,($lines -join "`n")+"`n")
-    $result=& "$PSScriptRoot/Summarize-Attempts.ps1" -ObservationPath $path -ProcessId 123 -EngineRuntimeId 42 -LoadId current|ConvertFrom-Json
+    $result=& "$PSScriptRoot/../../Tools/FixedPlacementJourney/Summarize-Attempts.ps1" -ObservationPath $path -ProcessId 123 -EngineRuntimeId 42 -LoadId current|ConvertFrom-Json
     # The game's line ends with its properties, as Railroader 0.6.3 writes them: " { ModPack: "crankyant/scene-patcher" }".
     if(@($result.activeEvents|Where-Object stage -eq 'retry-blocked').Count -ne 1){throw 'A debug line with the game''s property suffix must be read up to the end of its JSON object'}
     if(@($result.activeEvents).Count -ne 2 -or @($result.unassignedEvents).Count -ne 1 -or @($result.activeCounts|Where-Object stage -eq 'mutation').Count -ne 0){throw 'Unassigned startup events must not be counted as current-world mutation attempts'}

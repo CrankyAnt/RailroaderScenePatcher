@@ -91,7 +91,7 @@ namespace RailroaderScenePatcher {
                 try {
                     var names = UI.SpriteLibrary.Shared == null ? "the game has no shared icon library" : String.Join(", ", UI.SpriteLibrary.Shared.entries.Select(entry => entry.name));
                     PatcherLog.Debug("Icon names available to the outliner: " + names);
-                } catch (Exception e) { PatcherLog.Debug("The patcher couldn't read the game's icon names for the outliner: " + e.GetBaseException().Message); }
+                } catch (Exception e) { PatcherLog.Debug("The patcher couldn't read the game's icon names for the outliner: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             if (byCategorySprite == null) byCategorySprite = Draw(ByCategoryIcon, ListPixel);
             if (byPlaceSprite == null) byPlaceSprite = Draw(ByPlaceIcon, PinPixel);

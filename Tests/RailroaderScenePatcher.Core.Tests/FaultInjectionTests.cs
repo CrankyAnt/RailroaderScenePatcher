@@ -13,6 +13,7 @@ static class FaultInjectionTests {
 #if SCENE_PATCHER_FAULTS
         AfterMutationIsRestoredOnce();
         DuringRestorationLeavesAnIncompleteCleanup();
+        FileImportTests.InjectedImportFaultIsHandledOnce();
         CoverageTests.RunInjectedInterruption();
         RoadBridgeTests.RunFailureAfterRebuild();
         UnreadableGroupIsSkippedOnce();

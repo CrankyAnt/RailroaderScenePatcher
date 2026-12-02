@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher {
             presentation?.ClearFocusForEdit();
             Queue(RecoveryPlace, RemoveAllModifications, _ => {
                 if (inventory.IsStale) {
-                    feedback.Refuse(RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". Click Refresh and try again.");
+                    feedback.Refuse(RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". " + WindowGuidance.ClickRefreshAndRetry);
                     return;
                 }
                 try {

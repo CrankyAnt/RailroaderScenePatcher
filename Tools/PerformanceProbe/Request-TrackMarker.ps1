@@ -21,7 +21,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 . (Join-Path $PSScriptRoot 'Milepost-Summary.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json

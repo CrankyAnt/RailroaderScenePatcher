@@ -20,7 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$Start -and !$Stop) { throw 'Pass -Start or -Stop' }
-. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 $currentPath = Join-Path $RunsRoot 'current.json'
 if (!(Test-Path -LiteralPath $currentPath -PathType Leaf)) { throw 'No current GameTest run. Use GameTest.ps1 Run with -AudioCapture.' }
 $current = Get-Content -LiteralPath $currentPath -Raw | ConvertFrom-Json -AsHashtable

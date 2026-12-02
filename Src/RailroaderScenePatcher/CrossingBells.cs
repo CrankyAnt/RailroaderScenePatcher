@@ -284,7 +284,7 @@ namespace RailroaderScenePatcher {
         }
         static void SelectionFailed(NativeCrossingBellSelection selection, Exception error) {
             var message = "The patcher couldn't set crossing bell sound " + selection.Identifier + " at " + BoardScene.PathOf(selection.transform)
-                + ". Report this to the mod author.";
+                + ". " + PatcherLog.ReportToModAuthor;
             Retire(selection);
             PatcherLog.Warning(message, error);
         }

@@ -71,13 +71,11 @@ A pad without a track location has no geometry. The game logs an error each time
 
 Placement and activity are separate settings of the same modification. The pad mesh follows the track, not the pad object. After a placement change the patcher generates the pad again, so the mesh stays on the track at the bound location while the object moves. A disabled pad keeps its binding without a registration and without a culling sphere; enabling it registers it again.
 
-A pad can also follow a track, as described in [follow a track](following-track.md). The game doesn't regenerate a pad after a track edit. An edit can change the curve near the pad without moving its anchor, for example when an endpoint node moves along the track.
-
-For a pad that follows a track, the patcher records the curves used to generate it. These are the segment curves within half the pad length on either side of the marker location, which the game's pad generation reads. If those curves change, the patcher generates the pad again, even if its placement hasn't changed.
+Scene Patcher records the track curves it uses to build a pad you edit. The game's pad builder reads the curves within half the pad length on either side of its marker location. Moving a track node can change those curves while the pad's binding and placement stay the same.
 
 While you edit, the patcher checks the curves a few times a second. It regenerates the pad once the changed curves stay still between two checks, about half a second. A single track edit, including a drag, therefore regenerates the pad once. Both the track edit and its native Undo or Redo leave the pad on the current track. While the track is unchanged, the check compares a short summary of the nearby track without building curves.
 
-A pad that is only rebound, without following a track, keeps the game's behavior. A later track edit leaves its mesh unchanged until the pad is generated again. Whenever the patcher applies a pad edit, including native Undo, Redo, clearing the binding or length, or Remove modification, it regenerates the pad if the curves used to generate it have changed. Removing the modification therefore restores the loaded map's binding with a mesh built from the current track.
+Removing the modification restores the loaded map's binding and rebuilds the pad from the current track if its geometry needs to change.
 
 ## Undo, clear and remove
 

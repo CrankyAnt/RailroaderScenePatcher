@@ -142,7 +142,7 @@ namespace RailroaderScenePatcher {
             var section = MarkerIdBlock();
             builder.HStack(row => {
                 ProblemButton(row, CommandBand.RepairDuplicateId, () => StartGuided(GuidedTaskKind.MarkerId)).Inactive(reason != null)
-                    .Tooltip("Repair duplicate marker ID", CommandBand.Tooltip("Start a guided task that gives this marker a replacement ID.", reason));
+                    .Tooltip(CommandBand.RepairDuplicateId, CommandBand.Tooltip("Start a guided task that gives this marker a replacement ID.", reason));
                 ProblemButton(row, CommandBand.SetIdOnConnections, () => inspectorTab.Value = ConnectionsTab).Inactive(section != null)
                     .Tooltip(CommandBand.SetIdOnConnections, CommandBand.Tooltip(CommandBand.SetIdOnConnectionsTip, section));
                 row.Spacer();

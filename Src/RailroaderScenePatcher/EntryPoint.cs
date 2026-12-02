@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher {
             CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
-            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
+            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             // The same map context keeps this peer's retained state; a changed attempt key or an earlier world unload starts a
             // new load attempt that first reconciles that state with the actual objects. Another map context replaces it.
             var binding = Binding();
@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher {
                 if (state == null) return "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error;
                 return state.BeforeMarkerCheck(context, marker);
             }
-            catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + e.GetBaseException().Message; }
+            catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         // A new game reads its start spawn point before the world-load callback. This opens the load attempt for the
         // current map context, which the callback then joins, as the marker check does.
@@ -282,7 +282,7 @@ namespace RailroaderScenePatcher {
                     scene = new LocationSigns(world, () => native.Discover());
                 } catch (Exception e) {
                     world?.Dispose(); world = null;
-                    status = "The patcher couldn't prepare to change location signs: " + e.GetBaseException().Message;
+                    status = "The patcher couldn't prepare to change location signs: " + PatcherLog.Reason(e, useBaseException: true);
                     Report("capability", status + ". " + PatcherLog.ReportToAuthor);
                 }
                 // Ground masks register in the terrain system the board world reaches; without it, a group that holds
@@ -292,7 +292,7 @@ namespace RailroaderScenePatcher {
                     groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(world));
                 } catch (Exception e) {
                     groundMasks = null; groundMaskWorld = null;
-                    PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + e.GetBaseException().Message);
+                    PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 PrepareRuntime(value);
                 // A runtime prepared before the world load, for a new game's start or a marker check, built the marker and
@@ -317,7 +317,7 @@ namespace RailroaderScenePatcher {
                     }
                     catch (Exception e) {
                         inputBlocker?.Release(); inputBlocker = null;
-                        Report("inspection-input", "Scene inspection input setup failed: " + e.GetBaseException().Message + ". " + PatcherLog.ReportToAuthor);
+                        Report("inspection-input", "Scene inspection input setup failed: " + PatcherLog.Reason(e, useBaseException: true) + ". " + PatcherLog.ReportToAuthor);
                     }
                 }
                 // Each capability checks its own game functions; an incompatible one fails only the modifications naming its structure.
@@ -327,8 +327,8 @@ namespace RailroaderScenePatcher {
                 else capabilities.AddUnavailable(LocationSigns.Structure, status);
                 try { capabilities.Add(new BridgeScene(new BridgeWorld(), Capability.Unchecked, groundMasks)); }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(BridgeScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change bridges: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(BridgeScene.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change bridges: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 // Groups and their parts share one world and the own placements of parts, which move with their group. The
                 // whole move of a crossing without signals shares them too: its crossbucks are groups.
@@ -340,13 +340,13 @@ namespace RailroaderScenePatcher {
                     capabilities.Add(new ChildObjects(groupWorld, holds, masks: groundMasks));
                     markerScene?.UseGroups(groupWorld, holds);
                 } catch (Exception e) {
-                    capabilities.AddUnavailable(SceneObjects.Structure, e.GetBaseException().Message);
-                    capabilities.AddUnavailable(ChildObjects.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change groups and parts: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(SceneObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    capabilities.AddUnavailable(ChildObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change groups and parts: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 try { capabilities.Add(new ConstructionSceneryScene(new ConstructionSceneryWorld())); }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(ConstructionSceneryScene.Structure, e.GetBaseException().Message);
+                    capabilities.AddUnavailable(ConstructionSceneryScene.Structure, PatcherLog.Reason(e, useBaseException: true));
                 }
                 try {
                     var pads = new CrossingPadWorld { KnownReferrers = KnownReferrers };
@@ -354,17 +354,17 @@ namespace RailroaderScenePatcher {
                     capabilities.Add(new CrossingPadScene(pads, Capability.Unchecked, groundMasks));
                 }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingPadScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(CrossingPadScene.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 try { capabilities.Add(new StationMapIconScene(new MapIconWorld(), Capability.Unchecked, groundMasks)); }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(StationMapIconRules.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change station map icons: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(StationMapIconRules.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change station map icons: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 CrossingBellChoiceWorld bellChoiceWorld = null;
                 try { bellChoiceWorld = new CrossingBellChoiceWorld { Warn = Report }; }
-                catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + e.GetBaseException().Message); }
+                catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
                 // Existing masts and bells take their transforms, cullers and own culling from the group world, with their
                 // crossing controller as the group; one set of own placements gives each crossing one culling plan. The
                 // whole move of a setup through its controller shares that world and those own placements.
@@ -374,34 +374,34 @@ namespace RailroaderScenePatcher {
                 try {
                     if (groupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
                     mastWorld = new CrossingDeviceWorld(groupWorld, false);
-                } catch (Exception e) { devicesUnavailable = e.GetBaseException().Message; }
+                } catch (Exception e) { devicesUnavailable = PatcherLog.Reason(e, useBaseException: true); }
                 try { capabilities.Add(crossingCoverageScene = new CrossingCoverageScene(new CrossingCoverageWorld(), Capability.Unchecked, mastWorld == null ? null : new WholeMove(mastWorld, held, groundMasks), bellChoiceWorld)); }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingCoverageScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change crossing detection coverage: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(CrossingCoverageScene.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change crossing detection coverage: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 // A crossing without signals is duplicated, removed and moved as one object, through its crossing object. It
                 // moves as a whole only where the group world is ready.
                 try { capabilities.Add(crossingObjectScene = new CrossingObjectScene(new CrossingObjectWorld(), Capability.Unchecked, groupWorld == null || groupHolds == null ? null : new WholeMove(new CrossingObjectGroupWorld(groupWorld), groupHolds, groundMasks))); }
                 catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingObjectScene.Structure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to duplicate a crossing without signals: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(CrossingObjectScene.Structure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to duplicate a crossing without signals: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 try {
                     if (mastWorld == null) throw new InvalidOperationException(devicesUnavailable);
                     capabilities.Add(ExistingEquipmentScene.Masts(mastWorld, held));
                     capabilities.Add(ExistingEquipmentScene.Bells(new CrossingDeviceWorld(groupWorld, true, bellChoiceWorld?.ReconfigureBell, bellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : bellChoiceWorld.BellsUnavailable), held));
                 } catch (Exception e) {
-                    capabilities.AddUnavailable(ExistingEquipmentScene.MastStructure, e.GetBaseException().Message);
-                    capabilities.AddUnavailable(ExistingEquipmentScene.BellStructure, e.GetBaseException().Message);
-                    PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + e.GetBaseException().Message);
+                    capabilities.AddUnavailable(ExistingEquipmentScene.MastStructure, PatcherLog.Reason(e, useBaseException: true));
+                    capabilities.AddUnavailable(ExistingEquipmentScene.BellStructure, PatcherLog.Reason(e, useBaseException: true));
+                    PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 try { capabilities.Tracks = trackPoses = new NativeTrackPoses(); capabilities.TrackLookup = trackPoses; }
-                catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare to place objects along tracks: " + e.GetBaseException().Message); }
+                catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare to place objects along tracks: " + PatcherLog.Reason(e, useBaseException: true)); }
                 PatcherLog.Debug("Finished checking which changes the patcher can make in game version " + Application.version + ".");
                 ApplyScenePatchFiles();
             } catch (Exception e) {
-                status = "The patcher couldn't prepare to change scene objects: " + e.GetBaseException().Message;
+                status = "The patcher couldn't prepare to change scene objects: " + PatcherLog.Reason(e, useBaseException: true);
                 Report("capability", status + ". " + PatcherLog.ReportToAuthor);
             }
         }
@@ -412,16 +412,16 @@ namespace RailroaderScenePatcher {
             OutlinerGrouping.Scene = new OutlinerScene();
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
             try { markerWorld = new TrackMarkerWorld(); markerWorld.KnownReferrers = KnownReferrers; capabilities.Add(markerScene = new TrackMarkerScene(markerWorld, Capability.Unchecked, groundMasks, trackPlaced)); }
-            catch (Exception e) { capabilities.AddUnavailable(TrackMarkerScene.Structure, e.GetBaseException().Message); }
+            catch (Exception e) { capabilities.AddUnavailable(TrackMarkerScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
             try { capabilities.Add(milepostScene = new MilepostScene(new MilepostWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked, groundMasks)); }
-            catch (Exception e) { capabilities.AddUnavailable(MilepostScene.Structure, e.GetBaseException().Message); }
+            catch (Exception e) { capabilities.AddUnavailable(MilepostScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
             try { capabilities.Add(new StarterPlacementScene(new StarterPlacementWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked)); }
-            catch (Exception e) { capabilities.AddUnavailable(StarterPlacementScene.Structure, e.GetBaseException().Message); }
+            catch (Exception e) { capabilities.AddUnavailable(StarterPlacementScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
             // A new game reads its start spawn point before the world load, so the spawn point capability is ready with the runtime.
             try { var spawnWorld = new SpawnPointWorld(); capabilities.Add(spawnScene = new SpawnPointScene(spawnWorld, Capability.Unchecked, groundMasks)); capabilities.SpawnPriorities = spawnWorld; }
             catch (Exception e) {
-                capabilities.AddUnavailable(SpawnPoints.Structure, e.GetBaseException().Message);
-                PatcherLog.Debug("The patcher couldn't prepare to change spawn points: " + e.GetBaseException().Message);
+                capabilities.AddUnavailable(SpawnPoints.Structure, PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug("The patcher couldn't prepare to change spawn points: " + PatcherLog.Reason(e, useBaseException: true));
             }
             engine = new PatchEngine(capabilities);
             if (inMapEditor) engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
@@ -450,7 +450,7 @@ namespace RailroaderScenePatcher {
             foreach (var mod in ModScenePatchFiles.Discover()) {
                 if (mod == null || mod.Error != null || !mod.Applicable) continue;
                 try { applied += runtime.BeforeNewGameStart(mod.Json, mod.Source).Outcomes.Values.Count(o => o.Applied); }
-                catch (Exception e) { PatcherLog.Warning(Describe(mod, "Spawn point placement failed before the new game start: " + e.GetBaseException().Message, toMaintainer: true)); }
+                catch (Exception e) { PatcherLog.Warning(Describe(mod, "Spawn point placement failed before the new game start: " + PatcherLog.Reason(e, useBaseException: true), toMaintainer: true)); }
             }
             return applied;
         }
@@ -459,11 +459,11 @@ namespace RailroaderScenePatcher {
             markerChecksFinished = true;
             if (world != null) {
                 try { world.Rebind(); }
-                catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + e.GetBaseException().Message + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
+                catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + PatcherLog.Reason(e, useBaseException: true) + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
             }
             IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
             try { scenePatchFiles = runtime.ApplyLoaded(ModScenePatchFiles.Discover(), overlapNotices ?? (overlapNotices = new NativeOverlapNotices(this))); }
-            catch (Exception e) { Report("discovery", "The patcher couldn't finish reading or applying the loaded mods' scene patch files: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
+            catch (Exception e) { Report("discovery", "The patcher couldn't finish reading or applying the loaded mods' scene patch files: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             // Each scene patch file's outcome in this load attempt is a debug line; a file-level failure that gives no Log
             // window row, such as a mod without the patcher dependency, is one player warning.
             string[] maps = null;
@@ -490,7 +490,7 @@ namespace RailroaderScenePatcher {
                         }
                         else ReconcileMarkerWarning(mod, item.Key, item.Value);
                     }
-                } catch (Exception e) { PatcherLog.Warning(Describe(mod, "Scene patch checks failed after application: " + e.GetBaseException().Message, toMaintainer: true)); }
+                } catch (Exception e) { PatcherLog.Warning(Describe(mod, "Scene patch checks failed after application: " + PatcherLog.Reason(e, useBaseException: true), toMaintainer: true)); }
             }
             status = "Scene patch files processed. " + (scene?.Status ?? "");
         }
@@ -570,7 +570,7 @@ namespace RailroaderScenePatcher {
                 editingStatus = attachment.Session.Blocked ?? "Editing ready for " + CommandBand.ShownPath(attachment.PatchPath, GameFolder);
                 // The native map editor built its title before this session could account for the scene patch file.
                 attachment.RefreshChrome();
-            } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + e.GetBaseException().Message; }
+            } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         // The window, its entry icon and its title-bar help button for the attached native map editor. They need the
         // pointer input of the blocker, whose native boundary a Map Editor reload in the same world can leave behind
@@ -599,7 +599,7 @@ namespace RailroaderScenePatcher {
             }
             catch (Exception e) {
                 presentation = null; presentationFailed = true;
-                Report("inspection-presentation", "The Scene Patcher window couldn't open: " + e.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditor + " " + PatcherLog.ReportToAuthor);
+                Report("inspection-presentation", "The Scene Patcher window couldn't open: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditor + " " + PatcherLog.ReportToAuthor);
                 PatcherLog.Debug(() => PatcherLog.ExceptionDetail + e);
             }
         }
@@ -792,7 +792,7 @@ namespace RailroaderScenePatcher {
                 var changed = feedback.CheckFileVersion(session, RecoveryPlace);
                 if (session.ImportOutdated) { session.ImportOutdated = false; feedback.Report(ImportPlace, FilePanelState.ImportOutdated); changed = true; }
                 if (changed) VersionChanged();
-            } catch (Exception e) { attachment.Fault.Fail(EditingFailure.FileCheck, e.GetBaseException().Message, attachment.FileLabel); }
+            } catch (Exception e) { attachment.Fault.Fail(EditingFailure.FileCheck, PatcherLog.Reason(e, useBaseException: true), attachment.FileLabel); }
         }
         void VersionChanged() {
             if (attachment != null) feedback.ObserveFileVersion(attachment.Session, RecoveryPlace);
@@ -830,7 +830,7 @@ namespace RailroaderScenePatcher {
             // A request waits only while its panel is open: a closed window does no per-frame work.
             if (Requests.Pending && !(presentation != null && presentation.IsOpen)) CancelRequest("the panel was closed before the request ran");
             if (Requests.Pending) {
-                var ready = inventory == null || inventory.IsStale || queuedCompared || inventory.CompletedPasses > queuedPasses;
+                var ready = queuedKey != ChangeStamp() || inventory == null || inventory.IsStale || queuedCompared || inventory.CompletedPasses > queuedPasses;
                 if (!ready) {
                     Step(EditCheckBudgetMs);
                     ready = inventory.IsStale || inventory.CompletedPasses > queuedPasses;
@@ -875,20 +875,23 @@ namespace RailroaderScenePatcher {
             }
             if (replayFrame != 0 && Time.frameCount >= replayFrame) {
                 replayFrame = 0;
+                var inspectedBeforeReplay = selected;
                 if (inventory != null) foreach (var identity in replayed.ToArray()) {
                     var entry = inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, identity));
                     var updated = entry == null ? null : inventory.ReobserveRelated(entry);
-                    // Undo and Redo refresh the object and any open coverage form.
-                    if (updated != null) { var inspected = ReferenceEquals(selected, entry); KeepSelection(entry, updated); if (inspected) { ReadPlacement(); ReadOpenCoverage(); } ReobserveMarkerIdHolders(entry, updated); }
+                    if (updated != null) { KeepSelection(entry, updated); ReobserveMarkerIdHolders(entry, updated); }
                 }
-                // Objects a follow update moved: every entry of the object takes its new observation, and the fields of
-                // the inspected one take its new placement.
+                var replayRefreshedSelection = !ReferenceEquals(selected, inspectedBeforeReplay);
+                // Objects a follow update moved: every entry of the object takes its new observation.
                 if (inventory != null) foreach (var handle in moved.ToArray())
                     foreach (var entry in inventory.Entries.Where(e => ReferenceEquals(e.Handle, handle)).ToArray()) {
                         if (!inventory.Entries.Any(e => ReferenceEquals(e, entry))) continue;
                         var updated = inventory.ReobserveRelated(entry);
-                        if (updated != null) { var inspected = ReferenceEquals(selected, entry); KeepSelection(entry, updated); if (inspected) ReadPlacement(); }
+                        if (updated != null) KeepSelection(entry, updated);
                     }
+                // Undo, Redo and following can move the selected part when they act on its group.
+                if (!ReferenceEquals(selected, inspectedBeforeReplay)) ReadPlacement();
+                if (replayRefreshedSelection) ReadOpenCoverage();
                 replayed.Clear(); moved.Clear(); presentation?.RequestRefresh();
             }
             // 1. A panel that is open before the inventory was ever read, as after an automatic open at world load,
@@ -924,9 +927,9 @@ namespace RailroaderScenePatcher {
                 });
                 else UI.GameInput.UnregisterEscapeHandler(UI.GameInput.EscapeHandler.Transient);
                 escapeHeld = escapable;
-            } catch (Exception e) { escapeHeld = escapable; PatcherLog.Debug("Escape handling for the world choice and the gizmo is unavailable: " + e.GetBaseException().Message); }
+            } catch (Exception e) { escapeHeld = escapable; PatcherLog.Debug("Escape handling for the world choice and the gizmo is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             try { Attach(); }
-            catch (Exception e) { editingStatus = "Editing unavailable: " + e.GetBaseException().Message; }
+            catch (Exception e) { editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
             if (fileCheckAfterFocus && applicationFocused && attachment != null) {
                 fileCheckAfterFocus = false;
                 CheckFileVersion();
@@ -957,7 +960,7 @@ namespace RailroaderScenePatcher {
                 }
                 catch (Exception e) {
                     selection.Pending?.ClearOffers();
-                    selectionProblem = "Couldn't process the world click. " + e.GetBaseException().Message.TrimEnd('.', ' ') + ".";
+                    selectionProblem = "Couldn't process the world click. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".";
                 }
             }
             if (inMapEditor && open && inventory != null) {
@@ -1003,7 +1006,7 @@ namespace RailroaderScenePatcher {
                     Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " did not complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
             } catch (Exception e) {
                 terrainReadFailed = true;
-                Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(e.GetBaseException().Message) + " " + PatcherLog.ReportToAuthor);
+                Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(PatcherLog.Reason(e, useBaseException: true)) + " " + PatcherLog.ReportToAuthor);
             }
             if (groundMasks != null) try {
                 groundMasks.Poll();
@@ -1013,7 +1016,7 @@ namespace RailroaderScenePatcher {
                 }
             } catch (Exception e) {
                 terrainReadFailed = true;
-                Report("terrain-masks", "The patcher couldn't check the terrain affected by a ground mask. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(e.GetBaseException().Message) + " " + PatcherLog.ReportToAuthor);
+                Report("terrain-masks", "The patcher couldn't check the terrain affected by a ground mask. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(PatcherLog.Reason(e, useBaseException: true)) + " " + PatcherLog.ReportToAuthor);
             }
             if (Requests.WaitingForTerrain) {
                 Requests.ObserveTerrain(!terrainReadFailed && TerrainWorkingSince(editTerrain));
@@ -1045,13 +1048,13 @@ namespace RailroaderScenePatcher {
                 presentation.Tick(); SyncInputRegions();
             }
         }
-        // Objects of the edited scene patch file that follow a track move with it, a few times a second. No scene patch file or history changes.
+        // A few times a second, move track-following objects and rebuild edited crossing pads whose curves changed.
         string surfaceStamp;
         void FollowTracks() {
             if (attachment == null || gizmo?.Active == true || PadGizmoDragging || Time.unscaledTime < nextTrackFollow) return;
             nextTrackFollow = Time.unscaledTime + 0.25f;
             try {
-                if (!attachment.Session.HasTrackFollowing) return;
+                if (!attachment.Session.HasTrackUpdates) return;
                 foreach (var item in attachment.Session.ReconcileTrackFollowing())
                     if (item.Value.Applied) {
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
@@ -1063,10 +1066,11 @@ namespace RailroaderScenePatcher {
                         selection?.ClearSurface();
                     }
                     else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error)) {
-                        diagnostics.Add(item.Key + " could not follow its track: " + (item.Value.WindowError ?? item.Value.Error));
+                        diagnostics.Add(item.Key + (item.Value.UpdatesPadGeometry
+                            ? " could not update its crossing pad geometry: " : " could not follow its track: ") + (item.Value.WindowError ?? item.Value.Error));
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     }
-            } catch (Exception e) { if (reported.Add("follow/" + e.GetBaseException().Message)) PatcherLog.Warning("Track-following updates failed for scene objects: " + e.GetBaseException().Message + ". " + PatcherLog.ReportToAuthor); }
+            } catch (Exception e) { if (reported.Add("follow/" + PatcherLog.Reason(e))) PatcherLog.Warning("Track updates failed for scene objects: " + PatcherLog.Reason(e) + ". " + PatcherLog.ReportToAuthor); }
         }
         // Differs whenever the set of objects the scene patch file changes can differ.
         string ChangeStamp() { try { return attachment?.ChangeKey; } catch { return null; } }
@@ -1081,7 +1085,7 @@ namespace RailroaderScenePatcher {
                         (session.LastSave == null ? "" : String.Join(", ", session.LastSave.Outstanding)) + "|" +
                         session.IncompleteOperation + "|" + attachment.Fault.Text;
                 }
-            } catch (Exception e) { outstanding = e.GetBaseException().Message; }
+            } catch (Exception e) { outstanding = PatcherLog.Reason(e, useBaseException: true); }
             return String.Join("|", guided.Enabled, guided.Step, guided.Kind, guided.Message, guided.Recovery, inspectorTab.Value, presentation?.HelpRegion, candidateDetails, gizmoTool, Requests.Place, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, definitionsStale, editingStatus, feedback.Place, feedback.Result,
                 scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem, inputBlocker?.WorldInputProblem,
                 pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
@@ -1181,7 +1185,7 @@ namespace RailroaderScenePatcher {
         void OnDestroy() { Release(); }
         string lastWorldMarkingException;
         void OnGUI() {
-            try { DrawPlacingMark(); } catch (Exception e) { PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + e.GetBaseException().Message); }
+            try { DrawPlacingMark(); } catch (Exception e) { PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (presentation == null || !presentation.IsOpen || selection == null) return;
             try {
                 if (Event.current.type != EventType.Repaint) {
@@ -1233,7 +1237,7 @@ namespace RailroaderScenePatcher {
                 // The refusal of an earlier action, such as a Set, does not stand beside the new choice.
                 if (selection.Pending != null) feedback.ChoiceStarted();
             }
-            catch (Exception e) { selectionProblem = "Couldn't start world selection. " + e.GetBaseException().Message.TrimEnd('.', ' ') + "."; }
+            catch (Exception e) { selectionProblem = "Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + "."; }
         }
         // Over the panel Escape can disarm a standing or queued tool as well as cancel a world choice or drag.
         bool EscapeGizmo() => PointerOverPanel() && (gizmo?.Shown == true || Requests.Place == GizmoPlace);
@@ -1387,7 +1391,7 @@ namespace RailroaderScenePatcher {
                         try { preparedSnap = snap.Prepare(identity, pin(selected), confirmed, choice); }
                         catch (Exception e) {
                             EndWorldEditAction();
-                            feedback.Refuse(SnapPlace, "Snap target", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
+                            feedback.Refuse(SnapPlace, "Snap target", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e));
                         }
                     }, EndWorldEditAction);
                 }
@@ -1419,7 +1423,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (snapping && selection.Pending == null) EndWorldEditAction();
                 selection.Pending?.Offer(Array.Empty<SelectionCandidate>());
-                selectionProblem = "Identity could not be confirmed: " + e.GetBaseException().Message;
+                selectionProblem = "Identity could not be confirmed: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         // Fills one end of a coverage role from the confirmed click. Without a distance from the click only the segment
@@ -1456,7 +1460,7 @@ namespace RailroaderScenePatcher {
         }
         void RefuseClickLocation(string place, string action, Exception exception) {
             var reason = ReferenceReadout.WindowReason(exception);
-            feedback.Refuse(place, action, exception.GetBaseException().Message.TrimEnd('.') + ". " + WindowGuidance.EnterByHand,
+            feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand,
                 reason == null ? null : reason.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
         }
         // Editing needs a mutation adapter; the inventory marks each supported pattern with its structure.
@@ -1649,7 +1653,8 @@ namespace RailroaderScenePatcher {
         // the message area says "In progress..." meanwhile. A pass that finds a difference marks the inventory stale, and
         // the request is refused with that reason. Either way the pin it gets observes the target at every validation,
         // so a change of the target up to the mutation is refused.
-        void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, string windowAction = null) {
+        void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, string windowAction = null,
+            bool retryOnHistoryChange = false) {
             void Refuse(string reason) { feedback.Refuse(place, action, reason, windowAction: windowAction); refused?.Invoke(); }
             if (Requests.RefuseBusyInput(place, action, windowAction)) { refused?.Invoke(); return; }
             var blocked = selection?.Pending != null ? "a world selection is pending. " + WindowGuidance.ConfirmOrCancelChoice
@@ -1665,7 +1670,11 @@ namespace RailroaderScenePatcher {
             queuedKey = ChangeStamp();
             Requests.Enqueue(place, action, () => {
                 if (!ReferenceEquals(inspected, selected)) { Refuse("you inspected another object before the action could run"); return; }
-                if (ChangeStamp() != queuedKey) { Refuse("the Map Editor's history changed during the scene check. " + WindowGuidance.SelectActionAgain); return; }
+                if (ChangeStamp() != queuedKey) {
+                    inventory?.CancelFreshnessCheck();
+                    if (!retryOnHistoryChange) Refuse("the Map Editor's history changed during the scene check. " + WindowGuidance.SelectActionAgain);
+                    return;
+                }
                 if (inventory == null) { Refuse("Inspection is unavailable"); return; }
                 var passes = queuedPasses; var compared = queuedCompared;
                 run(entry => compared ? inventory.PinCompared(entry) : inventory.PinAfterPass(entry, passes, true));
@@ -1674,7 +1683,9 @@ namespace RailroaderScenePatcher {
         }
         void PrepareCoverage(PatchEditingSession session, TargetIdentity identity, string circuit, CircuitCoverage value, string addition) {
             preparedCoverage = null; appliedCoverageRoutes = null;
-            var name = addition == null ? CoverageName(circuit, ReadCrossingCoverage(out _)) : "Detection addition " + addition;
+            var current = addition == null ? ReadCrossingCoverage(out _) : null;
+            var name = addition == null ? CoverageName(circuit, current) : "Detection addition " + addition;
+            if (value?.Kind == CircuitKind.Detached && current?[circuit] == null) name = "the selected circuit";
             var draft = (string[])coverageFields.Clone();
             var draftId = newAddition;
             Queue(CoveragePlace, "Coverage preview", pin => {
@@ -1686,12 +1697,17 @@ namespace RailroaderScenePatcher {
                     if (preview.Ranges != null) routes = PreviewCoverageRoutes(preview.Ranges);
                 }
                 catch (Exception e) {
-                    feedback.Refuse(CoveragePlace, "Coverage preview", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
+                    feedback.Refuse(CoveragePlace, "Coverage preview", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e));
                     presentation?.RequestRefresh();
                     return;
                 }
+                if (value?.Kind == CircuitKind.Detached && preview.Error == null && !preview.Unchanged) {
+                    ClearCoveragePick();
+                    ReadCoverage(current?[circuit]);
+                    routes = ReadCoverageRoutes(selected.Handle, circuit, CommandBand.WorldMark.CandidateSelected);
+                }
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Stamp = ChangeStamp() };
-                preparedCoverage.CaptureDraft(draft);
+                preparedCoverage.CaptureDraft(coverageFields);
                 // A preview that the session itself refuses carries its reason; either way the newest result leads.
                 if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
                 else {
@@ -1781,7 +1797,7 @@ namespace RailroaderScenePatcher {
                 if (standing == null || !standing.Holding) { StartGizmo(mode, pin); return; }
                 try { standing.Rebind(EditRefusal.Check(() => pin(selected))); standing.SetMode(mode); }
                 catch (Exception e) { CancelPlacementGizmo(); GizmoUnavailable(e); }
-            });
+            }, retryOnHistoryChange: true);
         }
         // The object the standing gizmo belongs to.
         object gizmoHandle;
@@ -1814,7 +1830,7 @@ namespace RailroaderScenePatcher {
         // A gizmo that can't be shown: a refusal (EditRefusal), such as a stale inventory or a pending world choice,
         // reaches the footer and the debug log; any other exception is a patcher failure, written as a player error.
         void GizmoUnavailable(Exception e) {
-            var reason = e is EditRefusal ? e.Message : e.GetBaseException().Message;
+            var reason = e is EditRefusal ? e.Message : PatcherLog.Reason(e, useBaseException: true);
             var windowReason = ReferenceReadout.WindowReason(e);
             if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, selected?.Identity.Path, windowReason);
             feedback.Report(GizmoPlace, "Gizmo unavailable: " + (windowReason ?? reason), windowReason == null ? null : "Gizmo unavailable: " + reason);
@@ -1831,7 +1847,7 @@ namespace RailroaderScenePatcher {
             if (!PatcherLog.DebugEnabled) return;
             try {
                 foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report())) PatcherLog.Debug(LoadAttempt.Label + ": " + line);
-            } catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + e.GetBaseException().Message); }
+            } catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         void Inspect(bool preserveFeedback = false) {
             if (!preserveFeedback) feedback.Refreshed();
@@ -1851,14 +1867,14 @@ namespace RailroaderScenePatcher {
                 // diagnostics say it once for the inventory.
                 if (NativeSceneObjects.StartersError != null) MapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
                 status = CommandBand.InventoryRead(inspectedBefore && selected == null);
-            } catch (Exception e) { MapEditorDiagnostic(e.GetBaseException().Message); }
+            } catch (Exception e) { MapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true)); }
         }
         // Update the definition matches once the inventory holds the observations from the edit or history step.
         void UpdateShownDefinitions() {
             if (!definitions.ShownOutdated || inventory == null || refreshFrame != 0 || replayFrame != 0) return;
             definitions.Shown();
             try { scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session); }
-            catch (Exception e) { MapEditorDiagnostic(e.GetBaseException().Message); }
+            catch (Exception e) { MapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true)); }
             presentation?.RequestRefresh();
         }
         // Copy ID names the scene target map of the edited mod's scene patch file, or the one scene patch editing would write for it.
@@ -1873,7 +1889,7 @@ namespace RailroaderScenePatcher {
                 var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
                 if (point == null) throw new InvalidOperationException(refusal);
                 JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
-            } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + e.GetBaseException().Message); }
+            } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         // The track points of an object whose Focus target is on the track, in map coordinates: a track span's locations,
         // a starter placement marker's track point. Null for any other object.
@@ -1923,7 +1939,7 @@ namespace RailroaderScenePatcher {
                 trackPointFrame = Time.frameCount; trackPointOf = selected.Handle;
                 trackPoint = null;
                 if (trackPoses == null) trackPointMissing = "The track graph is unavailable in this game build.";
-                else if (!(selected.Handle is GameObject target) || target == null) trackPointMissing = "The inspected object no longer exists. Click Refresh and inspect it again.";
+                else if (!(selected.Handle is GameObject target) || target == null) trackPointMissing = "The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect;
                 else {
                     try { trackPoint = TrackPoints(selected)?.FirstOrDefault(); } catch { trackPoint = null; }
                     trackPointMissing = trackPoint == null ? StarterPlacements.NoTrackPoint : null;

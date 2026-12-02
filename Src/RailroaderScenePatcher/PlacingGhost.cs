@@ -97,7 +97,7 @@ namespace RailroaderScenePatcher {
                 part.AddComponent<MeshRenderer>().sharedMaterial = filter.GetComponent<MeshRenderer>()?.sharedMaterial;
                 return true;
             } catch (Exception e) {
-                PatcherLog.Debug("The placing ghost couldn't build the crossing pad mesh: " + e.GetBaseException().Message);
+                PatcherLog.Debug("The placing ghost couldn't build the crossing pad mesh: " + PatcherLog.Reason(e, useBaseException: true));
                 return false;
             }
         }
@@ -182,7 +182,7 @@ namespace RailroaderScenePatcher {
         // then shows what stands below it, as before.
         static bool Unloaded(Component prop) {
             try { return Native.Read(prop, "_model") as GameObject == null; }
-            catch (Exception e) { PatcherLog.Debug("The placing ghost can't read the model of " + prop.name + ": " + e.GetBaseException().Message); return false; }
+            catch (Exception e) { PatcherLog.Debug("The placing ghost can't read the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true)); return false; }
         }
         // Whether a renderer of a loaded model shows: the game takes only the enabled renderers of the model it
         // instantiates (PropInstance.DidLoadModel), and an inactive object below the model root shows nothing.
@@ -210,7 +210,7 @@ namespace RailroaderScenePatcher {
                 task.ContinueWith(t => Loaded(t, ghost, at, name), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
                 return true;
             } catch (Exception e) {
-                PatcherLog.Debug("The placing ghost can't load the model of " + prop.name + ": " + e.GetBaseException().Message);
+                PatcherLog.Debug("The placing ghost can't load the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true));
                 return false;
             }
         }
@@ -219,7 +219,7 @@ namespace RailroaderScenePatcher {
         // scale, which the prop's frame times the model root's scale gives. A late load releases its reference at once.
         void Loaded(Task task, GameObject ghost, Matrix4x4 at, string name) {
             var result = task.Status == TaskStatus.RanToCompletion ? Native.Read(task, "Result") as IDisposable : null;
-            if (result == null) { PatcherLog.Debug("The placing ghost can't load the model of " + name + ": " + (task.Exception?.GetBaseException().Message ?? "no model was returned")); return; }
+            if (result == null) { PatcherLog.Debug("The placing ghost can't load the model of " + name + ": " + (PatcherLog.Reason(task.Exception, useBaseException: true) ?? "no model was returned")); return; }
             if (ghost == null || !ReferenceEquals(ghost, root)) { try { result.Dispose(); } catch { } return; }
             loaded.Add(result);
             try {
@@ -229,7 +229,7 @@ namespace RailroaderScenePatcher {
                 var count = Add(model.transform, renderer => Shows(renderer, model.transform), renderer => instance * renderer.transform.localToWorldMatrix);
                 if (count == 0) PatcherLog.Debug("The model of " + name + " has no mesh for the placing ghost.");
             } catch (Exception e) {
-                PatcherLog.Debug("The placing ghost can't show the model of " + name + ": " + e.GetBaseException().Message);
+                PatcherLog.Debug("The placing ghost can't show the model of " + name + ": " + PatcherLog.Reason(e, useBaseException: true));
             }
         }
     }

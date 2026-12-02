@@ -80,7 +80,7 @@ namespace RailroaderScenePatcher {
             source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
         internal static IEnumerable<string> ContentsNotices(SceneObservation source) {
             if (source.Family == SceneFamilies.CrossingMast) {
-                yield return "The copy keeps the mast's lights and any gate.";
+                yield return "The mod object keeps the mast's lights and any gate.";
                 yield break;
             }
             yield return "Props placed in the Map Editor stay out of the mod object.";
@@ -114,7 +114,7 @@ namespace RailroaderScenePatcher {
         // no longer exists and a pending scene check. sourceExists is about the source of Duplicate, which for a
         // crossing without signals is its outliner node's crossing object, not an inspected row.
         internal static string Inactive(string rule, string sessionBlocked, string editBlock, bool sourceExists, bool checkPending) =>
-            rule ?? (sessionBlocked != null ? sessionBlocked + " Open Session details for recovery options." : null) ?? editBlock
+            rule ?? (sessionBlocked != null ? sessionBlocked + " " + WindowGuidance.OpenSessionDetailsForRecovery : null) ?? editBlock
             ?? (!sourceExists ? Gone : null) ?? (checkPending ? "Wait for the scene check to finish." : null);
         // familiesBelow: the families of the listed objects at or below the object.
         internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
@@ -242,6 +242,11 @@ namespace RailroaderScenePatcher {
             if (outcome == null || !outcome.Applied) {
                 Step = DuplicateStep.Blank; Ghost = null;
                 Message = outcome?.WindowError ?? outcome?.Error ?? "The object could not be placed.";
+                if (outcome?.Failure == FailureKind.IncompleteCleanup) {
+                    var remaining = RemainingState.ForWindow(outcome.Remaining);
+                    Message = CommandBand.Sentence(Message) + " What remains: "
+                        + String.Join("; ", remaining.Select(line => line.TrimEnd('.'))) + ". " + WindowGuidance.ReloadMapEditor;
+                }
                 return null;
             }
             var placed = outcome.Target;

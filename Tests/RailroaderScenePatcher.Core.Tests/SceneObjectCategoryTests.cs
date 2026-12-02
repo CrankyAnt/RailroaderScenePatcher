@@ -77,13 +77,7 @@ Nantahala | Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing
 Nantahala | Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing
 Nantahala | Nantahala Station | Group | Station building
 Nantahala | Whittier Haywood Road Bridge | Group | Bridge / Road bridges
-Plate Girder Bridge | Plate Girder Bridge | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge (1) | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge (2) | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge (3) | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge (4) | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge End | Group | Bridge / Rail bridges
-Plate Girder Bridge | Plate Girder Bridge End (1) | Group | Bridge / Rail bridges
+Plate Girder Bridge |  | Group | Bridge / Rail bridges
 Rhodo | Rhodo Station | Group | Station building
 Sylva | Sylva Culled | Group | Industry building
 Sylva | Sylva Depot | Group | Station building
@@ -140,6 +134,8 @@ Wilmot | Wilmot Station | Group | Station building";
         ["Sylva Paperboard"] = n => n.Kids.Add(new Node("Pulpwood Piles", new Node("P1").With("Scenery.Pile"))),
         ["Whittier Log Pond"] = n => n.Kids.Add(new Node("LogPond").With("Scenery.LogPond")),
         ["Almond Bridge"] = n => { n.With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"); n.Kids.Add(new Node("Steel").Solid()); },
+        ["Bridge 1"] = n => { n.With(SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController); n.Kids.Add(new Node("Steel").Solid()); },
+        ["Plate Girder Bridge"] = n => { n.Solid().With("UnityEngine.BoxCollider"); n.Kids.AddRange(RailBridgeTests.PlateGirderBridge().Kids); },
         ["Almond Road Bridge"] = RoadBridgeFacts,
         ["Whittier Haywood Road Bridge"] = RoadBridgeFacts,
     };
@@ -286,32 +282,37 @@ Wilmot | Wilmot Station | Group | Station building";
             Check(verdict?.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", path + " is a road bridge: it stands under Bridge / Road bridges (got " + verdict?.Category + ")");
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
-        Check(span?.Category == "Bridge" && span.Subcategory == "Rail bridges", "a rail bridge in a new town stands under Bridge / Rail bridges");
+        Check(span?.Category == "Bridge" && span.Subcategory == null && SceneObjectRules.FollowingRefusal(span.Bridge) != null,
+            "a name alone puts the group under Bridge and gives it fixed placement");
         string Of(string family, string path) => SceneObjectRules.ClassOf(null, path, family, false).ToString();
         Check(Of("Bridge", "World/Large Scenery/Ela/Span") == "Bridge / Rail bridges" && Of("Bridge construction scenery", "World/Large Scenery/Ela/Scenery") == "Bridge / Rail bridges" && Of("Generic track marker", "World/Large Scenery/Ela/Marker") == "Track marker",
             "the bridge and the construction controller of a rail bridge construction stand under Bridge / Rail bridges by their family, whatever their names");
-        BridgeEditsDoNotFollowTheCategory();
+        BridgePlacementFollowsTheEvidence();
     }
 
-    static void BridgeEditsDoNotFollowTheCategory() {
+    static void BridgePlacementFollowsTheEvidence() {
         const string mask = "Map.Runtime.MaskComponents.RectangleMapMask";
-        foreach (var (components, kind, refusal) in new[] {
-            (new[] { SceneObjectRules.RendererCuller, mask }, BridgeKind.Road, SceneObjectRules.RoadBridgeNoFollowing),
-            (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, null),
-            (new[] { SceneObjectRules.RendererCuller }, BridgeKind.None, (string)null),
-            (new[] { mask }, BridgeKind.None, (string)null),
+        foreach (var (components, recognizedKind, subcategory) in new[] {
+            (new[] { SceneObjectRules.RendererCuller, mask }, BridgeKind.Road, SceneObjectCategories.RoadBridges),
+            (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, SceneObjectCategories.RailBridges),
+            (new[] { SceneObjectRules.RendererCuller }, BridgeKind.None, null),
+            (new[] { mask }, BridgeKind.None, null),
         }) {
-            foreach (var name in new[] { "Road Bridge", "Depot" }) {
+            foreach (var name in new[] { "Road Bridge", "Timber Trestle", "Viaduct", "Depot" }) {
                 var deck = new Node("Deck").Solid();
                 var root = new Node(name, deck).With(components);
                 root.ConstructionTargets = components.Contains(SceneObjectRules.ConstructionController) ? new[] { deck } : Array.Empty<Node>();
                 var world = new Node("World", new Node("Scenery", root));
                 var verdict = At(SceneObjectRules.Classify(world), "World/Scenery/" + name);
-                Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind && SceneObjectRules.FollowingRefusal(verdict.Bridge) == refusal,
+                var kind = recognizedKind == BridgeKind.None && name != "Depot" ? BridgeKind.Plain : recognizedKind;
+                var follows = kind == BridgeKind.Rail || kind == BridgeKind.None;
+                Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind && (SceneObjectRules.FollowingRefusal(verdict.Bridge) == null) == follows,
                     name + " with " + String.Join(", ", components) + " has the bridge edits its characteristics allow");
-                var category = kind != BridgeKind.None || name == "Road Bridge" ? "Bridge" : "Station building";
-                var subcategory = kind == BridgeKind.Road ? "Road bridges" : category == "Bridge" ? "Rail bridges" : null;
+                var category = kind == BridgeKind.None ? "Station building" : "Bridge";
                 Check(verdict.Category == category && verdict.Subcategory == subcategory, name + " has category " + category + " and bridge kind " + subcategory);
+                var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, verdict.Bridge));
+                Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && (SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null) == follows,
+                    name + " offers fixed placement and gives Follow the same rule as the group edit");
             }
         }
         foreach (var name in new[] { "Rail Bridge", "Renamed object" }) {

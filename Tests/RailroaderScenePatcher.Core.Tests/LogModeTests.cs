@@ -455,6 +455,23 @@ static class LogModeTests {
                 Assert(log.Lines.Count == 0 || log.At(LogLevel.Warning).Count() == 1, "An unreadable settings file gives at most one warning");
             }
             Assert(!new DebugOption(new Store { FailRead = true }, available: true).On, "A settings file that can't be read leaves the option off");
+            foreach (var old in new[] {
+                new Store { Text = "{\"someoneElse\":3,\"debugLogging\":false}", FailRead = true },
+                new Store { Text = "{\"someoneElse\":3," },
+                new Store { Text = "" },
+                new Store { Text = "[]" },
+            }) {
+                var previous = old.Text;
+                var retry = new DebugOption(old, available: true);
+                var log = RecordingLog.Capture(false, () => retry.Set(true));
+                Assert(retry.On && old.Text == previous && old.Writes == 0 && log.At(LogLevel.Error).Count() == 1,
+                    "A failed read or parse keeps the settings file and applies the option for this session only");
+                old.FailRead = false;
+                old.Text = "{\"someoneElse\":3,\"debugLogging\":\"invalid\"}";
+                retry.Set(false);
+                Assert(old.Writes == 1 && (int)Newtonsoft.Json.Linq.JObject.Parse(old.Text)["someoneElse"] == 3 && !DebugOption.Read(old.Text),
+                    "The next toggle can repair the option in a readable file and preserves other values");
+            }
             // The Preferences hook is reported incompatible: the option is unavailable and the log stays in player mode,
             // whatever the settings file says; other work goes on.
             var stored = new Store { Text = "{\"debugLogging\":true}" };

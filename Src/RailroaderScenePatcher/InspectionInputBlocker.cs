@@ -135,7 +135,7 @@ namespace RailroaderScenePatcher {
             try { InitializeNativeWindow(); failedManager = null; RenewProblem = null; }
             catch (Exception e) {
                 failedManager = manager; nativeWindow = null; nativeWindowBounds = null;
-                RenewProblem = e.GetBaseException().Message;
+                RenewProblem = PatcherLog.Reason(e, useBaseException: true);
             }
         }
         RectTransform Region(string name, int layer) {
@@ -240,7 +240,7 @@ namespace RailroaderScenePatcher {
                         gateProblem = null;
                     }
                 } catch (Exception e) {
-                    gateProblem = "Cannot select in the world: " + e.GetBaseException().Message;
+                    gateProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
                 } finally { dragImage.raycastTarget = true; }
             }
             WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && inspectShield.Captured;
@@ -264,7 +264,7 @@ namespace RailroaderScenePatcher {
                 claimProblem = null;
                 if (!claimed) confirmed = point;
             } catch (Exception e) {
-                claimProblem = "Cannot select in the world: " + e.GetBaseException().Message;
+                claimProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         void OnDisable() {

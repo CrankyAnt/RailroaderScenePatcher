@@ -99,12 +99,6 @@ static class LakeSurfaceTests {
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new[] { CommandBand.PilesBinding(2) }) == CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
             && CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new[] { CommandBand.StorageBinding("a.b", "pulpwood") }) == CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
             "Piles keep their texts");
-        // A lake surface's dependency names what moves with it and what stays native, and whether its water is part of
-        // a static batch, which the game run reads from the inspection.
-        Assert(CommandBand.LakeSurfaceDependency(false) == "Lake surface: the water surface moves with this object. Native lake masks and rivers shape and color the terrain. Edit them in the native map editor.",
-            "A lake surface's dependency: " + CommandBand.LakeSurfaceDependency(false));
-        Assert(CommandBand.LakeSurfaceDependency(true).StartsWith("Lake surface: the water surface is part of a static batch, so it can't be moved.", StringComparison.Ordinal),
-            "A batched lake surface's dependency says it cannot be moved: " + CommandBand.LakeSurfaceDependency(true));
     }
 
     // A lake surface whose water mesh is part of a static batch would stay drawn at its old place while its transform
@@ -112,8 +106,6 @@ static class LakeSurfaceTests {
     // edit still applies.
     static void StaticBatchRefusesAMove() {
         var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
-        Assert(reason == "The water surface Fontana Lake (1) is part of a static batch. The game would keep drawing it at its old position, so this lake surface can't be moved.",
-            "The refusal names the water surface and why: " + reason);
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains("static batch") && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaAuthored),

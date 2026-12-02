@@ -37,6 +37,7 @@ static class SpawnPointCopyTests {
         public readonly PatchEngine Engine;
         // A host that wrongly lists the copies it built first among the identical spawn points, under their object names.
         public bool ListsCopies;
+        public bool RejectPriority, RejectRemoval;
         public World(IEnumerable<string> missing = null) {
             foreach (var path in MapSpawns.Except(missing ?? Enumerable.Empty<string>())) {
                 var spawn = new Spawn { Priority = PriorityOf(path), Radius = path == Alarka ? 7.5 : 3, Name = ModObjects.NameOf(path) };
@@ -60,6 +61,7 @@ static class SpawnPointCopyTests {
             return made;
         }
         public void Remove(object modObject) {
+            if (RejectRemoval) throw new InvalidOperationException("The mod object could not be removed");
             foreach (var pair in Spawns.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) Spawns.Objects.Remove(pair.Key);
             Marks.Remove((Spawn)modObject);
         }
@@ -74,7 +76,10 @@ static class SpawnPointCopyTests {
         public string NameOf(object modObject) => ((Spawn)modObject).Name;
         public IReadOnlyList<int> MapPriorities(string scene) => Loaded.Where(p => At(p.Key) != null).Select(p => p.Value.Priority).ToArray();
         public int Priority(object spawnPoint) => ((Spawn)spawnPoint).Priority;
-        public void SetPriority(object spawnPoint, int priority) => ((Spawn)spawnPoint).Priority = priority;
+        public void SetPriority(object spawnPoint, int priority) {
+            ((Spawn)spawnPoint).Priority = priority;
+            if (RejectPriority) throw new InvalidOperationException("The spawn point priority write failed");
+        }
     }
     static PatchEditingSession Session(World world, out Store store, out NativeMapEditor editor) {
         store = new Store(); editor = new NativeMapEditor();
@@ -97,11 +102,54 @@ static class SpawnPointCopyTests {
         TheTeleportNameHoldsThroughSaveAndReload();
         OnlyADuplicatedSpawnPointTakesATeleportName();
         TheCopyRanksBelowEveryMapSpawnPointWithItsSourceRadius();
+        FailureToRemoveAnUnfinishedModObjectReportsIncompleteCleanup();
+        FailureToRemoveAPlacementReportsIncompleteCleanup();
         AMissingOriginalFallsBackToTheFirstMapSpawnPoint();
         NoCopyIsTheFallbackSourceOfAnother();
         TheObjectTabShowsTheFieldAndTheNote();
         TheOutlinerAndTheHeadingShowTheTeleportName();
         Console.WriteLine("PASS: spawn point copies");
+    }
+
+    static void FailureToRemoveAnUnfinishedModObjectReportsIncompleteCleanup() {
+        foreach (var failDuringPreparation in new[] { true, false }) {
+            var world = new World { RejectPriority = failDuringPreparation, RejectRemoval = true };
+            world.Spawns.ThrowAfterPlacement = !failDuringPreparation;
+            var result = world.Engine.Apply(Doc(ModObject(Key, Alarka)), Mod).Outcomes[Key];
+            var remaining = world.Copy;
+            Assert(remaining != null && !result.Applied && result.Failure == FailureKind.IncompleteCleanup &&
+                ReferenceEquals(result.ResolvedTarget, remaining) && result.Remaining.Count > 0,
+                "The failed removal leaves a tracked mod object after " + (failDuringPreparation ? "preparation" : "application") + ": " + result.Error);
+            var session = Session(world, out _, out _);
+            Assert(!session.Recheck(Id(Made)).Applied && session.CleanupUnverified(Id(Made)),
+                "Checking the object's settings cannot verify the failed removal");
+            world.RejectRemoval = false;
+            world.Engine.Apply(Doc(), Mod);
+            Assert(world.Copy == null && world.At(Made) == null, "Removing its entry lets a later application remove the unfinished mod object");
+        }
+    }
+
+    static void FailureToRemoveAPlacementReportsIncompleteCleanup() {
+        var world = new World { RejectRemoval = true };
+        var session = Session(world, out _, out var editor);
+        var before = session.ScenePatchFileText;
+        var undoCount = editor.UndoGroups.Count;
+        world.Spawns.ThrowAfterPlacement = true;
+
+        var result = session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
+
+        Assert(!result.Applied && result.Failure == FailureKind.IncompleteCleanup && result.Remaining.Count > 0
+            && TargetIdentity.SameObject(result.Target, Id(Made)) && world.At(Made) == world.Copy && world.Copy != null,
+            "A placement and removal failure reports incomplete cleanup for the mod object left in the scene: " + result.Failure);
+        Assert(session.ScenePatchFileText == before && editor.UndoGroups.Count == undoCount,
+            "The failed placement leaves the scene patch file and Undo history unchanged");
+        Assert(session.CleanupNeedsReload(result.Target) && !session.Recheck(result.Target).Applied,
+            "Recheck cannot clear the guard while the mod object still needs to be removed");
+
+        world.RejectRemoval = false;
+        world.Engine.Apply(Doc(), Mod);
+        Assert(world.Copy == null && !session.CleanupUnverified(result.Target),
+            "Reapplying the file removes the unfinished mod object and clears its guard");
     }
 
     // Duplicate is active on a spawn point of the base map.

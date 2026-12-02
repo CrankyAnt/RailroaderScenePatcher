@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher {
         internal static string StartersError => starters.Error;
         internal static void ReadStarters() {
             try { starters = TrackMarkerWorld.StarterSetups(); }
-            catch (Exception e) { starters = StarterSetups.Unreadable(e.GetBaseException().Message); }
+            catch (Exception e) { starters = StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
             starterHolders = new HashSet<Transform>(starters.Markers.OfType<Component>()
                 .Where(marker => marker != null && marker.transform.parent != null).Select(marker => marker.transform.parent));
         }
@@ -206,7 +206,7 @@ namespace RailroaderScenePatcher {
                 }
                 return found.Distinct().ToArray();
             } catch (Exception e) {
-                SkipGroup(controller, "its construction targets could not be read: " + e.GetBaseException().Message);
+                SkipGroup(controller, "its construction targets could not be read: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
         }

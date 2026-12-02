@@ -175,25 +175,25 @@ namespace RailroaderScenePatcher.Core {
         public bool Confirm() {
             if (!IsPending || Candidate == null) return false;
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
-                return Reject("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
-            // An identity that several objects share cannot be targeted by a patch: a scene patch file names its target by that
+                return Refuse("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
+            // An identity that several objects share cannot be targeted by a scene patch: a scene patch file names its target by that
             // identity, and nothing in it could tell the objects apart. Inspecting or picking again does not change
             // that, so the refusal says so instead of asking for it.
             var sharedSource = false;
             var difference = Source == null ? null : Difference(Source, out sharedSource);
             if (difference != null)
-                return Reject(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a patch cannot target it. " + WindowGuidance.CancelChoice
+                return Refuse(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a scene patch cannot target it. " + WindowGuidance.CancelChoice
                     : "The source object changed or no longer resolves uniquely: " + difference + ". " + WindowGuidance.CancelAndInspect);
             difference = Difference(Candidate, out var sharedCandidate);
-            // An object chosen only to be inspected (InspectOnly) needs no identity a patch could name: it is
+            // An object chosen only to be inspected (InspectOnly) needs no identity a scene patch could name: it is
             // confirmed by itself when it is still there, and it then says under its supported edits why it cannot
             // be edited. As a replacement target it is refused, since the scene patch file would have to name it.
             if (difference != null && sharedCandidate && InspectOnly && Source == null && Kind == SelectionKind.SceneObject && StillOffered(Candidate)) difference = null;
             if (difference != null)
-                return Reject(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a patch cannot target it. " + WindowGuidance.PickUniquePath
+                return Refuse(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a scene patch cannot target it. " + WindowGuidance.PickUniquePath
                     : "The candidate changed or no longer resolves uniquely: " + difference + ". " + WindowGuidance.PickAgain);
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
-                return Reject("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
+                return Refuse("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
             Confirmed = new ConfirmedSelection(Candidate.Identity, Source?.Identity, Source ?? Candidate, maps);
             End();
             return true;
@@ -217,7 +217,7 @@ namespace RailroaderScenePatcher.Core {
             return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle) && candidate.Matches(c));
         }
 
-        bool Reject(string problem) {
+        bool Refuse(string problem) {
             Offers = Array.Empty<SelectionCandidate>();
             Candidate = null;
             Problem = problem;

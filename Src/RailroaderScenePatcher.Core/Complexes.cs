@@ -183,7 +183,7 @@ namespace RailroaderScenePatcher.Core {
                 FaultInjection.TripUnreadableGroup(root);
 #endif
                 return read();
-            } catch (Exception e) { Skip(RootOrNull(root), "its objects could not be read: " + e.GetBaseException().Message); return null; }
+            } catch (Exception e) { Skip(RootOrNull(root), "its objects could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return null; }
         }
         // Reads the parts of one group of the family. A group whose parts cannot be read keeps its root entry without
         // parts and is skipped: the result is false. root is computed as for Read.
@@ -196,7 +196,7 @@ namespace RailroaderScenePatcher.Core {
 #endif
                 read();
                 return true;
-            } catch (Exception e) { Skip(RootOrNull(root), "its parts could not be read: " + e.GetBaseException().Message); return false; }
+            } catch (Exception e) { Skip(RootOrNull(root), "its parts could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return false; }
         }
         static string RootOrNull(Func<string> root) { try { return root(); } catch { return null; } }
     }

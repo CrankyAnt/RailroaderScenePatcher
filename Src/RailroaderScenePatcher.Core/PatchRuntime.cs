@@ -103,7 +103,8 @@ namespace RailroaderScenePatcher.Core {
                 var message = MarkerIdClaims.Conflict(claim.Key, claim.Value);
                 markerConflicts.Add(claim.Key, message);
                 var signature = claim.Key + "\n" + String.Join("\n", claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal));
-                if (reportedMarkerConflicts.Add(signature)) PatcherLog.Warning(message + " Report this to the maintainers of those mods.");
+                if (reportedMarkerConflicts.Add(signature))
+                    PatcherLog.Warning(message + " Report this to the mod author of each listed mod.");
             }
             var scenePatchFiles = new List<LoadedScenePatchFile>();
             foreach (var mod in mods) {

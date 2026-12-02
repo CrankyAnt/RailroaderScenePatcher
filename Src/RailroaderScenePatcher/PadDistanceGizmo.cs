@@ -169,7 +169,7 @@ namespace RailroaderScenePatcher {
             if (stopping) return;
             stopping = true;
             var cleanup = new List<string>();
-            try { Game.Events.EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+            try { Game.Events.EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             if (visual != null) {
                 visual.DragStarted -= Begin; visual.DragUpdated -= Preview; visual.DragEnded -= Complete;
                 visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
@@ -177,9 +177,9 @@ namespace RailroaderScenePatcher {
             if (ReferenceEquals(current, this)) { current = null; Blocking = false; }
             if (worldHooks) {
                 worldHooks = false;
-                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             }
-            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             hooks = null;
             if (cleanup.Count != 0) attachment?.Fault.Fail(EditingFailure.GizmoCleanup, String.Join("; ", cleanup), null);
             if (gameObject != null) Destroy(gameObject);

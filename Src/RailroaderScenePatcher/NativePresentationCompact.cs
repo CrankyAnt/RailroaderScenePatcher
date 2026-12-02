@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core;
 using UI.Tooltips;
 using UI.Windows;
 using UnityEngine;
@@ -41,7 +42,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (titleCompact != null) UnityEngine.Object.Destroy(titleCompact.gameObject);
                 titleCompact = null; compactGlyph = null;
-                TitleIconProblem = (TitleIconProblem == null ? "" : TitleIconProblem + "; ") + "Compact window: " + e.GetBaseException().Message;
+                TitleIconProblem = (TitleIconProblem == null ? "" : TitleIconProblem + "; ") + "Compact window: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
 
@@ -221,7 +222,7 @@ namespace RailroaderScenePatcher {
 
         void PlaceSecondaryWindowsBeside() {
             if (disposed || !IsOpen) return;
-            try { if (DetailsOpen) PlaceDetailsBeside(); } catch (Exception e) { DetailsProblem = e.GetBaseException().Message; }
+            try { if (DetailsOpen) PlaceDetailsBeside(); } catch (Exception e) { DetailsProblem = PatcherLog.Reason(e, useBaseException: true); }
             if (help != null && help.NativeWindow.IsShown) { helpSizing = 1; }
             boundsFrame = -1;
         }

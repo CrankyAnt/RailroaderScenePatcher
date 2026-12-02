@@ -27,12 +27,15 @@ namespace RailroaderScenePatcher {
         bool coverageEditorDetached;
         bool CoverageDraftDirty => coverageCircuit != null && coverageOriginalFields != null &&
             ((!String.IsNullOrEmpty(newAddition)) || !coverageOriginalFields.SequenceEqual(coverageFields));
+        bool DetachPrepared => preparedCoverage?.Circuit == coverageCircuit && preparedCoverage?.Value?.Kind == CircuitKind.Detached &&
+            preparedCoverage.Preview.Error == null && !preparedCoverage.Preview.Unchanged && preparedCoverage.Matches(coverageFields) &&
+            preparedCoverage.Stamp == ChangeStamp();
 
         CrossingCoverage ReadCrossingCoverage(out string reason) {
             reason = null;
             if (attachment == null) return null;
             try { return attachment.Session.Coverage(selected.Identity); }
-            catch (Exception e) { reason = ReferenceReadout.WindowReason(e) ?? e.GetBaseException().Message; return null; }
+            catch (Exception e) { reason = ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true); return null; }
         }
 
         ReferenceStatus CoverageReferenceStatus(ReferenceKind kind, string id) => selected.CoverageStatus(kind, id, inventory?.IsStale == true);
@@ -104,9 +107,11 @@ namespace RailroaderScenePatcher {
         static bool IsCircuitBinding(string line) => line.StartsWith("Circuit ", StringComparison.Ordinal) &&
             CircuitCoverage.Roles.Any(role => line.IndexOf(" " + role + "=", StringComparison.Ordinal) >= 0);
 
-        void DrawCircuitSummary(UIPanelBuilder builder, CrossingConnectionsState state, string key, string name, CircuitCoverage value) {
-            var detached = value.Kind == CircuitKind.Detached;
-            var tip = detached ? "This circuit is detached. Its map spans are listed in Details." : "Show where this circuit detects trains.";
+        void DrawCircuitSummary(UIPanelBuilder builder, CrossingConnectionsState state, string key, string name, CircuitCoverage value,
+            bool detachPrepared = false) {
+            var detached = detachPrepared || value.Kind == CircuitKind.Detached;
+            var tip = detachPrepared ? "This circuit will be detached after you click Apply."
+                : detached ? "This circuit is detached. Its map spans are listed in Details." : "Show where this circuit detects trains.";
             builder.HStack(row => {
                 row.ConfigureLayout(4f);
                 var button = Button(row, name, () => {
@@ -122,7 +127,7 @@ namespace RailroaderScenePatcher {
                     button.RectTransform.GetComponentInChildren<UnityEngine.UI.Button>().colors = colors;
                 }
             }).ChildrenKeepHeight().Height(RowHeight);
-            var status = value.Kind == CircuitKind.Native ? "Map spans" : detached ? "Detached" : "Selected tracks";
+            var status = detached ? "Detached" : value.Kind == CircuitKind.Native ? "Map spans" : "Selected tracks";
             if (DetectionAddition.TryRead(key, out var owner, out _) && owner.Length != 0)
                 status += " · Added by " + owner + (OwnDetection(key) ? "" : ". Read only.");
             var expanded = state.Details.Contains(key);
@@ -246,6 +251,10 @@ namespace RailroaderScenePatcher {
         void DrawCircuitEditor(UIPanelBuilder builder, CrossingCoverage current) {
             var creating = coverageAddition == "";
             Section(builder, creating ? "Add detection" : coverageAddition == null ? "Edit circuit" : "Edit detection addition", false);
+            if (DetachPrepared && current?[coverageCircuit] is CircuitCoverage circuit) {
+                DrawCircuitSummary(builder, ConnectionsState, coverageCircuit, CoverageName(coverageCircuit, current), circuit, detachPrepared: true);
+                return;
+            }
             if (!creating) PlainLabel(builder, CoverageName(coverageCircuit, current));
             if (coverageEditorDetached)
                 PlainLabel(builder, "Showing the map endpoints. Preview and apply to use them as selected tracks. Clear circuit restores the underlying coverage.");
@@ -253,28 +262,24 @@ namespace RailroaderScenePatcher {
             if (creating) DrawNewDetectionId(builder, current, ChoiceBlock ?? block);
             PlainLabel(builder, "Measure from segment end A or B.");
             const float directionWidth = 38, segmentMinWidth = 60, endWidth = 74, distanceWidth = 64, pickWidth = 82, spacing = 3;
-            const float endHeaderWidth = 98, distanceHeaderWidth = 96;
-            // Use space above Pick track for the wider headers while keeping the Segment column aligned with its fields.
-            const float headerSpacerWidth = endWidth + distanceWidth + pickWidth - endHeaderWidth - distanceHeaderWidth;
+            const float headerHeight = RowHeight + LineHeight;
             builder.HStack(row => {
                 row.ConfigureLayout(spacing);
                 row.Spacer(directionWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[0], ColumnLabel).EqualFlexibleWidth(segmentMinWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnLabel).Width(endHeaderWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnLabel).Width(distanceHeaderWidth);
-                row.Spacer(headerSpacerWidth);
-            }).Height(RowHeight);
+                row.AddLabel(CoverageFormFields.EndLabels[0], ColumnHeading).EqualFlexibleWidth(segmentMinWidth).Height(headerHeight);
+                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnHeading).Width(endWidth).Height(headerHeight);
+                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnHeading).Width(distanceWidth).Height(headerHeight);
+                row.Spacer(pickWidth);
+            }).Height(headerHeight);
             for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 Section(builder, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), false);
                 DrawEndpoint(role, false);
                 DrawEndpoint(role, true);
             }
 
-            void ColumnLabel(TMP_Text text) {
-                text.textWrappingMode = TextWrappingModes.NoWrap;
-                text.fontSizeMax = text.fontSize;
-                text.fontSizeMin = text.fontSize * .8f;
-                text.enableAutoSizing = true;
+            void ColumnHeading(TMP_Text text) {
+                text.textWrappingMode = TextWrappingModes.Normal;
+                text.alignment = TextAlignmentOptions.TopLeft;
             }
 
             void DrawEndpoint(int role, bool to) {
@@ -306,7 +311,11 @@ namespace RailroaderScenePatcher {
                     if (FitButton(pick, "Pick track") > 0) {
                         var layout = pick.RectTransform.GetComponent<UnityEngine.UI.LayoutElement>();
                         layout.minWidth = layout.preferredWidth = pickWidth;
-                        ColumnLabel(pick.RectTransform.GetComponentInChildren<TMP_Text>(true));
+                        var label = pick.RectTransform.GetComponentInChildren<TMP_Text>(true);
+                        label.textWrappingMode = TextWrappingModes.NoWrap;
+                        label.fontSizeMax = label.fontSize;
+                        label.fontSizeMin = label.fontSize * .8f;
+                        label.enableAutoSizing = true;
                     }
                 }).ChildrenKeepHeight().Height(RowHeight);
             }
@@ -316,23 +325,21 @@ namespace RailroaderScenePatcher {
             IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; CoverageDraftChanged(); }, block,
                 "Use an ID that is unique in this mod's scene patch file.", "Generate detection addition ID",
                 "Fill the field with an unused detection addition ID. You can edit the ID.", attachment.Session.NewDetectionId, expand: true);
-            if (current == null) return;
             string Existing() {
                 var id = (newAddition ?? "").Trim();
-                return current.Circuits.Select(c => c.Key).FirstOrDefault(key => OwnDetection(key) && DetectionAddition.Id(key) == id);
+                return current?.Circuits.Select(c => c.Key).FirstOrDefault(key => OwnDetection(key) && DetectionAddition.Id(key) == id);
             }
-            var open = Button(builder, "Open existing addition", () => {
+            string OpenBlock() => block ?? (Existing() == null ? "Enter the ID of an existing detection addition from this mod." : null);
+            var open = Typed(Slot("Open existing addition", "Open the editor for this detection addition.", null, () => {
                 var key = Existing();
-                if (key == null) return;
+                if (block != null || key == null) return;
                 ConfirmCoverageDiscard(() => {
                     ConnectionsState.Circuit = key;
                     OpenCircuitEditor(key, current[key]);
                     feedback.Report(CoveragePlace, "Opened detection addition " + DetectionAddition.Id(key) + ".");
                 });
-            }).Inactive(block != null);
-            void ShowExisting() { if (open.RectTransform != null) open.RectTransform.gameObject.SetActive(Existing() != null); }
-            ShowExisting();
-            typed.Add(ShowExisting);
+            }), OpenBlock);
+            ActionRow(builder, new[] { open }, null);
         }
 
         void CoverageDraftChanged() {
@@ -365,7 +372,7 @@ namespace RailroaderScenePatcher {
                 }, escapeDismisses: true, width: 520, onCancel: dismiss => Choose(false, dismiss));
             } catch (Exception e) {
                 coverageDiscardOpen = false;
-                feedback.Refuse(CoveragePlace, "Discard changes", e.GetBaseException().Message);
+                feedback.Refuse(CoveragePlace, "Discard changes", PatcherLog.Reason(e, useBaseException: true));
             }
         }
 
@@ -383,7 +390,8 @@ namespace RailroaderScenePatcher {
             var creating = coverageAddition == "";
             var current = ReadCrossingCoverage(out var reason);
             var last = CrossingCoverage.LastCovered(current, circuit);
-            var preview = Slot("Preview", "Check the segments, endpoint distances and routes.", block ?? reason, () => {
+            var preview = Slot("Preview", "Check the segments, endpoint distances and routes.", block ?? reason ??
+                (DetachPrepared ? "The detach preview is ready. Click Close editor to return without applying it." : null), () => {
                 var id = creating ? (newAddition ?? "").Trim() : coverageAddition;
                 if (id == "") { RefuseCoverageDraft("Preview needs a detection addition ID."); return; }
                 if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
@@ -414,17 +422,9 @@ namespace RailroaderScenePatcher {
                     () => PrepareCoverage(session, identity, circuit, null, coverageAddition)), close };
             return new[] { preview, apply,
                 Slot("Detach", "Preview stopping detection on this circuit. Apply leaves its map spans in place.",
-                    block ?? reason ?? (last ? "This is the crossing's last covered circuit; detaching it would leave the crossing without detection." : null),
-                    () => {
-                        var discard = CoverageDraftDirty;
-                        ConfirmCoverageDiscard(() => {
-                            if (discard) {
-                                ClearCoveragePick();
-                                ReadCoverage(current[circuit]);
-                            }
-                            PrepareCoverage(session, identity, circuit, CircuitCoverage.Detached, null);
-                        });
-                    }),
+                    block ?? reason ?? (last ? "This is the crossing's last covered circuit; detaching it would leave the crossing without detection."
+                        : DetachPrepared ? "The detach preview is ready." : null),
+                    () => PrepareCoverage(session, identity, circuit, CircuitCoverage.Detached, null)),
                 Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Apply restores the coverage it has without this mod.", block ?? reason,
                     () => PrepareCoverage(session, identity, circuit, null, null)),
                 close };

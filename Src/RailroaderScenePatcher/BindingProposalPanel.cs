@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher {
             BindingProposal proposal;
             try { proposal = BindingProposal.Find(ProjectBinding(graph, point)); }
             catch (Exception e) {
-                PatcherLog.Debug("Couldn't look up a track binding proposal: " + e.GetBaseException().Message);
+                PatcherLog.Debug("Couldn't look up a track binding proposal: " + PatcherLog.Reason(e, useBaseException: true));
                 PlainLabel(builder, "The patcher couldn't check the track near this marker. You can enter the track location manually.");
                 return;
             }

@@ -6,6 +6,7 @@
 #    category / kind @ place of the generic rules. A hyphen is an empty cell.
 # The markers that only inactive setups hold are context (K): the game never reads them, so the inventory lists them
 #    in no family. The family of the listed Generic track markers is Generic track marker.
+# Plate Girder Bridge includes the collider-bearing root and part listing verified against the asset facts for #215.
 C	0	Audio.IntegerLoopingPlayer
 C	1	Character.SpawnPoint
 C	2	Helpers.Culling.RendererCuller
@@ -1018,25 +1019,26 @@ O	L	World/Large Scenery/Nantahala/Whittier Haywood Road Bridge/Road Bridge Side 
 O	L	World/Large Scenery/Nantahala/Whittier Haywood Road Bridge/Road Bridge Side Section Break Small (4)	20,21	Child object	child-object-v1	-14346	-8979	-	-
 O	L	World/Large Scenery/Nantahala/Whittier Haywood Road Bridge/Road Bridge Side Section Break Small (5)	20,21	Child object	child-object-v1	-14352	-8987	-	-
 O	L	World/Large Scenery/Nantahala/Whittier Haywood Road Bridge/Road Bridge Support	20,21	Child object	child-object-v1	-14342	-8981	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge	20,21	Scene object	scene-object-v1	5096	5665	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)	20,21	Scene object	scene-object-v1	5099	5667	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (2)	20,21	Scene object	scene-object-v1	5101	5669	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (3)	20,21	Scene object	scene-object-v1	5104	5670	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (4)	20,21	Scene object	scene-object-v1	5106	5672	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End	-	Scene object	scene-object-v1	5094	5664	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)	-	Scene object	scene-object-v1	5106	5672	Bridge	Bridge / Rail bridges @ Bryson
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Cross Braces Bottom.001	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Floor Beam.001	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Floor.001	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Shoes	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Side 3.001	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Stringer.001	20,21	Child object	child-object-v1	5106	5672	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Cross Braces Bottom.001	20,21	Child object	child-object-v1	5094	5664	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Floor Beam.001	20,21	Child object	child-object-v1	5094	5664	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Floor.001	20,21	Child object	child-object-v1	5094	5664	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Shoes	20,21	Child object	child-object-v1	5094	5664	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Side 3.001	20,21	Child object	child-object-v1	5094	5664	-	-
-O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Stringer.001	20,21	Child object	child-object-v1	5094	5664	-	-
+O	L	World/Large Scenery/Plate Girder Bridge	28	Scene object	scene-object-v1	5106	5672	Bridge	Bridge / Rail bridges @ Bryson
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge	20,21	Child object	child-object-v1	5096	5665	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)	20,21	Child object	child-object-v1	5099	5667	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (2)	20,21	Child object	child-object-v1	5101	5669	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (3)	20,21	Child object	child-object-v1	5104	5670	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (4)	20,21	Child object	child-object-v1	5106	5672	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End	-	Child object	child-object-v1	5094	5664	-	-
+O	L	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)	-	Child object	child-object-v1	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Cross Braces Bottom.001	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Floor Beam.001	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Floor.001	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Shoes	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Side 3.001	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End (1)/Stringer.001	20,21	-	-	5106	5672	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Cross Braces Bottom.001	20,21	-	-	5094	5664	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Floor Beam.001	20,21	-	-	5094	5664	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Floor.001	20,21	-	-	5094	5664	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Shoes	20,21	-	-	5094	5664	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Side 3.001	20,21	-	-	5094	5664	-	-
+O	K	World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End/Stringer.001	20,21	-	-	5094	5664	-	-
 O	K	World/Large Scenery/Rhodo	49	-	-	-23000	-18000	-	-
 O	L	World/Large Scenery/Rhodo/Rhodo Station	-	Scene object	scene-object-v1	-22998	-18021	Station building	Station building / Stations @ Rhodo
 O	L	World/Large Scenery/Rhodo/Rhodo Station/Mask	26	Child object	child-object-v1	-22999	-18020	-	-

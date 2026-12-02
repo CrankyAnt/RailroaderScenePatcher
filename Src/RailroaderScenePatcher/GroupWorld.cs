@@ -297,12 +297,13 @@ namespace RailroaderScenePatcher {
             return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? SceneObjectRules.MarkerActivityRefusal : null;
         }
         public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
+        internal static string FollowingProblem(GameObject go) => SceneObjectRules.FollowingRefusal(BridgeKindOf(go));
         // Use the top scene object's bridge kind for the group and its parts.
-        internal static string FollowingProblem(GameObject go) {
-            if (go == null) return null;
+        internal static BridgeKind BridgeKindOf(GameObject go) {
+            if (go == null) return BridgeKind.None;
             var verdict = NativeSceneObjects.VerdictOf(go);
             if (verdict?.Disposition != GroupDisposition.Group) verdict = NativeSceneObjects.VerdictOf(NativeSceneObjects.TopObjectOf(go));
-            return verdict?.Disposition == GroupDisposition.Group ? SceneObjectRules.FollowingRefusal(verdict.Bridge) : null;
+            return verdict?.Disposition == GroupDisposition.Group ? verdict.Bridge : BridgeKind.None;
         }
         static bool RailBridgeRoot(GameObject go) { var verdict = NativeSceneObjects.VerdictOf(go); return verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail; }
         // A rail bridge's construction controller (Game.Mow.TrackConstructionScenery): the track segment ids it reads and
@@ -561,7 +562,7 @@ namespace RailroaderScenePatcher {
             var own = GroupOf(OwnSimple(root));
             var verdict = NativeSceneObjects.VerdictOf(root);
             // Every edit of a bridge construction verifies its colliders; a rail bridge also the track-owned scenery beside it.
-            var bridge = verdict?.Disposition == GroupDisposition.Group && verdict.Bridge != BridgeKind.None;
+            var bridge = verdict?.Disposition == GroupDisposition.Group && (verdict.Bridge == BridgeKind.Rail || verdict.Bridge == BridgeKind.Road);
             var rail = bridge && verdict.Bridge == BridgeKind.Rail;
             return new GroupObservation(state, parts, cullers, t.parent, own == null ? (bool?)null : own.enabled, bridge ? Colliders(t) : null, rail ? TrackScenery(root) : null, partialDisables.ContainsKey(root));
         }
@@ -871,7 +872,7 @@ namespace RailroaderScenePatcher {
         // A switch can turn many times in one frame: each failure is written once.
         static readonly LogOnce failures = new LogOnce();
         void Failed(Exception e) {
-            var message = e.GetBaseException().Message.TrimEnd('.');
+            var message = PatcherLog.Reason(e, useBaseException: true).TrimEnd('.');
             failures.Warning(Path + "|" + message, (Path ?? "A scene object") + " may not turn on or off when progression, a map feature or track construction switches it, because the patcher couldn't pass the change on: " + message + ". " + PatcherLog.ReportToAuthor);
         }
     }

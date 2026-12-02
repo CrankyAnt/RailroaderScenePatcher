@@ -124,7 +124,7 @@ namespace RailroaderScenePatcher {
             var point = crossingNode?.Point;
             if (point == null) return;
             try { JumpTo(new UnityEngine.Vector3((float)point[0], (float)point[1], (float)point[2])); }
-            catch (Exception e) { feedback.Report("Focus", "Focus refused: " + e.GetBaseException().Message); }
+            catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
     }
 }

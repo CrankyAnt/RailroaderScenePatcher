@@ -32,8 +32,7 @@ namespace RailroaderScenePatcher.Core {
             lock (gate) { armed = point; failRestoration = false; }
         }
         public static void Disarm() { lock (gate) { armed = null; failRestoration = false; unreadableGroup = null; unreadableParts = null; } }
-        // The top scene object that world marking reads as unreadable, as the Group skipped line names it
-        // (scene name/path), or null.
+        // The top scene object that world marking reads as unreadable, by scene name and path from the scene root, or null.
         static string unreadableGroup;
         public static string UnreadableGroup { get { lock (gate) return unreadableGroup; } }
         // Arms the unreadable-group point, beside any armed failure: every read of the group with this root throws

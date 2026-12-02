@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher {
             catch (Exception e) {
                 if (!mapPatchFallbackLogged) {
                     mapPatchFallbackLogged = true;
-                    PatcherLog.Debug("Map patch identification in the loaded map failed: " + e.GetBaseException().Message);
+                    PatcherLog.Debug("Map patch identification in the loaded map failed: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 return new string[0];
             }
@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher {
                     found.Add(mod);
                 } catch (Exception e) {
                     // One unreadable mod entry does not hide the mods after it.
-                    found.Add(new LoadedMod(new PatchSource(identifier ?? "loaded mod " + position, identifier ?? "loaded mod " + position, null), null, null, editedModRoot != null, "Cannot inspect loaded mod: " + e.GetBaseException().Message));
+                    found.Add(new LoadedMod(new PatchSource(identifier ?? "loaded mod " + position, identifier ?? "loaded mod " + position, null), null, null, editedModRoot != null, "Cannot inspect loaded mod: " + PatcherLog.Reason(e, useBaseException: true)));
                 }
             }
             return found;

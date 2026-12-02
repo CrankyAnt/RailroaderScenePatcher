@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Core {
             new NameRule(@"\bwhistle\b", SceneObjectCategories.Sign, "Whistle signs"),
             new NameRule(@"\bctc\b|\bcircuit\b.*\bsigns?\b|\bsigns?\b.*\bcircuit\b", SceneObjectCategories.Sign, "CTC signs"),
             new NameRule(@"\bsigns?\b", SceneObjectCategories.Sign, OtherSigns),
-            new NameRule(@"\b(bridge|trestle|viaduct)\b", SceneObjectCategories.Bridge, SceneObjectCategories.RailBridges),
+            new NameRule(@"\b(bridge|trestle|viaduct)\b", SceneObjectCategories.Bridge, kindless: true),
             new NameRule(@"\b(piles?|log\s+pond)\b", SceneObjectCategories.StorageDisplay),
             new NameRule(@"\b(truck|pickup)\b", SceneObjectCategories.RoadScenery),
             new NameRule(@"flag\s*stop\s*station\b", SceneObjectCategories.StationBuilding, "Flag stop stations"),

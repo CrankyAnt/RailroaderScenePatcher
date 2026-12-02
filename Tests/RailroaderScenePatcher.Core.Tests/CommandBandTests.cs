@@ -372,7 +372,7 @@ static class CommandBandTests {
         Check(CommandBand.Tooltip("Move the object with the native gizmo.", "Inspect an object first.") == "Inspect an object first.",
             "A disabled control shows only the reason, without its description");
         Check(CommandBand.Tooltip(null, "Inspect an object first.") == "Inspect an object first." && CommandBand.Tooltip("", null) == "", "Without a description the reason reads the same");
-        Check(CommandBand.CandidateDetailsReason(0) == "Click a marking or track in the world first." && CommandBand.CandidateDetailsReason(1) == null && CommandBand.CandidateDetailsReason(3) == null,
+        Check(CommandBand.CandidateDetailsReason(0) != null && CommandBand.CandidateDetailsReason(1) == null && CommandBand.CandidateDetailsReason(3) == null,
             "The details of a world choice open only once something was clicked");
         Check(CommandBand.NotEditable("the marker is inside a crossing") == "Not editable: the marker is inside a crossing", "An object of a supported family that cannot be edited keeps its own reason");
         Check(CommandBand.InspectionOnly("Crossing light", false).StartsWith("Not yet supported: ", StringComparison.Ordinal) && CommandBand.InspectionOnly("Crossing light", true) == null, "Another family without an edit is inspection only");

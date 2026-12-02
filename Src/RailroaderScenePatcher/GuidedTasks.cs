@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher {
                     feedback.View(GuidedFeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
-                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e.GetBaseException().Message, ReferenceReadout.WindowReason(e)); }
+                } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e)); }
                 presentation?.RequestRefresh();
             });
         }
@@ -311,7 +311,7 @@ namespace RailroaderScenePatcher {
                     }), GuidedValuesRecovery);
                     if (refusal != null) feedback.Refuse(GuidedPlace, "Review", diagnostic, windowReason);
                 } catch (Exception e) {
-                    feedback.Refuse(GuidedPlace, "Review", e.GetBaseException().Message, ReferenceReadout.WindowReason(e));
+                    feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e));
                     guided.Review(null, GuidedRecovery);
                 }
                 presentation?.RequestRefresh();

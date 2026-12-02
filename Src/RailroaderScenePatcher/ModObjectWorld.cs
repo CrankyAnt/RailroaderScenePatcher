@@ -123,7 +123,7 @@ namespace RailroaderScenePatcher {
                 made.transform.SetPositionAndRotation(at, CopyRotation(placement));
                 if (made.scene.name != identity.Scene || BoardScene.PathOf(made.transform) != identity.Path
                     || CrossingDeviceWorld.ControllerOf(made) != controller)
-                    throw new InvalidOperationException("The mast copy did not join the recorded crossing controller.");
+                    throw new InvalidOperationException("The mod object did not join the recorded crossing controller.");
                 problem = CrossingDeviceWorld.MastProblem(made);
                 if (problem != null) throw new InvalidOperationException(problem);
                 made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
@@ -242,7 +242,7 @@ namespace RailroaderScenePatcher {
                     return BuildVersion + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + BitConverter.ToString(digest, 0, 16).Replace("-", "").ToLowerInvariant();
                 }
             } catch (Exception e) {
-                PatcherLog.Debug("Couldn't read the model and build of the mod object's source: " + e.GetBaseException().Message);
+                PatcherLog.Debug("Couldn't read the model and build of the mod object's source: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
         }
@@ -450,7 +450,7 @@ namespace RailroaderScenePatcher {
             for (var i = 0; paired && i < sources.Length; i++) paired = (sources[i] == null) == (copies[i] == null) && (sources[i] == null || sources[i].GetType() == copies[i].GetType());
             Component Twin(Component source) { var at = paired && source != null ? Array.IndexOf(sources, source) : -1; return at < 0 ? null : copies[at]; }
             void Step(string what, Action run) {
-                try { run(); } catch (Exception e) { PatcherLog.Debug("A mod object could not be prepared (" + what + "): " + e.GetBaseException().Message); }
+                try { run(); } catch (Exception e) { PatcherLog.Debug("A mod object could not be prepared (" + what + "): " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             string TypeOf(Component component) => component == null ? null : component.GetType().FullName;
             // A renderer culler keeps only the renderers that are enabled when it starts: the ones its source culler

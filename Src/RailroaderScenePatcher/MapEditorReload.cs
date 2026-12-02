@@ -33,7 +33,7 @@ namespace RailroaderScenePatcher {
                 harmony = patcher;
             } catch (Exception e) {
                 patcher.UnpatchAll(Id);
-                Error = "The patcher couldn't prepare to reload the Map Editor: " + e.GetBaseException().Message;
+                Error = "The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         internal static void Remove() {
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher {
                         var state = Native.Read(Native.Type("Game.State.StateManager"), "Shared");
                         relaunching = returns.Active(DateTime.UtcNow);
                         try { allowed = true; Native.Call(state, "RelaunchEditorWithMap", mapIdentifier); }
-                        catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(e.GetBaseException().Message); }
+                        catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
                         finally { allowed = false; }
                     });
                     if (problem != null) {
@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher {
                 };
                 confirming = true;
                 PresentChoices(message, choose, canSave, unsaved);
-            } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, e.GetBaseException().Message); }
+            } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true)); }
         }
         // Without unsaved work the reload discards nothing, so its one action is Reload.
         static void PresentChoices(string message, Action<int> choose, bool canSave, bool unsaved) {
@@ -109,7 +109,7 @@ namespace RailroaderScenePatcher {
             var terrain = Native.Read(controller, "TerrainPaintTool");
             try { if (terrain != null) Native.Call(terrain, "SaveEditedTiles"); }
             catch (Exception e) {
-                throw new InvalidOperationException("Native terrain data was not saved: " + e.GetBaseException().Message
+                throw new InvalidOperationException("Native terrain data was not saved: " + PatcherLog.Reason(e, useBaseException: true)
                     + ". Outstanding: terrain data, " + current.Outstanding() + ". No reload was started; edits remain in memory.");
             }
             try { Native.Call(current.MapEditor, "Save"); }
@@ -124,7 +124,7 @@ namespace RailroaderScenePatcher {
                 var point = GroundPoint(selector);
                 var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), DateTime.UtcNow);
                 PatcherLog.Debug("Recorded working location " + point + " on map " + mapIdentifier + " for reload return " + id + ".");
-            } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Working-location capture for reload on map " + mapIdentifier + " failed: " + e.GetBaseException().Message); }
+            } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Working-location capture for reload on map " + mapIdentifier + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         static int ControllerId() {
             var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as UnityEngine.Object;
@@ -176,7 +176,7 @@ namespace RailroaderScenePatcher {
                 }
             } catch (Exception e) {
                 relaunching = false; returns.Cancel();
-                if (current != null) current.Fault.Fail(EditingFailure.LocationNotRestored, e.GetBaseException().Message);
+                if (current != null) current.Fault.Fail(EditingFailure.LocationNotRestored, PatcherLog.Reason(e, useBaseException: true));
             }
         }
     }

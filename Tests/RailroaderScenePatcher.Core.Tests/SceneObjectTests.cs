@@ -875,16 +875,15 @@ static class SceneObjectTests {
         var verdicts = SceneObjectRules.Classify(new Node("World",
             Node.Scenery(
                 new Node("Almond Bridge", new Node("Abutments", new Node("Abutment").Solid()), new Node("Steel", new Node("Girder").Solid())).With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"),
-                new Node("Plate Girder Bridge", new Node("Plate Girder Bridge").Solid(), new Node("Plate Girder Bridge (1)").Solid(), new Node("Plate Girder Bridge End", new Node("End").Solid())),
+                RailBridgeTests.PlateGirderBridge(),
                 new Node("Bryson", new Node("Bridge 1", new Node("Deck").Solid()).With("Helpers.Culling.RendererCuller", "Game.Mow.TrackConstructionScenery")),
                 new Node("Almond", new Node("Almond Road Bridge", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller"))),
             new Node("Roads Sylva", new Node("Sylva Road Bridge 20m", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller")),
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
             new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer));
         // The rail bridges outside Ela are groups of the family: the Almond Bridge top scene object, which carries
-        // the construction's controller and culler, each plate girder bridge and Bryson Bridge 1.
-        foreach (var path in new[] { "World/Large Scenery/Almond Bridge", "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge",
-            "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)", "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge End", "World/Large Scenery/Bryson/Bridge 1" }) {
+        // the construction's controller and culler, Plate Girder Bridge and Bryson Bridge 1.
+        foreach (var path in new[] { "World/Large Scenery/Almond Bridge", RailBridgeTests.Girder, "World/Large Scenery/Bryson/Bridge 1" }) {
             var verdict = At(verdicts, path);
             Assert(verdict?.Disposition == GroupDisposition.Group && verdict.Subcategory == SceneObjectCategories.RailBridges, path + " is a rail bridge outside Ela: " + verdict?.Disposition + " " + verdict?.Reason);
         }

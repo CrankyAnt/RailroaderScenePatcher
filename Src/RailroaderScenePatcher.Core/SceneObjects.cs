@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Core {
     }
     // A rail bridge can follow native track and may hold a construction controller. A road bridge uses fixed placement.
     // The outliner's category does not decide the kind.
-    public enum BridgeKind { None, Rail, Road }
+    public enum BridgeKind { None, Rail, Road, Plain }
     public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
     // What the rule decided for one candidate: a top scene object of the Scene object family, a top scene object that is
     // listed for inspection only, an object an existing family lists, or an object a coverage rule keeps out.
@@ -211,6 +211,8 @@ namespace RailroaderScenePatcher.Core {
                 if (found.Recognised || verdict.Disposition == GroupDisposition.Group) {
                     verdict.Category = found.Category;
                     verdict.Subcategory = found.Category == SceneObjectCategories.Bridge ? found.Kind : null;
+                    if (verdict.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.None && found.Category == SceneObjectCategories.Bridge)
+                        verdict.Bridge = BridgeKind.Plain;
                 }
             }
             return verdicts;
@@ -218,8 +220,14 @@ namespace RailroaderScenePatcher.Core {
         public static SceneClass ClassOf(IHierarchyNode node, string path, Func<string, string> stripPlaces = null) =>
             ClassOf(node, path, Family, false, stripPlaces);
 
-        static SceneClass BridgeClass(BridgeKind bridge) => bridge == BridgeKind.None ? null : SceneClassification.Class(
-            SceneObjectCategories.Bridge, bridge == BridgeKind.Road ? SceneObjectCategories.RoadBridges : SceneObjectCategories.RailBridges);
+        static SceneClass BridgeClass(BridgeKind bridge) {
+            switch (bridge) {
+                case BridgeKind.Rail: return SceneClassification.Class(SceneObjectCategories.Bridge, SceneObjectCategories.RailBridges);
+                case BridgeKind.Road: return SceneClassification.Class(SceneObjectCategories.Bridge, SceneObjectCategories.RoadBridges);
+                case BridgeKind.Plain: return SceneClassification.Class(SceneObjectCategories.Bridge, null);
+                default: return null;
+            }
+        }
 
         public static SceneClass ClassOf(SceneObservation row, IHierarchyNode node, Func<string, string> stripPlaces = null) {
             var found = BridgeClass(row.Bridge) ?? ClassOf(node, row.Identity.Path, row.Family, row.HolderPath != null || row.PatcherOwnedSpan, stripPlaces);
@@ -397,8 +405,9 @@ namespace RailroaderScenePatcher.Core {
         // Why a road bridge or a part of one takes no track-following placement: it stands where its road
         // goes, which is native map data, and track following follows track.
         public const string RoadBridgeNoFollowing = "Road bridges use fixed placement. They don't support track-following placement.";
+        const string PlainBridgeNoFollowing = "This bridge uses fixed placement. Track-following placement requires a rail bridge.";
         public static string FollowingRefusal(BridgeKind bridge) =>
-            bridge == BridgeKind.Road ? RoadBridgeNoFollowing : null;
+            bridge == BridgeKind.Road ? RoadBridgeNoFollowing : bridge == BridgeKind.Plain ? PlainBridgeNoFollowing : null;
         // Why a rail bridge with track-owned components in its hierarchy cannot be edited: the track and
         // what the game builds for it belong to the native map data, which a bridge move must leave in place. A track
         // marker and its relative position are no part of the track: a marker moves with its group and keeps its binding.
@@ -413,7 +422,7 @@ namespace RailroaderScenePatcher.Core {
         // stands below World. Its models, the LOD levels below it, belong to its entry and are no parts.
         public const string CrossbuckModels = "A crossbuck's models belong to its entry.";
         // The name of a crossbuck's entry: the crossbuck's own name at its crossing, as a crossing mast is named, so the
-        // crossbucks of the base map read apart and a search finds them by crossing name. Where crossings at other paths
+        // crossbucks of the base-game map read apart and a search finds them by crossing name. Where crossings at other paths
         // share the crossing's name, such as the two Crossing Unprotected - Robbinsville crossings, the name adds the
         // place the crossing stands at (ExistingEquipmentPattern.CrossingPlace). A crossbuck that the pad marker ID identifies names
         // that id. The full path stays in the tooltip.
@@ -537,13 +546,13 @@ namespace RailroaderScenePatcher.Core {
             Tuple.Create(new[] { 0.0, 0, 0 }, new[] { width / 2, radius, (Math.Max(length, 0) + width) / 2 });
         // Why the move of a lake surface whose water mesh is part of a static batch is refused: the game draws the
         // batched mesh where the scene had it, whatever the transform says.
-        public static string StaticBatchRefusal(string water) =>
-            "The water surface " + water + " is part of a static batch. The game would keep drawing it at its old position, so this lake surface can't be moved.";
+        public static string StaticBatchRefusal(string lake) =>
+            "The lake surface " + lake + " is part of a static batch. The game would keep drawing it at its old position, so this lake surface can't be moved.";
         // The logs of a log pond (Scenery.LogPond) are drawn the same way, without a collider: the scene gives the
         // object no renderer, but it shows the logs of the sawmill's storage inside the pond's water surface.
         public const string LogPond = "Scenery.LogPond";
         // A lake surface (LakePolygon) is a water mesh the scene saves with its object: native lake masks and rivers
-        // shape and color the terrain, and the water surface is this scene object.
+        // shape and color the terrain, and the lake surface is this scene object.
         public const string LakeSurface = "LakePolygon";
         // The object itself has physical presence: a renderer, collider or light on it, or it is a storage pile or the
         // logs of a log pond.

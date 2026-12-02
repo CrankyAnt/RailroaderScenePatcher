@@ -183,14 +183,14 @@ namespace RailroaderScenePatcher.Core {
                 if (scan == null) throw new InvalidOperationException("The reference walk is finished");
                 IEnumerable<ReferenceField> ownerFields;
                 try { ownerFields = fields(owner).ToList(); }
-                catch (Exception e) { scan.unreadable.Add(label(owner) + ": fields unavailable: " + e.GetBaseException().Message); return; }
+                catch (Exception e) { scan.unreadable.Add(label(owner) + ": fields unavailable: " + PatcherLog.Reason(e, useBaseException: true)); return; }
                 foreach (var field in ownerFields) {
                     if (!field.Relevant && observe == null) continue;
                     object value;
                     try { value = field.Read(); }
                     catch (Exception e) {
                         observe?.Invoke(owner, field, null, e);
-                        if (field.Relevant) scan.unreadable.Add(label(owner) + "." + field.Name + ": " + e.GetBaseException().Message);
+                        if (field.Relevant) scan.unreadable.Add(label(owner) + "." + field.Name + ": " + PatcherLog.Reason(e, useBaseException: true));
                         continue;
                     }
                     observe?.Invoke(owner, field, value, null);
@@ -202,7 +202,7 @@ namespace RailroaderScenePatcher.Core {
                                 if (!scan.holders.TryGetValue(item, out var refs)) scan.holders.Add(item, refs = new List<KeyValuePair<object, string>>());
                                 refs.Add(new KeyValuePair<object, string>(owner, field.Name));
                             }
-                    } catch (Exception e) { scan.unreadable.Add(label(owner) + "." + field.Name + ": " + e.GetBaseException().Message); }
+                    } catch (Exception e) { scan.unreadable.Add(label(owner) + "." + field.Name + ": " + PatcherLog.Reason(e, useBaseException: true)); }
                 }
             }
             public ReferenceScan Finish() {
@@ -815,7 +815,7 @@ namespace RailroaderScenePatcher.Core {
             && world.Active(target) == activeBefore && heldBefore == world.GroupActivity(target)?.Held && !Resolvable(before);
         // Why the object's derived state disagrees with the desired state although its placement may already agree, or null.
         internal string DerivedProblem(object target, ObjectState desired) =>
-            consumer?.Problem(target, Resolvable(world.Location(target)), desired?.Placement?.Following != null, false);
+            consumer?.Problem(target, Resolvable(world.Location(target)), desired?.Placement?.Following != null, true);
         internal bool Restore(object target, object snapshot) {
             var captured = (Snapshot)snapshot;
             try {

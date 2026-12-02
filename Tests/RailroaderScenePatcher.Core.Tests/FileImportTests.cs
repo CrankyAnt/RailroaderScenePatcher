@@ -47,6 +47,7 @@ static class FileImportTests {
         CancelKeepsTheChoicePending();
         SaveIsRefusedWhileImportIsOpen();
         FailedImportRestoresEverything();
+        IncompleteImportGuardsTheAffectedObjects();
         InvalidOrNewerFileOffersNoImport();
         FormatVersionIsCheckedFirst();
         UnknownContentSurvivesImportAndSave();
@@ -278,6 +279,50 @@ static class FileImportTests {
         Assert(world.X("p") == 110 && world.Boxes["r"].X == 0 && session.ScenePatchFileText == before, "A failed Import restores every object and the scene patch file");
         Assert(session.Import != null && session.VersionState == FileVersionState.Changed, "The overview stays open after a failure");
     }
+    static void IncompleteImportGuardsTheAffectedObjects() {
+        var world = new World(Doc(Item("a", "p", 110)), "p");
+        var session = world.Session;
+        var before = session.ScenePatchFileText;
+        world.Outside(Doc(Item("a", "p", 117)));
+        Assert(session.OpenImport().Applied, "Overview opens");
+        world.Scene.FailApply = world.Scene.FailRestore = true;
+
+        var failed = session.ApplyImport();
+
+        Assert(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup && world.X("p") == 117 && session.ScenePatchFileText == before,
+            "Import keeps the prior document and reports incomplete cleanup when the changed object cannot be restored: " + failed.Error);
+        Assert(session.GuardOutcome(Target("p"))?.Failure == FailureKind.Blocked && session.RemainingState(Target("p")).Count > 0,
+            "The changed object stays guarded and exposes its remaining state");
+        world.Scene.FailApply = world.Scene.FailRestore = false;
+        session.CancelImport();
+        Assert(session.Recheck(Target("p")).Applied && world.X("p") == 110 && session.GuardOutcome(Target("p")) == null,
+            "Recheck restores the state from the editor version and clears the guard");
+    }
+#if SCENE_PATCHER_FAULTS
+    internal static void InjectedImportFaultIsHandledOnce() {
+        foreach (var (point, failure, position) in new[] {
+            (FaultInjection.AfterMutation, FailureKind.Restored, 110),
+            (FaultInjection.DuringRestoration, FailureKind.IncompleteCleanup, 117)
+        }) {
+            var world = new World(Doc(Item("a", "p", 110)), "p");
+            var session = world.Session;
+            world.Outside(Doc(Item("a", "p", 117)));
+            Assert(session.OpenImport().Applied, "Overview opens");
+            FaultInjection.Arm(point);
+            var failed = session.ApplyImport();
+            Assert(!failed.Applied && failed.Failure == failure && world.X("p") == position && FaultInjection.Armed == null,
+                "The injected Import fault is handled once at " + point + ": " + failed.Error);
+            if (failure == FailureKind.IncompleteCleanup) {
+                session.CancelImport();
+                Assert(session.Recheck(Target("p")).Applied && world.X("p") == 110 && session.OpenImport().Applied,
+                    "Recheck releases the guard, then Import can reopen");
+            }
+            world.Scene.FailApply = true;
+            Assert(session.ApplyImport().Failure == FailureKind.Restored && world.X("p") == 110,
+                "The next attempt can restore after the injected fault");
+        }
+    }
+#endif
     static void InvalidOrNewerFileOffersNoImport() {
         var world = new World(Doc(Item("a", "p", 110)), "p");
         world.Outside("{broken");

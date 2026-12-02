@@ -349,7 +349,7 @@ namespace RailroaderScenePatcher {
                     finally { collector.OnMessageAdded -= observe; collector.OnMessageUpdated -= observe; }
                     return emitted.Count == 1 ? emitted[0] : null;
                 });
-            } catch (Exception e) { PatcherLog.Debug("Restored marker " + (markerId ?? "with an unreadable ID") + " Log window row update failed: " + e.GetBaseException().Message); }
+            } catch (Exception e) { PatcherLog.Debug("Restored marker " + (markerId ?? "with an unreadable ID") + " Log window row update failed: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         object Builder() => Native.Read(mapBuilder, "Shared");
         // The registered map labels in this object's hierarchy; the map builder caches the track group of the nearest marker location above each.

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using RailroaderScenePatcher.Core;
 using TMPro;
 using UI.Builder;
 using UI.Windows;
@@ -251,7 +252,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (titleHelp != null) UnityEngine.Object.Destroy(titleHelp.gameObject);
                 titleHelp = null;
-                TitleHelpProblem = e.GetBaseException().Message;
+                TitleHelpProblem = PatcherLog.Reason(e, useBaseException: true);
                 return;
             }
             try {
@@ -260,7 +261,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (titleReset != null) UnityEngine.Object.Destroy(titleReset.gameObject);
                 titleReset = null;
-                TitleIconProblem = "Reset layout: " + e.GetBaseException().Message;
+                TitleIconProblem = "Reset layout: " + PatcherLog.Reason(e, useBaseException: true);
             }
             try {
                 titleDetails = TitleIcon(manager, close.transform.parent, "CrankyAnt Scene Patcher session details", DetailsGlyph(), ToggleDetails,
@@ -268,7 +269,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (titleDetails != null) UnityEngine.Object.Destroy(titleDetails.gameObject);
                 titleDetails = null; detailsGlyph = null;
-                TitleIconProblem = (TitleIconProblem == null ? "" : TitleIconProblem + "; ") + "Session details: " + e.GetBaseException().Message;
+                TitleIconProblem = (TitleIconProblem == null ? "" : TitleIconProblem + "; ") + "Session details: " + PatcherLog.Reason(e, useBaseException: true);
             }
             AddCompactIcon(manager, close.transform.parent);
             PlaceTitleHelp();
@@ -372,7 +373,7 @@ namespace RailroaderScenePatcher {
                 helpSizing = 2;
                 boundsFrame = -1; dirty = true;
                 HelpProblem = null;
-            } catch (Exception e) { HelpRegion = null; HelpProblem = e.GetBaseException().Message; }
+            } catch (Exception e) { HelpRegion = null; HelpProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
         void HelpShown(bool shown) {
             boundsFrame = -1;
@@ -434,7 +435,7 @@ namespace RailroaderScenePatcher {
                 }
                 Place((RectTransform)native.transform, new Rect(area.X, area.Y, area.Width, area.Height));
                 boundsFrame = -1;
-            } catch (Exception e) { HelpProblem = e.GetBaseException().Message; }
+            } catch (Exception e) { HelpProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
         // The session details open in their own window, made when first asked for. The owner supplies its content. It
         // opens beside the panel the first time and afterwards where the user left it, and closes with the panel.
@@ -468,7 +469,7 @@ namespace RailroaderScenePatcher {
                 }
                 boundsFrame = -1; dirty = true;
                 DetailsProblem = null;
-            } catch (Exception e) { DetailsProblem = e.GetBaseException().Message; }
+            } catch (Exception e) { DetailsProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
         // Beside the panel, at its top: to its right where the screen has room, else to its left.
         void PlaceDetailsBeside() {
@@ -541,7 +542,7 @@ namespace RailroaderScenePatcher {
                 window.NativeWindow.OnShownDidChange += ShownChanged;
                 try { entry = StripEntry(manager); stripEntry = true; }
                 catch (Exception e) {
-                    EntryProblem = "The entry icon could not join the native top-right strip (" + e.GetBaseException().Message + "); a floating entry button replaces it.";
+                    EntryProblem = "The entry icon could not join the native top-right strip (" + PatcherLog.Reason(e, useBaseException: true) + "); a floating entry button replaces it.";
                     if (entrySprite != null) UnityEngine.Object.Destroy(entrySprite);
                     if (entryTexture != null) UnityEngine.Object.Destroy(entryTexture);
                     entrySprite = null; entryTexture = null;
@@ -576,7 +577,7 @@ namespace RailroaderScenePatcher {
                 // The frame is what the window adds around its content: its own size less the content's.
                 var frame = ((RectTransform)native.transform).rect.size - native.GetContentSize();
                 native.SetContentSize(new Vector2(CommandBand.RestoredContent(width, MinimumWidth, frame.x), CommandBand.RestoredContent(height, MinimumHeight, frame.y)));
-            } catch (Exception e) { SaveProblem = "the saved size could not be restored: " + e.GetBaseException().Message; }
+            } catch (Exception e) { SaveProblem = "the saved size could not be restored: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         // Components a clone of a native strip button may keep. Native scripts that observe game state or open native
         // windows are removed before the clone becomes active.
@@ -669,10 +670,10 @@ namespace RailroaderScenePatcher {
 
         // Block pointer hits above every content control without rebuilding during a click or focused text edit.
         // The native title bar stays outside this overlay so the window can still move.
-        bool editBusy;
+        bool editBusy, editCanCancel;
         RectTransform busyOverlay;
         TMP_Text busyText;
-        Button busyCancel;
+        IConfigurableElement busyCancel;
         UI.Common.PanelResizer busyResizer;
         internal Action CancelEdit;
 
@@ -684,7 +685,9 @@ namespace RailroaderScenePatcher {
                 column.HStack(row => {
                     row.Spacer();
                     busyText = row.AddLabel("").GetComponent<TMP_Text>();
-                    busyCancel = row.AddButtonCompact("Cancel", () => CancelEdit?.Invoke()).RectTransform.GetComponent<Button>();
+                    busyCancel = row.AddButtonCompact("Cancel", () => CancelEdit?.Invoke()).Inactive(!editCanCancel)
+                        .Tooltip(() => new TooltipInfo("Cancel", CommandBand.Tooltip("Cancel the pending action.",
+                            editCanCancel ? null : "The action has started. Wait for it to finish.")));
                     row.Spacer();
                 }).Height(32);
                 column.AddExpandingVerticalSpacer();
@@ -698,6 +701,10 @@ namespace RailroaderScenePatcher {
         }
 
         internal void SetEditBusy(bool busy, bool terrain, bool canCancel) {
+            if (editCanCancel != canCancel) {
+                editCanCancel = canCancel;
+                if (busyCancel?.RectTransform != null) busyCancel.Inactive(!canCancel);
+            }
             if (editBusy != busy) {
                 editBusy = busy;
                 SetTitleControls();
@@ -716,7 +723,6 @@ namespace RailroaderScenePatcher {
             if (busyOverlay == null) return;
             var text = terrain ? "Updating terrain..." : "In progress...";
             if (busyText.text != text) busyText.text = text;
-            if (busyCancel != null) busyCancel.gameObject.SetActive(canCancel);
             if (busyOverlay.gameObject.activeSelf != busy) busyOverlay.gameObject.SetActive(busy);
         }
         // The mod-built divider between two columns: dragging it sets the width of the column on its left. The native
@@ -1152,7 +1158,7 @@ namespace RailroaderScenePatcher {
                 if (moved == null) { SaveProblem = "the native window exposes no moved event"; return; }
                 moved(native.GetPosition());
                 SaveProblem = null;
-            } catch (Exception e) { SaveProblem = e.GetBaseException().Message; }
+            } catch (Exception e) { SaveProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
         // Why the default placement could not be saved, or null. The window then opens at its initial position in the
         // next native map editor session until the user moves it.

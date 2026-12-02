@@ -22,7 +22,7 @@ namespace RailroaderScenePatcher {
                     owner = session; observed = inspected;
                 }
                 return session.OutputOf(target);
-            } catch (Exception e) { problem = e.GetBaseException().Message; return DependentOutput.None; }
+            } catch (Exception e) { problem = PatcherLog.Reason(e, useBaseException: true); return DependentOutput.None; }
         }
     }
 }

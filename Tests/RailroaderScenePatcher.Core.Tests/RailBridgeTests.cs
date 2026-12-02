@@ -8,24 +8,31 @@ using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
 
-// Rail bridges outside Ela: Bryson Bridge 1, the plate girder bridges and the Almond Bridge join the Scene object
+// Rail bridges outside Ela: Bryson Bridge 1, Plate Girder Bridge and Almond Bridge join the Scene object
 // family under Bridge / Rail bridges, each construction with its parts. Controlled hierarchies follow the Railroader 0.6.3
 // scene (Records/InventoryLedger level4_mb_rows): Bryson Bridge 1 carries a renderer culler and its track construction
 // controller on its root, above Abutments and Steel; the Almond Bridge top scene object below World/Large Scenery carries a simple
-// culler and its construction controller above Abutments and Steel; each plate girder bridge is a model of its own
-// without a controller.
+// culler and its construction controller above Abutments and Steel. Plate Girder Bridge has a box collider, five panels
+// and two end sections.
 static class RailBridgeTests {
     static void Assert(bool value, string message) { if (!value) throw new Exception("Rail bridges: " + message); }
-    const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge", Girders = Large + "Plate Girder Bridge/";
+    const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge";
+    internal const string Girder = Large + "Plate Girder Bridge";
     const string Controller = "Game.Mow.TrackConstructionScenery", RendererCuller = "Helpers.Culling.RendererCuller", SimpleCuller = "Helpers.SimpleCuller";
     static readonly string[] GirderNames = { "Plate Girder Bridge", "Plate Girder Bridge (1)", "Plate Girder Bridge (2)", "Plate Girder Bridge (3)", "Plate Girder Bridge (4)", "Plate Girder Bridge End", "Plate Girder Bridge End (1)" };
+    internal static Node PlateGirderBridge() {
+        Node Mesh(string name) => new Node(name).Solid().With("UnityEngine.MeshRenderer", "UnityEngine.MeshFilter");
+        var panels = GirderNames.Take(5).Select(Mesh);
+        var ends = GirderNames.Skip(5).Select(name => new Node(name, Enumerable.Range(1, 6).Select(i => Mesh("Model " + i)).ToArray()));
+        return new Node("Plate Girder Bridge", panels.Concat(ends).ToArray()).Solid().With("UnityEngine.BoxCollider");
+    }
     internal static Node World() => new Node("World", Node.Scenery(
         new Node("Almond Bridge", new Node("Abutments", new Node("Bridge Abutment").Solid(), new Node("Bridge Abutment End").Solid()),
             new Node("Steel", new Node("Girder Beam (1)").Solid(), new Node("Truss").Solid())).With(SimpleCuller, Controller),
         new Node("Bryson", new Node("Bridge 1", new Node("Abutments", new Node("Bridge Abutment").Solid(), new Node("Bridge Abutment (1)").Solid()).Solid(),
             new Node("Steel", new Node("Plate Girder W").Solid(), new Node("Plate Girder W").Solid(), new Node("Plate Girder E (4)").Solid()).Solid()).With(RendererCuller, Controller),
             new Node("Bryson Depot", new Node("Roof").Solid())),
-        new Node("Plate Girder Bridge", GirderNames.Select(name => new Node(name).Solid()).ToArray()),
+        PlateGirderBridge(),
         new Node("Almond", new Node("Almond Road Bridge", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", RendererCuller))));
     static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
@@ -162,7 +169,7 @@ static class RailBridgeTests {
     // Bryson Bridge 1 and a plate girder bridge as the group and part capabilities see them: Bryson Bridge 1 with its
     // renderer culler on the root, its abutments and steel, which its construction controller switches, a girder below
     // the steel and a collider on each of abutments and steel; a plate girder bridge without parts, controller or collider.
-    const string SceneName = "BushnellWhittier-MapManager", Girder = Girders + "Plate Girder Bridge (1)";
+    const string SceneName = "BushnellWhittier-MapManager";
     internal sealed class Bridges {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Bridge1 = new FakeGroup { Position = new[] { 2391.0, 532, 4315 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
@@ -480,10 +487,10 @@ static class RailBridgeTests {
 
     // Each rail bridge root outside Ela is listed once as a group of the family under Bridge / Rail bridges:
     // Bryson Bridge 1 and the Almond Bridge, whose top scene object carries its controller and culler, each with
-    // its parts, and every plate girder bridge on its own. Road bridges stand under Road bridges.
+    // its parts, and Plate Girder Bridge with its seven parts. Road bridges stand under Road bridges.
     static void InventoryListsEachConstructionOnceWithItsParts() {
         var verdicts = SceneObjectRules.Classify(World());
-        var roots = new[] { Bryson, Almond }.Concat(GirderNames.Select(name => Girders + name)).ToArray();
+        var roots = new[] { Bryson, Almond, Girder };
         foreach (var path in roots) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
             Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Subcategory == SceneObjectCategories.RailBridges,
@@ -494,14 +501,15 @@ static class RailBridgeTests {
         foreach (var path in new[] { Almond + "/Abutments", Almond + "/Steel", Almond + "/Steel/Truss", Bryson + "/Abutments", Bryson + "/Steel", Bryson + "/Steel/Plate Girder E (4)" })
             Assert(parts.Count(p => p.Path == path) == 1 && parts.Single(p => p.Path == path).GroupPath == (path.StartsWith(Almond, StringComparison.Ordinal) ? Almond : Bryson), path + " is one part of its construction");
         Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Two girders that share a path are no parts");
-        Assert(!parts.Any(p => p.GroupPath.StartsWith(Girders, StringComparison.Ordinal)), "A plate girder bridge is one object without parts");
+        Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "The plate girder bridge lists its five panels and two end sections as parts");
         Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "A part is named with its construction");
         // A group that holds a construction controller but is no supported rail bridge stays inspection only.
         var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
         Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRules.ConstructionOutsideBridge && other.ReasonIsSentence,
             "A controller outside a supported rail bridge keeps its group inspection only: " + other?.Disposition + " " + other?.Reason);
         // A rail bridge that holds another excluded kind stays inspection only under its category.
-        var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Plate Girder Bridge", new Node("Plate Girder Bridge", new Node("Deck").Solid()).With("Character.SpawnPoint"))))), Girders + "Plate Girder Bridge");
+        var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Other Bridge", new Node("Deck").Solid().With("Character.SpawnPoint"))
+            .With(RendererCuller, Controller)))), Large + "Other Bridge");
         Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Subcategory == SceneObjectCategories.RailBridges, "An excluded kind keeps a rail bridge inspection only under Rail bridges");
         // Track-owned components belong to the native track: a rail bridge holding one is refused.
         Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "A construction controller is no track-owned component");

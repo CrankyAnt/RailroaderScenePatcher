@@ -156,11 +156,27 @@ static class CrossingPadTests {
         EditingRebindUndoRedoAndRemoval();
         SaveAndReloadReproduceThePadOnce();
         CullingTogglesKeepTheInspectedPadFresh();
-        FollowingPadsRegenerateWhenTheirCurvesChange();
+        SavedPadBindingsRegenerateWithoutPlacement();
+        EditedPadsRegenerateWhenTheirCurvesChange();
         InspectChooseAndFollowAPad();
         CurveChangesAndRemovalRegenerateFromTheCurrentTrack();
         PlacementUpdatesOfAHeldPadDoNoSceneWideWork();
         Console.WriteLine("PASS: crossing-pad rebinding with regenerated geometry and culling");
+    }
+    static void SavedPadBindingsRegenerateWithoutPlacement() {
+        var binding = Binding("bind", At("Sj7c", "a", 186.9477));
+        foreach (var modification in new[] { binding, binding.Replace(",\"structure\":\"crossing-pad-v1\"", "") }) {
+            var (world, pad, rear, session, _, _) = Session(Doc(modification));
+            Assert(session.HasTrackUpdates && !session.HasTrackFollowing, "A saved pad binding requests track reconciliation");
+            Assert(!session.ReconcileTrackFollowing().Any() && Mesh(world, pad) == Rebound, "The current pad is ready for reconciliation");
+            world.Shapes["Sj7c"] = "restored-curve";
+            Assert(!session.ReconcileTrackFollowing().Any(), "A curve change waits until the next check");
+            world.FailGenerate = true;
+            var failure = session.ReconcileTrackFollowing().Single().Value;
+            Assert(!failure.Applied && failure.Failure == FailureKind.Restored && Mesh(world, pad) == Rebound, "A failed rebuild checks that the original pad mesh survived");
+            Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Mesh(world, pad) == Rebound + "~restored-curve", "A later check can rebuild the bound pad once the builder recovers");
+            Assert(Mesh(world, rear) == "Sj7c|a|210@1045", "The unedited pad keeps its mesh");
+        }
     }
     static void DragRebuildsOnlyForANewLocationOncePerFrame() {
         var (world, pad, rear, _) = Setup();
@@ -563,8 +579,8 @@ static class CrossingPadTests {
         public TrackPose TrackPose(TrackAnchor anchor) => Poses.TryGetValue(anchor.ToString(), out var pose) ? pose : throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
     }
     // A pad that follows a track is regenerated when the curves its builder reads change while its placement does not, as after
-    // a longitudinal node move or its native Undo. A pad that is only rebound keeps the native behavior.
-    static void FollowingPadsRegenerateWhenTheirCurvesChange() {
+    // a longitudinal node move or its native Undo. The same applies to a pad with a binding edit and no placement edit.
+    static void EditedPadsRegenerateWhenTheirCurvesChange() {
         var (world, pad, rear, pads) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds);
         capabilities.Add(pads);
@@ -573,9 +589,11 @@ static class CrossingPadTests {
         capabilities.Tracks = tracks;
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(capabilities), mapEditor, new Store()); mapEditor.Session = session;
+        Assert(session.Bind(Rear, MarkerBinding.At(new TrackLocation("Sj7c", "a", 211))).Applied && Mesh(world, rear) == "Sj7c|a|211@1045", "The rear pad is only rebound");
+        Assert(session.HasTrackUpdates && !session.HasTrackFollowing, "Editing only a pad binding enables track reconciliation");
         var follow = session.Follow(Pad, TrackAnchor.At(new TrackLocation("Sj7c", "a", 185.9477)));
         Assert(follow.Applied && pad.Position[0] == 20 && Mesh(world, pad) == Baseline, "The pad follows its track at an unchanged placement: " + follow.Error + " / " + Mesh(world, pad));
-        Assert(session.Bind(Rear, MarkerBinding.At(new TrackLocation("Sj7c", "a", 211))).Applied && Mesh(world, rear) == "Sj7c|a|211@1045", "The rear pad is only rebound");
+        var savedEdits = session.ScenePatchFileText; var undoCount = mapEditor.UndoGroups.Count;
         Assert(!session.ReconcileTrackFollowing().Any(), "An unchanged track leaves the following pad alone");
         var padGenerations = world.PadGenerations[pad]; var rearGenerations = world.PadGenerations[rear];
         // A track edit reshapes Sj7c beyond the anchor; the anchor's pose and therefore the pad's placement stay the same. The first
@@ -583,18 +601,17 @@ static class CrossingPadTests {
         world.Shapes["Sj7c"] = "longer";
         Assert(!session.ReconcileTrackFollowing().Any() && world.PadGenerations[pad] == padGenerations, "A curve change waits one check to hold still");
         var moved = session.ReconcileTrackFollowing();
-        Assert(moved.Count == 1 && moved[0].Value.Applied && world.PadGenerations[pad] == padGenerations + 1 && pad.Position[0] == 20, "A curve-only change regenerates the following pad once: " + String.Join(",", moved.Select(m => m.Key + "=" + m.Value.Error)));
-        Assert(moved[0].Value.Target?.Path == Pad.Path, "A held follow update names the object it moved: " + moved[0].Value.Target?.Path);
-        Assert(Mesh(world, pad) == Baseline + "~longer", "The regenerated mesh follows the changed curve: " + Mesh(world, pad));
+        Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGenerations + 1 && world.PadGenerations[rear] == rearGenerations + 1,
+            "A curve-only change regenerates both edited pads once: " + String.Join(",", moved.Select(m => m.Value.Target?.Path + "=" + m.Value.Error)));
+        Assert(Mesh(world, pad) == Baseline + "~longer" && Mesh(world, rear) == "Sj7c|a|211@1045~longer", "Both meshes follow the changed curve at their original placement");
         Assert(!session.ReconcileTrackFollowing().Any() && world.PadGenerations[pad] == padGenerations + 1, "The current curve is not regenerated again");
-        Assert(world.PadGenerations[rear] == rearGenerations && Mesh(world, rear) == "Sj7c|a|211@1045", "The pad that is only rebound is untouched, as the game leaves it");
         // Native Undo of the track edit restores the curve; the placement still does not change.
         world.Shapes.Remove("Sj7c");
         Assert(!session.ReconcileTrackFollowing().Any(), "The undone curve waits one check to hold still");
         moved = session.ReconcileTrackFollowing();
-        Assert(moved.Count == 1 && moved[0].Value.Applied && world.PadGenerations[pad] == padGenerations + 2 && Mesh(world, pad) == Baseline, "Undo of the curve change regenerates the original mesh: " + Mesh(world, pad));
+        Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGenerations + 2 && world.PadGenerations[rear] == rearGenerations + 2
+            && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|211@1045", "Undo of the curve change regenerates the original meshes");
         Assert(!session.ReconcileTrackFollowing().Any(), "The restored curve is then current");
-        Assert(world.PadGenerations[rear] == rearGenerations, "The rebound-only pad is still untouched");
         // A native drag changes the curve on every check: the pad waits until the curve holds still and regenerates once.
         padGenerations = world.PadGenerations[pad];
         var lines = 0;
@@ -602,7 +619,9 @@ static class CrossingPadTests {
             world.Shapes["Sj7c"] = shape;
             lines += session.ReconcileTrackFollowing().Count(r => r.Value.Applied);
         }
-        Assert(lines == 1 && world.PadGenerations[pad] == padGenerations + 1 && Mesh(world, pad) == Baseline + "~drag-3", "One drag regenerates the pad once, on its final curve, with one follow line: " + lines);
+        Assert(lines == 2 && world.PadGenerations[pad] == padGenerations + 1 && world.PadGenerations[rear] == rearGenerations + 3
+            && Mesh(world, pad) == Baseline + "~drag-3" && Mesh(world, rear) == "Sj7c|a|211@1045~drag-3", "One drag regenerates each edited pad once on its final curve: " + lines);
+        Assert(session.ScenePatchFileText == savedEdits && mapEditor.UndoGroups.Count == undoCount && Entry(world, rear) == "Sj7c|a|211", "Regeneration keeps the binding, scene patch file and Undo history");
         // A check of an unchanged pad does no resolution, pattern check, reference scan or curve build.
         int resolutions = world.Resolutions, patterns = world.PatternChecks, builds = world.CurveBuilds, tokens = world.CurveTokens, generations = world.Generations;
         for (var i = 0; i < 8; i++) Assert(!session.ReconcileTrackFollowing().Any(), "An unchanged pad is not followed again");

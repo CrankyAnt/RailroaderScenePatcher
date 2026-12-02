@@ -165,12 +165,9 @@ namespace RailroaderScenePatcher.Core {
             internal GeneratedGeometry(ICrossingPadWorld world) { this.world = world; }
             public object Capture(object target) => world.Geometry(target);
             public void Refresh(object target, bool resolvable, bool following, bool explicitApply) { if (Problem(target, resolvable, following, explicitApply) != null) world.Generate(target); }
-            // A pad that follows a track is also regenerated when the curves the builder reads have changed, such as after
-            // a track edit or its native Undo that leaves the pad's placement unchanged. A pad that is only rebound keeps the
-            // native behavior: the game does not regenerate it after a track edit.
-            // An explicit application, such as an edit, Undo or Remove, also regenerates a pad whose recorded source curves
-            // differ from the current track, so it never leaves a mesh built from an earlier track shape.
-            public string Problem(object target, bool resolvable, bool following, bool explicitApply) {
+            // Reconciliation and explicit edits check the pad's recorded curves even when its placement does not follow
+            // the track. Restoration instead verifies the captured mesh. A following pad also needs a known curve source.
+            public string Problem(object target, bool resolvable, bool following, bool checkRecordedCurves) {
                 var geometry = world.Geometry(target) ?? throw new InvalidOperationException("The pad geometry is unavailable");
                 if (!resolvable) return geometry.Generated ? "the pad still has generated geometry although its marker location does not resolve" : null;
                 var location = world.Location(target);
@@ -179,7 +176,7 @@ namespace RailroaderScenePatcher.Core {
                 if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the pad geometry was generated at another pad position";
                 if (geometry.Length != world.PadLength(target)) return "the pad geometry was generated with a different length";
                 if (!geometry.CullingAligned) return "the pad's culling sphere does not follow its generated geometry";
-                var checkCurves = following || (explicitApply && geometry.Curves != null);
+                var checkCurves = following || (checkRecordedCurves && geometry.Curves != null);
                 if (checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry))) return CurvesChanged;
                 return null;
             }

@@ -88,7 +88,7 @@ namespace RailroaderScenePatcher {
                 var fresh = Registration(make.Invoke(mask, null)).Centre;
                 var scene = mask.transform.position;
                 return new double[] { mapCentre.x + (fresh[0] - scene.x), mapCentre.y + (fresh[1] - scene.y), mapCentre.z + (fresh[2] - scene.z) };
-            } catch (Exception e) { PatcherLog.Debug("The shape of the ground mask on " + mask.gameObject.name + " can't be read: " + e.GetBaseException().Message); return null; }
+            } catch (Exception e) { PatcherLog.Debug("The shape of the ground mask on " + mask.gameObject.name + " can't be read: " + PatcherLog.Reason(e, useBaseException: true)); return null; }
         }
         // The terrain modifiers a shaped mask makes when it registers. Railroader 0.6.3, Map.Runtime.dll,
         // MapMaskBase.ApplyModifiers: one HeightmapModifier when flattenHeightmap is set, and one MaskModifier for each

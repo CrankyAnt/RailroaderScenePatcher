@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using RailroaderScenePatcher.Core;
 using UI.Tooltips;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -34,7 +35,7 @@ namespace RailroaderScenePatcher {
                 harmony = patcher;
             } catch (Exception e) {
                 try { patcher.UnpatchAll(Id); } catch { }
-                Error = "The patcher can't hide its controls' tooltips after a click (" + e.GetBaseException().Message + ")";
+                Error = "The patcher can't hide its controls' tooltips after a click (" + PatcherLog.Reason(e, useBaseException: true) + ")";
             }
         }
         internal static void Remove() {

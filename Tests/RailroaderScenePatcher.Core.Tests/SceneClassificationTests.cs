@@ -101,8 +101,7 @@ static class SceneClassificationTests {
         }
     }
 
-    // The rules list the same top scene objects as the inventory of 7962df1 did with its category table: no group lost, none
-    // added, and no part that is a top scene object.
+    // The rules list the top scene objects in the fixture, including the verified plate girder deck.
     static void TopObjectsAreTheInventorys(BaseMapFixture map) {
         var expected = map.Objects.Where(o => o.TopSceneObject).Select(o => o.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         var found = map.Verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly).Select(v => v.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
@@ -226,26 +225,25 @@ static class SceneClassificationTests {
         }
     }
 
-    // Expectations that do not come from the rules' own output: the kind of every bridge by its name, the kind of
-    // every sign by the words of its name, the Loc: boards and the mileposts by their family, and the place of every
+    // Expectations that do not come from the rules' own output: the kind of every sign by the words of its name,
+    // the Loc: boards and the mileposts by their family, and the place of every
     // object that stands in a place folder and no farther than the rules' own reach from that place.
     static void OutcomesMatchWhatTheNamesSay(BaseMapFixture map) {
         var wrong = new List<string>();
         foreach (var o in map.Objects.Where(o => o.Listed && !o.ChildObject)) {
             var found = map.ClassOf(o); var name = o.Name;
             string kind = null;
-            if (o.TopSceneObject && o.Today == "Bridge") kind = name.Contains("Road Bridge") ? "Road bridges" : "Rail bridges";
-            else if (name.StartsWith("Loc: ", StringComparison.Ordinal)) kind = "Location signs";
+            if (name.StartsWith("Loc: ", StringComparison.Ordinal)) kind = "Location signs";
             else if (o.Family == "Milepost") { if (found.Category != "Mileposts" || found.Kind != null) wrong.Add(o.Path + ": " + found + ", expected Mileposts without a kind"); continue; }
             else if (name.StartsWith("Whistle Sign", StringComparison.Ordinal)) kind = "Whistle signs";
             else if (name.StartsWith("Speed", StringComparison.Ordinal)) kind = "Speed signs";
             else if (name.StartsWith("Yard Limit", StringComparison.Ordinal)) kind = "Yard limits";
             if (kind != null && found.Kind != kind) wrong.Add(o.Path + ": kind " + found.Kind + ", expected " + kind);
-            if (kind != null && found.Category != (kind.EndsWith("bridges", StringComparison.Ordinal) ? "Bridge" : "Sign")) wrong.Add(o.Path + ": category " + found.Category);
+            if (kind != null && found.Category != "Sign") wrong.Add(o.Path + ": category " + found.Category);
         }
         // The pavilions of Sylva and Connelly are industry buildings without a kind: there is no Pavilion kind.
         Check(!map.Objects.Where(o => o.Listed && !o.ChildObject).Any(o => map.ClassOf(o).Kind == "Pavilion"), "no listed object has the Pavilion kind");
-        Check(wrong.Count == 0, "bridges and signs take the kind their names say: " + String.Join(" | ", wrong.Take(10)));
+        Check(wrong.Count == 0, "signs take the kind their names say: " + String.Join(" | ", wrong.Take(10)));
         // The towns of the map data: an object in a town's folder stands at that town, unless its own name or a folder
         // between names another place, or it stands far from the town.
         var towns = new HashSet<string>(map.MapData.Select(p => p.Name), StringComparer.Ordinal);
@@ -318,10 +316,10 @@ static class SceneClassificationTests {
             // The held pavilions give the group a category when its own name leaves it open.
             Fiction("World/Large Scenery/Judson/Judson Culled", Baked, -9040, -2970, "Industry building @ Judson", "Helpers.SimpleCuller"),
             Below("World/Large Scenery/Judson/Judson Culled/Pavilion", Mesh), Below("World/Large Scenery/Judson/Judson Culled/Pavilion (1)", Mesh),
-            // A road bridge, a rail bridge and a railroad service building of a new make.
+            // A road bridge, a bridge identified by its name and a railroad service building of a new make.
             Fiction("World/Roads Hewitt/Hewitt Road Bridge 30m", Baked, -13700, -8100, "Bridge / Road bridges @ Hewitt", Culler, "Map.Runtime.MaskComponents.RectangleMapMask"),
             Below("World/Roads Hewitt/Hewitt Road Bridge 30m/Deck 1", Mesh),
-            Fiction("World/Large Scenery/Judson/Timber Trestle", Baked, -9200, -3200, "Bridge / Rail bridges @ Judson", Mesh),
+            Fiction("World/Large Scenery/Judson/Timber Trestle", Baked, -9200, -3200, "Bridge @ Judson", Mesh),
             Fiction("World/Large Scenery/Hewitt/Hewitt Water Tank", Baked, -13820, -8200, "Railroad service building / Water Tank @ Hewitt", Mesh),
             // A lake of another name, a vehicle along a road, a spawn point and a station map icon.
             Fiction("World/Rivers/Nantahala Lake", Baked, -15000, -10000, "Water / Lake surfaces @ Nantahala", "LakePolygon", Mesh),

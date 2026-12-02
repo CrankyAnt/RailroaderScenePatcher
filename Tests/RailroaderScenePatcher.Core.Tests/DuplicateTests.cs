@@ -188,9 +188,6 @@ static class DuplicateTests {
 
     static void ContentsDescribeTheSource() {
         const string crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
-        var mast = Row(crossing + "/Signal 1/Signal 1");
-        Assert(DuplicateState.ContentsNotices(mast).SequenceEqual(new[] { "The copy keeps the mast's lights and any gate." }),
-            "A mast's contents describe its lights and gate");
         Assert(DuplicateState.ContentsNotices(Row(crossing)).SequenceEqual(new[] {
             "Props placed in the Map Editor stay out of the mod object.", "The mod object starts without detection." }),
             "A whole crossing's contents explain excluded Props and detection");

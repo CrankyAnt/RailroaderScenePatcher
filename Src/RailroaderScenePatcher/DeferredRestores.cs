@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher {
                     if (hook.Method == null || hook.Method.ReturnType != typeof(void) || !typeof(Game.GameBehaviour).IsAssignableFrom(hook.Type)) throw new MissingMethodException(hook.TypeName + ".OnEnableWithProperties");
                     harmony.Patch(hook.Method, prefix: new HarmonyMethod(typeof(DeferredRestores), nameof(Before)));
                 }
-            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + e.GetBaseException().Message; }
+            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         internal static void Remove() { HandBack(); harmony?.UnpatchAll(Id); harmony = null; }
         static bool InProgress(RestoreNotifier notifier) => notifier != null && notifierState != null && notifierState.GetValue(notifier)?.ToString() == "InProgress";

@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher {
             if (InMarkerCheck) return ReadStarterSetups(VisibleForCheck);
             if (setupsFrame == Time.frameCount && setups != null) return setups;
             try { setups = StarterSetups(); }
-            catch (Exception e) { setups = Core.StarterSetups.Unreadable(e.GetBaseException().Message); }
+            catch (Exception e) { setups = Core.StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
             setupsFrame = Time.frameCount;
             return setups;
         }
@@ -97,9 +97,9 @@ namespace RailroaderScenePatcher {
         public double CutLength(IReadOnlyList<string> cars) {
             object built;
             try { built = descriptors.Invoke(null, new object[] { cars.ToArray() }); }
-            catch (TargetInvocationException e) { throw new InvalidOperationException(e.GetBaseException().Message); }
+            catch (TargetInvocationException e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
             try { return (float)lengthOf.Invoke(null, new[] { built }); }
-            catch (TargetInvocationException e) { throw new InvalidOperationException(e.GetBaseException().Message); }
+            catch (TargetInvocationException e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
         }
         // Every native step of the track walk: a failure inside the game is unwrapped and becomes a refusal with its reason,
         // the game's own for the end of the track and a switch lined against the movement.

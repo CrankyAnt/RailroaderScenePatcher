@@ -57,7 +57,7 @@ namespace RailroaderScenePatcher {
         }
         static string DuplicateRule(SceneObservation subject) {
             try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
-            catch (Exception e) { return "The object couldn't be read: " + e.GetBaseException().Message.TrimEnd('.') + "."; }
+            catch (Exception e) { return "The object couldn't be read: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + "."; }
         }
         // The crossing object of the crossing node the outliner has selected, as the source of Duplicate, or null. A
         // crossing without signals has no row of its own: its node stands for the object its crossbucks and pads stand in.
@@ -166,7 +166,7 @@ namespace RailroaderScenePatcher {
                 }, escapeDismisses: true, width: 600, onCancel: dismiss => Choose(false, dismiss));
             } catch (Exception e) {
                 duplicate.KeepDuplicate();
-                feedback.Report(DuplicatePlace, "Couldn't ask whether to cancel Duplicate. " + e.GetBaseException().Message.TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.");
+                feedback.Report(DuplicatePlace, "Couldn't ask whether to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.");
             }
             return true;
         }
@@ -261,7 +261,7 @@ namespace RailroaderScenePatcher {
             if (PlacingModObject && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source)) {
                 var turn = duplicate.Source.Rotation;
                 try { placingGhost.Show(source, duplicate.Ghost, new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])); }
-                catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placing ghost is unavailable: " + e.GetBaseException().Message); }
+                catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placing ghost is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             else placingGhost.Hide();
             if (!PlacingModObject || duplicate.Message != message) presentation?.RequestRefresh();

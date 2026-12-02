@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher {
                 if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("TrackMarker.OnEnable");
                 harmony = new Harmony(Id);
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Finish)));
-            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to repair track markers before the game checks them: " + e.GetBaseException().Message; }
+            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to repair track markers before the game checks them: " + PatcherLog.Reason(e, useBaseException: true); }
             if (harmony == null) return;
             try {
                 var relative = typeof(TrackRelativePosition);
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher {
                 if (method?.ReturnType != typeof(void) || relative.GetField("_marker", Native.Flags)?.FieldType != typeof(TrackMarker))
                     throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(BeforeObserver)));
-            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare track group observation before the game reads the binding: " + e.GetBaseException().Message); }
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare track group observation before the game reads the binding: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         internal static void Reset() { warnings.Clear(); checkedMarkers.Clear(); graph = null; }
         internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; owner = null; Reset(); }

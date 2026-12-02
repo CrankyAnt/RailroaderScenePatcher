@@ -25,8 +25,18 @@ namespace RailroaderScenePatcher.Core {
         // The debug option: on adds debug lines to the player-mode warnings and errors.
         public static bool DebugEnabled { get; set; }
         public const string ReportToAuthor = "Report this to the Scene Patcher author.";
+        public const string ReportToModAuthor = "Report this to the mod author.";
+        static string ReportInstruction(string text) {
+            if (text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true) return ReportToAuthor;
+            if (text?.EndsWith(" " + ReportToModAuthor, StringComparison.Ordinal) == true) return ReportToModAuthor;
+            return null;
+        }
         internal static string WithoutReportToAuthor(string text) => text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true
             ? text.Substring(0, text.Length - ReportToAuthor.Length - 1) : text;
+        static string WithoutReportInstruction(string text) {
+            var instruction = ReportInstruction(text);
+            return instruction == null ? text : text.Substring(0, text.Length - instruction.Length - 1);
+        }
         public static void Warning(string text) => Write(LogLevel.Warning, text);
         public static void Error(string text) => Write(LogLevel.Error, text);
         // A failure with its exception: player mode gets the base message, debug mode also the full exception, marked as
@@ -40,16 +50,18 @@ namespace RailroaderScenePatcher.Core {
         // The reason an exception gives in a message. A reflected call into the game wraps the game's own exception in a
         // TargetInvocationException, whose message names only the wrapper; the reason is then the game's message, and the
         // debug log records the game's exception with its stack, once per exception.
-        public static string Reason(Exception failure) {
+        public static string Reason(Exception failure) => Reason(failure, useBaseException: false);
+        // Callers that already reported the base exception keep that reason when adding game-call detail.
+        public static string Reason(Exception failure, bool useBaseException) {
             if (failure == null) return null;
             var inner = failure;
             while (inner is TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
-            if (ReferenceEquals(inner, failure)) return failure.Message;
+            if (ReferenceEquals(inner, failure)) return (useBaseException ? failure.GetBaseException() : failure).Message;
             var game = failure.GetBaseException();
             lock (gate) {
                 if (!reasoned.TryGetValue(failure, out _)) { reasoned.Add(failure, game); Debug(() => GameCallDetail + game); }
             }
-            return inner.Message;
+            return (useBaseException ? game : inner).Message;
         }
         static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
         // The start of the debug line that carries the exception a reflected game call threw.
@@ -59,11 +71,11 @@ namespace RailroaderScenePatcher.Core {
         // Joins a sentence and the exception message once. Keep a report instruction after the reason.
         internal static string WithReason(string text, Exception failure) {
             if (failure == null) return text;
-            var message = failure.GetBaseException().Message;
+            var message = Reason(failure, useBaseException: true);
             if (String.IsNullOrEmpty(text)) return message;
-            var context = WithoutReportToAuthor(text);
-            if (context == text) return text.TrimEnd().TrimEnd('.') + ": " + message;
-            return context.TrimEnd('.') + ": " + WithoutReportToAuthor(message).TrimEnd().TrimEnd('.') + ". " + ReportToAuthor;
+            var instruction = ReportInstruction(text);
+            if (instruction == null) return text.TrimEnd().TrimEnd('.') + ": " + message;
+            return text.Substring(0, text.Length - instruction.Length - 1).TrimEnd('.') + ": " + WithoutReportInstruction(message).TrimEnd().TrimEnd('.') + ". " + instruction;
         }
         // A log entry is one physical line: the line breaks of a text, such as those of an exception's stack trace, become
         // " | ". A caller that has several lines to report writes one entry per line.

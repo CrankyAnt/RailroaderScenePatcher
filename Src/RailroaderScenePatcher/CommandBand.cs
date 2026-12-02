@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher {
                 : "Preview found no coverage change.";
             var message = kind == null ? (addition == null ? "Clear circuit preview ready. Click Apply to restore coverage."
                 : "Delete preview ready. Click Apply to remove this detection addition.")
-                : kind == CircuitKind.Detached ? "Detach preview ready. Click Apply to stop detection on this circuit."
+                : kind == CircuitKind.Detached ? "Detach preview ready. Click Apply to stop detection for " + name + (hasRoutes ? " on the marked tracks." : ".")
                 : hasRoutes ? "Preview ready. Check the blue routes, then click Apply." : "Preview ready. Click Apply.";
             return retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message;
         }
@@ -177,7 +177,7 @@ namespace RailroaderScenePatcher {
         // Why Clear activity cannot run for an object this mod sets no activity for, or null.
         internal static string ClearActivityReason(bool hasValue) => hasValue ? null : "This mod sets no activity for this object, so there is nothing to clear.";
         // Why the footer's Details of a world choice cannot show anything, or null: it shows the clicked candidate.
-        internal static string CandidateDetailsReason(int offered) => offered == 0 ? "Click a marking or track in the world first." : null;
+        internal static string CandidateDetailsReason(int offered) => offered == 0 ? "Select a marking or track in the world first." : null;
         // The supported-edits text of an object the patcher cannot edit, with the reason that was found. It promises
         // no correction.
         internal static string NotEditable(string reason) => NotEditablePrefix + reason;
@@ -696,18 +696,18 @@ namespace RailroaderScenePatcher {
         // The Replacement marker ID row of a track marker's Connections tab. Why the replacement ID is unavailable for the
         // inspected marker, or null when it is offered: only a generic track marker whose native id another scene marker
         // shares takes one, and a marker that already has one keeps the row to change or clear it.
-        internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate ID";
+        internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate marker ID";
         internal const string GenerateId = "Generate";
         internal const string GenerateMarkerIdTip = "Fill the field with a random, unused ID made of letters and digits. You can edit the ID.";
-        // The Inspector route of the same repair, beside Repair duplicate ID: the Replacement marker ID section of the Connections tab.
+        // The Inspector route of the same repair: the Replacement marker ID section of the Connections tab.
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
         internal const string SetIdOnConnectionsTip = "Open the Connections tab. In its Replacement marker ID section, enter a replacement ID and click Set replacement ID.";
-        // Whether the Object tab shows Repair duplicate ID and Set replacement ID on the Connections tab: on a generic track marker
+        // Whether the Object tab shows Repair duplicate marker ID and Set replacement ID on the Connections tab: on a generic track marker
         // that holds a duplicate marker ID (offersRepair), or that has this mod's replacement ID, the repaired state, where
         // they stay visible with their reasons. A marker that never shared its ID shows neither.
         internal static bool ShowsDuplicateRepairs(string structure, bool offersRepair, bool hasReplacementId) =>
             SupportsMarkerId(structure) && (offersRepair || hasReplacementId);
-        // Why Repair duplicate ID is unavailable, or null. With a duplicate marker ID it follows replacementIdReason, the
+        // Why Repair duplicate marker ID is unavailable, or null. With a duplicate marker ID it follows replacementIdReason, the
         // reason the replacement ID can't be set now. Without one the marker already has its replacement ID, named when
         // it could be read. Set replacement ID on the Connections tab follows the Replacement marker ID section's own reason instead.
         internal static string DuplicateRepairReason(bool offersRepair, string replacementIdReason, string currentId) =>
@@ -716,7 +716,7 @@ namespace RailroaderScenePatcher {
         // The Object tab offers repair when a supported scene marker shares an ID, even if the marker is inactive.
         internal static bool OffersDuplicateRepair(string structure, bool duplicateMarkerId) =>
             SupportsMarkerId(structure) && duplicateMarkerId;
-        // What the Detected problems section says when the object has no problem. Beside Repair duplicate ID the holder
+        // What the Detected problems section says when the object has no problem. Beside Repair duplicate marker ID the holder
         // is inactive, which is never a problem, so the section says so and what the duplicate marker ID still refuses.
         internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
             ? "None while this marker is inactive. The patcher refuses changes to its activity, binding, and track-following placement until its duplicate marker ID is repaired."
@@ -823,8 +823,8 @@ namespace RailroaderScenePatcher {
         // The dependency a lake surface's inspection names: what moves with it, what stays native, and whether its water
         // is part of a static batch, which the game would keep drawing at its old place.
         internal static string LakeSurfaceDependency(bool batched) => batched
-            ? "Lake surface: the water surface is part of a static batch, so it can't be moved. Native lake masks and rivers shape and color the terrain. Edit them in the native map editor."
-            : "Lake surface: the water surface moves with this object. Native lake masks and rivers shape and color the terrain. Edit them in the native map editor.";
+            ? "The lake surface is part of a static batch, so it can't be moved. Native lake masks and rivers shape and color the terrain. Edit them in the native map editor."
+            : "The lake surface moves with this object. Native lake masks and rivers shape and color the terrain. Edit them in the native map editor.";
         // The storage a pile shows: the industry's load storage by the names the game shows, the load in lower case
         // inside the sentence unless it is an acronym, or by the ids its storage synchronizer reads when the industry
         // or load is not known.
@@ -909,12 +909,17 @@ namespace RailroaderScenePatcher {
         // it is for one, and the confirmed candidate's full label.
         internal static string ChoiceConfirmedLog(string forObject, string label) =>
             LogLine("World choice", forObject, "Confirmed choice: " + label + ".");
-        // The family the panel shows for an object. A child object is a Part, as the glossary and the
-        // Object tab's "Part of" line name it; its observed family is Child object.
+        // Part is the window label for the general child-object family. A part with a more specific family keeps that name.
         internal const string PartFamily = "Part";
         // A top scene object, the top of a complex, is a Group: the window's word for a complex.
         internal const string GroupFamily = "Group";
-        internal static string ShownFamily(SceneObservation entry) => entry == null ? null : entry.GroupPath != null ? PartFamily : entry.Family == SceneObjectRules.Family ? GroupFamily : entry.Family;
+        internal static string ShownFamily(SceneObservation entry) {
+            switch (entry?.Family) {
+                case SceneObjectRules.ChildFamily: return PartFamily;
+                case SceneObjectRules.Family: return GroupFamily;
+                default: return entry?.Family;
+            }
+        }
         // Whether a modder could take a group for a track group of the native map editor: a group at a crossing, at a
         // rail bridge or at a trackside station, where track runs through or beside it. category and bridge are the
         // top scene object's, for a group of scene objects; a grade-crossing setup and a rail bridge construction are
@@ -972,7 +977,6 @@ namespace RailroaderScenePatcher {
         // The caption of a coverage role, in words: the scene patch file's "approachA" reads "Approach A".
         internal static string RoleCaption(string role) => CircuitCoverage.RoleCaption(role);
         // A road bridge does not follow track: move the road natively, then the bridge onto it.
-        internal const string RoadBridgeNoFollow = EditReasons.Fixed;
         // Why Follow is inactive for an existing crossing mast or bell: the capability covers fixed placement and activity.
         internal const string EquipmentNoFollow = EditReasons.Fixed;
         // A grade-crossing setup moves as a whole through its crossing controller, at a fixed placement.

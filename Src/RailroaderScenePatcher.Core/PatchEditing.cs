@@ -43,6 +43,8 @@ namespace RailroaderScenePatcher.Core {
         // Participants that still need a write after the attempt.
         public IReadOnlyList<string> Outstanding { get; }
         public string Error { get; }
+        public string WriteStatus => "Completed writes: " + (Completed.Count == 0 ? "none" : String.Join(", ", Completed.Select(PatchEditingSession.DisplayItem)))
+            + ". Outstanding: " + String.Join(", ", Outstanding.Select(PatchEditingSession.DisplayItem)) + ". Edits remain in memory.";
     }
     // Where the history holds the state an edit reached: in the undo stack, so the edit stands; in the redo stack after
     // Undo reversed it; or discarded from Redo by a later edit. A state pruned from the oldest end still stands.
@@ -533,7 +535,15 @@ namespace RailroaderScenePatcher.Core {
         }
         // Whether any modification of the active scene patch file follows a track, read from the scene patch file alone.
         public bool HasTrackFollowing => scenePatchFile != null && Blocked == null && scenePatchFile.Items
-            .Any(m => (m["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)m["placement"]["mode"] == PatchEngine.TrackFollowingMode);
+            .Any(HasFollowingPlacement);
+        // Edited pads also need reconciliation when their mesh follows a changed curve and their placement is fixed.
+        public bool HasTrackUpdates => scenePatchFile != null && Blocked == null && scenePatchFile.Items
+            .Any(m => HasFollowingPlacement(m) || MayTargetPad(m["target"] as JObject));
+        static bool HasFollowingPlacement(JObject item) =>
+            (item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.TrackFollowingMode;
+        static bool MayTargetPad(JObject target) => target != null && (target["structure"]?.Type == JTokenType.String
+            ? (string)target["structure"] == CrossingPadScene.Structure
+            : target["structure"] == null && target["component"]?.Type == JTokenType.String && (string)target["component"] == SceneObjectRules.Marker);
         // Ends track following: the object keeps its current placement as fixed placement.
         public Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) {
             return Change("Stop following track", target, inspected, existing => {
@@ -569,9 +579,9 @@ namespace RailroaderScenePatcher.Core {
             return new JObject { ["mode"] = PatchEngine.TrackFollowingMode, ["track"] = track,
                 ["offset"] = new JArray(following.Offset.Cast<object>().ToArray()), ["rotation"] = new JArray(following.Rotation.Cast<object>().ToArray()) };
         }
-        // Moves every object of the active scene patch file that follows a track to its placement relative to the track's current
-        // native pose. Neither the scene patch file nor the history changes. Each moved or failed object is reported by its
-        // modification ID; a failure restores the object's prior state or guards it until a recheck.
+        // Moves track-following objects of the active scene patch file with their track, and updates edited crossing pads
+        // when their source curves change. The scene patch file and history stay as they are. Each update or failure is
+        // reported by its modification ID. A failure restores the object's prior state or guards it until a recheck.
         // Reconciliation runs several times a second, and it resolves the target of every modification in the scene patch file
         // to compute a followed object's desired state. Resolving searches the whole scene. A resolved target is therefore
         // kept while the scene confirms it is still that object, and resolved again every fortieth reconciliation, ten
@@ -588,9 +598,12 @@ namespace RailroaderScenePatcher.Core {
             reconciled[key] = new KeyValuePair<object, int>(resolved, reconciliations);
             return resolved;
         }
-        // The debug line of one track-following update: the modification and the object it moved, by its target path.
+        // The debug line of one track update: the modification and the object it updated, by its target path.
         public static string FollowLogLine(string key, Outcome outcome) =>
-            "Modification " + key + " at " + (outcome.Target?.Path ?? "an unresolved target") + (outcome.Applied ? " followed its track" : " could not follow its track: " + outcome.Error);
+            "Modification " + key + " at " + (outcome.Target?.Path ?? "an unresolved target")
+            + (outcome.UpdatesPadGeometry
+                ? (outcome.Applied ? " updated its crossing pad geometry" : " could not update its crossing pad geometry: " + outcome.Error)
+                : (outcome.Applied ? " followed its track" : " could not follow its track: " + outcome.Error));
         public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileTrackFollowing() {
             reconciliations++;
             engine.ResolveOverride = ReconcileTarget;
@@ -605,43 +618,38 @@ namespace RailroaderScenePatcher.Core {
             foreach (var item in items) {
                 PatchEngine.Modification parsed;
                 try { parsed = PatchEngine.Parse(item); } catch (InvalidOperationException) { continue; }
-                if (parsed.State.Placement?.Following == null) continue;
+                var following = parsed.State.Placement?.Following != null;
+                if (!following && !MayTargetPad(item["target"] as JObject)) continue;
                 if (Current(item, parsed, items)) continue;
                 var held = HeldUpdate(item, parsed, items);
                 if (held != null) { results.Add(new KeyValuePair<string, Outcome>(parsed.Id, held)); continue; }
-                var outcome = new Outcome { Target = parsed.Identity };
                 object resolved;
                 try { resolved = engine.ResolveUnique(parsed.Identity); } catch (InvalidOperationException) { heldTargets.Remove(parsed.Id); continue; }
+                if (!following && !(scene is CrossingPadScene) && !(scene is SceneCapabilities capabilities && capabilities.IsCrossingPad(resolved))) {
+                    heldTargets.Remove(parsed.Id);
+                    continue;
+                }
                 heldTargets[parsed.Id] = new Held { Item = item, Target = resolved };
-                outcome.ResolvedTarget = resolved;
+                var outcome = new Outcome { ResolvedTarget = resolved, Target = parsed.Identity, UpdatesPadGeometry = !following };
                 var report = true;
                 try {
-                    if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFollowing);
+                    if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. "
+                        + (following ? WindowGuidance.RecheckBeforeFollowing : WindowGuidance.RecheckBeforeEditing));
                     var mapContext = scene.MapIds.ToArray();
                     scene.Preflight(resolved);
-                    var desired = engine.Desired(scenePatchFile.Modifications, resolved, scenePatchFileKey);
                     var prior = scene.Read(resolved);
+                    var desired = following ? engine.Desired(scenePatchFile.Modifications, resolved, scenePatchFileKey) : prior;
                     // A placement that already agrees can still leave derived state, such as a pad's generated geometry, behind its track.
                     if (Same(prior, desired) && (!(scene is IDerivedStateScene derived) || derived.DerivedProblem(resolved, desired) == null)) { report = false; continue; }
                     engine.GuardMutation(parsed.Identity, resolved, mapContext, null);
-                    try {
-                        FollowUpdate(resolved, desired);
-                        if (!Same(scene.Read(resolved), desired)) throw new InvalidOperationException("Applied state did not verify");
-                    } catch (Exception e) {
-                        var restored = false; string restoreError = null;
-                        try { FollowUpdate(resolved, prior); restored = Same(scene.Read(resolved), prior); } catch (Exception r) { restoreError = PatcherLog.Reason(r); }
-                        if (restored) throw FailureWithReason(FailureKind.Restored, "Following the track failed. The object is back as it was. Reason: ", e);
-                        var left = Core.RemainingState.Describe(prior, () => scene.Read(resolved), restoreError);
-                        engine.SetUnsafe(resolved, true, left);
-                        throw FailureWithReason(FailureKind.IncompleteCleanup, "Following the track failed. Cleanup could not be verified. Reason: ", e, left);
-                    }
+                    ApplyTrackUpdate(resolved, prior, desired, following);
                     outcome.Applied = true;
                 } catch (Exception e) { Fail(outcome, e); }
                 finally { if (report) results.Add(new KeyValuePair<string, Outcome>(parsed.Id, outcome)); }
             }
             return results;
         }
-        // The target each following modification resolved to, while that modification object stays in the scene patch file.
+        // The target each reconciled modification resolved to, while that modification object stays in the scene patch file.
         sealed class Held { internal JObject Item; internal object Target; }
         readonly Dictionary<string, Held> heldTargets = new Dictionary<string, Held>(StringComparer.Ordinal);
         // The check of a reconciliation pass that needs no scene-wide search, reference scan or rebuild: the held target is
@@ -655,8 +663,9 @@ namespace RailroaderScenePatcher.Core {
                 if (!confirmation.StillIdentifies(held.Target, parsed.Identity) || engine.IsUnsafe(held.Target)) return false;
                 var key = TargetKey(item);
                 if (items.Count(i => !ReferenceEquals(i, item) && TargetKey(i) == key) != 0) return false;
-                var desired = FollowDesired(held.Target, parsed);
-                if (!Same(scene.Read(held.Target), desired)) return false;
+                var prior = scene.Read(held.Target);
+                var desired = parsed.State.Placement?.Following != null ? FollowDesired(held.Target, parsed) : prior;
+                if (!Same(prior, desired)) return false;
                 return !(scene is IDerivedStateScene derived) || derived.DerivedProblem(held.Target, desired) == null;
             } catch (Exception) { return false; }
         }
@@ -668,31 +677,43 @@ namespace RailroaderScenePatcher.Core {
             if (!heldTargets.TryGetValue(parsed.Id, out var held) || !ReferenceEquals(held.Item, item)) return null;
             if (!(scene is ITargetConfirmation confirmation) || !(scene is IPlacementPreflight placement)) return null;
             object target = held.Target; ObjectState desired, prior;
+            var following = parsed.State.Placement?.Following != null;
             try {
                 if (!confirmation.StillIdentifies(target, parsed.Identity) || engine.IsUnsafe(target)) return null;
                 var key = TargetKey(item);
                 if (items.Count(i => !ReferenceEquals(i, item) && TargetKey(i) == key) != 0) return null;
-                desired = FollowDesired(target, parsed);
                 prior = scene.Read(target);
+                desired = following ? FollowDesired(target, parsed) : prior;
                 if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || prior.CrossingBell != desired.CrossingBell || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
                 placement.PreflightPlacement(target);
             } catch (Exception) { return null; }
-            var outcome = new Outcome { ResolvedTarget = target, Target = parsed.Identity };
+            var outcome = new Outcome { ResolvedTarget = target, Target = parsed.Identity, UpdatesPadGeometry = !following };
             try {
-                FollowUpdate(target, desired);
-                if (!Same(scene.Read(target), desired)) throw new InvalidOperationException("Applied state did not verify");
+                ApplyTrackUpdate(target, prior, desired, following);
                 outcome.Applied = true;
+            } catch (Exception e) { Fail(outcome, e); }
+            return outcome;
+        }
+        void ApplyTrackUpdate(object target, ObjectState prior, ObjectState desired, bool following) {
+            // A curve-only update keeps the marker and placement as observed. Capture the old mesh so a failure
+            // cannot claim restoration by checking the marker and placement alone.
+            var snapshot = following ? null : scene.Capture(target);
+            try {
+                FollowUpdate(target, following ? desired : desired.At(null));
+                if (!Same(scene.Read(target), desired)) throw new InvalidOperationException("Applied state did not verify");
             } catch (Exception e) {
                 var restored = false; string restoreError = null;
-                try { FollowUpdate(target, prior); restored = Same(scene.Read(target), prior); } catch (Exception r) { restoreError = PatcherLog.Reason(r); }
-                if (restored) Fail(outcome, FailureWithReason(FailureKind.Restored, "Following the track failed. The object is back as it was. Reason: ", e));
-                else {
-                    var left = Core.RemainingState.Describe(prior, () => scene.Read(target), restoreError);
-                    engine.SetUnsafe(target, true, left);
-                    Fail(outcome, FailureWithReason(FailureKind.IncompleteCleanup, "Following the track failed. Cleanup could not be verified. Reason: ", e, left));
-                }
+                try {
+                    if (following) { FollowUpdate(target, prior); restored = true; }
+                    else restored = scene.Restore(target, snapshot);
+                    restored = restored && Same(scene.Read(target), prior);
+                } catch (Exception r) { restored = false; restoreError = PatcherLog.Reason(r); }
+                var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
+                if (restored) throw FailureWithReason(FailureKind.Restored, failure + "The object is back as it was. Reason: ", e);
+                var left = Core.RemainingState.Describe(prior, () => scene.Read(target), restoreError);
+                engine.SetUnsafe(target, true, left);
+                throw FailureWithReason(FailureKind.IncompleteCleanup, failure + "Cleanup could not be verified. Reason: ", e, left);
             }
-            return outcome;
         }
         ObjectState FollowDesired(object target, PatchEngine.Modification parsed) {
             var underlying = engine.Underlying(target);
@@ -864,7 +885,7 @@ namespace RailroaderScenePatcher.Core {
                     ?? ReplacementMarkerIds.CheckUse(markers, resolved, id, out windowReason);
             } catch (Exception e) {
                 windowReason = ReferenceReadout.WindowReason(e);
-                return e.GetBaseException().Message;
+                return PatcherLog.Reason(e, useBaseException: true);
             }
         }
         // A random replacement ID for the object that Set replacement ID would take now, or null with the reason: letters
@@ -1219,11 +1240,12 @@ namespace RailroaderScenePatcher.Core {
                 // this mod leaves the modification: the edit is a revert of that setting. An edit that leaves the
                 // scene patch file as it is changes nothing and adds no step to the native history, as a native field ignores
                 // a value equal to the one it shows.
-                // An edit of a mod object keeps the source it is built from, and its teleport name: an edit that builds its
-                // value afresh knows neither, while Set teleport name starts from the whole modification.
+                // An edit that rebuilds a mod object's modification keeps the information it was built with and its teleport name.
                 if (value != null && existing?[ModObjects.SourceMember] != null && value[ModObjects.SourceMember] == null) {
                     if (value.Parent != null) value = (JObject)value.DeepClone();
                     value[ModObjects.SourceMember] = existing[ModObjects.SourceMember].DeepClone();
+                    if (existing[ModObjects.DestinationControllerMember] != null)
+                        value[ModObjects.DestinationControllerMember] = existing[ModObjects.DestinationControllerMember].DeepClone();
                     if (existing[ModObjects.TeleportNameMember] != null) value[ModObjects.TeleportNameMember] = existing[ModObjects.TeleportNameMember].DeepClone();
                 }
                 // And the marker IDs of the scene markers below it.
@@ -1395,6 +1417,7 @@ namespace RailroaderScenePatcher.Core {
         // Read from the identities the engine resolved, without searching or mutating the scene, so the panel can ask
         // every frame. Restored dependent output that is still pending is not an unverified cleanup.
         public bool CleanupUnverified(TargetIdentity target) => engine.UnverifiedCleanup(target) != null;
+        public bool CleanupNeedsReload(TargetIdentity target) => engine.CleanupNeedsReload(target);
         public IReadOnlyList<string> RemainingState(TargetIdentity target) => engine.UnverifiedCleanup(target) ?? Array.Empty<string>();
         // The refusal an edit of this object gets while an earlier failure guards it, as Blocked or AwaitingOutput, or null.
         // It is read without searching the scene, so the panel checks it before it compares the scene: the object an
@@ -1603,7 +1626,7 @@ namespace RailroaderScenePatcher.Core {
                 // What the scene patch file holds was refused before any mutation: its desired state, relationships or
                 // effective coverage. A guard that the object changed during the checks is no such refusal.
                 if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e), ReferenceReadout.WindowReason(e));
-                // A rejection before the mutation started changed nothing in the scene and needs no restoration.
+                // A refusal before the mutation started needs no restoration.
                 if (!mutating) throw;
                 var restored = false; Exception restoreError = null;
                 try {
@@ -1633,6 +1656,8 @@ namespace RailroaderScenePatcher.Core {
             try {
                 if (Blocked != null) throw new InvalidOperationException(Blocked);
                 var resolved = engine.ResolveUnique(target);
+                if (engine.CleanupNeedsReload(resolved))
+                    throw new InvalidOperationException(ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditorBeforeEditing);
                 inspected?.Validate(scene, target, resolved);
                 outcome.ResolvedTarget = resolved;
                 var mapContext = scene.MapIds.ToArray();

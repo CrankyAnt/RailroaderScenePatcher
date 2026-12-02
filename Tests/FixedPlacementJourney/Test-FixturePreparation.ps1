@@ -15,7 +15,7 @@ try {
     $inspector=Join-Path $testRoot 'inspector.json'
     @{sourceMap=@{mapId=$baseline.mapId};target=@{scene=$baseline.board.scene;path=$baseline.board.path;component=$baseline.board.component;structure=$baseline.board.structure};placement=@{position=$baseline.board.mapPosition;rotation=$baseline.board.rotation}}|ConvertTo-Json -Depth 30|Set-Content -LiteralPath $inspector -Encoding utf8
     $out=Join-Path $testRoot 'generated'
-    & "$PSScriptRoot/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot $out
+    & "$PSScriptRoot/../../Tools/FixedPlacementJourney/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot $out
     foreach ($name in @('Valid', 'InvalidIndependent', 'Restoration')) {
         $info=Get-Content (Join-Path $out "$name/Info.json") -Raw | ConvertFrom-Json
         if ('crankyant/scene-patcher >=0.5.0' -notin $info.dependencies.required) {throw 'Every generated patch fixture must require the common delivery minimum'}
@@ -52,7 +52,7 @@ try {
     $inspectorData=Get-Content -LiteralPath $inspector -Raw|ConvertFrom-Json -AsHashtable;$inspectorData.placement.rotation=$baseline.board.rotation
     $inspectorData|ConvertTo-Json -Depth 30|Set-Content -LiteralPath $inspector -Encoding utf8
     $tilted=Join-Path $testRoot 'tilted'
-    & "$PSScriptRoot/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot $tilted
+    & "$PSScriptRoot/../../Tools/FixedPlacementJourney/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot $tilted
     $rot=(Get-Content (Join-Path $tilted 'Valid/Data/scene-patches.json') -Raw|ConvertFrom-Json).modifications.'place-sylva-board'.placement.rotation
     $expected=@(0.7010573846499779,0.09229595564125725,-0.09229595564125725,0.7010573846499779)
     for($i=0;$i -lt 4;$i++){if([math]::Abs($rot[$i]-$expected[$i]) -gt 1e-10){throw 'Rotation must be around map Y, not the tilted local Y axis'}}
@@ -60,7 +60,7 @@ try {
     $baseline | ConvertTo-Json -Depth 30 -Compress | Set-Content -LiteralPath $observations -Encoding utf8
     $confirmation|ConvertTo-Json -Depth 30 -Compress|Add-Content -LiteralPath $observations -Encoding utf8
     $rejected=$false
-    try { & "$PSScriptRoot/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot (Join-Path $testRoot 'rejected') } catch {$rejected=$true}
+    try { & "$PSScriptRoot/../../Tools/FixedPlacementJourney/Prepare-Fixtures.ps1" -ObservationPath $observations -Sequence 7 -ConfirmSequence 8 -InspectorPath $inspector -LoadId test-load -ExpectedGameSha256 ('A'*64) -OutputRoot (Join-Path $testRoot 'rejected') } catch {$rejected=$true}
     if (!$rejected -or (Test-Path (Join-Path $testRoot 'rejected'))) {throw 'An unexpected pattern must stop without output'}
     'PASS: synthetic baseline derives concrete fixed-placement variants in the keyed shape with their key orders and rejects an unexpected pattern'
 } finally {

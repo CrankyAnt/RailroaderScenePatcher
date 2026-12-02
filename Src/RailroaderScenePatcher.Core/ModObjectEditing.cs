@@ -10,8 +10,7 @@ namespace RailroaderScenePatcher.Core {
     // mod object's own target and its placement; Remove modification removes the mod object with the modifications
     // of the objects below it. Every other edit of a mod object is an ordinary edit of its target.
     public sealed partial class PatchEditingSession {
-        // Raised after a mod object was placed, removed or put back, by an edit or by Undo or Redo: the objects of the
-        // scene changed, so an inventory reads the scene again.
+        // Raised when an edit or history step changes the mod objects in the scene, including incomplete cleanup.
         public Action ModObjectsChanged;
         // The key of this scene patch file's mod object modification whose target is the identity, or null.
         string ModObjectKey(TargetIdentity target) {
@@ -112,14 +111,16 @@ namespace RailroaderScenePatcher.Core {
                 }
                 var destinationKey = ModObjectKey(destination);
                 value["dependsOn"] = destinationKey == null ? new JArray() : new JArray(destinationKey);
-                outcome.ResolvedTarget = Establish(key, identity, value);
                 outcome.Target = identity;
+                outcome.ResolvedTarget = Establish(key, identity, value);
                 var generation = versionGeneration; var keyGeneration = KeyGeneration(key);
                 stepKeys.Add(key);
                 RegisterPatchAction(() => ReplayModObject(name, key, identity, null, generation, keyGeneration), name);
                 outcome.Applied = true;
-                try { ModObjectsChanged?.Invoke(); } catch { }
             } catch (Exception e) { Fail(outcome, e); }
+            if (outcome.Applied || outcome.Failure == FailureKind.IncompleteCleanup) {
+                try { ModObjectsChanged?.Invoke(); } catch { }
+            }
             return outcome;
         }
         static JObject TrackJson(TrackLocation track) =>
@@ -148,7 +149,7 @@ namespace RailroaderScenePatcher.Core {
             return json;
         }
         // Puts the modification of a mod object into the scene patch file, builds the object and applies its state.
-        // A failure removes the entry and whatever was built.
+        // A failure removes the entry and attempts to remove the object. The engine guards any unfinished mod object.
         object Establish(string key, TargetIdentity identity, JObject value) {
             CheckMarkerIdDeclarations(null, value);
             scenePatchFile.Replace(key, value);
@@ -166,9 +167,10 @@ namespace RailroaderScenePatcher.Core {
                 if (!Same(scene.Read(resolved), desired)) throw new InvalidOperationException("Applied state did not verify");
                 Reapplied(key);
                 return resolved;
-            } catch {
+            } catch (Exception failure) {
                 scenePatchFile.Replace(key, null);
-                if (built != null) try { engine.RemoveModObject(scenePatchFileKey, key, built); } catch { }
+                if (built != null && engine.CleanupFailedModObject(scenePatchFileKey, key, built, failure) is AttemptFailure incomplete)
+                    throw incomplete;
                 throw;
             }
         }
@@ -247,10 +249,14 @@ namespace RailroaderScenePatcher.Core {
                 else { Reinstate(key, identity, entries); inverse = null; }
                 try { ModObjectsChanged?.Invoke(); } catch { }
             } catch (Exception e) {
-                // Nothing changed: the same step stays in the history, and Save keeps what the scene patch file shows.
+                // The same step stays in the history, and Save keeps what the scene patch file shows.
                 inverse = entries;
                 uncertain = true;
                 IncompleteOperation = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
+                if (e is AttemptFailure attempt && attempt.Kind == FailureKind.IncompleteCleanup) {
+                    IncompleteOperation += " " + WindowGuidance.ReloadMapEditor;
+                    try { ModObjectsChanged?.Invoke(); } catch { }
+                }
             }
             RegisterPatchAction(() => ReplayModObject(name, key, identity, inverse, generation, keyGeneration), name);
         }

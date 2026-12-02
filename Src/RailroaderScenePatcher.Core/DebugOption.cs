@@ -32,12 +32,10 @@ namespace RailroaderScenePatcher.Core {
         public bool On => Available && stored;
         public void Set(bool on) {
             if (!Available) return;
-            string text = null;
-            try { text = store.Read(); } catch { }
             stored = on;
             Apply();
             // The option takes effect for this session even when it can't be stored.
-            try { store.Write(With(text, on)); }
+            try { store.Write(With(store.Read(), on)); }
             catch (Exception e) { PatcherLog.Error("The patcher couldn't save " + FileName + "; debug logging is " + (on ? "on" : "off") + " for this session only. " + PatcherLog.ReportToAuthor, e); }
         }
         void Apply() { PatcherLog.DebugEnabled = On; }
@@ -54,9 +52,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // The settings file text with the debug option set, keeping its other values.
         public static string With(string text, bool on) {
-            JObject settings = null;
-            try { settings = String.IsNullOrWhiteSpace(text) ? null : JObject.Parse(text); } catch (JsonException) { }
-            settings = settings ?? new JObject();
+            var settings = text == null ? new JObject() : JObject.Parse(text);
             settings[Key] = on;
             return settings.ToString(Formatting.Indented);
         }

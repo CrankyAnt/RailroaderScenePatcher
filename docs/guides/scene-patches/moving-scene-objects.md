@@ -160,7 +160,7 @@ You can move, rotate, or disable a rail bridge outside Ela so that it stands whe
 
 - `Bridge 1` at Bryson, with its parts `Bridge 1 / Abutments` and `Bridge 1 / Steel` and the objects below them.
 - `Almond Bridge`, the top scene object at `World/Large Scenery/Almond Bridge`, with its parts `Almond Bridge / Abutments` and `Almond Bridge / Steel`. The top scene object carries the bridge's construction controller and culler, so the abutments and steel are parts of one group.
-- Each of the seven plate girder bridges below `World/Large Scenery/Plate Girder Bridge`, such as `Plate Girder Bridge (1)`. Each one is one object without parts.
+- `Plate Girder Bridge` at `World/Large Scenery/Plate Girder Bridge`, with five panels and two end sections as parts.
 
 The bridge's colliders and culling move with it. After every edit, the patcher checks that each collider keeps its shape and enabled state. It checks that the physics bounds of box, sphere, and capsule colliders follow the bridge, but doesn't compare mesh collider bounds. It also verifies that nearby generated trestles remain unchanged. A bridge with a track component or generated trestle is refused.
 
@@ -193,7 +193,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road remains native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. The patcher refuses a hand-written track-following placement before changing anything. Move the road first, then move the bridge onto it:
+The road remains native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. The patcher refuses a hand-written track-following placement for these bridges before changing anything. Move the road first, then move the bridge onto it:
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.

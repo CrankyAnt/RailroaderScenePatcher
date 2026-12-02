@@ -147,6 +147,6 @@ namespace RailroaderScenePatcher.Core {
             return at >= -EndTolerance && at <= (float)length + EndTolerance;
         }
         static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " could not be checked against the track: "
-            + (ReferenceReadout.WindowReason(e) ?? e.GetBaseException().Message);
+            + (ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true));
     }
 }

@@ -67,7 +67,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `git diff --check`: checks changes for whitespace errors
 - `actionlint`: validates GitHub Actions workflow definitions
 - `dotnet build Src/RailroaderScenePatcher --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the DLL mod against the installed game assemblies
-- `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates the core library's behaviour without game assemblies and that the normal build has no fault injection switch; append `-- --suite <test-class>` to run one test class
+- `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates core and window-layer behaviour without game assemblies
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
 - `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
 - `dotnet run --project Tests/CameraHelper.Tests --configuration Release -- <scratch-directory>`: validates camera requests and presets
@@ -75,9 +75,9 @@ One line per validation or test command and per CI workflow the repository runs.
 - `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1`: validates the probe's audio summaries
 - `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1`: validates the probe's milepost summaries
 - `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1`: validates window requests and their receipt handling
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates baseline-derived fixture generation with synthetic measurements
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates test-copy ownership and cleanup in a synthetic home
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the separation of active-world and unassigned attempt evidence
+- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates the fixture preparation tool against synthetic baseline measurements
+- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates the test-home tool's ownership rules in a synthetic home
+- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the attempt summary tool's attribution of evidence to the active world
 - `pwsh -NoProfile -File Tests/DocumentationChecks/Test-Documentation.ps1`: checks the code's guide links and the documented family name
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write

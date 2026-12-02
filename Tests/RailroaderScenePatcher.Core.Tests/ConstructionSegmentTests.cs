@@ -90,14 +90,14 @@ static class ConstructionSegmentTests {
     static void StaleRefusalLeavesAMissingTargetIncomplete() {
         var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        var girder = new TargetIdentity(SceneName, "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)", SceneObjects.ComponentType, SceneObjects.Structure);
+        var girder = new TargetIdentity(SceneName, RailBridgeTests.Girder, SceneObjects.ComponentType, SceneObjects.Structure);
         // A move of the plate girder bridge and its removal: Undo of the removal restores an entry where the file holds none.
         Assert(session.Edit(girder, new Placement(new[] { 4100.0, 529, 5667 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Remove(girder).Applied, "A move of the plate girder bridge and its removal apply");
         // A move the world refuses inside the edit's relationship check, before any mutation.
         f.World.PlacementRefused[f.Bridge1] = "S-gone placement refused";
         var refused = session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null);
         Assert(!refused.Applied && refused.Error.Contains("S-gone placement refused"), "A move of Bryson Bridge 1 is refused: " + refused.Error);
-        f.World.Objects.Remove("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)");
+        f.World.Objects.Remove(RailBridgeTests.Girder);
         mapEditor.Undo();
         Assert(session.IncompleteOperation != null && !session.IncompleteOperation.Contains("S-gone"), "Undo of the removal for a target that is gone stays incomplete with its own reason: " + session.IncompleteOperation);
     }
@@ -239,7 +239,7 @@ static class ConstructionSegmentTests {
         Refused("{\"detach\":true}", Bryson, ConstructionSegmentRule.NoDetach, "A detach");
         Refused("{\"segments\":[\"S-bryson-a\",\"S-bryson-a\"]}", Bryson, "construction segment S-bryson-a is listed more than once", "A duplicate segment");
         Refused("{\"segments\":[]}", Bryson, "segments must list at least one track segment ID", "An empty set");
-        Refused("{\"segments\":[\"S-bryson-a\"]}", "World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge (1)", ConstructionSegmentRule.NoRelationship, "A bridge without a construction controller");
+        Refused("{\"segments\":[\"S-bryson-a\"]}", RailBridgeTests.Girder, ConstructionSegmentRule.NoRelationship, "A bridge without a construction controller");
         // The native set itself is no reference: applied back, it stands also with a segment that no longer exists.
         var native = Split();
         var back = native.Engine.Apply(Doc(Segments("native", Bryson, "{\"segments\":[\"S-bryson\"]}")));

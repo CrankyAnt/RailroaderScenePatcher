@@ -339,7 +339,7 @@ static class SupportedEditsTests {
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
         ["scenery"] = "Available: " + Placed,
         ["rail bridge"] = "Available: " + Placed,
-        ["road bridge"] = "Available: Move, Rotate, Disable | " + FixedPlacementOnly,
+        ["fixed bridge"] = "Available: Move, Rotate, Disable | " + FixedPlacementOnly,
         ["construction root"] = "Available: " + Placed + ", Set construction segments",
         ["marker"] = "Available: " + Placed + ", Set track binding, Set replacement marker ID",
         ["pad"] = "Available: Disable, Set track binding, Set pad length, Set replacement marker ID | Unavailable: | • Placed by its track binding: Move, Rotate, Follow a track",
@@ -379,7 +379,7 @@ static class SupportedEditsTests {
             }
             // A group that holds track markers moves as a whole, but its activity is refused, as the layout reads it from the group world.
             else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = SceneObjectRules.MarkerActivityRefusal; cls = "marker group"; }
-            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road ? "road bridge" : "scenery";
+            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road || bridge == BridgeKind.Plain ? "fixed bridge" : "scenery";
         } else if (o.Family == "Track span") {
             holder = map.Objects.Any(c => c.Listed && c.Path == parent && c.Structure == CrossingCoverageScene.Structure) ? parent : null;
             operations = holder != null ? CommandBand.DetectionSpanOperations : null; only = holder == null ? CommandBand.SpanInspectionOnly(false) : null; cls = holder != null ? "detection span" : "track span";
@@ -413,7 +413,7 @@ static class SupportedEditsTests {
         var wrong = Mismatches(map, map.Objects, classes);
         Check(wrong.Count == 0, wrong.Count + " base-map objects list other edits than expected: " + String.Join(" || ", wrong.Take(6)));
         Check(classes.Keys.All(cls => !cls.StartsWith("unknown", StringComparison.Ordinal)), "every base-map object has an expected list: " + String.Join(", ", classes.Keys));
-        foreach (var cls in new[] { "scenery", "rail bridge", "road bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
+        foreach (var cls in new[] { "scenery", "rail bridge", "fixed bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
             Check(classes.ContainsKey(cls), "the base map holds a " + cls + ": " + String.Join(", ", classes.Select(pair => pair.Key + " " + pair.Value)));
     }
 
@@ -437,7 +437,7 @@ static class SupportedEditsTests {
         var classes = new Dictionary<string, int>();
         var wrong = Mismatches(map, fiction, classes);
         Check(wrong.Count == 0, wrong.Count + " fictional objects list other edits than expected: " + String.Join(" || ", wrong.Take(6)));
-        foreach (var cls in new[] { "scenery", "road bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
+        foreach (var cls in new[] { "scenery", "fixed bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
             Check(classes.ContainsKey(cls), "the fictional objects hold a " + cls + ": " + String.Join(", ", classes.Select(pair => pair.Key + " " + pair.Value)));
         // A ground mask that flattens the ground, held by the object itself or by a part below it.
         var verdicts = map.Verdicts.GroupBy(v => v.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);

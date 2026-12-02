@@ -518,7 +518,7 @@ namespace RailroaderScenePatcher.Core {
         }
         void Failed(GroupState state, Exception error) {
             state.Dirty = true;
-            var message = "Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: " + error.GetBaseException().Message.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
+            var message = "Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: " + PatcherLog.Reason(error, useBaseException: true).TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             if (faults.Add(message)) Fault?.Invoke(message);
         }
         // A sphere changed. A released registration, a destroyed manager, part or culler writes nothing.

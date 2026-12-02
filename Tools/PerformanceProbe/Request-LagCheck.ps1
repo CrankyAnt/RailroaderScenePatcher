@@ -41,7 +41,7 @@ if ($burstRequested -gt 0) {
     $ScreenshotScript = (Resolve-Path -LiteralPath $ScreenshotScript).ProviderPath
 }
 
-. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $runDir = $current.runDirectory
 $deploy = Get-Content -LiteralPath (Join-Path $runDir 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable

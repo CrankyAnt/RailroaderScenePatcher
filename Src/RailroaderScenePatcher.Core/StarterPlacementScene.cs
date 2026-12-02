@@ -164,7 +164,7 @@ namespace RailroaderScenePatcher.Core {
                 try { length = world.CutLength(placement.Cars); }
                 catch (Exception e) {
                     // The game stops the setup at a car it does not know; the cut of another placement then cannot be judged.
-                    if (own) return "The whole car cut cannot be checked: the length of " + StarterPlacements.Place(placement) + " is unavailable: " + e.GetBaseException().Message;
+                    if (own) return "The whole car cut cannot be checked: the length of " + StarterPlacements.Place(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
                     continue;
                 }
                 TrackLocation front;

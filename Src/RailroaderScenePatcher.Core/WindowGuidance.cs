@@ -111,6 +111,9 @@ namespace RailroaderScenePatcher.Core {
         public const string WaitForTerrain = "Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
         public const string CorrectDependency = "First correct the modification that this one depends on.";
         public const string CorrectProblem = "Correct the problem and try again.";
+        public const string OpenSessionDetailsForRecovery = "Open Session details for recovery options.";
+        public const string ClickRefresh = "Click Refresh.";
+        public const string ClickRefreshAndRetry = "Click Refresh and try again.";
 
         // World choice, track following and snapping.
         public const string SelectOfferRow = "Select a row from the list next to the pointer.";

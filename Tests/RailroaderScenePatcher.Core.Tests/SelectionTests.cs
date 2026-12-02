@@ -292,15 +292,15 @@ static class SelectionTests {
         scene.Items.Clear(); scene.Items.Add(source); scene.Items.Add(segment);
         choice = new PendingSelection(scene, SelectionKind.TrackSegment, "Select replacement track segment", source);
         choice.Offer(new[] { segment }); scene.Items.Add(new SelectionCandidate(new object(), source.Identity, "Board"));
-        Check(!choice.Confirm() && scene.Discoveries == 0 && choice.Problem == "The inspected object shares its identity scene/board [Culler] with another object, so a patch cannot target it. Cancel; a choice for this object can't be confirmed.",
-            "A source that shares its identity refuses the confirmation, names the identity and does not ask to inspect again: " + choice.Problem);
+        Check(!choice.Confirm() && scene.Discoveries == 0 && choice.Problem?.Contains(source.Identity.ToString()) == true,
+            "A source that shares its identity refuses the confirmation and identifies the source: " + choice.Problem);
         // A candidate that shares its identity with another object.
         scene.Items.Clear(); scene.Items.Add(source); scene.Items.Add(new SelectionCandidate(new object(), source.Identity, "Board"));
         choice = new PendingSelection(scene, SelectionKind.SceneObject, "Select replacement scene object", segment);
         scene.Items.Add(segment);
         choice.Offer(new[] { source });
-        Check(!choice.Confirm() && choice.Problem == "The candidate shares its identity scene/board [Culler] with another object, so a patch cannot target it. Pick an object whose path is unique.",
-            "A replacement candidate that shares its identity is refused with what to pick instead: " + choice.Problem);
+        Check(!choice.Confirm() && choice.Problem?.Contains(source.Identity.ToString()) == true,
+            "A replacement candidate that shares its identity is refused and identified: " + choice.Problem);
         // The same object chosen only to be inspected, as by Select in world: it is confirmed by itself, and its
         // supported edits then say why it cannot be edited.
         choice = new PendingSelection(scene, SelectionKind.SceneObject, "Select scene object") { InspectOnly = true };

@@ -21,16 +21,16 @@ parts:
     scripts:
       - script: Tests/FixedPlacementJourney/Test-FixturePreparation.ps1
         paths:
-          - Tests/FixedPlacementJourney/Prepare-Fixtures.ps1
+          - Tools/FixedPlacementJourney/Prepare-Fixtures.ps1
       - script: Tests/FixedPlacementJourney/Test-TestHome.ps1
         paths:
-          - Tests/FixedPlacementJourney/Prepare-Fixtures.ps1
-          - Tests/FixedPlacementJourney/TestHome.ps1
+          - Tools/FixedPlacementJourney/Prepare-Fixtures.ps1
+          - Tools/FixedPlacementJourney/TestHome.ps1
           - Tests/FixedPlacementJourney/DebugSettings.json
           - Tools/NativeObservation/Info.json
       - script: Tests/FixedPlacementJourney/Test-AttemptSummary.ps1
         paths:
-          - Tests/FixedPlacementJourney/Summarize-Attempts.ps1
+          - Tools/FixedPlacementJourney/Summarize-Attempts.ps1
       - script: Tests/DocumentationChecks/Test-Documentation.ps1
         paths:
           - Src/**/*.cs
@@ -45,7 +45,7 @@ parts:
       - script: Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1
         paths:
           - Tools/PerformanceProbe/Request-Window.ps1
-          - Tools/Resolve-GameTestRunsRoot.ps1
+          - Tools/GameTestRuns/Resolve-GameTestRunsRoot.ps1
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher

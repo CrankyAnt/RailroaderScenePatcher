@@ -43,15 +43,19 @@ namespace RailroaderScenePatcher {
             return new CoverageRoutes(paths, CommandBand.WorldMark.CandidateSelected);
         }
 
-        void ShowAppliedCoverageRoutes(object target, string circuit) {
+        CoverageRoutes ReadCoverageRoutes(object target, string circuit, CommandBand.WorldMark mark) {
             try {
                 var paths = crossingCoverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                     .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();
-                appliedCoverageRoutes = new CoverageRoutes(paths, CommandBand.WorldMark.Relation);
+                return paths.Any(path => path.Count >= 2) ? new CoverageRoutes(paths, mark) : null;
             } catch (Exception e) {
-                PatcherLog.Debug("Couldn't draw the applied detection routes: " + e.GetBaseException().Message);
+                PatcherLog.Debug("Couldn't draw the current detection routes: " + PatcherLog.Reason(e, useBaseException: true));
+                return null;
             }
         }
+
+        void ShowAppliedCoverageRoutes(object target, string circuit) =>
+            appliedCoverageRoutes = ReadCoverageRoutes(target, circuit, CommandBand.WorldMark.Relation);
 
         CoverageRoutes ShownCoverageRoutes() {
             if (inspectorTab.Value != ConnectionsTab || presentation.Compact || FileLocked || guided.Enabled || inventory?.IsStale == true) return null;

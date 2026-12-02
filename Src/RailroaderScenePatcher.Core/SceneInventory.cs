@@ -483,7 +483,7 @@ namespace RailroaderScenePatcher.Core {
                         Entries.Select(e => current.FirstOrDefault(c => SameObject(e, c))).ToArray());
                     if (!Conclude(comparison, attempt == 0)) break;
                 }
-            } catch (Exception e) { MarkStale("the scene check failed: " + e.GetBaseException().Message); }
+            } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (IsStale) CancelFreshnessCheck();
         }
         // Stale when the map context changed, the number of observations differs, or an entry does not match exactly one
@@ -549,7 +549,7 @@ namespace RailroaderScenePatcher.Core {
                     for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.SameObjectObservations[i] = current;
                     for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkComparison.Matches[i] > 1) MarkStale(Entries[i].Identity.Label + " is observed " + checkComparison.Matches[i] + " times");
                 } while (!IsStale && more());
-            } catch (Exception e) { MarkStale("the scene check failed: " + e.GetBaseException().Message); }
+            } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (IsStale) CancelFreshnessCheck();
         }
         // Ends an unfinished pass without a conclusion.

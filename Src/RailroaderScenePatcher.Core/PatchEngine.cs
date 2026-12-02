@@ -251,6 +251,7 @@ namespace RailroaderScenePatcher.Core {
         public FailureCause Cause { get; internal set; }
         public bool MapEditorOnly { get; internal set; }
         public TargetIdentity Target { get; internal set; }
+        public bool UpdatesPadGeometry { get; internal set; }
         // Applied without a change: the operation found nothing to do and recorded nothing.
         public bool Unchanged { get; internal set; }
         // An edit in scene patch editing whose value equals the object's value without this mod: the modification no longer holds
@@ -316,6 +317,10 @@ namespace RailroaderScenePatcher.Core {
         // object from a reconstructed one.
         readonly Dictionary<object, TargetIdentity> identities = new Dictionary<object, TargetIdentity>(new ByReference());
         readonly List<object> resolutionOrder = new List<object>();
+        // A mod object has already left the scene, but releasing state owned for it or its parts failed.
+        readonly HashSet<object> awaitingRelease = new HashSet<object>(new ByReference());
+        // Removal failed after building a mod object. Comparing its settings cannot verify cleanup.
+        readonly HashSet<object> awaitingRemoval = new HashSet<object>(new ByReference());
         sealed class ByReference : IEqualityComparer<object> {
             public new bool Equals(object a, object b) => ReferenceEquals(a, b);
             public int GetHashCode(object value) => RuntimeHelpers.GetHashCode(value);
@@ -369,14 +374,16 @@ namespace RailroaderScenePatcher.Core {
             var failures = new List<string>();
             foreach (var target in resolutionOrder.ToArray()) {
                 var identity = identities[target];
+                var removed = awaitingRelease.Contains(target);
                 bool present;
-                try { present = (Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || (scene as IRetainedScene)?.Unsettled(target) == true; }
+                try { present = !removed && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || (scene as IRetainedScene)?.Unsettled(target) == true); }
                 catch (Exception e) { failures.Add(Describe(identity) + ": the retained object could not be checked, so its state is kept: " + PatcherLog.Reason(e)); retained++; continue; }
                 if (present) { retained++; continue; }
-                try { (scene as IRetainedScene)?.Release(target); }
-                catch (Exception e) { failures.Add(Describe(identity) + ": owned state of the reconstructed object remains: " + PatcherLog.Reason(e)); continue; }
-                identities.Remove(target); resolutionOrder.Remove(target);
-                underlying.Remove(target); unsafeTargets.Remove(target); awaitingOutput.Remove(target); remainingState.Remove(target);
+                try { Forget(target); }
+                catch (Exception e) {
+                    failures.Add(Describe(identity) + (removed ? ": owned state of the removed object remains: " : ": owned state of the reconstructed object remains: ") + PatcherLog.Reason(e));
+                    continue;
+                }
                 foreach (var built in builtObjects.Values) foreach (var id in built.Where(pair => ReferenceEquals(pair.Value, target)).Select(pair => pair.Key).ToArray()) built.Remove(id);
                 released++;
             }
@@ -505,18 +512,26 @@ namespace RailroaderScenePatcher.Core {
             var targets = new HashSet<object>(new ByReference());
             var paths = new List<TargetIdentity>();
             try {
+                if (roots.Length > 1) roots = roots.Where(HasReadableDefinition).ToArray();
+                if (roots.Length == 0) return null;
                 if (roots.Length != 1) throw new InvalidOperationException("More than one modification addresses this marker.");
                 Check(roots[0].Key, true);
                 // Applying out of sequence is safe only if the skipped work cannot change any target in this chain.
-                var skipped = entries.Where(item => !checkedIds.Contains(item.Key)).Select(item => item.Value["target"] as JObject);
-                if (paths.Any(path => skipped.Any(target => target != null && (string)target["scene"] == path.Scene &&
-                        RelatedMarkerPath((string)target["path"], path.Path)) ||
+                var skipped = entries.Where(item => !checkedIds.Contains(item.Key));
+                if (paths.Any(path => skipped.Any(item => item.Value["target"] is JObject target && (string)target["scene"] == path.Scene &&
+                        RelatedMarkerPath((string)target["path"], path.Path) && HasReadableDefinition(item)) ||
                     otherTargets != null && otherTargets.Any(target => target.Scene == path.Scene && RelatedMarkerPath(target.Path, path.Path))))
                     throw new InvalidOperationException("Another modification overlaps a target in the early application.");
                 return roots[0].Key;
             } catch (Exception e) {
                 unavailable = "Early marker application deferred: " + PatcherLog.Reason(e);
                 return null;
+            }
+
+            // A separately invalid definition cannot change a target. Leave it for the regular pass to report.
+            bool HasReadableDefinition(KeyValuePair<string, JObject> item) {
+                try { Parse(item.Value, file, item.Key); return true; }
+                catch (InvalidOperationException) { return false; }
             }
 
             void Check(string id, bool root) {
@@ -593,8 +608,9 @@ namespace RailroaderScenePatcher.Core {
             var outcome = new Outcome();
             if (!visiting.Add(id)) { outcome.Error = "The modification dependencies form a cycle"; outcome.Cause = FailureCause.InvalidDefinition; outcome.Failure = FailureKind.Refused; return outcome; }
             var key = scenePatchFileKey.Length + ":" + scenePatchFileKey + id;
-            // The mod object this attempt built: a failure after that removes it again, so nothing half-made stays.
+            // The mod object this attempt built, to remove again if a later step fails.
             object builtNow = null;
+            Exception mutationFailure = null;
             try {
                 var item = entries[id];
                 var conflict = markerConflicts == null ? null : MarkerIdClaims.Declarations(item).FirstOrDefault(markerConflicts.ContainsKey);
@@ -650,7 +666,8 @@ namespace RailroaderScenePatcher.Core {
                 try { matches = Matches(identity); } catch (InvalidOperationException) { outcome.Cause = FailureCause.InvalidDefinition; throw; }
                 // A mod object that does not stand yet is built from its source, at its placement, before it resolves.
                 if (parsed.Source != null && UnresolvedTarget(matches) == TargetMissing) {
-                    try { builtNow = Build(parsed, scenePatchFileKey); } catch (InvalidOperationException) { outcome.Cause = FailureCause.InvalidDefinition; throw; }
+                    try { builtNow = Build(parsed, scenePatchFileKey); }
+                    catch (InvalidOperationException e) when (!(e is AttemptFailure)) { outcome.Cause = FailureCause.InvalidDefinition; throw; }
                     matches = Matches(identity);
                 }
                 var unresolved = UnresolvedTarget(matches);
@@ -679,7 +696,7 @@ namespace RailroaderScenePatcher.Core {
                 }
                 Observe("capture", scenePatchFileKey, id, identity.Path);
                 Underlying(resolved);
-                // The state before this attempt, to name what an unverified restoration leaves behind. A read that fails
+                // The state before this attempt, to name what incomplete cleanup leaves behind. A read that fails
                 // leaves that comparison uncertain; it does not stop the attempt.
                 ObjectState before;
                 try { before = scene.Read(resolved); } catch { before = null; }
@@ -694,6 +711,7 @@ namespace RailroaderScenePatcher.Core {
 #endif
                     Observe("applied", scenePatchFileKey, id, identity.Path);
                 } catch (Exception e) {
+                    mutationFailure = e;
                     var diagnostic = PatcherLog.Reason(e);
                     var windowReason = ReferenceReadout.WindowReason(e);
                     AttemptFailure Failure(FailureKind kind, string prefix, IReadOnlyList<string> remaining = null) =>
@@ -721,19 +739,30 @@ namespace RailroaderScenePatcher.Core {
 #if SCENE_PATCHER_FAULTS
                 FaultInjection.EndAttempt();
 #endif
-                outcome.Error = PatcherLog.Reason(e);
-                outcome.WindowError = ReferenceReadout.WindowReason(e);
-                if (e is InvalidPatchDefinitionException) outcome.Cause = FailureCause.InvalidDefinition;
-                // An incomplete cleanup keeps its object for Recheck; any other failure leaves no mod object behind.
-                if (builtNow != null && !unsafeTargets.Contains(builtNow)) { try { RemoveModObject(scenePatchFileKey, id, builtNow); outcome.ResolvedTarget = null; } catch { } }
+                Exception failure = e;
+                // A failed restoration keeps the object for Recheck. Otherwise remove the new mod object.
+                if (builtNow != null && !unsafeTargets.Contains(builtNow)) {
+                    var removalFailure = CleanupFailedModObject(scenePatchFileKey, id, builtNow, mutationFailure ?? e);
+                    if (removalFailure != null) {
+                        failure = removalFailure;
+                        outcome.Cause = FailureCause.Unknown;
+                    }
+                    BuiltFor(scenePatchFileKey).TryGetValue(id, out var remaining);
+                    outcome.ResolvedTarget = remaining;
+                }
+                outcome.Error = PatcherLog.Reason(failure);
+                outcome.WindowError = ReferenceReadout.WindowReason(failure);
+                if (failure is InvalidPatchDefinitionException) outcome.Cause = FailureCause.InvalidDefinition;
                 if (outcome.Failure == FailureKind.None) {
-                    var attempt = e as AttemptFailure;
+                    var attempt = failure as AttemptFailure;
                     outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
                     if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; }
+                    if (outcome.Failure == FailureKind.IncompleteCleanup && outcome.ResolvedTarget == null &&
+                        BuiltFor(scenePatchFileKey).TryGetValue(id, out var remaining)) outcome.ResolvedTarget = remaining;
                 }
-                // The normal pass owns runtime failure deduplication. Unverified restoration still guards the object.
+                // The normal pass owns runtime failure deduplication. Incomplete cleanup still guards the object.
                 if (!earlyMarker && !outcome.ExternalMarkerIdConflict) failed[key] = outcome;
-                Observe("failed", scenePatchFileKey, id, error: PatcherLog.Reason(e));
+                Observe("failed", scenePatchFileKey, id, error: outcome.Error);
             }
             finally { visiting.Remove(id); }
             outcomes[id] = outcome;
@@ -807,13 +836,35 @@ namespace RailroaderScenePatcher.Core {
                 built = builder.Build(target, template, placement, markerId);
             }
             if (built == null) throw new InvalidOperationException(ModObjects.Unavailable);
-            try { Prepare(parsed, built, source ?? instead.Handle); }
-            catch { try { builder.Remove(built); } catch { } throw; }
-            if (source == null) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, parsed.Source.Path, instead.Path));
             standingRoots[ModObjects.MarkOf(root)] = root;
             BuiltFor(scenePatchFileKey)[parsed.Id] = built;
+            Track(parsed.Identity, built);
+            try { Prepare(parsed, built, source ?? instead.Handle); }
+            catch (Exception e) {
+                var removalFailure = CleanupFailedModObject(scenePatchFileKey, parsed.Id, built, e);
+                if (removalFailure != null) throw removalFailure;
+                throw;
+            }
+            if (source == null) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, parsed.Source.Path, instead.Path));
             if (parsed.DestinationController != null) mastCopies.Add(built, parsed);
             return built;
+        }
+        internal AttemptFailure CleanupFailedModObject(string file, string id, object built, Exception failure) {
+            try { RemoveModObject(file, id, built); }
+            catch (Exception cleanup) {
+                var left = (cleanup as AttemptFailure)?.Remaining ?? new[] {
+                    "The mod object may still be in the scene. " + ScenePatchFile.Sentence(PatcherLog.Reason(cleanup))
+                };
+                if (BuiltFor(file).TryGetValue(id, out var remaining) && ReferenceEquals(remaining, built)) {
+                    awaitingRemoval.Add(built);
+                    SetUnsafe(built, true, left);
+                }
+                const string prefix = "The change failed. Cleanup is incomplete. Reason: ";
+                var windowReason = ReferenceReadout.WindowReason(failure);
+                return new AttemptFailure(FailureKind.IncompleteCleanup, prefix + PatcherLog.Reason(failure), left,
+                    windowMessage: windowReason == null ? null : prefix + windowReason);
+            }
+            return null;
         }
         readonly ConditionalWeakTable<object, Modification> mastCopies = new ConditionalWeakTable<object, Modification>();
         internal Modification MastCopyOf(object handle) => mastCopies.TryGetValue(handle, out var parsed) ? parsed : null;
@@ -847,14 +898,26 @@ namespace RailroaderScenePatcher.Core {
         internal void RemoveModObject(string scenePatchFileKey, string id, object modObject) {
             var path = identities.TryGetValue(modObject, out var known) ? ModObjects.Canonical(known.Path) : null;
             (scene as IModObjectScene)?.Remove(modObject);
+            awaitingRemoval.Remove(modObject);
             BuiltFor(scenePatchFileKey).Remove(id);
             mastCopies.Remove(modObject);
             var mark = known == null ? null : ModObjects.MarkOf(known.Path);
             if (mark != null) standingRoots.Remove(mark);
-            foreach (var target in resolutionOrder.Where(t => ReferenceEquals(t, modObject) || (path != null && ModObjects.Canonical(identities[t].Path).StartsWith(path + "/", StringComparison.Ordinal))).ToArray()) Forget(target);
+            var failures = new List<string>();
+            foreach (var target in resolutionOrder.Where(t => ReferenceEquals(t, modObject) || (path != null && ModObjects.Canonical(identities[t].Path).StartsWith(path + "/", StringComparison.Ordinal))).ToArray()) {
+                try { Forget(target); }
+                catch (Exception e) {
+                    awaitingRelease.Add(target);
+                    failures.Add(Describe(identities[target]) + ": " + PatcherLog.Reason(e));
+                }
+            }
+            if (failures.Count > 0) throw new AttemptFailure(FailureKind.IncompleteCleanup,
+                "Some owned state of the removed mod object remains. " + WindowGuidance.ReloadMapEditor, failures);
         }
         void Forget(object target) {
-            try { (scene as IRetainedScene)?.Release(target); } catch { }
+            (scene as IRetainedScene)?.Release(target);
+            awaitingRelease.Remove(target);
+            awaitingRemoval.Remove(target);
             identities.Remove(target); resolutionOrder.Remove(target);
             underlying.Remove(target); unsafeTargets.Remove(target); awaitingOutput.Remove(target); remainingState.Remove(target);
         }
@@ -964,6 +1027,8 @@ namespace RailroaderScenePatcher.Core {
             }
             return null;
         }
+        internal bool CleanupNeedsReload(object target) => awaitingRemoval.Contains(target);
+        internal bool CleanupNeedsReload(TargetIdentity identity) => identity != null && awaitingRemoval.Any(target => ResolvedUnder(target, identity));
         // The refusal of an operation on the object resolved under this identity while it is guarded, or null. Read from
         // the engine's record without searching the scene, so a caller can check the guard before anything that compares
         // the scene: an incomplete cleanup leaves the object changed, and the guard, not that change, is the reason.

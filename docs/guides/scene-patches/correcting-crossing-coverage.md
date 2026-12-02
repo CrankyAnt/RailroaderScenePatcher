@@ -43,7 +43,7 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
 
 For a native or edited circuit, **Preview** reports when the coverage would stay the same. **Apply** stays inactive. For a detached circuit, previewing and applying the map endpoints stores them as selected tracks. The crossing then detects trains on those tracks again. To restore the map's own detection, click **Clear circuit**, then **Apply**.
 
-To detach a circuit, click **Detach** in its editor and apply the prepared change. To return a circuit to its coverage without this mod, click **Clear circuit** and apply the prepared change. **Remove modification** in the footer returns every circuit of the crossing at once. Native Undo and Redo reverse and repeat each applied change, including the spans the patcher created.
+To detach a circuit, click **Detach** in its editor. When the preview is ready, the row shows **Detached** and the endpoint fields close. If the preview marks tracks in the world, check that they belong to the selected circuit. Click **Apply** to stop detection on that circuit. To return a circuit to its coverage without this mod, click **Clear circuit** and apply the prepared change. **Remove modification** in the footer returns every circuit of the crossing at once. Native Undo and Redo reverse and repeat each applied change, including the spans the patcher created.
 
 Save writes the coverage to `Data/scene-patches.json` and raises the patcher dependency in `Info.json` to `>=0.5.0`. The game does not save the patcher's spans in map data; the patcher rebuilds them from the scene patch file on every load, so a reload never duplicates them.
 

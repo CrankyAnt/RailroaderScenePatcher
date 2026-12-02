@@ -46,7 +46,7 @@ Every line of one load starts with the same identifiers: `load attempt <N>, map 
 ## Debug logging
 
 - The option is the key `debugLogging` in `settings.json`, in the patcher's own mod folder: `{"debugLogging": true}`. The package ships no such file. The patcher creates it the first time the checkbox changes, and keeps its other values. A missing file means off. A value that is not `true` or `false` gives a player warning and leaves the option off.
-- `Src/RailroaderScenePatcher.Core/DebugOption.cs` reads and writes the file through `ISettingsStore`, sets `PatcherLog.DebugEnabled`, and takes effect at once, without a restart. A session that cannot store the value keeps it for that session and gives a player error.
+- `Src/RailroaderScenePatcher.Core/DebugOption.cs` reads and writes the file through `ISettingsStore`, sets `PatcherLog.DebugEnabled`, and takes effect at once, without a restart. If the file can't be read as a JSON object or the write fails, the file stays as it was. The new value takes effect for the session, and the patcher writes a player error.
 - `Src/RailroaderScenePatcher/PreferencesModsTab.cs` adds the checkbox **Debug logging** under the **Scene Patcher** section of the **Mods** tab in the game's Preferences, in the main menu and in the pause menu. The Mods tab is a convention that other mods share through the AppDomain data slot `ashenmare.preferences-mods.v1`. The patcher adds its section beside theirs, adds the tab itself when no other mod has, and depends on no other mod. When the game's `BuildTabs` method is missing, the option is unavailable and the log stays in player mode.
 
 ## Adding a log line

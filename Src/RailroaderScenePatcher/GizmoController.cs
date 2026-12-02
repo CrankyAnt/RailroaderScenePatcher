@@ -177,7 +177,7 @@ namespace RailroaderScenePatcher {
                 if (!result.Applied) Fail(result.Error); else live = DisplayPlacement(placement);
             } catch (Exception e) {
                 // An exception outside the gesture's own checks is a patcher failure, written as a player error.
-                dragFault.Fail(EditingFailure.GizmoPreview, e.GetBaseException().Message, identity?.Path);
+                dragFault.Fail(EditingFailure.GizmoPreview, PatcherLog.Reason(e, useBaseException: true), identity?.Path);
                 Fail(e.Message);
             }
         }
@@ -203,7 +203,7 @@ namespace RailroaderScenePatcher {
             stopping = true;
             var result = dragging ? gesture.Cancel() : null;
             var cleanup = new List<string>();
-            try { EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+            try { EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             if (visual != null) {
                 visual.DragStarted -= Begin; visual.DragUpdated -= Preview; visual.DragEnded -= Complete;
                 visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
@@ -211,9 +211,9 @@ namespace RailroaderScenePatcher {
             if (ReferenceEquals(current, this)) current = null;
             if (worldHooks) {
                 worldHooks = false;
-                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             }
-            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(e.GetBaseException().Message); }
+            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             hooks = null;
             try {
                 // A restoration that did not verify leaves the object guarded: a patcher failure, written as a player error.

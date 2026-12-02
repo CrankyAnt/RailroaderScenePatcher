@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher {
         // no checks, so the window keeps its list.
         public IEnumerable<string> CheckedObjects() {
             try { return NativeSceneObjects.Checks(); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + e.GetBaseException().Message); return Array.Empty<string>(); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<string>(); }
         }
         // Observes one component with what the last discovery learned about the rest of the scene: who references what,
         // the graph's segments and the setup holders. A discovery sets it when that knowledge is complete.
@@ -240,7 +240,7 @@ namespace RailroaderScenePatcher {
                     try { walk.Add(owner); return true; }
                     catch (Exception e) {
                         // The walk stopped early: the dependency strings are incomplete as well.
-                        referrerError = e.GetBaseException().Message; scanErrors++; walk = null;
+                        referrerError = PatcherLog.Reason(e, useBaseException: true); scanErrors++; walk = null;
                         return false;
                     }
                 },
@@ -262,7 +262,7 @@ namespace RailroaderScenePatcher {
                         if (ids != null && idsAt == TrackMarkerWorld.IdWrites) return ids;
                         if (idsError == null) {
                             try { idsAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
-                            catch (Exception e) { idsError = "The scene's marker IDs couldn't be read: " + e.GetBaseException().Message; PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
+                            catch (Exception e) { idsError = "The scene's marker IDs couldn't be read: " + PatcherLog.Reason(e, useBaseException: true); PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
                         }
                         throw new InvalidOperationException(idsError);
                     };
@@ -274,7 +274,7 @@ namespace RailroaderScenePatcher {
                         var lookup = Field(graph, "_segmentsLookup") as IDictionary;
                         if (lookup == null) throw new InvalidOperationException("Track segment lookup unavailable");
                         segmentIds = new HashSet<string>(lookup.Keys.Cast<object>().Select(Text), StringComparer.Ordinal);
-                    } catch (Exception e) { graphError = e.GetBaseException().Message; }
+                    } catch (Exception e) { graphError = PatcherLog.Reason(e, useBaseException: true); }
                     if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds);
                 },
                 (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds));
@@ -340,7 +340,7 @@ namespace RailroaderScenePatcher {
             if (incoming.TryGetValue(go, out var rootRefs)) hierarchyDependencies.AddRange(rootRefs);
             if (working.TryGetValue(go, out var rootHeld)) runtimeReferences.AddRange(rootHeld);
             if (scanErrors != 0) notes.Add("Direct-reference scan incomplete: " + scanErrors + " unreadable fields");
-            void Read(Action action) { try { action(); } catch (Exception e) { notes.Add("Inspection unavailable: " + (ReferenceReadout.WindowReason(e) ?? e.GetBaseException().Message)); } }
+            void Read(Action action) { try { action(); } catch (Exception e) { notes.Add("Inspection unavailable: " + (ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true))); } }
             var marker = TypeName(c) == Marker ? c : Get(go, Marker);
             TrackLocation markerLocation = null;
             double? markerSegmentLength = null;
@@ -445,7 +445,7 @@ namespace RailroaderScenePatcher {
                     if (own) try {
                         var island = Field(set, "island") as Component;
                         circuit = island == null ? null : CircuitSpanProblems.CircuitKey(Text(Field(island, "id")), CrossingCoverageWorld.AdditionOf(set));
-                    } catch (Exception e) { notes.Add("Inspection unavailable: " + e.GetBaseException().Message); }
+                    } catch (Exception e) { notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
                     var read = new DetectionSpan[CircuitCoverage.Roles.Length];
                     for (var role = 0; role < read.Length; role++) {
                         var span = Field(set, CircuitCoverage.Roles[role]) as Component;
@@ -455,7 +455,7 @@ namespace RailroaderScenePatcher {
                         if (span == null) continue;
                         // A span that cannot be read is a note of its own, so the other spans and circuits stay listed.
                         try { read[role] = new DetectionSpan(Text(Field(span, "id")), StoredLocation(Field(span, "_lower")), StoredLocation(Field(span, "_upper"))); }
-                        catch (Exception e) { read[role] = DetectionSpan.Unreadable(null, e.GetBaseException().Message); }
+                        catch (Exception e) { read[role] = DetectionSpan.Unreadable(null, PatcherLog.Reason(e, useBaseException: true)); }
                     }
                     if (own) detection.Add(Tuple.Create(index, circuit, read));
                     index++;
@@ -716,7 +716,7 @@ namespace RailroaderScenePatcher {
             var information = new List<string>();
             if (detection.Count != 0 && CircuitSpanChecks.Judges(ReferenceEquals(controller, c), structure, coverageRefusal ?? (only == null ? null : CommandBand.EditReason(only)), sharedPath, out var detectionRefusal)) Read(() => {
                 IDetectionTrack track = null;
-                if (segmentIds != null) try { track = CrossingDetectionTrack.Current(); } catch (Exception e) { notes.Add("Inspection unavailable: " + e.GetBaseException().Message); }
+                if (segmentIds != null) try { track = CrossingDetectionTrack.Current(); } catch (Exception e) { notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
                 foreach (var circuit in detection) {
                     var findings = CircuitSpanChecks.Findings(circuit.Item1, circuit.Item2, circuit.Item3, segmentIds, track, detectionRefusal);
                     problems.AddRange(findings.ProblemDetails);

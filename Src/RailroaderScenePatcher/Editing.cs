@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 try { patcher.UnpatchAll(Id); } catch { }
                 mapEditorField = null;
-                Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + e.GetBaseException().Message.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
+                Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             }
         }
         internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; mapEditorField = null; }
@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher {
             if (current == null || !ReferenceEquals(mapEditorField?.GetValue(__instance), current.MapEditor)) return true;
             string refusal;
             try { refusal = current.Session.SaveRefusalBeforeWrite(); }
-            catch (Exception e) { refusal = "The scene patch file could not be checked before saving: " + e.GetBaseException().Message; }
+            catch (Exception e) { refusal = "The scene patch file could not be checked before saving: " + PatcherLog.Reason(e, useBaseException: true); }
             if (refusal == null) return true;
             try { PatcherLog.Debug("Save refused for " + current.FileLabel + ": " + refusal); current.SaveRefused(refusal); }
             finally { current.VersionChanged(); current.RefreshChrome(); }
@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher {
             Session.OutstandingMayHaveChanged = RefreshChrome;
             handler = () => {
                 try { Session.HistoryChanged(); var ignored = NativeDirty; }
-                catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, e.GetBaseException().Message); }
+                catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true)); }
             };
             changed.AddEventHandler(Manager, handler);
         }
@@ -156,7 +156,7 @@ namespace RailroaderScenePatcher {
                 var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared");
                 var window = controller as UnityEngine.Object == null ? null : Native.Read(controller, "_window");
                 if (window as UnityEngine.Object != null) Native.Call(window, "RefreshChrome");
-            } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, e.GetBaseException().Message); }
+            } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true)); }
         }
         public void Dispose() { changed.RemoveEventHandler(Manager, handler); }
     }
@@ -187,7 +187,7 @@ namespace RailroaderScenePatcher {
                 harmony = patcher;
             } catch (Exception e) {
                 try { patcher.UnpatchAll(Id); } catch { }
-                Error = "The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + e.GetBaseException().Message;
+                Error = "The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         internal static void Remove() {
@@ -218,7 +218,7 @@ namespace RailroaderScenePatcher {
             if (__exception == null || current == null) return __exception;
             try {
                 var failure = new IOException(current.Session.FailSave(__exception), __exception);
-                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. Reason: " + failure.Message.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
+                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. " + current.Session.LastSave.WriteStatus + " " + PatcherLog.ReportToAuthor, __exception);
                 return failure;
             } catch { return __exception; }
         }
@@ -226,7 +226,7 @@ namespace RailroaderScenePatcher {
             var current = For(__instance);
             if (current == null) return;
             try { __result = current.Session.IsDirty(current.NativeDirty); }
-            catch (Exception e) { __result = true; current.Fault.Fail(EditingFailure.OutstandingUnknown, e.GetBaseException().Message, current.FileLabel); }
+            catch (Exception e) { __result = true; current.Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Reason(e, useBaseException: true), current.FileLabel); }
         }
         static void BeforeHistory(object __instance) { ForManager(__instance)?.BeginHistoryExecution(); }
         static Exception HistoryFinalizer(object __instance, Exception __exception) {
@@ -235,9 +235,9 @@ namespace RailroaderScenePatcher {
                 current.EndHistoryExecution(__exception);
                 // Native Undo and Redo rebuild the chrome before the history identity is settled here.
                 current.RefreshChrome();
-                if (__exception != null) current.Fault.Fail(EditingFailure.HistoryError, __exception.GetBaseException().Message, current.FileLabel);
-                try { PatcherLog.Debug(() => "Map Editor Undo or Redo step for " + current.FileLabel + (__exception == null ? "" : " with error " + __exception.GetBaseException().Message) + "; still to save: " + current.Outstanding() + (current.Session.IncompleteOperation == null ? "" : "; incomplete: " + current.Session.IncompleteOperation)); }
-                catch (Exception e) { current.Fault.Fail(EditingFailure.HistoryCheck, e.GetBaseException().Message); }
+                if (__exception != null) current.Fault.Fail(EditingFailure.HistoryError, PatcherLog.Reason(__exception, useBaseException: true), current.FileLabel);
+                try { PatcherLog.Debug(() => "Map Editor Undo or Redo step for " + current.FileLabel + (__exception == null ? "" : " with error " + PatcherLog.Reason(__exception, useBaseException: true)) + "; still to save: " + current.Outstanding() + (current.Session.IncompleteOperation == null ? "" : "; incomplete: " + current.Session.IncompleteOperation)); }
+                catch (Exception e) { current.Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true)); }
             }
             return __exception;
         }
@@ -262,7 +262,7 @@ namespace RailroaderScenePatcher {
                 };
                 PresentMethod().Invoke(null, new object[] { "Exit Map Editor", message, new[] { (0, "Cancel"), (1, "Exit") }, choose });
                 return false;
-            } catch (Exception e) { current.Fault.Fail(EditingFailure.ExitCancelled, e.GetBaseException().Message); return false; }
+            } catch (Exception e) { current.Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true)); return false; }
         }
     }
 }

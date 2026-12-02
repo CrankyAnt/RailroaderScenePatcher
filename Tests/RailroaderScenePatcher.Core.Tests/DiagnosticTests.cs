@@ -37,6 +37,7 @@ static class DiagnosticTests {
         InvalidDefinitionsAndEditingRecovery();
         EarlyCheckUsesCompleteScenePatchFileProtection();
         EarlyRepairAppliesRenameBeforeBindingWithoutRepeating();
+        EarlyRepairIgnoresOnlyAnInvalidOverlappingDefinition();
         ExactFallbackRequiresVerifiedRepair();
         ScenePatchFileAndOperationDiagnosticsAreDistinct();
         IsolatedFailuresKeepIndependentWork();
@@ -273,6 +274,28 @@ static class DiagnosticTests {
         Check(revised.Outcomes["bind"].Applied && sign.Distance == 20 && world.Mutations > mutations,
             "A new file revision must apply its changed values");
     }
+    static void EarlyRepairIgnoresOnlyAnInvalidOverlappingDefinition() {
+        const string targetJson = @"{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""}";
+        var target = new TargetIdentity("scene", "sign", "Track.TrackMarker", TrackMarkerScene.Structure);
+        foreach (var (activity, shouldApplyEarly) in new[] { ("\"invalid\"", true), ("false", false) }) {
+            var world = new FakeMarkerWorld();
+            var sign = new FakeMarker { Id = "Whistle", Segment = "missing" };
+            world.Objects["sign"] = new List<object> { sign };
+            var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
+            var json = @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{
+                ""other"":{""target"":" + targetJson + @",""dependsOn"":[],""active"":" + activity + @"},
+                ""repair"":{""target"":" + targetJson + @",""dependsOn"":[],
+                ""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}}}}";
+            var early = engine.BeforeNativeCheck(json, "fixture", target);
+            Check((early.Outcomes.TryGetValue("repair", out var repair) && repair.Applied) == shouldApplyEarly &&
+                sign.Segment == (shouldApplyEarly ? "Nnew" : "missing") && !early.Outcomes.ContainsKey("other"),
+                "Only a separately invalid definition leaves an overlapping repair safe to apply before the native read");
+            var normal = engine.Apply(json, "fixture");
+            Check(normal.Outcomes["repair"].Applied && sign.Segment == "Nnew" && normal.Outcomes["other"].Applied == !shouldApplyEarly,
+                "Normal application still accounts for both definitions");
+        }
+    }
+
     static void EarlyCheckUsesCompleteScenePatchFileProtection() {
         var world = new FakeMarkerWorld();
         var marker = new FakeMarker { Id = "sign", Segment = "missing" };

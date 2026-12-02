@@ -79,6 +79,7 @@ static class ModObjectTests {
         AModObjectWithoutItsSourceFailsAlone();
         AModObjectNeedsItsPlacementAndItsOwnTarget();
         AModObjectLeavesWithItsModification();
+        ARemovedModObjectsOwnedStateIsRetriedOnLoad();
         EachModBuildsItsOwnModObjectUnderTheSameKey();
         PlacingAddsTheModificationAndTheObject();
         EditsOfTheFamilyApplyToAModObject();
@@ -456,8 +457,16 @@ static class ModObjectTests {
 
     // The plain scene of the engine tests with objects below a mod object: a build copies the source and what stands
     // below it.
-    sealed class PlainScene : Scene, IModObjectScene {
+    sealed class PlainScene : Scene, IModObjectScene, IRetainedScene {
         public int Removes;
+        public readonly HashSet<object> Owned = new HashSet<object>();
+        public bool RejectRelease;
+        public void Release(object target) {
+            if (!Owned.Contains(target)) return;
+            if (RejectRelease) throw new InvalidOperationException("The owned state is still registered");
+            Owned.Remove(target);
+        }
+        public bool Unsettled(object target) => false;
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {
@@ -473,6 +482,30 @@ static class ModObjectTests {
             foreach (var key in Objects.Keys.Where(k => k == path || k.StartsWith(path + "/", StringComparison.Ordinal)).ToArray()) Objects.Remove(key);
             Removes++;
         }
+    }
+
+    static void ARemovedModObjectsOwnedStateIsRetriedOnLoad() {
+        const string mod = "author/pack", source = "Depot";
+        var scene = new PlainScene();
+        scene.Objects[source] = new List<object> { new Box { Rotation = new[] { 0.0, 0, 0, 1 } } };
+        var engine = new PatchEngine(scene);
+        var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store(), LoadedMod.PatcherId, mod);
+        var placed = session.PlaceModObject(new TargetIdentity("s", source, "c"), new Placement(AtBryson, Upright));
+        Assert(placed.Applied, "The fixture builds a mod object: " + placed.Error);
+        var built = scene.Objects[placed.Target.Path].Single();
+        scene.Owned.Add(built);
+        scene.RejectRelease = true;
+        engine.Apply(Doc(), mod);
+        Assert(!scene.Objects.ContainsKey(placed.Target.Path) && scene.Owned.Contains(built),
+            "The mod object leaves the scene but the release cannot remove its owned state");
+
+        var incomplete = engine.Reenter();
+        Assert(incomplete.Failures.Count == 1 && scene.Owned.Contains(built),
+            "The load reports the remaining owned state and keeps it available for retry");
+        scene.RejectRelease = false;
+        var completed = engine.Reenter();
+        Assert(completed.Failures.Count == 0 && completed.Released == 1 && !scene.Owned.Contains(built),
+            "The next load attempt releases the removed object's remaining state");
     }
 
     // Remove modification takes the mod object out of the scene, and its modification out of the scene patch file

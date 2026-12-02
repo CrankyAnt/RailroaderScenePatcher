@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core;
 
 // The family names of the base-map inventory after the families were named by the family rule: each family value and
 // each label the window shows for it changes only by the mapping below, and no other family changes. The counts are
-// those of the base-map fixture before the rename, less the markers only inactive setups hold, which no family lists.
+// those of the base-game fixture with inactive starter markers omitted and the Plate Girder Bridge hierarchy corrected.
 static class FamilyMappingTests {
     static void Check(bool value, string message) { if (!value) throw new Exception("Family mapping: " + message); }
 
@@ -44,14 +44,10 @@ static class FamilyMappingTests {
         var former = Renamed.Where(pair => pair.Value == family).Select(pair => pair.Key).FirstOrDefault();
         return former ?? (Kept.ContainsKey(family ?? "") ? family : null);
     }
-    // The label a former family value showed: a child object showed as Part, every other object as its family.
-    static string FormerShown(string former, bool child) => child ? CommandBand.PartFamily : former;
-    // The label the mapping gives for a former label and structure.
-    static string Mapped(string formerShown, string structure) {
-        if (formerShown == CommandBand.PartFamily) return CommandBand.PartFamily;
-        // The window calls a top scene object, the top of a complex, a Group.
-        if (formerShown == FormerSceneObjects) return structure == ChildObjects.Structure ? SceneObjectRules.ChildFamily : CommandBand.GroupFamily;
-        return Renamed.TryGetValue(formerShown, out var now) ? now : formerShown;
+    // The label the mapping gives for a former family and structure.
+    static string Mapped(string former, string structure) {
+        if (former == FormerSceneObjects) return structure == ChildObjects.Structure ? CommandBand.PartFamily : CommandBand.GroupFamily;
+        return Renamed.TryGetValue(former, out var now) ? now : former;
     }
 
     static void CodeNamesFollowTheMapping() {
@@ -82,9 +78,9 @@ static class FamilyMappingTests {
         int Count(string former) => byFormer.TryGetValue(former, out var rows) ? rows.Length : 0;
 
         var former = byFormer[FormerSceneObjects];
-        Check(former.Length == 1547, "the former family " + FormerSceneObjects + " holds 1547 rows, got " + former.Length);
-        Check(former.Count(o => o.Structure == SceneObjects.Structure && o.Family == SceneObjectRules.Family) == 141, "its 141 scene-object-v1 rows are Scene object");
-        Check(former.Count(o => o.Structure == ChildObjects.Structure && o.Family == SceneObjectRules.ChildFamily) == 1403, "its 1403 child-object-v1 rows are Child object");
+        Check(former.Length == 1536, "the former family " + FormerSceneObjects + " holds 1536 rows, got " + former.Length);
+        Check(former.Count(o => o.Structure == SceneObjects.Structure && o.Family == SceneObjectRules.Family) == 135, "its 135 scene-object-v1 rows are Scene object");
+        Check(former.Count(o => o.Structure == ChildObjects.Structure && o.Family == SceneObjectRules.ChildFamily) == 1398, "its 1398 child-object-v1 rows are Child object");
         var unstructured = former.Where(o => o.Structure == null).ToArray();
         Check(unstructured.Length == 3 && unstructured.All(o => o.Family == SceneObjectRules.Family)
             && unstructured.Select(o => o.Path).OrderBy(p => p, StringComparer.Ordinal).SequenceEqual(new[] {
@@ -101,7 +97,7 @@ static class FamilyMappingTests {
         Check(Count(ControllersBefore) == 4 && byFormer[ControllersBefore].All(o => o.Family == "Grade crossing controller"), "the 4 crossing controller rows are Grade crossing controller");
         foreach (var pair in Kept) Check(Count(pair.Key) == pair.Value, "the kept family " + pair.Key + " holds " + pair.Value + " rows, got " + Count(pair.Key));
         Check(byFormer.Keys.All(k => k == FormerSceneObjects || Renamed.ContainsKey(k) || Kept.ContainsKey(k)), "no other family appears");
-        Check(listed.Length == 1547 + 55 + 8 + 4 + 103 + Kept.Values.Sum(), "the fixture lists the same number of objects as before, less the 8 markers only inactive setups hold: " + listed.Length);
+        Check(listed.Length == 1536 + 55 + 8 + 4 + 103 + Kept.Values.Sum(), "the fixture lists the expected number of scene objects: " + listed.Length);
         // The markers of the base game's Starter Equipment Setup that only inactive setups hold: the game never reads
         // them, so they are listed in no family, the Generic track marker family included.
         var unused = new[] { "starter-bc", "starter-br-coaling", "starter-dbs1", "starter-dbs2", "starter-dbtt2", "starter-editor", "starter-ewh-coaling", "starter-wh-p" }
@@ -132,12 +128,12 @@ static class FamilyMappingTests {
         foreach (var row in rows) {
             var o = source[row];
             var former = Former(o.Family, o.Structure);
-            var expected = Mapped(FormerShown(former, row.GroupPath != null), o.Structure);
+            var expected = Mapped(former, o.Structure);
             var shown = CommandBand.ShownFamily(row);
             if (shown != expected) wrong.Add(o.Path + ": shows " + shown + ", expected " + expected);
         }
         Check(wrong.Count == 0, wrong.Count + " rows show another family label than the mapping gives: " + String.Join("; ", wrong.Take(5)));
-        Check(rows.Where(r => r.Family == SceneObjectRules.ChildFamily).All(r => r.GroupPath != null && CommandBand.ShownFamily(r) == CommandBand.PartFamily),
+        Check(rows.Where(r => r.Family == SceneObjectRules.ChildFamily).All(r => CommandBand.ShownFamily(r) == CommandBand.PartFamily),
             "a child object still shows as Part, the window word for a child object");
         Check(rows.Where(r => r.Family == SceneObjectRules.Family).All(r => CommandBand.ShownFamily(r) == CommandBand.GroupFamily), "a top scene object shows as Group, the window word for a complex");
     }

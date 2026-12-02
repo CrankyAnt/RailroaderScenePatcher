@@ -417,7 +417,7 @@ namespace RailroaderScenePatcher {
                 var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
                 text = CommandBand.SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing);
                 return outstanding.Count != 0;
-            } catch (Exception e) { text = "Outstanding work unknown: " + e.GetBaseException().Message; return true; }
+            } catch (Exception e) { text = "Outstanding work unknown: " + PatcherLog.Reason(e, useBaseException: true); return true; }
         }
         // The copy leaves no trace in the world, so the footer and the log say that it happened and for which object.
         void CopyIdentity() {
@@ -426,7 +426,7 @@ namespace RailroaderScenePatcher {
                 GUIUtility.systemCopyBuffer = Identity(selected);
                 feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(selected.Identity, ReferenceStatus.Observed) + ".",
                     "Copied the ID for " + selected.DisplayName + ".");
-            } catch (Exception e) { feedback.Report(EditFeedback.CopyIdPlace, "Could not copy the ID: " + e.GetBaseException().Message); }
+            } catch (Exception e) { feedback.Report(EditFeedback.CopyIdPlace, "Could not copy the ID: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         // The edited mod's ID, or null while no mod is edited.
@@ -790,6 +790,7 @@ namespace RailroaderScenePatcher {
 
         // The bridge kind of the inspected group or its part.
         BridgeKind InspectedBridge => selected == null || !SceneObjectRules.InFamilies(selected.Family) ? BridgeKind.None
+            : selected.SeparatePart && selected.Handle is GameObject part ? GroupWorld.BridgeKindOf(part)
             : selected.GroupPath == null ? selected.Bridge : InventoryPresentationState.GroupOf(inventory, selected)?.Bridge ?? BridgeKind.None;
         bool IsRailBridge => InspectedBridge == BridgeKind.Rail;
         bool IsRoadBridge => InspectedBridge == BridgeKind.Road;
@@ -858,7 +859,7 @@ namespace RailroaderScenePatcher {
             Section(builder, "Detected problems");
             // A stale inventory keeps the problems of its last refresh, also those another object's edit has solved.
             if (inventory == null || inventory.IsStale || definitionsStale) builder.AddLabel(Tint(Amber, CommandBand.StaleProblems));
-            // Beside Repair duplicate ID, an inactive holder says why it has no problem, in a sentence that wraps.
+            // Beside Repair duplicate marker ID, an inactive holder explains why it has no problem.
             if (selected.Problems.Count == 0) {
                 var offersRepair = CommandBand.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId);
                 if (offersRepair) PlainLabel(builder, CommandBand.NoDetectedProblems(true)); else Line(builder, CommandBand.NoDetectedProblems(false), null, null);
@@ -943,10 +944,10 @@ namespace RailroaderScenePatcher {
         }
         // Select group and Select controller: each inspects the object that holds the inspected one.
         Act SelectGroupAct() => Slot("Select group", CommandBand.SelectGroupTip,
-            InventoryPresentationState.GroupOf(inventory, selected) == null ? "this part's group isn't in the inventory. Click Refresh" : null,
+            InventoryPresentationState.GroupOf(inventory, selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
             () => InspectHolder(InventoryPresentationState.GroupOf(inventory, selected)));
         Act SelectControllerAct() => Slot("Select controller", "Inspect the crossing controller that uses this detection span. Set crossing coverage on its Connections tab.",
-            InventoryPresentationState.HolderOf(inventory, selected) == null ? "this detection span's crossing controller isn't in the inventory. Click Refresh" : null,
+            InventoryPresentationState.HolderOf(inventory, selected) == null ? "this detection span's crossing controller isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
             () => InspectHolder(InventoryPresentationState.HolderOf(inventory, selected)));
         void InspectHolder(SceneObservation entry) {
             if (entry == null || !inventoryPresentation.CanSelect(inventory, entry)) return;
@@ -1141,7 +1142,7 @@ namespace RailroaderScenePatcher {
                 problem = sound == null ? EditReasons.GameBuild : null;
                 return sound;
             } catch (Exception e) {
-                problem = EditReasons.Matched(e.GetBaseException().Message) ?? EditReasons.State;
+                problem = EditReasons.Matched(PatcherLog.Reason(e, useBaseException: true)) ?? EditReasons.State;
                 return null;
             }
         }
@@ -1157,7 +1158,7 @@ namespace RailroaderScenePatcher {
                 block = block ?? problem;
                 if (current != null) {
                     try { options = attachment.Session.CrossingBellOptions(identity); }
-                    catch (Exception e) { block = block ?? EditReasons.Message(e.GetBaseException().Message); }
+                    catch (Exception e) { block = block ?? EditReasons.Message(PatcherLog.Reason(e, useBaseException: true)); }
                 }
             }
             if (options.Count == 0) block = block ?? EditReasons.GameBuild;
@@ -1623,7 +1624,7 @@ namespace RailroaderScenePatcher {
                     Slot("Cancel", "Cancel the world choice.", null, CancelSelection),
                     Slot("Focus", "Move the camera to the candidate.", none, () => {
                         try { if (candidate != null) JumpTo(candidate.Position); }
-                        catch (Exception e) { selectionProblem = "Camera focus unavailable: " + e.GetBaseException().Message; }
+                        catch (Exception e) { selectionProblem = "Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
                     }),
                     // Only the clicked candidate's details, in the message area; nothing to show until a click. The
                     // session details open from the band's Details alone.
@@ -1658,7 +1659,9 @@ namespace RailroaderScenePatcher {
         // Recheck, which does not meet the several-modifications refusal.
         Act RecheckAct() {
             var identity = selected?.Identity;
-            return Slot("Recheck", "Compare the object with the scene patch file after a failed edit. Apply the file's settings wherever they differ.", ModificationBlock(), () => {
+            var block = attachment?.Session?.CleanupNeedsReload(identity) == true
+                ? ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditor : ModificationBlock();
+            return Slot("Recheck", "Compare the object with the scene patch file after a failed edit. Apply the file's settings wherever they differ.", block, () => {
                 // Recheck finds and inspects the object again: the panel's own Refresh reads the scene first, so a failed
                 // attempt that changed the object needs no separate Refresh before its Recheck.
                 Inspect();
@@ -1671,7 +1674,8 @@ namespace RailroaderScenePatcher {
             var session = attachment?.Session;
             if (session == null || selected == null || !session.CleanupUnverified(selected.Identity)) return null;
             var left = RemainingState.ForWindow(session.RemainingState(selected.Identity));
-            return "Cleanup after a failed edit is incomplete. " + (left.Count == 0 ? "" : "What remains: " + String.Join("; ", left) + ". ") + "Click Recheck or reload the Map Editor.";
+            var guidance = session.CleanupNeedsReload(selected.Identity) ? WindowGuidance.ReloadMapEditor : WindowGuidance.Recheck;
+            return "Cleanup after a failed edit is incomplete. " + (left.Count == 0 ? "" : "What remains: " + String.Join("; ", left) + ". ") + guidance;
         }
         // Opens the guide of the operation whose failure the message area shows; without a failure there is nothing to open.
         Act GuideAct() {
@@ -1952,7 +1956,7 @@ namespace RailroaderScenePatcher {
         static readonly Dictionary<string, HelpText> Help = new Dictionary<string, HelpText> {
             ["main"] = new HelpText { Title = "Scene Patcher help", Intro = "Use Scene Patcher to edit scene objects, then click Save in the Map Editor.",
                 Terms = new[] {
-                    new[] { "Save", "Click Save in the Map Editor to write the map data, Data/scene-patches.json, and the patcher dependency in Info.json. Save never reloads the map." },
+                    new[] { "Save", "Click Save in the Map Editor to write the map data. Save also writes the scene patch file (Data/scene-patches.json) and the patcher dependency in Info.json. Save never reloads the map." },
                     new[] { "Title bar", "Reset layout restores the window position and outliner width. Session details shows information about this editing session. Click Compact window to switch to the narrow side rail. Click Full window to switch back." },
                     new[] { "Clear", "Click Clear or select the inspected object's row again to end the inspection and cancel any pending world choice, gizmo, or snap. Applied changes stay. During the Values or Review step in Guided mode, either action is available only while a world choice is pending. It cancels the choice and keeps the target and draft. To cancel the task, return to Inspector. With the pointer over this window, press Escape to close an open choice list first. Press Escape again to cancel a drag, a pending world choice, a gizmo, or a snap, one action per press. Escape keeps the inspection and guided task." },
                     new[] { "Undo and Redo", "Every completed edit here is one Undo step. Use Undo and Redo in the Map Editor." },
@@ -1999,7 +2003,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Runtime state", "Shows whether the game switches parts of the object on or off while it runs. These changes don't make the inventory stale. As with Dependencies, click the triangle beside the heading to switch between the short view and the full lines." },
                     new[] { "Copy ID", "Copies the object's ID, placement, and the map ID needed by the scene patch file." },
                     new[] { "Duplicate", "Creates a mod object from this object. Click Place to show a ghost that follows the pointer, then left-click the ground to place the mod object. To keep it unplaced, click Release or press Esc to hide the ghost. Click Cancel to discard it. If you select another object in the outliner before placing it, the window asks whether to cancel Duplicate. After placing it, you can edit it like any other object. Click Remove modification to remove it. The original stays as it is." },
-                    new[] { SceneFamilies.CrossingMast, "Duplicate copies the mast with its lights and gate. The copy joins the nearest crossing controller within 100 m. If the nearest controllers are equally close, select one and click Place." } },
+                    new[] { SceneFamilies.CrossingMast, "Duplicate creates a mod object with the mast's lights and gate. The mod object joins the nearest crossing controller within 100 m. If the nearest controllers are equally close, select one and click Place." } },
                 Guides = new[] { new[] { "Inspecting objects", "inspect-scene-objects.md" }, new[] { "Following a track and group activity", "following-track.md" }, new[] { "Duplicating objects", "duplicating-scene-objects.md" } } },
             [PlacementTab] = new HelpText { Title = "Placement", Intro = "Move or rotate the object without changing its logical binding.",
                 Terms = new[] {

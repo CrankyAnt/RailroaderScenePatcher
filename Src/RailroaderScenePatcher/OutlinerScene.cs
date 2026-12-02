@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher {
         static object Ops(List<string> notes) {
             try { return Native.Read(Native.Type("Model.Ops.OpsController"), "Shared"); }
             catch (Exception e) when (e is InvalidOperationException || e is MissingMemberException || e is System.Reflection.TargetInvocationException) {
-                notes?.Add("OpsController.Shared could not be read: " + e.GetBaseException().Message); return null;
+                notes?.Add("OpsController.Shared could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return null;
             }
         }
 
@@ -90,7 +90,7 @@ namespace RailroaderScenePatcher {
             if (ops == null) notes.Add("the game's operations data is not loaded");
             else { ReadOps(ops, "Areas", "Position", PlaceSourceKind.MapDataArea, sources, notes); ReadOps(ops, "AllPassengerStops", "CenterPoint", PlaceSourceKind.MapDataPassengerStop, sources, notes); }
             try { ReadUnlisted(entries, sources); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("the scenes could not be read: " + e.GetBaseException().Message); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("the scenes could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
             return sources;
         }
         // One list of the operations data (areas or passenger stops): each item's name and position. One unreadable item
@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher {
         static void ReadOps(object ops, string listMember, string positionMember, PlaceSourceKind kind, List<PlaceSource> sources, List<string> notes) {
             IEnumerable items;
             try { items = Native.Read(ops, listMember) as IEnumerable; }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " could not be read: " + e.GetBaseException().Message); return; }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return; }
             foreach (var item in items ?? new object[0]) {
                 string name = null;
                 try {
@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher {
                     double[] at = null;
                     if (Native.Read(item, positionMember) is Vector3 p && Finite(p.x, p.z)) at = new double[] { p.x, p.z };
                     if (!String.IsNullOrWhiteSpace(name)) sources.Add(new PlaceSource(kind, name.Trim(), at));
-                } catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " " + (name ?? "?") + " could not be read: " + e.GetBaseException().Message); }
+                } catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " " + (name ?? "?") + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
         }
         // Map labels and unlisted Loc: objects name a place where the map put them.

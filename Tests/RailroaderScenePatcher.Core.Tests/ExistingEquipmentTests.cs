@@ -95,6 +95,7 @@ static class ExistingEquipmentTests {
     public static void Run() {
         MastDuplicateUsesNearestControllerAtTheLimit();
         MastDuplicateWaitsForAnExplicitTieChoice();
+        MovingADuplicatedMastKeepsItsDestination();
         MastMovesAndTurnsWithItsGate();
         BellMovesOnItsOwn();
         EnabledIsItsOwnOperation();
@@ -179,6 +180,22 @@ static class ExistingEquipmentTests {
             "Reload uses the recorded controller even when another is nearer: " + result.Outcomes.Values.Single().Error);
         fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
         Assert(reload.Copies.Count == 1, "Repeated application keeps one mast copy");
+    }
+
+    static void MovingADuplicatedMastKeepsItsDestination() {
+        var fixture = new Fixture();
+        var world = new MastCopyWorld(fixture);
+        var (_, _, session) = Session(fixture);
+        var placed = session.PlaceModObject(MastId(), new Placement(new[] { 1490.0, 10, 20 }, Identity));
+        Assert(placed.Applied && world.Copies.Single().Value.Group == world.Other, "The new mast belongs to the other crossing");
+
+        var newPosition = new[] { 1080.0, 10, 20 };
+        var moved = session.Edit(placed.Target, new Placement(newPosition, Quarter), null);
+        Assert(moved.Applied, "Placement on a duplicated mast applies: " + moved.Error);
+        Assert(world.Copies.Single().Value.Group == world.Other && Near(fixture.MapOf(world.Copies.Single().Value).Position, newPosition),
+            "Moving nearer to the source crossing leaves the mast with its recorded crossing");
+        Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath,
+            "The edited scene patch file still records the original destination controller");
     }
 
     sealed class MastCopyWorld : IModObjectScene, IModObjectMastScene {

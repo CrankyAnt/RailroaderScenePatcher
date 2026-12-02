@@ -25,7 +25,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 . (Join-Path $PSScriptRoot 'Milepost-Summary.ps1')
 if ([bool]$Scene -ne [bool]$Path) { throw 'Give -Scene and -Path together' }
 if ($CallOrigin -and !$Scene) { throw "-CallOrigin needs -Scene and -Path of a MilePost with prefix $Prefix" }
