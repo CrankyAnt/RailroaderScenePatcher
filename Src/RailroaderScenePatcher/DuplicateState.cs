@@ -241,7 +241,7 @@ namespace RailroaderScenePatcher {
         TargetIdentity CompletePlacement(Outcome outcome) {
             if (outcome == null || !outcome.Applied) {
                 Step = DuplicateStep.Blank; Ghost = null;
-                Message = outcome?.WindowError ?? outcome?.Error ?? "The object could not be placed.";
+                Message = outcome?.WindowError ?? outcome?.Error ?? "Couldn't place the object.";
                 if (outcome?.Failure == FailureKind.IncompleteCleanup) {
                     var remaining = RemainingState.ForWindow(outcome.Remaining);
                     Message = CommandBand.Sentence(Message) + " What remains: "

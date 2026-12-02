@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher {
                 hooks = patcher;
             } catch (Exception e) {
                 patcher.UnpatchAll(HookId);
-                PatcherLog.Warning("The patcher couldn't prepare crossing mast bell playback.", e);
+                PatcherLog.Warning("The patcher couldn't set up bell playback at crossing masts.", e);
             }
         }
 

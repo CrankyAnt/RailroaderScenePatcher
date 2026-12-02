@@ -142,7 +142,7 @@ namespace RailroaderScenePatcher {
         Task LoadAudio(BellSource source, CancellationToken token) {
             var asset = Native.Read(Native.Read(source.Definition, "Audio"), "Audio");
             try { return (Task)load.MakeGenericMethod(clip).Invoke(null, new[] { Library(), locatorFromReference.Invoke(new[] { asset, source.Identifier }), token }); }
-            catch (TargetInvocationException e) { throw new InvalidOperationException("Its audio cannot be loaded: " + PatcherLog.Reason(e), e); }
+            catch (TargetInvocationException e) { throw new InvalidOperationException("Couldn't load the bell audio: " + PatcherLog.Reason(e), e); }
         }
         // Configures a controller's own bell player again with the clip the controller loaded, its definition's indexes
         // and volume: what GradeCrossingController.LoadBellAudio does once. A player that was disabled destroyed the
@@ -150,7 +150,7 @@ namespace RailroaderScenePatcher {
         // again: called on the inactive player, Configure sets the clips and starts no loop.
         // While the controller's audio still loads there is nothing to do: the controller configures the player itself.
         internal void ReconfigureNative(GameObject controllerObject) {
-            if (controllerObject == null || controllerObject.GetComponent(controllerType) == null) throw new InvalidOperationException("The crossing controller of this bell no longer exists");
+            if (controllerObject == null || controllerObject.GetComponent(controllerType) == null) throw new InvalidOperationException("This bell's crossing controller no longer exists");
             var native = NativeBell(controllerObject);
             var reference = DefaultReference(controllerObject);
             var audio = AudioClip(reference);
@@ -190,7 +190,7 @@ namespace RailroaderScenePatcher {
             facts = Facts(source, destination, true, library);
             var problem = BellPattern.Problem(facts);
             if (problem == null && (identifier == Sources[0] || !FromModPack(library, FindStore(library), identifier)))
-                problem = "it is supplied by the game";
+                problem = "the game supplies it";
             if (problem != null) {
                 var message = "Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.";
                 throw new InvalidPatchDefinitionException(message, message);
@@ -249,7 +249,7 @@ namespace RailroaderScenePatcher {
                 result = task.Status == TaskStatus.RanToCompletion ? Native.Read(task, "Result") as IDisposable : null;
                 if (selection == null || selection.Refresh == null) { _ = task.Exception; return; }
                 if (task.IsFaulted) throw task.Exception.GetBaseException();
-                if (result == null) throw new InvalidOperationException("no audio reference was returned");
+                if (result == null) throw new InvalidOperationException("the audio load returned no reference");
                 var audio = AudioClip(result);
                 if (audio == null) throw new InvalidOperationException("the loaded audio clip is missing");
                 var problem = BellPattern.ClipProblem(Convert.ToInt32(Native.Read(audio, "samples")), Convert.ToInt32(Native.Read(audio, "frequency")), selection.Facts.Indexes);

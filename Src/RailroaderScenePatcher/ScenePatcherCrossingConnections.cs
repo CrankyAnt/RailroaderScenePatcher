@@ -417,12 +417,12 @@ namespace RailroaderScenePatcher {
             if (creating) return new[] { preview, apply, close };
             if (coverageAddition != null)
                 return new[] { preview, apply, Slot("Delete", "Preview deleting this detection addition. Apply removes its detection.",
-                    block ?? reason ?? (current?[circuit] == null ? "This addition is not in the scene patch file yet."
-                        : last ? "This is the crossing's last detection; return a native circuit to its coverage first." : null),
+                    block ?? reason ?? (current?[circuit] == null ? "This addition isn't in the scene patch file yet."
+                        : last ? "This is the crossing's last detection. Restore a native circuit's coverage first." : null),
                     () => PrepareCoverage(session, identity, circuit, null, coverageAddition)), close };
             return new[] { preview, apply,
                 Slot("Detach", "Preview stopping detection on this circuit. Apply leaves its map spans in place.",
-                    block ?? reason ?? (last ? "This is the crossing's last covered circuit; detaching it would leave the crossing without detection."
+                    block ?? reason ?? (last ? "This is the last covered circuit. Detaching it would leave the crossing without detection."
                         : DetachPrepared ? "The detach preview is ready." : null),
                     () => PrepareCoverage(session, identity, circuit, CircuitCoverage.Detached, null)),
                 Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Apply restores the coverage it has without this mod.", block ?? reason,
@@ -451,7 +451,7 @@ namespace RailroaderScenePatcher {
             var deleting = prepared.Addition != null && prepared.Value == null;
             Edit(CoveragePlace, prepared.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
                 if (coverageCircuit != prepared.Circuit || newAddition != draftId || !prepared.Matches(coverageFields) || prepared.Stamp != ChangeStamp())
-                    throw new EditRefusal("The track or the entered coverage changed. Click Preview again before you apply.");
+                    throw new EditRefusal("The track or your coverage values changed. Click Preview again before you apply.");
                 if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
                 return deleting ? edit.DeleteDetection(identity, prepared.Addition, inspection)
                     : edit.AddDetection(identity, prepared.Addition, prepared.Value, inspection);
@@ -463,7 +463,7 @@ namespace RailroaderScenePatcher {
                 if (!deleting) ShowAppliedCoverageRoutes(owner, key);
                 feedback.Report(CoveragePlace, prepared.Value?.Kind == CircuitKind.Detached ? "Apply stopped detection on " + name + "."
                     : deleting ? "Apply deleted detection addition " + prepared.Addition + "."
-                    : prepared.Value == null ? "Apply restored the underlying coverage for " + name + "." : "Apply updated detection for " + name + ".");
+                    : prepared.Value == null ? "Apply removed this mod's coverage setting for " + name + " and restored coverage from the map or other mods." : "Apply updated detection for " + name + ".");
             }, actionReadout: _ => "Coverage for " + name);
         }
     }

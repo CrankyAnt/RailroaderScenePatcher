@@ -396,7 +396,7 @@ namespace RailroaderScenePatcher.Core {
                     outcome.Error = "Cleanup is incomplete. Some objects may still have changes from Import. " + reason + " " + WindowGuidance.Recheck;
                 } else {
                     outcome.Failure = mutationStarted ? FailureKind.Restored : FailureKind.Refused;
-                    outcome.Error = "Scene patch editing is back as it was before Import. " + reason;
+                    outcome.Error = "Your editing session is back as it was before Import. " + reason;
                 }
             }
 #if SCENE_PATCHER_FAULTS

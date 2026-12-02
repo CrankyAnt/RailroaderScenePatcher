@@ -50,11 +50,11 @@ namespace RailroaderScenePatcher {
         protected static bool VisibleForCheck(GameObject target) => Loaded(target) || enablingTarget != null && target != null && target.scene.IsValid();
         protected static string MarkerCheckReadiness(GameObject target) {
             if (enablingTarget == null || target == null) return null;
-            if (GroundMaskWorld.Holds(target)) return "The marker's ground masks need world-load scheduling.";
+            if (GroundMaskWorld.Holds(target)) return "The marker's ground masks must be handled when the world loads.";
             var relative = Get(target, Relative);
             if (relative != null && Field(relative, "targetActiveFollowsTrackGroup") is bool follows && follows &&
                 !(Field(relative, "_marker") is Component marker && marker != null))
-                return "The marker's track-group observer isn't ready.";
+                return "The marker isn't ready to follow its track group's activity.";
             return null;
         }
         internal TrackMarkerWorld() {

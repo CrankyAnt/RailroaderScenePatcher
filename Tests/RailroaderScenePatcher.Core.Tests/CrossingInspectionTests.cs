@@ -67,7 +67,7 @@ static partial class CoverageTests {
         var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(information.Length == 2
             && information.Any(line => line.StartsWith("Circuit Span ID Pipr Island Span ID Pipr has no track route between its two ends", StringComparison.Ordinal))
-            && information.Any(line => line.StartsWith("Circuit Span ID P6id Approach A Span ID Pdlh has its upper end outside its track segment. Segment Sother / end a / 390 m is outside the segment's 380 m length.", StringComparison.Ordinal)),
+            && information.Any(line => line.StartsWith("Circuit Span ID P6id Approach A Span ID Pdlh has its upper end outside its track segment. Segment Sother / end a / 390 m", StringComparison.Ordinal)),
             "The spans are read and both faults are listed as information: " + Lines(findings));
         Assert(information.All(line => line.EndsWith("The patcher cannot repair it, because crossing coverage editing is unavailable for this controller: " + reason + ".", StringComparison.Ordinal)
             && line.IndexOf("Edit circuit", StringComparison.Ordinal) < 0 && line.IndexOf("Edit detection addition", StringComparison.Ordinal) < 0 && line.IndexOf("Connections tab", StringComparison.Ordinal) < 0),

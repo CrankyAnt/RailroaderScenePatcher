@@ -114,7 +114,7 @@ namespace RailroaderScenePatcher {
                 curvesAt = builder.GetType().GetMethod("GetCurvesFromLocation", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(Track.Location), typeof(float) }, null);
                 generateCurves = builderBase.GetMethod("Generate", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { world.curves.ReturnType }, null);
                 if (curvesAt?.ReturnType != world.curves.ReturnType || generateCurves == null)
-                    throw new InvalidOperationException("The game cannot preview a crossing pad on this build.");
+                    throw new InvalidOperationException("This game build can't preview a crossing pad.");
                 containerField = Declared(builderBase, "meshContainer");
                 container = (Transform)containerField.GetValue(builder);
                 if (container == null) throw new InvalidOperationException("The pad builder has no mesh container.");
@@ -140,7 +140,7 @@ namespace RailroaderScenePatcher {
                     generateCurves.Invoke(builder, new[] { curves });
                     var renderer = ((Renderer[])world.renderers.GetValue(builder))?.SingleOrDefault();
                     previewMesh = renderer?.GetComponent<MeshFilter>()?.sharedMesh;
-                    if (previewMesh == null) throw new InvalidOperationException("The game did not generate the pad's geometry.");
+                    if (previewMesh == null) throw new InvalidOperationException("The game didn't generate the pad's geometry.");
                     foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = true;
                     world.QueueCulling(builder);
                 } catch (TargetInvocationException e) when (e.GetBaseException() is ArgumentException inner && inner.Message.Contains("is greater than length")) {
@@ -189,7 +189,7 @@ namespace RailroaderScenePatcher {
                 graph.Current.LocationByMoving(location, -half);
                 graph.Current.LocationByMoving(location, half);
             } catch (Track.EndOfTrack) {
-                throw new InvalidPatchDefinitionException("The track ends before the pad can reach that length. Enter a shorter length.");
+                throw new InvalidPatchDefinitionException("The pad would extend past the end of the track. Enter a shorter length.");
             }
         }
         public PadGeometry Geometry(object target) {
@@ -303,7 +303,7 @@ namespace RailroaderScenePatcher {
                 // The game's pad builder fails on a short piece of track that no check foresaw: the window gets the reason,
                 // not the game's own text.
                 var location = Location(target);
-                if (location == null) throw new InvalidOperationException("The game can't build the pad at this track location: its pad builder fails there. Move the pad along the track", e);
+                if (location == null) throw new InvalidOperationException("The game's pad builder fails at this track location. Move the pad along the track", e);
                 var length = PadLength(target);
                 throw new ReferenceCheckException(PadDistance.CannotBuild(location, length),
                     PadDistance.CannotBuild(location, length, ReferenceStatus.Observed), e);

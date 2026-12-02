@@ -84,7 +84,7 @@ namespace RailroaderScenePatcher {
 
             var graph = Native.Read(Native.Type("Track.Graph"), "Shared");
             var members = Native.Read(graph, kind == SelectionKind.TrackSegment ? "AllSegments" : "Nodes") as IEnumerable;
-            if (members == null) throw new InvalidOperationException("The patcher can't read the loaded map's track collection. " + PatcherLog.ReportToAuthor);
+            if (members == null) throw new InvalidOperationException("The patcher can't read the track collection for the loaded map. " + PatcherLog.ReportToAuthor);
             foreach (var member in members) {
                 var candidate = Of(kind, member);
                 if (candidate != null) yield return candidate;

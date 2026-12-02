@@ -480,7 +480,7 @@ namespace RailroaderScenePatcher.Core {
                     return "track segment " + location.Segment + " is ambiguous";
                 }
                 if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
-                    readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(lengths[0]) + " length";
+                    readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(lengths[0]) + " long";
                     return "distance " + ShownNumber.Text(location.Distance) + " lies outside segment " + location.Segment;
                 }
             }

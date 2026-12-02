@@ -171,7 +171,7 @@ namespace RailroaderScenePatcher.Core {
                     CancelCleanupIfFileChanged(storage.ReadScenePatchFile());
                     if (!HasPendingEmptyFileCleanup) {
                         CheckFileVersion();
-                        throw new InvalidOperationException("The scene patch file changed outside scene patch editing. Its removal was canceled.");
+                        throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
                     }
                     var hadFile = diskText != null;
                     if (hadFile) { storage.DeleteScenePatchFile(); written.Add(PatchData); }

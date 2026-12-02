@@ -1003,7 +1003,7 @@ namespace RailroaderScenePatcher {
             if (scene != null) try {
                 scene.Poll();
                 foreach (var failure in scene.Failures)
-                    Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " did not complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
+                    Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
             } catch (Exception e) {
                 terrainReadFailed = true;
                 Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(PatcherLog.Reason(e, useBaseException: true)) + " " + PatcherLog.ReportToAuthor);
@@ -1423,7 +1423,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) {
                 if (snapping && selection.Pending == null) EndWorldEditAction();
                 selection.Pending?.Offer(Array.Empty<SelectionCandidate>());
-                selectionProblem = "Identity could not be confirmed: " + PatcherLog.Reason(e, useBaseException: true);
+                selectionProblem = "Couldn't confirm what you picked in the world: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         // Fills one end of a coverage role from the confirmed click. Without a distance from the click only the segment
@@ -1819,7 +1819,7 @@ namespace RailroaderScenePatcher {
                     gizmoArmKey = null;
                     if (outcome?.Applied == true && !outcome.Unchanged) ResetConnectionsPreview();
                     const string refusal = "Gizmo placement refused: ";
-                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without a move; nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + (outcome?.WindowError ?? outcome?.Error)),
+                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without moving. Nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + (outcome?.WindowError ?? outcome?.Error)),
                         message == null && outcome?.Applied == false && outcome.WindowError != null ? refusal + outcome.Error : null);
                     OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);

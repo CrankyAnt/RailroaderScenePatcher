@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher {
                 harmony = patcher;
             } catch (Exception e) {
                 try { patcher.UnpatchAll(Id); } catch { }
-                Error = "The patcher can't hide its controls' tooltips after a click (" + PatcherLog.Reason(e, useBaseException: true) + ")";
+                Error = "The patcher can't hide a control's tooltip after you click it (" + PatcherLog.Reason(e, useBaseException: true) + ")";
             }
         }
         internal static void Remove() {

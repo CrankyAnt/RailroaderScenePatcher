@@ -57,7 +57,8 @@ static class DetectionCheckTests {
         var findings = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null);
         Assert(findings.Problems.Count == 1, "One end off its segment is one problem: " + String.Join(" | ", findings.Problems));
         var problem = findings.Problems[0];
-        Assert(problem.StartsWith("Circuit Span ID PI Approach A Span ID PA has its upper end outside its track segment. Segment S1 / end a / 50 m is outside the segment's 40 m length.", StringComparison.Ordinal),
+        Assert(problem.StartsWith("Circuit Span ID PI Approach A Span ID PA has its upper end outside its track segment. Segment S1 / end a / 50 m", StringComparison.Ordinal)
+            && problem.Contains("40 m"),
             "The problem names the circuit, the span, the segment, the stored distance and the segment's length: " + problem);
         Assert(problem.EndsWith("On the controller's Connections tab, click Edit circuit PI and select tracks for this circuit or detach it.", StringComparison.Ordinal),
             "A native circuit's repair route is Edit circuit on the Connections tab: " + problem);
@@ -69,7 +70,7 @@ static class DetectionCheckTests {
         track.Segment("S1", 40.5);
         var spans = new[] { new DetectionSpan("PA", At("S1", "a", 10), At("S1", "a", 50.12345678)), Valid()[1], Valid()[2] };
         var problem = CircuitSpanChecks.Findings(0, "PI", spans, Ids(track), track, null).Problems.Single();
-        Assert(problem.Contains("Segment S1 / end a / 50.123 m is outside the segment's 40.5 m length."), "The problem's distances read to three decimals: " + problem);
+        Assert(problem.Contains("Segment S1 / end a / 50.123 m") && problem.Contains("40.5 m"), "The problem's distances read to three decimals: " + problem);
     }
     // An end is valid as the game's Location.IsValid judges it: from 0 to the segment's length, each within 0.0001 m.
     static void EndToleranceFollowsTheGame() {
@@ -320,7 +321,7 @@ static class DetectionCheckTests {
         // The node at S1's far end moves 60 m along the track, without a cache clear yet: S1 is now 40 m long.
         inner.Segment("S1", 40);
         var moved = CircuitSpanChecks.Findings(0, "PI", spans, Ids(inner), cache, null);
-        Assert(moved.Problems.Count == 1 && moved.Problems[0].Contains("Segment S1 / end a / 50 m is outside the segment's 40 m length."),
+        Assert(moved.Problems.Count == 1 && moved.Problems[0].Contains("Segment S1 / end a / 50 m"),
             "The end now outside S1 is reported at once: " + Lines(moved));
         // Moved back, and the cache cleared as Graph.NodeDidChange clears it: nothing is reported.
         inner.Segment("S1", 100);

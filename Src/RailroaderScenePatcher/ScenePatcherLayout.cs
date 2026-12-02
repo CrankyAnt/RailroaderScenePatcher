@@ -417,7 +417,7 @@ namespace RailroaderScenePatcher {
                 var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
                 text = CommandBand.SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing);
                 return outstanding.Count != 0;
-            } catch (Exception e) { text = "Outstanding work unknown: " + PatcherLog.Reason(e, useBaseException: true); return true; }
+            } catch (Exception e) { text = "Couldn't check for outstanding work: " + PatcherLog.Reason(e, useBaseException: true); return true; }
         }
         // The copy leaves no trace in the world, so the footer and the log say that it happened and for which object.
         void CopyIdentity() {
@@ -426,7 +426,7 @@ namespace RailroaderScenePatcher {
                 GUIUtility.systemCopyBuffer = Identity(selected);
                 feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(selected.Identity, ReferenceStatus.Observed) + ".",
                     "Copied the ID for " + selected.DisplayName + ".");
-            } catch (Exception e) { feedback.Report(EditFeedback.CopyIdPlace, "Could not copy the ID: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         // The edited mod's ID, or null while no mod is edited.
@@ -1134,7 +1134,7 @@ namespace RailroaderScenePatcher {
 
         // The Connections tab: what the object is bound to. Track binding is its first section.
         const string BellSound = "Bell sound";
-        const string BellSoundTip = "Choose the sound this crossing plays when it rings. Choose None to silence it.";
+        const string BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
 
         string ReadCrossingBell(TargetIdentity identity, out string problem) {
             try {
@@ -1280,7 +1280,7 @@ namespace RailroaderScenePatcher {
             var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
             // A starter placement marker gives its own reason: its track location belongs to the starter placement workflow.
             var reason = selected.Family == StarterPlacements.Family ? CommandBand.EditReason(selected.Operations)
-                : !marker ? (HoldsBinding ? BindingUnavailable() : "Replacement targets serve a track binding.") : selection == null ? "World selection is unavailable." : ChoiceBlock;
+                : !marker ? (HoldsBinding ? BindingUnavailable() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : selection == null ? "World selection is unavailable." : ChoiceBlock;
             var acts = new List<Act> { Slot("Object", "Choose a replacement object in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.SceneObject, selected), "Replacement object") };
             acts.Add(Slot("Segment", "Choose a track segment in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.TrackSegment, selected,
                 trackPurpose: marker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other), "Replacement segment"));
@@ -1453,7 +1453,7 @@ namespace RailroaderScenePatcher {
                     (pending.InspectOnly ? "" : Literal(" Map Editor selection is paused. Click Cancel to resume it.")) +
                     (pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? "" : " " + (PendingSelection.IsInstruction(pending.Problem) ? Literal(pending.Problem) : Tint(Red, pending.Problem))) + (inputBlocker.WorldInputProblem == null ? "" : " " + Tint(Red, inputBlocker.WorldInputProblem)) +
                     (selectionProblem == null ? "" : " " + Tint(Red, selectionProblem)) +
-                    (candidate == null ? "" : "\n" + Tint(Blue, Breakable(CommandBand.ChoiceLine(pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate", pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity))) + Literal(choosingSnap ? guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Confirm chooses it. Apply moves the object." : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.")) +
+                    (candidate == null ? "" : "\n" + Tint(Blue, Breakable(CommandBand.ChoiceLine(pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate", pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity))) + Literal(choosingSnap ? guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object." : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.")) +
                     (candidate == null || !candidateDetails ? "" :
                         (candidate.Observation == null ? "" : "\n" + Literal(CommandBand.ShownFamily(candidate.Observation) + (candidate.Observation.Active ? "" : " (inactive)"))) +
                         (String.IsNullOrEmpty(candidate.Details) ? "" : "\n" + Literal(candidate.Details)));
@@ -1989,9 +1989,9 @@ namespace RailroaderScenePatcher {
             [ObjectTab] = new HelpText { Title = "Object", Intro = "Before you edit an object, check its state, problems, and dependencies.",
                 Terms = new[] {
                     new[] { "Supported edits", "Available lists the edits you can use. Each bullet under Unavailable gives a reason and the edits it applies to. Hover over a disabled control to see the same reason. These reasons explain edit limits. Look under Detected problems for problems found on the object." },
-                    new[] { "Placement limits", "Mileposts, crossing masts and bells, and road bridges use fixed placement. A bell's sound has no direction. A crossing pad's track binding determines where the pad goes. Change the binding on the Connections tab. To make a rail bridge follow, place it under its track and use Follow. To reposition a road bridge, edit its road in the Map Editor, then move the bridge onto it. Moving a construction controller has no effect in the game. Move the bridge or its parts. A starter placement marker's track location determines where the cars start. Moving the marker has no effect on where they start. Set the track location to change where they start." },
+                    new[] { "Placement limits", "Mileposts, crossing masts and bells, and road bridges use fixed placement. A bell's sound has no direction. The crossing pad follows its track binding. To move it, change the binding on the Connections tab. To make a rail bridge follow, place it under its track and use Follow. To reposition a road bridge, edit its road in the Map Editor, then move the bridge onto it. Moving a construction controller has no effect in the game. Move the bridge or its parts. Starting cars use the starter placement marker's track location. Moving the marker itself has no effect. Set the track location to change where the cars start." },
                     new[] { "Activity set by the game", "The game switches these objects on or off through a track group, camera distance, progression, a map feature, or bridge construction. When available, Clear activity gives control back to the object's track group. To change a bridge's visibility, disable the bridge or its parts directly. Disabling its construction controller won't hide the bridge." },
-                    new[] { "Edit elsewhere", "Edit detection span tracks on the crossing controller's Connections tab. Edit a marker on its milepost or crossing pad. Edit construction segments on their group. Edit track markers and spawn points one at a time. Edit each map icon separately. Edit station click spots in the Map Editor. A group that contains a construction controller outside a rail bridge can't be edited as a whole. If the path names a group, edit the whole group. If an object only controls whether its parts are visible, edit the parts directly. If it only contains other groups, edit those groups directly." },
+                    new[] { "Edit elsewhere", "To change which tracks a detection span covers, use the crossing controller's Connections tab. Edit a marker on its milepost or crossing pad. Edit construction segments on their group. Edit track markers and spawn points one at a time. Edit each map icon separately. Edit station click spots in the Map Editor. A group that contains a construction controller outside a rail bridge can't be edited as a whole. If the path names a group, edit the whole group. If an object only controls whether its parts are visible, edit the parts directly. If it only contains other groups, edit those groups directly." },
                     new[] { "Not supported", "Some objects and structures have no supported edits. The patcher also refuses an edit if it can't tell the object apart from others at the same hierarchy path. A replacement marker ID is available only for a Generic track marker that shares its ID with another object or already has a replacement ID. Start derailed is available only when one car placement uses the marker. You can edit track bindings for markers, mileposts, and crossing pads. Some game builds can't enable a bell again." },
                     new[] { "Blocked for now", "An edit may be blocked if the patcher can't read the information it needs, the scene isn't loaded, or the game doesn't provide the support the edit needs. A related object can block the edit too. For example, the object's parent may be inactive, an attached object may be out of date, or its crossing controller may be disabled." },
                     new[] { "Detected problems", "Lists the problems the inspection found that you can repair with the patcher. Each entry tells you how to fix the problem. A crossing controller's detection span can end outside its track segment or have no track route between its ends. Either problem prevents the game from detecting trains on that span." },
@@ -2012,7 +2012,7 @@ namespace RailroaderScenePatcher {
                     new[] { "Snap", "Moves the object onto a track or endpoint once. Click Track or Node, click in the world, then click Confirm and Apply. Click Discard to drop a prepared snap. The object keeps its rotation and binding. Save records fixed coordinates." },
                     new[] { "Follow", "Keeps the object's current placement relative to a track or endpoint. Click Track or Node, click in the world, then click Confirm and Start. The object moves with the track until you click Stop." },
                     new[] { "Bridges and location signs", "Moving a bridge moves the whole bridge. Its track scenery stays in place. Moving a location sign or an object that has a scene ground mask regenerates its terrain output." },
-                    new[] { "Groups and parts", "A part with a fixed placement moves and rotates with its group. It keeps the same position and rotation relative to the group and keeps its own <b>Enabled</b> setting. A track binding still places a part such as a crossing pad." },
+                    new[] { "Groups and parts", "A part with a fixed placement moves and rotates with its group. It keeps the same position and rotation relative to the group and keeps its own <b>Enabled</b> setting. For parts such as crossing pads, the track binding still determines where the part goes." },
                     new[] { "Spawn points", "The game uses a spawn point's current location whenever a player starts, is rescued, or teleports. The game offers a disabled spawn point only through a start setup that names it. A duplicated spawn point has lower priority than the map's spawn points. Enter a name in Teleport name on the Object tab and click Set so players can find the spawn point and teleport there." } },
                 Guides = new[] { new[] { "Fixed placement", RecoveryGuidance.NumericPlacementGuide }, new[] { "Transform gizmos", "using-transform-gizmos.md" }, new[] { "Snapping", "snapping-to-track.md" },
                     new[] { "Following a track", "following-track.md" }, new[] { "Bridges", "placing-bridges.md" }, new[] { "Location signs", "moving-location-signs.md" }, new[] { "Groups and parts", "moving-scene-objects.md" }, new[] { "Spawn points", "moving-spawn-points.md" },

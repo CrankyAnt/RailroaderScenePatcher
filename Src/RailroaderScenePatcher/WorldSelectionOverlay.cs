@@ -508,7 +508,7 @@ namespace RailroaderScenePatcher {
                     if (read != null) found.Add(read);
                 }
                 inventoryGroups = found.ToArray();
-            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't read groups for scene object selection. " + PatcherLog.ReportToAuthor, e); }
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't read the groups used to select scene objects. " + PatcherLog.ReportToAuthor, e); }
             return inventoryGroups;
         }
         int[][] Mapped(SpatialCandidate[] candidates, InventoryGroup[] groups) {
@@ -1238,7 +1238,7 @@ namespace RailroaderScenePatcher {
                 if (trackRadius == 0) {
                     trackRadius = (float)Native.Read(Native.Type("Game.MapEditor.TrackClickPicker"), "SnapRadius");
                     if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                        throw new InvalidOperationException("The patcher couldn't prepare track selection. Details: invalid TrackClickPicker.SnapRadius. Include the Player log. " + PatcherLog.ReportToAuthor);
+                        throw new InvalidOperationException("The patcher couldn't prepare track selection because TrackClickPicker.SnapRadius is invalid. Include the Player log. " + PatcherLog.ReportToAuthor);
                 }
                 // Clip the physical corridor and its end geometry before perspective division.
                 // An offscreen projected width cannot become a screen-wide stroke or hit area.

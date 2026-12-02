@@ -132,7 +132,7 @@ namespace RailroaderScenePatcher {
             membershipEdits.Clear();
             fullDisables.Clear();
             try { own.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore visibility checks for moved parts. " + PatcherLog.ReportToAuthor, e); }
-            try { ownSwitches.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't give objects back to progression, map features and track construction, so they may no longer turn on or off as the game progresses. " + PatcherLog.ReportToAuthor, e); }
+            try { ownSwitches.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore control of these objects to progression, map features and track construction. The objects may stop turning on or off as the game progresses. " + PatcherLog.ReportToAuthor, e); }
             if (ReferenceEquals(switches, ownSwitches)) { switches = null; switchHost = null; }
             ownHost.Dispose();
             if (ReferenceEquals(culling, own)) { culling = null; host = null; }

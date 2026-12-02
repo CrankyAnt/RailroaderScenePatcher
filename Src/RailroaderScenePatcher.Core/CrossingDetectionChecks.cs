@@ -124,8 +124,8 @@ namespace RailroaderScenePatcher.Core {
                 var at = end.Value;
                 if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length)) continue;
                 found.Add(name + " has its " + end.Key + " end outside its track segment. "
-                    + ReferenceReadout.Location(at, ReferenceStatus.Observed) + " is outside the segment's " + ReferenceReadout.Metres(length)
-                    + " length. The game detects no train on a span with an end outside its segment.");
+                    + ReferenceReadout.Location(at, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(length)
+                    + " long. The game detects no train on a span with an end outside its segment.");
             }
             if (!Measurable(span.Lower, segments, track, out _) || !Measurable(span.Upper, segments, track, out _)) return found;
             if (!track.HasRoute(span.Lower, span.Upper))

@@ -123,7 +123,7 @@ namespace RailroaderScenePatcher {
                 made.transform.SetPositionAndRotation(at, CopyRotation(placement));
                 if (made.scene.name != identity.Scene || BoardScene.PathOf(made.transform) != identity.Path
                     || CrossingDeviceWorld.ControllerOf(made) != controller)
-                    throw new InvalidOperationException("The mod object did not join the recorded crossing controller.");
+                    throw new InvalidOperationException("The mod object didn't join the recorded crossing controller.");
                 problem = CrossingDeviceWorld.MastProblem(made);
                 if (problem != null) throw new InvalidOperationException(problem);
                 made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
@@ -220,7 +220,7 @@ namespace RailroaderScenePatcher {
             var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
             var lengths = world.SegmentLengths(location.Segment);
             if (lengths.Count != 1 || location.Distance > lengths[0] + 0.001)
-                throw new InvalidOperationException("The copied crossing pad's track location is no longer on the track.");
+                throw new InvalidOperationException("The patcher can't rebuild the mod object because the crossing pad's saved location is no longer on the track. Correct the location in the scene patch file and reload the map. Once the pad loads, you can rebind it on the Connections tab.");
             var fromA = location.End == "a" ? location.Distance : lengths[0] - location.Distance;
             world.SetLocation(pad, PadDistance.Along(location.Segment, fromA, lengths[0]));
         }
