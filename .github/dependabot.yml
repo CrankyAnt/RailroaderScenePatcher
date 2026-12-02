@@ -11,6 +11,7 @@ updates:
       - /Tools/CameraHelper
       - /Tools/NativeObservation
       - /Tools/PerformanceProbe
+      - /Tools/SceneFactsDump
       - /Tools/SceneFaultSwitch
       - /Tools/TerrainHeightReadout
     schedule:
