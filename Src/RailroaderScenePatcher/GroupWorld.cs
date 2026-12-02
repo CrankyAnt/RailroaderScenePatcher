@@ -712,8 +712,8 @@ namespace RailroaderScenePatcher {
                 EnableMembers(root);
             }
         }
-        // Keep each separate part's own settings. Release outputs that leave the group and suppress newly joined
-        // outputs without resetting the settings of the other members.
+        // Suppress member outputs. A holder above a separate part stays under the game's activity and culling rules.
+        // Restore outputs that leave the group and suppress newly joined outputs.
         void SuppressMembers(GameObject root) {
             if (!partialDisables.TryGetValue(root, out var restores)) {
                 partialDisables.Add(root, restores = new Dictionary<Component, Action>());

@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.Core {
         readonly List<PlannedNode> nodes = new List<PlannedNode>();
         readonly List<PlannedHook> hooks = new List<PlannedHook>();
         readonly List<PlannedHandOver> handOvers = new List<PlannedHandOver>();
-        // A disabled group holds no own sphere.
+        // A group disabled at its top object holds no own sphere.
         public bool Suspended { get; private set; }
         public IReadOnlyList<PlannedRegion> Regions => regions;
         public IReadOnlyList<PlannedNode> Nodes => nodes;
@@ -125,15 +125,14 @@ namespace RailroaderScenePatcher.Core {
             }
             return true;
         }
-        // moved: the parts whose placement differs from the placement the scene gives them. presence: the corners, in
-        // map coordinates, of the renderer, collider and light bounds at and below an object, leaving out the named
-        // objects and what stands below them: a moved part below another one has bounds of its own. Empty for an object
-        // without presence of its own. anchor: an object's map position, which stands in for the bounds of a moved part
-        // without presence. An unedited part is never in moved, so the culling of unedited content stays the game's.
+        // moved: moved parts and separate branches that may need culling of their own. presence: the corners, in
+        // map coordinates, of the renderer, collider and light bounds at and below an object, excluding the named
+        // branches below it. A candidate below another one has bounds of its own. anchor: the map position to use
+        // for an object without presence.
         public static CullingPlan Compute(object group, GroupObservation observed, IEnumerable<object> moved, Func<object, IReadOnlyList<object>, IReadOnlyList<IReadOnlyList<double>>> presence, Func<object, IReadOnlyList<double>> anchor = null) {
             if (observed == null) throw new ArgumentNullException(nameof(observed));
             var plan = new CullingPlan();
-            if (observed.Root.Active == false) { plan.Suspended = true; return plan; }
+            if (observed.Root.Active == false && !observed.SelectiveActivity) { plan.Suspended = true; return plan; }
             var parts = new Dictionary<object, GroupPart>(ByIdentity.Instance);
             foreach (var part in observed.Parts) if (part.Handle != null) parts[part.Handle] = part;
             object Up(object node) => ReferenceEquals(node, group) ? null : parts[node].Parent != null && parts.ContainsKey(parts[node].Parent) ? parts[node].Parent : group;

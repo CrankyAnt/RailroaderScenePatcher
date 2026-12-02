@@ -127,6 +127,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     public bool SupportsMembership;
     public readonly HashSet<object> MapSeparate = new HashSet<object>();
     readonly Dictionary<object, bool> membership = new Dictionary<object, bool>();
+    readonly HashSet<FakeGroup> selectivelyDisabled = new HashSet<FakeGroup>();
     public object PartGroup(object part) => SupportsMembership && part is FakePart child ? child.Group : null;
     public bool? PartMembership(object part) => membership.TryGetValue(part, out var separate) ? separate : (bool?)null;
     public bool IsSeparatePart(object part) => PartMembership(part) ?? (MapSeparate.Contains(part) || part is FakePart child && child.Parent != null && IsSeparatePart(child.Parent));
@@ -258,10 +259,17 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     public GroupObservation Observe(object target) {
         var group = (FakeGroup)target;
         var regions = Culling.Regions(group);
-        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), Constructions.Enabled(group) ?? Authored(group)),
-            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Authored(p), p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
+        var selective = selectivelyDisabled.Contains(group);
+        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), !selective && (Constructions.Enabled(group) ?? Authored(group))),
+            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Authored(p), SimpleOn(group, p) != null || p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
             group.Cullers.Select(c => new GroupCuller(c.Id, c.Registered == null ? null : Map(c.Registered), Map(CullerAt(group, c)), c.Radius, c.Authored, (object)c.On ?? group, Listed(c), c.Kind, c, regions.Where(r => ReferenceEquals(r.Culler, c)))), group.Parent, group.RootCulling,
-            group.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, true, group.Active, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, c.Follows)), group.Scenery);
+            group.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, true, group.Active, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, c.Follows)), group.Scenery, selective);
+    }
+    // Selective Disable suppresses member renderers. Camera culling and native switches still act on the hierarchy.
+    public bool Renders(FakePart part) {
+        if (!part.Renders || !part.Renderer.Enabled || !part.Group.Active || (selectivelyDisabled.Contains(part.Group) && !IsSeparatePart(part))) return false;
+        for (var node = part; node != null; node = node.Parent) if (!node.Active) return false;
+        return true;
     }
     // The game's renderer and game-object cullers hold a sphere only while their object is on in the scene.
     void Registrations(FakeGroup group) {
@@ -272,6 +280,8 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     }
     public void SetActive(object target, bool active) {
         Mutations++; var group = (FakeGroup)target;
+        if (active && selectivelyDisabled.Remove(group)) return;
+        if (!active && group.Parts.Any(IsSeparatePart)) { selectivelyDisabled.Add(group); return; }
         if (Constructions.Set(group, active)) return;
         var own = SimpleOn(group, null);
         // Enabled again, the root takes the visibility its culling group holds.

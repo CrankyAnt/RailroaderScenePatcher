@@ -101,6 +101,7 @@ static class ChildObjectTests {
         GroupAndPartInOneFileInEitherKeyOrder();
         GroupAndPartInTwoModsInEitherLoadOrder();
         SeparatePlacementSurvivesSaveAndReload();
+        SeparatePartKeepsItsCullingDuringGroupDisable();
         RecordedMembershipIgnoresKeyAndLoadOrder();
         RemovingSeparatePlacementRestoresMapMembership();
         FailedSeparatePlacementRestoresPreviousMembership();
@@ -351,6 +352,48 @@ static class ChildObjectTests {
         Assert(move.Applied, "The group can still move and rotate: " + move.Error);
         Assert(Near(reload.MapOf(reload.Jetty).Position, outside) && SameTurn(reload.MapOf(reload.Jetty).Rotation, JettyTurn), "The separate part keeps its map placement");
         Assert(Near(reload.MapOf(reload.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "A member still moves with the group");
+    }
+
+    static void SeparatePartKeepsItsCullingDuringGroupDisable() {
+        var outside = new[] { 1504.0, 10, 20 };
+        foreach (var placedByPatch in new[] { true, false }) {
+            var f = new Fixture(membership: true);
+            f.Group.Cullers.RemoveAll(c => c.OnRoot);
+            f.Group.RootCulling = null;
+            var holder = f.Group.Add(new FakePart { Id = "Culled#6", Offset = new double[3], Empty = true });
+            f.Ramp.Parent = holder;
+            f.Platform.Parent = holder;
+            var culler = new FakeCuller { Id = "Culled/SimpleCuller#7", On = holder, Simple = true };
+            f.Group.Cullers.Add(culler);
+            f.World.PartsAt[Mill + "/Culled/Ramp"] = f.World.PartsAt[Mill + "/Ramp"];
+            f.World.PartsAt.Remove(Mill + "/Ramp");
+            string Activity(bool enabled) => Mod("mill", Mill, SceneObjects.Structure, active: enabled);
+            if (placedByPatch) {
+                var ramp = Part("ramp", "Culled/Ramp", outside).Replace("\"mode\":\"fixed\"", "\"mode\":\"fixed\",\"separatePart\":true");
+                var placed = f.Engine.Apply(Doc(ramp)).Outcomes["ramp"];
+                Assert(placed.Applied, "The file places the ramp outside the group: " + placed.Error);
+            } else {
+                f.Ramp.Offset = new[] { 404.0, 0, 0 };
+                f.World.MapSeparate.Add(f.Ramp);
+            }
+            Assert(f.World.Renders(f.Ramp) && f.World.Renders(f.Platform), "The separate ramp and the member start visible");
+            Assert(f.Engine.Apply(Doc(Activity(false))).Outcomes["mill"].Applied, "The file disables the group");
+            Assert(!f.World.Renders(f.Platform), "Disable hides the member child even while the holder is visible");
+            f.World.See(f.Group, culler, false);
+            Assert(f.World.Renders(f.Ramp), "Disable leaves the separate ramp visible when the holder's sphere is out of sight");
+            Assert(Near(f.MapOf(f.Ramp).Position, outside), "Disable leaves the ramp at its map placement");
+            var sphere = f.World.Native.Registered.Single(r => r.Owner == f.Ramp && r.Culler == culler);
+            f.World.Show(sphere, false);
+            Assert(!f.World.Renders(f.Ramp), "The separate ramp still culls at its own position");
+            f.World.Show(sphere, true);
+            f.Group.Active = false;
+            Assert(!f.World.Renders(f.Ramp), "A game switch of the top object still hides the separate ramp");
+            f.Group.Active = true;
+            Assert(f.Engine.Apply(Doc(Activity(true))).Outcomes["mill"].Applied, "The file enables the group again");
+            Assert(f.World.Renders(f.Ramp) && !f.World.Renders(f.Platform), "Enable restores culling for the member without hiding the separate ramp");
+            f.World.See(f.Group, culler, true);
+            Assert(f.World.Renders(f.Platform), "The member reappears when the holder's sphere comes back into view");
+        }
     }
 
     static void RecordedMembershipIgnoresKeyAndLoadOrder() {

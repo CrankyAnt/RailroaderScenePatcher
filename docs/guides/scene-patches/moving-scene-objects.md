@@ -304,11 +304,11 @@ For a part, the path must name exactly one listed part, and its group must pass 
 
 After changing a group, the patcher checks that the top scene object's placement and activity match the mod values. Parts must keep their placement relative to the top scene object, including those with their own placement. Each part must keep its activity unless a culler switches it.
 
-Every enabled culler's sphere must stay at the culler with the radius set in the scene. A disabled group has no culling sphere. After a move, every enabled ground mask must register at its holder's new center and direction. If a mask doesn't follow its holder, the edit fails.
+Every enabled culler's sphere must stay at the culler with the radius set in the scene. When a group with separate parts is disabled, culling stays active for the separate parts. After a move, every enabled ground mask must register at its holder's new center and direction. If a mask doesn't follow its holder, the edit fails.
 
 After changing a part, the patcher checks its placement and activity. The top scene object and every other part must keep their placement and activity. Objects below the edited part must keep their placement relative to it. A culler on a moved part moves with it.
 
-A game culler hides its objects when its sphere leaves the camera's view. Moving a part outside an ancestor culler's sphere gives that part a separate culling sphere. The patcher centers this sphere on the part's renderers, colliders, and lights, encloses them, and registers it with the game's culling manager. The part then appears whenever its own sphere is in view, however far it is from its group.
+A game culler hides its objects when its sphere leaves the camera's view. A moved or separate part outside an ancestor culler's sphere can get a culling sphere of its own. The patcher centers this sphere on the part's renderers, colliders, and lights, encloses them, and registers it with the game's culling manager. The part can then appear when its own sphere is in view, however far it is from its group.
 
 The original culler keeps the radius set in the scene, and the group's other parts continue to use its sphere. Objects between that culler and the moved part stay on while either sphere is in view.
 

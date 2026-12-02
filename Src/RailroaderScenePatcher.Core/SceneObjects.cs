@@ -957,8 +957,8 @@ namespace RailroaderScenePatcher.Core {
         internal Placement InMap(IGroupWorld world, object frame, Placement recorded) => GroupChecks.Carried(Reference(world, frame), Placed(world, frame), recorded);
         // The recorded placement in the frame of a map placement now.
         internal Placement Recorded(IGroupWorld world, object frame, Placement inMap) => GroupChecks.Carried(Placed(world, frame), Reference(world, frame), inMap);
-        // The held parts of the group whose placement differs from the placement the scene gives them: only these can
-        // get culling of their own. A held part whose scene placement is not known counts as moved.
+        // The held parts of the group whose placement differs from the placement the scene gives them.
+        // A held part whose scene placement is not known counts as moved.
         internal IReadOnlyList<object> Moved(IGroupWorld world, object group, GroupObservation observed, object except = null) {
             var moved = new List<object>();
             foreach (var pair in Below(world, group)) {
@@ -1110,14 +1110,16 @@ namespace RailroaderScenePatcher.Core {
             var (position, rotation) = Relative(above, part);
             return new Placement(position, rotation);
         }
-        // The own culling the group needs now: a sphere of its own for each moved part that left a culler's sphere.
-        // except leaves out a hold that is being released.
+        // Moved parts and separate branches outside a culler's sphere can need spheres of their own.
+        // Leave out a part whose hold is being released.
         internal static CullingPlan Plan(IGroupWorld world, PartHolds holds, object group, object except = null) {
             var observed = world.Observe(group);
-            return CullingPlan.Compute(group, observed, holds.Moved(world, group, observed, except), world.Presence, world.Anchor);
+            var separate = new HashSet<object>(observed.Parts.Where(p => p.Separate && p.Handle != null).Select(p => p.Handle), new Identity());
+            var branches = observed.Parts.Where(p => p.Handle != null && separate.Contains(p.Handle) && !separate.Contains(p.Parent) && !ReferenceEquals(p.Handle, except)).Select(p => p.Handle);
+            return CullingPlan.Compute(group, observed, holds.Moved(world, group, observed, except).Concat(branches), world.Presence, world.Anchor);
         }
-        // An enabled group's culling spheres stand at their cullers, each at the radius the scene gives it, and every
-        // moved part the plan names has its own sphere at the part, enclosing it. A disabled group holds no sphere.
+        // Each live culling sphere stands at its culler with its authored radius or at the part the plan names.
+        // A group disabled at its top object holds no sphere.
         internal static string Culling(GroupObservation current, bool active, CullingPlan plan) {
             active |= current.SelectiveActivity;
             foreach (var culler in current.Cullers) {
