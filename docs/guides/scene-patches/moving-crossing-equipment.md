@@ -41,7 +41,7 @@ To move a crossing's masts and bell together, move the setup through its crossin
 
 The masts and bell move and rotate together. They keep their placement relative to the controller, including a mast or bell that you moved on its own.
 
-If two moving parts are more than 373 meters apart, the **Placement** tab gives the reason. Move the equipment individually.
+The whole move carries the parts within the crossing's [group range](moving-scene-objects.md#move-a-group-in-the-native-map-editor). Select a separate part by its own outliner row to move it individually.
 
 These objects stay where they are:
 

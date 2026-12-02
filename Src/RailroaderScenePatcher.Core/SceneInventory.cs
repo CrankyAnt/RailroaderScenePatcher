@@ -187,6 +187,7 @@ namespace RailroaderScenePatcher.Core {
         public string InspectionOnly { get; }
         // For a child object, the hierarchy path of its top scene object; null for every other object.
         public string GroupPath { get; }
+        public bool SeparatePart { get; }
         // For a top scene object, the category the outliner lists it under and its subgroup there; null for
         // every other object. Presentation metadata: the rule decides both from the identity path.
         public string Category { get; }
@@ -233,7 +234,7 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
             IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null,
-            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false, bool crossbuck = false) {
+            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false, bool crossbuck = false, bool separatePart = false) {
             MarkerLocation = markerLocation;
             PadLength = padLength;
             OriginalPadMarkerId = originalPadMarkerId;
@@ -254,6 +255,7 @@ namespace RailroaderScenePatcher.Core {
             HoldsTrackMarkers = holdsTrackMarkers;
             PatcherOwnedSpan = patcherOwnedSpan;
             Crossbuck = crossbuck;
+            SeparatePart = separatePart;
             Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
             InspectionOnly = inspectionOnly;
             var noted = (notes ?? Array.Empty<string>()).ToArray();

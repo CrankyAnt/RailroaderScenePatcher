@@ -37,8 +37,6 @@ static class MarkerGroupTests {
         public readonly Dictionary<FakeGroup, List<FakeMarker>> MarkersBelow = new Dictionary<FakeGroup, List<FakeMarker>>();
         public object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => pair.Value.Contains(target as FakeMarker)).Key;
         public Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
-        public override IEnumerable<object> WholeMoveParts(object group) =>
-            base.WholeMoveParts(group).Concat(MarkersBelow.TryGetValue((FakeGroup)group, out var markers) ? markers.Cast<object>() : Array.Empty<object>());
         public override IReadOnlyList<double> Anchor(object target) =>
             target is FakeMarker ? PlacementOf(target).Position : base.Anchor(target);
         public object FrameAbove(object target) => null;
@@ -145,7 +143,6 @@ static class MarkerGroupTests {
     internal static void Run() {
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();
-        OnlyDistancesBetweenMovingPartsLimitTheGroup();
         EachMarkerKeepsItsTrackBinding();
         RotatingTheGroupTurnsItsPartsAboutTheGroup();
         HistorySaveReloadAndRemoval();
@@ -188,19 +185,6 @@ static class MarkerGroupTests {
         Assert(Near(f.Root(), Shifted) && f.Together(Shifted), "The part and the markers moved with the root and kept their placement relative to each other: " + f.Where());
         var again = f.Where();
         Assert(f.Engine.Apply(Doc(Move("move", Shifted))).Outcomes["move"].Applied && f.Where() == again, "Repeated application adds no offset: " + f.Where());
-    }
-
-    static void OnlyDistancesBetweenMovingPartsLimitTheGroup() {
-        foreach (var distance in new[] { 373, 374 }) {
-            var f = new Fixture();
-            f.Speed.Position = new[] { f.Signs.Position[0] - 170, Home[1], Home[2] };
-            f.Yard1.Position = new[] { f.Signs.Position[0] - 170 + distance, Home[1], Home[2] };
-            var session = f.Session(out _, out var editor);
-            var edit = session.Edit(GroupId(), new Placement(Home, Quarter), null);
-            if (distance == 373) Assert(edit.Applied, "The group can rotate at 373 meters: " + edit.Error);
-            else Assert(!edit.Applied && edit.Error.Contains("373 meters") && f.World.Mutations == 0 && !editor.IsDirty,
-                "The group can't rotate when two parts are 374 meters apart, even with both within 373 meters of the root: " + edit.Error);
-        }
     }
 
     // After the move, each marker keeps the track binding it had: its serialized location, its registration in the
@@ -389,9 +373,6 @@ static class MarkerGroupTests {
         var stopped = session.StopFollowing(MarkerId(YardPath));
         Assert(stopped.Applied && !f.Placed.Contains(f.Yard), "Stop stores a fixed placement and ends the track's hold: " + stopped.Error);
         var standing = f.At(f.Yard);
-        var tooWide = session.Edit(GroupId(), new Placement(new[] { 4420.0, 10, 5345 }, Identity), null);
-        Assert(!tooWide.Applied && tooWide.Error.Contains("373 meters") && Near(f.At(f.Yard), standing),
-            "The distant fixed marker counts toward the whole-move limit again: " + tooWide.Error);
         editor.Undo(); Assert(f.Placed.Contains(f.Yard) && Near(f.At(f.Yard), standing), "Undo of Stop makes it follow its track again: " + f.Where());
     }
 }

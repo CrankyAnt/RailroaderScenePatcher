@@ -5,27 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core {
-    public static class WholeMoveDistance {
-        public const string Reason = "Two moving parts are more than 373 meters apart.";
-        // Diagonal of a 1920 x 1080 view looking straight down at a strategy camera orbit distance of 250 m.
-        const double LimitSquared = 373.0 * 373.0;
-
-        internal static string Refusal(IGroupWorld world, object group, IReadOnlyList<object> staying) {
-            var positions = world.WholeMoveParts(group).Where(part => !staying.Any(kept => ReferenceEquals(part, kept) || world.Below(part, kept)))
-                .Select(world.Anchor).ToArray();
-            for (var i = 0; i < positions.Length; i++)
-                for (var j = 0; j < i; j++) {
-                    var a = positions[i];
-                    var b = positions[j];
-                    var x = a[0] - b[0];
-                    var y = a[1] - b[1];
-                    var z = a[2] - b[2];
-                    if (x * x + y * y + z * z > LimitSquared) return Reason;
-                }
-            return null;
-        }
-    }
-
     // A group world whose groups hold objects that stay where they are when the group moves as a whole: an object whose
     // place a track binding sets, such as a crossing pad or a whistle sign, and a detection span.
     public interface IWholeMoveWorld : IGroupWorld {
@@ -52,10 +31,7 @@ namespace RailroaderScenePatcher.Core {
         }
         internal DependentOutput Output(object group) => masks.Output(group);
         internal void RetryOutput(object group) => masks.RetryOutput(group);
-        // A retained placement can accompany an edit that does not move the group.
-        internal string Refusal(object group, Placement placement) => world.Refusal(group) ?? world.PlacementRefusal(group)
-            ?? (At(group, placement) ? null : DistanceRefusal(group));
-        internal string DistanceRefusal(object group) => WholeMoveDistance.Refusal(world, group, Staying(group));
+        internal string Refusal(object group) => world.Refusal(group) ?? world.PlacementRefusal(group);
         internal object Capture(object group) { holds.Remember(world, group); return world.Observe(group); }
         internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
         internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);
@@ -91,7 +67,7 @@ namespace RailroaderScenePatcher.Core {
                 var plan = Refresh(group);
                 var after = world.Observe(group);
                 if (!GroupChecks.SamePlacement(after.Root.Placement, placement)) throw new InvalidOperationException("Applied group placement did not verify");
-                var difference = GroupChecks.Layout(before, after, Framed(staying)) ?? GroupChecks.Culling(after, after.Root.Active != false, plan);
+                var difference = GroupChecks.Layout(before, after, Framed(staying), groupMove: true) ?? GroupChecks.Culling(after, after.Root.Active != false, plan);
                 if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
             });
         }
@@ -104,7 +80,7 @@ namespace RailroaderScenePatcher.Core {
                 var current = world.Observe(group);
                 if (!ReferenceEquals(current.Parent, captured.Parent)) return false;
                 var staying = Staying(group);
-                if (GroupChecks.SamePlacement(current.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, current, Framed(staying)) == null) return true;
+                if (GroupChecks.SamePlacement(current.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, current, Framed(staying), groupMove: true) == null) return true;
                 return masks.Restore(group, () => {
                     Place(group, captured.Root.Placement, staying);
                     var placed = world.Observe(group);
@@ -116,7 +92,7 @@ namespace RailroaderScenePatcher.Core {
                     }
                     var plan = Refresh(group);
                     var restored = world.Observe(group);
-                    return GroupChecks.SamePlacement(restored.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, restored, Framed(staying)) == null
+                    return GroupChecks.SamePlacement(restored.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, restored, Framed(staying), groupMove: true) == null
                         && GroupChecks.Culling(restored, restored.Root.Active != false, plan) == null;
                 });
             } catch { return false; }

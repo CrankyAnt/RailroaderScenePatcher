@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher {
         // outside a rail bridge. Such a group has no placement edit at all, so the tab names the reason and shows its
         // placement as text, without placement modes or actions that would do nothing.
         internal static string WholeMoveRefusal(SceneObservation entry, string moveReason = null) =>
-            moveReason == EditReasons.WholeMoveDistanceLimit ? WholeMoveDistance.Reason : CommandBand.NotEditableAsGroup(entry?.InspectionOnly);
+            CommandBand.NotEditableAsGroup(entry?.InspectionOnly);
         // The placement modes the Placement tab offers as buttons, each active or inactive with its reason (ModeBlock),
         // and the actions of the open mode with them: none for a group that can't be moved as a whole.
         internal static IReadOnlyList<int> PlacementModes(SceneObservation entry, string moveReason = null) =>

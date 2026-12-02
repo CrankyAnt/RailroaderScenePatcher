@@ -144,13 +144,13 @@ namespace RailroaderScenePatcher.Core {
         // equipment stands in the object above it: its placement says so, and applied back it returns the equipment there.
         public ObjectState Read(object target) {
             var observed = world.ObservePart(target);
-            var placement = OwnPlacement.Read(world, holds, target, observed.Group, observed.Part.Placement, observed.ParentPlacement);
+            var placement = OwnPlacement.Read(world, holds, target, observed);
             // Equipment that a culler of the game switches itself reads no activity: Enabled does not apply to it.
             return new ObjectState(placement, world.ActivityRefusal(target) != null ? null : observed.Part.Active);
         }
-        public Placement FramePlacement(object target) => world.ObservePart(target).ParentPlacement;
-        public Placement Recorded(object target, Placement inMap) => inMap == null ? null : holds.Recorded(world, world.ObservePart(target).Group, inMap);
-        public Placement InMap(object target, Placement recorded) => recorded == null || recorded.Frame != null || holds.Follows(target) ? recorded : holds.InMap(world, world.ObservePart(target).Group, recorded);
+        public Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
+        public Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
+        public Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
         // Placement and activity leave the logical binding: the equipment takes no relationship of any kind.
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
@@ -164,8 +164,8 @@ namespace RailroaderScenePatcher.Core {
         }
         sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; }
         public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target) };
-        void Place(object target, object controller, Placement placement, Placement held, Placement scene) {
-            holds.Set(target, held, controller, scene);
+        void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
+            holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
             world.SetPartPlacement(target, placement);
             holds.Reassert(world, target);
         }
@@ -184,12 +184,12 @@ namespace RailroaderScenePatcher.Core {
             if (!switched && active && before.Part.Active != true) world.SetPartActive(target, true);
             // A placement read in the object above returns the equipment there; any other placement is its own placement,
             // recorded in its crossing controller, which holds it there.
-            var inMap = OwnPlacement.InMap(world, holds, before.Group, desired);
+            var inMap = OwnPlacement.InGroup(world, holds, before, desired);
             if (desired != null) {
                 // A separately placed mast has no authored location at this controller. Its culling must cover its placement.
                 var mastCopy = HandlesMasts && world is IFrameWorld frames && ReferenceEquals(frames.ModObjectOf(target), target);
                 var authored = mastCopy ? null : holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target);
-                Place(target, before.Group, inMap, desired.Frame == null ? desired : null, authored);
+                Place(target, before, inMap, desired.Frame == null ? desired : null, authored);
             }
             if (!switched && !active && before.Part.Active != false) world.SetPartActive(target, false);
             Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
@@ -211,7 +211,7 @@ namespace RailroaderScenePatcher.Core {
                 var part = captured.Observed.Part;
                 var switched = world.ActivityRefusal(target) != null;
                 if (!switched && part.Active == true) world.SetPartActive(target, true);
-                if (part.Placement != null) Place(target, captured.Observed.Group, part.Placement, captured.Held, captured.Scene);
+                if (part.Placement != null) Place(target, captured.Observed, part.Placement, captured.Held, captured.Scene);
                 if (!switched && part.Active == false) world.SetPartActive(target, false);
                 Verify(target, captured.Observed, part.Placement, switched ? (bool?)null : part.Active != false, Refresh(captured.Observed.Group));
                 return true;

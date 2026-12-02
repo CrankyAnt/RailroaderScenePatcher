@@ -193,6 +193,7 @@ namespace RailroaderScenePatcher {
         internal static string RowMark(SceneObservation entry) => entry?.InspectionOnly == null ? null : InspectionOnlyMark;
         // The Object tab's line that names a part's group, or null for any object that is no part.
         internal static string PartOf(SceneObservation entry, string groupPath = null) {
+            if (entry?.SeparatePart == true) return "Separate part";
             groupPath = groupPath ?? entry?.GroupPath;
             return groupPath == null ? null : "Part of: " + groupPath.Substring(groupPath.LastIndexOf('/') + 1);
         }

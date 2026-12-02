@@ -205,7 +205,7 @@ namespace RailroaderScenePatcher {
         internal static string GroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
             GroupPathOf(entries == null || row?.Family != SceneFamilies.TrackMarker || row.GroupPath != null ? null : SignGroupsFor(entries), row);
         static string GroupPathOf(SignGroups groups, SceneObservation row) {
-            if (groups == null || row?.Family != SceneFamilies.TrackMarker || row.GroupPath != null) return row?.GroupPath;
+            if (groups == null || row?.Family != SceneFamilies.TrackMarker || row.GroupPath != null || row.SeparatePart) return row?.GroupPath;
             for (var path = Parent(row.Identity.Path); path != null; path = Parent(path))
                 if (groups.Movable.Contains(new ScenePath(row.Identity.Scene, path))) return path;
             return null;

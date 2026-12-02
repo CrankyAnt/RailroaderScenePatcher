@@ -310,7 +310,6 @@ namespace RailroaderScenePatcher.Core {
         public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement and crossing relationships";
         // Whether a placement of a controller moves its setup as a whole; without it this capability moves no crossing.
         public bool MovesSetup => setup != null;
-        public string DistanceRefusal(object target) => setup?.DistanceRefusal(target);
         public IEnumerable<string> MapIds => world.MapIds;
         public Capability Capability { get; }
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
@@ -434,7 +433,7 @@ namespace RailroaderScenePatcher.Core {
                 if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
             } else {
                 if (state.Active != null) throw new InvalidOperationException(NoActivity);
-                var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target, state.Placement);
+                var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target);
                 if (refusal != null) throw new InvalidOperationException(refusal);
             }
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");

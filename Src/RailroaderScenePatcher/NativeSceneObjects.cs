@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
@@ -162,7 +163,7 @@ namespace RailroaderScenePatcher {
             }
 
             var facts = all.Select((row, i) => {
-                if (!(row.Handle is GameObject go) || go == null) return null;
+                if (!(row.Handle is GameObject go) || go == null || row.SeparatePart) return null;
                 var targets = row.Family == SceneFamilies.BridgeConstruction ? ConstructionTargets(go) : null;
                 return new GroupObject(go, Above(go), row.Family == SceneFamilies.CrossingController, row.Family == SceneFamilies.TrackMarker,
                     row.Family == SceneFamilies.TrackSpan, roots[i], row.GroupPath != null, targets != null, targets, targets?.Select(Above), CrossingOf(row, go));
@@ -255,8 +256,18 @@ namespace RailroaderScenePatcher {
         static Dictionary<GameObject, SceneObjectVerdict> verdicts;
         // The part rule's verdicts for the scene objects below the listed top scene objects, read with the group verdicts.
         static Dictionary<GameObject, PartVerdict> partVerdicts = new Dictionary<GameObject, PartVerdict>();
+        static Dictionary<GameObject, bool> crossingMembership = new Dictionary<GameObject, bool>();
         static string verdictKey;
         static int verdictFrame = -1;
+        // A refresh rebuilds the hierarchy verdicts. The same loaded transform keeps the placement the map gave it.
+        static readonly ConditionalWeakTable<Transform, double[]> mapPositions = new ConditionalWeakTable<Transform, double[]>();
+        static IReadOnlyList<double> MapPosition(IHierarchyNode node) {
+            var position = mapPositions.GetValue(((HierarchyNode)node).Transform, transform => {
+                var at = NativeInventory.MapPosition(transform);
+                return new[] { (double)at.x, at.y, at.z };
+            });
+            return position.All(value => !Double.IsNaN(value) && !Double.IsInfinity(value)) ? position : null;
+        }
         // The transforms the game animates below the loaded World roots, read with the verdicts.
         static HashSet<Transform> driven = new HashSet<Transform>();
         internal static void Invalidate() { verdicts = null; verdictKey = null; separateConstruction = null; }
@@ -278,6 +289,7 @@ namespace RailroaderScenePatcher {
             if (verdicts != null && verdictKey == text) return verdicts;
             var found = new Dictionary<GameObject, SceneObjectVerdict>();
             var parts = new Dictionary<GameObject, PartVerdict>();
+            var crossings = new Dictionary<GameObject, bool>();
             var drivenNow = new HashSet<Transform>();
             var togglesNow = new HashSet<GameObject>();
             foreach (var world in worlds) AddDriven(world.transform, drivenNow);
@@ -290,13 +302,33 @@ namespace RailroaderScenePatcher {
                     var topObject = ((HierarchyNode)group.Node).Transform;
                     if (pickableToggle != null && topObject.GetComponentsInChildren(pickableToggle, true).Length != 0) togglesNow.Add(topObject.gameObject);
                     groupSkips.ReadParts(() => GroupPath(topObject.gameObject), () => {
-                        foreach (var part in SceneObjectRules.Parts(new[] { group })) parts[((HierarchyNode)part.Node).Transform.gameObject] = part;
+                        foreach (var part in SceneObjectRules.Parts(new[] { group }, MapPosition)) parts[((HierarchyNode)part.Node).Transform.gameObject] = part;
                     });
                 }
+                foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
+                    ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, drivenNow);
+                var crossingType = Native.Type(Crossing);
+                if (crossingType != null)
+                    foreach (var controller in world.GetComponentsInChildren(crossingType, true).OfType<Component>())
+                        if (controller != null && ScopeExclusion(controller.gameObject) == null)
+                            ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
+                                child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, drivenNow);
             }
-            verdictKey = text; partVerdicts = parts; driven = drivenNow; toggleRoots = togglesNow;
+            verdictKey = text; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
             sharedCrossingNames = SceneObjectRules.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
             return verdicts = found;
+        }
+        static bool IsCrossingEquipment(Component component) {
+            if (component == null || component is Transform) return false;
+            var family = FamilyOf(component);
+            return family == MastFamily || family == BellFamily;
+        }
+        static void ReadCrossingMembership(Transform root, IEnumerable<Transform> eligible, Dictionary<GameObject, bool> crossings, HashSet<Transform> drivenNow) {
+            groupSkips.ReadParts(() => GroupPath(root.gameObject), () => {
+                var parts = eligible.Where(child => !Transient(child, root)).Select(child => new HierarchyNode(child, drivenNow)).ToArray();
+                var members = SceneObjectRules.GroupMembers(parts, MapPosition);
+                foreach (var part in parts) crossings[part.Transform.gameObject] = members.Contains(part);
+            });
         }
         // The crossing names that crossings at two or more paths hold, read with the verdicts, so that a crossbuck's
         // entry name adds its crossing's place (SceneObjectRules.CrossbuckName).
@@ -317,7 +349,7 @@ namespace RailroaderScenePatcher {
         internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
         // The listed parts of the listed top scene objects, for the inventory.
         static IEnumerable<GameObject> Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
-        internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go));
+        internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.FormerBridgeGroup == true;
         internal static bool ResolvesPart(GameObject go) => SceneObjectRules.Resolves(PartVerdictOf(go), VerdictOf(go));
 
         internal static GameObject CrossingOfCrossbuck(GameObject go) {
@@ -369,8 +401,15 @@ namespace RailroaderScenePatcher {
             if (verdict.Disposition == GroupDisposition.Group) return SceneObjectRules.Family;
             return verdict.Disposition == GroupDisposition.InspectionOnly ? SceneObjectRules.Family : null;
         }
-        internal static bool IsWholeMoveMember(GameObject go) =>
-            TransformGroupFamily(go) != null || go.GetComponents<MonoBehaviour>().Any(component => component != null && FamilyOf(component) != null);
+        internal static bool IsSeparatePart(GameObject go) => PartVerdictOf(go)?.Separate == true || (go != null && crossingMembership.TryGetValue(go, out var member) && !member);
+        internal static bool SeparateFrom(Transform root, Transform part) {
+            for (var t = part; t != null && t != root; t = t.parent) {
+                var verdict = PartVerdictOf(t.gameObject);
+                if (verdict != null && verdict.Disposition != PartDisposition.NotListed) return verdict.Separate;
+                if (crossingMembership.TryGetValue(t.gameObject, out var member)) return !member;
+            }
+            return false;
+        }
 
         // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad. Several stand at one
         // path where crossings share it, as the three crossings below World/Roads Bryson/Old River Rd do.

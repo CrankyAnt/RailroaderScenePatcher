@@ -236,7 +236,6 @@ namespace RailroaderScenePatcher {
             var root = group as GameObject ?? throw new InvalidOperationException("The crossing controller no longer exists");
             return groups.Observe(root, root, part => Moves(part, root.transform));
         }
-        public IEnumerable<object> WholeMoveParts(object group) => groups.WholeMoveParts(group);
         public IReadOnlyList<object> FindParts(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();
         public string PartRefusal(object part) {
@@ -259,7 +258,7 @@ namespace RailroaderScenePatcher {
             var root = ControllerOf(part) ?? throw new InvalidOperationException("The crossing controller of this " + (bells ? "bell" : "mast") + " no longer exists");
             var parent = part.transform.parent;
             var parentPlacement = new Placement(Coordinates(NativeInventory.MapPosition(parent)), Coordinates(parent.rotation));
-            return new PartObservation(new ObjectState(new Placement(Coordinates(NativeInventory.MapPosition(part.transform)), Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement);
+            return new PartObservation(new ObjectState(new Placement(Coordinates(NativeInventory.MapPosition(part.transform)), Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
         }
         public void SetPartActive(object target, bool active) {
             var part = Device(target, bells ? "bell" : "mast");

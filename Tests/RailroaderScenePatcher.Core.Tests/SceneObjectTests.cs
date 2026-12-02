@@ -300,7 +300,6 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         if (!counted.Any(p => p.Renders)) foreach (var p in counted.Where(p => p.Lights)) corners.Add(Map(ScenePosition(p)));
         return corners;
     }
-    public virtual IEnumerable<object> WholeMoveParts(object group) => ((FakeGroup)group).Parts;
     public virtual IReadOnlyList<double> Anchor(object target) => Map(ScenePosition((FakePart)target));
     // The part rule's verdicts by path, when set: a path resolves and is refused as GroupWorld resolves and refuses it
     // (SceneObjectRules.Resolves, SceneObjectRules.PartRefusal).
@@ -456,6 +455,7 @@ static class SceneObjectTests {
     static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
     public static void Run() {
         ListsSimpleTopObjects();
+        GroupMembershipUsesMapPlacements();
         APartModObjectDirectlyBelowLargeSceneryIsATopObject();
         LeavesOutGroupsThatHoldAnExcludedKind();
         CoverageRulesKeepObjectsOut();
@@ -476,6 +476,49 @@ static class SceneObjectTests {
         EffectsGiveNoPresence();
         ListingDoesNotFollowTheCamera();
         Console.WriteLine("PASS: scene object with child objects rule, coverage rules, group placement and activity, refusal, restoration and scene patch editing");
+    }
+    static void GroupMembershipUsesMapPlacements() {
+        const string span = "Track.TrackSpan";
+        var cases = new[] {
+            (Name: "largest set rather than the first set", X: new[] { -340.0, 0, 275, 290 }, Staying: -1, OtherRoot: -1, Members: new[] { 1, 2, 3 }),
+            (Name: "first equal set in hierarchy order", X: new[] { 600.0, 300, 0 }, Staying: -1, OtherRoot: -1, Members: new[] { 0, 1 }),
+            (Name: "exact group range", X: new[] { 0.0, 373, 800, 900 }, Staying: -1, OtherRoot: -1, Members: new[] { 0, 1 }),
+            (Name: "a nearby object under another root", X: new[] { 0.0, 30, 600, 50 }, Staying: -1, OtherRoot: 3, Members: new[] { 0, 1 }),
+            (Name: "a detection span stays at its track", X: new[] { 0.0, 300, 600, 660 }, Staying: 3, OtherRoot: -1, Members: new[] { 0, 1 }),
+            (Name: "no pair is within the range", X: new[] { 0.0, 374, 750 }, Staying: -1, OtherRoot: -1, Members: new[] { 0 }),
+        };
+        foreach (var row in cases) {
+            var parts = row.X.Select((_, i) => new Node("Part " + (row.X.Length - i)).Solid()).ToArray();
+            if (row.Staying >= 0) parts[row.Staying].With(span).Family();
+            var root = new Node("Root", parts.Where((_, i) => i != row.OtherRoot).ToArray()).Solid();
+            var other = row.OtherRoot == -1 ? new Node("Other").Solid() : new Node("Other", parts[row.OtherRoot]).Solid();
+            var world = new Node("World", new Node("Structures", root, other));
+            var positions = parts.Select((p, i) => (p, at: new[] { row.X[i], 0, 0 })).ToDictionary(p => (IHierarchyNode)p.p, p => p.at);
+            var listed = SceneObjectRules.Parts(SceneObjectRules.Classify(world), p => positions.TryGetValue(p, out var at) ? at : null);
+            var members = listed.Where(v => v.GroupPath == "World/Structures/Root" && v.Disposition == PartDisposition.Part)
+                .Select(v => Array.IndexOf(parts, v.Node)).ToArray();
+            Assert(members.SequenceEqual(row.Members), row.Name + " selected " + String.Join(", ", members));
+            Assert(parts.Where((_, i) => i != row.Staying).All(p => listed.Any(v => ReferenceEquals(v.Node, p) && v.Disposition == PartDisposition.Part)),
+                row.Name + " must keep every separate child object listed");
+        }
+        Node Mesh(string name) => new Node(name).Solid().With("UnityEngine.MeshRenderer", "UnityEngine.MeshFilter", "UnityEngine.Transform");
+        Node End(string name) => new Node(name, Enumerable.Range(0, 6).Select(i => Mesh("Model " + i)).ToArray()).With("UnityEngine.Transform");
+        var deck = new Node("Unlabelled Deck", new[] { End("First End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh("Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
+            .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
+        var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)));
+        var bridge = deckVerdicts.Single(v => ReferenceEquals(v.Node, deck));
+        Assert(bridge.Bridge == BridgeKind.Rail && bridge.Disposition == GroupDisposition.Group, "The collider-bearing deck is one rail bridge");
+        var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
+        Assert(bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids), "Only the seven panels and ends are bridge parts");
+        Assert(bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusal(null, p) == SceneObjectRules.BridgePartIsGrouped),
+            "Former standalone targets map to a part with a preflight refusal");
+        var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
+        var (worldWithBridge, oldPart, scene) = Setup();
+        worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
+        worldWithBridge.Refused = SceneObjectRules.GroupRefusal(null, oldTarget);
+        var oldPatch = new PatchEngine(scene).Apply(Doc(Group("old-part", path: oldTarget.Path))).Outcomes["old-part"];
+        Assert(!oldPatch.Applied && oldPatch.Error == SceneObjectRules.BridgePartIsGrouped && worldWithBridge.Mutations == 0,
+            "The saved standalone edit fails before it changes the bridge: " + oldPatch.Error);
     }
     static void NativeObjectsStayOutRegardlessOfNames() {
         var rules = new (string Type, string Reason)[] {

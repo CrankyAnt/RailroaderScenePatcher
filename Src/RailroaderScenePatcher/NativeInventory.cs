@@ -575,7 +575,10 @@ namespace RailroaderScenePatcher {
             string groupRefusal = null; SceneObjectVerdict verdict = null;
             if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.Problem(go); });
             string partRefusal = null, groupPath = null;
-            if (part) Read(() => { partRefusal = GroupWorld.PartProblem(go); groupPath = NativeSceneObjects.PartVerdictOf(go)?.GroupPath; });
+            PartVerdict partVerdict = null;
+            Read(() => partVerdict = NativeSceneObjects.PartVerdictOf(go));
+            if (part) Read(() => partRefusal = GroupWorld.PartProblem(go));
+            if (part || partVerdict?.Disposition == PartDisposition.ExistingFamily) groupPath = partVerdict?.GroupPath;
             // An existing mast or bell that conforms to its pattern takes placement, rotation and Enabled; one that
             // does not stays listed with its reason under Supported edits.
             var mast = family == MastFamily; var ownBell = family == BellFamily;
@@ -732,7 +735,8 @@ namespace RailroaderScenePatcher {
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
                 originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
-                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true);
+                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true,
+                separatePart: NativeSceneObjects.IsSeparatePart(go));
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

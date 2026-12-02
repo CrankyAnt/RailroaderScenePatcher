@@ -48,6 +48,8 @@ namespace RailroaderScenePatcher.Core {
         public PartDisposition Disposition { get; }
         // Which coverage rule keeps the object out; null for a listed part and for an object an existing family lists.
         public string Reason { get; }
+        public bool Separate => Disposition != PartDisposition.NotListed && GroupPath == null;
+        public bool FormerBridgeGroup { get; internal set; }
     }
     // A rail bridge can follow native track and may hold a construction controller. A road bridge uses fixed placement.
     // The outliner's category does not decide the kind.
@@ -458,7 +460,16 @@ namespace RailroaderScenePatcher.Core {
         // The controller and culler can share their root. When targets are present, that root must hold them all.
         static bool OwnBridgeController(IHierarchyNode node) => node.Components.Contains(ConstructionController) && node.Components.Any(Cullers.Contains)
             && node.ConstructionTargets.All(target => Ancestors(target).Any(parent => Equals(parent, node)));
-        static BridgeKind BridgeOf(IHierarchyNode node) => OwnBridgeController(node) ? BridgeKind.Rail : RoadStructure(node) ? BridgeKind.Road : BridgeKind.None;
+        static BridgeKind BridgeOf(IHierarchyNode node) => OwnBridgeController(node) || BridgeDeck(node) ? BridgeKind.Rail : RoadStructure(node) ? BridgeKind.Road : BridgeKind.None;
+        // The serialized plate girder deck has one box collider, five mesh panels and two assembled end sections.
+        // The collider-bearing object is the bridge; the panels and ends are its parts.
+        static bool BridgeDeck(IHierarchyNode node) {
+            if (!node.Components.Contains("UnityEngine.BoxCollider") || node.Components.Any(type => type != TransformType && type != "UnityEngine.BoxCollider")) return false;
+            var children = node.Children.Where(child => child.Serialized).ToArray();
+            bool MeshPanel(IHierarchyNode child) => child.Components.Contains("UnityEngine.MeshRenderer") && child.Components.Contains("UnityEngine.MeshFilter") && !child.Children.Any(c => c.Serialized);
+            bool EndSection(IHierarchyNode child) => child.Components.All(type => type == TransformType) && child.Children.Count(c => c.Serialized && MeshPanel(c)) == 6;
+            return children.Length == 7 && children.Count(MeshPanel) == 5 && children.Count(EndSection) == 2;
+        }
         // One or more crossings, or crossings and road bridges.
         static bool CrossingGroupHolder(IHierarchyNode node) =>
             !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadStructure(child));
@@ -558,11 +569,15 @@ namespace RailroaderScenePatcher.Core {
         // Whether a path resolves to the object the part rule decided this for: a listed part, and a child object that only carries a simple culler,
         // so that its modification fails with the container's reason instead of finding nothing.
         public static bool Resolves(PartVerdict verdict) => verdict?.Disposition == PartDisposition.Part || PartRefusal(verdict) != null;
-        public static string PartRefusal(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? CullerOnlyRefusal : null;
+        public const string BridgePartIsGrouped = "This path names a part of a rail bridge. Edit the bridge or select the part under it in the outliner.";
+        public const string BridgeModelRefusal = "This path names a model of a rail bridge part. Edit the part that holds it.";
+        public static string PartRefusal(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? CullerOnlyRefusal
+            : verdict?.Reason == BridgeModelRefusal ? BridgeModelRefusal : null;
         // Why a modification cannot edit, as a group, the object the group rule did not list, or null: the object is
         // a holder, such as Bryson Yard.
         public const string GroupHolderRefusal = "This path names an object that only contains other groups, which isn't a group itself. " + WindowGuidance.EditHeldGroups;
         public static string GroupRefusal(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? GroupHolderRefusal : null;
+        public static string GroupRefusal(SceneObjectVerdict verdict, PartVerdict part) => part?.FormerBridgeGroup == true ? BridgePartIsGrouped : GroupRefusal(verdict);
         // Whether an object resolves as a group target: a listed top scene object and a holder, so that a
         // holder's modification fails with its reason instead of finding nothing.
         public static bool ResolvesGroup(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusal(verdict) != null;
@@ -574,12 +589,74 @@ namespace RailroaderScenePatcher.Core {
         public static bool Resolves(PartVerdict verdict, SceneObjectVerdict group) => verdict?.Disposition == PartDisposition.Part || PartRefusal(verdict, group) != null;
         // Every scene object below the roots of the listed groups, at any depth, with what the part rule decided for it.
         // A part is one scene object, not a renderer or a component. An inspection-only group has no part entries.
-        public static IReadOnlyList<PartVerdict> Parts(IEnumerable<SceneObjectVerdict> verdicts) {
+        public static IReadOnlyList<PartVerdict> Parts(IEnumerable<SceneObjectVerdict> verdicts, Func<IHierarchyNode, IReadOnlyList<double>> mapPosition = null) {
             if (verdicts == null) throw new ArgumentNullException(nameof(verdicts));
             var found = new List<PartVerdict>();
-            // A crossbuck is one entry: its models are no parts.
-            foreach (var group in verdicts.Where(v => v.Disposition == GroupDisposition.Group)) Walk(group.Node, group.Path, group.Path, group.Crossbuck ? CrossbuckModels : null, found);
+            foreach (var group in verdicts.Where(v => v.Disposition == GroupDisposition.Group)) {
+                var parts = new List<PartVerdict>();
+                if (group.Bridge == BridgeKind.Rail && BridgeDeck(group.Node)) {
+                    foreach (var child in group.Node.Children.Where(child => child.Serialized)) {
+                        var path = group.Path + "/" + child.Name;
+                        parts.Add(new PartVerdict(child, path, group.Path, PartDisposition.Part, null) { FormerBridgeGroup = true });
+                        Walk(child, path, group.Path, BridgeModelRefusal, parts);
+                    }
+                } else Walk(group.Node, group.Path, group.Path, group.Crossbuck ? CrossbuckModels : null, parts);
+                if (mapPosition == null) { found.AddRange(parts); continue; }
+                var moving = parts.Where(part => part.Disposition != PartDisposition.NotListed && !StaysInPlace(part.Node)).ToArray();
+                var members = GroupMembers(moving.Select(part => part.Node).ToArray(), mapPosition);
+                foreach (var part in parts)
+                    found.Add(part.Disposition == PartDisposition.NotListed || members.Contains(part.Node) ? part
+                        : new PartVerdict(part.Node, part.Path, null, part.Disposition, part.Reason) { FormerBridgeGroup = part.FormerBridgeGroup });
+            }
             return found;
+        }
+        static bool StaysInPlace(IHierarchyNode node) {
+            for (var at = node; at != null; at = at.Parent)
+                if (at.Components.Contains(PadBuilder) || at.Components.Contains("Track.TrackSpan")) return true;
+            return false;
+        }
+        // The diagonal of a 1920 × 1080 view looking straight down at a strategy camera orbit distance of 250 m.
+        static bool WithinGroupRange(IReadOnlyList<double> a, IReadOnlyList<double> b) {
+            if (a == null || b == null) return false;
+            var x = a[0] - b[0]; var y = a[1] - b[1]; var z = a[2] - b[2];
+            return x * x + y * y + z * z <= 373.0 * 373.0;
+        }
+        public static ISet<IHierarchyNode> GroupMembers(IReadOnlyList<IHierarchyNode> parts, Func<IHierarchyNode, IReadOnlyList<double>> mapPosition) {
+            var positions = parts.Select(mapPosition).ToArray();
+            var located = Enumerable.Range(0, parts.Count).Where(i => positions[i] != null).ToArray();
+            var near = new bool[parts.Count, parts.Count];
+            var allNear = true;
+            for (var i = 0; i < located.Length; i++)
+                for (var j = 0; j < i; j++) {
+                    var a = located[i]; var b = located[j];
+                    near[a, b] = near[b, a] = WithinGroupRange(positions[a], positions[b]);
+                    allNear &= near[a, b];
+                }
+            if (allNear) return new HashSet<IHierarchyNode>(located.Select(i => parts[i]));
+
+            var chosen = new List<int>();
+            var best = Array.Empty<int>();
+            // Each branch adds parts in hierarchy order. The first maximum is the tie winner.
+            void Search(IReadOnlyList<int> candidates) {
+                if (chosen.Count > best.Length) best = chosen.ToArray();
+                if (chosen.Count + candidates.Count <= best.Length) return;
+                // Parts in one bucket are mutually out of range, so any answer can take at most one per bucket.
+                var buckets = new List<List<int>>();
+                foreach (var candidate in candidates) {
+                    var bucket = buckets.FirstOrDefault(b => b.All(other => !near[candidate, other]));
+                    if (bucket == null) { bucket = new List<int>(); buckets.Add(bucket); }
+                    bucket.Add(candidate);
+                }
+                if (chosen.Count + buckets.Count <= best.Length) return;
+                for (var i = 0; i < candidates.Count && chosen.Count + candidates.Count - i > best.Length; i++) {
+                    var candidate = candidates[i];
+                    chosen.Add(candidate);
+                    Search(candidates.Skip(i + 1).Where(other => near[candidate, other]).ToArray());
+                    chosen.RemoveAt(chosen.Count - 1);
+                }
+            }
+            Search(located);
+            return new HashSet<IHierarchyNode>(best.Select(i => parts[i]));
         }
         // rule is set below an object that a sibling shares its path with: every object below it shares a path prefix
         // that names two objects, so it is no part either.
@@ -660,10 +737,11 @@ namespace RailroaderScenePatcher.Core {
 
     // One scene object below a top scene object, observed with copied values.
     public sealed class GroupPart {
-        public GroupPart(string id, IEnumerable<double> rootPosition, IEnumerable<double> rootRotation, bool activeSelf, bool cullerSwitched, object handle = null, object parent = null, bool animated = false) {
+        public GroupPart(string id, IEnumerable<double> rootPosition, IEnumerable<double> rootRotation, bool activeSelf, bool cullerSwitched, object handle = null, object parent = null, bool animated = false, bool separate = false) {
             Id = id ?? throw new ArgumentNullException(nameof(id)); RootPosition = rootPosition.ToArray(); RootRotation = rootRotation.ToArray();
-            ActiveSelf = activeSelf; CullerSwitched = cullerSwitched; Handle = handle; Parent = parent; Animated = animated;
+            ActiveSelf = activeSelf; CullerSwitched = cullerSwitched; Handle = handle; Parent = parent; Animated = animated; Separate = separate;
         }
+        public bool Separate { get; }
         // The game animates this object or one above it below the root, so its placement is no part of the invariant.
         public bool Animated { get; }
         // Stable for the loaded object: hierarchy path below the root and instance.
@@ -707,10 +785,11 @@ namespace RailroaderScenePatcher.Core {
         public double? Authored { get; }
     }
     public sealed class GroupObservation {
-        public GroupObservation(ObjectState root, IEnumerable<GroupPart> parts, IEnumerable<GroupCuller> cullers, object parent, bool? rootCulling = null, IEnumerable<ColliderState> colliders = null, string separateScenery = null) {
+        public GroupObservation(ObjectState root, IEnumerable<GroupPart> parts, IEnumerable<GroupCuller> cullers, object parent, bool? rootCulling = null, IEnumerable<ColliderState> colliders = null, string separateScenery = null, bool selectiveActivity = false) {
             Root = root ?? throw new ArgumentNullException(nameof(root)); Parts = parts.ToArray(); Cullers = cullers.ToArray(); Parent = parent; RootCulling = rootCulling;
-            Colliders = (colliders ?? Enumerable.Empty<ColliderState>()).ToArray(); SeparateScenery = separateScenery;
+            Colliders = (colliders ?? Enumerable.Empty<ColliderState>()).ToArray(); SeparateScenery = separateScenery; SelectiveActivity = selectiveActivity;
         }
+        internal bool SelectiveActivity { get; }
         // For a rail bridge, a description of the separate track-owned scenery beside it, such as the
         // generated trestles of its track, which no edit may change; null for any other group.
         public string SeparateScenery { get; }
@@ -728,10 +807,11 @@ namespace RailroaderScenePatcher.Core {
     }
     // One part with its group, observed with copied values.
     public sealed class PartObservation {
-        public PartObservation(ObjectState part, object group, GroupObservation groupState, object parent, Placement parentPlacement) {
+        public PartObservation(ObjectState part, object group, GroupObservation groupState, object parent, Placement parentPlacement, bool separate = false) {
             Part = part ?? throw new ArgumentNullException(nameof(part)); Group = group ?? throw new ArgumentNullException(nameof(group));
-            GroupState = groupState ?? throw new ArgumentNullException(nameof(groupState)); Parent = parent; ParentPlacement = parentPlacement;
+            GroupState = groupState ?? throw new ArgumentNullException(nameof(groupState)); Parent = parent; ParentPlacement = parentPlacement; Separate = separate;
         }
+        internal bool Separate { get; }
         // The map placement of the object the part stands directly below: its top scene object or the part above it. A part
         // without a placement of its own keeps its place relative to this object.
         public Placement ParentPlacement { get; }
@@ -753,8 +833,6 @@ namespace RailroaderScenePatcher.Core {
         // Why the group cannot be edited now, or null.
         string Refusal(object group);
         GroupObservation Observe(object group);
-        // The listed parts below the root, including parts that keep their placement during a whole move.
-        IEnumerable<object> WholeMoveParts(object group);
         // Sets the root's own activity; the game's cullers register and release through their own lifecycle.
         void SetActive(object group, bool active);
         // Sets the root's placement and synchronises the physics state; the cullers follow through RefreshCulling.
@@ -828,21 +906,23 @@ namespace RailroaderScenePatcher.Core {
         // The held parts that follow a track: their placement is the map placement the track gives them, which the
         // reconciliation of track following evaluates, so they keep it when their frame moves.
         readonly HashSet<object> followers = new HashSet<object>(new ByReference());
+        readonly HashSet<object> separate = new HashSet<object>(new ByReference());
         // The reference placement of each frame, captured before the patcher moved it.
         readonly Dictionary<object, Placement> references = new Dictionary<object, Placement>(new ByReference());
         internal Placement Of(object part) => held.TryGetValue(part, out var placement) ? placement : null;
         internal object GroupOf(object part) => groups.TryGetValue(part, out var group) ? group : null;
         internal Placement AuthoredOf(object part) => authored.TryGetValue(part, out var placement) ? placement : null;
         internal bool Follows(object part) => part != null && followers.Contains(part);
-        // placement is the recorded placement in the frame group, or for a part that follows a track its map placement;
+        // placement is recorded in the group frame, or in map coordinates for a separate part or track follower;
         // top marks a top scene object held in its frame.
-        internal void Set(object part, Placement placement, object group = null, Placement scene = null, bool top = false) {
-            if (placement == null) { held.Remove(part); groups.Remove(part); authored.Remove(part); tops.Remove(part); followers.Remove(part); return; }
+        internal void Set(object part, Placement placement, object group = null, Placement scene = null, bool top = false, bool separatePart = false) {
+            if (placement == null) { held.Remove(part); groups.Remove(part); authored.Remove(part); tops.Remove(part); followers.Remove(part); separate.Remove(part); return; }
             held[part] = new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
             if (group != null) groups[part] = group;
             if (scene != null) authored[part] = scene; else authored.Remove(part);
             if (top) tops.Add(part); else tops.Remove(part);
             if (placement.Following != null) followers.Add(part); else followers.Remove(part);
+            if (separatePart) separate.Add(part); else separate.Remove(part);
         }
         static readonly double[] Still = { 0, 0, 0, 1 };
         static Placement Placed(IGroupWorld world, object handle) => (world as IFrameWorld)?.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
@@ -898,7 +978,7 @@ namespace RailroaderScenePatcher.Core {
         // Puts every held part below the object at its own placement in its frame as the frame stands now: outer parts first.
         internal void Reassert(IGroupWorld world, object above) {
             foreach (var pair in Below(world, above)) {
-                var placement = followers.Contains(pair.Key) ? pair.Value : InMap(world, groups.TryGetValue(pair.Key, out var frame) ? frame : above, pair.Value);
+                var placement = followers.Contains(pair.Key) || separate.Contains(pair.Key) ? pair.Value : InMap(world, groups.TryGetValue(pair.Key, out var frame) ? frame : above, pair.Value);
                 if (tops.Contains(pair.Key)) world.SetPlacement(pair.Key, placement); else world.SetPartPlacement(pair.Key, placement);
             }
         }
@@ -906,6 +986,18 @@ namespace RailroaderScenePatcher.Core {
     // The own-placement rule of PartHolds as the part capabilities read and apply a part's placement: the child objects of
     // a group and the existing equipment of a crossing.
     static class OwnPlacement {
+        internal static Placement Read(IGroupWorld world, PartHolds holds, object target, PartObservation observed) =>
+            observed.Separate ? observed.Part.Placement : Read(world, holds, target, observed.Group, observed.Part.Placement, observed.ParentPlacement);
+        internal static Placement Frame(PartObservation part) => part.Separate ? null : part.ParentPlacement;
+        internal static Placement Recorded(IGroupWorld world, PartHolds holds, object target, Placement inMap) {
+            if (inMap == null) return null;
+            var part = world.ObservePart(target);
+            return part.Separate ? inMap : holds.Recorded(world, part.Group, inMap);
+        }
+        internal static Placement Current(IGroupWorld world, PartHolds holds, object target, Placement recorded) =>
+            recorded == null || recorded.Frame != null || holds.Follows(target) ? recorded : InGroup(world, holds, world.ObservePart(target), recorded);
+        internal static Placement InGroup(IGroupWorld world, PartHolds holds, PartObservation part, Placement recorded) =>
+            part.Separate ? recorded : InMap(world, holds, part.Group, recorded);
         // A held part reads its own placement as recorded in its frame; any other part its map placement in the object
         // directly above it (parent), so a removal returns it to its place there.
         internal static Placement Read(IGroupWorld world, PartHolds holds, object target, object frame, Placement inMap, Placement parent) {
@@ -926,22 +1018,26 @@ namespace RailroaderScenePatcher.Core {
         // game animates keeps only its identity and activity. The frame of a part is the nearest part at or above it that
         // framed names; a framed part keeps its map placement, a part below one keeps its place relative to it, and every
         // other part keeps its place relative to the root. skip names a part that the edit changes itself.
-        internal static string Layout(GroupObservation expected, GroupObservation current, Func<object, bool> framed, object skip = null) {
+        internal static string Layout(GroupObservation expected, GroupObservation current, Func<object, bool> framed, object skip = null, bool groupMove = false) {
             if (!expected.Parts.Select(p => p.Id).SequenceEqual(current.Parts.Select(p => p.Id))) return "the parts of the group changed";
             var index = new Dictionary<object, int>(new Identity());
             for (var i = 0; i < current.Parts.Count; i++) if (current.Parts[i].Handle != null) index[current.Parts[i].Handle] = i;
             for (var i = 0; i < expected.Parts.Count; i++) {
                 var a = expected.Parts[i]; var b = current.Parts[i];
                 if (skip != null && ReferenceEquals(b.Handle, skip)) continue;
+                if (a.Separate != b.Separate) return "the group membership of " + b.Id + " changed";
                 var frame = -1;
                 if (a.Animated || b.Animated) {
                     if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return "the activity of " + b.Id + " changed";
                     continue;
                 }
-                for (var at = i; at >= 0; at = current.Parts[at].Parent != null && index.TryGetValue(current.Parts[at].Parent, out var up) ? up : -1)
-                    if (current.Parts[at].Handle != null && framed(current.Parts[at].Handle)) { frame = at; break; }
+                for (var at = i; at >= 0; at = current.Parts[at].Parent != null && index.TryGetValue(current.Parts[at].Parent, out var up) ? up : -1) {
+                    var part = current.Parts[at];
+                    if (groupMove && part.Separate != b.Separate) break;
+                    if (part.Handle != null && framed(part.Handle)) { frame = at; break; }
+                }
                 double[] wasPosition, wasRotation, nowPosition, nowRotation;
-                if (frame == i) {
+                if (frame == i || groupMove && b.Separate && frame == -1) {
                     (wasPosition, wasRotation) = InMap(expected.Root.Placement, a); (nowPosition, nowRotation) = InMap(current.Root.Placement, b);
                 } else if (frame >= 0) {
                     (wasPosition, wasRotation) = Relative(expected.Parts[frame], a); (nowPosition, nowRotation) = Relative(current.Parts[frame], b);
@@ -989,6 +1085,7 @@ namespace RailroaderScenePatcher.Core {
         // An enabled group's culling spheres stand at their cullers, each at the radius the scene gives it, and every
         // moved part the plan names has its own sphere at the part, enclosing it. A disabled group holds no sphere.
         internal static string Culling(GroupObservation current, bool active, CullingPlan plan) {
+            active |= current.SelectiveActivity;
             foreach (var culler in current.Cullers) {
                 if (culler.Radius != null && culler.Authored != null && Math.Abs(culler.Radius.Value - culler.Authored.Value) > PositionTolerance) return "the culling sphere of " + culler.Id + " left the radius the scene gives it";
                 foreach (var region in culler.Regions) {
@@ -1022,7 +1119,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // A simple culler on the root switches an enabled group and pauses for a disabled one.
         internal static string RootCuller(GroupObservation current, bool active) =>
-            current.RootCulling == null || current.RootCulling == active ? null : "the root culler " + (active ? "did not resume" : "still switches the disabled group");
+            current.SelectiveActivity || current.RootCulling == null || current.RootCulling == active ? null : "the root culler " + (active ? "did not resume" : "still switches the disabled group");
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) {
             if (a == null || b == null || a.Count != b.Count) return false;
             for (var i = 0; i < a.Count; i++) if (Math.Abs(a[i] - b[i]) > tolerance) return false;
@@ -1107,7 +1204,7 @@ namespace RailroaderScenePatcher.Core {
         }
         public void Preflight(object target) {
             var refusal = world.Refusal(target);
-            if (refusal == SceneObjectRules.GroupHolderRefusal) throw new InvalidPatchDefinitionException(refusal);
+            if (refusal == SceneObjectRules.GroupHolderRefusal || refusal == SceneObjectRules.BridgePartIsGrouped) throw new InvalidPatchDefinitionException(refusal);
             if (refusal != null) throw new InvalidOperationException(refusal);
             if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
         }
@@ -1121,14 +1218,10 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
             var refusal = (state?.Active == null ? null : (world as IGroupActivityRefusal)?.GroupActivityRefusal(target))
-                ?? (state?.Placement == null ? null : PlacementRefusal(target, state.Placement))
+                ?? (state?.Placement == null ? null : world.PlacementRefusal(target))
                 ?? (state?.Active == false ? world.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
-        public string DistanceRefusal(object target) =>
-            WholeMoveDistance.Refusal(world, target, placed?.Below(world, target).Select(part => part.Target).ToArray() ?? Array.Empty<object>());
-        string PlacementRefusal(object target, Placement placement) => world.PlacementRefusal(target)
-            ?? (GroupChecks.SamePlacement(world.Observe(target).Root.Placement, InMap(target, placement)) ? null : DistanceRefusal(target));
         sealed class Snapshot { internal GroupObservation Observed; internal ConstructionSegments Segments; internal Placement Held, Scene; }
         // The frame the top scene object stands in, such as a crossbuck's crossing object, or null.
         object FrameOf(object target) => (world as IFrameWorld)?.FrameAbove(target);
@@ -1200,9 +1293,8 @@ namespace RailroaderScenePatcher.Core {
             var plan = Refresh(target);
             var after = world.Observe(target);
             if (!GroupChecks.SamePlacement(after.Root.Placement, placement ?? before.Root.Placement) || after.Root.Active != active) throw new InvalidOperationException("Applied group placement or activity did not verify");
-            // Every part, one with its own placement included, keeps its place relative to the root; only a marker whose
-            // track sets its place keeps its map placement.
-            var difference = GroupChecks.Layout(before, after, Fixed(kept)) ?? GroupChecks.Colliders(before, after) ?? GroupChecks.Culling(after, active, plan) ?? GroupChecks.RootCuller(after, active) ?? TrackPlacedObjects.Moved(kept);
+            // Members retain their placement relative to the root. Separate parts and track followers retain their map placement.
+            var difference = GroupChecks.Layout(before, after, Fixed(kept), groupMove: true) ?? GroupChecks.Colliders(before, after) ?? GroupChecks.Culling(after, active, plan) ?? GroupChecks.RootCuller(after, active) ?? TrackPlacedObjects.Moved(kept);
             if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
             // The ground masks at and below the root register again where their holders stand now.
             masks?.Follow(target, target, masked);
@@ -1223,7 +1315,7 @@ namespace RailroaderScenePatcher.Core {
                 var plan = Refresh(target);
                 var current = world.Observe(target);
                 masks?.Follow(target, target, masked);
-                return TrackPlacedObjects.Moved(kept) == null && GroupChecks.SamePlacement(current.Root.Placement, root.Placement) && current.Root.Active == root.Active && GroupChecks.Layout(captured, current, Fixed(kept)) == null
+                return TrackPlacedObjects.Moved(kept) == null && GroupChecks.SamePlacement(current.Root.Placement, root.Placement) && current.Root.Active == root.Active && GroupChecks.Layout(captured, current, Fixed(kept), groupMove: true) == null
                     && GroupChecks.Colliders(captured, current) == null && GroupChecks.Culling(current, root.Active != false, plan) == null && current.RootCulling == captured.RootCulling;
             } catch { return false; }
         }
@@ -1253,9 +1345,9 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             var found = world.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
-            // A top scene object resolves as a part only so that a modification that asks for a part fails with the reason.
-            // An identity without a structure names the group, which the group capability resolves.
-            return identity.Structure != null ? found : found.Where(part => world.PartRefusal(part) != SceneObjectRules.TopObjectRefusal).ToArray();
+            // The group capability owns unstructured targets that used to resolve to a standalone group.
+            return identity.Structure != null ? found : found.Where(part => world.PartRefusal(part) != SceneObjectRules.TopObjectRefusal
+                && world.Refusal(part) != SceneObjectRules.BridgePartIsGrouped).ToArray();
         }
         public void Preflight(object target) {
             var refusal = world.PartRefusal(target);
@@ -1267,15 +1359,15 @@ namespace RailroaderScenePatcher.Core {
         // stands in the object above it: its placement says so, and applied back it returns the part to its place there.
         public ObjectState Read(object target) {
             var observed = world.ObservePart(target);
-            var placement = OwnPlacement.Read(world, holds, target, observed.Group, observed.Part.Placement, observed.ParentPlacement);
+            var placement = OwnPlacement.Read(world, holds, target, observed);
             // The activity of a part a game-object culler switches is the culler's: the part reads none, so neither the
             // underlying state nor a desired state ever holds one for it.
             return new ObjectState(placement, world.ActivityRefusal(target) != null ? null : observed.Part.Active);
         }
         // A part stands in the object directly above it, so a part below a moved part keeps its place in that part.
-        public Placement FramePlacement(object target) => world.ObservePart(target).ParentPlacement;
-        public Placement Recorded(object target, Placement inMap) => inMap == null ? null : holds.Recorded(world, world.ObservePart(target).Group, inMap);
-        public Placement InMap(object target, Placement recorded) => recorded == null || recorded.Frame != null || holds.Follows(target) ? recorded : holds.InMap(world, world.ObservePart(target).Group, recorded);
+        public Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
+        public Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
+        public Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Parts do not support track-marker relationships");
             if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
@@ -1289,8 +1381,8 @@ namespace RailroaderScenePatcher.Core {
         public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target) };
         // The part's placement applies, then every held part below it takes its own placement again. scene is where
         // the part stood in the object above it before any hold.
-        void Place(object target, object group, Placement placement, Placement held, Placement scene) {
-            holds.Set(target, held, group, scene);
+        void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
+            holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
             world.SetPartPlacement(target, placement);
             holds.Reassert(world, target);
         }
@@ -1313,8 +1405,8 @@ namespace RailroaderScenePatcher.Core {
             // A placement read in its parent returns the part there; any other placement is the part's own placement, recorded
             // in its top scene object, which holds it there. A part that is not held yet stands where the scene has it in the
             // object above it.
-            var inMap = OwnPlacement.InMap(world, holds, before.Group, desired);
-            if (desired != null) Place(target, before.Group, inMap, desired.Frame == null ? desired : null, holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target));
+            var inMap = OwnPlacement.InGroup(world, holds, before, desired);
+            if (desired != null) Place(target, before, inMap, desired.Frame == null ? desired : null, holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target));
             if (!switched && !active && before.Part.Active != false) world.SetPartActive(target, false);
             Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
             // The ground masks of the group register again where their holders stand now: the part's and those below it.
@@ -1339,7 +1431,7 @@ namespace RailroaderScenePatcher.Core {
                 var masked = masks?.Observe(captured.Observed.Group);
                 var switched = world.ActivityRefusal(target) != null;
                 if (!switched && part.Active == true) world.SetPartActive(target, true);
-                if (part.Placement != null) Place(target, captured.Observed.Group, part.Placement, captured.Held, captured.Scene);
+                if (part.Placement != null) Place(target, captured.Observed, part.Placement, captured.Held, captured.Scene);
                 if (!switched && part.Active == false) world.SetPartActive(target, false);
                 Verify(target, captured.Observed, part.Placement, switched ? (bool?)null : part.Active != false, Refresh(captured.Observed.Group));
                 masks?.Follow(target, captured.Observed.Group, masked);

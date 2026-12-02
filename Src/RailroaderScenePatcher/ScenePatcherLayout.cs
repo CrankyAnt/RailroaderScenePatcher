@@ -1009,11 +1009,9 @@ namespace RailroaderScenePatcher {
             }
             if (target != null) {
                 if (CommandBand.EditsCoverage(selected.Identity))
-                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? crossingCoverageScene.DistanceRefusal(target) : EditReasons.GameBuild;
+                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? null : EditReasons.GameBuild;
                 else if (selected.Identity.Structure == CrossingObjectScene.Structure)
-                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? crossingObjectScene.DistanceRefusal(target) : EditReasons.GameBuild;
-                else if (selected.Identity.Structure == SceneObjects.Structure)
-                    live.WholeMoveReason = sceneObjects?.DistanceRefusal(target);
+                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? null : EditReasons.GameBuild;
             }
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null) {
                 ReadCrossingBell(selected.Identity, out var bellProblem);

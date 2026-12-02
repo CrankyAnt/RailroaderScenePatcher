@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher {
 
         static bool IsCrossbuck(SceneObservation r) => SceneObjectRules.IsCrossbuck(r);
         static bool CanJoinCrossing(SceneObservation r) =>
-            r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r));
+            r != null && !r.SeparatePart && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r));
 
         // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
         static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
@@ -123,7 +123,7 @@ namespace RailroaderScenePatcher {
             var crossings = new Dictionary<(ScenePath, string), UnprotectedCrossing>();
             foreach (var u in b.Units) {
                 var r = u.Row;
-                if (r == null || !(IsCrossbuck(r) || r.Family == PadFamily)) continue;
+                if (r == null || r.SeparatePart || !(IsCrossbuck(r) || r.Family == PadFamily)) continue;
                 var crossing = new ScenePath(r.Identity.Scene, Parent(r.Identity.Path));
                 if (!crossingObjects.Contains(crossing)) continue;
                 string padMarkerId = null;
