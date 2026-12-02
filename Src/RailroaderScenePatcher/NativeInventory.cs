@@ -42,12 +42,14 @@ namespace RailroaderScenePatcher {
             if (target == null || observer == null) return null;
             // An edit of a crossing can have added or removed detection spans in this frame.
             CrossingDeviceWorld.InvalidateHolders();
-            var roots = new List<GameObject> { target };
+            // A part's placement can change its membership and the activity of its group and siblings.
+            var root = NativeSceneObjects.MembershipRoot(target) ?? target;
+            var roots = new List<GameObject> { root };
             var found = new List<SceneObservation>();
-            foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(target)) found.Add(observer(transform, family));
+            foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(root)) found.Add(observer(transform, family));
             if (Get(target, Crossing) != null && CrossingCoverageWorld.OwnedRoot(target.scene) is GameObject coverage) roots.Add(coverage);
-            foreach (var root in roots)
-                foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true)) {
+            foreach (var hierarchy in roots)
+                foreach (var component in hierarchy.GetComponentsInChildren<MonoBehaviour>(true)) {
                     if (!Loaded(component)) continue;
                     var family = NativeSceneObjects.FamilyOf(component);
                     if (family != null) found.Add(observer(component, family));
@@ -578,7 +580,11 @@ namespace RailroaderScenePatcher {
             PartVerdict partVerdict = null;
             Read(() => partVerdict = NativeSceneObjects.PartVerdictOf(go));
             if (part) Read(() => partRefusal = GroupWorld.PartProblem(go));
-            if (part || partVerdict?.Disposition == PartDisposition.ExistingFamily) groupPath = partVerdict?.GroupPath;
+            var separatePart = NativeSceneObjects.IsSeparatePart(go);
+            if (!separatePart && (part || partVerdict?.Disposition == PartDisposition.ExistingFamily)) {
+                groupPath = partVerdict?.GroupPath;
+                if (groupPath == null && NativeSceneObjects.MembershipRoot(go) is GameObject root) groupPath = BoardScene.PathOf(root.transform);
+            }
             // An existing mast or bell that conforms to its pattern takes placement, rotation and Enabled; one that
             // does not stays listed with its reason under Supported edits.
             var mast = family == MastFamily; var ownBell = family == BellFamily;
@@ -736,7 +742,7 @@ namespace RailroaderScenePatcher {
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
                 originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
                 holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true,
-                separatePart: NativeSceneObjects.IsSeparatePart(go));
+                separatePart: separatePart);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

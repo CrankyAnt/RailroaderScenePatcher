@@ -257,6 +257,15 @@ namespace RailroaderScenePatcher {
         // The part rule's verdicts for the scene objects below the listed top scene objects, read with the group verdicts.
         static Dictionary<GameObject, PartVerdict> partVerdicts = new Dictionary<GameObject, PartVerdict>();
         static Dictionary<GameObject, bool> crossingMembership = new Dictionary<GameObject, bool>();
+        static Dictionary<GameObject, GameObject> membershipRoots = new Dictionary<GameObject, GameObject>();
+        static ILookup<GameObject, GameObject> rangeParts = Enumerable.Empty<GameObject>().ToLookup(part => part);
+        // A scene patch records membership apart from the map's verdict. Reclassifying the hierarchy still reads that
+        // verdict from the map positions, so removing the modification can restore it.
+        sealed class Membership {
+            internal Membership(bool separate) { Separate = separate; }
+            internal readonly bool Separate;
+        }
+        static readonly ConditionalWeakTable<GameObject, Membership> membershipOverrides = new ConditionalWeakTable<GameObject, Membership>();
         static string verdictKey;
         static int verdictFrame = -1;
         // A refresh rebuilds the hierarchy verdicts. The same loaded transform keeps the placement the map gave it.
@@ -290,6 +299,7 @@ namespace RailroaderScenePatcher {
             var found = new Dictionary<GameObject, SceneObjectVerdict>();
             var parts = new Dictionary<GameObject, PartVerdict>();
             var crossings = new Dictionary<GameObject, bool>();
+            var roots = new Dictionary<GameObject, GameObject>();
             var drivenNow = new HashSet<Transform>();
             var togglesNow = new HashSet<GameObject>();
             foreach (var world in worlds) AddDriven(world.transform, drivenNow);
@@ -302,19 +312,24 @@ namespace RailroaderScenePatcher {
                     var topObject = ((HierarchyNode)group.Node).Transform;
                     if (pickableToggle != null && topObject.GetComponentsInChildren(pickableToggle, true).Length != 0) togglesNow.Add(topObject.gameObject);
                     groupSkips.ReadParts(() => GroupPath(topObject.gameObject), () => {
-                        foreach (var part in SceneObjectRules.Parts(new[] { group }, MapPosition)) parts[((HierarchyNode)part.Node).Transform.gameObject] = part;
+                        foreach (var part in SceneObjectRules.Parts(new[] { group }, MapPosition)) {
+                            var go = ((HierarchyNode)part.Node).Transform.gameObject;
+                            parts[go] = part;
+                            if (part.Disposition != PartDisposition.NotListed && !SceneObjectRules.StaysInPlace(part.Node)) roots[go] = topObject.gameObject;
+                        }
                     });
                 }
                 foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
-                    ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, drivenNow);
+                    ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, roots, drivenNow);
                 var crossingType = Native.Type(Crossing);
                 if (crossingType != null)
                     foreach (var controller in world.GetComponentsInChildren(crossingType, true).OfType<Component>())
                         if (controller != null && ScopeExclusion(controller.gameObject) == null)
                             ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
-                                child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, drivenNow);
+                                child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
             }
             verdictKey = text; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
+            membershipRoots = roots; rangeParts = roots.ToLookup(pair => pair.Value, pair => pair.Key);
             sharedCrossingNames = SceneObjectRules.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
             return verdicts = found;
         }
@@ -323,11 +338,16 @@ namespace RailroaderScenePatcher {
             var family = FamilyOf(component);
             return family == MastFamily || family == BellFamily;
         }
-        static void ReadCrossingMembership(Transform root, IEnumerable<Transform> eligible, Dictionary<GameObject, bool> crossings, HashSet<Transform> drivenNow) {
+        static void ReadCrossingMembership(Transform root, IEnumerable<Transform> eligible, Dictionary<GameObject, bool> crossings,
+            Dictionary<GameObject, GameObject> roots, HashSet<Transform> drivenNow) {
             groupSkips.ReadParts(() => GroupPath(root.gameObject), () => {
                 var parts = eligible.Where(child => !Transient(child, root)).Select(child => new HierarchyNode(child, drivenNow)).ToArray();
                 var members = SceneObjectRules.GroupMembers(parts, MapPosition);
-                foreach (var part in parts) crossings[part.Transform.gameObject] = members.Contains(part);
+                foreach (var part in parts) {
+                    var go = part.Transform.gameObject;
+                    crossings[go] = members.Contains(part);
+                    roots[go] = root.gameObject;
+                }
             });
         }
         // The crossing names that crossings at two or more paths hold, read with the verdicts, so that a crossbuck's
@@ -401,12 +421,29 @@ namespace RailroaderScenePatcher {
             if (verdict.Disposition == GroupDisposition.Group) return SceneObjectRules.Family;
             return verdict.Disposition == GroupDisposition.InspectionOnly ? SceneObjectRules.Family : null;
         }
-        internal static bool IsSeparatePart(GameObject go) => PartVerdictOf(go)?.Separate == true || (go != null && crossingMembership.TryGetValue(go, out var member) && !member);
+        internal static GameObject MembershipRoot(GameObject part) {
+            if (part == null) return null;
+            Verdicts();
+            return membershipRoots.TryGetValue(part, out var root) ? root : null;
+        }
+        internal static IEnumerable<GameObject> RangeParts(GameObject root) => rangeParts[root];
+        internal static bool? PartMembership(GameObject part) =>
+            part != null && membershipOverrides.TryGetValue(part, out var recorded) ? recorded.Separate : (bool?)null;
+        internal static void RecordPartMembership(GameObject part, bool? separate) {
+            membershipOverrides.Remove(part);
+            if (separate.HasValue) membershipOverrides.Add(part, new Membership(separate.Value));
+        }
+        static bool? SeparateBranch(GameObject go) {
+            var verdict = PartVerdictOf(go);
+            return PartMembership(go) ?? (verdict != null && verdict.Disposition != PartDisposition.NotListed ? verdict.Separate :
+                crossingMembership.TryGetValue(go, out var member) ? !member : (bool?)null);
+        }
+        internal static bool IsSeparatePart(GameObject go) => go != null && (PartMembership(go) ??
+            (PartVerdictOf(go)?.Separate == true || crossingMembership.TryGetValue(go, out var member) && !member));
         internal static bool SeparateFrom(Transform root, Transform part) {
             for (var t = part; t != null && t != root; t = t.parent) {
-                var verdict = PartVerdictOf(t.gameObject);
-                if (verdict != null && verdict.Disposition != PartDisposition.NotListed) return verdict.Separate;
-                if (crossingMembership.TryGetValue(t.gameObject, out var member)) return !member;
+                var separate = SeparateBranch(t.gameObject);
+                if (separate.HasValue) return separate.Value;
             }
             return false;
         }

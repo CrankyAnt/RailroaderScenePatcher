@@ -333,7 +333,7 @@ namespace RailroaderScenePatcher {
                 GroupWorld groupWorld = null;
                 PartHolds groupHolds = null;
                 try {
-                    groupWorld = new GroupWorld(); var holds = groupHolds = new PartHolds();
+                    groupWorld = new GroupWorld(trackPlaced); var holds = groupHolds = new PartHolds();
                     capabilities.Add(sceneObjects = new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
                     capabilities.Add(new ChildObjects(groupWorld, holds, masks: groundMasks));
                     markerScene?.UseGroups(groupWorld, holds);
@@ -698,10 +698,19 @@ namespace RailroaderScenePatcher {
         readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
         readonly List<object> moved = new List<object>();
         EditDrafts pendingEditDrafts;
-        void RefreshAfterEdit(EditDrafts drafts) {
+        string placementFeedbackPlace;
+        void RefreshAfterEdit(EditDrafts drafts, string placementPlace = null) {
             refreshFrame = Time.frameCount + 2; refreshTarget = selected; pendingEditDrafts = drafts;
+            placementFeedbackPlace = placementPlace;
             Requests.WaitForRefresh();
             inventory?.CancelFreshnessCheck();
+        }
+        void ReportPartMembership(string place, SceneObservation before, SceneObservation after) {
+            if (place == null || before == null || after == null || !ReferenceEquals(before.Handle, after.Handle)
+                || before.SeparatePart == after.SeparatePart) return;
+            feedback.AddNotice(place, after.SeparatePart
+                ? "This part is outside its group's range. Scene Patcher now treats it as a separate part."
+                : "This part is within its group's range again. It now belongs to the group.");
         }
         // The snapshot was compared with the whole scene, by a refresh or a completed pass, while the native map editor's history
         // read comparedKey; comparedAt is when. An edit or a preview that starts while that still holds, and soon
@@ -840,10 +849,12 @@ namespace RailroaderScenePatcher {
                 // it all.
                 var edited = refreshTarget; refreshTarget = null;
                 var drafts = pendingEditDrafts; pendingEditDrafts = null;
+                var place = placementFeedbackPlace; placementFeedbackPlace = null;
                 try {
                     var updated = fullRefresh || inventory == null || edited == null ? null : inventory.ReobserveRelated(edited);
                     fullRefresh = false;
                     if (updated != null) { KeepSelection(edited, updated); ReobserveMarkerIdHolders(edited, updated); } else Inspect(preserveFeedback: edited != null);
+                    ReportPartMembership(place, edited, updated ?? selected);
                     InspectPlacedModObject();
                     ReadPlacement();
                     RestoreEditDrafts(drafts);
@@ -1143,7 +1154,7 @@ namespace RailroaderScenePatcher {
         internal void EndAttempt() {
             presentation?.Dispose(); presentation = null; attachedMapEditor = null; refusedMapEditor = null; presentationSnapshot = null;
             Detach(); selection?.Cancel();
-            Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null;
+            Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
             replayed.Clear(); moved.Clear();
             inventory?.CancelFreshnessCheck();
             if (escapeHeld) { try { UI.GameInput.UnregisterEscapeHandler(UI.GameInput.EscapeHandler.Transient); } catch { } escapeHeld = false; }
@@ -1603,14 +1614,15 @@ namespace RailroaderScenePatcher {
             presentation?.ClearFocusForEdit();
             Queue(place, action, pin => {
                 // A completed edit changed the observed values; observe them again so the next edit binds to them.
-                var truthful = IsPad && (place == PlacementPlace || place == SnapPlace || place == FollowPlace) ? CommandBand.PadPlacement(action) : null;
+                var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
+                var truthful = IsPad && (fixedPlacement || place == FollowPlace) ? CommandBand.PadPlacement(action) : null;
                 var target = selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
                 var applied = feedback.Run(place, action, null, inventory, selected, inspection => change(attachment.Session, inspection), pin, truthful, guard, actionReadout);
                 if (applied) {
                     if (consumes) selection?.Consume();
-                    OwnChange(); RefreshAfterEdit(drafts);
+                    OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
                 }
                 completed?.Invoke(applied);
             }, () => completed?.Invoke(false), actionReadout?.Invoke(ReferenceStatus.Unverified));
@@ -1777,7 +1789,7 @@ namespace RailroaderScenePatcher {
                     const string refusal = "Gizmo placement refused: ";
                     feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without a move; nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + (outcome?.WindowError ?? outcome?.Error)),
                         message == null && outcome?.Applied == false && outcome.WindowError != null ? refusal + outcome.Error : null);
-                    OwnChange(); RefreshAfterEdit(drafts);
+                    OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
                 });

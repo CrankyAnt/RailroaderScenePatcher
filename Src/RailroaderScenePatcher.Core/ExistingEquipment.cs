@@ -153,6 +153,7 @@ namespace RailroaderScenePatcher.Core {
         public Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
         // Placement and activity leave the logical binding: the equipment takes no relationship of any kind.
         public void CheckRelationships(object target, ObjectState state) {
+            OwnPlacement.CheckMembership(world, target, state?.Placement);
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. " + WindowGuidance.SetCoverageOnController);
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
@@ -162,8 +163,8 @@ namespace RailroaderScenePatcher.Core {
             var refusal = (state?.Active == null ? null : world.ActivityRefusal(target)) ?? (state?.Active == false ? world.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
-        sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; }
-        public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target) };
+        sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
+        public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
         void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
             holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
             world.SetPartPlacement(target, placement);
@@ -176,9 +177,10 @@ namespace RailroaderScenePatcher.Core {
             return plan;
         }
         public void Apply(object target, ObjectState state) {
-            var before = world.ObservePart(target);
             var desired = state.Placement;
             if (desired != null) GroupChecks.CheckPlacement(desired);
+            OwnPlacement.ApplyMembership(world, target, desired);
+            var before = world.ObservePart(target);
             var switched = world.ActivityRefusal(target) != null;
             var active = state.Active ?? before.Part.Active ?? true;
             if (!switched && active && before.Part.Active != true) world.SetPartActive(target, true);
@@ -189,7 +191,7 @@ namespace RailroaderScenePatcher.Core {
                 // A separately placed mast has no authored location at this controller. Its culling must cover its placement.
                 var mastCopy = HandlesMasts && world is IFrameWorld frames && ReferenceEquals(frames.ModObjectOf(target), target);
                 var authored = mastCopy ? null : holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target);
-                Place(target, before, inMap, desired.Frame == null ? desired : null, authored);
+                Place(target, before, inMap, desired.Frame == null && !desired.AuthoredPart ? desired : null, authored);
             }
             if (!switched && !active && before.Part.Active != false) world.SetPartActive(target, false);
             Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
@@ -208,6 +210,7 @@ namespace RailroaderScenePatcher.Core {
             try {
                 var current = world.ObservePart(target);
                 if (!ReferenceEquals(current.Parent, captured.Observed.Parent) || !ReferenceEquals(current.Group, captured.Observed.Group)) return false;
+                (world as IPartMembershipWorld)?.SetPartMembership(target, captured.Membership);
                 var part = captured.Observed.Part;
                 var switched = world.ActivityRefusal(target) != null;
                 if (!switched && part.Active == true) world.SetPartActive(target, true);
@@ -221,6 +224,7 @@ namespace RailroaderScenePatcher.Core {
         public void Release(object target) {
             var controller = holds.GroupOf(target);
             if (controller != null && world.Alive(controller)) Refresh(controller, target);
+            (world as IPartMembershipWorld)?.SetPartMembership(target, null);
             holds.Set(target, null);
         }
         public bool Unsettled(object target) => false;

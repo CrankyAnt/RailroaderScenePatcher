@@ -122,6 +122,7 @@ namespace RailroaderScenePatcher.Core {
         string PadMarkerRefusal(TargetIdentity identity);
     }
     public sealed class Placement {
+        internal const string SeparatePartMember = "separatePart";
         internal Placement() { }
         public Placement(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
         public double[] Position { get; internal set; }
@@ -134,6 +135,8 @@ namespace RailroaderScenePatcher.Core {
         // when the object was read. Position and Rotation stay map coordinates. Applied back, such a placement returns
         // the object to its place in the frame. Null for every other placement.
         public Placement Frame { get; internal set; }
+        internal bool? SeparatePart { get; set; }
+        internal bool AuthoredPart { get; set; }
         // The placement that keeps this placement's place in its frame, evaluated at the frame's placement now.
         internal Placement InFrame(Placement now) {
             if (Frame == null || now?.Position == null || now.Rotation == null) return this;
@@ -142,7 +145,9 @@ namespace RailroaderScenePatcher.Core {
             var turn = Quaternion.Normalize(now.Rotation);
             var moved = Quaternion.Rotate(turn, local);
             return new Placement(new[] { now.Position[0] + moved[0], now.Position[1] + moved[1], now.Position[2] + moved[2] },
-                Quaternion.Normalize(Quaternion.Multiply(turn, Quaternion.Multiply(inverse, Rotation)))) { Frame = new Placement((double[])now.Position.Clone(), (double[])now.Rotation.Clone()) };
+                Quaternion.Normalize(Quaternion.Multiply(turn, Quaternion.Multiply(inverse, Rotation)))) {
+                    Frame = new Placement((double[])now.Position.Clone(), (double[])now.Rotation.Clone()), SeparatePart = SeparatePart, AuthoredPart = AuthoredPart
+                };
         }
     }
     // A scene whose objects can stand in a frame that moves, such as the child objects of a scene object in their top
@@ -525,7 +530,8 @@ namespace RailroaderScenePatcher.Core {
                 var renameOnly = state.MarkerId != null && state.Marker == null && state.Starter == null && state.Placement == null;
                 if (!markerComponent || parsed.Source != null || state.Active != null || state.PadLength != null ||
                     state.Coverage != null || state.Segments != null ||
-                    state.Placement?.Following != null || (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
+                    state.Placement?.Following != null || state.Placement?.SeparatePart != null ||
+                    (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
                     throw new InvalidOperationException("This modification needs world-load scheduling.");
                 if (conflicts != null && MarkerIdClaims.Declarations(entry).Any(conflicts.ContainsKey))
                     throw new InvalidOperationException("A declared marker ID conflicts with another scene patch file.");
@@ -887,6 +893,7 @@ namespace RailroaderScenePatcher.Core {
             (desired.MarkerId == null || desired.MarkerId == actual.MarkerId) &&
             (desired.Marker == null || MarkerBinding.Same(desired.Marker, actual.Marker)) &&
             (desired.Placement == null || actual.Placement != null &&
+                (!desired.Placement.SeparatePart.HasValue || desired.Placement.SeparatePart == actual.Placement.SeparatePart) &&
                 (desired.Placement.Position == null || MarkerRelationship.Near(desired.Placement.Position, actual.Placement.Position)) &&
                 (desired.Placement.Rotation == null || GroupChecks.SameRotation(desired.Placement.Rotation, actual.Placement.Rotation))) &&
             (desired.Starter == null || actual.Starter != null && MarkerBinding.Same(desired.Starter.Track, actual.Starter.Track) &&
@@ -1204,7 +1211,12 @@ namespace RailroaderScenePatcher.Core {
             if (item["placement"] != null) {
                 var placement = item["placement"] as JObject;
                 var mode = placement?["mode"]?.Type == JTokenType.String ? (string)placement["mode"] : null;
-                if (mode == "fixed" && Only(placement, "mode", "position", "rotation")) checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
+                if (mode == "fixed" && Only(placement, "mode", "position", "rotation", Placement.SeparatePartMember)) {
+                    checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
+                    var separate = placement[Placement.SeparatePartMember];
+                    if (separate != null && separate.Type != JTokenType.Boolean) throw new InvalidPatchDefinitionException("Separate part must be true or false");
+                    checkedPlacement.SeparatePart = (bool?)separate;
+                }
                 else if (mode == TrackFollowingMode && Only(placement, "mode", "track", "offset", "rotation")) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
                 else throw new InvalidOperationException("Unsupported placement");
             }

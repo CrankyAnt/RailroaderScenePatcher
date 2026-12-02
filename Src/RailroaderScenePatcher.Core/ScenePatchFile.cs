@@ -168,7 +168,7 @@ namespace RailroaderScenePatcher.Core {
             static readonly Shape Entry = new Shape { Known = new[] { "approachA", "island", "approachB", "detach" }, Member = name => name == "approachA" || name == "island" || name == "approachB" ? Span : Unknown };
             static readonly Shape Entries = new Shape { Member = name => Entry };
             static readonly Shape Coverage = new Shape { Known = new[] { "circuits", "additions" }, Member = name => name == "circuits" || name == "additions" ? Entries : Unknown };
-            static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation" }, Member = name => name == "track" ? Location : Unknown };
+            static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation", Core.Placement.SeparatePartMember }, Member = name => name == "track" ? Location : Unknown };
             // The construction segments are a set: their ids are written in ordinal order.
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };

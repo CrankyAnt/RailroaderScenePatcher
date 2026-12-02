@@ -556,7 +556,11 @@ namespace RailroaderScenePatcher.Core {
             if (!(scene is ITrackPoseScene tracks)) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
             return tracks.TrackPose(anchor);
         }
-        static JObject FixedJson(Placement placement) => new JObject { ["mode"] = "fixed", ["position"] = new JArray(placement.Position.Cast<object>().ToArray()), ["rotation"] = new JArray(placement.Rotation.Cast<object>().ToArray()) };
+        static JObject FixedJson(Placement placement) {
+            var value = new JObject { ["mode"] = "fixed", ["position"] = new JArray(placement.Position.Cast<object>().ToArray()), ["rotation"] = new JArray(placement.Rotation.Cast<object>().ToArray()) };
+            if (placement.SeparatePart.HasValue) value[Placement.SeparatePartMember] = placement.SeparatePart.Value;
+            return value;
+        }
         static JObject PlacementJson(TrackFollowing following) {
             PatchEngine.CheckPlacement(following.Offset, following.Rotation);
             var anchor = following.Anchor;
@@ -1453,7 +1457,7 @@ namespace RailroaderScenePatcher.Core {
         }
         static bool SamePlacement(Placement a, Placement b) {
             if (a == null || b == null || (a.Position == null && a.Rotation == null)) return false;
-            return (a.Position == null || SamePosition(a.Position, b.Position)) && (a.Rotation == null || SameRotation(a.Rotation, b.Rotation));
+            return (!a.SeparatePart.HasValue || a.SeparatePart == b.SeparatePart) && (a.Position == null || SamePosition(a.Position, b.Position)) && (a.Rotation == null || SameRotation(a.Rotation, b.Rotation));
         }
         // The tolerance within which two placements are the same setting, for the equal-value rule and for the lines of the
         // Changes tab alike: half a millimetre on each axis, and about a hundredth of a degree.
@@ -1697,6 +1701,7 @@ namespace RailroaderScenePatcher.Core {
         const double AngleToleranceDegrees = 0.01;
         static bool Same(ObjectState a, ObjectState b) {
             if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.CrossingBell != b.CrossingBell || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
+            if (b.Placement.SeparatePart.HasValue && a.Placement.SeparatePart != b.Placement.SeparatePart) return false;
             for (var i = 0; i < 3; i++) if (Math.Abs(a.Placement.Position[i] - b.Placement.Position[i]) > 0.01) return false;
             double dot = 0, la = 0, lb = 0;
             for (var i = 0; i < 4; i++) { dot += a.Placement.Rotation[i] * b.Placement.Rotation[i]; la += a.Placement.Rotation[i] * a.Placement.Rotation[i]; lb += b.Placement.Rotation[i] * b.Placement.Rotation[i]; }

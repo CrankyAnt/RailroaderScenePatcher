@@ -291,6 +291,7 @@ namespace RailroaderScenePatcher.Core {
             if (!SamePosition(other)) return "position";
             if (!Rotation.SequenceEqual(other.Rotation)) return "rotation";
             if (Family != other.Family) return "family";
+            if (SeparatePart != other.SeparatePart || GroupPath != other.GroupPath) return "group membership";
             if (PadLength != other.PadLength) return "pad length";
             if (Operations != other.Operations) return "supported edits";
             if (InspectionOnly != other.InspectionOnly) return "inspection only";
@@ -316,7 +317,7 @@ namespace RailroaderScenePatcher.Core {
             new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
             new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
             new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
-        internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Active,
+        internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, GroupPath, SeparatePart, Active,
             PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);
         // Whether a search text matches the object by what it says about itself. A top scene object names every component

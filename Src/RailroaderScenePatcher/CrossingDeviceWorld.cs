@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher {
     // below it moves with its transform, and the crossing pads, the whistle signs and the detection spans are put
     // back where they stood (Stays). A detection span reads its two track locations and never its transform
     // (Track.TrackSpan), and a crossing pad is generated along its marker's track location, so neither follows a move.
-    internal sealed class CrossingDeviceWorld : IWholeMoveWorld, IFrameWorld {
+    internal sealed class CrossingDeviceWorld : IWholeMoveWorld, IFrameWorld, IPartMembershipWorld {
         const string ControllerType = CrossingCoverageScene.ComponentType, LampType = ExistingEquipmentScene.MastComponent, GateType = ExistingEquipmentScene.GateComponent,
             BellType = ExistingEquipmentScene.BellComponent, OwnerType = "KeyValue.Runtime.KeyValueObject", SpanType = "Track.TrackSpan", RelativeType = "Track.TrackRelativePosition";
         static readonly Type controller = Native.Type(ControllerType), lamp = Native.Type(LampType), gate = Native.Type(GateType), bell = Native.Type(BellType), keyOwner = Native.Type(OwnerType),
@@ -273,6 +273,11 @@ namespace RailroaderScenePatcher {
             groups.SetPartActive(part, active);
         }
         public void SetPartPlacement(object target, Placement placement) => groups.SetPartPlacement(Device(target, bells ? "bell" : "mast"), placement);
+        public object PartGroup(object part) => groups.PartGroup(part);
+        public bool IsSeparatePart(object part) => groups.IsSeparatePart(part);
+        public bool? PartMembership(object part) => groups.PartMembership(part);
+        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => groups.SeparateAt(part, inMap, held);
+        public void SetPartMembership(object part, bool? separate) => groups.SetPartMembership(part, separate);
         public void RefreshCulling(object group, CullingPlan plan) => groups.RefreshCulling(group, plan);
         public IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without) => groups.Presence(part, without);
         public IReadOnlyList<double> Anchor(object part) => groups.Anchor(part);

@@ -166,6 +166,8 @@ namespace RailroaderScenePatcher.Core {
         // Relationships belong to the adapter that resolved the object; an adapter without them refuses any relationship.
         public void CheckRelationships(object target, ObjectState state) {
             var owner = Owner(target);
+            if (state?.Placement?.SeparatePart != null && !(owner is ChildObjects || owner is SceneObjects || owner is ExistingEquipmentScene || owner is TrackMarkerScene))
+                throw new InvalidPatchDefinitionException(OwnPlacement.MembershipUnsupported);
             // Only a capability that holds the relationship accepts construction segments.
             if (state?.Segments != null && !(owner is IConstructionSegmentScene)) throw new InvalidPatchDefinitionException(ConstructionSegmentRule.NoRelationship);
             // Only the generic track markers take a replacement ID.

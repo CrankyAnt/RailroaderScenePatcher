@@ -93,6 +93,7 @@ namespace RailroaderScenePatcher.Core {
             var was = before.Placement; var placement = now?.Placement;
             if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) Text("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
             if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) Text("Rotation: does not match its value before the attempt");
+            if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) Text("Group membership: does not match its value before the attempt");
             if (before.Active != now?.Active) Text("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
             if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker),
                 "Track binding: now " + ReferenceReadout.Binding(now?.Marker, stored) + ", before " + ReferenceReadout.Binding(before.Marker, stored));

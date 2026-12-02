@@ -4,7 +4,7 @@
 
 Use the patcher to move, rotate, disable, or restore groups and their parts. These groups include platforms, lamps, signs, and small buildings that the native map editor does not edit. A part might be a sawmill jetty or a station lamp.
 
-Moving a group changes its physical placement and moves everything below its top scene object, including colliders and culling. Each part keeps its activity. Editing a part changes only that part and the objects below it, leaving the top scene object and other parts in place. Moving or disabling a group or part doesn't change any game function except where described below.
+Moving a group moves its members, including their colliders and culling. Each part keeps its activity. Editing a part changes that part and the objects it carries. The top scene object and the other parts stay in place.
 
 The map's scene stores these groups. Props, masks, and other objects in the map's `Map.json` are native map data. Edit those in the native map editor. Editing a group requires patcher 0.5.0 or later. When you click **Save** in the native map editor, the patcher derives the dependency minimum from the scene patch file's content. See [the scene patch file reference](scene-patch-file-v1.md#dependency-minimum).
 
@@ -53,18 +53,18 @@ If **Supported edits** on the **Object** tab lists the group's edits under **Una
 
 ## Disable or enable a group
 
-Click **Disable** at the bottom of the **Object** tab. This switches off the top scene object, hides the group, and stops its colliders from colliding. Parts keep their own **Enabled** settings, so **Enable**, Undo, or removal restores the same group.
+Click **Disable** at the bottom of the **Object** tab. This hides the group members and stops their colliders from colliding. Separate parts keep their activity. The game can still switch the top scene object and everything below it. Parts keep their own **Enabled** settings, so **Enable**, Undo, or removal restores the same group.
 
-If the top scene object has a simple culler, as at Bryson House Track, the culler stops switching it while the group is disabled. The group stays off even when the camera comes near. When you enable the group again, the culler resumes its work. The group appears only when the culler considers it in view, as before.
+If the group has no separate parts and its top scene object has a simple culler, disabling the group pauses the top object's culler. When you enable the group again, the culler resumes its work.
 
 ## Move or disable a single part
 
 1. Select the part's row in the outliner, for example `Bryson House Track / Ramp`. On the **Object** tab, **Identity** shows the component `UnityEngine.Transform` and the structure `child-object-v1`. **Use in the game** identifies the part as decorative.
 2. On the **Placement** tab, change the **Numeric** fields and click **Apply**, or use **Gizmo** or **Snap** as for other objects, unless a ground mask refuses the move. To switch the part off, click **Disable** at the bottom of the **Object** tab.
 
-A part with its own placement moves with the group when you later move the group, including during a **Gizmo** drag, and keeps its place relative to the group. This also applies when another mod's scene patch file moves the group, regardless of key order or load order. The patcher applies the group placement first, then each part's placement relative to the group. Parts without their own placement move with the group.
+A part you place belongs to the group if it is within the group range of every other member. The footer tells you when it becomes a separate part or joins the group again. Members retain their placement relative to the group when it moves. Separate parts keep their map placement. Save records the membership, and it applies across scene patch files regardless of key order or load order.
 
-Click **Remove modification** to restore a part's unmodified placement relative to its parent, either the top scene object or another part. The parent stays where it is, and the part moves with it again. If a part is below another part that has moved, disabling and enabling the lower part or removing its modification preserves its placement relative to the moved part.
+Click **Remove modification** to restore a part's unmodified placement and the membership from the map's placements. A member returns to its unmodified placement relative to its parent, which stays where it is. A part the map places outside the group returns to its unedited map placement.
 
 **Disable** is unavailable for a part that a game culler switches on and off by camera distance; the editor shows the reason. The culler would override a stored disable, so the patcher cannot maintain it. A placement edit leaves the part in the state set by the culler.
 

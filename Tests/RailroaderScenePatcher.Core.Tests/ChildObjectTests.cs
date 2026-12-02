@@ -41,7 +41,8 @@ static class ChildObjectTests {
         public readonly SceneCapabilities Scene;
         public readonly ChildObjects Parts;
         public readonly PatchEngine Engine;
-        public Fixture() {
+        public Fixture(bool membership = false) {
+            World.SupportsMembership = membership;
             Platform = Group.Parts[0]; Ramp = Group.Parts[1]; Lamp = Group.Parts[2];
             Jetty = Group.Add(new FakePart { Id = "Jetty#4", Offset = new[] { 0.0, 0, -6 } });
             Post = Group.Add(new FakePart { Id = "Jetty/Post#5", Offset = new[] { 1.0, 0, -6 }, Parent = Jetty });
@@ -99,6 +100,10 @@ static class ChildObjectTests {
         OwnPlacementMovesWithTheGroup();
         GroupAndPartInOneFileInEitherKeyOrder();
         GroupAndPartInTwoModsInEitherLoadOrder();
+        SeparatePlacementSurvivesSaveAndReload();
+        RecordedMembershipIgnoresKeyAndLoadOrder();
+        RemovingSeparatePlacementRestoresMapMembership();
+        FailedSeparatePlacementRestoresPreviousMembership();
         OwnPlacementMovesThroughAGroupGizmoPreview();
         RemovalReturnsThePartToItsPlaceInTheGroup();
         UnmatchedAndAmbiguousPartPathsFailBeforeMutation();
@@ -330,6 +335,91 @@ static class ChildObjectTests {
         Assert(session.Edit(GroupId, new Placement(new[] { 1120.0, 10, 20 }, GroupTurn), null).Applied && Near(f.MapOf(f.Jetty).Position, InGroup(new[] { 1120.0, 10, 20 }, GroupTurn, new[] { 0.0, 0, -6 })), "The returned part moves with its group again: " + Where(f));
         mapEditor.Undo(); mapEditor.Undo();
         Assert(Near(f.MapOf(f.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "Undo of the removal holds the part at its own placement in the group again: " + Where(f));
+    }
+
+    static void SeparatePlacementSurvivesSaveAndReload() {
+        var outside = new[] { 1600.0, 10, 20 };
+        var f = new Fixture(membership: true); var (store, editor, session) = Session(f);
+        var edit = session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null);
+        Assert(edit.Applied, "Placing the jetty outside the group range succeeds: " + edit.Error);
+        Assert(editor.Save() == null, "Save succeeds");
+        var placement = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["placement"];
+        Assert((bool?)placement["separatePart"] == true && Near(placement["position"].Values<double>().ToArray(), outside), "Save records separation and the map placement");
+        var reload = new Fixture(membership: true);
+        Assert(reload.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied, "Reload applies the recorded membership");
+        var move = reload.Engine.Apply(Doc(Group("mill", GroupTarget, GroupTurn))).Outcomes["mill"];
+        Assert(move.Applied, "The group can still move and rotate: " + move.Error);
+        Assert(Near(reload.MapOf(reload.Jetty).Position, outside) && SameTurn(reload.MapOf(reload.Jetty).Rotation, JettyTurn), "The separate part keeps its map placement");
+        Assert(Near(reload.MapOf(reload.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "A member still moves with the group");
+    }
+
+    static void RecordedMembershipIgnoresKeyAndLoadOrder() {
+        var movedRoot = new[] { 1580.0, 10, 20 };
+        // The group's move would put the separate placement back within range if loading recalculated membership.
+        // The same move makes the recorded member coordinates look out of range until converted through the group frame.
+        foreach (var separate in new[] { true, false }) {
+            var position = separate ? new[] { 1600.0, 10, 20 } : JettyTarget;
+            var expected = separate ? position : JettyAt(movedRoot, GroupTurn);
+            foreach (var partFirst in new[] { true, false }) {
+                var part = Part(partFirst ? "a-jetty" : "b-jetty", "Jetty", position, JettyTurn)
+                    .Replace("\"mode\":\"fixed\"", "\"mode\":\"fixed\",\"separatePart\":" + (separate ? "true" : "false"));
+                var group = Group(partFirst ? "b-mill" : "a-mill", movedRoot, GroupTurn);
+                var oneFile = Arrange();
+                Assert(oneFile.Engine.Apply(Doc(group, part)).Outcomes.Values.All(o => o.Applied), "Both modifications apply in one file");
+                CheckOrder(oneFile);
+
+                var twoFiles = Arrange();
+                var runtime = new PatchRuntime(twoFiles.Engine, new Diagnostics(), "0.5.0", "test");
+                var mods = new[] {
+                    new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), Doc(part), new[] { "crankyant/scene-patcher" }),
+                    new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), Doc(group), new[] { "crankyant/scene-patcher" })
+                };
+                var results = runtime.ApplyLoaded(partFirst ? mods : mods.Reverse(), null).ToArray();
+                Assert(results.Length == 2 && results.All(result => result.Result.Outcomes.Values.Single().Applied), "Both mods apply in load order");
+                CheckOrder(twoFiles);
+            }
+            Fixture Arrange() {
+                var f = new Fixture(membership: true);
+                if (!separate) {
+                    f.World.SetPartPlacement(f.Jetty, new Placement(new[] { 1600.0, 10, 20 }, JettyTurn));
+                    f.World.MapSeparate.Add(f.Jetty);
+                }
+                return f;
+            }
+            void CheckOrder(Fixture f) {
+                Assert(f.World.IsSeparatePart(f.Jetty) == separate && Near(f.MapOf(f.Jetty).Position, expected), "Stored membership and placement survive either order: " + Where(f));
+            }
+        }
+    }
+
+    static void RemovingSeparatePlacementRestoresMapMembership() {
+        var f = new Fixture(membership: true); var (_, editor, session) = Session(f);
+        var outside = new[] { 1600.0, 10, 20 };
+        Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && f.World.IsSeparatePart(f.Jetty), "The placed jetty is separate");
+        Assert(session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, "The group moves while the jetty is separate");
+        var removed = session.Remove(PartId("Jetty"));
+        Assert(removed.Applied && !f.World.IsSeparatePart(f.Jetty), "Removing the edit returns the map's membership: " + removed.Error);
+        Assert(Near(f.MapOf(f.Jetty).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, -6 })) && SameTurn(f.MapOf(f.Jetty).Rotation, GroupTurn), "Removal returns the part to its unedited placement relative to the moved group");
+        editor.Undo();
+        Assert(f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, outside), "Undo restores the separate placement");
+        var rejoin = session.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null);
+        Assert(rejoin.Applied && !f.World.IsSeparatePart(f.Jetty), "Placing the part in range again makes it a member: " + rejoin.Error);
+        Assert(editor.Save() == null, "The rejoined part saves");
+        var entries = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];
+        var savedPart = entries.Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
+        Assert((bool?)savedPart["placement"]["separatePart"] == false, "Save records that the part belongs again");
+    }
+
+    static void FailedSeparatePlacementRestoresPreviousMembership() {
+        var f = new Fixture(membership: true); var (_, _, session) = Session(f);
+        var original = f.MapOf(f.Jetty);
+        var document = session.ScenePatchFileText;
+        var outside = new Placement(new[] { 1600.0, 10, 20 }, JettyTurn);
+        f.World.ThrowAfterPartPlacement = true;
+        var failed = session.Edit(PartId("Jetty"), outside, null);
+        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && session.ScenePatchFileText == document, "A failed separate placement restores the document: " + failed.Error);
+        Assert(!f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, original.Position) && SameTurn(f.MapOf(f.Jetty).Rotation, original.Rotation), "Recovery restores the prior placement and membership");
+        Assert(session.Edit(PartId("Jetty"), outside, null).Applied && f.World.IsSeparatePart(f.Jetty), "The separate placement can be retried after recovery");
     }
 
     static void UnmatchedAndAmbiguousPartPathsFailBeforeMutation() {

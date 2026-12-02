@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher {
     // The native operations of the scene object with child objects and part capabilities: the transform and activity of a top scene object
     // or a part, the game's cullers in the group and the physics state of its colliders. The rules live in Core's
     // SceneObjectRules, SceneObjects and ChildObjects.
-    internal sealed class GroupWorld : ITrackMarkerGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisableRefusal, IGroupActivityRefusal, IDisposable {
+    internal sealed class GroupWorld : ITrackMarkerGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisableRefusal, IGroupActivityRefusal, IPartMembershipWorld, IDisposable {
         internal const string SimpleCullerType = CullerTypes.SimpleCuller, GameObjectCullerType = CullerTypes.GameObjectCuller;
         static readonly Type simple = Native.Type(SimpleCullerType), renderer = Native.Type(BoardScene.CullerType), switcher = Native.Type(GameObjectCullerType);
         static readonly FieldInfo cullingGroup = simple?.GetField("_cullingGroup", Native.Flags), cullingSpheres = simple?.GetField("_cullingSpheres", Native.Flags),
@@ -80,7 +80,9 @@ namespace RailroaderScenePatcher {
         // inspector see what it holds. A new world replaces it.
         static PartCullingHost host;
         static PartCullingController culling;
-        internal GroupWorld() {
+        readonly TrackPlacedObjects trackPlaced;
+        internal GroupWorld(TrackPlacedObjects trackPlaced = null) {
+            this.trackPlaced = trackPlaced;
             if (simple == null || renderer == null || switcher == null) throw new InvalidOperationException("Culler types unavailable");
             if (cullingGroup?.FieldType != typeof(CullingGroup) || cullingSpheres?.FieldType != typeof(BoundingSphere[]) || simpleMoved == null || simpleRadius?.FieldType != typeof(float)) throw new MissingMemberException("Simple culler members unavailable");
             if (rendererToken == null || switcherToken == null || managerSpheres == null) throw new MissingMemberException("Culling registration members unavailable");
@@ -117,6 +119,8 @@ namespace RailroaderScenePatcher {
         // The patcher's state for this world ends. While the scene stays loaded, every handler, renderer list, object
         // list and activity that own culling took over goes back to the game, and its spheres are released.
         bool disposed;
+        readonly HashSet<GameObject> membershipEdits = new HashSet<GameObject>();
+        readonly HashSet<GameObject> fullDisables = new HashSet<GameObject>();
         readonly HashSet<GameObject> disabledGroups = new HashSet<GameObject>();
         static readonly Dictionary<GameObject, Dictionary<Component, Action>> partialDisables = new Dictionary<GameObject, Dictionary<Component, Action>>();
         public void Dispose() {
@@ -124,6 +128,9 @@ namespace RailroaderScenePatcher {
             disposed = true;
             foreach (var group in disabledGroups.ToArray())
                 try { EnableMembers(group); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore the activity of a scene object group. " + PatcherLog.ReportToAuthor, e); }
+            foreach (var part in membershipEdits) NativeSceneObjects.RecordPartMembership(part, null);
+            membershipEdits.Clear();
+            fullDisables.Clear();
             try { own.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't restore visibility checks for moved parts. " + PatcherLog.ReportToAuthor, e); }
             try { ownSwitches.ReleaseAll(); } catch (Exception e) { PatcherLog.Warning("The patcher couldn't give objects back to progression, map features and track construction, so they may no longer turn on or off as the game progresses. " + PatcherLog.ReportToAuthor, e); }
             if (ReferenceEquals(switches, ownSwitches)) { switches = null; switchHost = null; }
@@ -205,6 +212,31 @@ namespace RailroaderScenePatcher {
             }).ToArray();
         static GameObject Root(object group) => group as GameObject ?? throw new InvalidOperationException("The group no longer exists");
         static GameObject PartObject(object part) => part as GameObject ?? throw new InvalidOperationException("The part no longer exists");
+        static GameObject MembershipObject(object part) => part is Component component && component != null ? component.gameObject : part as GameObject;
+        public object PartGroup(object part) => NativeSceneObjects.MembershipRoot(MembershipObject(part));
+        public bool IsSeparatePart(object part) => NativeSceneObjects.IsSeparatePart(MembershipObject(part));
+        public bool? PartMembership(object part) => NativeSceneObjects.PartMembership(MembershipObject(part));
+        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) {
+            var go = MembershipObject(part);
+            var root = NativeSceneObjects.MembershipRoot(go);
+            if (root == null || inMap?.Position == null || inMap.Position.Length != 3 || inMap.Position.Any(value => Double.IsNaN(value) || Double.IsInfinity(value))) return null;
+            return NativeSceneObjects.RangeParts(root).Any(other => other != null && other != go &&
+                !NativeSceneObjects.IsSeparatePart(other) && trackPlaced?.Contains(other) != true &&
+                (!other.transform.IsChildOf(go.transform) || held?.Invoke(other) == true) &&
+                !SceneObjectRules.WithinGroupRange(inMap.Position, Coordinates(NativeInventory.MapPosition(other.transform))));
+        }
+        public void SetPartMembership(object part, bool? separate) {
+            var go = MembershipObject(part);
+            if (go == null || NativeSceneObjects.PartMembership(go) == separate) return;
+            var root = NativeSceneObjects.MembershipRoot(go);
+            if (separate.HasValue && root == null) throw new InvalidOperationException("This object has no group membership to change");
+            var wasSeparate = NativeSceneObjects.IsSeparatePart(go);
+            NativeSceneObjects.RecordPartMembership(go, separate);
+            membershipEdits.RemoveWhere(member => member == null);
+            if (separate.HasValue) membershipEdits.Add(go); else membershipEdits.Remove(go);
+            if (root != null && wasSeparate != NativeSceneObjects.IsSeparatePart(go) && (fullDisables.Contains(root) || disabledGroups.Contains(root)))
+                SyncDisabledGroup(root);
+        }
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         public IReadOnlyList<object> Find(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
@@ -654,20 +686,45 @@ namespace RailroaderScenePatcher {
         }
         public void SetActive(object target, bool active) {
             var root = Root(target);
-            if (partialDisables.ContainsKey(root)) { if (active) EnableMembers(root); return; }
-            if (!active && root.GetComponentsInChildren<Transform>(true).Any(part => part != root.transform && NativeSceneObjects.IsSeparatePart(part.gameObject))) {
-                DisableMembers(root);
+            if (!active) {
+                SyncDisabledGroup(root);
                 return;
             }
-            Switch(root, active);
+            if (disabledGroups.Contains(root)) EnableMembers(root);
+            else {
+                Switch(root, true);
+                fullDisables.Remove(root);
+            }
         }
-        // Keep the game's parent switch and scene hierarchy intact. Only suppress the outputs of the group members.
-        void DisableMembers(GameObject root) {
-            var restores = new Dictionary<Component, Action>();
-            partialDisables.Add(root, restores);
-            disabledGroups.Add(root);
+        // A placement can change the membership of a disabled group. Keep the top object under the game's control as
+        // long as any separate part needs its hierarchy, and carry the patch's disable between the two modes.
+        void SyncDisabledGroup(GameObject root) {
+            var selective = root.GetComponentsInChildren<Transform>(true).Any(part => part != root.transform && NativeSceneObjects.IsSeparatePart(part.gameObject));
+            if (selective) {
+                SuppressMembers(root);
+                if (fullDisables.Contains(root)) {
+                    Switch(root, true);
+                    fullDisables.Remove(root);
+                }
+            } else {
+                fullDisables.Add(root);
+                Switch(root, false);
+                EnableMembers(root);
+            }
+        }
+        // Keep each separate part's own settings. Release outputs that leave the group and suppress newly joined
+        // outputs without resetting the settings of the other members.
+        void SuppressMembers(GameObject root) {
+            if (!partialDisables.TryGetValue(root, out var restores)) {
+                partialDisables.Add(root, restores = new Dictionary<Component, Action>());
+                disabledGroups.Add(root);
+            }
+            foreach (var component in restores.Keys.Where(component => component == null || NativeSceneObjects.SeparateFrom(root.transform, component.transform)).ToArray()) {
+                restores[component]();
+                restores.Remove(component);
+            }
             foreach (var component in root.GetComponentsInChildren<Component>(true)) {
-                if (component == null || NativeSceneObjects.SeparateFrom(root.transform, component.transform)) continue;
+                if (component == null || restores.ContainsKey(component) || NativeSceneObjects.SeparateFrom(root.transform, component.transform)) continue;
                 if (component is Renderer draw && !draw.forceRenderingOff) {
                     restores.Add(draw, () => { if (draw != null) draw.forceRenderingOff = false; });
                     draw.forceRenderingOff = true;
@@ -788,7 +845,7 @@ namespace RailroaderScenePatcher {
             var group = NativeSceneObjects.TopObjectOf(target as GameObject);
             return group != null && PlacementRefusal(group) == null ? group : null;
         }
-        public Placement MarkerParentPlacement(object target) => MapPlacement(PartObject(target).transform.parent.gameObject);
+        public Placement MarkerParentPlacement(object target) => MapPlacement((MembershipObject(target) ?? throw new InvalidOperationException("The marker no longer exists")).transform.parent.gameObject);
         // A crossbuck stands in the crossing object of its crossing without signals and moves with it (PartHolds).
         public object FrameAbove(object handle) => NativeSceneObjects.IsSeparatePart(handle as GameObject) ? null : NativeSceneObjects.CrossingOfCrossbuck(handle as GameObject);
         public object ModObjectOf(object handle) => ModObjectAt(handle as GameObject);

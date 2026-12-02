@@ -56,7 +56,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | `markerId` | string | Optional. The replacement ID of a supported scene marker, or the marker ID of a mod object that is a scene marker. Requires patcher 0.5.0 or later; see Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
 | `partTrackLocations` | array | Optional, in a crossing copy only. The starting track locations of its pads, in the same order as `partMarkerIds`. |
-| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`; a track-following placement contains `mode`, `track`, `offset`, and `rotation`. See Placement below. |
+| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`, with optional `separatePart` for a part that can join or leave a group. A track-following placement contains `mode`, `track`, `offset`, and `rotation`. See Placement below. |
 | `active` | boolean | Optional. `false` disables the object, `true` enables it. Generic activity requires patcher 0.2.0 or later; track-marker activity requires 0.5.0 or later. |
 | `relationships` | object | Optional. Explicit relationship settings; see Relationships below. Requires patcher 0.5.0 or later. |
 | `starterPlacement` | object | Optional. Sets a starter placement marker's track location, whether its starting cars are a wreck, or both. See Starter placement below. Requires patcher 0.5.0 or later. |
@@ -227,7 +227,9 @@ The member requires patcher 0.5.0 or later; see [dependency minimum](#dependency
 
 Placement and logical binding are separate. Placing an object never changes its track relationships, and changing a relationship never moves the object. A track-following placement keeps its track reference inside `placement`, never in `relationships`. Changing either reference leaves the other unchanged.
 
-A fixed placement accepts only `mode`, `position`, and `rotation`. `mode` is `fixed`. `position` must contain three finite JSON numbers in map coordinates. `rotation` must contain four finite JSON numbers, representing a nonzero quaternion. For a part, a mast, a bell, or a crossbuck of a crossing without signals with its own placement, both values are relative to the object above it, as described under [Part](#child-object), [Existing crossing mast and bell](#existing-crossing-mast-and-bell), and [Crossing without signals](#crossing-without-signals). A crossbuck counts from its crossing object. The location sign and bridge adapters require a unit quaternion and perform the game map/world coordinate conversion.
+A fixed placement uses `mode` `fixed`. `position` must contain three finite JSON numbers. `rotation` must contain four finite JSON numbers, representing a nonzero quaternion. The values use map coordinates unless the part belongs to a group. For a group member, the values describe where the part stands when the group is at its map placement. A crossbuck counts from its crossing object. The location sign and bridge adapters require a unit quaternion and perform the game map/world coordinate conversion.
+
+A fixed placement of a part that can join or leave a group also accepts `separatePart`. Use `true` for a separate part with position and rotation in map coordinates. Use `false` for a member with values relative to its group. If the field is absent, Scene Patcher uses the membership from the map's placements. Scene Patcher writes the result when you place the part and uses that result on reload regardless of the scene patch file or load order. Removing the placement restores the map's membership and the part's unedited placement.
 
 A track-following placement accepts only these members:
 
@@ -778,7 +780,7 @@ When Save writes the scene patch file, it uses this order:
 - An entry under `circuits` or `additions`: `approachA`, `island`, `approachB`, `detach`.
 - A span: `from`, `to`.
 - A track location, including a `trackMarker` reference and a `starterPlacement` track: `segment`, `end`, `distance`. A track-following `track` that names an endpoint contains only `node`, and a detach object contains only `detach`.
-- `placement`: `mode`, `position`, `track`, `offset`, `rotation`. A fixed placement uses `mode`, `position`, `rotation`; a track-following placement uses `mode`, `track`, `offset`, `rotation`.
+- `placement` uses `mode`, `position`, and `rotation` for fixed placement, with optional `separatePart` on eligible parts. Track-following placement uses `mode`, `track`, `offset`, and `rotation`.
 - The values of a modification's `dependsOn` are in ordinal order, duplicates kept, when `dependsOn` is an array of strings; otherwise `dependsOn` keeps its source form, including the member order inside its items.
 - Every other array keeps its source order.
 - In every object, unknown members follow the known members, in ordinal name order. This applies at every depth, including inside unknown objects and inside the objects of unknown arrays.

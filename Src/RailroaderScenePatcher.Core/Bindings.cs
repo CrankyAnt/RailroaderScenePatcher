@@ -493,13 +493,15 @@ namespace RailroaderScenePatcher.Core {
             holds = partHolds;
         }
         internal object GroupOf(object target) => groups?.MarkerGroup(target);
-        public Placement FramePlacement(object target) => GroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
+        IPartMembershipWorld Membership => groups as IPartMembershipWorld;
+        object PartGroupOf(object target) => Membership?.PartGroup(target) ?? GroupOf(target);
+        public Placement FramePlacement(object target) => PartGroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
         public Placement Recorded(object target, Placement inMap) {
-            var group = GroupOf(target);
-            return group == null || inMap == null ? inMap : holds.Recorded(groups, group, inMap);
+            var group = PartGroupOf(target);
+            return group == null ? inMap : OwnPlacement.Recorded(groups, holds, target, group, inMap, Membership?.IsSeparatePart(target) == true);
         }
         public Placement InMap(object target, Placement recorded) {
-            var group = GroupOf(target);
+            var group = recorded?.SeparatePart == false ? PartGroupOf(target) : GroupOf(target);
             return group == null || placed?.Contains(target) == true ? recorded : OwnPlacement.InMap(groups, holds, group, recorded);
         }
         public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
@@ -520,34 +522,38 @@ namespace RailroaderScenePatcher.Core {
         public void Preflight(object target) => relationship.Preflight(target);
         public void CheckRelationships(object target, ObjectState state) {
             relationship.CheckRelationships(target, state);
+            OwnPlacement.CheckMembership(groups, target, state?.Placement);
         }
         internal void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
             relationship.CheckRelationships(target, state, priorRenames);
-        sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Authored; }
+        sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Authored; internal bool? Membership; }
         public object Capture(object target) => new Taken {
             Inner = relationship.Capture(target), Placed = placed?.Contains(target) == true,
-            Group = holds?.GroupOf(target), Held = holds?.Of(target), Authored = holds?.AuthoredOf(target)
+            Group = holds?.GroupOf(target), Held = holds?.Of(target), Authored = holds?.AuthoredOf(target), Membership = Membership?.PartMembership(target)
         };
         public ObjectState Read(object target) {
             var state = relationship.Read(target);
             var group = GroupOf(target);
-            return group == null || placed?.Contains(target) == true ? state
-                : state.At(OwnPlacement.Read(groups, holds, target, group, state.Placement, groups.MarkerParentPlacement(target)));
+            if (placed?.Contains(target) == true) return state;
+            var placement = group == null ? state.Placement : OwnPlacement.Read(groups, holds, target, group, state.Placement, groups.MarkerParentPlacement(target));
+            return state.At(OwnPlacement.WithMembership(groups, holds, target, placement, Membership?.IsSeparatePart(target) == true));
         }
         // The applied state decides whether the track sets the marker's place from now on: only a track-following
         // placement does; a fixed placement or none leaves the marker's place to its object.
         public void Apply(object target, ObjectState state) {
             var desired = state.Placement;
-            var group = desired == null ? null : GroupOf(target);
+            OwnPlacement.ApplyMembership(groups, target, desired);
+            var group = desired == null ? null : PartGroupOf(target);
+            var separate = Membership?.IsSeparatePart(target) == true;
             Placement authored = null;
-            if (group != null && desired.Frame == null && desired.Following == null) {
+            if (group != null && desired.Frame == null && desired.Following == null && !desired.AuthoredPart) {
                 var parent = groups.MarkerParentPlacement(target);
                 authored = holds.AuthoredOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
-                state = state.At(OwnPlacement.InMap(groups, holds, group, desired));
+                if (!separate) state = state.At(OwnPlacement.InMap(groups, holds, group, desired));
             }
             masks.Write(target, () => relationship.Apply(target, state));
             if (desired == null) return;
-            holds?.Set(target, authored == null ? null : desired, group, authored);
+            holds?.Set(target, authored == null ? null : desired, group, authored, separatePart: separate);
             placed?.Set(target, world, desired.Following != null);
         }
         public void ApplyFollowUpdate(object target, ObjectState state) {
@@ -556,12 +562,17 @@ namespace RailroaderScenePatcher.Core {
         }
         public bool Restore(object target, object snapshot) {
             var taken = (Taken)snapshot;
+            Membership?.SetPartMembership(target, taken.Membership);
             var restored = masks.Restore(target, () => relationship.Restore(target, taken.Inner));
-            holds?.Set(target, taken.Held, taken.Group, taken.Authored);
+            holds?.Set(target, taken.Held, taken.Group, taken.Authored, separatePart: Membership?.IsSeparatePart(target) == true);
             placed?.Set(target, world, taken.Placed);
             return restored;
         }
-        public void Release(object target) { holds?.Set(target, null); placed?.Set(target, world, false); }
+        public void Release(object target) {
+            Membership?.SetPartMembership(target, null);
+            holds?.Set(target, null);
+            placed?.Set(target, world, false);
+        }
         public bool Unsettled(object target) => false;
     }
     // State that a marker's consumer derives from the marker's location and the object's placement, such as generated geometry.

@@ -123,7 +123,22 @@ class FakeRegistration { public FakeCuller Culler; public CullerKind Kind; publi
 // Controlled world: map coordinates are scene coordinates plus Origin on X. A culling refresh moves every culler of an
 // active group to where it stands; a disabled group holds no culling registration. The world runs the real own-culling
 // controller over controlled cullers, culling managers, renderers and lists.
-class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisposable, IDisableRefusal, IGroupActivityRefusal {
+class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisposable, IDisableRefusal, IGroupActivityRefusal, IPartMembershipWorld {
+    public bool SupportsMembership;
+    public readonly HashSet<object> MapSeparate = new HashSet<object>();
+    readonly Dictionary<object, bool> membership = new Dictionary<object, bool>();
+    public object PartGroup(object part) => SupportsMembership && part is FakePart child ? child.Group : null;
+    public bool? PartMembership(object part) => membership.TryGetValue(part, out var separate) ? separate : (bool?)null;
+    public bool IsSeparatePart(object part) => PartMembership(part) ?? (MapSeparate.Contains(part) || part is FakePart child && child.Parent != null && IsSeparatePart(child.Parent));
+    public void SetPartMembership(object part, bool? separate) {
+        if (separate.HasValue) membership[part] = separate.Value;
+        else membership.Remove(part);
+    }
+    public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) {
+        if (PartGroup(part) is not FakeGroup group) return null;
+        return group.Parts.Any(peer => !ReferenceEquals(part, peer) && (!Below(peer, part) || held(peer)) && !IsSeparatePart(peer) &&
+            !SceneObjectRules.WithinGroupRange(inMap.Position, Map(ScenePosition(peer))));
+    }
     // A group the group rule finds holding track markers takes no activity, as GroupWorld refuses it.
     public string GroupActivityRefusal(object group) => GroupVerdict(PathOf(group))?.HoldsTrackMarkers == true ? SceneObjectRules.MarkerActivityRefusal : null;
     // Why an explicit disable cannot hold, as GroupWorld refuses it while the game's switch members are unavailable.
@@ -244,7 +259,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         var group = (FakeGroup)target;
         var regions = Culling.Regions(group);
         return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), Constructions.Enabled(group) ?? Authored(group)),
-            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Authored(p), p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated)),
+            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Authored(p), p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
             group.Cullers.Select(c => new GroupCuller(c.Id, c.Registered == null ? null : Map(c.Registered), Map(CullerAt(group, c)), c.Radius, c.Authored, (object)c.On ?? group, Listed(c), c.Kind, c, regions.Where(r => ReferenceEquals(r.Culler, c)))), group.Parent, group.RootCulling,
             group.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, true, group.Active, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, c.Follows)), group.Scenery);
     }
@@ -266,8 +281,10 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     }
     public void SetPlacement(object target, Placement placement) {
         Mutations++; var group = (FakeGroup)target;
+        var kept = group.Parts.Where(IsSeparatePart).Select(part => (part, ObservePart(part).Part.Placement)).ToArray();
         group.Position = SceneOf(placement.Position);
         group.Rotation = (double[])placement.Rotation.Clone();
+        foreach (var (part, previous) in kept) SetPartPlacement(part, previous);
         // A part left behind once follows the root again at the next placement, unless the injection keeps it behind.
         if (behind != null && !KeepPartBehind) { group.Parts[0].Offset = behind; behind = null; }
         else if (LeavePartBehind && behind == null) { behind = group.Parts[0].Offset; group.Parts[0].Offset = new[] { 9.0, 9, 9 }; LeavePartBehind = false; }
@@ -329,7 +346,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;
         var parent = part.Parent == null ? new Placement(Map(group.Position), (double[])group.Rotation.Clone()) : new Placement(Map(ScenePosition(part.Parent)), Turn.Multiply(group.Rotation, part.Parent.Rotation));
-        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? Authored(part)), group, Observe(group), (object)part.Parent ?? group, parent);
+        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? Authored(part)), group, Observe(group), (object)part.Parent ?? group, parent, IsSeparatePart(part));
     }
     public void SetPartActive(object target, bool active) {
         Mutations++; var part = (FakePart)target;
