@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core;
 // A controlled scene hierarchy: names, the components on each object, and whether it renders, collides or lights.
 class Node : IHierarchyNode {
     public string Name { get; set; }
-    public IHierarchyNode Parent { get; private set; }
+    public IHierarchyNode Parent { get; set; }
     public bool DirectionalLight { get; set; }
     public bool Collider { get; set; }
     public bool PatcherOwned { get; set; }
@@ -21,6 +21,9 @@ class Node : IHierarchyNode {
     public bool LodLevel { get; set; }
     public bool Animated { get; set; }
     public string MarkerId { get; set; }
+    public string MarkerType { get; set; }
+    public string SynchronizedText { get; set; }
+    public int? Layer { get; set; }
     public IReadOnlyList<string> Components => Own;
     public IReadOnlyList<IHierarchyNode> Children {
         get { foreach (var child in Kids) child.Parent = this; return Kids; }

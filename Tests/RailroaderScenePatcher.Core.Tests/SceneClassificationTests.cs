@@ -11,6 +11,8 @@ static class SceneClassificationTests {
     static void Check(bool value, string message) { if (!value) throw new Exception("Scene classification: " + message); }
 
     public static void Run() {
+        ClassificationFollowsCharacteristics();
+        SignKindsFollowObservedFields();
         var map = new BaseMapFixture();
         // Set to write the reviewed outcomes into the fixture, or to print the readout of every object.
         if (Environment.GetEnvironmentVariable("RSP_FIXTURE_WRITE") == "1") { map.WriteExpected(); map = new BaseMapFixture(); }
@@ -24,6 +26,70 @@ static class SceneClassificationTests {
         PlacesFallTogether(map);
         FictionalObjects();
         Console.WriteLine("PASS: scene classification");
+    }
+
+    static void ClassificationFollowsCharacteristics() {
+        foreach (var (family, own, category, kind) in new[] {
+            (SceneFamilies.Milepost, new[] { SceneObjectRules.Milepost }, "Mileposts", (string)null),
+            (SceneFamilies.SpawnPoint, new[] { "Character.SpawnPoint" }, "Spawn point", (string)null),
+            (SceneFamilies.StationMapIcon, new[] { "UI.Map.MapIcon" }, "Station map icon", (string)null),
+            (SceneFamilies.StarterPlacement, Array.Empty<string>(), "Starter placement", (string)null),
+            (SceneFamilies.CrossingController, new[] { SceneObjectRules.CrossingController }, "Grade crossing", (string)null),
+            (SceneFamilies.CrossingPad, new[] { SceneObjectRules.PadBuilder, SceneObjectRules.Marker }, "Grade crossing", (string)null),
+            (SceneFamilies.CrossingMast, new[] { ExistingEquipmentScene.MastComponent }, "Grade crossing", (string)null),
+            (SceneFamilies.CrossingBell, new[] { ExistingEquipmentScene.BellComponent }, "Grade crossing", (string)null),
+            (SceneFamilies.TrackSpan, new[] { "Track.TrackSpan" }, "Grade crossing", (string)null),
+            (SceneFamilies.LocationSign, new[] { "Helpers.TextSynchronizer", SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.CircleMapMask" }, "Sign", "Location signs"),
+            (SceneFamilies.Bridge, new[] { SceneObjectRules.RendererCuller }, "Bridge", "Rail bridges"),
+            (SceneFamilies.BridgeConstruction, new[] { SceneObjectRules.ConstructionController }, "Bridge", "Rail bridges"),
+            (SceneFamilies.SceneObject, new[] { SceneObjectRules.LakeSurface }, "Water", "Lake surfaces"),
+            (SceneFamilies.SceneObject, new[] { SceneObjectRules.StoragePile }, "Storage display", "Storage piles"),
+            (SceneFamilies.SceneObject, new[] { SceneObjectRules.LogPond }, "Storage display", "Log ponds"),
+        }) {
+            foreach (var name in new[] { "Loc: Crossing Bridge", "Renamed object" }) {
+                var row = new SceneObservation(new object(), new TargetIdentity("Map", "World/Objects/" + name, "UnityEngine.Transform"),
+                    family, true, new double[3], new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+                    "Placement", holderPath: family == SceneFamilies.TrackSpan ? "World/Objects/Holder" : null);
+                var found = SceneObjectRules.ClassOf(row, new Node(name).With(own));
+                Check(found.Category == category && found.Kind == kind, family + " named " + name + " should be " + category + " / " + kind + " (got " + found + ")");
+            }
+        }
+        foreach (var (name, components, heldName, expected) in new[] {
+            ("Speed Sign", Array.Empty<string>(), "Station Sign", "Sign / Speed signs"),
+            ("Platform", Array.Empty<string>(), "Mill", "Platform"),
+            ("Platform", new[] { "UnityEngine.Light" }, "Spotlight Outdoor", "Lights / Spotlight Outdoor"),
+            ("Pavilion", Array.Empty<string>(), "Mill", "Industry building"),
+        }) {
+            var node = new Node(name, new Node("Holder", new Node(heldName))).With(components);
+            var found = SceneObjectRules.ClassOf(node, "Objects/" + name);
+            Check(found.ToString() == expected, "held names fill the open fields of " + name + " (got " + found + ")");
+        }
+    }
+
+    static void SignKindsFollowObservedFields() {
+        foreach (var (components, type, text, layer, kind) in new[] {
+            (new[] { Culler, SceneObjectRules.CircleMask, SceneObjectRules.TextSynchronizer }, (string)null, "Ela", 0, "Location signs"),
+            (new[] { Culler, Marker, Relative, SceneObjectRules.TextSynchronizer }, "Generic", "25", 0, "Speed signs"),
+            (new[] { Marker, Relative }, "Generic", (string)null, 4, "Whistle signs"),
+            (new[] { SceneObjectRules.TextSynchronizer }, (string)null, "Ela", 0, "Station signs"),
+        }) {
+            foreach (var name in new[] { "Rail Bridge", "Renamed object" }) {
+                var node = new Node(name) { MarkerType = type, SynchronizedText = text, Layer = layer }.With(components);
+                var family = type == "Generic" ? SceneFamilies.TrackMarker : SceneFamilies.SceneObject;
+                var found = SceneObjectRules.ClassOf(node, "Objects/" + name, family, false);
+                Check(found.Category == "Sign" && found.Kind == kind, name + " with observed sign facts should be Sign / " + kind + " (got " + found + ")");
+            }
+        }
+        foreach (var (name, expected) in new[] { ("Speed - Ela", "Sign / Speed signs"), ("Renamed object", "Track marker") }) {
+            var node = new Node(name) { MarkerType = "Generic", SynchronizedText = "not a speed", Layer = 0 }
+                .With(Culler, Marker, Relative, SceneObjectRules.TextSynchronizer);
+            var found = SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false);
+            Check(found.ToString() == expected, "without a speed in the synchronized text, only the matching name supplies the sign kind");
+            node.SynchronizedText = "25";
+            node.With(SceneObjectRules.CircleMask);
+            Check(SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
+                "the circle mask does not establish a speed sign");
+        }
     }
 
     static void Readout(BaseMapFixture map) {
@@ -64,7 +130,7 @@ static class SceneClassificationTests {
 
     static void NothingLandsInACatchAll(BaseMapFixture map) {
         var lost = map.Objects.Where(o => o.Listed && !o.ChildObject && (!map.ClassOf(o).Recognised || map.Places.Of(o.Path, o.At) == null)).Select(o => o.Path).ToArray();
-        Check(lost.Length == 0, "no listed object is left without a category or a place: " + String.Join(", ", lost));
+        Check(lost.Length == 0, "every listed object has a category and a place: " + String.Join(", ", lost));
     }
 
     // Every listed object whose category differs from the one it had before the generic rules, by the rule that
@@ -178,10 +244,6 @@ static class SceneClassificationTests {
             if (kind != null && found.Category != (kind.EndsWith("bridges", StringComparison.Ordinal) ? "Bridge" : "Sign")) wrong.Add(o.Path + ": category " + found.Category);
         }
         // The pavilions of Sylva and Connelly are industry buildings without a kind: there is no Pavilion kind.
-        foreach (var path in new[] { "World/Large Scenery/Sylva/Sylva Culled", "World/Large Scenery/Whittier/Connelly Culled" }) {
-            var found = map.ClassOf(map.Objects.Single(o => o.Path == path));
-            if (found.Category != SceneObjectCategories.IndustryBuilding || found.Kind != null) wrong.Add(path + ": " + found + ", expected Industry building without a kind");
-        }
         Check(!map.Objects.Where(o => o.Listed && !o.ChildObject).Any(o => map.ClassOf(o).Kind == "Pavilion"), "no listed object has the Pavilion kind");
         Check(wrong.Count == 0, "bridges and signs take the kind their names say: " + String.Join(" | ", wrong.Take(10)));
         // The towns of the map data: an object in a town's folder stands at that town, unless its own name or a folder
@@ -253,7 +315,7 @@ static class SceneClassificationTests {
             Below("World/Large Scenery/Judson/Judson Pulpwood/Pulpwood Pile P1", "Scenery.Pile"),
             Fiction("World/Large Scenery/Judson/Judson Lumber Mill", Baked, -9030, -2980, "Industry building / Lumber Mill @ Judson"),
             Below("World/Large Scenery/Judson/Judson Lumber Mill/Shed", Mesh),
-            // A building named after its place alone is what it holds.
+            // The held pavilions give the group a category when its own name leaves it open.
             Fiction("World/Large Scenery/Judson/Judson Culled", Baked, -9040, -2970, "Industry building @ Judson", "Helpers.SimpleCuller"),
             Below("World/Large Scenery/Judson/Judson Culled/Pavilion", Mesh), Below("World/Large Scenery/Judson/Judson Culled/Pavilion (1)", Mesh),
             // A road bridge, a rail bridge and a railroad service building of a new make.

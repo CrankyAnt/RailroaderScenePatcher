@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using RailroaderScenePatcher.Core;
 using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
 
@@ -12,12 +11,6 @@ namespace RailroaderScenePatcher {
     internal static partial class OutlinerGrouping {
         const string ControllerFamily = SceneFamilies.CrossingController, MastFamily = SceneFamilies.CrossingMast, BellFamily = SceneFamilies.CrossingBell,
             PadFamily = SceneFamilies.CrossingPad, SpanFamily = SceneFamilies.TrackSpan;
-        static readonly Regex CrossingWord = new Regex(@"crossing", RegexOptions.IgnoreCase);
-        const string Scenery = "World/Large Scenery/";
-        // World, World/Large Scenery and a place's own object directly below it stop every upward walk for a crossing.
-        static bool IsPlaceLevel(string path) =>
-            String.IsNullOrEmpty(path) || path == "World" || path == "World/Large Scenery"
-            || path.StartsWith(Scenery, StringComparison.Ordinal) && path.IndexOf('/', Scenery.Length) < 0;
         static readonly HashSet<string> CrossingEquipmentFamilies = new HashSet<string>(StringComparer.Ordinal) {
             MastFamily, BellFamily, PadFamily
         };
@@ -32,7 +25,7 @@ namespace RailroaderScenePatcher {
 
         static bool IsCrossbuck(SceneObservation r) => SceneObjectRules.IsCrossbuck(r);
         static bool CanJoinCrossing(SceneObservation r) =>
-            r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r) || SceneObjectRules.IsCrossingTrackMarker(r));
+            r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r));
 
         // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
         static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
@@ -69,15 +62,15 @@ namespace RailroaderScenePatcher {
         }
 
         // A protected crossing: the crossing controller is the clickable parent row. It holds its detection spans and the
-        // members below it: masts, the bell, pads, and crossing track markers. Its own
-        // crossing folder, the folder directly above it when that folder says "crossing" and holds no other controller,
-        // adds the members that stand directly in that folder. No folder further up absorbs anything.
+        // members below it: masts, the bell and pads. A holder with one controller can also hold crossing equipment
+        // directly beside it.
         static void GroupProtectedCrossings(BuildContext b) {
             var controllers = b.Entries.Where(e => e.Family == ControllerFamily && e.HolderPath == null).ToArray();
             var controllersPerFolder = controllers.GroupBy(c => new ScenePath(c.Identity.Scene, Parent(c.Identity.Path))).ToDictionary(g => g.Key, g => g.Count());
             string OwnFolder(SceneObservation c) {
                 var folder = Parent(c.Identity.Path);
-                return !IsPlaceLevel(folder) && CrossingWord.IsMatch(Last(folder)) && controllersPerFolder[new ScenePath(c.Identity.Scene, folder)] == 1 ? folder : null;
+                if (folder == null || controllersPerFolder[new ScenePath(c.Identity.Scene, folder)] != 1) return null;
+                return ReadFacts(c, SceneObjectRules.CrossingMayShareHolder) ? folder : null;
             }
             var ownFolders = controllers.ToDictionary(c => c, OwnFolder);
             SceneObservation ControllerOf(SceneObservation r) {
@@ -110,8 +103,7 @@ namespace RailroaderScenePatcher {
         // The key of the node of the crossing whose crossing object stands at the path.
         internal static string CrossingNodeKey(string scene, string path, string padMarkerId) => "crossing\n" + scene + "\n" + path + "\n" + padMarkerId;
         // An unprotected crossing: the crossing object that holds crossbucks or pads becomes a node named with its game
-        // name, holding its crossbucks, pads and crossing track markers. Crossings that share one crossing path are told
-        // apart by pad marker ID: each crossbuck names its pad's marker ID, and each pad and track marker carries its own.
+        // name, holding its crossbucks and pads. Crossings that share one crossing path are told apart by pad marker ID.
         // A member in a shared crossing whose ID matches no crossbuck stays in a node of the shared path alone, logged.
         // The inventory entry of the crossing object, where it is listed, is the node's row: a click on the node inspects
         // the crossing object, which moves the crossing as a whole.
@@ -120,7 +112,7 @@ namespace RailroaderScenePatcher {
             var sharedPadIds = new Dictionary<ScenePath, HashSet<string>>();
             foreach (var e in b.Entries.Where(e => IsCrossbuck(e) || e.Family == PadFamily)) {
                 var parent = Parent(e.Identity.Path);
-                if (IsPlaceLevel(parent)) continue;
+                if (parent == null) continue;
                 var crossing = new ScenePath(e.Identity.Scene, parent);
                 crossingObjects.Add(crossing);
                 if (IsCrossbuck(e) && !String.IsNullOrEmpty(e.Identity.PadMarkerId)) {
@@ -131,7 +123,7 @@ namespace RailroaderScenePatcher {
             var crossings = new Dictionary<(ScenePath, string), UnprotectedCrossing>();
             foreach (var u in b.Units) {
                 var r = u.Row;
-                if (r == null || !(IsCrossbuck(r) || r.Family == PadFamily || SceneObjectRules.IsCrossingTrackMarker(r))) continue;
+                if (r == null || !(IsCrossbuck(r) || r.Family == PadFamily)) continue;
                 var crossing = new ScenePath(r.Identity.Scene, Parent(r.Identity.Path));
                 if (!crossingObjects.Contains(crossing)) continue;
                 string padMarkerId = null;

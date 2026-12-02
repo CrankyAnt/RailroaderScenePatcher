@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace RailroaderScenePatcher.Core {
     // One loaded scene object as the scene object rule reads it: its name, the components on it, and its children.
@@ -30,6 +30,9 @@ namespace RailroaderScenePatcher.Core {
         // The id of the track marker on this object itself, or null without one. Read only for the crossing pads of an
         // unprotected crossing.
         string MarkerId { get; }
+        string MarkerType { get; }
+        string SynchronizedText { get; }
+        int? Layer { get; }
         IReadOnlyList<IHierarchyNode> Children { get; }
     }
     public enum PartDisposition { Part, ExistingFamily, NotListed }
@@ -69,7 +72,7 @@ namespace RailroaderScenePatcher.Core {
         // recognises, and for an object that is no group.
         public string Category { get; internal set; }
         public string Subcategory { get; internal set; }
-        // Whether the group is a rail bridge or a road bridge for its edits (SceneObjectRules.RailBridge, RoadBridge).
+        // The bridge evidence for the group's edits. Its outliner kind can also come from a name.
         public BridgeKind Bridge { get; internal set; }
         // A crossbuck of an unprotected crossing: a group of its own under Grade crossing, whose models are no parts.
         public bool Crossbuck { get; internal set; }
@@ -190,12 +193,12 @@ namespace RailroaderScenePatcher.Core {
                 var categoryPath = world.Name + "/" + category.Name;
                 var rule = !category.Serialized || category.Components.Any(Generators.Contains) ? RuntimeObject : ScopeExclusion(category);
                 if (rule == null && GroupItself(category)) {
-                    Candidate(null, category, categoryPath, verdicts);
+                    Candidate(category, categoryPath, verdicts);
                     continue;
                 }
-                foreach (var (town, root, path) in Roots(category, categoryPath)) {
+                foreach (var (root, path) in Roots(category, categoryPath)) {
                     if (rule != null) verdicts.Add(new SceneObjectVerdict(root, path, GroupDisposition.NotListed, rule));
-                    else Candidate(town, root, path, verdicts);
+                    else Candidate(root, path, verdicts);
                 }
             }
             // A group stands under the category the generic rules give it, whatever supports it. A listed group that
@@ -204,42 +207,115 @@ namespace RailroaderScenePatcher.Core {
             foreach (var verdict in verdicts) {
                 if (verdict.Category != null || (verdict.Disposition != GroupDisposition.Group && verdict.Disposition != GroupDisposition.InspectionOnly)) continue;
                 var found = ClassOf(verdict.Node, verdict.Path);
-                if (found.Recognised || verdict.Disposition == GroupDisposition.Group) { verdict.Category = found.Category; verdict.Subcategory = found.Category == SceneObjectCategories.Bridge ? found.Kind : null; }
+                if (found.Recognised || verdict.Disposition == GroupDisposition.Group) {
+                    verdict.Category = found.Category;
+                    verdict.Subcategory = found.Category == SceneObjectCategories.Bridge ? found.Kind : null;
+                }
             }
             return verdicts;
         }
-        // The category and kind of a top scene object, from its components, its name and what stands below it.
-        public static SceneClass ClassOf(IHierarchyNode node, string path, Func<string, string> stripPlaces = null) {
+        public static SceneClass ClassOf(IHierarchyNode node, string path, Func<string, string> stripPlaces = null) =>
+            ClassOf(node, path, Family, false, stripPlaces);
+
+        static SceneClass BridgeClass(BridgeKind bridge) => bridge == BridgeKind.None ? null : SceneClassification.Class(
+            SceneObjectCategories.Bridge, bridge == BridgeKind.Road ? SceneObjectCategories.RoadBridges : SceneObjectCategories.RailBridges);
+
+        public static SceneClass ClassOf(SceneObservation row, IHierarchyNode node, Func<string, string> stripPlaces = null) {
+            var found = BridgeClass(row.Bridge) ?? ClassOf(node, row.Identity.Path, row.Family, row.HolderPath != null || row.PatcherOwnedSpan, stripPlaces);
+            return row.Category != null && (row.Category != found.Category || node == null && row.Subcategory != null)
+                ? SceneClassification.Class(row.Category, row.Subcategory) : found;
+        }
+
+        public const string TextSynchronizer = "Helpers.TextSynchronizer";
+        public const string CircleMask = "Map.Runtime.MaskComponents.CircleMapMask";
+        const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer", CarLoader = "RollingStock.CarContentSwapper", Light = "UnityEngine.Light";
+        const string SpeedSigns = "Speed signs", WhistleSigns = "Whistle signs", StationSigns = "Station signs";
+
+        public static bool LocationSign(IHierarchyNode node) => node.Components.Contains(RendererCuller)
+            && node.Components.Contains(CircleMask) && !node.Components.Contains(Marker);
+
+        static SceneClass OwnSign(IHierarchyNode node) {
+            if (LocationSign(node)) return SceneClassification.Class(SceneObjectCategories.Sign, SceneClassification.LocationSigns);
+            var own = node.Components;
+            if (own.Contains(TextSynchronizer) && !String.IsNullOrWhiteSpace(node.SynchronizedText)) {
+                if (!own.Contains(Marker) && !HoldsGroundMask(own)) return SceneClassification.Class(SceneObjectCategories.Sign, StationSigns);
+                if (own.Contains(Marker) && node.MarkerType == "Generic" && own.Contains(RendererCuller) && !HoldsGroundMask(own)
+                    && Int32.TryParse(node.SynchronizedText, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                    return SceneClassification.Class(SceneObjectCategories.Sign, SpeedSigns);
+            }
+            // Layer 4 is weak evidence. The base-map whistle signs are Generic track-relative markers on this layer.
+            // This rule supplies a category and kind only.
+            return node.Layer == 4 && own.Contains(Marker) && node.MarkerType == "Generic" && own.Contains("Track.TrackRelativePosition") && !own.Contains(TextSynchronizer)
+                ? SceneClassification.Class(SceneObjectCategories.Sign, WhistleSigns) : null;
+        }
+
+        static SceneClass OwnClass(IHierarchyNode node) {
+            var own = node.Components;
+            if (own.Contains(CrossingController)) return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
+            if (own.Contains(LakeSurface)) return SceneClassification.Class(SceneObjectCategories.Water, SceneClassification.LakeSurfaces);
+            return BridgeClass(BridgeOf(node)) ?? OwnSign(node);
+        }
+
+        static SceneClass FamilyClass(string family, bool crossingSpan) {
+            switch (family) {
+                case SceneFamilies.Milepost: return SceneClassification.Class(SceneClassification.Mileposts, null);
+                case SceneFamilies.SpawnPoint: return SceneClassification.Class(SceneClassification.SpawnPoint, null);
+                case SceneFamilies.StationMapIcon: return SceneClassification.Class(SceneClassification.StationMapIcon, null);
+                case SceneFamilies.StarterPlacement: return SceneClassification.Class(SceneClassification.StarterPlacement, null);
+                case SceneFamilies.LocationSign: return SceneClassification.Class(SceneObjectCategories.Sign, SceneClassification.LocationSigns);
+                case SceneFamilies.Bridge: case SceneFamilies.BridgeConstruction: return BridgeClass(BridgeKind.Rail);
+                case SceneFamilies.CrossingController: case SceneFamilies.CrossingMast: case SceneFamilies.CrossingBell:
+                case SceneFamilies.CrossingPad: case CrossingObjectScene.Family:
+                    return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
+                case SceneFamilies.TrackSpan:
+                    return SceneClassification.Class(crossingSpan ? SceneObjectCategories.GradeCrossing : SceneFamilies.TrackSpan, null);
+                default: return null;
+            }
+        }
+
+        public static SceneClass ClassOf(IHierarchyNode node, string path, string family, bool crossingSpan, Func<string, string> stripPlaces = null) {
+            var certain = FamilyClass(family, crossingSpan) ?? (node == null ? null : OwnClass(node));
+            if (certain != null) return certain;
             var types = new HashSet<string>(StringComparer.Ordinal);
-            Collect(node, types);
-            return SceneClassification.OfGroup(path, node.Components, types, NamesBelow(node), stripPlaces);
-        }
-        // A top scene object's inventory verdict takes precedence when the outliner finds a different category.
-        public static SceneClass ClassOf(SceneObservation row, IEnumerable<string> own, IEnumerable<string> atOrBelow, IEnumerable<string> namesBelow, Func<string, string> stripPlaces) {
-            var found = SceneClassification.Of(row.Family, row.Identity.Path, own, atOrBelow, namesBelow, stripPlaces);
-            return row.Category != null && row.Category != found.Category ? SceneClassification.Class(row.Category, row.Subcategory) : found;
+            if (node != null) Collect(node, types);
+            var scenery = InFamilies(family);
+            if (scenery && types.Contains(LogPond)) return SceneClassification.Class(SceneObjectCategories.StorageDisplay, SceneClassification.LogPonds);
+            if (scenery && (types.Contains(StoragePile) || types.Contains(StorageSynchronizer))) return SceneClassification.Class(SceneObjectCategories.StorageDisplay, SceneClassification.StoragePiles);
+
+            path = ModObjects.Plain(path);
+            var name = node != null ? ModObjects.Plain(node.Name) : path?.Substring(path.LastIndexOf('/') + 1);
+            if (node != null && node.Components.Contains(CarLoader)) return SceneClassification.Fallback(name, types, family, node, stripPlaces, SceneObjectCategories.IndustryBuilding);
+            if (node != null && (node.Components.Contains(Light) || scenery && HoldsOnlyLights(node)))
+                return SceneClassification.Fallback(name, types, family, node, stripPlaces, SceneObjectCategories.Lights);
+            if (node != null && scenery) {
+                var parent = node.Parent;
+                if (parent != null && Unprotected(parent) && Crossbuck(node)) return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
+                var signs = node.Children.Where(child => child.Serialized).Select(OwnSign).ToArray();
+                if (signs.Length != 0 && signs.All(sign => sign != null)) {
+                    var kinds = signs.Select(sign => sign.Kind).Distinct().ToArray();
+                    return kinds.Length == 1 ? SceneClassification.Class(SceneObjectCategories.Sign, kinds[0])
+                        : SceneClassification.Fallback(name, types, family, node, stripPlaces, SceneObjectCategories.Sign);
+                }
+            }
+            if (family == SceneFamilies.TrackMarker && node != null && Ancestors(node).Any(parent => parent.Components.Contains(SetupDescriptor)))
+                return SceneClassification.Class(SceneClassification.TrackMarker, SceneClassification.SetupMarkers);
+            return SceneClassification.Fallback(name, types, family, node, stripPlaces);
         }
 
-        public static bool IsCrossbuck(SceneObservation row) =>
-            InFamilies(row.Family) && row.GroupPath == null && row.Category == SceneObjectCategories.GradeCrossing;
+        static bool HoldsOnlyLights(IHierarchyNode node) => !node.Physical && node.Children.Any(child => child.Serialized && child.Components.Contains(Light))
+            && node.Children.Where(Physical).All(child => child.Components.Contains(Light));
 
-        public static bool IsCrossingTrackMarker(SceneObservation row) {
-            if (row.Family != SceneFamilies.TrackMarker) return false;
-            var path = row.Identity.Path;
-            var name = path.Substring(path.LastIndexOf('/') + 1);
-            return !name.StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal) && SceneClassification.ByName(name)?.Category != SceneObjectCategories.Sign;
+        public static bool IsCrossbuck(SceneObservation row) => row?.Crossbuck == true;
+
+        public static bool CrossingMayShareHolder(IHierarchyNode controller) {
+            var holder = controller?.Parent;
+            return holder == null || (!holder.Components.Contains(WorldTransformer) && !holder.Components.Contains(AreaProgression)
+                && holder.Parent?.Components.Contains(WorldTransformer) != true);
         }
 
         public static string CrossingKind(string family) =>
             family == SceneFamilies.CrossingController ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings;
 
-        public static IEnumerable<string> NamesBelow(IHierarchyNode node) {
-            foreach (var child in node.Children) {
-                if (!child.Serialized) continue;
-                yield return child.Name;
-                foreach (var name in NamesBelow(child)) yield return name;
-            }
-        }
         // A span the game builds from the map's operations data is not serialized and not listed; the spans the patcher
         // adds for a crossing are listed.
         public static bool SpanListed(bool serialized, bool patcherOwned, bool crossingHeld) => serialized || patcherOwned || crossingHeld;
@@ -250,16 +326,16 @@ namespace RailroaderScenePatcher.Core {
             row.Family == SceneFamilies.TrackSpan && row.HolderPath == null && !row.PatcherOwnedSpan;
         // Place folders have area progression controllers among their peers. Objects that carry their own scenery
         // and copied objects can stand beside those folders and are candidates in their own right.
-        static IEnumerable<(string, IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {
+        static IEnumerable<(IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {
             if (!category.Children.Any(child => child.Components.Contains(AreaProgression))) {
-                foreach (var root in category.Children) yield return (null, root, categoryPath + "/" + root.Name);
+                foreach (var root in category.Children) yield return (root, categoryPath + "/" + root.Name);
                 yield break;
             }
             foreach (var town in category.Children) {
                 // A scene object there that is itself an object of the game, such as Almond Bridge, is the top scene object,
                 // and so is a mod object there, such as a part copied from Almond Bridge: it is never a folder of a place.
-                if (GroupItself(town) || town.PatcherOwned) { yield return (town.Name, town, categoryPath + "/" + town.Name); continue; }
-                foreach (var root in town.Children) yield return (town.Name, root, categoryPath + "/" + town.Name + "/" + root.Name);
+                if (GroupItself(town) || town.PatcherOwned) { yield return (town, categoryPath + "/" + town.Name); continue; }
+                foreach (var root in town.Children) yield return (root, categoryPath + "/" + town.Name + "/" + root.Name);
             }
         }
         // A scene object directly below World/Large Scenery that is an object of the game itself and no folder of a
@@ -311,15 +387,6 @@ namespace RailroaderScenePatcher.Core {
             Collect(node, types);
             return types.Contains(Marker);
         }
-        // A road bridge, wherever it stands: a root whose name contains Road Bridge. Its road is native
-        // map data; the bridge carries a renderer culler and its own scene ground mask.
-        public static bool RoadBridge(string name) => name != null && name.IndexOf("Road Bridge", StringComparison.Ordinal) >= 0;
-        // A rail bridge outside Ela, wherever it stands: a root whose name holds the word Bridge and that is no road
-        // bridge, such as Bridge 1, Almond Bridge and Plate Girder Bridge End. The rule is this one's own: the words
-        // the outliner files objects by (SceneClassification) do not decide what a group's edits may do. town is the
-        // name of the scene object below World/Large Scenery it stands in; it decides nothing.
-        static readonly Regex BridgeWord = new Regex(@"\bBridge\b", RegexOptions.CultureInvariant);
-        public static bool RailBridge(string town, string name) => name != null && !RoadBridge(name) && BridgeWord.IsMatch(name);
         // The construction controller of a rail bridge (Game.Mow.TrackConstructionScenery): it switches the objects of
         // its entries on and off by the construction state of the track segments it names, wherever it stands.
         public const string ConstructionController = "Game.Mow.TrackConstructionScenery";
@@ -391,12 +458,17 @@ namespace RailroaderScenePatcher.Core {
             var ids = crossing.Children.Where(Pad).Select(pad => pad.MarkerId).Where(id => !String.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToArray();
             return ids.Length == 1 ? ids[0] : null;
         }
-        static bool RoadStructure(IHierarchyNode node) => node.Components.Contains(RendererCuller)
-            && node.Components.Contains("Map.Runtime.MaskComponents.RectangleMapMask");
+        const string RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";
+        static bool RoadStructure(IHierarchyNode node) => node.Components.Contains(RendererCuller) && node.Components.Contains(RectangleMask)
+            && !node.Components.Contains(ConstructionController);
+        // The controller and culler can share their root. When targets are present, that root must hold them all.
+        static bool OwnBridgeController(IHierarchyNode node) => node.Components.Contains(ConstructionController) && node.Components.Any(Cullers.Contains)
+            && node.ConstructionTargets.All(target => Ancestors(target).Any(parent => Equals(parent, node)));
+        static BridgeKind BridgeOf(IHierarchyNode node) => OwnBridgeController(node) ? BridgeKind.Rail : RoadStructure(node) ? BridgeKind.Road : BridgeKind.None;
         // One or more crossings, or crossings and road bridges.
         static bool CrossingGroupHolder(IHierarchyNode node) =>
             !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadStructure(child));
-        static void Candidate(string town, IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts) {
+        static void Candidate(IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts) {
             if (!node.Serialized) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, RuntimeObject)); return; }
             var scope = ScopeExclusion(node);
             if (scope != null) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, scope)); return; }
@@ -409,7 +481,7 @@ namespace RailroaderScenePatcher.Core {
             // a modification that names it fails with its reason.
             var container = GroupHolder(node);
             if (container) verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.GroupHolder, GroupHolderRule));
-            if (container || CrossingGroupHolder(node)) { foreach (var child in node.Children) Candidate(town, child, path + "/" + child.Name, verdicts); return; }
+            if (container || CrossingGroupHolder(node)) { foreach (var child in node.Children) Candidate(child, path + "/" + child.Name, verdicts); return; }
             if (Unprotected(node)) {
                 var pad = PadMarkerId(node);
                 foreach (var child in node.Children) {
@@ -426,18 +498,14 @@ namespace RailroaderScenePatcher.Core {
             }
             // Physical presence comes first: an object without a renderer, collider or light is not listed, whatever it holds.
             if (!Physical(node)) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, NoPhysicalPresence)); return; }
-            // A bridge is a bridge by this rule wherever it stands, as the road bridges below the World/Roads
-            // holders are. Its category in the outliner follows from it, not the other way round.
-            var road = RoadBridge(node.Name);
-            var rail = RailBridge(town, node.Name);
             // A supported rail bridge construction holds its own construction controller; any other group holding one is left out.
-            var integratedController = node.Components.Contains(ConstructionController) && node.Components.Any(Cullers.Contains);
-            var excluded = FirstExclusion(node, integratedController ? ConstructionController : null);
+            var bridge = BridgeOf(node);
+            var excluded = FirstExclusion(node, bridge == BridgeKind.Rail ? ConstructionController : null);
             var reason = excluded?.Reason ?? (HasNativeDescendant(node) ? GroupContainsNativeData : null);
             var verdict = reason == null ? new SceneObjectVerdict(node, path, GroupDisposition.Group, null)
                 : new SceneObjectVerdict(node, path, GroupDisposition.InspectionOnly, reason, true);
             verdict.HoldsTrackMarkers = HoldsTrackMarker(node);
-            if (road || rail) { verdict.Category = SceneObjectCategories.Bridge; verdict.Subcategory = road ? SceneObjectCategories.RoadBridges : SceneObjectCategories.RailBridges; verdict.Bridge = road ? BridgeKind.Road : BridgeKind.Rail; }
+            verdict.Bridge = bridge;
             verdicts.Add(verdict);
         }
         // A renderer, collider or light at or below the node, or a storage pile, on an object the scene serializes. What
@@ -582,10 +650,11 @@ namespace RailroaderScenePatcher.Core {
         public const string GroundMasks = "Map.Runtime.MaskComponents.";
         public static bool HoldsGroundMask(IEnumerable<string> components) => components != null && components.Any(type => type != null && type.StartsWith(GroundMasks, StringComparison.Ordinal));
         // The first exclusion, in the order of the list, that a component at or below the node matches.
-        static Exclusion FirstExclusion(IHierarchyNode node, string allowed = null) {
+        static Exclusion FirstExclusion(IHierarchyNode node, string allowedOnRoot) {
             var types = new HashSet<string>(StringComparer.Ordinal);
-            Collect(node, types);
-            return Exclusions.FirstOrDefault(e => e.Component != allowed && types.Any(e.Matches));
+            foreach (var type in node.Components) if (type != null && type != allowedOnRoot) types.Add(type);
+            foreach (var child in node.Children) Collect(child, types);
+            return Exclusions.FirstOrDefault(e => types.Any(e.Matches));
         }
         // Only the scene's own objects count, so a group's reason does not change with what the game builds while it runs.
         static void Collect(IHierarchyNode node, HashSet<string> types) {

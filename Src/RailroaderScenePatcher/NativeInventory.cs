@@ -732,7 +732,7 @@ namespace RailroaderScenePatcher {
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
                 originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
-                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c));
+                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

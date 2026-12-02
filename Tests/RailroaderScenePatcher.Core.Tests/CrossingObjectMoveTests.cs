@@ -211,7 +211,7 @@ static class CrossingObjectMoveTests {
             if (n.IsCrossing) return new SceneObservation(n, CrossingObjectScene.Identity(Scene, n.Path, Shared(n)), CrossingObjectScene.Family, n.Active, at.Position, at.Rotation,
                 new string[0], new string[0], new string[0], CommandBand.CrossingObjectOperations, category: SceneObjectCategories.GradeCrossing);
             if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(n.Parent)), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
-                new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations, category: SceneObjectCategories.GradeCrossing);
+                new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations, category: SceneObjectCategories.GradeCrossing, crossbuck: true);
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
                 new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], CommandBand.PadOperations);
         }

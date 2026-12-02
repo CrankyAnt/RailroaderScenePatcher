@@ -59,14 +59,18 @@ sealed class BaseMapFixture {
             if (first.TryGetValue(path, out var found)) return found;
             var slash = path.LastIndexOf('/');
             var made = new Node(path.Substring(slash + 1)); made.Own.Add("UnityEngine.Transform");
-            At(path.Substring(0, slash)).Kids.Add(made);
+            var parent = At(path.Substring(0, slash));
+            parent.Kids.Add(made); made.Parent = parent;
             return first[path] = made;
         }
         var taken = new HashSet<string>();
         foreach (var o in Objects.Where(o => o.Path.StartsWith("World/", StringComparison.Ordinal)).OrderBy(o => o.Path.Count(c => c == '/')).ThenBy(o => o.Path, StringComparer.Ordinal)) {
             Node node;
             if (taken.Add(o.Path)) node = At(o.Path);
-            else { var slash = o.Path.LastIndexOf('/'); node = new Node(o.Name); node.Own.Add("UnityEngine.Transform"); At(o.Path.Substring(0, slash)).Kids.Add(node); }
+            else {
+                var slash = o.Path.LastIndexOf('/'); var parent = At(o.Path.Substring(0, slash));
+                node = new Node(o.Name) { Parent = parent }; node.Own.Add("UnityEngine.Transform"); parent.Kids.Add(node);
+            }
             node.Own.AddRange(o.Components);
             node.HasFamily = o.Listed && o.Family != null && !SceneObjectRules.InFamilies(o.Family);
             // The dump does not record the renderers below an object that another family lists, such as a sign's
@@ -78,13 +82,13 @@ sealed class BaseMapFixture {
         Verdicts = SceneObjectRules.Classify(World);
     }
 
-    static void Below(IHierarchyNode node, HashSet<string> types) { foreach (var type in node.Components) types.Add(type); foreach (var child in node.Children) Below(child, types); }
     // The category and kind the generic rules give a listed object that is no part.
     public SceneClass ClassOf(BaseMapObject o) {
-        if (o.Node == null) return SceneClassification.Of(o.Family, o.Path, o.Components, o.Components, null, Places.StripPlaces);
-        if (o.TopSceneObject) return SceneObjectRules.ClassOf(o.Node, o.Path, Places.StripPlaces);
-        var types = new HashSet<string>(); Below(o.Node, types);
-        return SceneClassification.Of(o.Family, o.Path, o.Node.Components, types, SceneObjectRules.NamesBelow(o.Node), Places.StripPlaces);
+        var node = o.Node ?? new Node(o.Name).With(o.Components);
+        var crossingSpan = false;
+        if (o.Family == SceneFamilies.TrackSpan)
+            for (var parent = node.Parent; parent != null; parent = parent.Parent) crossingSpan |= parent.Components.Contains(SceneObjectRules.CrossingController);
+        return SceneObjectRules.ClassOf(node, o.Path, o.Family, crossingSpan, Places.StripPlaces);
     }
     public string Outcome(BaseMapObject o) => ClassOf(o) + " @ " + (Places.Of(o.Path, o.At)?.Name ?? "no place");
 
@@ -106,7 +110,7 @@ sealed class BaseMapFixture {
             var row = new SceneObservation(new object(), new TargetIdentity("BushnellWhittier-MapManager", o.Path, "UnityEngine.Transform", structure), o.Family, true, new[] { o.At[0], 0, o.At[1] }, new double[] { 0, 0, 0, 1 },
                 new string[0], new string[0], new string[0], "Placement", inspectionOnly: root?.Disposition == GroupDisposition.InspectionOnly ? root.Reason : null,
                 groupPath: o.ChildObject ? Above(o.Path, roots.ContainsKey) : null, category: root?.Category, subcategory: root?.Subcategory,
-                holderPath: o.Family == SceneFamilies.TrackSpan ? Above(o.Path, controllers.Contains) : null, bridge: root?.Bridge ?? BridgeKind.None);
+                holderPath: o.Family == SceneFamilies.TrackSpan ? Above(o.Path, controllers.Contains) : null, bridge: root?.Bridge ?? BridgeKind.None, crossbuck: root?.Crossbuck == true);
             source[row] = o; rows.Add(row);
         }
         return rows;
@@ -117,12 +121,7 @@ sealed class BaseMapFixture {
     sealed class FixtureScene : IOutlinerScene {
         public BaseMapFixture Map; public Dictionary<SceneObservation, BaseMapObject> Source;
         public string WorldKey => "base map";
-        public ObjectFacts Facts(SceneObservation entry) {
-            var o = Source[entry];
-            if (o.Node == null) return new ObjectFacts { Own = o.Components, AtOrBelow = o.Components };
-            var types = new HashSet<string>(); Below(o.Node, types);
-            return new ObjectFacts { Own = o.Node.Components.ToArray(), AtOrBelow = types.ToArray(), NamesBelow = SceneObjectRules.NamesBelow(o.Node).ToArray() };
-        }
+        public IHierarchyNode Facts(SceneObservation entry) => Source[entry].Node;
         public double[] Bounds(SceneObservation entry) => null;
         public double[] Displacement(SceneObservation entry) => null;
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) =>

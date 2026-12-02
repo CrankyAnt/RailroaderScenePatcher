@@ -322,7 +322,11 @@ static class MarkerGroupTests {
     // A track marker on a rail bridge, such as a speed sign, moves with the bridge and keeps its binding: it is no
     // component of the native track, unlike a track segment or a generated trestle, which keep the bridge from moving.
     static void AMarkerOnARailBridgeIsNoTrackOwnedComponent() {
-        var bridge = new Node("World", Node.Scenery(new Node("Town", new Node("Bridge 9", new Node("Deck").Solid(), new Node("Speed Sign").With("Track.TrackMarker", "Track.TrackRelativePosition").Solid().Family()))));
+        var deck = new Node("Deck").Solid();
+        var marker = new Node("Speed Sign").With("Track.TrackMarker", "Track.TrackRelativePosition").Solid().Family();
+        var root = new Node("Bridge 9", deck, marker).With(SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController);
+        root.ConstructionTargets = new[] { deck };
+        var bridge = new Node("World", Node.Scenery(new Node("Town", root)));
         var verdict = SceneObjectRules.Classify(bridge).Single(v => v.Path == "World/Large Scenery/Town/Bridge 9");
         Assert(verdict.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail, "A rail bridge with a speed sign is a group: " + verdict.Disposition + " " + verdict.Reason);
         Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "Track.TrackMarker", "Track.TrackRelativePosition", "Helpers.MilePost" }) == null, "A track marker, its relative position and a milepost are no track-owned components");

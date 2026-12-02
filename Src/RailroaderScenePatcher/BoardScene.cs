@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher {
     // the circle map mask and the terrain system. The capability rules live in Core's LocationSigns.
     internal sealed class BoardScene : IBoardWorld, IDisposable {
         internal const string CullerType = LocationSigns.CullerType;
-        internal const string MaskType = "Map.Runtime.MaskComponents.CircleMapMask";
+        internal const string MaskType = SceneObjectRules.CircleMask;
         internal const string Structure = LocationSigns.Structure;
         readonly Type culler, mask, maskBase;
         object terrain;

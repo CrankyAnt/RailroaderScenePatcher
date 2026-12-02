@@ -18,6 +18,7 @@ namespace RailroaderScenePatcher {
 
         static Component Get(GameObject go, string type) => TrackMarkerWorld.Get(go, type);
         static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
+        internal static IHierarchyNode ClassificationFacts(GameObject go) => go == null ? null : Facts(go);
         internal static string ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
         internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
         static readonly Type constructionType = Native.Type(ConstructionScenery);
@@ -80,7 +81,7 @@ namespace RailroaderScenePatcher {
             // A top scene object of the scene object rule, and a part of a listed group, is listed through its transform, and
             // so is the crossing object of a crossing without signals, which its outliner node stands for.
             if (c is Transform) return TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null);
-            if (type == Milepost) return "Milepost";
+            if (type == Milepost) return SceneFamilies.Milepost;
             if (type == SpawnPoints.Component) return SpawnPoints.Family;
             if (type == Marker) {
                 // Kinds the inventory does not list: signals, map objects whose track anchor the native map editor owns, and
@@ -94,7 +95,7 @@ namespace RailroaderScenePatcher {
             // editor; the spans this patcher adds for a crossing are listed.
             if (type == Span) return SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
                 CrossingDeviceWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null;
-            if (type == Crossing) return "Grade crossing controller";
+            if (type == Crossing) return SceneFamilies.CrossingController;
             // A crossing mast is one entry: its light object. The gate on a child of that object is a part of the
             // entry and gets no row. A gate that stands on no light object stays visible as a mast that does not
             // conform, with its reason.
@@ -103,9 +104,9 @@ namespace RailroaderScenePatcher {
                 return type == ExistingEquipmentScene.GateComponent && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
             }
             if (type == BoardScene.CullerType && IsBridge(go)) return SceneFamilies.Bridge;
-            if (type == BoardScene.CullerType && Get(go, BoardScene.MaskType) != null && Get(go, Marker) == null) return "Location sign";
-            if (type == ConstructionScenery && ConstructionSceneryForBridge(go)) return CommandBand.ConstructionSceneryFamily;
-            if (type == StationMapIconRules.Component && StationIcon(go)) return StationMapIconRules.Family;
+            if (type == BoardScene.CullerType && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
+            if (type == ConstructionScenery && ConstructionSceneryForBridge(go)) return SceneFamilies.BridgeConstruction;
+            if (type == StationMapIconRules.Component && StationIcon(go)) return SceneFamilies.StationMapIcon;
             return null;
         }
         internal static void RefreshPhotoMarkers() => PhotoMarkers(true);
@@ -409,9 +410,7 @@ namespace RailroaderScenePatcher {
             public IReadOnlyList<IHierarchyNode> ConstructionTargets {
                 get {
                     var targets = NativeSceneObjects.ConstructionTargets(Transform.gameObject);
-                    return targets == null || targets.Any(target => target.scene != Transform.gameObject.scene)
-                        ? Array.Empty<IHierarchyNode>()
-                        : targets.Select(target => (IHierarchyNode)new HierarchyNode(target.transform, driven)).ToArray();
+                    return targets == null ? Array.Empty<IHierarchyNode>() : targets.Select(target => (IHierarchyNode)new HierarchyNode(target.transform, driven)).ToArray();
                 }
             }
             void Read() {
@@ -434,6 +433,20 @@ namespace RailroaderScenePatcher {
                     try { return marker == null ? null : CrossingObjectWorld.OriginalMarkerId(marker); } catch { return null; }
                 }
             }
+            public string MarkerType {
+                get {
+                    var marker = Get(Transform.gameObject, Marker);
+                    return marker == null ? null : MarkerKind(marker);
+                }
+            }
+            public string SynchronizedText {
+                get {
+                    var text = Get(Transform.gameObject, SceneObjectRules.TextSynchronizer);
+                    try { return text == null ? null : NativeInventory.Field(text, "text") as string; }
+                    catch { return null; }
+                }
+            }
+            public int? Layer => Transform.gameObject.layer;
             public IReadOnlyList<IHierarchyNode> Children {
                 get {
                     if (children == null) { children = new IHierarchyNode[Transform.childCount]; for (var i = 0; i < children.Length; i++) children[i] = new HierarchyNode(Transform.GetChild(i), driven); }

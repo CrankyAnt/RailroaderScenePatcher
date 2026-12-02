@@ -72,7 +72,10 @@ namespace RailroaderScenePatcher {
         // The kind folders of a category that shows kinds, else what make gives for all its entries.
         static IEnumerable<OutlineNode> Kinds(string key, string category, IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories, Func<string, IEnumerable<OutlineEntry>, IEnumerable<OutlineNode>> make) =>
             !kindCategories.Contains(category) ? make(key, entries)
-            : Sorted(entries.GroupBy(e => e.Kind ?? category, StringComparer.OrdinalIgnoreCase)).Select(kind => Folder(key + "/" + KindKey + kind.Key, kind.First().Kind ?? category, make(key + "/" + KindKey + kind.Key, kind)));
+            : entries.GroupBy(e => e.Kind, StringComparer.OrdinalIgnoreCase).Select(kind => {
+                var kindKey = key + "/" + KindKey + kind.Key;
+                return Folder(kindKey, kind.Key ?? "Unspecified kind", make(kindKey, kind));
+            }).OrderBy(folder => folder.Label, NaturalComparer.Instance);
 
         internal static List<OutlineNode> ByCategory(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories) =>
             Sorted(entries.GroupBy(e => e.Category, StringComparer.Ordinal))

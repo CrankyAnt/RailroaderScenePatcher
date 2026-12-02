@@ -200,7 +200,7 @@ static class SharedPathTargetTests {
     }
     sealed class Places : RailroaderScenePatcher.IOutlinerScene {
         public string WorldKey => "shared paths";
-        public RailroaderScenePatcher.ObjectFacts Facts(SceneObservation entry) => new RailroaderScenePatcher.ObjectFacts();
+        public IHierarchyNode Facts(SceneObservation entry) => null;
         public double[] Bounds(SceneObservation entry) => null;
         public double[] Displacement(SceneObservation entry) => null;
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) => new[] {

@@ -9,14 +9,12 @@ using RailroaderScenePatcher.Core;
 using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
 
 namespace RailroaderScenePatcher {
-    // What the scene says about one object: the components on it, those at or below it, and the names below it.
-    internal sealed class ObjectFacts { internal string[] Own = new string[0], AtOrBelow = new string[0], NamesBelow = new string[0]; }
     // What the outliner reads from the loaded world. Without one, an object is classified by its name and family and
     // stands at its observed position.
     internal interface IOutlinerScene {
         // Differs whenever the loaded scenes or the game's map data are other ones: the places are read again then.
         string WorldKey { get; }
-        ObjectFacts Facts(SceneObservation entry);
+        IHierarchyNode Facts(SceneObservation entry);
         // Where the object stands as map x/z, from what it shows in the world, or null.
         double[] Bounds(SceneObservation entry);
         // The places the world names beside the listed objects: the game's map data, map labels, and Loc: objects the
@@ -177,8 +175,8 @@ namespace RailroaderScenePatcher {
         static string Parent(string path) { var at = path.LastIndexOf('/'); return at < 0 ? null : path.Substring(0, at); }
         static string Round(double v) => Math.Round(v).ToString(CultureInfo.InvariantCulture);
 
-        // A sign holder with no edit and no parts of its own gets no row. An editable sign group keeps its row,
-        // including when its only parts are markers listed in their own family.
+        // A holder of listed track markers with no edit and no parts of its own gets no row. An editable holder
+        // keeps its row, including when its only parts are markers listed in their own family.
         internal sealed class SignGroups {
             internal readonly HashSet<SceneObservation> Hidden = new HashSet<SceneObservation>();
             internal readonly HashSet<ScenePath> Movable = new HashSet<ScenePath>();
@@ -188,15 +186,16 @@ namespace RailroaderScenePatcher {
         static SignGroups SignGroupsFor(IReadOnlyList<SceneObservation> entries) {
             if (ReferenceEquals(signsFrom, entries)) return signs;
             var groups = new SignGroups();
-            foreach (var group in entries.Where(e => e.Family == SceneObjectRules.Family && e.GroupPath == null && e.Category == SceneObjectCategories.Sign)) {
+            var markers = entries.Where(e => e.Family == SceneFamilies.TrackMarker).ToArray();
+            foreach (var group in entries.Where(e => e.Family == SceneObjectRules.Family && e.GroupPath == null)) {
+                var below = group.Identity.Path + "/";
+                if (!markers.Any(e => e.Identity.Scene == group.Identity.Scene && e.Identity.Path.StartsWith(below, StringComparison.Ordinal))) continue;
                 if (group.Identity.Structure == SceneObjects.Structure) {
                     groups.Movable.Add(new ScenePath(group.Identity.Scene, group.Identity.Path));
                     continue;
                 }
                 if (group.Identity.Structure != null) continue;
-                var below = group.Identity.Path + "/";
-                bool Inside(SceneObservation e) => e.Identity.Scene == group.Identity.Scene && e.Identity.Path.StartsWith(below, StringComparison.Ordinal);
-                if (!entries.Any(e => e.GroupPath == group.Identity.Path && e.Identity.Scene == group.Identity.Scene) && entries.Any(e => !SceneObjectRules.InFamilies(e.Family) && Inside(e))) groups.Hidden.Add(group);
+                if (!entries.Any(e => e.GroupPath == group.Identity.Path && e.Identity.Scene == group.Identity.Scene)) groups.Hidden.Add(group);
             }
             signsFrom = entries;
             signs = groups;
@@ -273,17 +272,18 @@ namespace RailroaderScenePatcher {
             }
             return placed[e] = at == null || by == null || by.Length < 2 || !Finite(by[0], by[1]) ? at : new[] { at[0] - by[0], at[1] - by[1] };
         }
-        static ObjectFacts FactsOf(SceneObservation e) {
-            if (Scene == null) return new ObjectFacts();
-            try { return Scene.Facts(e) ?? new ObjectFacts(); }
-            catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("facts", "The patcher couldn't read an object's components. The outliner uses its name and object family to choose its category and kind: " + ex.GetBaseException().Message); return new ObjectFacts(); }
+        static T ReadFacts<T>(SceneObservation e, Func<IHierarchyNode, T> read) {
+            try { return read(Scene?.Facts(e)); }
+            catch (Exception ex) when (!(ex is OutOfMemoryException)) {
+                WarnOnce("facts", "The patcher couldn't read an object's scene characteristics: " + ex.GetBaseException().Message);
+                return read(null);
+            }
         }
         // The category and kind of a listed object that is no part, from the generic rules. A top scene object keeps the
         // category the inventory gave it by the same rules.
         static SceneClass ClassOf(SceneObservation e) {
             if (classCache.TryGetValue(e, out var known)) return known;
-            var facts = FactsOf(e);
-            return classCache[e] = SceneObjectRules.ClassOf(e, facts.Own, facts.AtOrBelow, facts.NamesBelow, places.StripPlaces);
+            return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, places.StripPlaces));
         }
         static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;

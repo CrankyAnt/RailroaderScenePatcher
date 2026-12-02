@@ -199,7 +199,8 @@ static class ComplexTests {
         const string Road = "World/Roads Sylva", Bridge = Road + "/Sylva Road Bridge";
         // The rule lists the bridge as a top scene object under Bridge / Road bridges, whatever stands on it.
         var world = new Node("World", new Node("Roads Sylva", new Node("Sylva Road Bridge", new Node("Deck").Solid(),
-            new Node("Sign N").With("Track.TrackMarker").Solid().Family(), new Node("Sign S").With("Track.TrackMarker").Solid().Family())));
+            new Node("Sign N").With("Track.TrackMarker").Solid().Family(), new Node("Sign S").With("Track.TrackMarker").Solid().Family())
+            .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask")));
         var verdict = SceneObjectRules.Classify(world).Single(v => v.Path == Bridge);
         Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", "a road bridge is a top scene object under Bridge / Road bridges");
         var objects = new[] {

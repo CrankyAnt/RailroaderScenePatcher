@@ -132,7 +132,7 @@ Wilmot | Wilmot Station | Group | Station building";
     // construction controller. Every other root is a model with one part.
     static readonly Dictionary<string, Action<Node>> Contents = new Dictionary<string, Action<Node>> {
         ["Bryson House Track"] = n => n.Kids.Add(new Node("Culled", new Node("Wood Platform 2 x 2").Solid(), new Node("Wood Platform Ramp 2 x 4").Solid()).With("Helpers.SimpleCuller")),
-        ["Whittier Stenzel"] = n => { n.Kids.Add(new Node("Spotlight Outdoor").Solid()); n.Kids.Add(new Node("Spotlight Outdoor (1)").Solid()); },
+        ["Whittier Stenzel"] = n => { n.Kids.Add(new Node("Spotlight Outdoor").With("UnityEngine.Light").Solid()); n.Kids.Add(new Node("Spotlight Outdoor (1)").With("UnityEngine.Light").Solid()); },
         ["Sylva Culled"] = n => { n.With("Helpers.SimpleCuller"); n.Kids.Add(new Node("Pavilion", new Node("Roof").Solid())); },
         ["Connelly Culled"] = n => { n.With("Helpers.SimpleCuller"); n.Kids.Add(new Node("Pavilion", new Node("Roof").Solid())); n.Kids.Add(new Node("Spotlight Outdoor").Solid()); },
         ["Connelly"] = n => n.Kids.Add(new Node("Log Pile L1a").With("Scenery.Pile")),
@@ -140,7 +140,13 @@ Wilmot | Wilmot Station | Group | Station building";
         ["Sylva Paperboard"] = n => n.Kids.Add(new Node("Pulpwood Piles", new Node("P1").With("Scenery.Pile"))),
         ["Whittier Log Pond"] = n => n.Kids.Add(new Node("LogPond").With("Scenery.LogPond")),
         ["Almond Bridge"] = n => { n.With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"); n.Kids.Add(new Node("Steel").Solid()); },
+        ["Almond Road Bridge"] = RoadBridgeFacts,
+        ["Whittier Haywood Road Bridge"] = RoadBridgeFacts,
     };
+    static void RoadBridgeFacts(Node node) {
+        node.With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask");
+        node.Kids.Add(new Node("Deck").Solid());
+    }
     static Node Find(Node parent, string name) { var found = parent.Kids.FirstOrDefault(k => k.Name == name); if (found == null) parent.Kids.Add(found = new Node(name)); return found; }
     static Node World() {
         var world = new Node("World");
@@ -177,7 +183,7 @@ Wilmot | Wilmot Station | Group | Station building";
         var listed = verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly).ToArray();
         Check(listed.Length == Rows.Count(r => !r.Container), "the catalogue's groups are the listed top scene objects, no more (got " + listed.Length + ")");
         // Whittier Stenzel is a Lights group whose two spotlights stay parts nested under it.
-        var stenzel = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Stenzel", new Node("Spotlight Outdoor").Solid(), new Node("Spotlight Outdoor (1)").Solid()))));
+        var stenzel = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Stenzel", new Node("Spotlight Outdoor").With("UnityEngine.Light").Solid(), new Node("Spotlight Outdoor (1)").With("UnityEngine.Light").Solid()))));
         var lights = SceneObjectRules.Classify(stenzel);
         Check(At(lights, "World/Large Scenery/Whittier/Whittier Stenzel")?.Category == "Lights" && SceneObjectRules.Parts(lights).Count(p => p.Disposition == PartDisposition.Part && p.GroupPath == "World/Large Scenery/Whittier/Whittier Stenzel") == 2,
             "Whittier Stenzel is a Lights group and its two spotlights are its parts");
@@ -205,7 +211,7 @@ Wilmot | Wilmot Station | Group | Station building";
         Check(At(elsewhere, "World/Large Scenery/Sylva/East Yard")?.Disposition == GroupDisposition.GroupHolder && At(elsewhere, "World/Large Scenery/Sylva/East Yard/Tall Post Shade")?.Category == "Lights",
             "a yard of lamp posts in another town is a scene object that only holds other groups and each post a Lights group");
         // One self-culling child stays in its group, and a group with ordinary children stays a group.
-        var other = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Bryson Yard", new Node("Tall Post Shade", new Node("Post").Solid())),
+        var other = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Bryson Yard", new Node("Tall Post Shade", new Node("Post").Solid()).With("UnityEngine.Light")),
             new Node("Sylva Oil", new Node("Tall Post Shade", new Node("Post").Solid()).With("Helpers.Culling.RendererCuller"))))));
         Check(At(other, "World/Large Scenery/Sylva/Bryson Yard")?.Disposition == GroupDisposition.Group && At(other, "World/Large Scenery/Sylva/Bryson Yard").Category == "Lights", "an object whose children do not cull themselves stays a top scene object, and is what it holds");
         Check(At(other, "World/Large Scenery/Sylva/Sylva Oil")?.Disposition == GroupDisposition.Group,
@@ -268,7 +274,8 @@ Wilmot | Wilmot Station | Group | Station building";
     // A bridge takes its category from the bridge rule wherever it stands; a rail bridge construction's
     // controller and bridge, which other families list, stand under Bridge / Rail bridges too.
     static void BridgesOutsideTheTable() {
-        var world = new Node("World", new Node("Roads Bryson", new Node("Concrete Road Bridge - 20m", new Node("Deck").Solid()),
+        var world = new Node("World", new Node("Roads Bryson", new Node("Concrete Road Bridge - 20m", new Node("Deck").Solid())
+                .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask"),
             new Node("US19 Gov Island", new Node("Grade Crossing Setup").With(SceneObjectRules.CrossingController).Family(),
                 new Node("Concrete Road Bridge - 60m", new Node("Deck").Solid())
                     .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask"))),
@@ -280,33 +287,41 @@ Wilmot | Wilmot Station | Group | Station building";
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
         Check(span?.Category == "Bridge" && span.Subcategory == "Rail bridges", "a rail bridge in a new town stands under Bridge / Rail bridges");
-        string Of(string family, string path) => SceneClassification.Of(family, path, new string[0], new string[0], new string[0]).ToString();
+        string Of(string family, string path) => SceneObjectRules.ClassOf(null, path, family, false).ToString();
         Check(Of("Bridge", "World/Large Scenery/Ela/Span") == "Bridge / Rail bridges" && Of("Bridge construction scenery", "World/Large Scenery/Ela/Scenery") == "Bridge / Rail bridges" && Of("Generic track marker", "World/Large Scenery/Ela/Marker") == "Track marker",
             "the bridge and the construction controller of a rail bridge construction stand under Bridge / Rail bridges by their family, whatever their names");
         BridgeEditsDoNotFollowTheCategory();
     }
 
-    // Whether a group is a rail or a road bridge for its edits is a rule of its own (SceneObjectRules.RailBridge,
-    // RoadBridge), not the outliner's category: a group the outliner files under Bridge by another word, or by what it
-    // holds, is edited as any group.
     static void BridgeEditsDoNotFollowTheCategory() {
-        var world = new Node("World", Node.Scenery(new Node("Newtown",
-            new Node("Bridge 2", new Node("Steel").Solid()), new Node("Newtown Road Bridge", new Node("Deck").Solid()),
-            new Node("Timber Trestle", new Node("Bent").Solid()), new Node("Newtown Culled", new Node("Road Bridge Abutment").Solid(), new Node("Road Bridge Side").Solid()).With("Helpers.SimpleCuller"),
-            new Node("Newtown Depot", new Node("Roof").Solid()))));
-        var verdicts = SceneObjectRules.Classify(world);
-        SceneObjectVerdict V(string name) => At(verdicts, "World/Large Scenery/Newtown/" + name);
-        Check(V("Bridge 2").Bridge == BridgeKind.Rail && V("Bridge 2").Subcategory == "Rail bridges" && V("Newtown Road Bridge").Bridge == BridgeKind.Road && V("Newtown Road Bridge").Subcategory == "Road bridges",
-            "a rail bridge and a road bridge are bridges for their edits, and the outliner files them as such");
-        Check(V("Timber Trestle").Category == "Bridge" && V("Timber Trestle").Subcategory == "Rail bridges" && V("Timber Trestle").Bridge == BridgeKind.None,
-            "a trestle is filed under Bridge by the outliner's word and is no bridge for its edits (got " + V("Timber Trestle").Bridge + ")");
-        Check(V("Newtown Culled").Category == "Bridge" && V("Newtown Culled").Bridge == BridgeKind.None, "a group filed under Bridge by what it holds is no bridge for its edits (got " + V("Newtown Culled").Category + " " + V("Newtown Culled").Bridge + ")");
-        Check(V("Newtown Depot").Bridge == BridgeKind.None, "a depot is no bridge");
-        Check(SceneObjectRules.FollowingRefusal(V("Bridge 2").Bridge) == SceneObjectRules.RailBridgeNoFollowing && SceneObjectRules.FollowingRefusal(V("Newtown Road Bridge").Bridge) == SceneObjectRules.RoadBridgeNoFollowing
-            && SceneObjectRules.FollowingRefusal(V("Timber Trestle").Bridge) == null && SceneObjectRules.FollowingRefusal(V("Newtown Culled").Bridge) == null,
-            "only a bridge by the edit rule refuses track following");
-        Check(SceneObjectRules.RailBridge(null, "Plate Girder Bridge End (1)") && SceneObjectRules.RailBridge(null, "Almond Bridge") && !SceneObjectRules.RailBridge(null, "Almond Road Bridge") && !SceneObjectRules.RailBridge(null, "Bridgewater Mill") && !SceneObjectRules.RailBridge(null, "Timber Trestle"),
-            "the edit rule reads the word Bridge in the root's name, and a road bridge is no rail bridge");
+        const string mask = "Map.Runtime.MaskComponents.RectangleMapMask";
+        foreach (var (components, kind, refusal) in new[] {
+            (new[] { SceneObjectRules.RendererCuller, mask }, BridgeKind.Road, SceneObjectRules.RoadBridgeNoFollowing),
+            (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, SceneObjectRules.RailBridgeNoFollowing),
+            (new[] { SceneObjectRules.RendererCuller }, BridgeKind.None, (string)null),
+            (new[] { mask }, BridgeKind.None, (string)null),
+        }) {
+            foreach (var name in new[] { "Road Bridge", "Depot" }) {
+                var deck = new Node("Deck").Solid();
+                var root = new Node(name, deck).With(components);
+                root.ConstructionTargets = components.Contains(SceneObjectRules.ConstructionController) ? new[] { deck } : Array.Empty<Node>();
+                var world = new Node("World", new Node("Scenery", root));
+                var verdict = At(SceneObjectRules.Classify(world), "World/Scenery/" + name);
+                Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind && SceneObjectRules.FollowingRefusal(verdict.Bridge) == refusal,
+                    name + " with " + String.Join(", ", components) + " has the bridge edits its characteristics allow");
+                var category = kind != BridgeKind.None || name == "Road Bridge" ? "Bridge" : "Station building";
+                var subcategory = kind == BridgeKind.Road ? "Road bridges" : category == "Bridge" ? "Rail bridges" : null;
+                Check(verdict.Category == category && verdict.Subcategory == subcategory, name + " has category " + category + " and bridge kind " + subcategory);
+            }
+        }
+        foreach (var name in new[] { "Rail Bridge", "Renamed object" }) {
+            var other = new Node("Separate object").Solid();
+            var root = new Node(name, new Node("Deck").Solid()).With(SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController);
+            root.ConstructionTargets = new[] { other };
+            var verdict = At(SceneObjectRules.Classify(new Node("World", new Node("Scenery", root, other))), "World/Scenery/" + name);
+            Check(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Bridge == BridgeKind.None,
+                "the controller exemption requires targets within its scene object for " + name);
+        }
     }
 
     static void SelectGroupFindsTheGroup() {

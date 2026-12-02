@@ -75,7 +75,7 @@ static class OutlineTreeTests {
                 Check(nativeSpans == 0 && OutlinerGrouping.HiddenCount(entries) == 0 && view.Tree.Hidden.Count == 0, view.Name + ": the base map has no hidden inventory rows");
                 Check(view.Tree.Violations.Count == 0, view.Name + ": " + view.Tree.Violations.Count + " violations: " + String.Join(" | ", view.Tree.Violations.Take(15)));
                 Check(view.Tree.Listed == entries.Count && tops.Sum(t => t.Count) == view.Tree.Listed, view.Name + " lists every object once (" + view.Tree.Listed + " of " + entries.Count + ")");
-                Check(view.Tree.Unplaced == 0 && view.Tree.CatchAll.Count == 0 && !All(tops).Any(n => n.Label == OutlineTree.NoPlace || n.Label == SceneObjectCategories.Unclassified), view.Name + " has no catch-all node: " + String.Join(" | ", view.Tree.CatchAll.Take(5)));
+                Check(view.Tree.Unplaced == 0 && view.Tree.CatchAll.Count == 0 && !All(tops).Any(n => n.Label == OutlineTree.NoPlace || n.Label == SceneObjectCategories.Unclassified), view.Name + " gives every row a category and a place");
                 var rows = All(tops).Where(n => n.Row != null).Select(n => n.Row).ToArray();
                 Check(rows.Length == rows.Distinct().Count(), view.Name + " shows each object once");
                 // Every part stands beneath its group, and every detection span beneath its controller.
@@ -94,9 +94,10 @@ static class OutlineTreeTests {
             Check(!All(tree.Where(t => t.Label == "Sign")).Any(n => n.Row?.Family == SceneFamilies.Milepost) && mileposts.Children.All(IsPlaceFolder), "no milepost is listed under Sign, and Mileposts lists its posts by place");
             // Lights: its kinds, and the places below each kind.
             var lights = tree.Single(t => t.Label == "Lights");
-            Check(lights.Children.Select(c => c.Label).SequenceEqual(new[] { "Spotlight Outdoor", "Tall Post Shade" }), "Lights holds its kinds (got " + String.Join(", ", lights.Children.Select(c => c.Label)) + ")");
-            Check(Shape(lights.Children[0].Children) == "Whittier{Spotlight Outdoor Spotlight Outdoor (1) Whittier Stenzel{Spotlight Outdoor Spotlight Outdoor (1)}}", "Spotlight Outdoor holds its place, with Whittier Stenzel and its two lights as parts (got " + Shape(lights.Children[0].Children) + ")");
-            Check(lights.Children[1].Children.All(IsPlaceFolder) && lights.Children[1].Children.Select(c => c.Label).SequenceEqual(new[] { "Alarka", "Alarka Jct", "Almond", "Andrews", "Bryson", "Whittier" }), "Tall Post Shade holds only places (got " + String.Join(", ", lights.Children[1].Children.Select(c => c.Label)) + ")");
+            var spotlights = lights.Children.Single(c => c.Label == "Spotlight Outdoor");
+            Check(Shape(spotlights.Children) == "Whittier{Spotlight Outdoor Spotlight Outdoor (1) Whittier Stenzel{Spotlight Outdoor Spotlight Outdoor (1)}}", "Whittier Stenzel appears under Spotlight Outdoor with both lights as parts (got " + Shape(spotlights.Children) + ")");
+            var shades = lights.Children.Single(c => c.Label == "Tall Post Shade");
+            Check(shades.Children.All(IsPlaceFolder) && shades.Children.Select(c => c.Label).SequenceEqual(new[] { "Alarka", "Alarka Jct", "Almond", "Andrews", "Bryson", "Whittier" }), "Tall Post Shade holds only places (got " + String.Join(", ", shades.Children.Select(c => c.Label)) + ")");
             // A category whose objects are each a kind of their own lists them by place alone.
             Check(tree.Single(t => t.Label == "Industry building").Children.All(IsPlaceFolder) && tree.Single(t => t.Label == "Railroad service building").Children.All(IsPlaceFolder), "Industry building and Railroad service building list their buildings by place");
             // Crossings, by the rule of the window: a crossing controller is a row that holds its equipment, and each
@@ -140,6 +141,7 @@ static class OutlineTreeTests {
     static void TrackMarkerCategoryKeepsItsName() {
         var spare = new BaseMapObject { Listed = true, Path = "Setups/Starter Equipment Setup/starter-spare", Family = SceneFamilies.TrackMarker, Structure = TrackMarkerScene.Structure,
             Components = new[] { "Track.TrackMarker" }, At = new[] { 12489.0, 4907 }, Today = "", Expected = "" };
+        spare.Node = new Node(spare.Name) { Parent = new Node("Equipment").With(SceneObjectRules.SetupDescriptor) }.With(spare.Components);
         var map = new BaseMapFixture(new[] { spare });
         var entries = map.Observations(out var source);
         OutlinerGrouping.InvalidatePlaces();

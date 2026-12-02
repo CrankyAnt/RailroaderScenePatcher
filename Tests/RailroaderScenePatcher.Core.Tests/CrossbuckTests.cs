@@ -356,7 +356,7 @@ static class CrossbuckTests {
             "a crossbuck is named with its crossing, with the place where crossings share a name and the pad marker ID where crossings share one path");
         SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations,
-            displayName: SceneObjectRules.CrossbuckName(path, pad, shared), category: SceneObjectCategories.GradeCrossing);
+            displayName: SceneObjectRules.CrossbuckName(path, pad, shared), category: SceneObjectCategories.GradeCrossing, crossbuck: true);
         var listed = new Listing();
         listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"),
             Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
@@ -379,7 +379,7 @@ static class CrossbuckTests {
         var rotation = new double[] { 0, 0, 0, 1 };
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
             SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), CommandBand.CrossbuckOperations,
-            displayName: SceneObjectRules.CrossbuckName(path), category: SceneObjectCategories.GradeCrossing);
+            displayName: SceneObjectRules.CrossbuckName(path), category: SceneObjectCategories.GradeCrossing, crossbuck: true);
         void AddCrossing(string crossing) {
             listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true,
                 position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move", category: SceneObjectCategories.GradeCrossing));

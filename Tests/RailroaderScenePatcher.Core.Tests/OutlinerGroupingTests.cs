@@ -15,9 +15,9 @@ static class OutlinerGroupingTests {
     const string SceneName = "scene", Baked = SceneObjectRules.Family, Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer", Signs = Bryson + "Bryson Signs",
         Allen = "World/Roads Sylva/Grade Crossing - Allen", Stenzel = "World/Roads Whittier/Crossing Unprotected - Stenzel";
     // An inspection-only entry carries its reason as its supported edits too, as NativeInventory builds it (operations = only).
-    static SceneObservation Entry(string path, string family, double x, double z, string category = null, string groupPath = null, string holderPath = null, string only = null, string[] problems = null, string padMarkerId = null, string displayName = null, string subcategory = null) =>
+    static SceneObservation Entry(string path, string family, double x, double z, string category = null, string groupPath = null, string holderPath = null, string only = null, string[] problems = null, string padMarkerId = null, string displayName = null, string subcategory = null, bool crossbuck = false) =>
         new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform", padMarkerId: padMarkerId), family, true, new[] { x, 10, z }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], problems ?? new string[0], only ?? "Placement", inspectionOnly: only, displayName: displayName, groupPath: groupPath, category: category, subcategory: subcategory, holderPath: holderPath);
+            new string[0], new string[0], problems ?? new string[0], only ?? "Placement", inspectionOnly: only, displayName: displayName, groupPath: groupPath, category: category, subcategory: subcategory, holderPath: holderPath, crossbuck: crossbuck);
     sealed class Inventory : IInspectionScene {
         public List<SceneObservation> Objects = new List<SceneObservation>();
         public IEnumerable<string> MapIds => new[] { "map" };
@@ -29,8 +29,8 @@ static class OutlinerGroupingTests {
         // How far each object, by path, stands from where the map placed it, as map x/z.
         public Dictionary<string, double[]> Moved = new Dictionary<string, double[]>();
         public double[] Displacement(SceneObservation entry) => Moved.TryGetValue(entry.Identity.Path, out var by) ? by : null;
-        public ObjectFacts Facts(SceneObservation entry) =>
-            entry.Identity.Path.EndsWith("Loc: Connelly", StringComparison.Ordinal) ? new ObjectFacts { Own = new[] { SceneObjectRules.RendererCuller }, AtOrBelow = new[] { SceneObjectRules.RendererCuller } } : new ObjectFacts();
+        public IHierarchyNode Facts(SceneObservation entry) =>
+            entry.Identity.Path.EndsWith("Loc: Connelly", StringComparison.Ordinal) ? new Node("Loc: Connelly").With(SceneObjectRules.RendererCuller) : null;
         public double[] Bounds(SceneObservation entry) => null;
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) => new[] {
             new PlaceSource(PlaceSourceKind.MapDataArea, "Bryson", new[] { 4400.0, 5400 }), new PlaceSource(PlaceSourceKind.MapDataArea, "Sylva", new[] { 25000.0, -800 }),
@@ -117,11 +117,11 @@ static class OutlinerGroupingTests {
         var copy = ModObjects.Path(Stenzel, modId, "mod-object-crossing-unprotected---stenzel");
         var foreign = ModObjects.Path(Stenzel, secondMod, "mod-object-crossing-unprotected---stenzel");
         var copied = new[] {
-            Entry(copy + "/Sign-Crossing0 (1)", Baked, 12350, 5810, "Grade crossing"), Entry(copy + "/Sign-Crossing0 (2)", Baked, 12350, 5812, "Grade crossing"),
+            Entry(copy + "/Sign-Crossing0 (1)", Baked, 12350, 5810, "Grade crossing", crossbuck: true), Entry(copy + "/Sign-Crossing0 (2)", Baked, 12350, 5812, "Grade crossing", crossbuck: true),
             Entry(copy + "/Crossing Pad", "Crossing pad marker", 12350, 5814, problems: new[] { "The crossing pad isn't bound to a track." }),
         };
-        var theirs = new[] { Entry(foreign + "/Sign-Crossing0 (1)", Baked, 12380, 5810, "Grade crossing"), Entry(foreign + "/Crossing Pad", "Crossing pad marker", 12380, 5814) };
-        var own = new[] { Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing"), Entry(Stenzel + "/Crossing Pad", "Crossing pad marker", 12310, 5814) };
+        var theirs = new[] { Entry(foreign + "/Sign-Crossing0 (1)", Baked, 12380, 5810, "Grade crossing", crossbuck: true), Entry(foreign + "/Crossing Pad", "Crossing pad marker", 12380, 5814) };
+        var own = new[] { Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing", crossbuck: true), Entry(Stenzel + "/Crossing Pad", "Crossing pad marker", 12310, 5814) };
         var scene = new Inventory();
         scene.Objects.AddRange(own.Concat(copied).Concat(theirs));
         var inventory = new SceneInventory(scene); inventory.Refresh();
@@ -269,7 +269,7 @@ static class OutlinerGroupingTests {
             Entry(Allen, "Grade crossing controller", 25100, -700), Entry(Allen + "/Track 1 East", "Track span", 25101, -701, holderPath: Allen),
             Entry(Allen + "/Signal 1/Signal 1", "Crossing mast", 25102, -702), Entry(Allen + "/Crossing Pad", "Crossing pad marker", 25103, -703),
             // A crossing without one: its crossing object is one node; its whistle sign is a sign.
-            Entry(Stenzel + "/Sign-Crossing0 (2)", Baked, 12310, 5812, "Grade crossing"), Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing"),
+            Entry(Stenzel + "/Sign-Crossing0 (2)", Baked, 12310, 5812, "Grade crossing", crossbuck: true), Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing", crossbuck: true),
             Entry(Stenzel + "/Crossing Pad", "Crossing pad marker", 12310, 5814), Entry(Stenzel + "/Whistle Sign E", "Generic track marker", 12400, 5900),
             board,
             Entry("World/Mile Posts/T-10", "Milepost", 4500, 5500), Entry("World/Mile Posts/T-2", "Milepost", 4510, 5510), Entry("World/Mile Posts/T-11", "Milepost", 25200, -600), Entry("World/Mile Posts/T-12", "Milepost", 25210, -610),

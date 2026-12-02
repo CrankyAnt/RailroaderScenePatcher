@@ -32,15 +32,7 @@ namespace RailroaderScenePatcher {
             }
         }
 
-        public ObjectFacts Facts(SceneObservation entry) {
-            var facts = new ObjectFacts();
-            var go = entry?.Handle as GameObject;
-            if (go == null) return facts;
-            facts.Own = go.GetComponents<Component>().Where(c => c != null).Select(c => c.GetType().FullName).Distinct().ToArray();
-            facts.AtOrBelow = go.GetComponentsInChildren<Component>(true).Where(c => c != null).Select(c => c.GetType().FullName).Distinct().ToArray();
-            facts.NamesBelow = go.GetComponentsInChildren<Transform>(true).Where(t => t != null && t.gameObject != go).Select(t => t.name).ToArray();
-            return facts;
-        }
+        public IHierarchyNode Facts(SceneObservation entry) => NativeSceneObjects.ClassificationFacts(entry?.Handle as GameObject);
 
         public double[] Bounds(SceneObservation entry) => Bounds(entry?.Handle as GameObject);
         public double[] Displacement(SceneObservation entry) => Displacement((entry?.Handle as GameObject)?.transform);
