@@ -1274,14 +1274,15 @@ namespace RailroaderScenePatcher {
             }
             if (HoldsConstructionSegments) {
                 var busy = EditBlock() ?? (selection == null ? "World selection is unavailable." : ChoiceBlock);
-                return new[] { Slot("Segment", "Choose a track segment in the world and confirm its identity. Click Picked to add it to the construction segments.", busy, () => BeginSelection(SelectionKind.TrackSegment, selected), "Replacement segment") };
+                return new[] { Slot("Segment", "Choose a track segment in the world and confirm its identity. Click Picked to add it to the construction segments.", busy, () => BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
             }
             var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
             // A starter placement marker gives its own reason: its track location belongs to the starter placement workflow.
             var reason = selected.Family == StarterPlacements.Family ? CommandBand.EditReason(selected.Operations)
                 : !marker ? (HoldsBinding ? BindingUnavailable() : "Replacement targets serve a track binding.") : selection == null ? "World selection is unavailable." : ChoiceBlock;
             var acts = new List<Act> { Slot("Object", "Choose a replacement object in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.SceneObject, selected), "Replacement object") };
-            acts.Add(Slot("Segment", "Choose a track segment in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.TrackSegment, selected, bindingSlot: marker), "Replacement segment"));
+            acts.Add(Slot("Segment", "Choose a track segment in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.TrackSegment, selected,
+                trackPurpose: marker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other), "Replacement segment"));
             acts.Add(Slot("Node", "Choose a track node in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.TrackNode, selected), "Replacement node"));
             return acts.ToArray();
         }
@@ -1714,7 +1715,7 @@ namespace RailroaderScenePatcher {
                         TrackFollowing following = null;
                         if (unavailable == null) try { following = attachment.Session.FollowingOf(identity); } catch { }
                         return new[] {
-                            Slot("Track", "Choose the track to follow.", unavailable, () => BeginSelection(SelectionKind.TrackSegment, selected)),
+                            Slot("Track", "Choose the track to follow.", unavailable, () => BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.Follow)),
                             Slot("Node", "Choose the track node, an endpoint, to follow.", unavailable, () => BeginSelection(SelectionKind.TrackNode, selected)),
                             Slot("Start", "Start following: keep the current placement relative to the picked track or endpoint.", unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null), () => {
                                 var maps = picked.MapIds.ToArray();

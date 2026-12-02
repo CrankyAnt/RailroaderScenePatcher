@@ -1199,22 +1199,19 @@ namespace RailroaderScenePatcher {
                 }
             }
         }
-        // bindingSlot says the choice fills the inspected marker's track binding, a crossing pad's included.
         // coverageTo says a coverage role's choice fills the role's To end; otherwise it fills the From end.
-        void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null, bool bindingSlot = false, bool coverageTo = false) {
+        void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null,
+            TrackPickPurpose trackPurpose = TrackPickPurpose.Other, bool coverageTo = false) {
             if (selection?.Pending != null) return;
             CancelGizmo();
             ClearSnap();
             // A choice without a source object only inspects what it confirms; no scene patch file names it.
             try {
-                // A binding slot's current binding cannot be picked as a candidate: a coverage role does not offer its
-                // current segment, a marker's binding, a crossing pad's included, not its marker segment, and a
-                // construction not its current construction segments.
+                // A binding editor leaves out the segments held by the slot it edits.
                 var role = coverageRole.HasValue ? crossingCoverageScene?.RoleSegment(origin.Handle, coverageCircuit, coverageRole.Value, coverageTo) : null;
                 var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, selected) && origin != null;
                 IReadOnlyList<SelectionIdentity> excluded = role != null ? new[] { role }
-                    : own && HoldsConstructionSegments ? CurrentSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray()
-                    : own && bindingSlot && !String.IsNullOrEmpty(origin.MarkerLocation?.Segment) ? new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, origin.MarkerLocation.Segment) } : null;
+                    : own ? CommandBand.TrackPickExclusions(trackPurpose, CurrentSegments, origin.MarkerLocation?.Segment) : null;
                 var purpose = coverageRole.HasValue ? "Select track segment for the " + CoverageFormFields.EndCaption(coverageTo) + " end of " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[coverageRole.Value]) : null;
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
                 choosingCoverageRole = coverageRole; choosingCoverageTo = coverageTo;
@@ -1511,7 +1508,7 @@ namespace RailroaderScenePatcher {
             placementMode = mode;
         }
         void BeginSnap(SelectionKind kind) {
-            BeginSelection(kind, selected);
+            BeginSelection(kind, selected, trackPurpose: TrackPickPurpose.Snap);
             choosingSnap = selection?.Pending != null;
         }
         void ReadPlacement() {

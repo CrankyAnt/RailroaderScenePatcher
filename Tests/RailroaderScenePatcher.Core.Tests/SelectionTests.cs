@@ -174,6 +174,29 @@ static class SelectionTests {
         PatchEditingHistory();
         ConfirmationFindsOneIdentity();
         CurrentBindingIsNoCandidate();
+        TrackPicksUseTheBindingsOfTheEditedSlot();
+    }
+    static void TrackPicksUseTheBindingsOfTheEditedSlot() {
+        var rows = new[] {
+            (Purpose: TrackPickPurpose.Follow, Construction: "cjwp8g", Marker: "", CanConfirm: true),
+            (Purpose: TrackPickPurpose.Snap, Construction: "cjwp8g", Marker: "", CanConfirm: true),
+            (Purpose: TrackPickPurpose.ConstructionBinding, Construction: "cjwp8g", Marker: "", CanConfirm: false),
+            (Purpose: TrackPickPurpose.Follow, Construction: "", Marker: "Sjh7", CanConfirm: true),
+            (Purpose: TrackPickPurpose.Snap, Construction: "", Marker: "Sjh7", CanConfirm: true),
+            (Purpose: TrackPickPurpose.MarkerBinding, Construction: "", Marker: "Sjh7", CanConfirm: false)
+        };
+        foreach (var row in rows) {
+            var scene = new Candidates();
+            var segment = row.Construction.Length != 0 ? row.Construction : row.Marker;
+            var current = new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, segment), segment);
+            scene.Items.Add(current);
+            var excluded = CommandBand.TrackPickExclusions(row.Purpose,
+                () => row.Construction.Length == 0 ? Array.Empty<string>() : new[] { row.Construction }, row.Marker);
+            var choice = new PendingSelection(scene, SelectionKind.TrackSegment, row.Purpose.ToString());
+            choice.Offer(SelectionOffers.For(scene.Items, false, excluded),
+                currentBindings: scene.Items.Where(item => excluded.Contains(item.Identity)));
+            Check(choice.Confirm() == row.CanConfirm, $"{row.Purpose} on {segment}: {choice.Problem}");
+        }
     }
     // A binding slot's current binding cannot be picked as a candidate: a crossing pad's marker segment, like a coverage
     // role's segment, is left out of the slot's choice, and a click on it says why nothing is offered.

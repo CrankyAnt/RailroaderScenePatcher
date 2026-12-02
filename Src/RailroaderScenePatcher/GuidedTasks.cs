@@ -355,7 +355,11 @@ namespace RailroaderScenePatcher {
                 Slot("Track", "Choose the track to snap to.", wait, () => BeginSnap(SelectionKind.TrackSegment)),
                 Slot("Node", "Choose the endpoint to snap to.", wait, () => BeginSnap(SelectionKind.TrackNode)) };
             if (GuidedTrackValues) return new[] {
-                Slot("Segment", "Choose a track segment in the world.", wait, () => { beforeSegment?.Invoke(); BeginSelection(SelectionKind.TrackSegment, selected, bindingSlot: guided.Kind == GuidedTaskKind.Binding); }),
+                Slot("Segment", "Choose a track segment in the world.", wait, () => {
+                    beforeSegment?.Invoke();
+                    BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: guided.Kind == GuidedTaskKind.Binding
+                        ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other);
+                }),
                 Slot("Picked", "Fill the fields from the confirmed track location.", wait ?? (GuidedPickedTarget() != null ? null : "Choose and confirm a track segment first."), GuidedPicked) };
             return new Act[0];
         }

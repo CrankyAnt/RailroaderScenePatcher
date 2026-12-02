@@ -7,6 +7,8 @@ using System.Linq;
 using RailroaderScenePatcher.Core;
 
 namespace RailroaderScenePatcher {
+    internal enum TrackPickPurpose { Other, Snap, Follow, MarkerBinding, ConstructionBinding }
+
     // The decisions of the command band, the row markers and the default window placement that need no game: which word
     // and colour a status lamp shows, when a command is disabled, which markers stand before a name, and where the
     // window opens. UI-independent, shared with controlled replay.
@@ -601,6 +603,14 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) =>
             (bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(SegmentPrefix, StringComparison.Ordinal))
                 .Select(line => { var id = line.Substring(SegmentPrefix.Length); return id.EndsWith(MissingSegment, StringComparison.Ordinal) ? id.Substring(0, id.Length - MissingSegment.Length) : id; }).ToArray();
+        internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
+            TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string markerSegment) {
+            if (purpose == TrackPickPurpose.ConstructionBinding)
+                return constructionSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();
+            if (purpose == TrackPickPurpose.MarkerBinding && !String.IsNullOrEmpty(markerSegment))
+                return new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, markerSegment) };
+            return Array.Empty<SelectionIdentity>();
+        }
         // The track segments that an observation's binding lines name, each a current binding the world marks green while
         // the Connections tab is open: a marker's segment, a span's lower and upper, and each construction segment of a
         // rail bridge construction or of the Ela controller, its remark left off. A binding slot does not offer its own
