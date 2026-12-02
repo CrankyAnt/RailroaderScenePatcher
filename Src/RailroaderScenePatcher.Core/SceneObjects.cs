@@ -148,6 +148,25 @@ namespace RailroaderScenePatcher.Core {
             Collect(node, types);
             return SceneClassification.OfGroup(path, node.Components, types, NamesBelow(node), stripPlaces);
         }
+        // A top scene object's inventory verdict takes precedence when the outliner finds a different category.
+        public static SceneClass ClassOf(SceneObservation row, IEnumerable<string> own, IEnumerable<string> atOrBelow, IEnumerable<string> namesBelow, Func<string, string> stripPlaces) {
+            var found = SceneClassification.Of(row.Family, row.Identity.Path, own, atOrBelow, namesBelow, stripPlaces);
+            return row.Category != null && row.Category != found.Category ? SceneClassification.Class(row.Category, row.Subcategory) : found;
+        }
+
+        public static bool IsCrossbuck(SceneObservation row) =>
+            InFamilies(row.Family) && row.GroupPath == null && row.Category == SceneObjectCategories.GradeCrossing;
+
+        public static bool IsCrossingTrackMarker(SceneObservation row) {
+            if (row.Family != SceneFamilies.TrackMarker) return false;
+            var path = row.Identity.Path;
+            var name = path.Substring(path.LastIndexOf('/') + 1);
+            return !name.StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal) && SceneClassification.ByName(name)?.Category != SceneObjectCategories.Sign;
+        }
+
+        public static string CrossingKind(string family) =>
+            family == SceneFamilies.CrossingController ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings;
+
         public static IEnumerable<string> NamesBelow(IHierarchyNode node) {
             foreach (var child in node.Children) {
                 if (!child.Serialized) continue;
@@ -164,7 +183,13 @@ namespace RailroaderScenePatcher.Core {
         public static bool ListedBelow(string sceneRoot, bool trackMarker) => !KeptOutRoots.Contains(sceneRoot) || (trackMarker && sceneRoot == Setups);
         // A span the game builds from the map's operations data is not serialized and not listed; the spans the patcher
         // adds for a crossing are listed.
-        public static bool SpanListed(bool serialized, bool patcherOwned) => serialized || patcherOwned;
+        public static bool SpanListed(bool serialized, bool patcherOwned) => !NativeOwnsSpan(serialized, patcherOwned);
+        static bool NativeOwnsSpan(bool serialized, bool patcherOwned) => !serialized && !patcherOwned;
+        public const string CrossingCoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
+        // A serialized span can be inspected in the inventory. It belongs to the native editor when no crossing
+        // controller holds it and it is outside this patcher's crossing coverage root.
+        public static bool NativeSpanInOutliner(SceneObservation row) =>
+            row.Family == SceneFamilies.TrackSpan && row.HolderPath == null && !row.Identity.Path.StartsWith(CrossingCoverageRoot, StringComparison.Ordinal);
         // The objects one level below a category holder, and below World/Large Scenery one level below a scene object there, with
         // the name of that scene object below World/Large Scenery.
         static IEnumerable<(string, IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {

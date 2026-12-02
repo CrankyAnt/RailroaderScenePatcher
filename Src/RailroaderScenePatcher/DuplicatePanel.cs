@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher {
         // The families of the listed objects at or below the object, for the rule that decides whether a copy rebuilds it.
         static IEnumerable<string> FamiliesBelow(SceneObservation entry) {
             if (!(entry?.Handle is GameObject go) || go == null) return null;
-            return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeInventory.FamilyOf).Where(family => family != null).Distinct().ToArray();
+            return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeSceneObjects.FamilyOf).Where(family => family != null).Distinct().ToArray();
         }
         // Why Duplicate is inactive for the inspected object, or null. The object's own reason comes first.
         string DuplicateReason() {

@@ -92,7 +92,7 @@ namespace RailroaderScenePatcher {
             return inventory.UnlistedReasons.All(reason => reason == SceneObjectRules.RuntimeObject) ? NoEditableObjects : null;
         }
         // The scene root of the detection spans the patcher adds for a crossing.
-        internal const string CoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
+        internal const string CoverageRoot = SceneObjectRules.CrossingCoverageRoot;
 
         internal const string MarkerIdLine = SceneObservation.MarkerIdLine;
 

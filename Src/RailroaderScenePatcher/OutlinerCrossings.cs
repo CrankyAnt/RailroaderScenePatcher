@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher {
     // The crossings of the outliner: one node per crossing under Grade crossing.
     internal static partial class OutlinerGrouping {
         const string ControllerFamily = SceneFamilies.CrossingController, MastFamily = SceneFamilies.CrossingMast, BellFamily = SceneFamilies.CrossingBell,
-            PadFamily = SceneFamilies.CrossingPad, SpanFamily = SceneFamilies.TrackSpan, TrackMarkerFamily = SceneFamilies.TrackMarker;
+            PadFamily = SceneFamilies.CrossingPad, SpanFamily = SceneFamilies.TrackSpan;
         static readonly Regex CrossingWord = new Regex(@"crossing", RegexOptions.IgnoreCase);
         const string Scenery = "World/Large Scenery/";
         // World, World/Large Scenery and a place's own object directly below it stop every upward walk for a crossing.
@@ -30,14 +30,9 @@ namespace RailroaderScenePatcher {
             internal readonly List<Unit> Members = new List<Unit>();
         }
 
-        // A Loc: object, whatever family lists it: a track marker, or a location sign (a culler and a mask, no
-        // track marker), as the base map's Loc: boards are.
-        static bool IsLocObject(SceneObservation r) => Last(r.Identity.Path).StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal);
-        static bool IsCrossbuck(SceneObservation r) => SceneObjectRules.InFamilies(r.Family) && r.GroupPath == null && r.Category == SceneObjectCategories.GradeCrossing;
-        // A track marker of a crossing, such as Crossing Pad (1): no sign and no Loc: object.
-        static bool IsCrossingTrackMarker(SceneObservation r) => r.Family == TrackMarkerFamily && !IsLocObject(r) && SceneClassification.ByName(Last(r.Identity.Path))?.Category != SceneObjectCategories.Sign;
+        static bool IsCrossbuck(SceneObservation r) => SceneObjectRules.IsCrossbuck(r);
         static bool CanJoinCrossing(SceneObservation r) =>
-            r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r) || IsCrossingTrackMarker(r));
+            r != null && (CrossingEquipmentFamilies.Contains(r.Family) || IsCrossbuck(r) || SceneObjectRules.IsCrossingTrackMarker(r));
 
         // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
         static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
@@ -136,7 +131,7 @@ namespace RailroaderScenePatcher {
             var crossings = new Dictionary<(ScenePath, string), UnprotectedCrossing>();
             foreach (var u in b.Units) {
                 var r = u.Row;
-                if (r == null || !(IsCrossbuck(r) || r.Family == PadFamily || IsCrossingTrackMarker(r))) continue;
+                if (r == null || !(IsCrossbuck(r) || r.Family == PadFamily || SceneObjectRules.IsCrossingTrackMarker(r))) continue;
                 var crossing = new ScenePath(r.Identity.Scene, Parent(r.Identity.Path));
                 if (!crossingObjects.Contains(crossing)) continue;
                 string padMarkerId = null;

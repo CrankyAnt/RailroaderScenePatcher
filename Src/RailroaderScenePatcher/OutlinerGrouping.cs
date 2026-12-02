@@ -139,7 +139,7 @@ namespace RailroaderScenePatcher {
             var names = new Dictionary<SceneObservation, string>();
             if (entries.Any(e => ModObjects.IsPath(e.Identity.Path))) {
                 var hidden = SignGroupsFor(entries).Hidden;
-                var groups = entries.Where(e => !hidden.Contains(e) && !IsNativeSpan(e))
+                var groups = entries.Where(e => !hidden.Contains(e) && !SceneObjectRules.NativeSpanInOutliner(e))
                     .GroupBy(e => {
                         var kind = ClassOf(e);
                         return (kind.Category, Kind: kind.Kind ?? e.Family);
@@ -214,8 +214,7 @@ namespace RailroaderScenePatcher {
         // A track span of the scene that no crossing controller holds is a native track span and gets no row. The
         // base map has none: the spans the game builds from its operations data while it runs never enter the
         // inventory (SceneObjectRules.SpanListed), so they are not hidden here and are in no count.
-        internal static bool IsNativeSpan(SceneObservation r) => r.Family == SpanFamily && r.HolderPath == null && !r.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal);
-        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(IsNativeSpan);
+        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(SceneObjectRules.NativeSpanInOutliner);
         // The outliner's count line: the rows the tree lists, of the objects it can list.
         internal static string Summary(Result result, IReadOnlyList<SceneObservation> entries) =>
             result.Listed.ToString(CultureInfo.InvariantCulture) + " of " + Math.Max(0, (entries?.Count ?? 0) - HiddenCount(entries)).ToString(CultureInfo.InvariantCulture) + " objects";
@@ -284,9 +283,7 @@ namespace RailroaderScenePatcher {
         static SceneClass ClassOf(SceneObservation e) {
             if (classCache.TryGetValue(e, out var known)) return known;
             var facts = FactsOf(e);
-            var found = SceneClassification.Of(e.Family, e.Identity.Path, facts.Own, facts.AtOrBelow, facts.NamesBelow, places.StripPlaces);
-            if (e.Category != null && e.Category != found.Category) found = SceneClassification.Class(e.Category, e.Subcategory);
-            return classCache[e] = found;
+            return classCache[e] = SceneObjectRules.ClassOf(e, facts.Own, facts.AtOrBelow, facts.NamesBelow, places.StripPlaces);
         }
         static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
@@ -419,7 +416,7 @@ namespace RailroaderScenePatcher {
         // Sign holders and native track spans leave the list.
         static void HideContainersAndNativeSpans(BuildContext b) {
             var signContainers = b.Signs.Hidden;
-            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || IsNativeSpan(r))) {
+            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || SceneObjectRules.NativeSpanInOutliner(r))) {
                 b.Hidden.Add(r);
                 if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : "native track span ") + r.Identity.Path);
             }
@@ -471,7 +468,7 @@ namespace RailroaderScenePatcher {
                     if (crossingPlaces != null) crossingPlaces[u] = place;
                     else if (numberedCrossings.TryGetValue(u.Node.Key, out var name)) u.Node.Label = name;
                 }
-                if (u.Category == SceneObjectCategories.GradeCrossing) u.Kind = u.Row?.Family == ControllerFamily ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings;
+                if (u.Category == SceneObjectCategories.GradeCrossing) u.Kind = SceneObjectRules.CrossingKind(u.Row?.Family);
                 if (b.Diagnostics && u.Row?.InspectionOnly != null) b.Result.InspectionOnlyRows.Add(u.Node.Label + " (" + u.Row.Identity.Path + ") [" + u.Row.Family + "] under " + u.Category + ": " + u.Row.InspectionOnly);
             }
             // A copied crossing without signals uses its source's name at the place where it stands. The map's

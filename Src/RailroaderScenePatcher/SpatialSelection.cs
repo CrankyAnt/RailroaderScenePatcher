@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher {
                 // The crossing object of a crossing without signals can be inspected from its complex's choice list.
                 // It is not a replacement target picked in the world.
                 foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
-                    if (inspectOnly || !WorldSelectionOverlay.OfferedOnlyByGroup(observation)) yield return Observe(observation);
+                    if (inspectOnly || !NativeSceneObjects.OfferedOnlyByGroup(observation)) yield return Observe(observation);
                 yield break;
             }
 

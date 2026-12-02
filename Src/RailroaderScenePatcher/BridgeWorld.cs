@@ -16,7 +16,6 @@ namespace RailroaderScenePatcher {
     // Generated trestles belong to track segments and the construction-scenery controller sits beside the
     // bridge; both are separate scenery that a bridge placement must leave unchanged.
     internal sealed class BridgeWorld : IBridgeWorld {
-        internal static readonly string[] SupportedPaths = { "World/Large Scenery/Ela/Ela Bridge" };
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
         readonly Type culler, trestle, scenery;
@@ -41,11 +40,9 @@ namespace RailroaderScenePatcher {
             return field.GetValue(owner);
         }
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        // A supported bridge, or a mod object made from one: a copy stands under its source's path with its mark.
-        internal static bool Supports(string path) => SupportedPaths.Contains(ModObjects.Plain(path));
-        internal static bool IsSupported(GameObject g) => Loaded(g) && Supports(BoardScene.PathOf(g.transform));
+        static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridgePath(BoardScene.PathOf(g.transform));
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity.Component != BoardScene.CullerType || !Supports(identity.Path)) return Array.Empty<object>();
+            if (identity.Component != BoardScene.CullerType || !NativeSceneObjects.IsBridgePath(identity.Path)) return Array.Empty<object>();
             return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent(culler) != null).Cast<object>().ToArray();
         }
         public void CheckPattern(object target) {

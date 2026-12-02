@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher {
     // object this patcher built from one is a crossing object too.
     internal sealed class CrossingObjectWorld : ICrossingObjectWorld {
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        static IEnumerable<Component> PadMarkers(GameObject crossing) {
+        internal static IEnumerable<Component> PadMarkers(GameObject crossing) {
             var marker = Native.Type(TrackMarkerWorld.MarkerType);
             if (marker == null) yield break;
             for (var i = 0; i < crossing.transform.childCount; i++) {
@@ -22,18 +22,9 @@ namespace RailroaderScenePatcher {
                 if (held != null && TrackMarkerWorld.Get(child, TrackMarkerWorld.PadBuilder) != null) yield return held;
             }
         }
-        internal static bool IsCrossingObject(GameObject go) {
-            if (go == null || !TrackMarkerWorld.Loaded(go)) return false;
-            var controller = Native.Type(CrossingCoverageScene.ComponentType); var marker = Native.Type(TrackMarkerWorld.MarkerType);
-            if ((controller != null && go.GetComponentInParent(controller) != null) || (marker != null && go.GetComponent(marker) != null)) return false;
-            return ModObjectWorld.IsModObject(go) || PadMarkers(go).Any();
-        }
-        public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(IsCrossingObject).Cast<object>().ToArray();
-        // Whether the inventory lists the object as the crossing object of a crossing without signals: it holds a crossing
-        // pad directly and is no listed group of its own. A mod object built from one holds its own pads.
-        internal static bool IsListedCrossing(GameObject go) => IsCrossingObject(go) && PadMarkers(go).Any() && GroupWorld.FamilyOf(go) == null;
+        public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(NativeSceneObjects.IsCrossingObject).Cast<object>().ToArray();
         // Whether other crossing objects stand at the object's path, as the three below Old River Rd do.
-        internal static bool SharesPath(GameObject go) => BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(IsCrossingObject) > 1;
+        internal static bool SharesPath(GameObject go) => BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(NativeSceneObjects.IsCrossingObject) > 1;
         internal static string OriginalMarkerId(Component marker) {
             var key = TargetKeyCache.Of(marker);
             return key == null ? TrackMarkerWorld.Field(marker, "id") as string : key.MarkerId;

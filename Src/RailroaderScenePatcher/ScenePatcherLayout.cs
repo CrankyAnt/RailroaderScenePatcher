@@ -1001,7 +1001,7 @@ namespace RailroaderScenePatcher {
             var editable = Editable;
             var live = new SupportedEdits.Live {
                 Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), Bridge = InspectedBridge, HoldsConstructionSegments = HoldsConstructionSegments,
-                StartersError = NativeInventory.StartersError,
+                StartersError = NativeSceneObjects.StartersError,
             };
             if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicateRule(selected);
             if (editable && target != null) {

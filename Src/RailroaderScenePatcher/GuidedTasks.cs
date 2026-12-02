@@ -96,7 +96,7 @@ namespace RailroaderScenePatcher {
                 case GuidedTaskKind.Snap: return EditUnavailable(SupportedEdits.Move) ?? (snap == null ? "Snapping is unavailable." : null);
                 case GuidedTaskKind.Activity: return EditUnavailable(SupportedEdits.Activity);
                 case GuidedTaskKind.StarterPlacement: return IsStarter ? null : "This object is not a starter placement marker.";
-                case GuidedTaskKind.Wreck: return CommandBand.WreckTaskReason(IsStarter, NativeInventory.StartersError, selected.Bindings.Where(IsReader).ToArray());
+                case GuidedTaskKind.Wreck: return CommandBand.WreckTaskReason(IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(IsReader).ToArray());
                 case GuidedTaskKind.MarkerId: return MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
                     if (IsPad) return "A crossing pad can't be detached. " + WindowGuidance.DisablePad;

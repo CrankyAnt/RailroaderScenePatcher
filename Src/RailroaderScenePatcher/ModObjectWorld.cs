@@ -39,7 +39,7 @@ namespace RailroaderScenePatcher {
             if (!pathNames.TryGetValue(made, out var pathName)) pathName = made.name;
             if (name == null || name == pathName) { pathNames.Remove(made); made.name = pathName; }
             else { pathNames[made] = pathName; made.name = name; }
-            GroupWorld.Invalidate();
+            NativeSceneObjects.Invalidate();
         }
         public string NameOf(object modObject) => (modObject as GameObject)?.name;
         // A copy is made below an inactive holder, so none of its components starts before the copy has its name and
@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher {
                 foreach (var retired in mastControllers.Keys.Where(go => go == null).ToArray()) mastControllers.Remove(retired);
                 mastControllers.Add(made, controller);
                 CrossingMastBells.Register(made, controller);
-                GroupWorld.Invalidate();
+                NativeSceneObjects.Invalidate();
                 return made;
             } catch {
                 GroupWorld.UnregisterCrossingMast(controller, made);
@@ -200,7 +200,7 @@ namespace RailroaderScenePatcher {
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
                 // The rules read the hierarchy again, so the mod object gets its verdict and its key.
-                GroupWorld.Invalidate();
+                NativeSceneObjects.Invalidate();
                 return made;
             } catch {
                 if (made != null) { made.SetActive(false); UnityEngine.Object.Destroy(made); }
@@ -571,7 +571,7 @@ namespace RailroaderScenePatcher {
             made.name = "CrankyAnt Scene Patcher removed mod object";
             made.transform.SetParent(Holder(), true);
             UnityEngine.Object.Destroy(made);
-            GroupWorld.Invalidate();
+            NativeSceneObjects.Invalidate();
         }
     }
 }

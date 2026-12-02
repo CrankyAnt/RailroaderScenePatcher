@@ -149,7 +149,7 @@ namespace RailroaderScenePatcher {
         // object that a progression controller or a map feature switches; null for any other object: the objects of other
         // families that a construction controller names, such as Ela's, keep their readout.
         static bool? SharedEnabled(GameObject go) =>
-            go != null && switches != null && (RailBridgeRoot(go) || RailBridgeRoot(TopObjectOf(go))) ? switches.Enabled(go) : ProgressionEnabled(go);
+            go != null && switches != null && (RailBridgeRoot(go) || RailBridgeRoot(NativeSceneObjects.TopObjectOf(go))) ? switches.Enabled(go) : ProgressionEnabled(go);
         // The patch's Enabled setting of an object that a progression controller or a map feature switches, whatever its
         // family, or null for any other object: a station group, a station map icon or a track marker reads it.
         internal static bool? ProgressionEnabled(GameObject go) => go == null ? null : switches?.ProgressionEnabled(go);
@@ -194,184 +194,16 @@ namespace RailroaderScenePatcher {
         internal static GameObject HeldThrough(UnityEngine.Object standIn) => standIn is GameObject go && go != null ? switchHost?.HeldBy(go) : null;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
 
-        // The rule's verdicts for every loaded World root. They are read again after Invalidate, which a whole discovery
-        // calls, and when the loaded scenes, their World roots or the objects down to the top scene objects change; a change
-        // deeper inside a group waits for the next whole discovery.
-        static Dictionary<GameObject, SceneObjectVerdict> verdicts;
-        // The part rule's verdicts for the scene objects below the listed top scene objects, read with the group verdicts.
-        static Dictionary<GameObject, PartVerdict> partVerdicts = new Dictionary<GameObject, PartVerdict>();
-        static string verdictKey;
-        static int verdictFrame = -1;
-        // The transforms the game animates below the loaded World roots, read with the verdicts.
-        static HashSet<Transform> driven = new HashSet<Transform>();
-        internal static void Invalidate() { verdicts = null; verdictKey = null; }
-        internal static IReadOnlyDictionary<GameObject, SceneObjectVerdict> Verdicts() {
-            // One check of the hierarchy per frame serves every question asked in it.
-            if (verdicts != null && verdictFrame == Time.frameCount) return verdicts;
-            verdictFrame = Time.frameCount;
-            var worlds = new List<GameObject>();
-            var key = new System.Text.StringBuilder();
-            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
-                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
-                if (!scene.IsValid() || !scene.isLoaded) continue;
-                key.Append(scene.handle).Append(':');
-                foreach (var root in scene.GetRootGameObjects())
-                    if (root != null && root.name == SceneObjectRules.WorldRoot) { worlds.Add(root); Signature(root.transform, 0, key); }
-                key.Append(';');
-            }
-            var text = key.ToString();
-            if (verdicts != null && verdictKey == text) return verdicts;
-            var found = new Dictionary<GameObject, SceneObjectVerdict>();
-            var parts = new Dictionary<GameObject, PartVerdict>();
-            var drivenNow = new HashSet<Transform>();
-            var togglesNow = new HashSet<GameObject>();
-            foreach (var world in worlds) AddDriven(world.transform, drivenNow);
-            foreach (var world in worlds) {
-                var classified = SceneObjectRules.Classify(new HierarchyNode(world.transform, drivenNow));
-                foreach (var verdict in classified) found[((HierarchyNode)verdict.Node).Transform.gameObject] = verdict;
-                // A group whose parts cannot be read keeps its root entry without parts; one developer diagnostic line
-                // says so.
-                foreach (var group in classified.Where(v => v.Disposition == GroupDisposition.Group)) {
-                    var topObject = ((HierarchyNode)group.Node).Transform;
-                    if (pickableToggle != null && topObject.GetComponentsInChildren(pickableToggle, true).Length != 0) togglesNow.Add(topObject.gameObject);
-                    WorldSelectionOverlay.ReadParts(topObject.gameObject, () => { foreach (var part in SceneObjectRules.Parts(new[] { group })) parts[((HierarchyNode)part.Node).Transform.gameObject] = part; });
-                }
-            }
-            verdictKey = text; partVerdicts = parts; driven = drivenNow; toggleRoots = togglesNow;
-            sharedCrossingNames = SceneObjectRules.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
-            return verdicts = found;
-        }
-        // The crossing names that crossings at two or more paths hold, read with the verdicts, so that a crossbuck's
-        // entry name adds its crossing's place (SceneObjectRules.CrossbuckName).
-        static ISet<string> sharedCrossingNames = new HashSet<string>();
-        internal static ISet<string> SharedCrossingNames() { Verdicts(); return sharedCrossingNames; }
-        // The listed top scene objects that hold a pickable toggle at any depth, read once with the verdicts: only their entries
-        // read the toggles, key-value objects and name texts they own (NativeInventory.InteractiveBindings).
-        static readonly Type pickableToggle = Native.Type(CommandBand.PickableToggle);
-        static HashSet<GameObject> toggleRoots = new HashSet<GameObject>();
-        internal static bool HoldsToggles(GameObject root) { if (root == null) return false; Verdicts(); return toggleRoots.Contains(root); }
-        internal static PartVerdict PartVerdictOf(GameObject go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
-        // Whether the object is a top scene object for world marking: a listed top scene object, or an
-        // inspection-only one that has a category. The inventory objects below it are the group's objects.
-        internal static bool IsTopObject(GameObject go) {
-            var verdict = VerdictOf(go);
-            return verdict != null && (verdict.Disposition == GroupDisposition.Group || (verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Category != null));
-        }
-        internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
-        // The listed parts of the listed top scene objects, for the inventory.
-        internal static IEnumerable<GameObject> Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
-        // The listed top scene object a part stands in, or null.
-        internal static GameObject TopObjectOf(GameObject part) {
-            if (part == null) return null;
-            for (var t = part.transform.parent; t != null; t = t.parent) if (VerdictOf(t.gameObject)?.Disposition == GroupDisposition.Group) return t.gameObject;
-            return null;
-        }
-        // The identity of the objects from World down to the top scene objects: World, its holders, the objects for each place below
-        // World/Large Scenery and the candidates below them.
-        // Objects below the candidates, such as the children of a crossing holder, are read again at the next whole discovery.
-        static void Signature(Transform t, int depth, System.Text.StringBuilder key, int limit = 2) {
-            key.Append(t.GetInstanceID()).Append(',');
-            if (depth == 1 && t.name == SceneObjectRules.LargeScenery) limit = 3;
-            if (depth >= limit) return;
-            for (var i = 0; i < t.childCount; i++) Signature(t.GetChild(i), depth + 1, key, limit);
-            key.Append('/');
-        }
-        // Each candidate of the rule and each scene object below a listed top scene object, as its scene path with its verdict,
-        // for the debug summary (SceneObjectChecks.Summary) that compares the listed and unlisted top scene objects and parts.
-        internal static IEnumerable<KeyValuePair<string, string>> Report() =>
-            Verdicts().Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
-                (p.Value.Disposition == GroupDisposition.Group ? "Listed as a group" : p.Value.Disposition == GroupDisposition.InspectionOnly ? "Listed for inspection only" : p.Value.Disposition == GroupDisposition.ExistingFamily ? ExistingFamilyReport(p.Key) : "No group row in the outliner. The patcher offers no group edits for this object") +
-                Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Subcategory == null ? "" : " / " + p.Value.Subcategory))))
-                .Concat(partVerdicts.Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
-                    (p.Value.Disposition == PartDisposition.Part ? "Listed as a part" : p.Value.Disposition == PartDisposition.ExistingFamily ? ExistingFamilyReport(p.Key, true) : "Not listed as a part") +
-                    Reason(p.Value.Reason))));
-        // The same candidates and parts for the inventory (ICheckedObjectsScene): null for an object that is listed, as a
-        // group, for inspection only, as a part or through its own object family, otherwise the rule's reason.
-        internal static IEnumerable<string> Checks() =>
-            Verdicts().Values.Select(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly || v.Disposition == GroupDisposition.ExistingFamily ? null : v.Reason ?? v.Disposition.ToString())
-                .Concat(partVerdicts.Where(p => p.Key != null).Select(p => p.Value.Disposition == PartDisposition.NotListed ? p.Value.Reason ?? p.Value.Disposition.ToString() : null)).ToArray();
-        static string ExistingFamilyReport(GameObject go, bool inGroup = false) =>
-            (inGroup ? "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. Gets its own outliner row, except for native track spans, which have no row. Object family: " :
-                "Listed for inspection and supported edits through its existing object family instead of as a group. Gets its own outliner row, except for native track spans, which have no row. Object family: ") + String.Join(", ",
-            go.GetComponents<Component>().Where(c => c != null).Select(NativeInventory.FamilyOf).Where(f => f != null).Distinct().OrderBy(f => f, StringComparer.Ordinal));
-        // A reason that is a sentence keeps one full stop before the clause that follows it.
-        static string Reason(string reason) => reason == null ? "" : ". Reason: " + reason.TrimEnd('.');
-        internal static SceneObjectVerdict VerdictOf(GameObject go) => go != null && Verdicts().TryGetValue(go, out var verdict) ? verdict : null;
-        // The family an inspection-only candidate of the rule is listed under, or null when the rule lists none. A listed
-        // part stands in the family of its group.
-        internal static string FamilyOf(GameObject go) {
-            var verdict = VerdictOf(go);
-            if (verdict == null) return IsPart(go) ? SceneObjectRules.ChildFamily : null;
-            if (verdict.Disposition == GroupDisposition.Group) return SceneObjectRules.Family;
-            return verdict.Disposition == GroupDisposition.InspectionOnly ? SceneObjectRules.Family : null;
-        }
-        // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad. Several stand at one
-        // path where crossings share it, as the three crossings below World/Roads Bryson/Old River Rd do.
-        internal static IReadOnlyList<KeyValuePair<object, string>> Crossbucks(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
-                .Select(g => new KeyValuePair<object, string>(g, VerdictOf(g).PadMarkerId)).ToArray();
         public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
-            Crossbucks(scene, path).Select(pair => {
+            NativeSceneObjects.Crossbucks(scene, path).Select(pair => {
                 var parent = ((GameObject)pair.Key).transform.parent;
                 return new CrossbuckPadIdentity(pair.Key, pair.Value, parent == null ? Array.Empty<string>() : CrossingObjectWorld.CurrentPadMarkerIds(parent.gameObject));
             }).ToArray();
-        // The pad marker ID a crossbuck's target carries: only where other crossbucks share its path, so its path alone
-        // does not name it. Null for every other object.
-        internal static string TargetPadMarkerId(GameObject go) {
-            var verdict = VerdictOf(go);
-            return verdict == null || !verdict.Crossbuck || Crossbucks(go.scene.name, BoardScene.PathOf(go.transform)).Count < 2 ? null : verdict.PadMarkerId;
-        }
-        // The rule's view of one loaded object; components and children are read once.
-        sealed class HierarchyNode : IHierarchyNode {
-            internal readonly Transform Transform;
-            readonly HashSet<Transform> driven;
-            string[] components; IHierarchyNode[] children; bool physical; bool? family, lod;
-            // Read only for the objects below a listed top scene object.
-            public bool LodLevel => lod ?? (lod = IsLodLevel(Transform)).Value;
-            // Every renderer at and below the object is one a LOD group on an object above it switches.
-            static bool IsLodLevel(Transform t) {
-                LODGroup holder = null;
-                for (var up = t.parent; up != null && holder == null; up = up.parent) holder = up.GetComponent<LODGroup>();
-                if (holder == null) return false;
-                var levels = new HashSet<Renderer>(holder.GetLODs().SelectMany(level => level.renderers ?? new Renderer[0]).Where(r => r != null));
-                var own = t.GetComponentsInChildren<Renderer>(true).Where(r => r != null && SceneObjectRules.GivesPresence(r.GetType().FullName, true, false, false)).ToArray();
-                return own.Length != 0 && own.All(levels.Contains);
-            }
-            internal HierarchyNode(Transform transform, HashSet<Transform> driven) { Transform = transform; this.driven = driven; }
-            public string Name => Transform.name;
-            void Read() {
-                if (components != null) return;
-                var own = Transform.GetComponents<Component>();
-                components = own.Where(c => c != null).Select(c => c.GetType().FullName).ToArray();
-                // A visual effect, such as the fireflies under World/Environment Effects, has a renderer but nothing a
-                // track change can run into: it gives no physical presence.
-                physical = own.Any(c => c != null && SceneObjectRules.GivesPresence(c.GetType().FullName, c is Renderer, c is Collider, c is Light));
-            }
-            public IReadOnlyList<string> Components { get { Read(); return components; } }
-            public bool Physical { get { Read(); return physical; } }
-            // Read only where the rule asks: for candidates and the children of crossings.
-            public bool HasFamily => family ?? (family = Transform.GetComponents<Component>().Any(c => c != null && !(c is Transform) && NativeInventory.FamilyOf(c) != null)).Value;
-            public bool Serialized => (Transform.gameObject.hideFlags & HideFlags.DontSave) == 0;
-            public bool Animated => driven.Contains(Transform);
-            public string MarkerId {
-                get {
-                    var marker = Transform.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == SceneObjectRules.Marker);
-                    try { return marker == null ? null : CrossingObjectWorld.OriginalMarkerId(marker); } catch { return null; }
-                }
-            }
-            public IReadOnlyList<IHierarchyNode> Children {
-                get {
-                    if (children == null) { children = new IHierarchyNode[Transform.childCount]; for (var i = 0; i < children.Length; i++) children[i] = new HierarchyNode(Transform.GetChild(i), driven); }
-                    return children;
-                }
-            }
-        }
-
         static GameObject Root(object group) => group as GameObject ?? throw new InvalidOperationException("The group no longer exists");
         static GameObject PartObject(object part) => part as GameObject ?? throw new InvalidOperationException("The part no longer exists");
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         public IReadOnlyList<object> Find(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && SceneObjectRules.ResolvesGroup(VerdictOf(g))).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
         public string Refusal(object group) => Problem(group as GameObject);
         // The construction segments of the controller on the top scene object itself, such as on Bryson Bridge 1 and the
         // Almond Bridge top scene object; a group without one has no construction-segment relationship.
@@ -384,9 +216,9 @@ namespace RailroaderScenePatcher {
         internal static string Problem(GameObject root) {
             if (!Loaded(root)) return "The group's scene is not loaded";
             // A holder, such as Bryson Yard, resolves so that it fails with this reason.
-            var refusal = SceneObjectRules.GroupRefusal(VerdictOf(root));
+            var refusal = SceneObjectRules.GroupRefusal(NativeSceneObjects.VerdictOf(root));
             if (refusal != null) return refusal;
-            if (VerdictOf(root)?.Disposition != GroupDisposition.Group) return "This object is not a listed group";
+            if (NativeSceneObjects.VerdictOf(root)?.Disposition != GroupDisposition.Group) return "This object is not a listed group";
             var components = root.GetComponentsInChildren<Component>(true);
             if (components.Any(c => c == null)) return "Missing script in the group hierarchy";
             if (components.Any(c => c is Rigidbody)) return "The group contains a rigidbody; only static colliders are supported";
@@ -401,15 +233,15 @@ namespace RailroaderScenePatcher {
         // A child object that only carries a simple culler and a top scene object resolve too, so their modification fails with the reason
         // (SceneObjectRules.PartRefusal).
         public IReadOnlyList<object> FindParts(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && SceneObjectRules.Resolves(PartVerdictOf(g), VerdictOf(g))).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesPart(g)).Cast<object>().ToArray();
         public string PartRefusal(object part) => PartProblem(part as GameObject);
         // Why a part cannot be edited, or null: what refuses its group refuses the part. Shared with the inventory.
         internal static string PartProblem(GameObject part) {
             if (!Loaded(part)) return "The part's scene is not loaded";
-            var rule = SceneObjectRules.PartRefusal(PartVerdictOf(part), VerdictOf(part));
+            var rule = SceneObjectRules.PartRefusal(NativeSceneObjects.PartVerdictOf(part), NativeSceneObjects.VerdictOf(part));
             if (rule != null) return rule;
-            if (!IsPart(part)) return "This object is not listed as a part";
-            var root = TopObjectOf(part);
+            if (!NativeSceneObjects.IsPart(part)) return "This object is not listed as a part";
+            var root = NativeSceneObjects.TopObjectOf(part);
             return root == null ? "The group of this part is no longer listed" : Problem(root);
         }
         public string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
@@ -423,20 +255,20 @@ namespace RailroaderScenePatcher {
         // the track. A group reads it from its verdict, a part from the scene-saved markers below it.
         static string MarkerActivityProblem(GameObject go) {
             if (go == null) return null;
-            var verdict = VerdictOf(go);
+            var verdict = NativeSceneObjects.VerdictOf(go);
             if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? SceneObjectRules.MarkerActivityRefusal : null;
-            if (!IsPart(go) || trackMarker == null) return null;
+            if (!NativeSceneObjects.IsPart(go) || trackMarker == null) return null;
             return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? SceneObjectRules.MarkerActivityRefusal : null;
         }
         public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
         // Why the top scene object or part takes no track-following placement, or null: a rail or road bridge and its parts.
         internal static string FollowingProblem(GameObject go) {
             if (go == null) return null;
-            var verdict = VerdictOf(go);
-            if (verdict?.Disposition != GroupDisposition.Group) verdict = VerdictOf(TopObjectOf(go));
+            var verdict = NativeSceneObjects.VerdictOf(go);
+            if (verdict?.Disposition != GroupDisposition.Group) verdict = NativeSceneObjects.VerdictOf(NativeSceneObjects.TopObjectOf(go));
             return verdict?.Disposition == GroupDisposition.Group ? SceneObjectRules.FollowingRefusal(verdict.Bridge) : null;
         }
-        static bool RailBridgeRoot(GameObject go) { var verdict = VerdictOf(go); return verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail; }
+        static bool RailBridgeRoot(GameObject go) { var verdict = NativeSceneObjects.VerdictOf(go); return verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail; }
         // A rail bridge's construction controller (Game.Mow.TrackConstructionScenery): the track segment ids it reads and
         // the objects of its entries, which it switches on and off by the construction state of those segments. Read
         // lazily: a group without a controller needs none of these, and one with a controller is refused while one is
@@ -576,7 +408,7 @@ namespace RailroaderScenePatcher {
         // Why the part's Enabled setting cannot be set, or null: a game-object culler switches the part on and off by
         // camera distance and would override a stored setting, so the patcher cannot hold it.
         internal static string SwitchedPart(GameObject part) {
-            var root = TopObjectOf(part);
+            var root = NativeSceneObjects.TopObjectOf(part);
             return root != null && ListingCuller(part, root) != null ? "The game's culler enables and disables this part based on camera distance. It would override a saved Enabled setting, so the patcher cannot keep that setting applied" : null;
         }
         // The game-object culler in the part's group that lists the object, or null.
@@ -633,7 +465,7 @@ namespace RailroaderScenePatcher {
             if (go.activeSelf) return true;
             var group = GroupOf(OwnSimple(go));
             if (AuthoredActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
-            var culler = ListingCuller(go, listingRoot ?? TopObjectOf(go) ?? go);
+            var culler = ListingCuller(go, listingRoot ?? NativeSceneObjects.TopObjectOf(go) ?? go);
             return culler != null && AuthoredActivity.Enabled(false, true, Convert.ToString(switcherState.GetValue(culler)) == "Visible");
         }
         // Whether an object that is switched off is off only through a culler (CullingActivity.OffThroughCuller): own
@@ -645,7 +477,7 @@ namespace RailroaderScenePatcher {
             if (switcher != null && switchedObjects != null && switcherState != null) {
                 var cullers = new List<Component>();
                 for (var t = go.transform; t != null; t = t.parent) cullers.AddRange(t.GetComponents(switcher));
-                var root = TopObjectOf(go);
+                var root = NativeSceneObjects.TopObjectOf(go);
                 if (root != null) cullers.AddRange(root.GetComponentsInChildren(switcher, true));
                 foreach (var culler in cullers.Distinct())
                     if (culler != null) listing.Add(new KeyValuePair<bool, bool>(Switches(culler).Contains(go), Convert.ToString(switcherState.GetValue(culler)) == "Visible"));
@@ -660,7 +492,7 @@ namespace RailroaderScenePatcher {
             foreach (var part in root.GetComponentsInChildren<Transform>(true)) {
                 if (part == root) continue;
                 var go = part.gameObject;
-                if (FamilyOf(go) != null || go.GetComponents<MonoBehaviour>().Any(component => component != null && NativeInventory.FamilyOf(component) != null)) yield return go;
+                if (NativeSceneObjects.IsWholeMoveMember(go)) yield return go;
             }
         }
         // listingRoot: the object whose game-object cullers list the parts, when the root is no scene object with child objects.
@@ -674,13 +506,13 @@ namespace RailroaderScenePatcher {
             var state = new ObjectState(new Placement(Coordinates(position), Coordinates(rotation)), Enabled(root));
             var parts = new List<GroupPart>();
             var listed = Listed(root);
-            Verdicts();
+            NativeSceneObjects.Verdicts();
             foreach (var part in root.GetComponentsInChildren<Transform>(true)) {
-                if (part == t || Transient(part, t)) continue;
+                if (part == t || NativeSceneObjects.Transient(part, t)) continue;
                 var local = t.InverseTransformPoint(part.position); var turn = Quaternion.Inverse(t.rotation) * part.rotation;
                 // A part that a culler or a switch of the game sets keeps no activity of its own in the invariant.
                 var switched = Switched(part, listed) || GameSwitched(part.gameObject);
-                parts.Add(new GroupPart(Relative(t, part) + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), switched ? Authored(part.gameObject, listingRoot) : OwnActivity(part.gameObject), switched, part.gameObject, part.parent == t ? null : part.parent.gameObject, Animated(part, t) || (moves != null && moves(part))));
+                parts.Add(new GroupPart(Relative(t, part) + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), switched ? Authored(part.gameObject, listingRoot) : OwnActivity(part.gameObject), switched, part.gameObject, part.parent == t ? null : part.parent.gameObject, NativeSceneObjects.Animated(part, t) || (moves != null && moves(part))));
             }
             var cullers = new List<GroupCuller>();
             var regions = culling == null ? new ObservedRegion[0] : culling.Regions(root);
@@ -699,7 +531,7 @@ namespace RailroaderScenePatcher {
                         type == switcher ? CullerKind.GameObject : CullerKind.Renderer, culler, regions.Where(r => ReferenceEquals(r.Culler, culler))));
                 }
             var own = GroupOf(OwnSimple(root));
-            var verdict = VerdictOf(root);
+            var verdict = NativeSceneObjects.VerdictOf(root);
             // Every edit of a bridge construction verifies its colliders; a rail bridge also the track-owned scenery beside it.
             var bridge = verdict?.Disposition == GroupDisposition.Group && verdict.Bridge != BridgeKind.None;
             var rail = bridge && verdict.Bridge == BridgeKind.Rail;
@@ -719,7 +551,7 @@ namespace RailroaderScenePatcher {
         static IEnumerable<ColliderState> Colliders(Transform root) {
             var found = new List<ColliderState>();
             foreach (var c in root.GetComponentsInChildren<Collider>(true)) {
-                if (c == null || Transient(c.transform, root)) continue;
+                if (c == null || NativeSceneObjects.Transient(c.transform, root)) continue;
                 var chain = true;
                 for (var node = c.transform; node != null && node != root; node = node.parent) chain &= node.gameObject.activeSelf;
                 var local = root.InverseTransformPoint(c.transform.position); var turn = Quaternion.Inverse(root.rotation) * c.transform.rotation;
@@ -730,7 +562,7 @@ namespace RailroaderScenePatcher {
         }
         public PartObservation ObservePart(object target) {
             var part = PartObject(target);
-            var root = TopObjectOf(part) ?? throw new InvalidOperationException("The group of this part is no longer listed");
+            var root = NativeSceneObjects.TopObjectOf(part) ?? throw new InvalidOperationException("The group of this part is no longer listed");
             var group = Observe(root);
             var position = NativeInventory.MapPosition(part.transform);
             // A part without a fixed placement keeps its place in the object directly above it.
@@ -762,7 +594,7 @@ namespace RailroaderScenePatcher {
             var skip = (without ?? new object[0]).OfType<GameObject>().Where(go => go != null).Select(go => go.transform).ToArray();
             // What the game builds while it runs, such as the collider a pile builds near the camera, does not count, so
             // the presence does not change with the camera distance.
-            bool Counts(Component c) => c != null && !skip.Any(c.transform.IsChildOf) && !Transient(c.transform, part);
+            bool Counts(Component c) => c != null && !skip.Any(c.transform.IsChildOf) && !NativeSceneObjects.Transient(c.transform, part);
             var points = new List<Vector3>();
             // A renderer or collider whose bounds cannot be read now, such as a renderer without a mesh on an inactive
             // object or a non-primitive collider that is off, counts with its object's position: the game can switch it on.
@@ -811,38 +643,6 @@ namespace RailroaderScenePatcher {
             }
             for (var i = 0; i < 8; i++)
                 yield return matrix.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-        }
-        // The game's components that turn or move a transform of scene objects while it runs. Railroader 0.6.3: a
-        // RollingStock.GaugeNeedle rotates its needle whenever its value changes, and the depot clock's ClockController
-        // sets the value of one for each hand every frame. The needle can be any transform, wherever the gauge stands. One
-        // detection serves the part rule and the group observation: every gauge below a loaded World root, and the
-        // transform its needle field names.
-        // A field of SceneObjectRules.DrivenFields, such as a gauge's needle or a lantern's filament renderer, names a
-        // transform the game drives; the field holds that transform or a component on it.
-        static readonly Tuple<Type, FieldInfo>[] drivenFields = SceneObjectRules.DrivenFields
-            .Select(d => { var type = Native.Type(d.Component); return Tuple.Create(type, type?.GetField(d.Field, Native.Flags)); })
-            .Where(d => d.Item1 != null && d.Item2 != null && typeof(Component).IsAssignableFrom(d.Item2.FieldType)).ToArray();
-        // A component of SceneObjectRules.Animators, such as the KeyValueBoolAnimator of a stall's doors,
-        // animates the object it stands on.
-        static readonly Type[] animators = SceneObjectRules.Animators.Select(Native.Type).Where(type => type != null).ToArray();
-        static void AddDriven(Transform world, HashSet<Transform> found) {
-            foreach (var type in animators)
-                foreach (var animator in world.GetComponentsInChildren(type, true)) if (animator is Component c && c != null) found.Add(c.transform);
-            foreach (var driven in drivenFields)
-                foreach (var owner in world.GetComponentsInChildren(driven.Item1, true))
-                    if (owner != null && driven.Item2.GetValue(owner) is Component target && target != null) found.Add(target.transform);
-        }
-        // The object or one above it is a transform the game animates, as of the last classification.
-        internal static bool MovesWhileRunning(Transform t) => Animated(t, null);
-        // The part or an object above it, below the root, is a transform the game animates.
-        static bool Animated(Transform part, Transform root) {
-            if (driven.Count == 0) return false;
-            for (var t = part; t != null && t != root; t = t.parent) if (driven.Contains(t)) return true;
-            return false;
-        }
-        static bool Transient(Transform child, Transform root) {
-            for (var t = child; t != null && t != root; t = t.parent) if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0) return true;
-            return false;
         }
         static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
         static double[] Map(Vector3 scene, Transform owner) { var p = NativeInventory.MapPosition(scene, NativeInventory.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
@@ -938,17 +738,12 @@ namespace RailroaderScenePatcher {
             target is GameObject part && part != null && above is GameObject over && over != null && part != over && part.transform.IsChildOf(over.transform);
         public bool Alive(object handle) => handle is GameObject go && go != null;
         public object MarkerGroup(object target) {
-            var group = TopObjectOf(target as GameObject);
+            var group = NativeSceneObjects.TopObjectOf(target as GameObject);
             return group != null && PlacementRefusal(group) == null ? group : null;
         }
         public Placement MarkerParentPlacement(object target) => MapPlacement(PartObject(target).transform.parent.gameObject);
         // A crossbuck stands in the crossing object of its crossing without signals and moves with it (PartHolds).
-        public object FrameAbove(object handle) {
-            var go = handle as GameObject;
-            if (go == null || VerdictOf(go)?.Crossbuck != true || go.transform.parent == null) return null;
-            var crossing = go.transform.parent.gameObject;
-            return CrossingObjectWorld.IsCrossingObject(crossing) ? crossing : null;
-        }
+        public object FrameAbove(object handle) => NativeSceneObjects.CrossingOfCrossbuck(handle as GameObject);
         public object ModObjectOf(object handle) => ModObjectAt(handle as GameObject);
         internal static GameObject ModObjectAt(GameObject go) {
             for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (ModObjectWorld.IsModObject(t.gameObject)) return t.gameObject;

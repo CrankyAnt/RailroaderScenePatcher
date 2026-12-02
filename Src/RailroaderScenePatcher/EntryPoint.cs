@@ -1805,7 +1805,7 @@ namespace RailroaderScenePatcher {
             loggedVerdicts = loadId;
             if (!PatcherLog.DebugEnabled) return;
             try {
-                foreach (var line in SceneObjectChecks.Summary(GroupWorld.Report())) PatcherLog.Debug(LoadAttempt.Label + ": " + line);
+                foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report())) PatcherLog.Debug(LoadAttempt.Label + ": " + line);
             } catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + e.GetBaseException().Message); }
         }
         void Inspect(bool preserveFeedback = false) {
@@ -1824,7 +1824,7 @@ namespace RailroaderScenePatcher {
                 scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session);
                 // Setups that could not be read leave every marker in its own family; each marker notes it, and the
                 // diagnostics say it once for the inventory.
-                if (NativeInventory.StartersError != null) MapEditorDiagnostic(StarterPlacements.Unreadable(NativeInventory.StartersError));
+                if (NativeSceneObjects.StartersError != null) MapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
                 status = CommandBand.InventoryRead(inspectedBefore && selected == null);
             } catch (Exception e) { MapEditorDiagnostic(e.GetBaseException().Message); }
         }
@@ -1889,7 +1889,7 @@ namespace RailroaderScenePatcher {
         // The effective wreck setting of the inspected starter placement marker as the guided task's value, read now.
         string CurrentWreck() {
             var effective = attachment?.Session.StarterWreck(selected.Identity);
-            if (effective == null) throw new InvalidOperationException(CommandBand.WreckReason(NativeInventory.StartersError, selected.Bindings.Where(IsReader).ToArray()) ?? "The wreck setting could not be read.");
+            if (effective == null) throw new InvalidOperationException(CommandBand.WreckReason(NativeSceneObjects.StartersError, selected.Bindings.Where(IsReader).ToArray()) ?? "The wreck setting could not be read.");
             return effective.Value ? "Yes" : "No";
         }
         internal double[] InspectedTrackPoint() {

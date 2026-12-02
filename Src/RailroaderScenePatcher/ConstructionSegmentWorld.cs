@@ -57,8 +57,7 @@ namespace RailroaderScenePatcher {
         internal ConstructionSceneryWorld() { if (ConstructionSegmentNative.Problem != null) throw new InvalidOperationException(ConstructionSegmentNative.Problem); }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        internal const string ElaPath = "World/Large Scenery/Ela/Ela Bridge Scenery";
-        static bool OwnObject(GameObject g) => ConstructionSegmentNative.On(g) != null && BoardScene.PathOf(g.transform) == ElaPath;
+        static bool OwnObject(GameObject g) => ConstructionSegmentNative.On(g) != null && NativeSceneObjects.IsConstructionSceneryPath(BoardScene.PathOf(g.transform));
         public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && OwnObject(g)).Cast<object>().ToArray();
         public string Refusal(object target) => !(target is GameObject g) || !Loaded(g) ? "The controller's scene isn't loaded." : !OwnObject(g) ? "Only the Ela Bridge Scenery construction controller has construction segments of its own. For another rail bridge, set the construction segments on its group." : null;
         static Component Controller(object target) => ConstructionSegmentNative.On(target as GameObject);
