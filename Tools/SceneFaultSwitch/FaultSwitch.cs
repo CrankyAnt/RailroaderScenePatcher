@@ -16,7 +16,7 @@ public sealed class FaultSwitchEntry : IModEntryPoint {
 }
 public sealed class FaultSwitch : MonoBehaviour {
     const string Home = @"C:\TMP\RailroaderMapResearch\RuntimeHome";
-    const string TypeName = "RailroaderScenePatcher.Core.FaultInjection";
+    const string TypeName = "RailroaderScenePatcher.Core.Runtime.FaultInjection";
     static readonly string[] Points = { "after-mutation", "during-restoration", "between-addition-steps" };
     Rect window = new Rect(20, 200, 360, 0);
     // The top scene object for the unreadable-group and unreadable-parts points, as the group preparation failure line names it:

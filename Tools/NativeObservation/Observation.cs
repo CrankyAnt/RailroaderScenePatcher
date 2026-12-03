@@ -55,7 +55,7 @@ public sealed class Observation : MonoBehaviour {
     static string ActiveMap() => Convert.ToString(Read(TypeNamed("Game.ActiveMapDefinition"), "Identifier"));
     void GuardHome() { if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod"); }
     void Guard() { GuardHome(); if (ActiveMap() != FixtureMap) throw new InvalidOperationException("Unexpected map"); }
-    static int? EngineRuntimeId() { try { var patcher = Resources.FindObjectsOfTypeAll(TypeNamed("RailroaderScenePatcher.PatcherBehaviour")).OfType<Component>().SingleOrDefault(c => c != null); var engine = patcher == null ? null : Read(patcher, "engine"); return engine == null ? (int?)null : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine); } catch { return null; } }
+    static int? EngineRuntimeId() { try { var patcher = Resources.FindObjectsOfTypeAll(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour")).OfType<Component>().SingleOrDefault(c => c != null); var engine = patcher == null ? null : Read(patcher, "engine"); return engine == null ? (int?)null : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine); } catch { return null; } }
     static string HashFile(string path) { using (var sha = System.Security.Cryptography.SHA256.Create()) using (var stream = File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", ""); }
     static bool IsPresent(object value) => value is UnityEngine.Object native ? native != null : value != null;
     void LoadReference() {
@@ -75,7 +75,7 @@ public sealed class Observation : MonoBehaviour {
         try {
             GuardHome(); terrain = Read(TypeNamed("Map.Runtime.MapManager"), "Instance"); if (terrain == null) return; mapId = ActiveMap(); var fixture = mapId == FixtureMap;
             tileEvent = terrain.GetType().GetEvent("OnTileBuilt", F); if (tileEvent == null || tileEvent.EventHandlerType != typeof(Action<Bounds>)) throw new MissingMemberException("OnTileBuilt");
-            if (railroaderHash == null) { var game = HashFile(TypeNamed("Game.ActiveMapDefinition").Assembly.Location); var observer = HashFile(Assembly.GetExecutingAssembly().Location); var patcher = HashFile(TypeNamed("RailroaderScenePatcher.PatcherBehaviour").Assembly.Location); railroaderHash = game; observerHash = observer; patcherHash = patcher; coreHash = HashFile(TypeNamed("RailroaderScenePatcher.Core.PatchEngine").Assembly.Location); } if (fixture) LoadReference(); file = Path.Combine(directory, "Evidence", loadId, "observations.jsonl"); Directory.CreateDirectory(Path.GetDirectoryName(file));
+            if (railroaderHash == null) { var game = HashFile(TypeNamed("Game.ActiveMapDefinition").Assembly.Location); var observer = HashFile(Assembly.GetExecutingAssembly().Location); var patcher = HashFile(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour").Assembly.Location); railroaderHash = game; observerHash = observer; patcherHash = patcher; coreHash = HashFile(TypeNamed("RailroaderScenePatcher.Core.Runtime.PatchEngine").Assembly.Location); } if (fixture) LoadReference(); file = Path.Combine(directory, "Evidence", loadId, "observations.jsonl"); Directory.CreateDirectory(Path.GetDirectoryName(file));
             if (fixture) { tileHandler = TileBuilt; tileEvent.AddEventHandler(terrain, tileHandler); } else tileEvent = null; ready = true;
             Emit("world-ready", new JObject { ["path"] = file, ["fixtureMap"] = fixture, ["engineRuntimeId"] = EngineRuntimeId(), ["gameVersion"] = Application.version, ["referenceSource"] = referenceSource == null ? null : referenceSource.DeepClone(), ["referenceError"] = referenceError }); foreach (var trace in buffered) Emit(TraceLoad.Event(trace, loadId), trace); buffered.Clear(); status = !fixture ? "Recording attempt traces on " + mapId + ". Snapshots need the fixture map." : referenceError == null ? "Ready. Record each phase explicitly." : "Invalid baseline reference: " + referenceError;
         } catch (Exception e) { status = "Waiting: " + e.GetBaseException().Message; }
@@ -100,7 +100,7 @@ public sealed class Observation : MonoBehaviour {
     // The one loaded object at a path whose crossbuck target carries this pad marker ID, as the patcher gives it to a
     // crossbuck that shares its path with other crossbucks, such as the three below World/Roads Bryson/Old River Rd.
     static Transform OneCrossbuck(string path, string padMarkerId) {
-        var world = TypeNamed("RailroaderScenePatcher.GroupWorld");
+        var world = TypeNamed("RailroaderScenePatcher.Families.NativeSceneObjects");
         var a = Resources.FindObjectsOfTypeAll<Transform>().Where(t => t != null && t.gameObject.scene.IsValid() && t.gameObject.scene.isLoaded && PathOf(t) == path).ToArray();
         var b = a.Where(t => Convert.ToString(Call(world, "TargetPadMarkerId", t.gameObject)) == padMarkerId).ToArray();
         if (b.Length != 1) throw new InvalidOperationException(path + " with pad marker " + padMarkerId + " match count=" + b.Length + " of " + a.Length + " at the path");
@@ -144,7 +144,7 @@ public sealed class Observation : MonoBehaviour {
         return new JObject { ["isEditor"] = mapEditor, ["railroadPath"] = path, ["loadedSaveSlug"] = manager == null ? null : Convert.ToString(Read(manager, "LoadedSaveSlug")) };
     }
     void Snapshot(string label) {
-        try { Guard(); if (!ready || !ReferenceEquals(terrain, Read(TypeNamed("Map.Runtime.MapManager"), "Instance"))) throw new InvalidOperationException("Terrain context changed"); var board = One(BoardPath, "BushnellWhittier-MapManager"); var transformer = Read(TypeNamed("Helpers.WorldTransformer"), "Shared"); var p = ConvertPosition("WorldToGame", board.position); if (label == "baseline") { if (File.Exists(Path.Combine(directory, "Baseline.json"))) throw new InvalidOperationException("Baseline.json exists; baseline capture disabled"); baselinePoint = p; } var boardData = Placement(board); boardData["matches"] = 1; boardData["component"] = "Helpers.Culling.RendererCuller"; boardData["structure"] = "location-sign-v1"; boardData["rotation"] = Q(board.rotation); boardData["eligible"] = board.gameObject.activeInHierarchy && ((Behaviour)ComponentAt(board, "Helpers.Culling.RendererCuller")).enabled && ((Behaviour)ComponentAt(board, "Map.Runtime.MaskComponents.CircleMapMask")).enabled && !board.GetComponentsInChildren<Component>(true).Any(c => c == null || (c.GetType().FullName ?? "").StartsWith("Track.", StringComparison.Ordinal)); var graph = Read(TypeNamed("Track.Graph"), "Shared"); var patcherType = TypeNamed("RailroaderScenePatcher.PatcherBehaviour"); var patcher = Resources.FindObjectsOfTypeAll(patcherType).OfType<Component>().Single(); var engine = Read(patcher, "engine"); if (engine == null) throw new InvalidOperationException("No engine"); var maskData = Mask(ComponentAt(board, "Map.Runtime.MaskComponents.CircleMapMask")); var registeredMasks = ((JArray)maskData["modifiers"]).OfType<JObject>().Where(x => (bool)x["registered"]).ToArray(); boardData["eligible"] = (bool)boardData["eligible"] && registeredMasks.Length > 0 && registeredMasks.Length == ((JArray)maskData["modifiers"]).Count && registeredMasks.All(x => (string)x["descriptorType"] == "Map.Runtime.CurveMaskDescriptor"); var data = new JObject { ["label"] = label, ["graphInstanceId"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(graph), ["engineRuntimeId"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine), ["measurementErrors"] = referenceError == null ? new JArray() : new JArray("baseline reference: " + referenceError), ["referenceSource"] = referenceSource == null ? null : referenceSource.DeepClone(), ["origin"] = new JObject { ["offset"] = V((Vector3)Read(transformer, "_currentOffset")), ["gameZero"] = V(ConvertPosition("WorldToGame", Vector3.zero)), ["boardMapToWorldRoundtrip"] = V(ConvertPosition("GameToWorld", p)) }, ["board"] = boardData, ["marker"] = Marker(), ["culler"] = Culler(ComponentAt(board, "Helpers.Culling.RendererCuller")), ["mask"] = maskData, ["terrain"] = new JObject { ["pendingInvalidationCount"] = JToken.FromObject(Read(terrain, "PendingInvalidationCount")), ["idle"] = JToken.FromObject(Call(terrain, "IsTerrainWorkIdle")) } }; data["loadedPacks"] = LoadedMods(); data["saveContext"] = SaveContext(); try { data["generatedTrees"] = SampleTrees(); } catch (Exception ex) { ((JArray)data["measurementErrors"]).Add("generatedTrees: " + ex.GetBaseException().Message); } Emit("snapshot", data); status = label + " recorded"; }
+        try { Guard(); if (!ready || !ReferenceEquals(terrain, Read(TypeNamed("Map.Runtime.MapManager"), "Instance"))) throw new InvalidOperationException("Terrain context changed"); var board = One(BoardPath, "BushnellWhittier-MapManager"); var transformer = Read(TypeNamed("Helpers.WorldTransformer"), "Shared"); var p = ConvertPosition("WorldToGame", board.position); if (label == "baseline") { if (File.Exists(Path.Combine(directory, "Baseline.json"))) throw new InvalidOperationException("Baseline.json exists; baseline capture disabled"); baselinePoint = p; } var boardData = Placement(board); boardData["matches"] = 1; boardData["component"] = "Helpers.Culling.RendererCuller"; boardData["structure"] = "location-sign-v1"; boardData["rotation"] = Q(board.rotation); boardData["eligible"] = board.gameObject.activeInHierarchy && ((Behaviour)ComponentAt(board, "Helpers.Culling.RendererCuller")).enabled && ((Behaviour)ComponentAt(board, "Map.Runtime.MaskComponents.CircleMapMask")).enabled && !board.GetComponentsInChildren<Component>(true).Any(c => c == null || (c.GetType().FullName ?? "").StartsWith("Track.", StringComparison.Ordinal)); var graph = Read(TypeNamed("Track.Graph"), "Shared"); var patcherType = TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour"); var patcher = Resources.FindObjectsOfTypeAll(patcherType).OfType<Component>().Single(); var engine = Read(patcher, "engine"); if (engine == null) throw new InvalidOperationException("No engine"); var maskData = Mask(ComponentAt(board, "Map.Runtime.MaskComponents.CircleMapMask")); var registeredMasks = ((JArray)maskData["modifiers"]).OfType<JObject>().Where(x => (bool)x["registered"]).ToArray(); boardData["eligible"] = (bool)boardData["eligible"] && registeredMasks.Length > 0 && registeredMasks.Length == ((JArray)maskData["modifiers"]).Count && registeredMasks.All(x => (string)x["descriptorType"] == "Map.Runtime.CurveMaskDescriptor"); var data = new JObject { ["label"] = label, ["graphInstanceId"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(graph), ["engineRuntimeId"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine), ["measurementErrors"] = referenceError == null ? new JArray() : new JArray("baseline reference: " + referenceError), ["referenceSource"] = referenceSource == null ? null : referenceSource.DeepClone(), ["origin"] = new JObject { ["offset"] = V((Vector3)Read(transformer, "_currentOffset")), ["gameZero"] = V(ConvertPosition("WorldToGame", Vector3.zero)), ["boardMapToWorldRoundtrip"] = V(ConvertPosition("GameToWorld", p)) }, ["board"] = boardData, ["marker"] = Marker(), ["culler"] = Culler(ComponentAt(board, "Helpers.Culling.RendererCuller")), ["mask"] = maskData, ["terrain"] = new JObject { ["pendingInvalidationCount"] = JToken.FromObject(Read(terrain, "PendingInvalidationCount")), ["idle"] = JToken.FromObject(Call(terrain, "IsTerrainWorkIdle")) } }; data["loadedPacks"] = LoadedMods(); data["saveContext"] = SaveContext(); try { data["generatedTrees"] = SampleTrees(); } catch (Exception ex) { ((JArray)data["measurementErrors"]).Add("generatedTrees: " + ex.GetBaseException().Message); } Emit("snapshot", data); status = label + " recorded"; }
         catch (Exception e) { if (ready && GuardStillValid()) Emit("snapshot-error", new JObject { ["label"] = label, ["error"] = e.GetBaseException().ToString() }); status = "Snapshot failed: " + e.GetBaseException().Message; }
     }
     JArray SampleTrees() {
@@ -173,7 +173,7 @@ public sealed class Observation : MonoBehaviour {
             Emit("camera-focus", new JObject { ["path"] = path, ["mapPosition"] = V(point) });
         } catch (Exception e) { if (ready && GuardStillValid()) Emit("focus-error", new JObject { ["error"] = e.GetBaseException().Message }); status = "Focus failed: " + e.GetBaseException().Message; }
     }
-    void Replay() { try { Guard(); if (!ready) throw new InvalidOperationException("Not ready"); var type = TypeNamed("RailroaderScenePatcher.PatcherBehaviour"); var matches = Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null).ToArray(); if (matches.Length != 1) throw new InvalidOperationException("Patcher count=" + matches.Length); var p = matches[0]; var engine = Read(p, "engine"); if (engine == null) throw new InvalidOperationException("No engine"); Emit("replay-start", new JObject { ["patcherInstanceId"] = p.GetInstanceID(), ["engineIdentity"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine) }); Call(p, "ApplyScenePatchFiles"); Emit("replay-end", new JObject { ["engineSame"] = ReferenceEquals(engine, Read(p, "engine")) }); status = "Replay callback completed"; } catch (Exception e) { if (ready && GuardStillValid()) Emit("replay-error", new JObject { ["error"] = e.GetBaseException().ToString() }); status = "Replay failed: " + e.GetBaseException().Message; } }
+    void Replay() { try { Guard(); if (!ready) throw new InvalidOperationException("Not ready"); var type = TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour"); var matches = Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null).ToArray(); if (matches.Length != 1) throw new InvalidOperationException("Patcher count=" + matches.Length); var p = matches[0]; var engine = Read(p, "engine"); if (engine == null) throw new InvalidOperationException("No engine"); Emit("replay-start", new JObject { ["patcherInstanceId"] = p.GetInstanceID(), ["engineIdentity"] = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(engine) }); Call(p, "ApplyScenePatchFiles"); Emit("replay-end", new JObject { ["engineSame"] = ReferenceEquals(engine, Read(p, "engine")) }); status = "Replay callback completed"; } catch (Exception e) { if (ready && GuardStillValid()) Emit("replay-error", new JObject { ["error"] = e.GetBaseException().ToString() }); status = "Replay failed: " + e.GetBaseException().Message; } }
     // The culling readout serves any map in the isolated home: it needs the home and the observer's mod folder, not the
     // fixed-placement fixture. It writes Evidence/culling/readout.jsonl under the mod folder.
     string cullingPath = "World/Large Scenery/Whittier/Whittier Saw Mill", cullingPadMarkerId = "", cullingLabel = "", cullingStatus = "No readout yet"; long cullingSequence;
@@ -209,11 +209,11 @@ public sealed class Observation : MonoBehaviour {
             var padMarkerId = cullingPadMarkerId.Trim();
             var root = padMarkerId.Length == 0 ? One(cullingPath) : OneCrossbuck(cullingPath, padMarkerId);
             var data = new JObject { ["evidenceKind"] = "culling-readout", ["schemaVersion"] = 1, ["label"] = cullingLabel, ["padMarkerId"] = padMarkerId.Length == 0 ? null : padMarkerId, ["sequence"] = ++cullingSequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["group"] = Placement(root) };
-            data["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.PatcherBehaviour").Assembly.Location);
+            data["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour").Assembly.Location);
             var camera = Camera.main; if (camera != null) data["camera"] = new JObject { ["mapPosition"] = V(ConvertPosition("WorldToGame", camera.transform.position)), ["rotation"] = Q(camera.transform.rotation), ["distanceToGroup"] = (camera.transform.position - root.position).magnitude };
             data["cullers"] = new JArray(root.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.GetType().FullName == "Helpers.SimpleCuller" || c.GetType().FullName == "Helpers.Culling.RendererCuller" || c.GetType().FullName == "Helpers.Culling.GameObjectCuller")).Select(GameCuller));
             // The own spheres of moved parts, as the patcher's own-culling controller reports them.
-            var controller = TypeNamed("RailroaderScenePatcher.GroupWorld").GetField("culling", F)?.GetValue(null);
+            var controller = TypeNamed("RailroaderScenePatcher.Families.GroupWorld").GetField("culling", F)?.GetValue(null);
             var own = new JArray(); var owners = new List<Transform>();
             if (controller != null)
                 foreach (var region in (IEnumerable)Call(controller, "Regions", root.gameObject)) {
@@ -253,7 +253,7 @@ public sealed class Observation : MonoBehaviour {
             var root = padMarkerId.Length == 0 ? One(cullingPath) : OneCrossbuck(cullingPath, padMarkerId);
             var colliders = root.GetComponentsInChildren<Collider>(true).Where(c => c != null).ToArray();
             var common = new JObject { ["evidenceKind"] = "collider-readout", ["schemaVersion"] = 1, ["label"] = cullingLabel, ["padMarkerId"] = padMarkerId.Length == 0 ? null : padMarkerId, ["sequence"] = ++colliderSequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["group"] = Placement(root), ["count"] = colliders.Length };
-            common["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.PatcherBehaviour").Assembly.Location);
+            common["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour").Assembly.Location);
             var path = Path.Combine(directory, "Evidence", "culling", "colliders.jsonl"); Directory.CreateDirectory(Path.GetDirectoryName(path));
             var lines = new List<string>();
             if (colliders.Length == 0) { var row = new JObject(common); row["event"] = "no-colliders"; lines.Add(row.ToString(Formatting.None)); }
@@ -287,7 +287,7 @@ public sealed class Observation : MonoBehaviour {
             var controller = controllers[0];
             var graph = Read(TypeNamed("Track.Graph"), "Shared") ?? throw new InvalidOperationException("No track graph");
             var common = new JObject { ["evidenceKind"] = "crossing-span-readout", ["schemaVersion"] = 1, ["label"] = cullingLabel, ["sequence"] = ++spanSequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["mapId"] = ActiveMap(), ["controller"] = PathOf(controller.transform), ["controllerInstanceId"] = controller.GetInstanceID() };
-            common["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.PatcherBehaviour").Assembly.Location);
+            common["patcherAssemblySha256"] = HashFile(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour").Assembly.Location);
             var lines = new List<string>(); var circuit = 0; var count = 0; var changed = 0;
             foreach (var set in (IEnumerable)Read(controller, "circuitSets")) {
                 foreach (var role in new[] { "approachA", "island", "approachB" }) {
@@ -498,15 +498,16 @@ public sealed class Observation : MonoBehaviour {
     void InventoryDump() {
         try {
             if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
-            var nativeType = TypeNamed("RailroaderScenePatcher.NativeInventory");
-            var patchers = Resources.FindObjectsOfTypeAll(TypeNamed("RailroaderScenePatcher.PatcherBehaviour")).OfType<Component>().Where(c => c != null).ToArray();
+            var nativeType = TypeNamed("RailroaderScenePatcher.Session.NativeInventory");
+            var sceneObjectsType = TypeNamed("RailroaderScenePatcher.Families.NativeSceneObjects");
+            var patchers = Resources.FindObjectsOfTypeAll(TypeNamed("RailroaderScenePatcher.Session.PatcherBehaviour")).OfType<Component>().Where(c => c != null).ToArray();
             var inventory = patchers.Length == 1 ? Read(patchers[0], "inventory") : null;
             var source = "live";
             if (inventory == null) {
                 source = "fresh";
                 const BindingFlags constructorFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
                 var native = nativeType.GetConstructors(constructorFlags).Single().Invoke(new object[] { null });
-                inventory = TypeNamed("RailroaderScenePatcher.Core.SceneInventory").GetConstructors(constructorFlags).Single().Invoke(new object[] { native });
+                inventory = TypeNamed("RailroaderScenePatcher.Core.Scene.SceneInventory").GetConstructors(constructorFlags).Single().Invoke(new object[] { native });
                 Call(inventory, "Refresh");
             }
             var stale = (bool)Read(inventory, "IsStale");
@@ -526,18 +527,18 @@ public sealed class Observation : MonoBehaviour {
             }
             var keptOut = 0; var keptOutRows = new List<JObject>();
             var candidates = Resources.FindObjectsOfTypeAll<MonoBehaviour>().Cast<Component>()
-                .Concat(((IEnumerable)Call(nativeType, "TopObjects")).Cast<Component>());
+                .Concat(((IEnumerable)Call(sceneObjectsType, "ListedTransforms")).Cast<Component>());
             foreach (var c in candidates) {
                 if (c == null || !c.gameObject.scene.IsValid() || !c.gameObject.scene.isLoaded) continue;
                 if (listed.Contains(c) || listed.Contains(c.gameObject)) continue;
                 string family = null, reason;
-                try { family = (string)Call(nativeType, "Family", c); reason = family == null ? "no family rule" : "family set but not listed (owned-object filter or stale list)"; }
+                try { family = (string)Call(sceneObjectsType, "FamilyOf", c); reason = family == null ? "no family rule" : "family set but not listed (owned-object filter or stale list)"; }
                 catch (Exception e) { reason = "family read failed: " + e.GetBaseException().Message; }
                 var root = c.transform.root.name;
                 var row = InventoryRow(c, c.transform);
                 row["evidenceKind"] = "inventory-row"; row["listed"] = false; row["reason"] = reason; row["candidateFamily"] = family;
                 row["family"] = null; row["category"] = null; row["kind"] = null; row["place"] = null;
-                row["candidateType"] = c.GetType().FullName; row["sceneRootListed"] = (bool)Call(TypeNamed("RailroaderScenePatcher.Core.SceneObjectRules"), "ListedBelow", root, false);
+                row["candidateType"] = c.GetType().FullName; row["sceneRootListed"] = Call(sceneObjectsType, "ScopeExclusion", c.gameObject, false) == null;
                 keptOutRows.Add(row); keptOut++;
             }
             var header = new JObject { ["evidenceKind"] = "inventory-dump", ["schemaVersion"] = 1, ["sequence"] = ++inventorySequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["buildCommit"] = BuildCommit(), ["mapId"] = mapId, ["inventorySource"] = source, ["inventoryStale"] = stale, ["listedCount"] = entries.Length, ["keptOutCount"] = keptOut };

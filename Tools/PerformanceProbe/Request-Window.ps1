@@ -52,7 +52,7 @@ $pick = { param($q) if ($ms.Count) { $ms[[Math]::Min($ms.Count - 1, [int][Math]:
 $totals = $v.ContainsKey('methods') ? @($v.methods) : $null
 $timedCalls = $totals -ne $null ? ($totals | ForEach-Object { [long]$_.calls } | Measure-Object -Sum).Sum : @($v.calls).Count
 '{0} {1} {2}s: {3} frames, median {4:0.0} ms, p95 {5:0.0} ms, max {6:0.0} ms, {7} timed calls' -f $Phase, $Mode, $DurationSeconds, $v.frames.Count, (& $pick 0.5), (& $pick 0.95), ($ms | Select-Object -Last 1), [long]$timedCalls
-# Timed windows: count and duration per patched method (call counts for BoardScene.Find, TrackMarkerWorld.Resolve and others).
+# Timed windows: count and duration per patched method (call counts for SceneHierarchy.LoadedAt, TrackMarkerWorld.Resolve and others).
 if ($Mode -ceq 'timed' -and $totals -ne $null) {
     $inv = [Globalization.CultureInfo]::InvariantCulture
     foreach ($t in $totals) {

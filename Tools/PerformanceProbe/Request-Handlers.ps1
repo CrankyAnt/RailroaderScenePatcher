@@ -20,7 +20,7 @@
 #            getter's lookup does not run), every live MapManager's OnTileBuilt, MessageCollector.Shared
 #            OnMessageAdded and OnMessageUpdated
 #   editor : MapEditorController.Shared.MapEditor.UndoManager DidChange, and the patcher panel's native window
-#            (RailroaderScenePatcher.ScenePatchWindow.NativeWindow) OnShownDidChange and OnDidResize
+#            (RailroaderScenePatcher.UI.Window.ScenePatchWindow.NativeWindow) OnShownDidChange and OnDidResize
 #   gizmo  : EventBus subscribers of Game.Events.WorldDidMoveEvent
 # Patcher handlers are those whose method is in RailroaderScenePatcher or RailroaderScenePatcher.* (such as .Core).
 # A target whose source is absent (for example the editor targets outside the map editor) reports an error line and the
@@ -51,8 +51,8 @@ $presets = [ordered]@{
     )
     editor = @(
         (Target 'Editor UndoManager DidChange' @{ kind = 'static'; type = 'Game.MapEditor.MapEditorController'; path = 'Shared.MapEditor.UndoManager'; member = 'DidChange' }),
-        (Target 'Panel window OnShownDidChange' @{ kind = 'objects'; type = 'RailroaderScenePatcher.ScenePatchWindow'; path = 'NativeWindow'; member = 'OnShownDidChange' }),
-        (Target 'Panel window OnDidResize' @{ kind = 'objects'; type = 'RailroaderScenePatcher.ScenePatchWindow'; path = 'NativeWindow'; member = 'OnDidResize' })
+        (Target 'Panel window OnShownDidChange' @{ kind = 'objects'; type = 'RailroaderScenePatcher.UI.Window.ScenePatchWindow'; path = 'NativeWindow'; member = 'OnShownDidChange' }),
+        (Target 'Panel window OnDidResize' @{ kind = 'objects'; type = 'RailroaderScenePatcher.UI.Window.ScenePatchWindow'; path = 'NativeWindow'; member = 'OnDidResize' })
     )
     gizmo = @(
         (Target 'EventBus WorldDidMoveEvent' @{ kind = 'eventBus'; type = 'Game.Events.WorldDidMoveEvent' })

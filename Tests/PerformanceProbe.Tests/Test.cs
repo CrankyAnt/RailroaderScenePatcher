@@ -160,19 +160,28 @@ namespace UnityEngine.SceneManagement {
  public static class SceneManager { public static readonly List<Scene> Loaded=new List<Scene>(); public static int sceneCount=>Loaded.Count; public static Scene GetSceneAt(int i)=>Loaded[i]; }
 }
 namespace Railroader.Modding { public interface IModContext { string ModDirectory {get;} } public interface IModEntryPoint { void OnModLoad(IModContext c); void OnModUnload(); } public interface IWorldLifecycle { void OnWorldLoad(); void OnWorldUnload(); } }
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
  public class NativeInventory { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IEnumerable<int> Discover()=>new[]{1,2}; }
  public class PatcherBehaviour { string PresentationSnapshot()=>""; string TerrainSnapshot()=>""; }
+ public static class SceneHierarchy { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] internal static IReadOnlyList<object> LoadedAt(string scene,string path)=>new object[0]; }
+}
+namespace RailroaderScenePatcher.Families {
  public class TrackMarkerWorld { public string PatternProblem(object x)=>null; public object Resolve(object x)=>null; }
+ // LocationSignFamily supplies an optional target. This stub omits InspectedTarget.Validate and PatcherBehaviour.Inspect.
+ public class LocationSignFamily { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public bool MatchesTarget(object go)=>false; }
+}
+namespace RailroaderScenePatcher.UI.Window {
  public class NativePresentation { void RequestRefresh() {} }
- // BoardScene supplies optional targets. This stub omits InspectedTarget.Validate and PatcherBehaviour.Inspect.
- public class BoardScene { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IReadOnlyList<object> Find(string scene,string path)=>new object[0]; [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] internal static IReadOnlyList<object> LoadedAt(string scene,string path)=>new object[0]; }
+}
+namespace RailroaderScenePatcher.World {
  // The probe times Scan through MoveNext. PatcherBehaviour.Step, SceneInventory.PinCompared/ReobserveRelated,
  // NativeInventory.Observe and TrackMarkerWorld.Referrers are deliberately absent from this stub build.
- public class SpatialSelectionScene { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IEnumerable<object> Find(object identity)=>new List<object>{identity}; internal IEnumerable<int> Scan(int kind) { for(int i=0;i<3;i++) yield return i+kind; } }
+ public class SpatialSelectionScene { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public IEnumerable<object> Find(object identity)=>new List<object>{identity}; internal IEnumerable<int> Scan(int kind,bool inspectOnly=false) { for(int i=0;i<3;i++) yield return i+kind; } }
 }
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
  public class SceneInventory { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void CheckFreshness() {} [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void AdvanceFreshnessCheck(Func<bool> budget) {} [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void CancelFreshnessCheck() {} public void Refresh() {} }
+}
+namespace RailroaderScenePatcher.Core.Editing {
  public class PatchEditingSession { bool MetadataOutstanding=>false; public object Outstanding(bool b)=>null; [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public object ReconcileTrackFollowing()=>null; }
  public class PlacementGesture { public void Preview(object p) {} public void Complete() {} }
 }
@@ -183,7 +192,8 @@ namespace Core { public class UndoManager { public event Action DidChange; } }
 namespace Game.MapEditor { public class MapEditor { readonly Core.UndoManager _undoManager=new Core.UndoManager(); public Core.UndoManager UndoManager=>_undoManager; } public class MapEditorController : UnityEngine.MonoBehaviour { public static MapEditorController Shared { get; set; } readonly MapEditor _mapEditor=new MapEditor(); public MapEditor MapEditor=>_mapEditor; } }
 namespace UI.Windows { public class Window : UnityEngine.MonoBehaviour { public event Action<bool> OnShownDidChange; public event Action<UnityEngine.Vector2> OnDidResize; } }
 namespace Game.Events { public class WorldDidMoveEvent {} }
-namespace RailroaderScenePatcher { public class GizmoController : UnityEngine.MonoBehaviour {} public sealed class ScenePatchWindow : UnityEngine.MonoBehaviour { internal UI.Windows.Window NativeWindow=>gameObject.GetComponent<UI.Windows.Window>(); } }
+namespace RailroaderScenePatcher.World { public class GizmoController : UnityEngine.MonoBehaviour {} }
+namespace RailroaderScenePatcher.UI.Window { public sealed class ScenePatchWindow : UnityEngine.MonoBehaviour { internal global::UI.Windows.Window NativeWindow=>gameObject.GetComponent<global::UI.Windows.Window>(); } }
 #pragma warning restore CS0067
 public class CustomEventSource { Action backing; public event Action Changed { add { backing+=value; } remove { backing-=value; } } }
 // Shaped like EventBetter 0.6.2: Dictionary<Type, EventEntry> s_entries with parallel listener, handler and flag lists.
@@ -237,30 +247,30 @@ class Test {
   // Timed window patches, records and unpatches.
   System.Threading.Thread.Sleep(30);
   id=Request(output,"timed"); Call(p,"CheckRequest"); Assert(p.State=="recording","timed request starts");
-  new RailroaderScenePatcher.Core.SceneInventory().AdvanceFreshnessCheck(()=>true); new RailroaderScenePatcher.NativeInventory().Discover();
+  new RailroaderScenePatcher.Core.Scene.SceneInventory().AdvanceFreshnessCheck(()=>true); new RailroaderScenePatcher.Session.NativeInventory().Discover();
   Set(p,"deadline",0L); Call(p,"Update"); r=Result(output,id);
   Assert((string)r["status"]=="complete" && r["calls"].Any(x=>((string)x["method"]).EndsWith(".AdvanceFreshnessCheck")),"timed window captures AdvanceFreshnessCheck");
   var missingOptional=((JArray)r["initialChallenge"]["missingOptionalTargets"]).Select(x=>(string)x).ToArray();
-  Assert(string.Join(",",missingOptional)=="RailroaderScenePatcher.Core.InspectedTarget.Validate/3,RailroaderScenePatcher.PatcherBehaviour.Inspect/0,RailroaderScenePatcher.PatcherBehaviour.Step/1,RailroaderScenePatcher.Core.SceneInventory.PinCompared/1,RailroaderScenePatcher.NativeInventory.Observe/2,RailroaderScenePatcher.Core.SceneInventory.ReobserveRelated/1,RailroaderScenePatcher.TrackMarkerWorld.Referrers/2,RailroaderScenePatcher.EntryPoint.OnGUI/0,RailroaderScenePatcher.SpatialSelection.Draw/6,RailroaderScenePatcher.WorldSelectionOverlay.Draw/12,RailroaderScenePatcher.WorldSelectionOverlay.ProjectAll/5,RailroaderScenePatcher.WorldSelectionOverlay.Measure/7,RailroaderScenePatcher.WorldSelectionOverlay.Groups/6,RailroaderScenePatcher.WorldSelectionOverlay.OwnFrames/6,RailroaderScenePatcher.WorldSelectionOverlay.Resolve/6,RailroaderScenePatcher.WorldSelectionOverlay.DrawOutlines/2,RailroaderScenePatcher.WorldSelectionOverlay.DrawTracks/2,RailroaderScenePatcher.WorldSelectionOverlay.Observe/8,RailroaderScenePatcher.WorldSelectionOverlay.Lods/1,RailroaderScenePatcher.RendererBoxes.Own/3,RailroaderScenePatcher.Core.ObjectMarkingGeometry.PieceOf/4,RailroaderScenePatcher.Core.ObjectMarkingGeometry.GroupFrame/8,RailroaderScenePatcher.Core.WorldPick.Resolve/4" && p.DisabledReason==null,"optional targets missing in this build are listed and do not disable the probe",string.Join(",",missingOptional));
+  Assert(string.Join(",",missingOptional)=="RailroaderScenePatcher.Core.Scene.InspectedTarget.Validate/3,RailroaderScenePatcher.Session.PatcherBehaviour.Inspect/1,RailroaderScenePatcher.Session.PatcherBehaviour.Step/1,RailroaderScenePatcher.Core.Scene.SceneInventory.PinCompared/1,RailroaderScenePatcher.Session.NativeInventory.Observe/2,RailroaderScenePatcher.Core.Scene.SceneInventory.ReobserveRelated/1,RailroaderScenePatcher.Families.TrackMarkerWorld.Referrers/2,RailroaderScenePatcher.Session.PatcherBehaviour.OnGUI/0,RailroaderScenePatcher.World.SpatialSelection.Draw/8,RailroaderScenePatcher.World.WorldSelectionOverlay.Draw/16,RailroaderScenePatcher.World.WorldSelectionOverlay.ProjectAll/7,RailroaderScenePatcher.World.WorldSelectionOverlay.Measure/7,RailroaderScenePatcher.World.WorldSelectionOverlay.Groups/6,RailroaderScenePatcher.World.WorldSelectionOverlay.OwnFrames/6,RailroaderScenePatcher.World.WorldSelectionOverlay.Resolve/6,RailroaderScenePatcher.World.WorldSelectionOverlay.DrawOutlines/2,RailroaderScenePatcher.World.WorldSelectionOverlay.DrawTracks/4,RailroaderScenePatcher.World.WorldSelectionOverlay.Observe/8,RailroaderScenePatcher.World.WorldSelectionOverlay.Lods/1,RailroaderScenePatcher.Railroader.RendererBoxes.Own/3,RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry.PieceOf/4,RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry.GroupFrame/8,RailroaderScenePatcher.Core.Scene.WorldPick.Resolve/4" && p.DisabledReason==null,"optional targets missing in this build are listed and do not disable the probe",string.Join(",",missingOptional));
   // A window with more calls than the probe keeps one by one still counts every call in its method's totals.
   System.Threading.Thread.Sleep(30);
   int limit=(int)typeof(PerformanceObserver).GetField("CallLimit",BindingFlags.NonPublic|BindingFlags.Static).GetRawConstantValue();
   id=Request(output,"timed"); Call(p,"CheckRequest");
-  var many=new RailroaderScenePatcher.Core.SceneInventory(); for(int i=0;i<limit+25;i++) many.AdvanceFreshnessCheck(()=>true);
+  var many=new RailroaderScenePatcher.Core.Scene.SceneInventory(); for(int i=0;i<limit+25;i++) many.AdvanceFreshnessCheck(()=>true);
   Set(p,"deadline",0L); Call(p,"Update"); var big=Result(output,id);
   var advance=big["methods"].Single(x=>((string)x["method"]).EndsWith(".AdvanceFreshnessCheck"));
   Assert((string)big["status"]=="complete" && (long)advance["calls"]==limit+25 && (long)advance["totalTicks"]>=(long)advance["maxTicks"] && ((JArray)big["calls"]).Count==limit && (int)big["omittedCallRecords"]==25 && (int)big["droppedCalls"]==0,
    "calls past the record limit are counted in the method totals and the window stays complete","calls="+(long)advance["calls"]+" records="+((JArray)big["calls"]).Count+" omitted="+(int)big["omittedCallRecords"]);
   System.Threading.Thread.Sleep(30);
   id=Request(output,"timed"); Call(p,"CheckRequest");
-  var board=new RailroaderScenePatcher.BoardScene(); board.Find("s","a"); board.Find("s","b"); board.Find("s","c"); new RailroaderScenePatcher.Core.PatchEditingSession().ReconcileTrackFollowing(); RailroaderScenePatcher.BoardScene.LoadedAt("s","a"); RailroaderScenePatcher.BoardScene.LoadedAt("s","b"); var spatial=new RailroaderScenePatcher.SpatialSelectionScene(); spatial.Find("id"); int scanned=spatial.Scan(10).Sum();
+  var board=new RailroaderScenePatcher.Families.LocationSignFamily(); board.MatchesTarget("a"); board.MatchesTarget("b"); board.MatchesTarget("c"); new RailroaderScenePatcher.Core.Editing.PatchEditingSession().ReconcileTrackFollowing(); RailroaderScenePatcher.Session.SceneHierarchy.LoadedAt("s","a"); RailroaderScenePatcher.Session.SceneHierarchy.LoadedAt("s","b"); var spatial=new RailroaderScenePatcher.World.SpatialSelectionScene(); spatial.Find("id"); int scanned=spatial.Scan(10).Sum();
   Set(p,"deadline",0L); Call(p,"Update"); r=Result(output,id);
-  int finds=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.BoardScene.Find"), reconciles=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.Core.PatchEditingSession.ReconcileTrackFollowing");
-  int loadedAt=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.BoardScene.LoadedAt"), spatialFind=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.SpatialSelectionScene.Find");
-  var scanCalls=r["calls"].Where(x=>((string)x["method"]).StartsWith("RailroaderScenePatcher.SpatialSelectionScene+<Scan>") && ((string)x["method"]).EndsWith(".MoveNext")).ToArray();
+  int finds=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.Families.LocationSignFamily.MatchesTarget"), reconciles=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.Core.Editing.PatchEditingSession.ReconcileTrackFollowing");
+  int loadedAt=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.Session.SceneHierarchy.LoadedAt"), spatialFind=r["calls"].Count(x=>(string)x["method"]=="RailroaderScenePatcher.World.SpatialSelectionScene.Find");
+  var scanCalls=r["calls"].Where(x=>((string)x["method"]).StartsWith("RailroaderScenePatcher.World.SpatialSelectionScene+<Scan>") && ((string)x["method"]).EndsWith(".MoveNext")).ToArray();
   Assert(loadedAt==2 && spatialFind==1 && scanned==33 && scanCalls.Length==4 && scanCalls.Count(x=>(bool?)x["moveNextResult"]==true)==3 && scanCalls.Count(x=>(bool?)x["moveNextResult"]==false)==1,"#70 b targets: static LoadedAt x2, Find x1, and the Scan iterator timed per MoveNext (3 elements + end)","loadedAt="+loadedAt+" find="+spatialFind+" scan="+scanCalls.Length+" sum="+scanned);
-  Assert((string)r["status"]=="complete" && finds==3 && reconciles==1 && r["calls"].All(x=>(long)x["durationTicks"]>=0),"present optional targets are timed and counted (BoardScene.Find x3, ReconcileTrackFollowing x1)","finds="+finds+" reconciles="+reconciles);
-  int before=((JArray)r["calls"]).Count; var calls=(System.Collections.ICollection)Get(p,"calls"); new RailroaderScenePatcher.Core.SceneInventory().AdvanceFreshnessCheck(()=>true); Assert(calls.Count==before,"patches removed after window");
+  Assert((string)r["status"]=="complete" && finds==3 && reconciles==1 && r["calls"].All(x=>(long)x["durationTicks"]>=0),"present optional targets are timed and counted (LocationSignFamily.MatchesTarget x3, ReconcileTrackFollowing x1)","finds="+finds+" reconciles="+reconciles);
+  int before=((JArray)r["calls"]).Count; var calls=(System.Collections.ICollection)Get(p,"calls"); new RailroaderScenePatcher.Core.Scene.SceneInventory().AdvanceFreshnessCheck(()=>true); Assert(calls.Count==before,"patches removed after window");
 
   WatchTests(p,output,commit);
   AudioTests(p,output);
@@ -271,7 +281,7 @@ class Test {
   System.Threading.Thread.Sleep(30); id=Request(output,"frames"); Call(p,"CheckRequest"); p.Unloaded(); Assert((string)Result(output,id)["status"]=="incomplete","world unload makes window incomplete");
 
   // Missing Harmony target: loud disable, requests rejected.
-  var saved=PerformanceObserver.Targets; PerformanceObserver.Targets=saved.Concat(new[]{new[]{"RailroaderScenePatcher.Core.SceneInventory","RemovedInThisBuild","0",""}}).ToArray();
+  var saved=PerformanceObserver.Targets; PerformanceObserver.Targets=saved.Concat(new[]{new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","RemovedInThisBuild","0",""}}).ToArray();
   UnityEngine.Debug.Lines.Clear(); var d=new PerformanceObserver(); d.Init(mod); d.Loaded();
   Assert(d.State=="disabled" && d.DisabledReason.Contains("RemovedInThisBuild"),"missing Harmony target disables the probe");
   Assert(UnityEngine.Debug.Lines.Any(l=>l.StartsWith("ERR [GameTest PerformanceProbe] DISABLED: Harmony target missing")),"disable is logged as an error");
@@ -290,7 +300,7 @@ class Test {
   // Baseline run: no product assembly loaded. Frames windows work, timed windows are rejected, identity says absent.
   PerformanceObserver.ProductAssemblies=new[]{"RailroaderScenePatcher","RailroaderScenePatcher.Core"};
   PerformanceObserver.IdentityAssemblies=new[]{"RailroaderScenePatcher","RailroaderScenePatcher.Core"};
-  PerformanceObserver.Targets=saved.Concat(new[]{new[]{"RailroaderScenePatcher.Core.SceneInventory","RemovedInThisBuild","0",""}}).ToArray();
+  PerformanceObserver.Targets=saved.Concat(new[]{new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","RemovedInThisBuild","0",""}}).ToArray();
   UnityEngine.Debug.Lines.Clear(); var b=new PerformanceObserver(); b.Init(mod); b.Loaded();
   Assert(b.State=="idle" && b.DisabledReason==null && b.ProductAbsent && UnityEngine.Debug.Lines.Any(l=>l.Contains("product absent (baseline run)")),"without the product the probe starts in baseline mode instead of disabling");
   System.Threading.Thread.Sleep(30); id=Request(output,"frames"); Call(b,"CheckRequest");
@@ -622,7 +632,7 @@ class Test {
   var inner=Patcher<Action>(pm,"Changed"); Add(ec.MapEditor.UndoManager,"DidChange",new Action(()=>inner()));
   var other=Go("Other Window").AddComponent<UI.Windows.Window>(); var panel=Go("Scene Patcher Window").AddComponent<UI.Windows.Window>();
   Add(panel,"OnShownDidChange",Patcher<Action<bool>>(pm,"Shown")); Add(panel,"OnDidResize",Patcher<Action<UnityEngine.Vector2>>(pm,"Resized")); Add(other,"OnShownDidChange",new Action<bool>(b=>{}));
-  var gizmo=Go("Gizmo").AddComponent<RailroaderScenePatcher.GizmoController>(); var avatar=Go("Avatar").AddComponent<UnityEngine.MonoBehaviour>();
+  var gizmo=Go("Gizmo").AddComponent<RailroaderScenePatcher.World.GizmoController>(); var avatar=Go("Avatar").AddComponent<UnityEngine.MonoBehaviour>();
   EventBetter.Clear();
   EventBetter.Add(typeof(Game.Events.WorldDidMoveEvent),avatar,new Action<Game.Events.WorldDidMoveEvent>(e=>{}));
   EventBetter.Add(typeof(Game.Events.WorldDidMoveEvent),gizmo,Patcher<Action<Game.Events.WorldDidMoveEvent>>(pm,"WorldMoved"));
@@ -651,24 +661,24 @@ class Test {
   Assert((int)undo["patcherHandlerCount"]==1 && (string)wrap["assembly"]=="Tests" && (string)wrap["effectiveAssembly"]=="RailroaderScenePatcher" && (string)wrap["wraps"][0]["method"]=="Changed","a closure around a patcher delegate is unwrapped and counted as the patcher's (UndoManager.DidChange through Shared.MapEditor.UndoManager)");
   Assert((int)rows[5]["sourceCount"]==1 && (string)rows[5]["sources"][0]["location"]=="Scene Patcher Window" && (int)rows[5]["sources"][0]["patcherHandlerCount"]==1 && (int)rows[6]["sources"][0]["patcherHandlerCount"]==1,"pathContains picks the panel window; OnShownDidChange and OnDidResize hold 1 patcher handler each");
   var bus=rows[7]["eventBus"];
-  Assert((bool)bus["entry"] && (int)bus["subscriberCount"]==3 && (int)bus["nulledSlots"]==1 && (int)bus["listenerTypes"]["RailroaderScenePatcher.GizmoController"]==1 && (int)bus["patcherHandlerCount"]==1 && bus["subscribers"].Any(x=>(string)x["listener"]=="manual") && bus["subscribers"].Any(x=>(int?)x["listenerInstanceId"]==gizmo.GetInstanceID() && (bool)x["listenerAlive"]),"EventBus WorldDidMoveEvent: GizmoController listener counted, manual and nulled slots reported");
+  Assert((bool)bus["entry"] && (int)bus["subscriberCount"]==3 && (int)bus["nulledSlots"]==1 && (int)bus["listenerTypes"]["RailroaderScenePatcher.World.GizmoController"]==1 && (int)bus["patcherHandlerCount"]==1 && bus["subscribers"].Any(x=>(string)x["listener"]=="manual") && bus["subscribers"].Any(x=>(int?)x["listenerInstanceId"]==gizmo.GetInstanceID() && (bool)x["listenerAlive"]),"EventBus WorldDidMoveEvent: GizmoController listener counted, manual and nulled slots reported");
   EventBetter.Clear();
   r=Handlers(p,output,"after-drag",T("kind","eventBus","type","Game.Events.WorldDidMoveEvent"));
   Assert((bool)r["targets"][0]["eventBus"]["entry"]==false && (int)r["targets"][0]["eventBus"]["subscriberCount"]==0 && (int)r["targets"][0]["eventBus"]["listenerTypes"].Count()==0,"no EventBus entry for the type reports 0 subscribers");
 
   // The editor preset reaches the panel's native window through ScenePatchWindow.NativeWindow (an internal property).
-  var spw=Go("RailroaderScenePatcher.ScenePatchWindow"); var spwWin=spw.AddComponent<UI.Windows.Window>(); spw.AddComponent<RailroaderScenePatcher.ScenePatchWindow>(); Add(spwWin,"OnDidResize",Patcher<Action<UnityEngine.Vector2>>(pm,"Resized"));
-  r=Handlers(p,output,"panel",T("kind","objects","type","RailroaderScenePatcher.ScenePatchWindow","path","NativeWindow","member","OnDidResize"));
+  var spw=Go("RailroaderScenePatcher.UI.Window.ScenePatchWindow"); var spwWin=spw.AddComponent<UI.Windows.Window>(); spw.AddComponent<RailroaderScenePatcher.UI.Window.ScenePatchWindow>(); Add(spwWin,"OnDidResize",Patcher<Action<UnityEngine.Vector2>>(pm,"Resized"));
+  r=Handlers(p,output,"panel",T("kind","objects","type","RailroaderScenePatcher.UI.Window.ScenePatchWindow","path","NativeWindow","member","OnDidResize"));
   Assert((int)r["targets"][0]["sourceCount"]==1 && (string)r["targets"][0]["sources"][0]["sourceType"]=="UI.Windows.Window" && (int)r["targets"][0]["sources"][0]["sourceInstanceId"]==spwWin.GetInstanceID() && (int)r["targets"][0]["sources"][0]["patcherHandlerCount"]==1,"objects target follows an instance chain (ScenePatchWindow.NativeWindow) to the native Window");
   // RailroaderScenePatcher.Core counts as the patcher (PatchEditingSession.HistoryChanged on UndoManager.DidChange); a
   // look-alike assembly name does not.
-  var core=DynamicType("RailroaderScenePatcher.Core","RailroaderScenePatcher.Core.PatchEditingSession","HistoryChanged");
+  var core=DynamicType("RailroaderScenePatcher.Core","RailroaderScenePatcher.Core.Editing.PatchEditingSession","HistoryChanged");
   var lookalike=DynamicType("RailroaderScenePatcherTools","RailroaderScenePatcherTools.Other","Changed");
   var undo2=new Core.UndoManager(); UndoTarget=undo2;
   Add(undo2,"DidChange",Patcher<Action>(core,"HistoryChanged")); Add(undo2,"DidChange",Patcher<Action>(lookalike,"Changed")); Add(undo2,"DidChange",Wrap(Patcher<Action>(core,"HistoryChanged")));
   r=Handlers(p,output,"core",T("kind","static","type","Test","path","UndoTarget","member","DidChange"));
   var cs2=r["targets"][0]["sources"][0];
-  Assert((int)cs2["handlerCount"]==3 && (int)cs2["patcherHandlerCount"]==2 && cs2["handlers"].Count(h=>(string)h["assembly"]=="RailroaderScenePatcher.Core" && (string)h["declaringType"]=="RailroaderScenePatcher.Core.PatchEditingSession" && (string)h["method"]=="HistoryChanged")==1 && (string)cs2["handlers"][2]["effectiveAssembly"]=="RailroaderScenePatcher.Core","RailroaderScenePatcher.Core handlers count as patcher, direct and wrapped; RailroaderScenePatcherTools does not","patcher="+(int)cs2["patcherHandlerCount"]);
+  Assert((int)cs2["handlerCount"]==3 && (int)cs2["patcherHandlerCount"]==2 && cs2["handlers"].Count(h=>(string)h["assembly"]=="RailroaderScenePatcher.Core" && (string)h["declaringType"]=="RailroaderScenePatcher.Core.Editing.PatchEditingSession" && (string)h["method"]=="HistoryChanged")==1 && (string)cs2["handlers"][2]["effectiveAssembly"]=="RailroaderScenePatcher.Core","RailroaderScenePatcher.Core handlers count as patcher, direct and wrapped; RailroaderScenePatcherTools does not","patcher="+(int)cs2["patcherHandlerCount"]);
   Assert(PerformanceObserver.IsPatcherAssembly("RailroaderScenePatcher") && PerformanceObserver.IsPatcherAssembly("RailroaderScenePatcher.Core") && !PerformanceObserver.IsPatcherAssembly("RailroaderScenePatcherTools") && !PerformanceObserver.IsPatcherAssembly(null),"patcher assembly rule: the name or a name starting with 'RailroaderScenePatcher.'");
   // Per-target errors leave the other targets intact.
   var cs=new CustomEventSource(); Game.Diagnostics.MessageCollector.Shared=null;
@@ -728,9 +738,9 @@ class Test {
    Add(oldMm,"OnTileBuilt",new Action<int>(x=>{})); Add(mm,"OnTileBuilt",new Action<int>(x=>{})); Add(mm,"OnTileBuilt",Patcher<Action<int>>(pm,"TileBuilt"));
    var mc=new Game.Diagnostics.MessageCollector(); Game.Diagnostics.MessageCollector.Shared=mc; Add(mc,"OnMessageAdded",new Action<string>(x=>{}));
    var ec=Go("Map Editor").AddComponent<Game.MapEditor.MapEditorController>(); Game.MapEditor.MapEditorController.Shared=ec; Add(ec.MapEditor.UndoManager,"DidChange",Patcher<Action>(pm,"Changed"));
-   var panel=Go("RailroaderScenePatcher.ScenePatchWindow"); var win=panel.AddComponent<UI.Windows.Window>(); panel.AddComponent<RailroaderScenePatcher.ScenePatchWindow>();
+   var panel=Go("RailroaderScenePatcher.UI.Window.ScenePatchWindow"); var win=panel.AddComponent<UI.Windows.Window>(); panel.AddComponent<RailroaderScenePatcher.UI.Window.ScenePatchWindow>();
    Add(win,"OnShownDidChange",Patcher<Action<bool>>(pm,"Shown")); Add(win,"OnDidResize",Patcher<Action<UnityEngine.Vector2>>(pm,"Resized"));
-   var gizmo=Go("Gizmo").AddComponent<RailroaderScenePatcher.GizmoController>(); EventBetter.Clear();
+   var gizmo=Go("Gizmo").AddComponent<RailroaderScenePatcher.World.GizmoController>(); EventBetter.Clear();
    EventBetter.Add(typeof(Game.Events.WorldDidMoveEvent),gizmo,Patcher<Action<Game.Events.WorldDidMoveEvent>>(pm,"WorldMoved"));
    EventBetter.Add(typeof(Game.Events.WorldDidMoveEvent),Go("Avatar").AddComponent<UnityEngine.MonoBehaviour>(),new Action<Game.Events.WorldDidMoveEvent>(e=>{}));
    var until=DateTime.UtcNow.AddSeconds(seconds);

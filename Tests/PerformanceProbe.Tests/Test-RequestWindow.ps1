@@ -31,7 +31,7 @@ function Start-Probe([double]$PickupDelay, [double]$WriteDelay, [bool]$PickUp = 
         Remove-Item -LiteralPath $request.FullName
         Start-Sleep -Milliseconds ([int]($writeDelay * 1000))
         $body = [ordered]@{ schemaVersion = 1; status = 'complete'; frequency = 1000; frames = @(@(0, 0, 16), @(1, 1, 17), @(2, 2, 17)); calls = @(); omittedCallRecords = 0
-            methods = @([ordered]@{ method = 'RailroaderScenePatcher.WorldSelectionOverlay.Draw'; calls = 3; totalTicks = 6; maxTicks = 3; threw = 0 }); initialChallenge = @{ missingOptionalTargets = @() } } | ConvertTo-Json -Depth 5 -Compress
+            methods = @([ordered]@{ method = 'RailroaderScenePatcher.World.WorldSelectionOverlay.Draw'; calls = 3; totalTicks = 6; maxTicks = 3; threw = 0 }); initialChallenge = @{ missingOptionalTargets = @() } } | ConvertTo-Json -Depth 5 -Compress
         $half = [int]($body.Length / 2)
         $stream = [IO.FileStream]::new((Join-Path $out "Performance-$id.result.json"), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
         try {
