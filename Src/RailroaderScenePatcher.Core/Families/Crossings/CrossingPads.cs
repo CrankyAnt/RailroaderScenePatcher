@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.Core {
     // geometry and culling from the mod's location. A pad without a track location has no geometry, so a
     // relationship must name a location; disabling the pad is the way to hide it. Placement and activity stay
     // separate settings; the generated geometry follows the track, not the pad object.
-    public sealed class CrossingPadScene : SceneTargetHandler {
+    public sealed class CrossingPadScene : MarkerTargetHandler {
         public const string Structure = "crossing-pad-v1", RequiredVersion = "0.5.0";
         internal const string LengthMember = "padLength";
         internal const string LengthOnlyForPads = "Only crossing pads have an editable pad length.";
@@ -57,72 +57,56 @@ namespace RailroaderScenePatcher.Core {
             return length;
         }
         public static string DisplayLength(double? value) => value.HasValue ? ShownNumber.Text(value.Value) : "unknown";
-        readonly MarkerRelationship relationship;
-        readonly ICrossingPadWorld world;
+        readonly ICrossingPadWorld padWorld;
         // The changed source curves a reconciliation saw last for a pad, until they hold still for one more check.
         readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> unsettled = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string>();
-        public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks masks = null) : base(masks) {
-            this.world = world ?? throw new ArgumentNullException(nameof(world));
-            relationship = new MarkerRelationship(world, Structure, new GeneratedGeometry(world));
-            Capability = capability;
+        public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks masks = null)
+            : base(world, Structure, new GeneratedGeometry(world), capability, masks) {
+            padWorld = world;
         }
-        public override bool SupportsMarkerId => true;
+        protected override string StructureId => Structure;
+        protected override string MinimumVersion => RequiredVersion;
         public override bool SupportsPadLength => true;
-        public override bool HasPlacementPreflight => true;
         internal override bool IsCrossingPad(object target) => true;
         public override TrackLocation StoredBinding(object target, TrackLocation location) => StoredLocation(location);
-        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
-        public override bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
-        public override string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
-        public override string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
-        internal override void PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
-        internal override string MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
-        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
-        public override IEnumerable<string> MapIds => relationship.MapIds;
-        public override Capability Capability { get; }
-        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => relationship.Resolve(identity);
-        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, null, RequiredVersion);
-        public override void Preflight(object target) => relationship.Preflight(target);
         // The shared relationship checks first, so the refusal of an edit of a pad that holds a duplicate marker ID
         // names that marker ID.
         public override void CheckRelationships(object target, ObjectState state) {
-            relationship.CheckRelationships(target, state);
+            base.CheckRelationships(target, state);
             if (state?.Marker != null && state.Marker.IsDetached)
                 throw new InvalidPatchDefinitionException("A crossing pad cannot be detached: its geometry is generated from its track location. Bind it to a location, or disable the pad to hide it");
             if (state?.PadLength is double length) {
-                var location = state.Marker?.Location ?? world.Location(target);
-                if (location == null || (state.Marker == null && relationship.Unresolved(location, out _) != null))
+                var location = state.Marker?.Location ?? padWorld.Location(target);
+                if (location == null || (state.Marker == null && Relationship.Unresolved(location, out _) != null))
                     throw new InvalidPatchDefinitionException(NeedsTrack);
-                world.CheckPadLength(location, length);
+                padWorld.CheckPadLength(location, length);
             }
         }
         // The location to register and build a pad from. An end b location on one loaded segment becomes the same
         // track point from end a, where the game's pad builder measures from. Unresolved locations keep their original values.
         public TrackLocation StoredLocation(TrackLocation location) {
             if (location?.End != "b") return location;
-            var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
+            var lengths = padWorld.SegmentLengths(location.Segment) ?? Array.Empty<double>();
             return lengths.Count == 1 && location.Distance >= 0 && location.Distance <= lengths[0] + TrackLocation.DistanceTolerance
                 ? PadDistance.FromEndA(location, lengths[0]) : location;
         }
         sealed class Snapshot { internal double Length; internal object Marker; }
-        public override object Capture(object target) => new Snapshot { Length = world.PadLength(target), Marker = relationship.Capture(target) };
-        public override ObjectState Read(object target) => relationship.Read(target).WithPadLength(world.PadLength(target));
+        public override object Capture(object target) => new Snapshot { Length = padWorld.PadLength(target), Marker = Relationship.Capture(target) };
+        public override ObjectState Read(object target) => Relationship.Read(target).WithPadLength(padWorld.PadLength(target));
         public override void Apply(object target, ObjectState state) => Apply(target, state, false);
         void Apply(object target, ObjectState state, bool followUpdate) => Masks.Write(target, () => {
-            if (state.PadLength is double length && world.PadLength(target) != length) world.SetPadLength(target, length);
-            relationship.Apply(target, state, followUpdate);
-            if (state.PadLength is double expected && world.PadLength(target) != expected)
+            if (state.PadLength is double length && padWorld.PadLength(target) != length) padWorld.SetPadLength(target, length);
+            Relationship.Apply(target, state, followUpdate);
+            if (state.PadLength is double expected && padWorld.PadLength(target) != expected)
                 throw new InvalidOperationException("The pad's length did not verify after rebuilding its geometry.");
         });
-        public override bool StillIdentifies(object target, TargetIdentity identity) => relationship.StillIdentifies(target, identity);
-        public override void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
         // During a native track drag the curves change on every check. A curve-only change is reported once the changed
         // curves have held still between two checks, so one move regenerates the pad once. Any other difference is reported at once.
         public override void ApplyFollowUpdate(object target, ObjectState state) => Apply(target, state, true);
         public override string DerivedProblem(object target, ObjectState desired) {
-            var problem = relationship.DerivedProblem(target, desired);
+            var problem = base.DerivedProblem(target, desired);
             if (problem != GeneratedGeometry.CurvesChanged) { unsettled.Remove(target); return problem; }
-            var curves = world.SourceCurves(target);
+            var curves = padWorld.SourceCurves(target);
             if (unsettled.TryGetValue(target, out var seen) && seen == curves) return problem;
             unsettled.Remove(target);
             unsettled.Add(target, curves);
@@ -130,8 +114,8 @@ namespace RailroaderScenePatcher.Core {
         }
         public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => {
             var captured = (Snapshot)snapshot;
-            if (world.PadLength(target) != captured.Length) world.SetPadLength(target, captured.Length);
-            return relationship.Restore(target, captured.Marker) && world.PadLength(target) == captured.Length;
+            if (padWorld.PadLength(target) != captured.Length) padWorld.SetPadLength(target, captured.Length);
+            return Relationship.Restore(target, captured.Marker) && padWorld.PadLength(target) == captured.Length;
         });
         // The pad geometry follows the marker location and the pad position it was generated from.
         sealed class GeneratedGeometry : MarkerConsumer {

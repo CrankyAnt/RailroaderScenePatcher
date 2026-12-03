@@ -31,24 +31,23 @@ namespace RailroaderScenePatcher {
     // below it moves with its transform, and the crossing pads, the whistle signs and the detection spans are put
     // back where they stood (Stays). A detection span reads its two track locations and never its transform
     // (Track.TrackSpan), and a crossing pad is generated along its marker's track location, so neither follows a move.
-    internal sealed class CrossingDeviceWorld : IGroupWorld {
+    internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         static readonly string[] keys = CrossingAccess.EquipmentKeys;
         // Why the capability cannot run on this game build, or null. Checked once: a missing member fails the adapter
         // with its name, not a scene edit.
         internal static readonly string Unavailable = CrossingAccess.EquipmentUnavailable();
-        readonly GroupWorld groups;
         readonly bool bells;
         // Configures a controller's own bell again after it was enabled, or null when bells cannot be configured on this build.
         readonly Action<GameObject> reconfigure;
         readonly string reconfigureUnavailable;
-        internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject> reconfigure = null, string reconfigureUnavailable = null) {
+        internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject> reconfigure = null, string reconfigureUnavailable = null)
+            : base(groups) {
             if (Unavailable != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + Unavailable);
-            this.groups = groups ?? throw new ArgumentNullException(nameof(groups)); this.bells = bells; this.reconfigure = reconfigure; this.reconfigureUnavailable = reconfigureUnavailable;
+            this.bells = bells; this.reconfigure = reconfigure; this.reconfigureUnavailable = reconfigureUnavailable;
             if (bells) bellEnable = reconfigure == null ? new Refusal(RefusalCode.GameBuild, "This game build cannot reconfigure the bell when it is enabled again: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
         }
         // Why a disabled bell could not be enabled again on this build, or null; shared with the inspector.
         static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
-        public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
         static bool Inside(GameObject root, GameObject child) => child != null && child.transform.IsChildOf(root.transform);
@@ -179,63 +178,42 @@ namespace RailroaderScenePatcher {
             return holders.TryGetValue(heldSpan, out var holder) ? holder : null;
         }
 
-        // The crossing controller is no target of this capability: only its equipment resolves. The crossing capability
-        // resolves the controller and moves its setup through this world.
-        public IReadOnlyList<object> Find(string scene, string path) => Array.Empty<object>();
-        // Why the setup cannot move now, or null: a ground mask below the controller that cannot be read and rebuilt.
-        public string Refusal(object group) => GroupWorld.MaskProblem(group as GameObject);
-        public void SetActive(object group, bool active) => throw new InvalidOperationException("A crossing controller cannot be enabled or disabled");
-        public void SetPlacement(object group, Placement placement) => groups.SetPlacement(Device(group, "crossing controller"), placement);
+        protected override GameObject RequireGroup(object group) => Device(group, "crossing controller");
+        public override void SetActive(object group, bool active) => throw new InvalidOperationException("A crossing controller cannot be enabled or disabled");
+        public override void SetPlacement(object group, Placement placement) => Groups.SetPlacement(RequireGroup(group), placement);
         // The objects below the controller that keep their map placement when the setup moves as a whole: each track
         // marker, a crossing pad or a whistle sign, whose place its track binding sets, and each detection span.
-        public IReadOnlyList<object> Stays(object group) {
-            var root = Device(group, "crossing controller");
-            return GroupPlacement.StayingTrackObjects(root, includeSpans: true);
-        }
-        // Each kept object keeps the scene position and rotation it has, read before the root moves and written back
-        // afterwards, so a pad that stays is not placed again from a map position computed through its moved root.
-        public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
-            var root = Device(group, "crossing controller");
-            var standing = (kept ?? Array.Empty<object>()).OfType<GameObject>().Where(go => go != null).Select(go => (go.transform, go.transform.position, go.transform.rotation)).ToArray();
-            groups.SetPlacement(root, placement);
-            foreach (var (transform, position, rotation) in standing) transform.SetPositionAndRotation(position, rotation);
-            Physics.SyncTransforms();
-        }
+        public override IReadOnlyList<object> Stays(object group) => GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: true);
         // The transforms at and below an animator move while the game runs, as a gate's arm does: they keep only
         // their identity and activity in the check that nothing but the equipment changed.
         internal static bool AnimatedPart(Transform part, Transform root) {
             for (var t = part; t != null && t != root; t = t.parent) if (t.GetComponent<Animator>() != null) return true;
             return false;
         }
-        public GroupObservation Observe(object group) {
-            var root = group as GameObject ?? throw new InvalidOperationException("The crossing controller no longer exists");
-            return groups.Observe(root, root, part => AnimatedPart(part, root.transform));
+        public override GroupObservation Observe(object group) {
+            var root = RequireGroup(group);
+            return Groups.Observe(root, root, part => AnimatedPart(part, root.transform));
         }
-        public IReadOnlyList<object> FindParts(string scene, string path) =>
+        public override IReadOnlyList<object> FindParts(string scene, string path) =>
             SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();
-        public string PartRefusal(object part) {
+        public override string PartRefusal(object part) {
             var go = part as GameObject;
             var problem = go == null ? "it no longer exists" : bells ? BellProblem(go) : MastProblem(go);
             return problem == null ? null : "This " + (bells ? "bell" : "mast") + " cannot be edited: " + problem;
         }
-        public string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
-        // No switch of the game names a crossing device in Railroader 0.6.3. A mast or bell that a progression or a map
-        // feature switches is refused a disable that could not hold, with the reason, as a scene object with child objects is.
-        public string DisableRefusal(object target) => GroupWorld.DisableProblem(target as GameObject);
-        // Existing equipment refuses track-following placement itself (ExistingEquipmentScene).
-        public string FollowingRefusal(object target) => null;
+        public override string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
         // Crossing masts and bells hold no lake surface.
-        public string PlacementRefusal(object target) => null;
+        public override string PlacementRefusal(object target) => null;
         static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
         static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
-        public PartObservation ObservePart(object target) {
+        public override PartObservation ObservePart(object target) {
             var part = Device(target, bells ? "bell" : "mast");
             var root = ControllerOf(part) ?? throw new InvalidOperationException("The crossing controller of this " + (bells ? "bell" : "mast") + " no longer exists");
             var parent = part.transform.parent;
             var parentPlacement = new Placement(Coordinates(NativeInventory.MapPosition(parent)), Coordinates(parent.rotation));
             return new PartObservation(new ObjectState(new Placement(Coordinates(NativeInventory.MapPosition(part.transform)), Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
         }
-        public void SetPartActive(object target, bool active) {
+        public override void SetPartActive(object target, bool active) {
             var part = Device(target, bells ? "bell" : "mast");
             // The player destroyed the clips it split when it was disabled and still names them. Its OnEnable starts
             // the loop at once, which would play a destroyed clip while the crossing rings. So the controller's
@@ -245,26 +223,10 @@ namespace RailroaderScenePatcher {
                 if (reconfigure == null) throw new RefusalException(bellEnable ?? new Refusal(RefusalCode.GameBuild, "Existing crossing bells are unavailable"));
                 reconfigure(ControllerOf(part));
             }
-            groups.SetPartActive(part, active);
+            Groups.SetPartActive(part, active);
         }
-        public void SetPartPlacement(object target, Placement placement) => groups.SetPartPlacement(Device(target, bells ? "bell" : "mast"), placement);
-        public object PartGroup(object part) => groups.PartGroup(part);
-        public bool IsSeparatePart(object part) => groups.IsSeparatePart(part);
-        public bool? PartMembership(object part) => groups.PartMembership(part);
-        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => groups.SeparateAt(part, inMap, held);
-        public void SetPartMembership(object part, bool? separate) => groups.SetPartMembership(part, separate);
-        public void RefreshCulling(object group, CullingPlan plan) => groups.RefreshCulling(group, plan);
-        public IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without) => groups.Presence(part, without);
-        public IReadOnlyList<double> Anchor(object part) => groups.Anchor(part);
-        public bool Below(object part, object above) => groups.Below(part, above);
-        public bool Alive(object handle) => groups.Alive(handle);
+        public override void SetPartPlacement(object target, Placement placement) => Groups.SetPartPlacement(Device(target, bells ? "bell" : "mast"), placement);
         // A controller stands in no frame of its own; in a duplicated crossing its mod object is the frame it counts from.
-        public object FrameAbove(object handle) => null;
-        public object ModObjectOf(object handle) => GroupWorld.ModObjectAt(handle as GameObject);
-        public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) => Array.Empty<CrossbuckPadIdentity>();
-        public string GroupActivityRefusal(object group) => null;
-        public object MarkerGroup(object target) => null;
-        public Placement MarkerParentPlacement(object target) => null;
-        public Placement PlacementOf(object handle) => GroupWorld.MapPlacement(handle as GameObject ?? throw new InvalidOperationException("The object no longer exists"));
+        public override object FrameAbove(object handle) => null;
     }
 }

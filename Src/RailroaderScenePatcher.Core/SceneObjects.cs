@@ -1385,131 +1385,31 @@ namespace RailroaderScenePatcher.Core {
     // is an ordinary scene-object edit; the top scene object and the other parts keep their placement and activity. The
     // part's own placement is recorded relative to its group and moves with the group when the group moves later
     // (PartHolds); the placement the part has without any modification stays relative to the object above it.
-    public sealed class ChildObjects : SceneTargetHandler {
+    public sealed class ChildObjects : PartTargetHandler {
         public const string Structure = "child-object-v1", ComponentType = SceneObjects.ComponentType, RequiredVersion = "0.5.0";
-        readonly IGroupWorld world;
-        readonly PartHolds holds;
-        // The scene ground masks of the groups, or null in a world without them.
-        readonly GroundMasks masks;
-        public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null) {
-            this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); Capability = capability; this.masks = masks;
-        }
-        public override bool SupportsSeparatePart => true;
-        // The terrain output that follows a ground mask at or below the part, by the edited part.
-        public override DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
-        public override void RetryOutput(object target) => masks?.RetryOutput(target);
-        public override IEnumerable<string> MapIds => world.MapIds;
-        public override Capability Capability { get; }
+        public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null)
+            : base(world, holds, capability, masks) { }
+        protected override string PartNoun => "part";
+        protected override string GroupNoun => "group";
+        protected override bool VerifyColliders => true;
+        protected override bool CanRefreshOnRelease(object group) => World.Refusal(group) == null;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
-            var found = world.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
+            var found = World.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
             // The group capability owns unstructured targets that used to resolve to a standalone group.
-            return identity.Structure != null ? found : found.Where(part => world.PartRefusal(part) != SceneObjectRules.TopObjectRefusal
-                && world.Refusal(part) != SceneObjectRules.BridgePartIsGrouped).ToArray();
+            return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part) != SceneObjectRules.TopObjectRefusal
+                && World.Refusal(part) != SceneObjectRules.BridgePartIsGrouped).ToArray();
         }
-        public override void Preflight(object target) {
-            var refusal = world.PartRefusal(target);
-            if (refusal != null) throw new InvalidOperationException(refusal);
-            var observed = world.ObservePart(target);
-            if (!GroupChecks.Finite(observed.Part.Placement) || !GroupChecks.Finite(observed.GroupState.Root.Placement)) throw new InvalidOperationException("Map coordinates are unavailable for the part or its group");
-        }
-        // A part with its own placement reads it as recorded in its top scene object (PartHolds). Without one the part
-        // stands in the object above it: its placement says so, and applied back it returns the part to its place there.
-        public override ObjectState Read(object target) {
-            var observed = world.ObservePart(target);
-            var placement = OwnPlacement.Read(world, holds, target, observed);
-            // The activity of a part a game-object culler switches is the culler's: the part reads none, so neither the
-            // underlying state nor a desired state ever holds one for it.
-            return new ObjectState(placement, world.ActivityRefusal(target) != null ? null : observed.Part.Active);
-        }
-        // A part stands in the object directly above it, so a part below a moved part keeps its place in that part.
-        public override Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
-        public override Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
-        public override Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
         public override void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Parts do not support track-marker relationships");
-            OwnPlacement.CheckMembership(world, target, state?.Placement);
+            OwnPlacement.CheckMembership(World, target, state?.Placement);
             if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-            if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
-            var refusal = (state?.Active == null ? null : world.ActivityRefusal(target)) ?? (state?.Placement == null ? null : world.PlacementRefusal(target))
-                ?? (state?.Active == false ? world.DisableRefusal(target) : null);
+            if (state?.Placement?.Following != null && World.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
+            var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.Placement == null ? null : World.PlacementRefusal(target))
+                ?? (state?.Active == false ? World.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
-        sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
-        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = world.PartMembership(target) };
-        // The part's placement applies, then every held part below it takes its own placement again. scene is where
-        // the part stood in the object above it before any hold.
-        void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
-            holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
-            world.SetPartPlacement(target, placement);
-            holds.Reassert(world, target);
-        }
-        // The cullers of the group follow, and each moved part outside its culler's sphere keeps a sphere of its own.
-        CullingPlan Refresh(object group, object except = null) {
-            var plan = GroupChecks.Plan(world, holds, group, except);
-            world.RefreshCulling(group, plan);
-            return plan;
-        }
-        public override void Apply(object target, ObjectState state) {
-            var before = world.ObservePart(target);
-            var desired = state.Placement;
-            if (desired != null) GroupChecks.CheckPlacement(desired);
-            var masked = masks?.Observe(before.Group);
-            OwnPlacement.ApplyMembership(world, target, desired);
-            before = world.ObservePart(target);
-            // A game-object culler switches this part by camera distance: its activity stays the culler's, whatever the
-            // state says, so an edit never switches it on or off against the culler.
-            var switched = world.ActivityRefusal(target) != null;
-            var active = state.Active ?? before.Part.Active ?? true;
-            if (!switched && active && before.Part.Active != true) world.SetPartActive(target, true);
-            // A placement read in its parent returns the part there; any other placement is the part's own placement, recorded
-            // in its top scene object, which holds it there. A part that is not held yet stands where the scene has it in the
-            // object above it.
-            var inMap = OwnPlacement.InGroup(world, holds, before, desired);
-            if (desired != null) Place(target, before, inMap, desired.Frame == null && !desired.AuthoredPart ? desired : null, holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target));
-            if (!switched && !active && before.Part.Active != false) world.SetPartActive(target, false);
-            Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
-            // The ground masks of the group register again where their holders stand now: the part's and those below it.
-            masks?.Follow(target, before.Group, masked);
-        }
-        // active is null for a part whose activity a culler switches: its activity is not compared.
-        void Verify(object target, PartObservation before, Placement placement, bool? active, CullingPlan plan) {
-            var after = world.ObservePart(target);
-            if (!GroupChecks.SamePlacement(after.Part.Placement, placement) || (active != null && after.Part.Active != active)) throw new InvalidOperationException("The part's placement or activity does not match the requested state");
-            var group = before.GroupState.Root; var now = after.GroupState.Root;
-            if (!ReferenceEquals(after.Group, before.Group) || !GroupChecks.SamePlacement(now.Placement, group.Placement) || now.Active != group.Active) throw new InvalidOperationException("Editing the part changed its group");
-            var difference = GroupChecks.Layout(before.GroupState, after.GroupState, h => ReferenceEquals(h, target) || holds.Contains(h), target)
-                ?? GroupChecks.Colliders(before.GroupState, after.GroupState) ?? GroupChecks.Culling(after.GroupState, now.Active != false, plan);
-            if (difference != null) throw new InvalidOperationException("Editing the part changed more than the part itself: " + difference);
-        }
-        public override bool Restore(object target, object snapshot) {
-            var captured = (Snapshot)snapshot;
-            try {
-                var current = world.ObservePart(target);
-                if (!ReferenceEquals(current.Parent, captured.Observed.Parent) || !ReferenceEquals(current.Group, captured.Observed.Group)) return false;
-                world.SetPartMembership(target, captured.Membership);
-                var part = captured.Observed.Part;
-                var masked = masks?.Observe(captured.Observed.Group);
-                var switched = world.ActivityRefusal(target) != null;
-                if (!switched && part.Active == true) world.SetPartActive(target, true);
-                if (part.Placement != null) Place(target, captured.Observed, part.Placement, captured.Held, captured.Scene);
-                if (!switched && part.Active == false) world.SetPartActive(target, false);
-                Verify(target, captured.Observed, part.Placement, switched ? (bool?)null : part.Active != false, Refresh(captured.Observed.Group));
-                masks?.Follow(target, captured.Observed.Group, masked);
-                return true;
-            } catch { return false; }
-        }
-        // A part that no longer stands under its identity holds nothing any more, and its group, when the group still
-        // stands, lets go of the part's own culling.
-        // The culling refresh comes first: when it fails the hold stays, and the next load attempt releases it again.
-        public override void Release(object target) {
-            var group = holds.GroupOf(target);
-            if (group != null && world.Alive(group) && world.Refusal(group) == null) Refresh(group, target);
-            world.SetPartMembership(target, null);
-            holds.Set(target, null);
-        }
-        public override bool Unsettled(object target) => false;
         public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
     }
 
