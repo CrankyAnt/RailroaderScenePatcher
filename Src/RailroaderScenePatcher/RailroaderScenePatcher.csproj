@@ -29,6 +29,27 @@
   </ItemGroup>
   <ItemGroup>
     <Publicize Include="Railroader:Track.Graph._segmentsLookup" />
+    <Publicize Include="Railroader:Track.Graph._namedLocationsBySegmentId" />
+    <Publicize Include="Railroader:Track.TrackMarker._location" />
+    <Publicize Include="Railroader:Track.TrackMarker.OnEnable" />
+    <Publicize Include="Railroader:Track.TrackSpan._lower" />
+    <Publicize Include="Railroader:Track.TrackSpan._upper" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._marker" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetTransform" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetOffset" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetAngle" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.snapToTerrain" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetActiveFollowsTrackGroup" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._observing" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._observedGroupId" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._setTargetActive" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.UnsubscribeFromGroupEvents" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.ObserveTrackGroup" />
+    <Publicize Include="Railroader:Game.MapLoader._graph" />
+    <Publicize Include="Railroader:Helpers.MilePost._originMilePosts" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder._mapLabels" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder._mapIcons" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder.TrackGroupIdFor" />
     <Publicize Include="Core:Core.UndoManager._undoStack" />
     <Publicize Include="Core:Core.UndoManager._redoStack" />
     <Publicize Include="Core:Core.UndoManager+UndoGroup" />
@@ -67,8 +88,6 @@
     <Publicize Include="Railroader:Game.State.RestoreNotifier._state" />
     <Publicize Include="Railroader:Game.State.RestoreNotifier+State" />
     <Publicize Include="Railroader:Game.GameBehaviour.EnablePriority" />
-    <Publicize Include="Railroader:Track.TrackMarker._location" />
-    <Publicize Include="Railroader:Track.TrackRelativePosition._marker" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />

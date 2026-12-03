@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using RailroaderScenePatcher.Core;
+using UI.Map;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -14,13 +13,8 @@ namespace RailroaderScenePatcher {
     // in its OnEnable and leaves it in its OnDisable; the map draws it where its object stands. The rules live in Core's
     // StationMapIconScene.
     internal sealed class MapIconWorld : IMapIconWorld, IDisableRefusal {
-        const string MapBuilderType = "UI.Map.MapBuilder";
-        static readonly Type icon = Native.Type(StationMapIconRules.Component), builder = Native.Type(MapBuilderType);
-        static readonly FieldInfo registry = builder?.GetField("_mapIcons", Native.Flags);
-        static readonly PropertyInfo shared = builder?.GetProperty("Shared", Native.Flags);
         internal MapIconWorld() {
-            if (icon == null || builder == null) throw new InvalidOperationException("The map icon types are unavailable.");
-            if (registry == null || !typeof(IEnumerable).IsAssignableFrom(registry.FieldType) || shared == null) throw new MissingMemberException(MapBuilderType, "_mapIcons or Shared");
+            UiAccess.RequireMapIcons();
             if (!SceneCoordinates.Available) throw new InvalidOperationException("The floating origin is unavailable.");
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
@@ -32,7 +26,7 @@ namespace RailroaderScenePatcher {
         // Why a station map icon cannot be edited, or null. Shared with the inventory.
         internal static Refusal ProblemRefusal(GameObject go) {
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The station map icon's scene isn't loaded.");
-            if (icon == null || !NativeSceneObjects.StationIcon(go)) return new Refusal(RefusalCode.Structure, "This object isn't a station map icon.");
+            if (!NativeSceneObjects.StationIcon(go)) return new Refusal(RefusalCode.Structure, "This object isn't a station map icon.");
             var components = go.GetComponentsInChildren<Component>(true);
             if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "The station map icon has a missing script.");
             if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The station map icon has a rigidbody. Only static colliders are supported.");
@@ -54,10 +48,10 @@ namespace RailroaderScenePatcher {
         }
         // Whether the map has the icon registered, or null while the game has no map.
         static bool? Registered(GameObject go) {
-            var map = shared.GetValue(null) as UnityEngine.Object;
+            var map = MapBuilder.Shared;
             if (map == null) return null;
-            var held = go.GetComponent(icon);
-            return registry.GetValue(map) is IEnumerable icons && icons.Cast<object>().Any(item => ReferenceEquals(item, held));
+            var held = go.GetComponent<MapIcon>();
+            return held != null && UiAccess.MapIcons(map).Contains(held);
         }
         public void SetPlacement(object target, Placement placement) {
             var go = Icon(target);

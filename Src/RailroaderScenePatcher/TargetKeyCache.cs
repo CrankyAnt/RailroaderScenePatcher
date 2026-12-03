@@ -34,8 +34,8 @@ namespace RailroaderScenePatcher {
         internal static TargetKey Known(GameObject go) => go != null && keys.TryGetValue(go, out var known) ? known : null;
         static TargetKey Read(GameObject go) {
             string markerId = null;
-            var marker = TrackMarkerWorld.Get(go, TargetKeys.MarkerComponent);
-            if (marker != null) markerId = TrackMarkerWorld.Field(marker, "id") as string;
+            var marker = go.GetComponent<Track.TrackMarker>();
+            if (marker != null) markerId = marker.id;
             var map = NativeInventory.MapPosition(go.transform);
             if (Single.IsNaN(map.x) || Single.IsNaN(map.z) || Single.IsInfinity(map.x) || Single.IsInfinity(map.z)) return null;
             return new TargetKey(String.IsNullOrEmpty(markerId) ? null : markerId, new double[] { map.x, map.z });

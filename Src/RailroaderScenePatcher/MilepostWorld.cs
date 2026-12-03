@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Text;
+using Helpers;
 using RailroaderScenePatcher.Core;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -22,44 +22,14 @@ namespace RailroaderScenePatcher {
     // binding.
     internal sealed class MilepostWorld : TrackMarkerWorld, IMilepostWorld {
         internal const string SynchronizerType = "Helpers.TextSynchronizer";
-        readonly Type post;
-        readonly FieldInfo prefix, origin, mileage, originCache, synchronizerText;
         internal MilepostWorld() {
-            post = Native.Type(Milepost) ?? throw new InvalidOperationException("The game's milepost type is unavailable");
-            var synchronizer = Native.Type(SynchronizerType) ?? throw new InvalidOperationException("The game's milepost text synchronizer is unavailable");
-            prefix = Declared(post, "prefix", typeof(string)); origin = Declared(post, "origin", typeof(bool)); mileage = Declared(post, "mileage", typeof(float));
-            synchronizerText = Declared(synchronizer, "text", typeof(string));
-            originCache = post.GetField("_originMilePosts", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-            if (originCache == null || !typeof(IDictionary).IsAssignableFrom(originCache.FieldType)) throw new MissingFieldException(Milepost, "_originMilePosts");
-            // The milepost's location listener calls UpdateMileage. The capability relies on that recalculating nothing; a build
-            // whose listener or UpdateMileage does more is a different milepost and this capability is incompatible with it.
-            var update = post.GetMethod("UpdateMileage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) ?? throw new MissingMethodException(Milepost, "UpdateMileage");
-            if (!EmptyBody(update.GetMethodBody()?.GetILAsByteArray())) throw new InvalidOperationException("The milepost capability expects an empty UpdateMileage method. This game build's implementation does not match");
-            var listener = post.GetMethod("TrackMarkerOnOnLocationChanged", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null) ?? throw new MissingMethodException(Milepost, "TrackMarkerOnOnLocationChanged");
-            if (!CallsOnly(listener, update)) throw new InvalidOperationException("The milepost capability expects TrackMarkerOnOnLocationChanged to contain only a call to UpdateMileage. This game build's implementation does not match");
+            MilepostAccess.RequireCompatibleMilePost();
         }
-        // The IL of an empty method: ret, optionally after one nop.
-        internal static bool EmptyBody(byte[] il) => il != null && (il.SequenceEqual(new byte[] { 0x2A }) || il.SequenceEqual(new byte[] { 0x00, 0x2A }));
-        // The IL of a method that does nothing but call the target on this instance: ldarg.0, call or callvirt with the
-        // target's token, ret, optionally after one nop.
-        static bool CallsOnly(MethodInfo method, MethodInfo target) {
-            var il = method.GetMethodBody()?.GetILAsByteArray();
-            if (il == null) return false;
-            var start = il.Length == 8 && il[0] == 0x00 ? 1 : 0;
-            if (il.Length - start != 7 || il[start] != 0x02 || (il[start + 1] != 0x28 && il[start + 1] != 0x6F) || il[start + 6] != 0x2A) return false;
-            try { return method.Module.ResolveMethod(BitConverter.ToInt32(il, start + 2)) == target; }
-            catch (ArgumentException) { return false; }
-        }
-        static FieldInfo Declared(Type type, string name, Type fieldType) {
-            var field = type.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (field == null || field.FieldType != fieldType) throw new MissingFieldException(type.FullName, name);
-            return field;
-        }
-        protected override bool Belongs(GameObject g) => Get(g, Milepost) != null;
+        protected override bool Belongs(GameObject g) => g.GetComponent<MilePost>() != null;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Markers(identity, Belongs, MilepostScene.Component);
         public override bool StillIdentifies(object target, TargetIdentity identity) {
             var g = target as GameObject;
-            return g != null && identity.Component == MilepostScene.Component && Loaded(g) && g.scene.name == identity.Scene && g.GetComponent(post) != null
+            return g != null && identity.Component == MilepostScene.Component && Loaded(g) && g.scene.name == identity.Scene && g.GetComponent<MilePost>() != null
                 && BoardScene.PathOf(g.transform) == identity.Path;
         }
         public override string PatternProblem(object target) => MarkerCheckReadiness(target as GameObject) ??
@@ -70,33 +40,33 @@ namespace RailroaderScenePatcher {
             if (!availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
             var components = go.GetComponents<Component>();
             if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");
-            var posts = components.Where(c => c.GetType().FullName == Milepost).ToArray();
+            var posts = go.GetComponents<MilePost>();
             if (posts.Length != 1) return new Refusal(RefusalCode.Structure, posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component");
-            var markers = components.Where(c => c.GetType().FullName == MarkerType).ToArray();
+            var markers = go.GetComponents<TrackMarker>();
             if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The milepost has no track marker" : "The milepost has more than one track marker");
-            if (Get(go, PadBuilder) != null) return new Refusal(RefusalCode.Structure, "The milepost also has a crossing-pad builder. This combination is not supported");
-            if (Get(go, SynchronizerType) == null) return new Refusal(RefusalCode.Structure, "The milepost has no text synchronizer");
+            if (go.GetComponent<TrackCurveMeshBuilder>() != null) return new Refusal(RefusalCode.Structure, "The milepost also has a crossing-pad builder. This combination is not supported");
+            if (go.GetComponent<TextSynchronizer>() == null) return new Refusal(RefusalCode.Structure, "The milepost has no text synchronizer");
             var m = markers[0];
-            var type = System.Convert.ToString(Field(m, "type"));
+            var type = m.type.ToString();
             if (type != "Generic") return new Refusal(RefusalCode.Structure, "A milepost needs a Generic track marker for editing. This marker is " + type);
             var milepost = posts[0];
             // The milepost's own listener and property belong to the pattern, as the colocated relative position's reference does.
             return ConsumersRefusal(go, m, references, setups,
-                (owner, field) => owner is Component c && c.gameObject == go && ((c.GetType().FullName == Relative && field == "_marker") || ReferenceEquals(c, milepost)),
+                (owner, field) => owner is Component c && c.gameObject == go && ((c is TrackRelativePosition && field == "_marker") || ReferenceEquals(c, milepost)),
                 placementOnly, listener => ReferenceEquals(listener.Target, milepost) && listener.Method.Name == "TrackMarkerOnOnLocationChanged");
         }
         internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) =>
             MilepostRefusal(go, references, setups, placementOnly, availableForCheck)?.Detail;
         MilepostState IMilepostWorld.Milepost(object target) {
             var go = (GameObject)target;
-            var component = go.GetComponent(post) ?? throw new InvalidOperationException("The object no longer has a milepost component");
-            var name = (string)prefix.GetValue(component);
-            var cache = (IDictionary)originCache.GetValue(null);
+            var component = go.GetComponent<MilePost>() ?? throw new InvalidOperationException("The object no longer has a milepost component");
+            var name = component.prefix;
+            var cache = MilepostAccess.OriginMilePosts();
             string cached;
             if (cache == null || name == null || !cache.Contains(name)) cached = MilepostState.NotCached;
             else cached = MilepostState.CachedAs(cache[name] is Component held && held != null ? held.gameObject.scene.name + "/" + BoardScene.PathOf(held.transform) : null);
-            var synchronizer = Get(go, SynchronizerType);
-            return new MilepostState(name, (bool)origin.GetValue(component), (float)mileage.GetValue(component), synchronizer == null ? null : (string)synchronizerText.GetValue(synchronizer),
+            var synchronizer = go.GetComponent<TextSynchronizer>();
+            return new MilepostState(name, component.origin, component.mileage, synchronizer == null ? null : synchronizer.text,
                 Rendered(go), Model(go), cached, go.activeInHierarchy);
         }
         // Every rendered text below the post, in hierarchy order. A text object that has never been awake shows nothing yet.
