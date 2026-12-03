@@ -16,43 +16,26 @@ using UnityEngine;
 namespace RailroaderScenePatcher {
     // JIT-isolated access to non-public grade-crossing, bell, and crossing-pad builder members (ADR 0004).
     internal static class CrossingAccess {
-        const BindingFlags Flags = HarmonyHost.AllFlags;
+        static readonly bool hasBellPlayer = MemberCheck.Field<GradeCrossingController>("_bellPlayer", typeof(IntegerLoopingPlayer));
+        static readonly bool hasAudioLoadReference = MemberCheck.Field<GradeCrossingController>("_audioLoadReference", typeof(LoadedAssetReference<AudioClip>));
+        static readonly string defaultCrossingBellIdentifier = MemberCheck.StringLiteral<GradeCrossingController>("DefaultCrossingBellIdentifier");
+        static readonly string keyLights = MemberCheck.StringLiteral<GradeCrossingController>("KeyLights");
+        static readonly string keyGates = MemberCheck.StringLiteral<GradeCrossingController>("KeyGates");
 
-        static readonly bool hasBellPlayer = typeof(GradeCrossingController).GetField("_bellPlayer", Flags)?.FieldType == typeof(IntegerLoopingPlayer);
-        static readonly bool hasAudioLoadReference = typeof(GradeCrossingController).GetField("_audioLoadReference", Flags)?.FieldType == typeof(LoadedAssetReference<AudioClip>);
-        static readonly string defaultCrossingBellIdentifier = ReadLiteral(typeof(GradeCrossingController), "DefaultCrossingBellIdentifier");
-        static readonly string keyLights = ReadLiteral(typeof(GradeCrossingController), "KeyLights");
-        static readonly string keyGates = ReadLiteral(typeof(GradeCrossingController), "KeyGates");
-
-        static readonly bool hasPadMembers = CheckPadMembers();
-        static readonly bool hasPadPreviewMembers = CheckPadPreviewMembers();
-
-        static string ReadLiteral(Type type, string name) {
-            var field = type.GetField(name, Flags);
-            return field != null && field.IsLiteral && field.GetRawConstantValue() is string value && value.Length != 0 ? value : null;
-        }
-
-        static bool CheckPadMembers() {
-            var pad = typeof(TrackCurveMeshBuilder);
-            var baseType = typeof(CurveMeshBuilderBase);
-            return HarmonyHost.FindMethod(pad, "GetCurves")?.ReturnType == typeof(List<BezierCurve>)
-                && pad.GetField("width", Flags)?.FieldType == typeof(float)
-                && pad.GetField("_marker", Flags)?.FieldType == typeof(TrackMarker)
-                && baseType.GetField("_renderers", Flags)?.FieldType == typeof(Renderer[])
-                && baseType.GetField("_cullingToken", Flags)?.FieldType == typeof(CullingManager.Token)
-                && baseType.GetField("_boundsCenterLocal", Flags)?.FieldType == typeof(Vector3)
-                && baseType.GetField("_boundsRadius", Flags)?.FieldType == typeof(float)
-                && baseType.GetField("meshContainer", Flags)?.FieldType == typeof(Transform)
-                && baseType.GetField("meshProfile", Flags)?.FieldType == typeof(CurveMeshProfile);
-        }
-
-        static bool CheckPadPreviewMembers() =>
-            HarmonyHost.FindMethod(typeof(TrackCurveMeshBuilder), "GetCurvesFromLocation", typeof(Location), typeof(float))?.ReturnType == typeof(List<BezierCurve>)
-            && HarmonyHost.FindMethod(typeof(CurveMeshBuilderBase), "Generate", typeof(List<BezierCurve>)) != null;
+        static readonly bool hasPadMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurves", typeof(List<BezierCurve>))
+            && MemberCheck.Field<TrackCurveMeshBuilder>("width", typeof(float))
+            && MemberCheck.Field<TrackCurveMeshBuilder>("_marker", typeof(TrackMarker))
+            && MemberCheck.Field<CurveMeshBuilderBase>("_renderers", typeof(Renderer[]))
+            && MemberCheck.Field<CurveMeshBuilderBase>("_cullingToken", typeof(CullingManager.Token))
+            && MemberCheck.Field<CurveMeshBuilderBase>("_boundsCenterLocal", typeof(Vector3))
+            && MemberCheck.Field<CurveMeshBuilderBase>("_boundsRadius", typeof(float))
+            && MemberCheck.Field<CurveMeshBuilderBase>("meshContainer", typeof(Transform))
+            && MemberCheck.Field<CurveMeshBuilderBase>("meshProfile", typeof(CurveMeshProfile));
+        static readonly bool hasPadPreviewMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurvesFromLocation", typeof(List<BezierCurve>), typeof(Location), typeof(float))
+            && MemberCheck.Method<CurveMeshBuilderBase>("Generate", null, typeof(List<BezierCurve>));
 
         // --- GradeCrossingController ---
         internal static bool HasBellPlayer => hasBellPlayer;
-        internal static bool HasPadMembers => hasPadMembers;
 
         internal static string DefaultCrossingBellId =>
             defaultCrossingBellIdentifier ?? throw new MissingFieldException(typeof(GradeCrossingController).FullName, "DefaultCrossingBellIdentifier");
@@ -67,27 +50,14 @@ namespace RailroaderScenePatcher {
         }
 
         internal static void RequireBellMembers() {
-            if (!hasBellPlayer) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
-            if (!hasAudioLoadReference) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_audioLoadReference");
-            if (defaultCrossingBellIdentifier == null) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "DefaultCrossingBellIdentifier");
+            MemberCheck.Require(hasBellPlayer, typeof(GradeCrossingController), "_bellPlayer");
+            MemberCheck.Require(hasAudioLoadReference, typeof(GradeCrossingController), "_audioLoadReference");
+            MemberCheck.Require(defaultCrossingBellIdentifier != null, typeof(GradeCrossingController), "DefaultCrossingBellIdentifier");
         }
 
-        internal static IntegerLoopingPlayer BellPlayer(GradeCrossingController controller) {
-            if (controller == null || !hasBellPlayer) return null;
-            return ReadBellPlayer(controller);
-        }
-
-        internal static LoadedAssetReference<AudioClip> AudioLoadReference(GradeCrossingController controller) {
-            if (controller == null) return null;
-            if (!hasAudioLoadReference) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_audioLoadReference");
-            return ReadAudioLoadReference(controller);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static IntegerLoopingPlayer ReadBellPlayer(GradeCrossingController controller) => controller._bellPlayer;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static LoadedAssetReference<AudioClip> ReadAudioLoadReference(GradeCrossingController controller) => controller._audioLoadReference;
+        internal static IntegerLoopingPlayer BellPlayer(GradeCrossingController controller) => controller != null && hasBellPlayer ? ReadBellPlayer(controller) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)] static IntegerLoopingPlayer ReadBellPlayer(GradeCrossingController controller) => controller._bellPlayer;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static LoadedAssetReference<AudioClip> AudioLoadReference(GradeCrossingController controller) => controller?._audioLoadReference;
 
         // --- CrossingMastBells Harmony targets ---
         internal static MethodInfo VirtualAudioSourceStopMethod() {
@@ -97,133 +67,29 @@ namespace RailroaderScenePatcher {
         }
 
         // --- TrackCurveMeshBuilder / CurveMeshBuilderBase ---
-        internal static void RequirePadBuilderMembers() {
-            if (!hasPadMembers) throw new MissingMemberException(typeof(TrackCurveMeshBuilder).FullName, "crossing-pad builder members");
-        }
+        internal static void RequirePadBuilderMembers() => MemberCheck.Require(hasPadMembers, typeof(TrackCurveMeshBuilder), "crossing-pad builder members");
 
         internal static void RequirePadPreviewMembers() {
             if (!hasPadPreviewMembers) throw new InvalidOperationException("This game build can't preview a crossing pad.");
         }
 
-        internal static List<BezierCurve> GetCurves(TrackCurveMeshBuilder builder) {
-            if (!hasPadMembers) throw new MissingMethodException(typeof(TrackCurveMeshBuilder).FullName, "GetCurves");
-            return CallGetCurves(builder);
-        }
-
-        internal static List<BezierCurve> GetCurvesFromLocation(Location location, float radius) {
-            if (!hasPadPreviewMembers) throw new InvalidOperationException("This game build can't preview a crossing pad.");
-            return CallGetCurvesFromLocation(location, radius);
-        }
-
-        internal static void GenerateCurves(CurveMeshBuilderBase builder, List<BezierCurve> curves) {
-            if (!hasPadPreviewMembers) throw new InvalidOperationException("This game build can't preview a crossing pad.");
-            CallGenerateCurves(builder, curves);
-        }
-
-        internal static float Width(TrackCurveMeshBuilder builder) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(TrackCurveMeshBuilder).FullName, "width");
-            return ReadWidth(builder);
-        }
-
-        internal static void SetWidth(TrackCurveMeshBuilder builder, float value) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(TrackCurveMeshBuilder).FullName, "width");
-            WriteWidth(builder, value);
-        }
-
-        internal static Renderer[] Renderers(CurveMeshBuilderBase builder) {
-            if (builder == null || !hasPadMembers) return null;
-            return ReadRenderers(builder);
-        }
-
-        internal static void SetRenderers(CurveMeshBuilderBase builder, Renderer[] renderers) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_renderers");
-            WriteRenderers(builder, renderers);
-        }
-
-        internal static CullingManager.Token CullingToken(CurveMeshBuilderBase builder) {
-            if (builder == null) return null;
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_cullingToken");
-            return ReadCullingToken(builder);
-        }
-
-        internal static Vector3 BoundsCenterLocal(CurveMeshBuilderBase builder) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_boundsCenterLocal");
-            return ReadBoundsCenter(builder);
-        }
-
-        internal static void SetBoundsCenterLocal(CurveMeshBuilderBase builder, Vector3 value) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_boundsCenterLocal");
-            WriteBoundsCenter(builder, value);
-        }
-
-        internal static float BoundsRadius(CurveMeshBuilderBase builder) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_boundsRadius");
-            return ReadBoundsRadius(builder);
-        }
-
-        internal static void SetBoundsRadius(CurveMeshBuilderBase builder, float value) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "_boundsRadius");
-            WriteBoundsRadius(builder, value);
-        }
-
-        internal static Transform MeshContainer(CurveMeshBuilderBase builder) {
-            if (builder == null || !hasPadMembers) return null;
-            return ReadMeshContainer(builder);
-        }
-
-        internal static void SetMeshContainer(CurveMeshBuilderBase builder, Transform value) {
-            if (!hasPadMembers) throw new MissingFieldException(typeof(CurveMeshBuilderBase).FullName, "meshContainer");
-            WriteMeshContainer(builder, value);
-        }
-
-        internal static CurveMeshProfile MeshProfile(CurveMeshBuilderBase builder) {
-            if (builder == null || !hasPadMembers) return null;
-            return ReadMeshProfile(builder);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static List<BezierCurve> CallGetCurves(TrackCurveMeshBuilder builder) => builder.GetCurves();
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static List<BezierCurve> CallGetCurvesFromLocation(Location location, float radius) => TrackCurveMeshBuilder.GetCurvesFromLocation(location, radius);
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void CallGenerateCurves(CurveMeshBuilderBase builder, List<BezierCurve> curves) => builder.Generate(curves);
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static float ReadWidth(TrackCurveMeshBuilder builder) => builder.width;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void WriteWidth(TrackCurveMeshBuilder builder, float value) { builder.width = value; }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Renderer[] ReadRenderers(CurveMeshBuilderBase builder) => builder._renderers;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void WriteRenderers(CurveMeshBuilderBase builder, Renderer[] renderers) { builder._renderers = renderers; }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static CullingManager.Token ReadCullingToken(CurveMeshBuilderBase builder) => builder._cullingToken;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Vector3 ReadBoundsCenter(CurveMeshBuilderBase builder) => builder._boundsCenterLocal;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void WriteBoundsCenter(CurveMeshBuilderBase builder, Vector3 value) { builder._boundsCenterLocal = value; }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static float ReadBoundsRadius(CurveMeshBuilderBase builder) => builder._boundsRadius;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void WriteBoundsRadius(CurveMeshBuilderBase builder, float value) { builder._boundsRadius = value; }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Transform ReadMeshContainer(CurveMeshBuilderBase builder) => builder.meshContainer;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void WriteMeshContainer(CurveMeshBuilderBase builder, Transform value) { builder.meshContainer = value; }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static CurveMeshProfile ReadMeshProfile(CurveMeshBuilderBase builder) => builder.meshProfile;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static List<BezierCurve> GetCurves(TrackCurveMeshBuilder builder) => builder.GetCurves();
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static List<BezierCurve> GetCurvesFromLocation(Location location, float radius) => TrackCurveMeshBuilder.GetCurvesFromLocation(location, radius);
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void GenerateCurves(CurveMeshBuilderBase builder, List<BezierCurve> curves) => builder.Generate(curves);
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static float Width(TrackCurveMeshBuilder builder) => builder.width;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetWidth(TrackCurveMeshBuilder builder, float value) => builder.width = value;
+        internal static Renderer[] Renderers(CurveMeshBuilderBase builder) => builder != null && hasPadMembers ? ReadRenderers(builder) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)] static Renderer[] ReadRenderers(CurveMeshBuilderBase builder) => builder._renderers;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetRenderers(CurveMeshBuilderBase builder, Renderer[] renderers) => builder._renderers = renderers;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static CullingManager.Token CullingToken(CurveMeshBuilderBase builder) => builder?._cullingToken;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static Vector3 BoundsCenterLocal(CurveMeshBuilderBase builder) => builder._boundsCenterLocal;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetBoundsCenterLocal(CurveMeshBuilderBase builder, Vector3 value) => builder._boundsCenterLocal = value;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static float BoundsRadius(CurveMeshBuilderBase builder) => builder._boundsRadius;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetBoundsRadius(CurveMeshBuilderBase builder, float value) => builder._boundsRadius = value;
+        internal static Transform MeshContainer(CurveMeshBuilderBase builder) => builder != null && hasPadMembers ? ReadMeshContainer(builder) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)] static Transform ReadMeshContainer(CurveMeshBuilderBase builder) => builder.meshContainer;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetMeshContainer(CurveMeshBuilderBase builder, Transform value) => builder.meshContainer = value;
+        internal static CurveMeshProfile MeshProfile(CurveMeshBuilderBase builder) => builder != null && hasPadMembers ? ReadMeshProfile(builder) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)] static CurveMeshProfile ReadMeshProfile(CurveMeshBuilderBase builder) => builder.meshProfile;
     }
 }

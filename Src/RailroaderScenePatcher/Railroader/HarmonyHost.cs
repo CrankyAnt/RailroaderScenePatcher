@@ -48,19 +48,6 @@ namespace RailroaderScenePatcher {
             }
             patcher?.UnpatchAll(id);
         }
-
-        // Unpatches all active Harmony IDs managed by the host.
-        internal static void UnpatchAll() {
-            KeyValuePair<string, Harmony>[] snapshot;
-            lock (gate) {
-                snapshot = new KeyValuePair<string, Harmony>[active.Count];
-                ((ICollection<KeyValuePair<string, Harmony>>)active).CopyTo(snapshot, 0);
-                active.Clear();
-            }
-            foreach (var entry in snapshot) {
-                try { entry.Value.UnpatchAll(entry.Key); } catch { }
-            }
-        }
     }
 
     // Per-feature Harmony registration handle returned by HarmonyHost.Install.
@@ -73,7 +60,6 @@ namespace RailroaderScenePatcher {
         }
 
         internal string Id { get; }
-        internal bool Installed => patcher != null;
 
         internal void Patch(MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
             if (patcher == null) throw new ObjectDisposedException(nameof(HarmonyScope));

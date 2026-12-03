@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher {
                 var pose = Pose(start);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
                 hooks = HarmonyHost.Install(HookId, patcher =>
-                    NativeGizmoInput.PatchDragCancellation(patcher, controller, attachment, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
+                    NativeGizmoInput.PatchDragCancellation(patcher, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
                 WorldInputHooks.Acquire(); worldHooks = true;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();

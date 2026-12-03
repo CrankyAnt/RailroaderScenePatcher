@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Core;
 using Game.MapEditor;
 using HarmonyLib;
@@ -21,7 +20,7 @@ namespace RailroaderScenePatcher {
     internal static class NativeSaveClick {
         const string Id = "crankyant.scene-patcher.save-click";
         static HarmonyScope harmony;
-        static FieldInfo mapEditorField;
+        static Func<object, MapEditor> readMapEditor;
         // Why the click hook is not installed, for the log only, or null.
         internal static string Problem { get; private set; }
         internal static void Install() {
@@ -29,18 +28,18 @@ namespace RailroaderScenePatcher {
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
                     var target = MapEditorAccess.FindSaveClickTarget();
-                    mapEditorField = target.MapEditorField;
+                    readMapEditor = target.ReadMapEditor;
                     patcher.Patch(target.Method, prefix: new HarmonyMethod(typeof(NativeSaveClick), nameof(BeforeClick)));
                 });
             } catch (Exception e) {
-                mapEditorField = null;
+                readMapEditor = null;
                 Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             }
         }
-        internal static void Remove() { harmony?.Dispose(); harmony = null; mapEditorField = null; }
+        internal static void Remove() { harmony?.Dispose(); harmony = null; readMapEditor = null; }
         static bool BeforeClick(object __instance) {
             var current = Hooks.Current;
-            if (current == null || !ReferenceEquals(mapEditorField?.GetValue(__instance), current.MapEditor)) return true;
+            if (current == null || !ReferenceEquals(readMapEditor?.Invoke(__instance), current.MapEditor)) return true;
             string refusal;
             try { refusal = current.Session.SaveRefusalBeforeWrite(); }
             catch (Exception e) { refusal = "The scene patch file could not be checked before saving: " + PatcherLog.Reason(e, useBaseException: true); }

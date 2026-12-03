@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher {
             catch (MissingMemberException) { return true; }
         }
 
-        internal static void PatchDragCancellation(Harmony hooks, Behaviour controller, MapEditorAttachment attachment, Type owner, string escape, string saveOrHistory) {
+        internal static void PatchDragCancellation(Harmony hooks, Type owner, string escape, string saveOrHistory) {
             Patch(hooks, typeof(MapEditorController), "HandleEscapeCancel", owner, escape);
             Patch(hooks, typeof(MapEditor), nameof(MapEditor.Save), owner, saveOrHistory);
             Patch(hooks, typeof(UndoManager), nameof(UndoManager.Undo), owner, saveOrHistory);

@@ -20,111 +20,63 @@ namespace RailroaderScenePatcher {
     internal static class MapEditorAccess {
         const BindingFlags Flags = HarmonyHost.AllFlags;
 
-        static readonly bool hasUndoStacks = CheckUndoStacks();
-        static readonly bool hasMapEditorDirtyFields = CheckMapEditorDirtyFields();
-        static readonly bool hasControllerWindow = CheckField(typeof(MapEditorController), "_window", typeof(MapEditorWindow));
-        static readonly bool hasControllerPicker = CheckControllerPicker();
-        static readonly bool hasGizmoFields = CheckField(typeof(MapEditorTransformGizmo), "_gizmo", typeof(TransformGizmo))
-            && CheckField(typeof(TransformGizmo), "_controller", typeof(TransformGizmoController));
+        static readonly bool hasUndoStacks = MemberCheck.Field<UndoManager>("_undoStack", typeof(IEnumerable))
+            && MemberCheck.Field<UndoManager>("_redoStack", typeof(IEnumerable))
+            && MemberCheck.Property(typeof(UndoManager).GetNestedType("UndoGroup", BindingFlags.Public | BindingFlags.NonPublic), "Actions", typeof(IEnumerable<Action>));
+        static readonly bool hasMapEditorDirtyFields = MemberCheck.Field<MapEditor>("_cleanChangeCount", typeof(int))
+            && MemberCheck.Field<MapEditor>("_upgradedOnLoad", typeof(bool));
+        static readonly bool hasControllerPicker = MemberCheck.Method(MemberCheck.FieldType<MapEditorController>("_picker"), "PickBest", null, typeof(Vector2))
+            && MemberCheck.Method<MapEditorController>("PickHandle", null, typeof(Vector2))
+            && MemberCheck.Method<MapEditorController>("PickSegment", null, typeof(Vector2));
+        static readonly bool hasGizmoFields = MemberCheck.Field<MapEditorTransformGizmo>("_gizmo", typeof(TransformGizmo))
+            && MemberCheck.Field<TransformGizmo>("_controller", typeof(TransformGizmoController));
         static readonly bool hasBoxSelect = CheckBoxSelect();
         static readonly bool hasWorldTools = CheckWorldTools();
-        static readonly bool hasRefreshWindowSelection = typeof(MapEditorController).GetMethod("RefreshWindowSelection", Flags, null, Type.EmptyTypes, null) != null;
-        static readonly bool hasCameraFields = CheckField(typeof(CameraSelector), "_currentCamera", null)
-            && CheckField(typeof(CameraSelector), "_initializationScope", null)
-            && CheckField(typeof(CameraSelector), "_pendingJump", null);
-        static readonly bool hasRestoreState = typeof(RestoreNotifier).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic) != null;
-        static readonly bool hasEnablePriority = typeof(GameBehaviour).GetProperty("EnablePriority", BindingFlags.Instance | BindingFlags.NonPublic)?.PropertyType == typeof(int);
-        static readonly bool hasTrackSnapRadius = CheckTrackSnapRadius();
-
-        static bool CheckTrackSnapRadius() {
-            var type = typeof(MapEditorController).Assembly.GetType("Game.MapEditor.TrackClickPicker", false);
-            return type?.GetField("SnapRadius", Flags)?.FieldType == typeof(float);
-        }
-
-        internal static float TrackClickSnapRadius() {
-            if (!hasTrackSnapRadius) throw new MissingFieldException("Game.MapEditor.TrackClickPicker", "SnapRadius");
-            return ReadTrackSnapRadius();
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static float ReadTrackSnapRadius() => TrackClickPicker.SnapRadius;
-
-        static bool CheckField(Type owner, string name, Type expectedType) {
-            var field = owner.GetField(name, Flags);
-            return field != null && (expectedType == null || expectedType.IsAssignableFrom(field.FieldType));
-        }
-
-        static bool CheckUndoStacks() {
-            var undo = typeof(UndoManager).GetField("_undoStack", Flags);
-            var redo = typeof(UndoManager).GetField("_redoStack", Flags);
-            var groupType = typeof(UndoManager).GetNestedType("UndoGroup", BindingFlags.Public | BindingFlags.NonPublic);
-            var actions = groupType?.GetProperty("Actions", BindingFlags.Public | BindingFlags.Instance);
-            return undo != null && redo != null
-                && typeof(IEnumerable).IsAssignableFrom(undo.FieldType)
-                && typeof(IEnumerable).IsAssignableFrom(redo.FieldType)
-                && groupType != null && actions != null
-                && typeof(IEnumerable<Action>).IsAssignableFrom(actions.PropertyType);
-        }
-
-        static bool CheckMapEditorDirtyFields() {
-            var clean = typeof(MapEditor).GetField("_cleanChangeCount", Flags);
-            var upgraded = typeof(MapEditor).GetField("_upgradedOnLoad", Flags);
-            return clean != null && clean.FieldType == typeof(int)
-                && upgraded != null && upgraded.FieldType == typeof(bool);
-        }
-
-        static bool CheckControllerPicker() {
-            var picker = typeof(MapEditorController).GetField("_picker", Flags);
-            return picker != null
-                && picker.FieldType.GetMethod("PickBest", Flags, null, new[] { typeof(Vector2) }, null) != null
-                && typeof(MapEditorController).GetMethod("PickHandle", Flags, null, new[] { typeof(Vector2) }, null) != null
-                && typeof(MapEditorController).GetMethod("PickSegment", Flags, null, new[] { typeof(Vector2) }, null) != null;
-        }
+        static readonly bool hasRestoreState = MemberCheck.Field<RestoreNotifier>("_state");
+        static readonly bool hasEnablePriority = MemberCheck.Property<GameBehaviour>("EnablePriority", typeof(int));
+        static readonly bool hasTrackSnapRadius = MemberCheck.Field(typeof(MapEditorController).Assembly.GetType("Game.MapEditor.TrackClickPicker", false), "SnapRadius", typeof(float));
 
         static bool CheckBoxSelect() {
-            var field = typeof(MapEditorController).GetField("_boxSelectTool", Flags);
-            var type = field?.FieldType;
-            return type != null
-                && type.GetProperty("IsDragging", Flags)?.PropertyType == typeof(bool)
-                && type.GetProperty("Armed", Flags)?.PropertyType == typeof(bool)
-                && type.GetMethod("Cancel", Flags, null, Type.EmptyTypes, null) != null;
+            var type = MemberCheck.FieldType<MapEditorController>("_boxSelectTool");
+            return MemberCheck.Property(type, "IsDragging", typeof(bool))
+                && MemberCheck.Property(type, "Armed", typeof(bool))
+                && MemberCheck.Method(type, "Cancel");
         }
 
         static bool CheckWorldTools() {
-            var paint = typeof(MapEditorController).GetField("_terrainPaintTool", Flags)?.FieldType;
-            var tile = typeof(MapEditorController).GetField("_terrainTileTool", Flags)?.FieldType;
-            var placement = typeof(MapEditorController).GetField("_builtinPlacementTool", Flags)?.FieldType;
-            var anchor = typeof(MapEditorController).GetField("_builtinAnchorTool", Flags)?.FieldType;
-            var span = typeof(MapEditorController).GetField("_spanEndpointTool", Flags)?.FieldType;
-            return paint?.GetProperty("OwnsPointer", Flags) != null && paint.GetProperty("Armed", Flags) != null
-                && tile?.GetProperty("OwnsPointer", Flags) != null && tile.GetProperty("Armed", Flags) != null
-                && placement?.GetProperty("OwnsPointer", Flags) != null
-                && anchor?.GetProperty("Target", Flags) != null
-                && span?.GetProperty("OwnsPointer", Flags) != null && span.GetProperty("EndpointAssign", Flags) != null;
+            var paint = MemberCheck.FieldType<MapEditorController>("_terrainPaintTool");
+            var tile = MemberCheck.FieldType<MapEditorController>("_terrainTileTool");
+            var placement = MemberCheck.FieldType<MapEditorController>("_builtinPlacementTool");
+            var anchor = MemberCheck.FieldType<MapEditorController>("_builtinAnchorTool");
+            var span = MemberCheck.FieldType<MapEditorController>("_spanEndpointTool");
+            return MemberCheck.Property(paint, "OwnsPointer") && MemberCheck.Property(paint, "Armed")
+                && MemberCheck.Property(tile, "OwnsPointer") && MemberCheck.Property(tile, "Armed")
+                && MemberCheck.Property(placement, "OwnsPointer")
+                && MemberCheck.Property(anchor, "Target")
+                && MemberCheck.Property(span, "OwnsPointer") && MemberCheck.Property(span, "EndpointAssign");
         }
+
+        internal static float TrackClickSnapRadius() {
+            MemberCheck.Require(hasTrackSnapRadius, "Game.MapEditor.TrackClickPicker.SnapRadius is missing");
+            return ReadTrackSnapRadius();
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)] static float ReadTrackSnapRadius() => TrackClickPicker.SnapRadius;
 
         // --- UndoManager ---
-        internal static bool HasUndoStacks => hasUndoStacks;
-
         internal static void RequireUndoStacks(UndoManager manager) {
             if (!hasUndoStacks || manager == null) throw new MissingMemberException("Native undo history members unavailable");
-            if (ReadUndoStack(manager) == null || ReadRedoStack(manager) == null)
-                throw new MissingMemberException("Native undo history members unavailable");
+            if (!HasLiveStacks(manager)) throw new MissingMemberException("Native undo history members unavailable");
         }
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool HasLiveStacks(UndoManager manager) => manager._undoStack != null && manager._redoStack != null;
 
-        internal static IReadOnlyList<object> OldestUndoGroups(UndoManager manager) {
-            if (!hasUndoStacks) throw new MissingMemberException("Native undo history members unavailable");
-            return Oldest(ReadUndoStack(manager));
-        }
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static IReadOnlyList<object> OldestUndoGroups(UndoManager manager) => Oldest(manager._undoStack);
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static IReadOnlyList<object> OldestRedoGroups(UndoManager manager) => Oldest(manager._redoStack);
 
-        internal static IReadOnlyList<object> OldestRedoGroups(UndoManager manager) {
-            if (!hasUndoStacks) throw new MissingMemberException("Native undo history members unavailable");
-            return Oldest(ReadRedoStack(manager));
-        }
-
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static IReadOnlyList<Action> UndoGroupActions(object group) {
-            if (!hasUndoStacks) throw new InvalidOperationException("Native undo group actions unavailable");
-            return ReadUndoGroupActions(group);
+            if (!(group is UndoManager.UndoGroup typed) || typed.Actions == null)
+                throw new InvalidOperationException("Native undo group actions unavailable");
+            return typed.Actions.ToArray();
         }
 
         static IReadOnlyList<object> Oldest(IEnumerable stack) {
@@ -133,80 +85,25 @@ namespace RailroaderScenePatcher {
             return items;
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static IEnumerable ReadUndoStack(UndoManager manager) => manager._undoStack;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static IEnumerable ReadRedoStack(UndoManager manager) => manager._redoStack;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static IReadOnlyList<Action> ReadUndoGroupActions(object group) {
-            if (!(group is UndoManager.UndoGroup typed) || typed.Actions == null)
-                throw new InvalidOperationException("Native undo group actions unavailable");
-            return typed.Actions.ToArray();
-        }
-
         // --- MapEditor dirty tracking and chrome ---
-        internal static void RequireMapEditorDirtyFields() {
-            if (!hasMapEditorDirtyFields) throw new MissingMemberException(typeof(MapEditor).FullName, "_cleanChangeCount");
-        }
-
-        internal static int CleanChangeCount(MapEditor editor) {
-            if (!hasMapEditorDirtyFields) throw new MissingFieldException(typeof(MapEditor).FullName, "_cleanChangeCount");
-            return ReadCleanChangeCount(editor);
-        }
-
-        internal static bool UpgradedOnLoad(MapEditor editor) {
-            if (!hasMapEditorDirtyFields) throw new MissingFieldException(typeof(MapEditor).FullName, "_upgradedOnLoad");
-            return ReadUpgradedOnLoad(editor);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static int ReadCleanChangeCount(MapEditor editor) => editor._cleanChangeCount;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadUpgradedOnLoad(MapEditor editor) => editor._upgradedOnLoad;
-
-        internal static MapEditorWindow WindowOf(MapEditorController controller) {
-            if (controller == null) return null;
-            if (!hasControllerWindow) throw new MissingFieldException(typeof(MapEditorController).FullName, "_window");
-            return ReadWindow(controller);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static MapEditorWindow ReadWindow(MapEditorController controller) => controller._window;
+        internal static void RequireMapEditorDirtyFields() => MemberCheck.Require(hasMapEditorDirtyFields, typeof(MapEditor), "_cleanChangeCount");
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static int CleanChangeCount(MapEditor editor) => editor._cleanChangeCount;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static bool UpgradedOnLoad(MapEditor editor) => editor._upgradedOnLoad;
+        internal static MapEditorWindow WindowOf(MapEditorController controller) => controller == null ? null : ReadWindow(controller);
+        [MethodImpl(MethodImplOptions.NoInlining)] static MapEditorWindow ReadWindow(MapEditorController controller) => controller._window;
 
         // --- TransformGizmo & Picker ---
         internal static void RequireWorldInputMembers() {
-            if (!hasGizmoFields) throw new MissingFieldException(typeof(MapEditorTransformGizmo).FullName, "_gizmo");
-            if (!hasControllerPicker) throw new MissingMemberException(typeof(MapEditorController).FullName, "_picker");
+            MemberCheck.Require(hasGizmoFields, typeof(MapEditorTransformGizmo), "_gizmo");
+            MemberCheck.Require(hasControllerPicker, typeof(MapEditorController), "_picker");
         }
+        internal static TransformGizmo NativeVisual(MapEditorTransformGizmo wrapper) => wrapper == null ? null : ReadGizmo(wrapper);
+        [MethodImpl(MethodImplOptions.NoInlining)] static TransformGizmo ReadGizmo(MapEditorTransformGizmo wrapper) => wrapper._gizmo;
+        internal static TransformGizmoController ControllerOf(TransformGizmo visual) => visual == null ? null : ReadGizmoController(visual);
+        [MethodImpl(MethodImplOptions.NoInlining)] static TransformGizmoController ReadGizmoController(TransformGizmo visual) => visual._controller;
 
-        internal static TransformGizmo NativeVisual(MapEditorTransformGizmo wrapper) {
-            if (wrapper == null) return null;
-            if (!hasGizmoFields) throw new MissingFieldException(typeof(MapEditorTransformGizmo).FullName, "_gizmo");
-            return ReadGizmo(wrapper);
-        }
-
-        internal static TransformGizmoController ControllerOf(TransformGizmo visual) {
-            if (visual == null) return null;
-            if (!hasGizmoFields) throw new MissingFieldException(typeof(TransformGizmo).FullName, "_controller");
-            return ReadGizmoController(visual);
-        }
-
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool PicksNodeOnly(MapEditorController controller, Vector2 screenPosition) {
-            if (!hasControllerPicker) throw new MissingMemberException(typeof(MapEditorController).FullName, "_picker");
-            return CheckPicksNodeOnly(controller, screenPosition);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static TransformGizmo ReadGizmo(MapEditorTransformGizmo wrapper) => wrapper._gizmo;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static TransformGizmoController ReadGizmoController(TransformGizmo visual) => visual._controller;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool CheckPicksNodeOnly(MapEditorController controller, Vector2 screenPosition) {
             var picker = controller._picker;
             return picker != null
                 && controller.PickHandle(screenPosition) == null
@@ -217,46 +114,34 @@ namespace RailroaderScenePatcher {
 
         // --- BoxSelect & World Tools ---
         internal static bool BoxOwnsPointer(MapEditorController controller) {
-            if (!hasBoxSelect) throw new MissingMemberException(typeof(MapEditorController).FullName, "_boxSelectTool");
+            MemberCheck.Require(hasBoxSelect, typeof(MapEditorController), "_boxSelectTool");
             return ReadBoxOwnsPointer(controller);
         }
-
-        internal static bool CancelBoxDrag(MapEditorController controller) {
-            if (controller == null) return false;
-            if (!hasBoxSelect) throw new MissingMemberException(typeof(MapEditorController).FullName, "_boxSelectTool");
-            return RunCancelBoxDrag(controller);
-        }
-
-        internal static void RefreshWindowSelection(MapEditorController controller) {
-            if (controller == null) return;
-            if (!hasRefreshWindowSelection) throw new MissingMethodException(typeof(MapEditorController).FullName, "RefreshWindowSelection");
-            CallRefreshWindowSelection(controller);
-        }
-
-        internal static bool WorldToolOwnsPointer(MapEditorController controller) {
-            if (!hasWorldTools) throw new MissingMemberException(typeof(MapEditorController).FullName, "_terrainPaintTool");
-            return ReadWorldToolOwnsPointer(controller);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadBoxOwnsPointer(MapEditorController controller) {
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadBoxOwnsPointer(MapEditorController controller) {
             var box = controller._boxSelectTool;
             return box != null && (box.Armed || box.IsDragging);
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool RunCancelBoxDrag(MapEditorController controller) {
+        internal static bool CancelBoxDrag(MapEditorController controller) {
+            if (controller == null) return false;
+            MemberCheck.Require(hasBoxSelect, typeof(MapEditorController), "_boxSelectTool");
+            return RunCancelBoxDrag(controller);
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool RunCancelBoxDrag(MapEditorController controller) {
             var box = controller._boxSelectTool;
             if (box == null || !box.IsDragging) return false;
             box.Cancel();
             return true;
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void CallRefreshWindowSelection(MapEditorController controller) => controller.RefreshWindowSelection();
+        internal static void RefreshWindowSelection(MapEditorController controller) { if (controller != null) CallRefreshWindowSelection(controller); }
+        [MethodImpl(MethodImplOptions.NoInlining)] static void CallRefreshWindowSelection(MapEditorController controller) => controller.RefreshWindowSelection();
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadWorldToolOwnsPointer(MapEditorController controller) {
+        internal static bool WorldToolOwnsPointer(MapEditorController controller) {
+            MemberCheck.Require(hasWorldTools, typeof(MapEditorController), "_terrainPaintTool");
+            return ReadWorldToolOwnsPointer(controller);
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadWorldToolOwnsPointer(MapEditorController controller) {
             var paint = controller._terrainPaintTool;
             if (paint != null && (paint.OwnsPointer || paint.Armed)) return true;
             var tile = controller._terrainTileTool;
@@ -270,49 +155,23 @@ namespace RailroaderScenePatcher {
         }
 
         // --- CameraSelector ---
-        internal static bool HasCurrentCamera(CameraSelector selector) {
-            if (selector == null) return false;
-            if (!hasCameraFields) throw new MissingFieldException(typeof(CameraSelector).FullName, "_currentCamera");
-            return ReadCurrentCamera(selector) != null;
-        }
-
-        internal static bool IsCameraBusy(CameraSelector selector) {
-            if (selector == null) return true;
-            if (!hasCameraFields) throw new MissingFieldException(typeof(CameraSelector).FullName, "_initializationScope");
-            return ReadCameraBusy(selector);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static object ReadCurrentCamera(CameraSelector selector) => selector._currentCamera;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadCameraBusy(CameraSelector selector) => selector._initializationScope != null || selector._pendingJump != null;
+        internal static bool HasCurrentCamera(CameraSelector selector) => selector != null && ReadCurrentCamera(selector) != null;
+        internal static bool IsCameraBusy(CameraSelector selector) => selector == null || ReadCameraBusy(selector);
+        [MethodImpl(MethodImplOptions.NoInlining)] static object ReadCurrentCamera(CameraSelector selector) => selector._currentCamera;
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadCameraBusy(CameraSelector selector) => selector._initializationScope != null || selector._pendingJump != null;
 
         // --- RestoreNotifier & GameBehaviour ---
         internal static void RequireRestoreMembers() {
-            if (!hasRestoreState) throw new MissingFieldException("RestoreNotifier._state");
-            if (!hasEnablePriority) throw new MissingMemberException("GameBehaviour.EnablePriority");
+            MemberCheck.Require(hasRestoreState, typeof(RestoreNotifier), "_state");
+            MemberCheck.Require(hasEnablePriority, typeof(GameBehaviour), "EnablePriority");
         }
-
-        internal static bool IsRestoreInProgress(RestoreNotifier notifier) =>
-            notifier != null && hasRestoreState && ReadRestoreStateName(notifier) == "InProgress";
-
-        internal static bool IsRestoreComplete(RestoreNotifier notifier) =>
-            notifier == null || (hasRestoreState && ReadRestoreStateName(notifier) == "Complete");
-
-        internal static int EnablePriorityOf(GameBehaviour behaviour) {
-            if (!hasEnablePriority) throw new MissingMemberException("GameBehaviour.EnablePriority");
-            return ReadEnablePriority(behaviour);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static string ReadRestoreStateName(RestoreNotifier notifier) => notifier._state.ToString();
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static int ReadEnablePriority(GameBehaviour behaviour) => behaviour.EnablePriority;
+        internal static bool IsRestoreInProgress(RestoreNotifier notifier) => notifier != null && hasRestoreState && ReadRestoreStateName(notifier) == "InProgress";
+        internal static bool IsRestoreComplete(RestoreNotifier notifier) => notifier == null || (hasRestoreState && ReadRestoreStateName(notifier) == "Complete");
+        [MethodImpl(MethodImplOptions.NoInlining)] static string ReadRestoreStateName(RestoreNotifier notifier) => notifier._state.ToString();
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static int EnablePriorityOf(GameBehaviour behaviour) => behaviour.EnablePriority;
 
         // --- Harmony target lookups for Editing / Reload / WorldInput ---
-        internal static Type BoxSelectToolType() => typeof(MapEditorController).GetField("_boxSelectTool", Flags)?.FieldType;
+        internal static Type BoxSelectToolType() => MemberCheck.FieldType<MapEditorController>("_boxSelectTool");
 
         internal static MethodInfo RelaunchEditorMethod() =>
             HarmonyHost.FindMethod(typeof(StateManager), nameof(StateManager.RelaunchEditorWithMap), typeof(string))
@@ -330,7 +189,7 @@ namespace RailroaderScenePatcher {
             return (save, dirty, undo, redo, exit);
         }
 
-        internal static (MethodInfo Method, FieldInfo MapEditorField) FindSaveClickTarget() {
+        internal static (MethodInfo Method, Func<object, MapEditor> ReadMapEditor) FindSaveClickTarget() {
             var save = HarmonyHost.FindMethod(typeof(MapEditor), nameof(MapEditor.Save))
                 ?? throw new MissingMethodException("Native map editor Save unavailable");
             var candidates = NestedTypes(typeof(MapEditorWindow))
@@ -340,7 +199,8 @@ namespace RailroaderScenePatcher {
             if (candidates.Length != 1) throw new MissingMethodException("Native Save click could not be identified uniquely");
             var fields = candidates[0].DeclaringType.GetFields(Flags).Where(f => !f.IsStatic && f.FieldType == typeof(MapEditor)).ToArray();
             if (fields.Length != 1) throw new MissingMemberException("Native Save click Map Editor identity unavailable");
-            return (candidates[0], fields[0]);
+            var field = fields[0];
+            return (candidates[0], instance => instance == null ? null : field.GetValue(instance) as MapEditor);
         }
 
         static IEnumerable<Type> NestedTypes(Type type) {

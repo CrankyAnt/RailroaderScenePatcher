@@ -17,94 +17,45 @@ using UnityEngine;
 namespace RailroaderScenePatcher {
     // JIT-isolated access and Harmony target lookups for non-public Railroader UI internals (ADR 0004).
     internal static class UiAccess {
-        const BindingFlags Flags = HarmonyHost.AllFlags;
-
-        static readonly bool hasMapLabels = CheckMapLabels();
-        static readonly bool hasMapIcons = CheckMapIcons();
+        static readonly bool hasMapLabels = MemberCheck.Field<MapBuilder>("_mapLabels", typeof(IDictionary))
+            && MemberCheck.Method<MapBuilder>("TrackGroupIdFor", null, typeof(MapLabel));
+        static readonly bool hasMapIcons = MemberCheck.Field<MapBuilder>("_mapIcons", typeof(IEnumerable));
         static readonly bool hasPressClaim = CheckPressClaim();
-        static readonly bool hasWindowWiring = typeof(Window).GetField("draggablePanel", Flags) != null
-            && typeof(Window).GetField("resizer", Flags) != null;
-        static readonly FieldInfo windowDidPositionField = typeof(Window).GetField("OnDidPosition", BindingFlags.Instance | BindingFlags.NonPublic);
-        static readonly bool hasTooltipCallout = typeof(UITooltipController).GetField("_calloutCanvasGroup", Flags)?.FieldType == typeof(CanvasGroup);
-        static readonly bool hasTooltipVisible = typeof(UITooltipController).GetField("_isVisible", Flags)?.FieldType == typeof(bool);
-        static readonly bool hasTooltipLastShown = typeof(UITooltipController).GetField("_lastShownTooltip", Flags)?.FieldType == typeof(TooltipInfo);
-
-        static bool CheckMapLabels() {
-            var field = typeof(MapBuilder).GetField("_mapLabels", Flags);
-            var group = HarmonyHost.FindMethod(typeof(MapBuilder), "TrackGroupIdFor", typeof(MapLabel));
-            return field != null && typeof(IDictionary).IsAssignableFrom(field.FieldType) && group != null;
-        }
-
-        static bool CheckMapIcons() {
-            var field = typeof(MapBuilder).GetField("_mapIcons", Flags);
-            return field != null && typeof(IEnumerable).IsAssignableFrom(field.FieldType);
-        }
+        static readonly bool hasWindowWiring = MemberCheck.Field<Window>("draggablePanel")
+            && MemberCheck.Field<Window>("resizer");
+        static readonly FieldInfo windowDidPositionField = MemberCheck.EventField<Window>("OnDidPosition");
+        static readonly bool hasTooltipCallout = MemberCheck.Field<UITooltipController>("_calloutCanvasGroup", typeof(CanvasGroup));
+        static readonly bool hasTooltipVisible = MemberCheck.Field<UITooltipController>("_isVisible", typeof(bool));
+        static readonly bool hasTooltipLastShown = MemberCheck.Field<UITooltipController>("_lastShownTooltip", typeof(TooltipInfo));
 
         static bool CheckPressClaim() {
-            var pressInput = typeof(GameInput).GetField("pressInput", Flags);
-            var primaryState = pressInput?.FieldType.GetField("_primaryState", Flags);
-            var claimed = primaryState?.FieldType.GetField("_pressClaimed", Flags);
-            var started = primaryState?.FieldType.GetField("_startedThisFrame", Flags);
-            return claimed?.FieldType == typeof(bool) && started?.FieldType == typeof(bool);
+            var state = MemberCheck.FieldType<GameInput>("pressInput")?.GetField("_primaryState", HarmonyHost.AllFlags)?.FieldType;
+            return MemberCheck.Field(state, "_pressClaimed", typeof(bool))
+                && MemberCheck.Field(state, "_startedThisFrame", typeof(bool));
         }
 
         // --- MapBuilder ---
-        internal static void RequireMapLabels() {
-            if (!hasMapLabels) throw new MissingMemberException(typeof(MapBuilder).FullName, "_mapLabels or TrackGroupIdFor");
-        }
-
-        internal static void RequireMapIcons() {
-            if (!hasMapIcons) throw new MissingMemberException(typeof(MapBuilder).FullName, "_mapIcons");
-        }
-
-        internal static Dictionary<MapLabel, string> MapLabels(MapBuilder builder) {
-            if (builder == null) return null;
-            if (!hasMapLabels) throw new MissingFieldException(typeof(MapBuilder).FullName, "_mapLabels");
-            return ReadMapLabels(builder);
-        }
-
-        internal static string TrackGroupIdFor(MapLabel label) {
-            if (!hasMapLabels) throw new MissingMethodException(typeof(MapBuilder).FullName, "TrackGroupIdFor");
-            return CallTrackGroupIdFor(label);
-        }
-
-        internal static HashSet<MapIcon> MapIcons(MapBuilder builder) {
-            if (builder == null) return null;
-            if (!hasMapIcons) throw new MissingFieldException(typeof(MapBuilder).FullName, "_mapIcons");
-            return ReadMapIcons(builder);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Dictionary<MapLabel, string> ReadMapLabels(MapBuilder builder) => builder._mapLabels;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static string CallTrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static HashSet<MapIcon> ReadMapIcons(MapBuilder builder) => builder._mapIcons;
+        internal static void RequireMapLabels() => MemberCheck.Require(hasMapLabels, typeof(MapBuilder), "_mapLabels or TrackGroupIdFor");
+        internal static void RequireMapIcons() => MemberCheck.Require(hasMapIcons, typeof(MapBuilder), "_mapIcons");
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static Dictionary<MapLabel, string> MapLabels(MapBuilder builder) => builder?._mapLabels;
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static string TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static HashSet<MapIcon> MapIcons(MapBuilder builder) => builder?._mapIcons;
 
         // --- GameInput press claim ---
         internal static void RequirePressClaimGate() {
             if (!hasPressClaim) throw new InvalidOperationException("Native popup blocker and press claim gates unavailable");
         }
 
-        internal static bool IsPrimaryPressClaimed(GameInput input) {
-            if (!hasPressClaim) throw new InvalidOperationException("Native popup blocker and press claim gates unavailable");
-            return ReadPrimaryPressClaimed(input);
-        }
-
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadPrimaryPressClaimed(GameInput input) {
-            var state = input?.pressInput?._primaryState;
-            if (state == null) throw new InvalidOperationException("Native primary press state unavailable");
+        internal static bool IsPrimaryPressClaimed(GameInput input) {
+            var state = input?.pressInput?._primaryState ?? throw new InvalidOperationException("Native primary press state unavailable");
             return state._startedThisFrame && state._pressClaimed;
         }
 
         // --- Window ---
-        internal static bool HasWindowPrefabWiring(Window template) {
-            if (template == null || !hasWindowWiring) return false;
-            return template.contentRectTransform != null && ReadWindowWiringPresent(template);
-        }
+        internal static bool HasWindowPrefabWiring(Window template) =>
+            template != null && hasWindowWiring && template.contentRectTransform != null && ReadWindowWiringPresent(template);
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;
 
         internal static bool TryNotifyWindowPositioned(Window window, out string problem) {
             var moved = windowDidPositionField?.GetValue(window) as Action<Vector2>;
@@ -117,33 +68,13 @@ namespace RailroaderScenePatcher {
             return true;
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;
-
         // --- UITooltipController ---
-        internal static CanvasGroup TooltipCalloutGroup(UITooltipController controller) {
-            if (controller == null || !hasTooltipCallout) return null;
-            return ReadTooltipCalloutGroup(controller);
-        }
-
-        internal static bool IsTooltipVisible(UITooltipController controller) {
-            if (controller == null || !hasTooltipVisible) return false;
-            return ReadTooltipVisible(controller);
-        }
-
-        internal static bool HasLastShownTooltip(UITooltipController controller) {
-            if (controller == null || !hasTooltipLastShown) return false;
-            return !ReadLastShownTooltip(controller).IsEmpty;
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static CanvasGroup ReadTooltipCalloutGroup(UITooltipController controller) => controller._calloutCanvasGroup;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool ReadTooltipVisible(UITooltipController controller) => controller._isVisible;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static TooltipInfo ReadLastShownTooltip(UITooltipController controller) => controller._lastShownTooltip;
+        internal static CanvasGroup TooltipCalloutGroup(UITooltipController controller) => controller != null && hasTooltipCallout ? ReadTooltipCalloutGroup(controller) : null;
+        internal static bool IsTooltipVisible(UITooltipController controller) => controller != null && hasTooltipVisible && ReadTooltipVisible(controller);
+        internal static bool HasLastShownTooltip(UITooltipController controller) => controller != null && hasTooltipLastShown && !ReadLastShownTooltip(controller).IsEmpty;
+        [MethodImpl(MethodImplOptions.NoInlining)] static CanvasGroup ReadTooltipCalloutGroup(UITooltipController controller) => controller._calloutCanvasGroup;
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadTooltipVisible(UITooltipController controller) => controller._isVisible;
+        [MethodImpl(MethodImplOptions.NoInlining)] static TooltipInfo ReadLastShownTooltip(UITooltipController controller) => controller._lastShownTooltip;
 
         // --- Preferences ---
         internal static MethodInfo PreferencesBuildTabsMethod() {
