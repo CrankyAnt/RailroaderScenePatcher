@@ -516,38 +516,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return lines;
             } catch (InvalidOperationException) { return new string[0]; }
         }
-        public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) => ChangeLines(state, before, state?.Placement, false);
-        static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before, Placement placement, bool added) {
-            var lines = new List<string>();
-            if (state == null) return lines;
-            string Numbers(double[] values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
-            const ReferenceStatus stored = ReferenceStatus.Unverified;
-            string Location(MarkerBinding binding) => ReferenceReadout.Binding(binding, stored);
-            if (placement != null) {
-                var was = before?.Placement;
-                if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.Anchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
-                else {
-                    // Same tolerances as Normalization so unchanged round-tripped fields report no change.
-                    var moved = placement.Position != null && !SamePosition(placement.Position, was?.Position);
-                    var turned = placement.Rotation != null && !SameRotation(placement.Rotation, was?.Rotation);
-                    if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
-                    if (turned) lines.Add("Rotation: changed");
-                    if (!moved && !turned && !added) lines.Add("Placement: set to the placement the object has without this mod");
-                }
-            }
-            // Underlying state without active comes from a track-group-controlled object.
-            if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : before.Active == null ? "controlled by its track group" : before.Active.Value ? "Yes" : "No") + " to " + (state.Active.Value ? "Yes" : "No"));
-            if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true))
-                + " to " + ReferenceReadout.Id(ReferenceKind.Marker, state.MarkerId, stored, captionNamesKind: true));
-            if (state.PadLength != null) lines.Add("Pad length: from " + CrossingPadScene.DisplayLength(before?.PadLength) + " to " + CrossingPadScene.DisplayLength(state.PadLength) + " m");
-            if (state.Marker != null) lines.Add("Track binding: from " + Location(before?.Marker) + " to " + Location(state.Marker));
-            if (state.Starter?.Track != null) lines.Add("Track location: from " + Location(before?.Starter?.Track) + " to " + Location(state.Starter.Track));
-            if (state.Starter?.Wreck != null) lines.Add("Start derailed: from " + (before?.Starter?.Wreck == null ? "unknown" : before.Starter.Wreck.Value ? "Yes" : "No") + " to " + (state.Starter.Wreck.Value ? "Yes" : "No"));
-            if (state.Segments != null) lines.Add("Construction segments: from " + ReferenceReadout.Segments(before?.Segments, stored) + " to " + ReferenceReadout.Segments(state.Segments, stored));
-            if (state.Coverage != null) foreach (var circuit in state.Coverage.Circuits)
-                lines.Add(ReferenceReadout.Circuit(circuit.Key, stored) + ": " + ReferenceReadout.Coverage(circuit.Value, _ => stored, _ => stored));
-            return lines;
-        }
+        public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) => ObjectStateFormatter.ChangeLines(state, before, state?.Placement, false);
+        static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before, Placement placement, bool added) => ObjectStateFormatter.ChangeLines(state, before, placement, added);
         public TrackFollowing FollowingOf(TargetIdentity target) {
             if (scenePatchFile == null) return null;
             try {

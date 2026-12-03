@@ -396,7 +396,7 @@ static class RailBridgeTests {
     static void SeparateTrackSceneryStays() {
         var f = new Bridges(); f.World.DisturbScenery = true;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.Contains("track-owned scenery"), "Changed separate track scenery fails the move: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Error.Contains("track scenery"), "Changed separate track scenery fails the move: " + outcome.Error);
     }
 
     // A preflight refusal leaves the bridge untouched; a collider that does not follow fails the move, which restores the

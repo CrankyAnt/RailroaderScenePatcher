@@ -66,24 +66,59 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             try { now = readNow(); }
             catch (Exception e) { return new[] { "The object's current state could not be read. Every setting is uncertain. Reason: " + PatcherLog.Reason(e) }; }
             if (before == null) return new[] { "The state before the attempt could not be read. No comparison is possible, so every setting is uncertain" };
+            var lines = ObjectStateFormatter.RemainingLines(before, now);
+            if (lines.Count == 0) lines.Add("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+            return lines;
+        }
+    }
+    internal static class ObjectStateFormatter {
+        static string Numbers(IReadOnlyList<double> values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
+        static string Activity(bool? active, string whenNull) => active == null ? whenNull : active.Value ? "Yes" : "No";
+        static string Binding(MarkerBinding binding) => binding == null ? "none" : binding.IsDetached ? "detached" : binding.Location.Display;
+
+        internal static List<string> RemainingLines(ObjectState before, ObjectState now) {
             var lines = new List<string>();
-            string Numbers(IReadOnlyList<double> values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
             var was = before.Placement; var placement = now?.Placement;
             if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
             if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation: does not match its value before the attempt");
             if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) lines.Add("Group membership: does not match its value before the attempt");
-            if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
+            if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active, "group-driven") + ", before " + Activity(before.Active, "group-driven"));
             if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker));
             if (before.PadLength != now?.PadLength) lines.Add("Pad length: now " + CrossingPadScene.DisplayLength(now?.PadLength) + ", before " + CrossingPadScene.DisplayLength(before.PadLength) + " m");
             if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId);
             if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) lines.Add("Crossing coverage: does not match its value before the attempt");
             if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display);
             if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue));
-            if (lines.Count == 0) lines.Add("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
             return lines;
         }
-        static string Activity(bool? active) => active == null ? "group-driven" : active.Value ? "Yes" : "No";
-        static string Binding(MarkerBinding binding) => binding == null ? "none" : binding.IsDetached ? "detached" : binding.Location.Display;
+
+        internal static List<string> ChangeLines(ObjectState state, ObjectState before, Placement placement, bool added) {
+            var lines = new List<string>();
+            if (state == null) return lines;
+            const ReferenceStatus stored = ReferenceStatus.Unverified;
+            if (placement != null) {
+                var was = before?.Placement;
+                if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.Anchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
+                else {
+                    var moved = placement.Position != null && !PatchEditingSession.SamePosition(placement.Position, was?.Position);
+                    var turned = placement.Rotation != null && !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
+                    if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
+                    if (turned) lines.Add("Rotation: changed");
+                    if (!moved && !turned && !added) lines.Add("Placement: set to the placement the object has without this mod");
+                }
+            }
+            if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : Activity(before.Active, "controlled by its track group")) + " to " + Activity(state.Active, "unknown"));
+            if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true))
+                + " to " + ReferenceReadout.Id(ReferenceKind.Marker, state.MarkerId, stored, captionNamesKind: true));
+            if (state.PadLength != null) lines.Add("Pad length: from " + CrossingPadScene.DisplayLength(before?.PadLength) + " to " + CrossingPadScene.DisplayLength(state.PadLength) + " m");
+            if (state.Marker != null) lines.Add("Track binding: from " + ReferenceReadout.Binding(before?.Marker, stored) + " to " + ReferenceReadout.Binding(state.Marker, stored));
+            if (state.Starter?.Track != null) lines.Add("Track location: from " + ReferenceReadout.Binding(before?.Starter?.Track, stored) + " to " + ReferenceReadout.Binding(state.Starter.Track, stored));
+            if (state.Starter?.Wreck != null) lines.Add("Start derailed: from " + Activity(before?.Starter?.Wreck, "unknown") + " to " + Activity(state.Starter.Wreck, "unknown"));
+            if (state.Segments != null) lines.Add("Construction segments: from " + ReferenceReadout.Segments(before?.Segments, stored) + " to " + ReferenceReadout.Segments(state.Segments, stored));
+            if (state.Coverage != null) foreach (var circuit in state.Coverage.Circuits)
+                lines.Add(ReferenceReadout.Circuit(circuit.Key, stored) + ": " + ReferenceReadout.Coverage(circuit.Value, _ => stored, _ => stored));
+            return lines;
+        }
     }
     public sealed class Recovery {
         readonly bool wasGuarded;

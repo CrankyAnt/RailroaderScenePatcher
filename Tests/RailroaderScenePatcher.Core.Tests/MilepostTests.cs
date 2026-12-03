@@ -87,7 +87,7 @@ static class MilepostTests {
         var before = new MilepostState("T", false, 46.10000000000001, "46.1", "46.1", "post-mesh", null, true);
         var after = new MilepostState("T", false, 47.25, "46.1", "46.1", "post-mesh", null, true);
         var difference = after.Difference(before);
-        Assert(difference == "the mile value changed from 46.1 to 47.25", "The mile values read to three decimals: " + difference);
+        Assert(difference == "mile value 46.1 -> 47.25", "The mile values read to three decimals: " + difference);
     }
     public static void Run() {
         RestoredEarlyPlacementFailureLeavesNormalPassAvailable();

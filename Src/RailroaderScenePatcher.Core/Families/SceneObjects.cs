@@ -240,16 +240,16 @@ namespace RailroaderScenePatcher.Core.Families {
         internal const double PositionTolerance = 0.01, AngleToleranceDegrees = 0.01, RegistrationTolerance = 0.1;
         // Frames resolve to nearest framed ancestor; separate parts keep map placement on group moves.
         internal static string Layout(GroupObservation expected, GroupObservation current, Func<object, bool> framed, object skip = null, bool groupMove = false) {
-            if (!expected.Parts.Select(p => p.Id).SequenceEqual(current.Parts.Select(p => p.Id))) return "the parts of the group changed";
+            if (!expected.Parts.Select(p => p.Id).SequenceEqual(current.Parts.Select(p => p.Id))) return "group parts changed";
             var index = new Dictionary<object, int>(ByIdentity.Instance);
             for (var i = 0; i < current.Parts.Count; i++) if (current.Parts[i].Handle != null) index[current.Parts[i].Handle] = i;
             for (var i = 0; i < expected.Parts.Count; i++) {
                 var a = expected.Parts[i]; var b = current.Parts[i];
                 if (skip != null && ReferenceEquals(b.Handle, skip)) continue;
-                if (a.Separate != b.Separate) return "the group membership of " + b.Id + " changed";
+                if (a.Separate != b.Separate) return b.Id + " group membership changed";
                 var frame = -1;
                 if (a.Animated || b.Animated) {
-                    if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return "the activity of " + b.Id + " changed";
+                    if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return b.Id + " activity changed";
                     continue;
                 }
                 for (var at = i; at >= 0; at = current.Parts[at].Parent != null && index.TryGetValue(current.Parts[at].Parent, out var up) ? up : -1) {
@@ -264,8 +264,8 @@ namespace RailroaderScenePatcher.Core.Families {
                     (wasPosition, wasRotation) = Relative(expected.Parts[frame], a); (nowPosition, nowRotation) = Relative(current.Parts[frame], b);
                 } else { wasPosition = a.RootPosition.ToArray(); wasRotation = a.RootRotation.ToArray(); nowPosition = b.RootPosition.ToArray(); nowRotation = b.RootRotation.ToArray(); }
                 if (!Near(wasPosition, nowPosition, PositionTolerance) || !SameRotation(wasRotation, nowRotation))
-                    return b.Id + (frame == i ? " left its fixed placement" : frame >= 0 ? " left its place below " + current.Parts[frame].Id : " stayed behind");
-                if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return "the activity of " + b.Id + " changed";
+                    return b.Id + (frame == i ? " left fixed placement" : frame >= 0 ? " moved relative to " + current.Parts[frame].Id : " stayed behind");
+                if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return b.Id + " activity changed";
             }
             return null;
         }
@@ -303,37 +303,37 @@ namespace RailroaderScenePatcher.Core.Families {
         internal static string Culling(GroupObservation current, bool active, CullingPlan plan) {
             active |= current.SelectiveActivity;
             foreach (var culler in current.Cullers) {
-                if (culler.Radius != null && culler.Authored != null && Math.Abs(culler.Radius.Value - culler.Authored.Value) > PositionTolerance) return "the culling sphere of " + culler.Id + " left the radius the scene gives it";
+                if (culler.Radius != null && culler.Authored != null && Math.Abs(culler.Radius.Value - culler.Authored.Value) > PositionTolerance) return culler.Id + " culling radius changed";
                 foreach (var region in culler.Regions) {
                     var planned = !active ? null : plan?.Regions.FirstOrDefault(r => r.Id == region.Id);
-                    if (planned == null) return region.Id + " still has a culling sphere of its own";
+                    if (planned == null) return region.Id + " still has own culling sphere";
                     // Pending spheres register on the game's next update.
                     if (region.Pending) continue;
-                    if (region.Centre == null || !Near(region.Centre, planned.Centre, RegistrationTolerance) || region.Radius + PositionTolerance < planned.Radius) return "the own culling sphere " + region.Id + " does not stand at its part";
+                    if (region.Centre == null || !Near(region.Centre, planned.Centre, RegistrationTolerance) || region.Radius + PositionTolerance < planned.Radius) return "own culling sphere " + region.Id + " mismatch";
                 }
                 if (culler.Registered == null) continue;
-                if (!active) return culler.Id + " still has a culling sphere";
-                if (!Near(culler.Registered, culler.Expected, RegistrationTolerance)) return "the culling sphere of " + culler.Id + " did not follow the group";
+                if (!active) return culler.Id + " still has culling sphere";
+                if (!Near(culler.Registered, culler.Expected, RegistrationTolerance)) return culler.Id + " culling sphere did not follow";
             }
             if (active && plan != null)
                 foreach (var planned in plan.Regions)
-                    if (!current.Cullers.Any(c => c.Regions.Any(r => r.Id == planned.Id))) return "the moved part has no culling sphere of its own: " + planned.Id;
+                    if (!current.Cullers.Any(c => c.Regions.Any(r => r.Id == planned.Id))) return "missing own culling sphere: " + planned.Id;
             return null;
         }
         // Verifies collider identities, shapes, enabled flags, physics bounds sync, and untouched separate scenery.
         internal static string Colliders(GroupObservation expected, GroupObservation current) {
-            if (expected.SeparateScenery != current.SeparateScenery) return "the separate track-owned scenery beside the bridge changed";
-            if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "the colliders of the group changed";
+            if (expected.SeparateScenery != current.SeparateScenery) return "separate track scenery changed";
+            if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "group colliders changed";
             for (var i = 0; i < current.Colliders.Count; i++) {
                 var a = expected.Colliders[i]; var b = current.Colliders[i];
-                if (a.Shape != b.Shape) return "the shape of the collider " + b.Id + " changed";
-                if (a.Enabled != b.Enabled) return "the enabled state of the collider " + b.Id + " changed";
-                if (!b.BoundsFollow) return "the physics shape of the collider " + b.Id + " does not follow its transform";
+                if (a.Shape != b.Shape) return "collider " + b.Id + " shape changed";
+                if (a.Enabled != b.Enabled) return "collider " + b.Id + " enabled state changed";
+                if (!b.BoundsFollow) return "collider " + b.Id + " physics bounds out of sync";
             }
             return null;
         }
         internal static string RootCuller(GroupObservation current, bool active) =>
-            current.SelectiveActivity || current.RootCulling == null || current.RootCulling == active ? null : "the root culler " + (active ? "did not resume" : "still switches the disabled group");
+            current.SelectiveActivity || current.RootCulling == null || current.RootCulling == active ? null : "root culler " + (active ? "did not resume" : "still switches disabled group");
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) => PlacementMath.Near(a, b, tolerance);
         internal static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.SameRotation(a, b, AngleToleranceDegrees);
         internal static bool SamePlacement(Placement a, Placement b) => PlacementMath.SamePlacement(a, b, PositionTolerance, AngleToleranceDegrees);

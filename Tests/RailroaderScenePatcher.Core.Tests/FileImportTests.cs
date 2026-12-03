@@ -357,8 +357,8 @@ static class FileImportTests {
         world.Outside(Doc(Item("a", "p", 126)));
         Assert(session.OpenImport().Applied, "Overview opens");
         var conflict = session.Import.Conflicts.Single();
-        Assert(conflict.Case == ImportConflictCase.EditedInBoth && conflict.Description == "Modification ID a for p was edited in this session and also changed in the file.", "The saved entry's outside change is a conflict with a true description: " + conflict.Description);
-        Assert(!conflict.Description.Contains("your edits"), "The description does not suggest unsaved edits");
+        Assert(conflict.Case == ImportConflictCase.EditedInBoth && conflict.Description.Contains("edited in this session") && !conflict.Description.Contains("your edits"),
+            "The saved entry's outside change is a conflict without suggesting unsaved edits: " + conflict.Description);
     }
     static void RemovedEntriesAreClassified() {
         var world = new World(Doc(Item("a", "p", 110) + "," + Item("b", "r", 140)), "p", "r");

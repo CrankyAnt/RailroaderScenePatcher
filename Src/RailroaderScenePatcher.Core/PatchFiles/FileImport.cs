@@ -173,84 +173,58 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
         static ImportChangeKind KindOf(JObject before, JObject after) => before == null ? ImportChangeKind.New : after == null ? ImportChangeKind.Removed : ImportChangeKind.Changed;
 
+        static readonly Dictionary<string, string> SettingLabels = new Dictionary<string, string>(StringComparer.Ordinal) {
+            ["target"] = "target", ["placement"] = "placement", ["active"] = "activity", ["dependsOn"] = "dependencies",
+            ["starterPlacement"] = "starter placement", [CrossingPadScene.LengthMember] = "pad length", ["markerId"] = "replacement ID",
+            [ModObjects.PartMarkerIdsMember] = "pad marker IDs", [ModObjects.PartTrackLocationsMember] = "pad track bindings",
+            ["trackMarker"] = "track binding", ["crossingCoverage"] = "crossing coverage", ["constructionSegments"] = "construction segments"
+        };
+
         static ImportChange Change(string key, JObject before, JObject after) {
             var name = TargetName(after, before);
-            return new ImportChange(key, KindOf(before, after), name, ListLine(key, name, before, after));
+            return new ImportChange(key, KindOf(before, after), name, DescribeEntry(key, name, before, after));
         }
 
-        static string ListLine(string key, string name, JObject before, JObject after) {
-            var entry = "Modification ID " + key + (name == null ? "" : " for " + name) + ".";
-            if (after == null) return entry + " The object returns to its state without this modification.";
-            if (before == null) {
-                var sets = Settings(after, null);
-                return sets.Count == 0 ? entry : entry + " It sets " + List(sets) + ".";
-            }
-            var changed = Settings(after, before);
-            if (changed.Count == 0) return entry + " Its content changes.";
-            return entry + (changed.Count == 1 ? " Setting: " : " Settings: ") + List(changed) + ".";
+        static string DescribeEntry(string key, string name, JObject before, JObject after) {
+            var subject = key + (name == null ? "" : " (" + name + ")");
+            if (before == null && after == null) return subject + ": unchanged (absent).";
+            if (after == null) return subject + ": removed.";
+            var fields = ChangedFields(after, before);
+            var detail = fields.Count == 0 ? "content" : String.Join(", ", fields);
+            return subject + (before == null ? ": added (" + detail + ")." : ": changed (" + detail + ").");
         }
 
-        static string Effect(string key, string name, JObject before, JObject after) {
-            var subject = "modification " + key + (name == null ? "" : " for " + name);
-            if (before == null && after == null) return "Leaves " + subject + " absent.";
-            if (after == null) return "Removes " + subject + ". The object returns to its state without this modification.";
-            if (before == null) return "Adds " + subject + ". It sets " + List(Settings(after, null)) + ".";
-            var changed = Settings(after, before);
-            return "Changes " + (changed.Count == 0 ? "the content" : List(changed)) + " in " + subject + ".";
-        }
-
-        static List<string> Settings(JObject entry, JObject against) {
+        static List<string> ChangedFields(JObject entry, JObject against) {
             var names = new List<string>();
-            void Add(string name) { if (!names.Contains(name)) names.Add(name); }
             bool Differs(JToken a, JToken b) => against == null ? a != null : !(a == null ? b == null : b != null && PreservingJson.SameContent(a, b));
+            void Add(string member) {
+                var label = SettingLabels.TryGetValue(member, out var known) ? known : "content this patcher version does not apply (" + member + ")";
+                if (!names.Contains(label)) names.Add(label);
+            }
             foreach (var member in UnionKeys(entry, against)) {
                 if (member == "relationships") {
                     var mine = entry["relationships"] as JObject; var theirs = against?["relationships"] as JObject;
-                    foreach (var relation in UnionKeys(mine, theirs))
-                        if (Differs(mine?[relation], theirs?[relation])) Add(SettingName(relation));
+                    foreach (var relation in UnionKeys(mine, theirs)) if (Differs(mine?[relation], theirs?[relation])) Add(relation);
                     continue;
                 }
                 if (against == null && (member == "target" || (member == "dependsOn" && entry[member] is JArray none && none.Count == 0))) continue;
-                if (Differs(entry[member], against?[member])) Add(SettingName(member));
+                if (Differs(entry[member], against?[member])) Add(member);
             }
             return names;
         }
 
-        static string SettingName(string member) {
-            switch (member) {
-                case "target": return "the target object";
-                case "placement": return "the placement";
-                case "active": return "the activity";
-                case "dependsOn": return "the dependencies";
-                case "starterPlacement": return "the starter placement";
-                case CrossingPadScene.LengthMember: return "the pad length";
-                case "markerId": return "the replacement ID";
-                case ModObjects.PartMarkerIdsMember: return "the crossing pads' marker IDs";
-                case ModObjects.PartTrackLocationsMember: return "the crossing pads' track bindings";
-                case "trackMarker": return "the track binding";
-                case "crossingCoverage": return "the crossing coverage";
-                case "constructionSegments": return "the construction segments";
-                default: return "content this patcher version does not apply (" + member + ")";
-            }
-        }
-
-        static string List(IReadOnlyList<string> items) => items.Count == 0 ? "nothing" : Prose.Join(items);
-
         static ImportConflict Conflict(int number, ImportConflictCase kind, List<string> keys, JObject file, JObject read, JObject start, JObject editor) {
             var name = keys.Select(k => TargetName(Entry(file, k), Entry(editor, k), Entry(read, k), Entry(start, k))).FirstOrDefault(n => n != null);
-            var subject = (keys.Count == 1 ? "Modification ID " + keys[0] : "Modification IDs " + List(keys)) + (name == null ? "" : " for " + name);
-            string description;
-            switch (kind) {
-                case ImportConflictCase.SameObject: description = subject + (keys.Count == 1 ? " refers" : " refer") + " to the same object. Your edits and the file change it under different modification IDs."; break;
-                case ImportConflictCase.NewOnBothSides: description = subject + (keys.Count == 1 ? " is new" : " are new") + " in both your edits and the file, with different content."; break;
-                default: description = subject + (keys.Count == 1 ? " was" : " were") + " edited in this session and also changed in the file."; break;
-            }
-            var editorSide = String.Join(" ", keys.Where(k => !SameEntry(Entry(start, k), Entry(editor, k))).Select(k => Effect(k, name, Entry(start, k), Entry(editor, k))));
-            var fileSide = String.Join(" ", keys.Where(k => !SameEntry(Entry(editor, k), Entry(file, k))).Select(k => Effect(k, name, Entry(editor, k), Entry(file, k))));
+            var subject = String.Join(", ", keys) + (name == null ? "" : " (" + name + ")");
+            var reason = kind == ImportConflictCase.SameObject ? ": same object changed under different IDs."
+                : kind == ImportConflictCase.NewOnBothSides ? ": added in both the editor and the file."
+                : ": edited in this session and changed in the file.";
+            var editorSide = String.Join(" ", keys.Where(k => !SameEntry(Entry(start, k), Entry(editor, k))).Select(k => DescribeEntry(k, name, Entry(start, k), Entry(editor, k))));
+            var fileSide = String.Join(" ", keys.Where(k => !SameEntry(Entry(editor, k), Entry(file, k))).Select(k => DescribeEntry(k, name, Entry(editor, k), Entry(file, k))));
             return new ImportConflict(number, kind, keys, name,
-                description,
-                ("Editor version: keeps your edits. " + editorSide).TrimEnd(),
-                ("File version: discards your edits for " + (keys.Count == 1 ? "this entry" : "these entries") + ". Their steps remain in Undo and Redo but no longer change anything. " + fileSide).TrimEnd());
+                "Modification " + subject + reason,
+                ("Editor version: keeps session state. " + editorSide).TrimEnd(),
+                ("File version: uses file state (session Undo/Redo steps become no-ops). " + fileSide).TrimEnd());
         }
 
         // Captures pre-import snapshots and restores them if any target fails mid-Import.

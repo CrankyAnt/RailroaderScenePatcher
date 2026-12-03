@@ -24,13 +24,13 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public string Difference(MilepostState before) {
             if (before == null) return null;
-            if (Prefix != before.Prefix) return "the milepost prefix changed from " + before.Prefix + " to " + Prefix;
-            if (Origin != before.Origin) return "the milepost's origin flag changed";
-            if (Mileage != before.Mileage) return "the mile value changed from " + ShownNumber.Text(before.Mileage) + " to " + ShownNumber.Text(Mileage);
-            if (Text != before.Text) return "the milepost's display text changed from " + before.Text + " to " + Text;
-            if (before.ActiveInHierarchy && RenderedText != before.RenderedText) return "the text rendered on the milepost changed from " + before.RenderedText + " to " + RenderedText;
-            if (Model != before.Model) return "the milepost model changed";
-            if (OriginCache != before.OriginCache) return "the origin cache for prefix " + Prefix + " changed from " + before.OriginCache + " to " + OriginCache;
+            if (Prefix != before.Prefix) return "prefix " + before.Prefix + " -> " + Prefix;
+            if (Origin != before.Origin) return "origin flag changed";
+            if (Mileage != before.Mileage) return "mile value " + ShownNumber.Text(before.Mileage) + " -> " + ShownNumber.Text(Mileage);
+            if (Text != before.Text) return "display text " + before.Text + " -> " + Text;
+            if (before.ActiveInHierarchy && RenderedText != before.RenderedText) return "rendered text " + before.RenderedText + " -> " + RenderedText;
+            if (Model != before.Model) return "model changed";
+            if (OriginCache != before.OriginCache) return "origin cache for " + Prefix + " " + before.OriginCache + " -> " + OriginCache;
             return null;
         }
     }

@@ -97,15 +97,15 @@ namespace RailroaderScenePatcher.Core.Families {
         void Verify(object target, PartObservation before, Placement placement, bool? active, CullingPlan plan) {
             var after = World.ObservePart(target);
             if (!GroupChecks.SamePlacement(after.Part.Placement, placement) || (active != null && after.Part.Active != active))
-                throw new InvalidOperationException("The " + PartNoun + "'s placement or activity does not match the requested state");
+                throw new InvalidOperationException(PartNoun + " placement or activity mismatch");
             var group = before.GroupState.Root; var now = after.GroupState.Root;
             if (!ReferenceEquals(after.Group, before.Group) || !GroupChecks.SamePlacement(now.Placement, group.Placement) || now.Active != group.Active)
-                throw new InvalidOperationException("Editing the " + PartNoun + " changed its " + GroupNoun);
+                throw new InvalidOperationException("Editing " + PartNoun + " changed its " + GroupNoun);
             var difference = GroupChecks.Layout(before.GroupState, after.GroupState, h => ReferenceEquals(h, target) || Holds.Contains(h), target)
                 ?? (VerifyColliders ? GroupChecks.Colliders(before.GroupState, after.GroupState) : null)
                 ?? GroupChecks.Culling(after.GroupState, now.Active != false, plan);
             if (difference != null)
-                throw new InvalidOperationException("Editing the " + PartNoun + " changed more than the " + PartNoun + " itself: " + difference);
+                throw new InvalidOperationException("Editing " + PartNoun + " affected other state: " + difference);
         }
 
         public override bool Restore(object target, object snapshot) {

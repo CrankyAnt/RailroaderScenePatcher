@@ -128,7 +128,7 @@ static class PartCullingTests {
         // A culler whose sphere no longer has the scene's radius fails the verification of the next edit.
         var g = new Fixture(); Root(g).Radius = 25;
         var error = Error(g, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }));
-        Assert(error.Contains("left the radius the scene gives it"), "A changed culler radius fails verification: " + error);
+        Assert(error.Contains("culling radius changed"), "A changed culler radius fails verification: " + error);
     }
 
     static void PartInsideOrUneditedGetsNoSphere() {
@@ -266,7 +266,7 @@ static class PartCullingTests {
         var (f, own) = WithFarPost();
         f.World.SkipCullingRefresh = true;
         var outcome = f.Engine.Apply(Doc(Part("far-post", "Jetty/Post", new[] { 1170.0, 10, 14 }))).Outcomes["far-post"];
-        Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && outcome.Error.Contains("does not stand at its part"), "An own sphere that stays behind fails verification: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && outcome.Error.Contains("own culling sphere"), "An own sphere that stays behind fails verification: " + outcome.Error);
         Assert(Near(f.MapOf(f.Post).Position, FarPost) && Spheres(f).Single() == own && Near(f.World.Native.Sphere(own).Take(3).ToArray(), FarPost), "The captured placement and its own sphere are restored");
     }
 
