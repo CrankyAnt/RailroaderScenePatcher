@@ -42,9 +42,9 @@ namespace RailroaderScenePatcher.Core {
             if (controls == null) throw new ArgumentNullException(nameof(controls));
             if (project == null) throw new ArgumentNullException(nameof(project));
             if (controls.Count != 4) throw new ArgumentException("A cubic requires four controls", nameof(controls));
-            if (!Finite(worldRadius) || worldRadius < 0 || !Finite(minimumRadius) || minimumRadius < 0)
+            if (!PlacementMath.IsFinite(worldRadius) || worldRadius < 0 || !PlacementMath.IsFinite(minimumRadius) || minimumRadius < 0)
                 throw new ArgumentOutOfRangeException(nameof(worldRadius));
-            if (!Finite(viewport.X) || !Finite(viewport.Y) || !Finite(viewport.Right) || !Finite(viewport.Bottom) ||
+            if (!PlacementMath.IsFinite(viewport.X) || !PlacementMath.IsFinite(viewport.Y) || !PlacementMath.IsFinite(viewport.Right) || !PlacementMath.IsFinite(viewport.Bottom) ||
                 viewport.Width <= 0 || viewport.Height <= 0) throw new ArgumentOutOfRangeException(nameof(viewport));
             foreach (var p in controls) if (!Valid(p)) throw new ArgumentOutOfRangeException(nameof(controls));
             var ribbon = new List<ScreenTriangle>();
@@ -112,16 +112,20 @@ namespace RailroaderScenePatcher.Core {
             double maxY = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y)) + e;
             double minZ = Math.Min(Math.Min(a.Z, b.Z), Math.Min(c.Z, d.Z)) - e;
             double maxZ = Math.Max(Math.Max(a.Z, b.Z), Math.Max(c.Z, d.Z)) + e;
-            var corners = new List<ClipPoint>();
+            return OutsideBox(minX, minY, minZ, maxX, maxY, maxZ, project);
+        }
+
+        internal static bool OutsideBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, Func<WorldPoint, ClipPoint> project) {
+            var corners = new ClipPoint[8];
             for (int i = 0; i < 8; i++) {
                 var p = project(new WorldPoint((i & 1) == 0 ? minX : maxX, (i & 2) == 0 ? minY : maxY,
                     (i & 4) == 0 ? minZ : maxZ));
                 if (!Valid(p)) return false;
-                corners.Add(p);
+                corners[i] = p;
             }
             for (int plane = 0; plane < 6; plane++) {
                 bool outside = true;
-                foreach (var p in corners) if (Distance(p, plane) >= 0) { outside = false; break; }
+                for (int i = 0; i < 8; i++) if (Distance(corners[i], plane) >= 0) { outside = false; break; }
                 if (outside) return true;
             }
             return false;
@@ -234,12 +238,11 @@ namespace RailroaderScenePatcher.Core {
         }
         static ClipPoint Lerp(ClipPoint a, ClipPoint b, double t) => new ClipPoint(
             a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t, a.W + (b.W - a.W) * t);
-        static ScreenPoint Screen(ClipPoint p, ScreenRect v) => new ScreenPoint(
+        internal static ScreenPoint Screen(ClipPoint p, ScreenRect v) => new ScreenPoint(
             v.X + (p.X / p.W + 1) * v.Width / 2, v.Y + (1 - p.Y / p.W) * v.Height / 2);
         static WorldPoint Mid(WorldPoint a, WorldPoint b) => new WorldPoint(a.X / 2 + b.X / 2, a.Y / 2 + b.Y / 2, a.Z / 2 + b.Z / 2);
         static WorldPoint Offset(WorldPoint p, double x, double y, double z) => new WorldPoint(p.X + x, p.Y + y, p.Z + z);
-        static bool Finite(double x) => !Double.IsNaN(x) && !Double.IsInfinity(x);
-        static bool Valid(WorldPoint p) => Finite(p.X) && Finite(p.Y) && Finite(p.Z);
-        static bool Valid(ClipPoint p) => Finite(p.X) && Finite(p.Y) && Finite(p.Z) && Finite(p.W);
+        internal static bool Valid(WorldPoint p) => PlacementMath.IsFinite(p.X) && PlacementMath.IsFinite(p.Y) && PlacementMath.IsFinite(p.Z);
+        internal static bool Valid(ClipPoint p) => PlacementMath.IsFinite(p.X) && PlacementMath.IsFinite(p.Y) && PlacementMath.IsFinite(p.Z) && PlacementMath.IsFinite(p.W);
     }
 }

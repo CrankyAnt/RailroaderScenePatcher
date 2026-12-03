@@ -150,10 +150,9 @@ namespace RailroaderScenePatcher {
         // The three controls that take something back are named by what they take back. Object: this mod's activity
         // value. Placement, Snap: the snap that was prepared and not applied. Changes: the whole modification.
         internal const string ClearActivity = "Clear activity", DiscardPrepared = "Discard", RemoveModification = "Remove modification", ClearBinding = "Clear binding", ClearCircuit = "Clear circuit", ClearLocation = "Clear location", ClearSegments = "Clear segments";
-        // Why Clear binding has nothing to clear: this mod sets no track binding for the marker, milepost or crossing pad.
-        internal static string ClearBindingReason(bool hasValue) => hasValue ? null : "This mod sets no track binding for this object, so there is nothing to clear.";
-        // Why Clear location has nothing to clear: this mod sets no track location for the starter placement marker.
-        internal static string ClearLocationReason(bool hasValue) => hasValue ? null : "This mod sets no track location for this marker, so there is nothing to clear.";
+        static string NothingToClear(bool hasValue, string subject) => hasValue ? null : "This mod sets no " + subject + ", so there is nothing to clear.";
+        internal static string ClearBindingReason(bool hasValue) => NothingToClear(hasValue, "track binding for this object");
+        internal static string ClearLocationReason(bool hasValue) => NothingToClear(hasValue, "track location for this marker");
         // The name of a wreck edit, after the checkbox's new state.
         internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
         // Why the Wreck checkbox of a starter placement marker cannot be used, or null: the setups could not be read, or
@@ -176,8 +175,7 @@ namespace RailroaderScenePatcher {
         internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
         // Why the Start derailed value of the guided task cannot be reviewed: it is the car placement's current setting.
         internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
-        // Why Clear activity cannot run for an object this mod sets no activity for, or null.
-        internal static string ClearActivityReason(bool hasValue) => hasValue ? null : "This mod sets no activity for this object, so there is nothing to clear.";
+        internal static string ClearActivityReason(bool hasValue) => NothingToClear(hasValue, "activity for this object");
         // Why the footer's Details of a world choice cannot show anything, or null: it shows the clicked candidate.
         internal static string CandidateDetailsReason(int offered) => offered == 0 ? "Select a marking or track in the world first." : null;
         // The supported-edits text of an object the patcher cannot edit, with the reason that was found. It promises
@@ -348,12 +346,10 @@ namespace RailroaderScenePatcher {
         // A log line names the action group, the object and what happened.
         internal static string LogLine(string place, string objectPath, string message) =>
             (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
-        // The name of a starter placement edit, with the track location it sets.
-        internal static string StarterAction(string segment, string end, double distance) =>
-            "Track location to " + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
-        // The name of a binding edit, with the track location it sets.
-        internal static string BindingAction(string segment, string end, double distance) =>
-            "Track binding to " + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
+        static string TrackAction(string prefix, string segment, string end, double distance) =>
+            prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
+        internal static string StarterAction(string segment, string end, double distance) => TrackAction("Track location to ", segment, end, distance);
+        internal static string BindingAction(string segment, string end, double distance) => TrackAction("Track binding to ", segment, end, distance);
         // Not "Inspection only": that marks an object no supported family covers.
         const string NotEditablePrefix = "Not editable: ";
         // The reason of such a text, or null for an object that can be edited.
@@ -470,10 +466,10 @@ namespace RailroaderScenePatcher {
         // How many key-value objects stand below the object in other entries, its parts: disabling the object disables
         // them too.
         const string SavedStatesBelowPrefix = "Saved states below=";
-        internal static string KeyObjectsBelowBinding(int count) => SavedStatesBelowPrefix + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        internal static string KeyObjectsBelowBinding(int count) => SavedStatesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
         // How many toggles stand below the object in other entries, its parts.
         const string TogglesBelowPrefix = "Toggles below=";
-        internal static string TogglesBelowBinding(int count) => TogglesBelowPrefix + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        internal static string TogglesBelowBinding(int count) => TogglesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
         // The text of a name sign in a building with toggles, which the scene saves with its object.
         const string NameTextPrefix = "Name text=";
         internal static string NameTextBinding(string text) => NameTextPrefix + text;
@@ -556,7 +552,7 @@ namespace RailroaderScenePatcher {
         internal static string StorageBinding(string industryComponentId, string loadId) => StoragePrefix + industryComponentId + ", load " + loadId;
         // How many storage piles stand at or below a top scene object or part, as one binding line.
         const string PilesPrefix = "Storage piles=";
-        internal static string PilesBinding(int count) => PilesPrefix + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        internal static string PilesBinding(int count) => PilesPrefix + count.ToString(CultureInfo.InvariantCulture);
         internal static bool HoldsPiles(IEnumerable<string> bindings) => bindings?.Any(line => line != null && line.StartsWith(PilesPrefix, StringComparison.Ordinal)) == true;
         // The binding lines of a log pond (Scenery.LogPond) and of a top scene object or part above one. self: the object is
         // the log pond; below: how many log ponds stand below it; storage: the log pond's storage binding, or null when
@@ -567,7 +563,7 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<string> LogPondBindings(bool self, int below, string storage) {
             var lines = new List<string>();
             if (self) { lines.Add(LogPondSelf); if (storage != null) lines.Add(storage); }
-            else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(CultureInfo.InvariantCulture));
             return lines;
         }
         // What the Object tab says under Use in the game for a top scene object or child object,
@@ -592,9 +588,18 @@ namespace RailroaderScenePatcher {
         // does. exists is null when the track graph could not be read.
         const string SegmentPrefix = "Construction segment=", MissingSegment = "; no longer exists";
         internal static string SegmentBinding(string id, bool? exists) => SegmentPrefix + (id ?? "") + (exists == false ? MissingSegment : "");
+        static string ExtractSegmentValue(string line, string[] prefixes, bool stripSemicolon, bool trim) {
+            if (line == null) return null;
+            var prefix = prefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
+            if (prefix == null) return null;
+            var value = line.Substring(prefix.Length);
+            if (stripSemicolon) { var end = value.IndexOf(';'); if (end >= 0) value = value.Substring(0, end); }
+            else if (value.EndsWith(MissingSegment, StringComparison.Ordinal)) value = value.Substring(0, value.Length - MissingSegment.Length);
+            return trim ? value.Trim() : value;
+        }
+        static readonly string[] SegmentPrefixOnly = { SegmentPrefix };
         internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) =>
-            (bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(SegmentPrefix, StringComparison.Ordinal))
-                .Select(line => { var id = line.Substring(SegmentPrefix.Length); return id.EndsWith(MissingSegment, StringComparison.Ordinal) ? id.Substring(0, id.Length - MissingSegment.Length) : id; }).ToArray();
+            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, SegmentPrefixOnly, stripSemicolon: false, trim: false)).Where(id => id != null).ToArray();
         internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
             TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string markerSegment) {
             if (purpose == TrackPickPurpose.ConstructionBinding)
@@ -613,17 +618,8 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<string> BindingSlotSegments(IEnumerable<string> bindings) =>
             BoundSegments((bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(BoundPrefixes[0], StringComparison.Ordinal)))
                 .Where(id => id.Length != 0).ToArray();
-        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) {
-            var found = new List<string>();
-            foreach (var line in bindings ?? Enumerable.Empty<string>()) {
-                var prefix = line == null ? null : BoundPrefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
-                if (prefix == null) continue;
-                var value = line.Substring(prefix.Length);
-                var end = value.IndexOf(';');
-                found.Add((end < 0 ? value : value.Substring(0, end)).Trim());
-            }
-            return found;
-        }
+        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) =>
+            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: true, trim: true)).Where(id => id != null).ToList();
         // A construction segment that no longer exists, or an empty segment ID, is a defect the modder repairs on the
         // Connections tab of the construction (#96): one problem per such segment, worded alike for the top scene object of a rail
         // bridge and the Ela controller; a segment the controller lists twice is one problem. known is null when the track
@@ -666,7 +662,7 @@ namespace RailroaderScenePatcher {
         // The segments that the binding lines mark as no longer existing in the track graph, their remark left off.
         internal static IReadOnlyList<string> MissingSegments(IEnumerable<string> bindings) =>
             (bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.EndsWith(MissingSegment, StringComparison.Ordinal))
-                .Select(line => { var prefix = BoundPrefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal)); return prefix == null ? null : line.Substring(prefix.Length, line.Length - prefix.Length - MissingSegment.Length).Trim(); })
+                .Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: false, trim: true))
                 .Where(id => !String.IsNullOrEmpty(id)).ToArray();
         // Picked adds the confirmed segment to the field once. A segment that no longer exists is the one the pick replaces:
         // it leaves the field, and the other segments stay.
@@ -684,7 +680,7 @@ namespace RailroaderScenePatcher {
             return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current) ? "The field already lists the construction's current segments." : null;
         }
         internal const string SegmentDetachReason = "The construction needs track segments. Select the segments of the bridge's track instead.";
-        internal static string ClearSegmentsReason(bool hasValue) => hasValue ? null : "This mod sets no construction segments for this object, so there is nothing to clear.";
+        internal static string ClearSegmentsReason(bool hasValue) => NothingToClear(hasValue, "construction segments for this object");
         // The Replacement marker ID row of a track marker's Connections tab. Why the replacement ID is unavailable for the
         // inspected marker, or null when it is offered: only a generic track marker whose native id another scene marker
         // shares takes one, and a marker that already has one keeps the row to change or clear it.
@@ -752,7 +748,7 @@ namespace RailroaderScenePatcher {
             if (problem != null) return Sentence(problem);
             return text == current ? "The field already contains the marker's current ID." : null;
         }
-        internal static string ClearMarkerIdReason(bool hasValue) => hasValue ? null : "This mod sets no replacement ID for this marker, so there is nothing to clear.";
+        internal static string ClearMarkerIdReason(bool hasValue) => NothingToClear(hasValue, "replacement ID for this marker");
         // Why Clear replacement ID is unavailable: the general reason first, then nothing to clear.
         internal static string ClearMarkerIdReason(string block, bool hasValue) => block ?? ClearMarkerIdReason(hasValue);
         // The caption above the other holders of the marker's underlying ID: while the marker still holds that ID it
@@ -875,12 +871,14 @@ namespace RailroaderScenePatcher {
         internal static string InspectionOnlyLine(string reason) => "Inspection only: " + Sentence(reason);
         // Every number the panel shows or fills a field with, by the one shared rule (ShownNumber).
         internal static string Number(double value) => ShownNumber.Text(value);
+        static bool TryParseNumber(string text, out double value) =>
+            Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         // The value an edit takes from a field: the object's own exact value while the field still shows it, so a
         // field that was not touched changes nothing by its rounding; the entered number otherwise.
         internal static bool Entered(string text, double own, out double value, double? shown = null) {
             var entered = (text ?? "").Trim();
             if (entered == Number(shown ?? own)) { value = own; return true; }
-            return Double.TryParse(entered, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
+            return TryParseNumber(entered, out value);
         }
         // The key of a crossing pad's Marker binding line that holds the length of its bound segment, beside its distance.
         internal const string SegmentLengthKey = "segment length";
@@ -888,7 +886,7 @@ namespace RailroaderScenePatcher {
         // The end of a track location reads in lower case everywhere, as the scene patch file writes it: "a" or "b".
         internal static string Shown(string key, string value) =>
             key == "end" ? (value ?? "").ToLowerInvariant() :
-            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && Double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) ? Number(number) : value;
+            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? Number(number) : value;
         // A click on a shown square marker reaches that marker before the label of another candidate that lies over
         // it; a click on no marker goes to the label under the pointer.
         internal static bool MarkerBeforeLabel(bool onShownMarker) => onShownMarker;
@@ -969,10 +967,9 @@ namespace RailroaderScenePatcher {
         // holds the control.
         internal static string RevealLog(float[] distances) {
             if (distances == null) return "The opened form wasn't scrolled into view: no scroll region holds it.";
-            string N(float value) => Number(value);
             var moved = Math.Abs(distances[1] - distances[0]) > 0.5f;
-            return (moved ? "Scrolled the opened form into view: from " + N(distances[0]) + " to " + N(distances[1]) : "The opened form is in view already at " + N(distances[0]))
-                + ". Form " + N(distances[2]) + " to " + N(distances[3]) + ", view " + N(distances[4]) + " of " + N(distances[5]) + ".";
+            return (moved ? "Scrolled the opened form into view: from " + Number(distances[0]) + " to " + Number(distances[1]) : "The opened form is in view already at " + Number(distances[0]))
+                + ". Form " + Number(distances[2]) + " to " + Number(distances[3]) + ", view " + Number(distances[4]) + " of " + Number(distances[5]) + ".";
         }
         // The caption of a coverage role, in words: the scene patch file's "approachA" reads "Approach A".
         internal static string RoleCaption(string role) => CircuitCoverage.RoleCaption(role);
@@ -1063,17 +1060,19 @@ namespace RailroaderScenePatcher {
         }
         // Beside the End field of a crossing pad: the binding is stored from End a, as the game builds a pad from end a.
         // An entered End b with a distance on the loaded segment shows the End a place it is stored as.
+        static bool IsPadEndBOnSegment(string end, double distance, double? length) =>
+            end == "b" && length != null && distance >= 0 && distance <= length.Value + 0.001;
         internal const string PadStoredFromEndA = "Pad bindings use End a.";
         internal static string PadEndNote(IReadOnlyList<string> fields, double? length) {
             var end = (fields?.Count > 1 ? fields[1] : null)?.Trim().ToLowerInvariant();
-            if (end != "b" || length == null || fields.Count < 3 || !Double.TryParse((fields[2] ?? "").Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var distance)
-                || distance < 0 || distance > length.Value + 0.001) return PadStoredFromEndA;
+            if (fields == null || fields.Count < 3 || !TryParseNumber((fields[2] ?? "").Trim(), out var distance) || !IsPadEndBOnSegment(end, distance, length))
+                return PadStoredFromEndA;
             return "Same place, stored as End a, " + Number(PadDistance.FromEndA(new TrackLocation("", "b", distance), length.Value).Distance) + " m.";
         }
         // The binding an edit stores, which its result names: a crossing pad's End b entry on a loaded segment, within its
         // length, as the same place from End a (as PatchEditingSession.Bind stores it); any other entry as entered.
         internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>
-            pad && length != null && entered?.End == "b" && entered.Distance >= 0 && entered.Distance <= length.Value + 0.001
+            pad && entered != null && IsPadEndBOnSegment(entered.End, entered.Distance, length)
                 ? PadDistance.FromEndA(entered, length.Value) : entered;
         // Binding fields that start empty, as for a duplicate or an unbound marker or pad, take End a as soon as a segment is
         // picked or typed, for every track binding; an End already entered stays. Returns whether End was filled.
@@ -1102,8 +1101,7 @@ namespace RailroaderScenePatcher {
             for (var i = 0; i < entered.Count; i++) {
                 string a = (entered[i] ?? "").Trim(), b = (current[i] ?? "").Trim();
                 if (exact != null && Array.IndexOf(exact, i) >= 0) { if (!String.Equals(a, b, StringComparison.Ordinal)) return false; continue; }
-                var culture = System.Globalization.CultureInfo.InvariantCulture;
-                if (Double.TryParse(a, System.Globalization.NumberStyles.Float, culture, out var x) && Double.TryParse(b, System.Globalization.NumberStyles.Float, culture, out var y)) { if (x != y) return false; }
+                if (TryParseNumber(a, out var x) && TryParseNumber(b, out var y)) { if (x != y) return false; }
                 else if (!String.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return false;
             }
             return true;

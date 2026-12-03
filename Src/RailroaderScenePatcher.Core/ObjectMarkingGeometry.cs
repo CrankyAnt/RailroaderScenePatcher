@@ -365,21 +365,8 @@ namespace RailroaderScenePatcher.Core {
         const double ReachSlack = 1.75;
         // Whether a world-aligned box lies wholly outside the camera's view volume: all its corners beyond one plane
         // of it. A frame of what lies within such a box has no point in the view.
-        static bool OutsideView(WorldBox box, Func<WorldPoint, ClipPoint> project) {
-            var outside = new bool[6] { true, true, true, true, true, true };
-            for (int c = 0; c < 8; c++) {
-                var q = project(new WorldPoint((c & 1) == 0 ? box.Min.X : box.Max.X, (c & 2) == 0 ? box.Min.Y : box.Max.Y, (c & 4) == 0 ? box.Min.Z : box.Max.Z));
-                if (!Valid(q)) return false;
-                if (q.W + q.X >= 0) outside[0] = false;
-                if (q.W - q.X >= 0) outside[1] = false;
-                if (q.W + q.Y >= 0) outside[2] = false;
-                if (q.W - q.Y >= 0) outside[3] = false;
-                if (q.W + q.Z >= 0) outside[4] = false;
-                if (q.W - q.Z >= 0) outside[5] = false;
-            }
-            foreach (var plane in outside) if (plane) return true;
-            return false;
-        }
+        static bool OutsideView(WorldBox box, Func<WorldPoint, ClipPoint> project) =>
+            WorldRibbonGeometry.OutsideBox(box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z, project);
         // The frame of a kept piece from a camera. Decisions, when given, receive one line per box, and every box is
         // then measured; without them a piece within the frame distance that lies wholly outside the view reads no
         // ground and is not projected: it has no frame and no marker of a frame, as a measured one would have.
@@ -448,30 +435,34 @@ namespace RailroaderScenePatcher.Core {
                     points = Project(box, false, project, view, out finite);
                     marker = CenterOf(box);
                 }
-                decisions?.Add(sourceBox.Name + (points != null ? ": Used for the frame." : finite ? ": Selected for the frame, but outside the view." : ": Selected for the frame, but its screen position is invalid."));
+                decisions?.Add(FrameDecision(sourceBox.Name, points != null, finite));
             } else if (standing.Count > 1) {
                 // Several boxes: one box around all of them that follows them, cut at the surface it
                 // stands in, as for a single box.
                 var box = BoxAlongPieces(standing.Select(entry => CornersOf(entry.Key)), kept.Axes);
                 enclosing = box;
                 var ground = standing.Select(entry => entry.Key.Ground).FirstOrDefault(g => g != null);
-                var pieces = Pieces(box, ground);
-                var above = pieces.Where(q => q.Above && !q.Whole).ToList();
-                var drawn = stands && above.Count != 0 ? Standing(pieces) : Whole(pieces);
+                var drawn = Drawn(box, ground, stands);
                 points = Project(drawn, false, project, view, out var finite);
                 marker = CenterOf(drawn);
-                foreach (var entry in standing)
-                    decisions?.Add(entry.Key.Name + (points != null ? ": Used for the frame." : finite ? ": Selected for the frame, but outside the view." : ": Selected for the frame, but its screen position is invalid."));
+                foreach (var entry in standing) decisions?.Add(FrameDecision(entry.Key.Name, points != null, finite));
             }
             if (points == null || points.Count == 0) return new ObjectMarkingFrame(null, distance, null, bounds, piece, null, enclosing, standing.Count);
-            double left = points.Min(q => q.X) - Margin, top = points.Min(q => q.Y) - Margin, right = points.Max(q => q.X) + Margin, bottom = points.Max(q => q.Y) + Margin;
-            return new ObjectMarkingFrame(Rect(left, top, right, bottom), distance, Grown(points, Margin), bounds, piece, marker, enclosing, standing.Count);
+            return new ObjectMarkingFrame(MarginRect(points), distance, Grown(points, Margin), bounds, piece, marker, enclosing, standing.Count);
         }
+        static string FrameDecision(string name, bool hasPoints, bool finite) =>
+            name + (hasPoints ? ": Used for the frame." : finite ? ": Selected for the frame, but outside the view." : ": Selected for the frame, but its screen position is invalid.");
+        static List<Piece> Drawn(IReadOnlyList<WorldPoint> box, Func<double, double, double?> ground, bool stands) {
+            var pieces = Pieces(box, ground);
+            return stands && pieces.Any(q => q.Above && !q.Whole) ? Standing(pieces) : Whole(pieces);
+        }
+        static ScreenRect MarginRect(List<ScreenPoint> points) =>
+            Rect(points.Min(q => q.X) - Margin, points.Min(q => q.Y) - Margin, points.Max(q => q.X) + Margin, points.Max(q => q.Y) + Margin);
         // The center of the one box a frame outlines: the mean of its eight corners.
-        internal static WorldPoint? CenterOfBox(IReadOnlyList<WorldPoint> corners) => CenterOf(new List<Piece> { new Piece { Corners = corners.ToArray() } });
-        static WorldPoint? CenterOf(List<Piece> box) {
-            var corners = box?.FirstOrDefault()?.Corners;
-            if (corners == null || corners.Length == 0) return null;
+        internal static WorldPoint? CenterOfBox(IReadOnlyList<WorldPoint> corners) => CenterOf(corners);
+        static WorldPoint? CenterOf(List<Piece> box) => CenterOf(box?.FirstOrDefault()?.Corners);
+        static WorldPoint? CenterOf(IReadOnlyList<WorldPoint> corners) {
+            if (corners == null || corners.Count == 0) return null;
             var center = new WorldPoint(corners.Average(c => c.X), corners.Average(c => c.Y), corners.Average(c => c.Z));
             return Valid(center) ? center : (WorldPoint?)null;
         }
@@ -482,9 +473,7 @@ namespace RailroaderScenePatcher.Core {
         // 0, bit 1 and bit 2. Use world directions if the oriented corners are unavailable or the box is flat.
         static WorldBasis BasisOf(ObjectMarkingBox box) {
             if (box.Oriented == null || box.Oriented.Count != 8 || !box.Oriented.All(Valid)) return WorldBasis.World;
-            WorldPoint o = box.Oriented[0];
-            WorldPoint Edge(int bit) => new WorldPoint(box.Oriented[bit].X - o.X, box.Oriented[bit].Y - o.Y, box.Oriented[bit].Z - o.Z);
-            WorldPoint x = Edge(1), y = Edge(2), z = Edge(4);
+            WorldPoint x = EdgeOf(box.Oriented, 1), y = EdgeOf(box.Oriented, 2), z = EdgeOf(box.Oriented, 4);
             return Length(x) > 0 && Length(y) > 0 && Length(z) > 0 ? new WorldBasis(x, y, z) : WorldBasis.World;
         }
         static double Length(WorldPoint v) => Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
@@ -510,12 +499,14 @@ namespace RailroaderScenePatcher.Core {
                 min[i] = Math.Min(min[i], along); max[i] = Math.Max(max[i], along);
             }
         }
-        // The eight corners of the box that runs from min to max along three unit directions.
-        internal static WorldPoint[] Corners(WorldPoint[] axes, double[] min, double[] max) {
+        // The eight corners of the box that runs from min to max along three directions from an origin.
+        internal static WorldPoint[] Corners(WorldPoint[] axes, double[] min, double[] max) => Corners(default, axes, min, max);
+        static WorldPoint[] Corners(WorldPoint origin, WorldPoint[] axes, double[] min, double[] max) {
             var corners = new WorldPoint[8];
             for (int c = 0; c < 8; c++) {
                 double a = (c & 1) == 0 ? min[0] : max[0], b = (c & 2) == 0 ? min[1] : max[1], d = (c & 4) == 0 ? min[2] : max[2];
-                corners[c] = new WorldPoint(axes[0].X * a + axes[1].X * b + axes[2].X * d, axes[0].Y * a + axes[1].Y * b + axes[2].Y * d, axes[0].Z * a + axes[1].Z * b + axes[2].Z * d);
+                corners[c] = new WorldPoint(origin.X + axes[0].X * a + axes[1].X * b + axes[2].X * d,
+                    origin.Y + axes[0].Y * a + axes[1].Y * b + axes[2].Y * d, origin.Z + axes[0].Z * a + axes[1].Z * b + axes[2].Z * d);
             }
             return corners;
         }
@@ -663,7 +654,7 @@ namespace RailroaderScenePatcher.Core {
         }
         static ObjectMarkingGroupPiece GroupPiece(IReadOnlyList<IReadOnlyList<WorldPoint>> held, WorldBasis? orientation, object[] sources, bool[] listed) {
             var box = BoxAlongPieces(held, orientation ?? WorldBasis.World);
-            var center = box == null ? default : CenterOf(new List<Piece> { new Piece { Corners = box } }) ?? default;
+            var center = box == null ? default : CenterOf(box) ?? default;
             var spread = sources != null && box != null && held.Count > 1 && Spread(held);
             return new ObjectMarkingGroupPiece(box, center, spread, sources, orientation, listed);
         }
@@ -691,13 +682,11 @@ namespace RailroaderScenePatcher.Core {
             if (!showDetails && shows == GroupShows.Objects) return new GroupMarking(distance, center, null, null);
             // Beyond the frame distance the group shows only its marker, on the center of its box uncut by the ground.
             if (!showDetails && shows != GroupShows.MarkerAndFrame) return new GroupMarking(distance, center, null, null, center);
-            var pieces = Pieces(box, ground);
-            var above = pieces.Where(q => q.Above && !q.Whole).ToList();
-            var drawn = above.Count != 0 ? Standing(pieces) : Whole(pieces);
+            var drawn = Drawn(box, ground, stands: true);
             var marker = kept.HasFixedMiddle ? center : CenterOf(drawn);
             var points = Project(drawn, false, project, view, out _);
             if (points == null || points.Count == 0) return new GroupMarking(distance, center, null, null, marker);
-            return new GroupMarking(distance, center, Rect(points.Min(q => q.X) - Margin, points.Min(q => q.Y) - Margin, points.Max(q => q.X) + Margin, points.Max(q => q.Y) + Margin), Grown(points, Margin), marker);
+            return new GroupMarking(distance, center, MarginRect(points), Grown(points, Margin), marker);
         }
         // The objects of a group that count for its bounds and its box: those its listed members name
         // (Complex.Listed), by position; every object without them. The invisible detection spans of a
@@ -798,8 +787,7 @@ namespace RailroaderScenePatcher.Core {
             var pieces = new List<Piece> { new Piece { Corners = corners.ToArray(), Whole = true, Above = ground == null } };
             if (ground == null) return pieces;
             WorldPoint o = corners[0];
-            WorldPoint Edge(int bit) => new WorldPoint(corners[bit].X - o.X, corners[bit].Y - o.Y, corners[bit].Z - o.Z);
-            var axes = new[] { Edge(1), Edge(2), Edge(4) };
+            var axes = new[] { EdgeOf(corners, 1), EdgeOf(corners, 2), EdgeOf(corners, 4) };
             var counts = axes.Select(a => Math.Max(1, Math.Min(GroundPieces, (int)Math.Ceiling(Math.Sqrt(a.X * a.X + a.Z * a.Z) / GroundPiece)))).ToArray();
             for (int i = 0; i < counts[0]; i++) for (int j = 0; j < counts[1]; j++) for (int k = 0; k < counts[2]; k++) {
                 var piece = new WorldPoint[8];
@@ -817,25 +805,20 @@ namespace RailroaderScenePatcher.Core {
             return pieces;
         }
         static List<Piece> Whole(List<Piece> pieces) => pieces.Where(q => q.Whole).ToList();
-        // What stands above the surface, as one box. The whole box shrinks along its own axes to the pieces that stand
-        // above the surface, so a box that runs into a bank loses what lies inside it. Its lower face, across its most
-        // upright axis, then rises to the lowest surface under those pieces. On a slope the box keeps some ground on its
-        // high side, but the frame stays the outline of one box and leaves nothing that stands above out. A box without
-        // an upright axis, turned on its edge, is not raised.
         static List<Piece> Standing(List<Piece> pieces) {
             var whole = pieces.First(q => q.Whole);
             var above = pieces.Where(q => !q.Whole && q.Above && q.Range != null).ToList();
             if (above.Count == 0) return new List<Piece> { whole };
             var corners = whole.Corners;
             WorldPoint o = corners[0];
-            var axes = new[] { 1, 2, 4 }.Select(bit => new WorldPoint(corners[bit].X - o.X, corners[bit].Y - o.Y, corners[bit].Z - o.Z)).ToArray();
+            var axes = new[] { EdgeOf(corners, 1), EdgeOf(corners, 2), EdgeOf(corners, 4) };
             // The range of the standing pieces along each axis, as fractions of the whole box.
             var lower = new double[3]; var upper = new double[3];
             for (int a = 0; a < 3; a++) { lower[a] = above.Min(q => q.Range[2 * a]); upper[a] = above.Max(q => q.Range[2 * a + 1]); }
             var heights = above.Where(q => q.Height.HasValue).Select(q => q.Height.Value).ToList();
             int upright = -1; double best = 0;
             for (int a = 0; a < 3; a++) {
-                var length = Math.Sqrt(axes[a].X * axes[a].X + axes[a].Y * axes[a].Y + axes[a].Z * axes[a].Z);
+                var length = Length(axes[a]);
                 var share = length > 0 ? Math.Abs(axes[a].Y) / length : 0;
                 if (share > best) { best = share; upright = a; }
             }
@@ -849,16 +832,7 @@ namespace RailroaderScenePatcher.Core {
                 if (axes[upright].Y > 0) lower[upright] = Math.Max(lower[upright], Math.Min(at, upper[upright] - span * (1 - MaxRaise)));
                 else upper[upright] = Math.Min(upper[upright], Math.Max(at, lower[upright] + span * (1 - MaxRaise)));
             }
-            var box = new WorldPoint[8];
-            for (int c = 0; c < 8; c++) {
-                double x = o.X, y = o.Y, z = o.Z;
-                for (int a = 0; a < 3; a++) {
-                    var f = ((c >> a) & 1) == 0 ? lower[a] : upper[a];
-                    x += axes[a].X * f; y += axes[a].Y * f; z += axes[a].Z * f;
-                }
-                box[c] = new WorldPoint(x, y, z);
-            }
-            return new List<Piece> { new Piece { Corners = box, Whole = true, Above = true } };
+            return new List<Piece> { new Piece { Corners = Corners(o, axes, lower, upper), Whole = true, Above = true } };
         }
         // An axis counts as upright from about 60 degrees above the horizontal; the lower face rises at most this far
         // along it, so a box keeps a sliver above a surface that reaches its top.
@@ -920,9 +894,9 @@ namespace RailroaderScenePatcher.Core {
             return points.Count == 0 ? null : points;
         }
         static bool Add(List<ScreenPoint> points, ClipPoint p, ScreenRect view) {
-            double x = view.X + (p.X / p.W + 1) * view.Width / 2, y = view.Y + (1 - p.Y / p.W) * view.Height / 2;
-            if (!Finite(x) || !Finite(y)) return false;
-            points.Add(new ScreenPoint(x, y));
+            var screen = WorldRibbonGeometry.Screen(p, view);
+            if (!Finite(screen.X) || !Finite(screen.Y)) return false;
+            points.Add(screen);
             return true;
         }
         // The part of a polygon at or above a height.
@@ -999,24 +973,20 @@ namespace RailroaderScenePatcher.Core {
             ScreenRect Box(double left, double top) => ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
             double Clamp(double left) => Math.Max(screen.X, Math.Min(left, screen.Right - width));
             var others = placed ?? Array.Empty<ScreenRect>();
-            // Under the marker at a horizontal place, below the labels already there; above it when there is no room.
-            ScreenRect Stack(double left) {
-                var y = marker.Bottom + LabelGap;
+            double PushY(double left, double y, Func<ScreenRect, double> nextY) {
                 for (var moved = true; moved;) {
                     moved = false;
                     foreach (var other in others)
-                        if (Overlaps(Box(left, y), other)) { y = other.Bottom + LabelStack; moved = true; }
+                        if (Overlaps(Box(left, y), other)) { y = nextY(other); moved = true; }
                 }
-                if (y + height <= screen.Bottom) return Box(left, y);
-                return Above(left);
+                return y;
+            }
+            ScreenRect Stack(double left) {
+                var y = PushY(left, marker.Bottom + LabelGap, other => other.Bottom + LabelStack);
+                return y + height <= screen.Bottom ? Box(left, y) : Above(left);
             }
             ScreenRect Above(double left) {
-                var y = marker.Y - LabelGap - height;
-                for (var moved = true; moved;) {
-                    moved = false;
-                    foreach (var other in others)
-                        if (Overlaps(Box(left, y), other)) { y = other.Y - LabelStack - height; moved = true; }
-                }
+                var y = PushY(left, marker.Y - LabelGap - height, other => other.Y - LabelStack - height);
                 return Box(left, Math.Max(screen.Y, Math.Min(y, screen.Bottom - height)));
             }
             var centre = Clamp(marker.X + marker.Width / 2 - width / 2);
@@ -1054,8 +1024,8 @@ namespace RailroaderScenePatcher.Core {
         }
         // The rounds in which places beside newly found blockers are tried.
         public const int LabelRounds = 4;
-        static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
-        static bool Valid(WorldPoint p) => Finite(p.X) && Finite(p.Y) && Finite(p.Z);
-        static bool Valid(ClipPoint p) => Finite(p.X) && Finite(p.Y) && Finite(p.Z) && Finite(p.W);
+        static bool Finite(double value) => PlacementMath.IsFinite(value);
+        static bool Valid(WorldPoint p) => WorldRibbonGeometry.Valid(p);
+        static bool Valid(ClipPoint p) => WorldRibbonGeometry.Valid(p);
     }
 }

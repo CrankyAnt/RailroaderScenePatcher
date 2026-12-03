@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Core {
             if (points == null) return;
             var flat = stands ? new List<ScreenPoint>(outline) : null;
             foreach (var p in points) {
-                if (!Finite(p.X) || !Finite(p.Y) || !Finite(p.Z)) continue;
+                if (!WorldRibbonGeometry.Valid(p)) continue;
                 ObjectMarkingGeometry.Extend(axes, p, min, max);
                 if (!stands) continue;
                 flat.Add(new ScreenPoint(p.X, p.Z));
@@ -72,6 +72,5 @@ namespace RailroaderScenePatcher.Core {
                 return ObjectMarkingGeometry.Measure(alongBox) <= ObjectMarkingGeometry.FitShare * ObjectMarkingGeometry.Measure(axisBox) ? alongBox : axisBox;
             }
         }
-        static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
     }
 }
