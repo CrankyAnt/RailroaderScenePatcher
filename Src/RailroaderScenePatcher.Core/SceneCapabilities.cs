@@ -54,10 +54,6 @@ namespace RailroaderScenePatcher.Core {
         public override TargetKey KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
         // Supplied by the host: told of every object a capability resolves, before anything is applied to it.
         public Action<object> Resolved { get; set; }
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) { return ReferenceEquals(a, b); }
-            public int GetHashCode(object value) { return RuntimeHelpers.GetHashCode(value); }
-        }
         sealed class Unavailable {
             internal string Structure, Reason;
         }
@@ -65,7 +61,7 @@ namespace RailroaderScenePatcher.Core {
         readonly IInspectionScene inspection;
         readonly List<IScene> capabilities = new List<IScene>();
         readonly Dictionary<string, Unavailable> unavailable = new Dictionary<string, Unavailable>(StringComparer.Ordinal);
-        readonly Dictionary<object, IScene> owners = new Dictionary<object, IScene>(new ByReference());
+        readonly Dictionary<object, IScene> owners = new Dictionary<object, IScene>(ByIdentity.Instance);
         public SceneCapabilities(Func<IEnumerable<string>> mapIds, IInspectionScene inspection = null) {
             this.mapIds = mapIds ?? throw new ArgumentNullException(nameof(mapIds)); this.inspection = inspection;
         }
@@ -186,7 +182,7 @@ namespace RailroaderScenePatcher.Core {
         // Every adapter that judges a modification with its scene patch file receives the desired states of the objects it resolved.
         public override void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
             foreach (var adapter in capabilities.OfType<SceneTargetHandler>().Where(h => h.UsesPlannedState))
-                adapter.Plan(desired?.Where(pair => pair.Key != null && owners.TryGetValue(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, new ByReference()));
+                adapter.Plan(desired?.Where(pair => pair.Key != null && owners.TryGetValue(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, ByIdentity.Instance));
         }
         // A crossing pad's binding from end a, or the original location for any other adapter.
         public override TrackLocation StoredBinding(object target, TrackLocation location) =>

@@ -269,24 +269,20 @@ namespace RailroaderScenePatcher.Core {
         readonly Dictionary<string, Outcome> failed = new Dictionary<string, Outcome>();
         readonly Dictionary<(string File, string Id), (string Revision, object Target)> earlyMarkers =
             new Dictionary<(string, string), (string, object)>();
-        readonly HashSet<object> unsafeTargets = new HashSet<object>(new ByReference());
+        readonly HashSet<object> unsafeTargets = new HashSet<object>(ByIdentity.Instance);
         // The remaining or uncertain state each unsafe target was left with, for the recovery guidance.
-        readonly Dictionary<object, IReadOnlyList<string>> remainingState = new Dictionary<object, IReadOnlyList<string>>(new ByReference());
+        readonly Dictionary<object, IReadOnlyList<string>> remainingState = new Dictionary<object, IReadOnlyList<string>>(ByIdentity.Instance);
         // Restored targets whose dependent output, such as regenerated terrain, has not yet verified.
-        readonly HashSet<object> awaitingOutput = new HashSet<object>(new ByReference());
+        readonly HashSet<object> awaitingOutput = new HashSet<object>(ByIdentity.Instance);
         readonly Dictionary<object, ObjectState> underlying = new Dictionary<object, ObjectState>();
         // The identity each object was resolved under, in resolution order, so a later load attempt can tell a retained
         // object from a reconstructed one.
-        readonly Dictionary<object, TargetIdentity> identities = new Dictionary<object, TargetIdentity>(new ByReference());
+        readonly Dictionary<object, TargetIdentity> identities = new Dictionary<object, TargetIdentity>(ByIdentity.Instance);
         readonly List<object> resolutionOrder = new List<object>();
         // A mod object has already left the scene, but releasing state owned for it or its parts failed.
-        readonly HashSet<object> awaitingRelease = new HashSet<object>(new ByReference());
+        readonly HashSet<object> awaitingRelease = new HashSet<object>(ByIdentity.Instance);
         // Removal failed after building a mod object. Comparing its settings cannot verify cleanup.
-        readonly HashSet<object> awaitingRemoval = new HashSet<object>(new ByReference());
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => RuntimeHelpers.GetHashCode(value);
-        }
+        readonly HashSet<object> awaitingRemoval = new HashSet<object>(ByIdentity.Instance);
         // Addition IDs that more than one modification of the scene patch file being applied uses.
         HashSet<string> sharedAdditions = new HashSet<string>(StringComparer.Ordinal);
         internal IScene Scene { get { return scene; } }
@@ -443,7 +439,7 @@ namespace RailroaderScenePatcher.Core {
         // placement of the scene patch file sets. A modification that cannot be read or resolved is left out.
         internal void Plan(JObject modifications, string owner, IReadOnlyDictionary<string, string> markerConflicts = null) {
             if (!(scene is SceneTargetHandler planned) || !planned.UsesPlannedState) return;
-            var desired = new Dictionary<object, ObjectState>(new ByReference());
+            var desired = new Dictionary<object, ObjectState>(ByIdentity.Instance);
             foreach (var entry in Entries(modifications)) {
                 if (entry.Value["starterPlacement"] == null) continue;
                 if (markerConflicts != null && MarkerIdClaims.Declarations(entry.Value).Any(markerConflicts.ContainsKey)) continue;
@@ -470,8 +466,8 @@ namespace RailroaderScenePatcher.Core {
 
             var visiting = new HashSet<string>(StringComparer.Ordinal);
             var checkedIds = new HashSet<string>(StringComparer.Ordinal);
-            var renames = new Dictionary<object, string>(new ByReference());
-            var targets = new HashSet<object>(new ByReference());
+            var renames = new Dictionary<object, string>(ByIdentity.Instance);
+            var targets = new HashSet<object>(ByIdentity.Instance);
             var paths = new List<TargetIdentity>();
             try {
                 if (roots.Length > 1) roots = roots.Where(HasReadableDefinition).ToArray();

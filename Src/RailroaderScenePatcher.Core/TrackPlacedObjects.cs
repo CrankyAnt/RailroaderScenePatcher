@@ -11,11 +11,7 @@ namespace RailroaderScenePatcher.Core {
     // placement and forgets it when the applied state has a fixed placement or none; the group capability of the same scene
     // reads the record.
     public sealed class TrackPlacedObjects {
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
-        readonly Dictionary<object, ITrackMarkerWorld> held = new Dictionary<object, ITrackMarkerWorld>(new ByReference());
+        readonly Dictionary<object, ITrackMarkerWorld> held = new Dictionary<object, ITrackMarkerWorld>(ByIdentity.Instance);
         public bool Contains(object target) => target != null && held.ContainsKey(target);
         internal void Set(object target, ITrackMarkerWorld world, bool placedByTrack) {
             if (target == null) return;

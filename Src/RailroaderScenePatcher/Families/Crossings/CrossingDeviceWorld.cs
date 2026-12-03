@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher {
         }
         // Why a disabled bell could not be enabled again on this build, or null; shared with the inspector.
         static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
-        static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
+        static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
         static bool Inside(GameObject root, GameObject child) => child != null && child.transform.IsChildOf(root.transform);
         // The object of the crossing controller above the object, or null. A controller's own object stands below none.
@@ -204,14 +204,12 @@ namespace RailroaderScenePatcher {
         public override string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
         // Crossing masts and bells hold no lake surface.
         public override string PlacementRefusal(object target) => null;
-        static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
-        static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
         public override PartObservation ObservePart(object target) {
             var part = Device(target, bells ? "bell" : "mast");
             var root = ControllerOf(part) ?? throw new InvalidOperationException("The crossing controller of this " + (bells ? "bell" : "mast") + " no longer exists");
             var parent = part.transform.parent;
-            var parentPlacement = new Placement(Coordinates(NativeInventory.MapPosition(parent)), Coordinates(parent.rotation));
-            return new PartObservation(new ObjectState(new Placement(Coordinates(NativeInventory.MapPosition(part.transform)), Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
+            var parentPlacement = new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
+            return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
         }
         public override void SetPartActive(object target, bool active) {
             var part = Device(target, bells ? "bell" : "mast");
@@ -228,5 +226,57 @@ namespace RailroaderScenePatcher {
         public override void SetPartPlacement(object target, Placement placement) => Groups.SetPartPlacement(Device(target, bells ? "bell" : "mast"), placement);
         // A controller stands in no frame of its own; in a duplicated crossing its mod object is the frame it counts from.
         public override object FrameAbove(object handle) => null;
+    }
+
+    // Registration and inventory observation for existing crossing equipment (masts and bells).
+    internal sealed class CrossingEquipmentFamily : ModFamily {
+        readonly bool bells;
+        CrossingEquipmentFamily(bool bells) { this.bells = bells; }
+        internal static CrossingEquipmentFamily Mast() => new CrossingEquipmentFamily(false);
+        internal static CrossingEquipmentFamily Bell() => new CrossingEquipmentFamily(true);
+        public override FamilyId FamilyId => bells ? FamilyId.CrossingBell : FamilyId.CrossingMast;
+        public override string Structure => bells ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure;
+        public override bool MovesGroundMasks => false;
+        public override bool UsesCulledActivity => true;
+
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+            context.EnsureCrossingEquipment();
+            if (context.MastWorld == null) throw new InvalidOperationException(context.DevicesUnavailable);
+            return !bells ? ExistingEquipmentScene.Masts(context.MastWorld, context.CrossingHolds)
+                : ExistingEquipmentScene.Bells(new CrossingDeviceWorld(context.GroupWorld, true, context.BellChoiceWorld?.ReconfigureBell,
+                    context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
+        }
+
+        public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
+            context.Capabilities.AddUnavailable(Structure, reason);
+            if (!bells || !context.EquipmentFailureLogged) {
+                context.EquipmentFailureLogged = true;
+                PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + reason);
+            }
+        }
+
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
+            var go = target.gameObject;
+            var refusal = new Refusal(RefusalCode.State, "Existing crossing equipment editing is unavailable");
+            context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
+            if (!bells && refusal == null && target.GetType().FullName != ExistingEquipmentScene.MastComponent)
+                refusal = new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
+            if (!bells) context.Read(() => details.Bindings.AddRange(CrossingDeviceWorld.Describe(go)));
+            context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
+            for (var t = go.transform.parent; t != null; t = t.parent)
+                if (context.Incoming.TryGetValue(t.gameObject, out var above))
+                    details.RuntimeReferences.AddRange(above.Select(line => new HierarchyReference(line.Target, "Above this object, " + line.Before.ToLowerInvariant(), line.After, line.Field)));
+            details.Refusal = refusal;
+            details.Structure = refusal == null ? Structure : null;
+            details.Operations = refusal == null ? (bells ? CommandBand.BellOperations : CommandBand.MastOperations) : CommandBand.NotEditable(refusal.Detail);
+            if (context.Controller != null)
+                context.Read(() => details.DisplayName = go.name + " at " + ExistingEquipmentPattern.CrossingPlace(context.Controller.gameObject.name, Ancestors(context.Controller.transform)));
+        }
+
+        static IReadOnlyList<string> Ancestors(Transform t) {
+            var names = new List<string>();
+            for (var p = t.parent; p != null; p = p.parent) names.Add(p.name);
+            return names;
+        }
     }
 }

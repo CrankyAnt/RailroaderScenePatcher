@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher {
             if (root != null && wasSeparate != NativeSceneObjects.IsSeparatePart(go) && (fullDisables.Contains(root) || disabledGroups.Contains(root)))
                 SyncDisabledGroup(root);
         }
-        static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
+        static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         public IReadOnlyList<object> Find(string scene, string path) =>
             SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
         public string Refusal(object group) => Problem(group as GameObject);
@@ -477,8 +477,8 @@ namespace RailroaderScenePatcher {
                 if (culler != null) listing.Add(new KeyValuePair<bool, bool>(Switches(culler).Contains(go), CullingAccess.IsVisible(culler)));
             return CullingActivity.OffThroughCuller(culling?.Desired(go), group != null && group.enabled, group != null && group.enabled && group.IsVisible(0), listing);
         }
-        static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
-        static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
+        static double[] Coordinates(Vector3 v) => SceneHierarchy.Coordinates(v);
+        static double[] Coordinates(Quaternion q) => SceneHierarchy.Coordinates(q);
         public GroupObservation Observe(object target) => Observe(target, null, null);
         // listingRoot: the object whose game-object cullers list the parts, when the root is no scene object with child objects.
         // moves: the parts that the game moves while it runs, beside the transforms the scene object rule names.

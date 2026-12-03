@@ -3,59 +3,95 @@
 using System;
 using System.Collections.Generic;
 using RailroaderScenePatcher.Core;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // Per-discovery context supplied by NativeInventory.Observe to registered Mod families.
     internal sealed class FamilyObservationContext {
         internal Action<Action> Read { get; set; }
         internal ReferenceScan MarkerReferrers { get; set; }
         internal string ReferrerError { get; set; }
         internal HolderIndex Setups { get; set; }
         internal Func<bool> LocationSignAvailable { get; set; }
+        internal Component[] Components { get; set; }
+        internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; set; }
+        internal GradeCrossingController Controller { get; set; }
+        internal string Family { get; set; }
     }
 
-    // Observation details contributed by a registered Mod family for NativeInventory.Observe.
     internal sealed class FamilyObservationDetails {
-        internal string Structure { get; set; }
-        internal string Operations { get; set; }
-        internal Refusal Refusal { get; set; }
-        internal Refusal InspectionOnly { get; set; }
+        internal string Structure, Operations, DisplayName, PadMarkerId, OriginalPadMarkerId, Category, Subcategory, HolderPath, StorageName;
+        internal Refusal Refusal, InspectionOnly;
+        internal double? PadLength;
+        internal BridgeKind Bridge;
+        internal bool HoldsTrackMarkers, Crossbuck, PatcherOwnedSpan, SkipStandardSharedPathCheck;
+        internal string[] ConstructionIds;
         internal List<string> Bindings { get; } = new List<string>();
         internal List<string> Dependencies { get; } = new List<string>();
         internal List<string> RuntimeNotes { get; } = new List<string>();
+        internal List<HierarchyReference> RuntimeReferences { get; } = new List<HierarchyReference>();
     }
 
-    // Shared runtime wiring supplied by EntryPoint when registering Mod families.
     internal sealed class FamilyRegistrationContext {
+        bool crossingEquipmentPrepared;
         internal SceneCapabilities Capabilities { get; set; }
+        internal NativeTerrainWorld TerrainWorld { get; set; }
+        internal GroundMaskWorld GroundMaskWorld { get; set; }
         internal GroundMasks GroundMasks { get; set; }
+        internal List<SceneTargetHandler> MaskHandlers { get; set; }
         internal Func<ReferenceScan> KnownReferrers { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; set; }
         internal Func<IEnumerable<SceneObservation>> Discover { get; set; }
         internal Action<string, string> Report { get; set; }
+        internal Action<string, string, string> Warn { get; set; }
         internal Action<string> SetStatus { get; set; }
-        internal NativeTerrainWorld TerrainWorld { get; set; }
         internal LocationSigns LocationSigns { get; set; }
         internal TrackMarkerWorld MarkerWorld { get; set; }
         internal TrackMarkerScene MarkerScene { get; set; }
+        internal GroupWorld GroupWorld { get; set; }
+        internal PartHolds GroupHolds { get; set; }
+        internal string GroupWorldUnavailable { get; set; }
+        internal SceneObjects SceneObjects { get; set; }
+        internal CrossingBellChoiceWorld BellChoiceWorld { get; set; }
+        internal PartHolds CrossingHolds { get; set; }
+        internal CrossingDeviceWorld MastWorld { get; set; }
+        internal string DevicesUnavailable { get; set; }
+        internal bool EquipmentFailureLogged { get; set; }
+        internal CrossingCoverageScene CrossingCoverageScene { get; set; }
+        internal CrossingObjectScene CrossingObjectScene { get; set; }
+
+        internal void EnsureCrossingEquipment() {
+            if (crossingEquipmentPrepared) return;
+            crossingEquipmentPrepared = true;
+            try { BellChoiceWorld = new CrossingBellChoiceWorld { Warn = Warn }; }
+            catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
+            CrossingHolds = new PartHolds();
+            try {
+                if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
+                MastWorld = new CrossingDeviceWorld(GroupWorld, false);
+            } catch (Exception e) { DevicesUnavailable = PatcherLog.Reason(e, useBaseException: true); }
+        }
     }
 
-    // Registration base for a Mod-side family module: supplies observation metadata to
-    // NativeInventory and constructs its Core SceneTargetHandler for EntryPoint.
     internal abstract class ModFamily {
         public abstract FamilyId FamilyId { get; }
         public abstract string Structure { get; }
         public virtual string UnavailableLogPrefix => null;
         public virtual bool RegisterEarly => false;
         public virtual bool MovesGroundMasks => true;
+        public virtual bool IsCrossingPad => false;
+        public virtual bool IsTopSceneObject => false;
+        public virtual bool IsChildPart => false;
+        public virtual bool UsesGroupEnabled => false;
+        public virtual bool UsesCulledActivity => false;
 
         public virtual void OnUnavailable(FamilyRegistrationContext context, string reason) {
-            context.Capabilities.AddUnavailable(Structure, reason);
+            if (Structure != null) context.Capabilities.AddUnavailable(Structure, reason);
             if (UnavailableLogPrefix != null) PatcherLog.Debug(UnavailableLogPrefix + reason);
         }
 
         public abstract void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details);
+        public virtual void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) { }
         public abstract SceneTargetHandler CreateHandler(FamilyRegistrationContext context);
     }
 }

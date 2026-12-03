@@ -295,83 +295,25 @@ namespace RailroaderScenePatcher {
                 // Each capability checks its own game functions; an incompatible one fails only the modifications naming its structure.
                 capabilities.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
                     live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
-                try { terrainWorld = new NativeTerrainWorld(); }
-                catch { terrainWorld = null; }
                 var registration = new FamilyRegistrationContext {
                     Capabilities = capabilities,
-                    TerrainWorld = terrainWorld,
+                    KnownReferrers = KnownReferrers,
+                    TrackPlaced = trackPlaced,
+                    MarkerScene = markerScene,
+                    MaskHandlers = maskHandlers,
                     Discover = () => native.Discover(),
                     Report = (key, message) => Report(key, message),
+                    Warn = Report,
                     SetStatus = message => status = message,
                 };
                 maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));
+                terrainWorld = registration.TerrainWorld;
                 scene = registration.LocationSigns;
-                // Ground masks register in the terrain system; without it, a group that holds a mask is refused.
-                try {
-                    if (terrainWorld == null) throw new InvalidOperationException("the terrain system is unavailable");
-                    groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(terrainWorld));
-                } catch (Exception e) {
-                    groundMasks = null; groundMaskWorld = null;
-                    PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                ModFamilyRegistry.AttachMasks(maskHandlers, groundMasks);
-                // Groups and their parts share one world and the own placements of parts, which move with their group. The
-                // whole move of a crossing without signals shares them too: its crossbucks are groups.
-                GroupWorld groupWorld = null;
-                PartHolds groupHolds = null;
-                try {
-                    groupWorld = new GroupWorld(trackPlaced); var holds = groupHolds = new PartHolds();
-                    capabilities.Add(sceneObjects = new SceneObjects(groupWorld, Capability.Unchecked, holds, groundMasks, trackPlaced));
-                    capabilities.Add(new ChildObjects(groupWorld, holds, masks: groundMasks));
-                    markerScene?.UseGroups(groupWorld, holds);
-                } catch (Exception e) {
-                    capabilities.AddUnavailable(SceneObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    capabilities.AddUnavailable(ChildObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change groups and parts: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                try {
-                    var pads = new CrossingPadWorld { KnownReferrers = KnownReferrers };
-                    ((ModObjectWorld)capabilities.ModObjectWorld).PadWorld = pads;
-                    capabilities.Add(new CrossingPadScene(pads, Capability.Unchecked, groundMasks));
-                }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingPadScene.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                CrossingBellChoiceWorld bellChoiceWorld = null;
-                try { bellChoiceWorld = new CrossingBellChoiceWorld { Warn = Report }; }
-                catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
-                // Existing masts and bells take their transforms, cullers and own culling from the group world, with their
-                // crossing controller as the group; one set of own placements gives each crossing one culling plan. The
-                // whole move of a setup through its controller shares that world and those own placements.
-                var held = new PartHolds();
-                CrossingDeviceWorld mastWorld = null;
-                string devicesUnavailable = null;
-                try {
-                    if (groupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
-                    mastWorld = new CrossingDeviceWorld(groupWorld, false);
-                } catch (Exception e) { devicesUnavailable = PatcherLog.Reason(e, useBaseException: true); }
-                try { capabilities.Add(crossingCoverageScene = new CrossingCoverageScene(new CrossingCoverageWorld(), Capability.Unchecked, mastWorld == null ? null : new WholeMove(mastWorld, held, groundMasks), bellChoiceWorld)); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingCoverageScene.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change crossing detection coverage: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                // A crossing without signals is duplicated, removed and moved as one object, through its crossing object. It
-                // moves as a whole only where the group world is ready.
-                try { capabilities.Add(crossingObjectScene = new CrossingObjectScene(new CrossingObjectWorld(), Capability.Unchecked, groupWorld == null || groupHolds == null ? null : new WholeMove(new CrossingObjectGroupWorld(groupWorld), groupHolds, groundMasks))); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(CrossingObjectScene.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to duplicate a crossing without signals: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                try {
-                    if (mastWorld == null) throw new InvalidOperationException(devicesUnavailable);
-                    capabilities.Add(ExistingEquipmentScene.Masts(mastWorld, held));
-                    capabilities.Add(ExistingEquipmentScene.Bells(new CrossingDeviceWorld(groupWorld, true, bellChoiceWorld?.ReconfigureBell, bellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : bellChoiceWorld.BellsUnavailable), held));
-                } catch (Exception e) {
-                    capabilities.AddUnavailable(ExistingEquipmentScene.MastStructure, PatcherLog.Reason(e, useBaseException: true));
-                    capabilities.AddUnavailable(ExistingEquipmentScene.BellStructure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + PatcherLog.Reason(e, useBaseException: true));
-                }
+                groundMasks = registration.GroundMasks;
+                groundMaskWorld = registration.GroundMaskWorld;
+                sceneObjects = registration.SceneObjects;
+                crossingCoverageScene = registration.CrossingCoverageScene;
+                crossingObjectScene = registration.CrossingObjectScene;
                 try { capabilities.Tracks = trackPoses = new NativeTrackPoses(); }
                 catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare to place objects along tracks: " + PatcherLog.Reason(e, useBaseException: true)); }
                 PatcherLog.Debug("Finished checking which changes the patcher can make in game version " + Application.version + ".");

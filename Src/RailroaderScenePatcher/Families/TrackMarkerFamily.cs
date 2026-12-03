@@ -396,11 +396,10 @@ namespace RailroaderScenePatcher {
 
         public double[] Position(object target) {
             var transform = ((GameObject)target).transform;
-            var p = SceneCoordinates.Finite(NativeInventory.MapPosition(transform.position, MovesWithOrigin(transform)));
-            return new double[] { p.x, p.y, p.z };
+            return SceneHierarchy.Coordinates(SceneCoordinates.Finite(NativeInventory.MapPosition(transform.position, MovesWithOrigin(transform))));
         }
 
-        public double[] Rotation(object target) { var r = ((GameObject)target).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }
+        public double[] Rotation(object target) => SceneHierarchy.Coordinates(((GameObject)target).transform.rotation);
         public bool Active(object target) => GroupWorld.ReadActivity((GameObject)target, Follower(target) != null);
 
         public void SetPlacement(object target, double[] position, double[] rotation) {

@@ -27,10 +27,39 @@ namespace RailroaderScenePatcher {
         sealed class Seen { internal Renderer[] Renderers; internal string Signature; }
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
-        internal CrossingPadWorld() {
+
+        public override FamilyId FamilyId => FamilyId.CrossingPad;
+        public override string Structure => CrossingPadScene.Structure;
+        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change crossing pads: ";
+        public override bool RegisterEarly => false;
+        public override bool MovesGroundMasks => true;
+        public override bool IsCrossingPad => true;
+        internal CrossingPadWorld() : this(checkPrerequisites: true) { }
+        CrossingPadWorld(bool checkPrerequisites) : base(checkPrerequisites) {
+            if (!checkPrerequisites) return;
             CrossingAccess.RequirePadBuilderMembers();
             CullingAccess.RequireManagerQueue();
         }
+        internal new static CrossingPadWorld Descriptor() => new CrossingPadWorld(checkPrerequisites: false);
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+            var pads = new CrossingPadWorld { KnownReferrers = context.KnownReferrers };
+            ((ModObjectWorld)context.Capabilities.ModObjectWorld).PadWorld = pads;
+            return new CrossingPadScene(pads, Capability.Unchecked, context.GroundMasks);
+        }
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
+            var go = target.gameObject;
+            details.Dependencies.Add(HierarchyDependencies.GeneratedPad);
+            details.OriginalPadMarkerId = TargetKeyCache.Known(go)?.MarkerId;
+            ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", CommandBand.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
+        }
+        public override void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) {
+            if (structure != Structure) return;
+            read(() => {
+                var builder = target.GetComponent<TrackCurveMeshBuilder>();
+                if (builder != null && CrossingAccess.Width(builder) is float length && length > 0 && !Single.IsInfinity(length)) details.PadLength = length;
+            });
+        }
+
         protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
         public override string PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
         public override string PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);

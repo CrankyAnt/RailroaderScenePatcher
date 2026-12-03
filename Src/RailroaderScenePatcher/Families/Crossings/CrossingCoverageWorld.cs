@@ -18,7 +18,12 @@ namespace RailroaderScenePatcher {
     // exist only in the load that the scene patch file builds them in. A circuit set is a plain object the controller's list
     // refers to; a set the patcher adds for a detection addition is remembered by its own identity, so a later adapter over a
     // retained world still tells it from the native sets.
-    internal sealed class CrossingCoverageWorld : ICrossingCoverageWorld {
+    internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld {
+        public override FamilyId FamilyId => FamilyId.CrossingController;
+        public override string Structure => CrossingCoverageScene.Structure;
+        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change crossing detection coverage: ";
+        public override bool MovesGroundMasks => false;
+
         // A duplicated crossing: a mod object this patcher built, which starts without a circuit.
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);
         internal const string RootName = InventoryPresentationState.CoverageRoot;
@@ -27,11 +32,28 @@ namespace RailroaderScenePatcher {
         static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
         internal static GameObject OwnedRoot(Scene scene) => roots.TryGetValue(scene, out var root) && root != null ? root : null;
         internal static bool Owns(Component value) => value != null && OwnedRoot(value.gameObject.scene) == value.transform.root.gameObject;
-        internal CrossingCoverageWorld() {
-            TrackMarkerAccess.RequireSpanBounds();
+        internal CrossingCoverageWorld() : this(checkPrerequisites: true) { }
+        CrossingCoverageWorld(bool checkPrerequisites) {
+            if (checkPrerequisites) TrackMarkerAccess.RequireSpanBounds();
+        }
+        internal static CrossingCoverageWorld Descriptor() => new CrossingCoverageWorld(checkPrerequisites: false);
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+            context.EnsureCrossingEquipment();
+            var whole = context.MastWorld == null ? null : new WholeMove(context.MastWorld, context.CrossingHolds, context.GroundMasks);
+            var handler = new CrossingCoverageScene(new CrossingCoverageWorld(), Capability.Unchecked, whole, context.BellChoiceWorld);
+            context.CrossingCoverageScene = handler;
+            return handler;
+        }
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
+            var go = target.gameObject;
+            var coverageRefusal = new Refusal(RefusalCode.State, "Crossing coverage editing is unavailable");
+            context.Read(() => coverageRefusal = ProblemRefusal(go));
+            details.Refusal = coverageRefusal;
+            details.Structure = coverageRefusal == null ? Structure : null;
+            details.Operations = coverageRefusal == null ? CommandBand.CrossingControllerOperations : CommandBand.NotEditable(coverageRefusal.Detail);
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
+        static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         static Graph Graph() => Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
         GradeCrossingController ControllerOf(object target) => ((GameObject)target).GetComponent<GradeCrossingController>() ?? throw new InvalidOperationException("The object no longer has a crossing controller");
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
@@ -176,10 +198,30 @@ namespace RailroaderScenePatcher {
         }
         public double[] Position(object target) {
             SceneCoordinates.RequireShared();
-            var p = SceneCoordinates.ToMap(((GameObject)target).transform.position);
-            return new double[] { p.x, p.y, p.z };
+            return SceneHierarchy.Coordinates(SceneCoordinates.ToMap(((GameObject)target).transform.position));
         }
-        public double[] Rotation(object target) { var r = ((GameObject)target).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }
+        public double[] Rotation(object target) => SceneHierarchy.Coordinates(((GameObject)target).transform.rotation);
         public bool Active(object target) => ((GameObject)target).activeSelf;
+    }
+
+    // Inspection-only Mod family for TrackSpan entries (native spans and patcher-owned crossing detection spans).
+    internal sealed class TrackSpanFamily : ModFamily {
+        public override FamilyId FamilyId => FamilyId.TrackSpan;
+        public override string Structure => null;
+        public override bool MovesGroundMasks => false;
+
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) => null;
+
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
+            GameObject spanHolder = null;
+            context.Read(() => spanHolder = CrossingDeviceWorld.HolderOf(target));
+            details.HolderPath = spanHolder == null ? null : SceneHierarchy.PathOf(spanHolder.transform);
+            details.PatcherOwnedSpan = CrossingCoverageWorld.Owns(target);
+            details.InspectionOnly = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
+            if (spanHolder != null) {
+                details.Refusal = new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations);
+                details.Operations = CommandBand.DetectionSpanOperations;
+            }
+        }
     }
 }

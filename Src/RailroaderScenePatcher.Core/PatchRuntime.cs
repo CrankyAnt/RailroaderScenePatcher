@@ -128,13 +128,9 @@ namespace RailroaderScenePatcher.Core {
             }
             return scenePatchFiles;
         }
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
         sealed class Contribution { internal string Key; internal TargetIdentity Target; internal readonly List<LoadedMod> Mods = new List<LoadedMod>(); }
         // Supplying mods per uniquely resolved object in this loaded world, in load order, and the notices already given.
-        readonly Dictionary<object, Contribution> contributions = new Dictionary<object, Contribution>(new ByReference());
+        readonly Dictionary<object, Contribution> contributions = new Dictionary<object, Contribution>(ByIdentity.Instance);
         readonly HashSet<string> noticed = new HashSet<string>(StringComparer.Ordinal);
         // An outcome carries its resolved object only after unique resolution, so ambiguous or missing targets never count.
         void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices notices) {

@@ -287,12 +287,8 @@ namespace RailroaderScenePatcher.Core {
         sealed class Baseline { internal List<Circuit> Circuits = new List<Circuit>(); internal List<Circuit> Added = new List<Circuit>(); internal List<object> Owned = new List<object>(); }
         // The coverage, layout, and bell sound a failed application restores.
         sealed class Snapshot { internal CrossingCoverage Coverage; internal object Setup; internal string Bell; }
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
         readonly ICrossingCoverageWorld world;
-        readonly Dictionary<object, Baseline> baselines = new Dictionary<object, Baseline>(new ByReference());
+        readonly Dictionary<object, Baseline> baselines = new Dictionary<object, Baseline>(ByIdentity.Instance);
         readonly ICrossingBellChoiceWorld bellChoice;
         // The whole move of the setup, or null: the capability then moves no crossing.
         readonly WholeMove setup;
@@ -650,9 +646,9 @@ namespace RailroaderScenePatcher.Core {
             readout = null;
             var members = world.Circuits(target) ?? Array.Empty<object>();
             if (members.Any(m => !baseline.Circuits.Concat(baseline.Added).Any(c => ReferenceEquals(c.Set, m)))) return "the crossing evaluates a circuit that is not one of its own";
-            if (members.Distinct(new ByReference()).Count() != members.Count) return "the crossing evaluates a circuit twice";
+            if (members.Distinct(ByIdentity.Instance).Count() != members.Count) return "the crossing evaluates a circuit twice";
             var order = baseline.Circuits.Concat(baseline.Added.OrderBy(c => c.Key, StringComparer.Ordinal)).Where(c => members.Any(m => ReferenceEquals(m, c.Set))).Select(c => c.Set);
-            if (!order.SequenceEqual(members, new ByReference())) return "the crossing's circuits are out of their native order";
+            if (!order.SequenceEqual(members, ByIdentity.Instance)) return "the crossing's circuits are out of their native order";
             var inUse = new List<object>();
             foreach (var circuit in baseline.Circuits.Concat(baseline.Added)) {
                 var member = members.Any(m => ReferenceEquals(m, circuit.Set));

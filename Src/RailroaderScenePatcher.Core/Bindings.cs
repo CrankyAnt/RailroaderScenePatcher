@@ -149,12 +149,8 @@ namespace RailroaderScenePatcher.Core {
         public static bool IsSerialized(System.Reflection.FieldInfo field) =>
             field != null && !field.IsStatic && !field.IsInitOnly && !field.IsLiteral && !field.IsNotSerialized &&
             (field.IsPublic || field.GetCustomAttributes(true).Any(attribute => attribute.GetType().FullName == "UnityEngine.SerializeField"));
-        readonly Dictionary<object, List<KeyValuePair<object, string>>> holders = new Dictionary<object, List<KeyValuePair<object, string>>>(new ByReference());
+        readonly Dictionary<object, List<KeyValuePair<object, string>>> holders = new Dictionary<object, List<KeyValuePair<object, string>>>(ByIdentity.Instance);
         readonly List<string> unreadable = new List<string>();
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
         ReferenceScan() { }
         // With an observer, the scan reads every field once and reports each read, value or failure, to the observer in owner
         // and field order, so another consumer of the same fields needs no second pass. The observer's own failures are its
@@ -242,15 +238,11 @@ namespace RailroaderScenePatcher.Core {
         readonly Func<IEnumerable<object>> walk;
         HashSet<object> held;
         System.Runtime.ExceptionServices.ExceptionDispatchInfo failure;
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
         HolderIndex(Func<IEnumerable<object>> walk) { this.walk = walk ?? throw new ArgumentNullException(nameof(walk)); }
         public static HolderIndex Lazy(Func<IEnumerable<object>> walk) => new HolderIndex(walk);
         public bool Holds(object target) {
             if (held == null) {
-                held = new HashSet<object>(new ByReference());
+                held = new HashSet<object>(ByIdentity.Instance);
                 try { foreach (var value in walk()) if (value != null) held.Add(value); }
                 catch (Exception e) { failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
             }

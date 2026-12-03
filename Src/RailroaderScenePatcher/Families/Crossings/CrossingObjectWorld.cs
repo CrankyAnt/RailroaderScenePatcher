@@ -12,7 +12,30 @@ namespace RailroaderScenePatcher {
     // crossing pads of a crossing without a crossing controller, such as Crossing Unprotected (1) at Alarka Jct. The
     // game gives it no component of its own, so it is known by what stands directly in it: a crossing pad. A mod
     // object this patcher built from one is a crossing object too.
-    internal sealed class CrossingObjectWorld : ICrossingObjectWorld {
+    internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld {
+        public override FamilyId FamilyId => FamilyId.CrossingObject;
+        public override string Structure => CrossingObjectScene.Structure;
+        public override string UnavailableLogPrefix => "The patcher couldn't prepare to duplicate a crossing without signals: ";
+        public override bool MovesGroundMasks => false;
+
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+            var whole = context.GroupWorld == null || context.GroupHolds == null ? null
+                : new WholeMove(new CrossingObjectGroupWorld(context.GroupWorld), context.GroupHolds, context.GroundMasks);
+            var handler = new CrossingObjectScene(new CrossingObjectWorld(), Capability.Unchecked, whole);
+            context.CrossingObjectScene = handler;
+            return handler;
+        }
+
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
+            var go = target.gameObject;
+            details.Structure = Structure;
+            details.Operations = CommandBand.CrossingObjectOperations;
+            details.Category = SceneObjectCategories.GradeCrossing;
+            details.SkipStandardSharedPathCheck = true;
+            // Crossing objects that share a path, as the three below Old River Rd do, are named by their pad's marker ID.
+            context.Read(() => { if (SharesPath(go)) details.PadMarkerId = PadMarkerId(go); });
+        }
+
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         internal static IEnumerable<TrackMarker> PadMarkers(GameObject crossing) {
             for (var i = 0; i < crossing.transform.childCount; i++) {
@@ -37,10 +60,9 @@ namespace RailroaderScenePatcher {
             crossing is GameObject go && go != null ? PadMarkers(go).Select(OriginalMarkerId).Where(id => !String.IsNullOrEmpty(id)).ToArray() : new string[0];
         public double[] Position(object crossing) {
             var go = (GameObject)crossing;
-            var at = NativeInventory.MapPosition(go.transform.position, NativeInventory.MovesWithOrigin(go.transform));
-            return new double[] { at.x, at.y, at.z };
+            return SceneHierarchy.Coordinates(NativeInventory.MapPosition(go.transform.position, NativeInventory.MovesWithOrigin(go.transform)));
         }
-        public double[] Rotation(object crossing) { var r = ((GameObject)crossing).transform.rotation; return new double[] { r.x, r.y, r.z, r.w }; }
+        public double[] Rotation(object crossing) => SceneHierarchy.Coordinates(((GameObject)crossing).transform.rotation);
         public bool Active(object crossing) => ((GameObject)crossing).activeSelf;
     }
 

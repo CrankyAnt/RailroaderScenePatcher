@@ -167,24 +167,20 @@ namespace RailroaderScenePatcher.Core {
     // the object directly above it. The capabilities of one scene that move a frame or its parts share one instance;
     // each captures the frame's reference (Remember) before it moves the frame.
     public sealed class PartHolds {
-        sealed class ByReference : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
-        }
         // The recorded placement of each held part.
-        readonly Dictionary<object, Placement> held = new Dictionary<object, Placement>(new ByReference());
+        readonly Dictionary<object, Placement> held = new Dictionary<object, Placement>(ByIdentity.Instance);
         // The frame of each held part, so a released part's group can let go of the part's own culling.
-        readonly Dictionary<object, object> groups = new Dictionary<object, object>(new ByReference());
+        readonly Dictionary<object, object> groups = new Dictionary<object, object>(ByIdentity.Instance);
         // Where each held part stood in the object above it before it was held: the placement the scene gives it.
-        readonly Dictionary<object, Placement> authored = new Dictionary<object, Placement>(new ByReference());
+        readonly Dictionary<object, Placement> authored = new Dictionary<object, Placement>(ByIdentity.Instance);
         // The held objects that are top scene objects, such as a crossbuck in its crossing object: placed as a group root.
-        readonly HashSet<object> tops = new HashSet<object>(new ByReference());
+        readonly HashSet<object> tops = new HashSet<object>(ByIdentity.Instance);
         // The held parts that follow a track: their placement is the map placement the track gives them, which the
         // reconciliation of track following evaluates, so they keep it when their frame moves.
-        readonly HashSet<object> followers = new HashSet<object>(new ByReference());
-        readonly HashSet<object> separate = new HashSet<object>(new ByReference());
+        readonly HashSet<object> followers = new HashSet<object>(ByIdentity.Instance);
+        readonly HashSet<object> separate = new HashSet<object>(ByIdentity.Instance);
         // The reference placement of each frame, captured before the patcher moved it.
-        readonly Dictionary<object, Placement> references = new Dictionary<object, Placement>(new ByReference());
+        readonly Dictionary<object, Placement> references = new Dictionary<object, Placement>(ByIdentity.Instance);
         internal Placement Of(object part) => held.TryGetValue(part, out var placement) ? placement : null;
         internal object GroupOf(object part) => groups.TryGetValue(part, out var group) ? group : null;
         internal Placement AuthoredOf(object part) => authored.TryGetValue(part, out var placement) ? placement : null;
@@ -319,7 +315,7 @@ namespace RailroaderScenePatcher.Core {
         // other part keeps its place relative to the root. skip names a part that the edit changes itself.
         internal static string Layout(GroupObservation expected, GroupObservation current, Func<object, bool> framed, object skip = null, bool groupMove = false) {
             if (!expected.Parts.Select(p => p.Id).SequenceEqual(current.Parts.Select(p => p.Id))) return "the parts of the group changed";
-            var index = new Dictionary<object, int>(new Identity());
+            var index = new Dictionary<object, int>(ByIdentity.Instance);
             for (var i = 0; i < current.Parts.Count; i++) if (current.Parts[i].Handle != null) index[current.Parts[i].Handle] = i;
             for (var i = 0; i < expected.Parts.Count; i++) {
                 var a = expected.Parts[i]; var b = current.Parts[i];
@@ -346,10 +342,6 @@ namespace RailroaderScenePatcher.Core {
                 if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return "the activity of " + b.Id + " changed";
             }
             return null;
-        }
-        sealed class Identity : IEqualityComparer<object> {
-            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
-            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
         }
         // The placement that stands in the frame now as the placement stood in the frame at from: to ∘ from⁻¹ ∘ placement.
         internal static Placement Carried(Placement from, Placement to, Placement placement) {
@@ -379,7 +371,7 @@ namespace RailroaderScenePatcher.Core {
         // Leave out a part whose hold is being released.
         internal static CullingPlan Plan(IGroupWorld world, PartHolds holds, object group, object except = null) {
             var observed = world.Observe(group);
-            var separate = new HashSet<object>(observed.Parts.Where(p => p.Separate && p.Handle != null).Select(p => p.Handle), new Identity());
+            var separate = new HashSet<object>(observed.Parts.Where(p => p.Separate && p.Handle != null).Select(p => p.Handle), ByIdentity.Instance);
             var branches = observed.Parts.Where(p => p.Handle != null && separate.Contains(p.Handle) && !separate.Contains(p.Parent) && !ReferenceEquals(p.Handle, except)).Select(p => p.Handle);
             return CullingPlan.Compute(group, observed, holds.Moved(world, group, observed, except).Concat(branches), world.Presence, world.Anchor);
         }
@@ -421,26 +413,16 @@ namespace RailroaderScenePatcher.Core {
         // A simple culler on the root switches an enabled group and pauses for a disabled one.
         internal static string RootCuller(GroupObservation current, bool active) =>
             current.SelectiveActivity || current.RootCulling == null || current.RootCulling == active ? null : "the root culler " + (active ? "did not resume" : "still switches the disabled group");
-        internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) {
-            if (a == null || b == null || a.Count != b.Count) return false;
-            for (var i = 0; i < a.Count; i++) if (Math.Abs(a[i] - b[i]) > tolerance) return false;
-            return true;
-        }
-        internal static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) {
-            if (a == null || b == null || a.Count != 4 || b.Count != 4) return false;
-            double dot = 0, la = 0, lb = 0;
-            for (var i = 0; i < 4; i++) { dot += a[i] * b[i]; la += a[i] * a[i]; lb += b[i] * b[i]; }
-            if (la <= 0 || lb <= 0) return false;
-            return 2 * Math.Acos(Math.Min(1, Math.Abs(dot) / Math.Sqrt(la * lb))) * 180 / Math.PI <= AngleToleranceDegrees;
-        }
-        internal static bool SamePlacement(Placement a, Placement b) => a != null && b != null && Near(a.Position, b.Position, PositionTolerance) && SameRotation(a.Rotation, b.Rotation);
+        internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) => PlacementMath.Near(a, b, tolerance);
+        internal static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.SameRotation(a, b, AngleToleranceDegrees);
+        internal static bool SamePlacement(Placement a, Placement b) => PlacementMath.SamePlacement(a, b, PositionTolerance, AngleToleranceDegrees);
         internal static void CheckPlacement(Placement placement) {
             var position = placement.Position; var rotation = placement.Rotation;
             if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4) throw new InvalidOperationException("Invalid placement coordinates");
             if (position.Concat(rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v) || Math.Abs(v) > Single.MaxValue)) throw new InvalidOperationException("Coordinate exceeds native precision");
             if (Math.Abs(rotation.Sum(x => x * x) - 1) > 0.001) throw new InvalidOperationException("Rotation must be a unit quaternion");
         }
-        internal static bool Finite(Placement placement) => placement?.Position != null && !placement.Position.Any(v => Double.IsNaN(v) || Double.IsInfinity(v));
+        internal static bool Finite(Placement placement) => PlacementMath.IsFinitePosition(placement);
     }
     // Scene objects with child objects: places and enables or disables a top scene object with everything below it. A group move is
     // physical placement only: the activity of the parts stays theirs, and a part with its own placement keeps it relative
