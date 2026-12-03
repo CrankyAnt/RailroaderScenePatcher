@@ -171,8 +171,8 @@ namespace RailroaderScenePatcher {
         }
         // The families other than the scene object with child objects family whose capability moves the scene ground masks at and
         // below its object.
-        static bool MovesGroundMasks(FamilyId family) => family == FamilyId.TrackMarker || family == FamilyId.Bridge || family == FamilyId.Milepost || family == FamilyId.CrossingPad
-            || family == FamilyId.StationMapIcon || family == FamilyId.SpawnPoint;
+        static bool MovesGroundMasks(FamilyId family) => ModFamilyRegistry.MovesGroundMasks(family)
+            || family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad || family == FamilyId.SpawnPoint;
         // The discovery in one piece: the stepped walk without its pauses, so both read the scene in the same order.
         public IEnumerable<SceneObservation> Discover() => Steps(boardRefusal, true).Where(observation => observation != null);
         public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(boardRefusal, false);
@@ -520,9 +520,14 @@ namespace RailroaderScenePatcher {
             // owns, its own object and those below it outside its parts, and counts the toggles in its parts. Other
             // groups read none of this, so their bindings stay as they were.
             if (topObject || part) Read(() => InteractiveBindings(go, topObject ? go : NativeSceneObjects.TopObjectOf(go), bindings, dependencies));
-            if (familyId == FamilyId.Bridge || familyId == FamilyId.BridgeConstruction) dependencies.Add("Colliders and culling. Separate construction scenery has its own placement.");
-            var icon = familyId == FamilyId.StationMapIcon;
-            if (icon) dependencies.Add(StationMapIconRules.Dependency);
+            FamilyObservationDetails registeredFamily = null;
+            if (ModFamilyRegistry.TryGet(familyId, out var modFamily)) {
+                registeredFamily = new FamilyObservationDetails();
+                modFamily.Observe(go, Read, registeredFamily);
+                dependencies.AddRange(registeredFamily.Dependencies);
+                runtime.AddRange(registeredFamily.RuntimeNotes);
+            }
+            if (familyId == FamilyId.BridgeConstruction) dependencies.Add("Colliders and culling. Separate construction scenery has its own placement.");
             // Crossing equipment sits under objects that a culler switches off when the camera is far away, so whether it
             // is active in the game changes with every camera jump. Its activity is what the scene authored: every
             // object from it upward that no culler switches is switched on. What the cullers do now is runtime state.
@@ -558,9 +563,6 @@ namespace RailroaderScenePatcher {
             if (board && boardRefusal != null) Read(() => refusal = boardRefusal(go));
             // Why an object of a supported family cannot be edited is no detected problem: it stands under Supported
             // edits.
-            var bridge = familyId == FamilyId.Bridge;
-            Refusal bridgeRefusal = null;
-            if (bridge) Read(() => bridgeRefusal = BridgeWorld.PatternRefusal(go));
             var marked = familyId == FamilyId.TrackMarker;
             Refusal markerRefusal = marked ? new Refusal(RefusalCode.State, "Generic track marker editing is unavailable") : null;
             if (marked) Read(() => markerRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
@@ -579,8 +581,6 @@ namespace RailroaderScenePatcher {
             var spawnPoint = familyId == FamilyId.SpawnPoint;
             Refusal spawnRefusal = spawnPoint ? new Refusal(RefusalCode.State, "Scene spawn point editing is unavailable.") : null;
             if (spawnPoint) Read(() => spawnRefusal = SpawnPointWorld.ProblemRefusal(go));
-            Refusal iconRefusal = null;
-            if (icon) Read(() => iconRefusal = MapIconWorld.ProblemRefusal(go));
             Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
             if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.ProblemRefusal(go); });
             Refusal partRefusal = null; string groupPath = null;
@@ -633,28 +633,32 @@ namespace RailroaderScenePatcher {
             else if (part || crossingObject) { }
             else if (topObject) onlyRefusal = CommandBand.GroupInspectionOnlyRefusal(verdict, family);
             else if (familyId == FamilyId.TrackSpan) onlyRefusal = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
-            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, board || bridge || pad || crossing || starter || milepost || mast || ownBell || icon || spawnPoint);
+            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, registeredFamily != null || board || pad || crossing || starter || milepost || mast || ownBell || spawnPoint);
             var only = onlyRefusal?.Detail;
             if (only != null) markerEditable = false;
-            var structure = only != null ? null : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : board ? BoardScene.Structure : bridge ? BridgeScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : icon && iconRefusal == null ? StationMapIconRules.Structure : spawnPoint && spawnRefusal == null ? SpawnPoints.Structure : scenery && sceneryRefusal == null ? ConstructionSceneryScene.Structure : null;
+            var structure = only != null ? null : registeredFamily != null ? registeredFamily.Structure : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : board ? BoardScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : spawnPoint && spawnRefusal == null ? SpawnPoints.Structure : scenery && sceneryRefusal == null ? ConstructionSceneryScene.Structure : null;
             var observationRefusal = onlyRefusal != null ? onlyRefusal
+                : registeredFamily != null ? registeredFamily.Refusal
                 : crossingObject ? null
                 : part ? partRefusal
                 : topObject ? groupRefusal
                 : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
                 : board ? refusal
-                : bridge ? bridgeRefusal
                 : marked ? markerRefusal
                 : pad ? padRefusal
                 : milepost ? milepostRefusal
                 : mast || ownBell ? equipmentRefusal
                 : spawnPoint ? spawnRefusal
-                : icon ? iconRefusal
                 : scenery ? sceneryRefusal
                 : spanHolder != null ? new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)
                 : coverageRefusal;
-            var operations = only != null ? only : crossingObject ? CommandBand.CrossingObjectOperations : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail)) : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal.Detail)) : starter ? StarterPlacements.Operations : board ? (refusal == null ? "Move, rotate, enable, or disable this board." : CommandBand.NotEditable(refusal.Detail))
-                : bridge ? (bridgeRefusal == null ? "Move, rotate, enable, or disable the bridge. Track scenery stays in place." : CommandBand.NotEditable(bridgeRefusal.Detail))
+            var operations = only != null ? only
+                : registeredFamily != null ? registeredFamily.Operations
+                : crossingObject ? CommandBand.CrossingObjectOperations
+                : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail))
+                : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal.Detail))
+                : starter ? StarterPlacements.Operations
+                : board ? (refusal == null ? "Move, rotate, enable, or disable this board." : CommandBand.NotEditable(refusal.Detail))
                 : markerEditable ? CommandBand.MarkerOperations
                 : marked ? CommandBand.NotEditable(markerRefusal.Detail)
                 : padEditable ? CommandBand.PadOperations
@@ -664,7 +668,6 @@ namespace RailroaderScenePatcher {
                 : mast ? (equipmentRefusal == null ? CommandBand.MastOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
                 : ownBell ? (equipmentRefusal == null ? CommandBand.BellOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
                 : spawnPoint ? (spawnRefusal == null ? SpawnPoints.Operations : CommandBand.NotEditable(spawnRefusal.Detail))
-                : icon ? (iconRefusal == null ? StationMapIconRules.Operations : CommandBand.NotEditable(iconRefusal.Detail))
                 : scenery ? (sceneryRefusal == null ? CommandBand.ConstructionSceneryOperations : CommandBand.NotEditable(sceneryRefusal.Detail))
                 : spanHolder != null ? CommandBand.DetectionSpanOperations
                 : coverageEditable ? CommandBand.CrossingControllerOperations

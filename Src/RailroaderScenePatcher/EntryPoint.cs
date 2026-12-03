@@ -320,11 +320,7 @@ namespace RailroaderScenePatcher {
                     live.scene.name == identity.Scene && BoardScene.PathOf(live.transform) == identity.Path;
                 if (scene != null) capabilities.Add(scene);
                 else capabilities.AddUnavailable(LocationSigns.Structure, status);
-                try { capabilities.Add(new BridgeScene(new BridgeWorld(), Capability.Unchecked, groundMasks)); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(BridgeScene.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change bridges: " + PatcherLog.Reason(e, useBaseException: true));
-                }
+                ModFamilyRegistry.RegisterCapabilities(capabilities, groundMasks);
                 // Groups and their parts share one world and the own placements of parts, which move with their group. The
                 // whole move of a crossing without signals shares them too: its crossbucks are groups.
                 GroupWorld groupWorld = null;
@@ -351,11 +347,6 @@ namespace RailroaderScenePatcher {
                 catch (Exception e) {
                     capabilities.AddUnavailable(CrossingPadScene.Structure, PatcherLog.Reason(e, useBaseException: true));
                     PatcherLog.Debug("The patcher couldn't prepare to change crossing pads: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                try { capabilities.Add(new StationMapIconScene(new MapIconWorld(), Capability.Unchecked, groundMasks)); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(StationMapIconRules.Structure, PatcherLog.Reason(e, useBaseException: true));
-                    PatcherLog.Debug("The patcher couldn't prepare to change station map icons: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 CrossingBellChoiceWorld bellChoiceWorld = null;
                 try { bellChoiceWorld = new CrossingBellChoiceWorld { Warn = Report }; }

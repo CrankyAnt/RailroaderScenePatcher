@@ -528,8 +528,8 @@ namespace RailroaderScenePatcher {
         // of each bridge, so a moved bridge keeps comparing the same ones.
         static readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
         static string TrackScenery(GameObject root) {
-            if (!trestles.TryGetValue(root, out var selected)) trestles[root] = selected = BridgeWorld.TrestlesNear(root.transform.position);
-            return BridgeWorld.DescribeTrestles(selected);
+            if (!trestles.TryGetValue(root, out var selected)) trestles[root] = selected = BridgeFamily.TrestlesNear(root.transform.position);
+            return BridgeFamily.DescribeTrestles(selected);
         }
         // The colliders the scene saves at and below a rail or road bridge's root, with copied values, as the Ela
         // bridge observes its colliders. What the game builds while it runs does not count.
@@ -541,8 +541,8 @@ namespace RailroaderScenePatcher {
                 for (var node = c.transform; node != null && node != root; node = node.parent) chain &= node.gameObject.activeSelf;
                 var local = root.InverseTransformPoint(c.transform.position); var turn = Quaternion.Inverse(root.rotation) * c.transform.rotation;
                 var enabled = c.enabled || partialDisables.TryGetValue(root.gameObject, out var suppressed) && suppressed.ContainsKey(c);
-                found.Add(new ColliderState(Relative(root, c.transform) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), BridgeWorld.Shape(c), enabled, chain, c.gameObject.activeInHierarchy,
-                    Coordinates(local), Coordinates(turn), BridgeWorld.BoundsFollow(c)));
+                found.Add(new ColliderState(Relative(root, c.transform) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), BridgeFamily.Shape(c), enabled, chain, c.gameObject.activeInHierarchy,
+                    Coordinates(local), Coordinates(turn), BridgeFamily.BoundsFollow(c)));
             }
             return found;
         }

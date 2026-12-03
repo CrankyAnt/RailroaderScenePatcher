@@ -12,32 +12,57 @@ using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // A renderer-culler root whose descendants hold the bridge colliders and the construction controller's targets.
+    // Native operations and inventory registration for the Bridge family: a renderer-culler root
+    // whose descendants hold the bridge colliders and the construction controller's targets.
     // Generated trestles and the separate construction controller stay in place when the bridge moves.
-    internal sealed class BridgeWorld : ITargetWorld<BridgeObservation> {
+    internal sealed class BridgeFamily : ITargetWorld<BridgeObservation>, IModFamily {
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
+        const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
+        const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
+
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
         readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
-        internal BridgeWorld() {
+
+        public FamilyId FamilyId => FamilyId.Bridge;
+        public string Structure => BridgeScene.Structure;
+        public string UnavailableLogPrefix => "The patcher couldn't prepare to change bridges: ";
+        public bool MovesGroundMasks => true;
+
+        public SceneTargetHandler CreateHandler(GroundMasks groundMasks) {
             if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
             SceneCoordinates.CheckHooks();
             SceneryAccess.RequireTrestleMembers();
+            return new BridgeScene(new BridgeFamily(), Capability.Unchecked, groundMasks);
         }
+
+        public void Observe(GameObject target, Action<Action> read, FamilyObservationDetails details) {
+            details.Dependencies.Add(BridgeDependency);
+            Refusal refusal = null;
+            read(() => refusal = PatternRefusal(target));
+            details.Refusal = refusal;
+            details.Structure = BridgeScene.Structure;
+            details.Operations = refusal == null ? BridgeOperations : CommandBand.NotEditable(refusal.Detail);
+        }
+
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridge(g);
+
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != BoardScene.CullerType) return Array.Empty<object>();
             return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(IsSupported).Cast<object>().ToArray();
         }
+
         public void Preflight(object target) {
             var problem = PatternRefusal(target as GameObject);
             if (problem != null) throw new RefusalException(problem);
             SceneCoordinates.CheckedMap(((GameObject)target).transform.position);
         }
+
         public string DisableRefusal(object target) => null;
-        // Why the object does not conform to the supported bridge pattern, or null. Shared with the inventory.
+
+        // Why the object does not conform to the supported bridge pattern, or null. Shared with inventory observation.
         internal static Refusal PatternRefusal(GameObject bridge) {
             if (bridge == null || !IsSupported(bridge)) return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
             // The root itself may be inactive through an explicit disable; its parents and root culler may not.
@@ -60,7 +85,7 @@ namespace RailroaderScenePatcher {
             }
             return null;
         }
-        internal static string PatternProblem(GameObject bridge) => PatternRefusal(bridge)?.Detail;
+
         public BridgeObservation Observe(object target) {
             var bridge = (GameObject)target;
             Physics.SyncTransforms();
@@ -77,10 +102,12 @@ namespace RailroaderScenePatcher {
             }
             return new BridgeObservation(state, bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
         }
+
         static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
         static string F(float n) => n.ToString("R", CultureInfo.InvariantCulture);
         static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
         static string Q(Quaternion q) => F(q.x) + "," + F(q.y) + "," + F(q.z) + "," + F(q.w);
+
         internal static string Shape(Collider c) {
             var shape = c.GetType().FullName + " trigger=" + c.isTrigger + " layer=" + c.gameObject.layer + " contactOffset=" + F(c.contactOffset);
             if (c is BoxCollider box) shape += " center=" + V(box.center) + " size=" + V(box.size);
@@ -89,6 +116,7 @@ namespace RailroaderScenePatcher {
             if (c is MeshCollider mesh) shape += " mesh=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.GetInstanceID()) + " vertices=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.vertexCount) + " convex=" + mesh.convex + " cooking=" + mesh.cookingOptions;
             return shape;
         }
+
         // After synchronisation, the world bounds of an active primitive collider are centred on its transformed centre.
         // Mesh collider bounds are not centred on a fixed point; their agreement is left to the native contact check.
         internal static bool BoundsFollow(Collider c) {
@@ -100,6 +128,7 @@ namespace RailroaderScenePatcher {
             else return true;
             return (c.bounds.center - c.transform.TransformPoint(center)).magnitude <= 0.01f;
         }
+
         string SeparateScenery(GameObject bridge) {
             if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
             var text = new StringBuilder(DescribeTrestles(selected));
@@ -120,6 +149,7 @@ namespace RailroaderScenePatcher {
             }
             return text.ToString();
         }
+
         // The placement, activity, control points and generated beams of generated trestles, one line each.
         internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
             var text = new StringBuilder();
@@ -139,9 +169,11 @@ namespace RailroaderScenePatcher {
             }
             return text.ToString();
         }
+
         // The generated trestles within 250 m of a point, or whose control points lie there.
         internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>
             Resources.FindObjectsOfTypeAll<AutoTrestle.AutoTrestle>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
+
         // Distances in world space equal distances in map space under the floating origin.
         static bool Near(AutoTrestle.AutoTrestle c, Vector3 center) {
             if ((c.transform.position - center).magnitude <= TrestleRadius) return true;
@@ -149,11 +181,13 @@ namespace RailroaderScenePatcher {
             foreach (var point in c.controlPoints) if (point != null && (c.transform.TransformPoint(point.position) - center).magnitude <= TrestleRadius) return true;
             return false;
         }
+
         public void SetActive(object target, bool active) {
             var bridge = (GameObject)target;
             bridge.SetActive(active);
             Physics.SyncTransforms();
         }
+
         public void SetPlacement(object target, Placement placement) {
             var bridge = (GameObject)target;
             var position = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
@@ -168,6 +202,7 @@ namespace RailroaderScenePatcher {
             // Physics reads moved static colliders at the next simulation step; synchronise now so queries and checks agree.
             Physics.SyncTransforms();
         }
+
         static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
     }
 }
