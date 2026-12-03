@@ -31,36 +31,23 @@ namespace RailroaderScenePatcher {
             hadVisibleTriangles = visible;
             PatcherLog.Debug("Detection route " + stage + " submitted triangles after clipping: " + triangles);
         }
-    }
 
-    public sealed partial class PatcherBehaviour {
-        CoverageRoutes appliedCoverageRoutes;
-
-        static CoverageRoutes PreviewCoverageRoutes(IReadOnlyList<SpanRange> ranges) {
+        internal static CoverageRoutes Preview(IReadOnlyList<SpanRange> ranges) {
             var paths = ranges.Select(range => range == null ? Array.Empty<Vector3>() : CrossingDetectionTrack.PreviewRoute(range)).ToArray();
             if (paths.Any(path => path.Count < 2))
                 throw new InvalidOperationException("The patcher couldn't draw a route for every detection span. Check the span ends.");
             return new CoverageRoutes(paths, CommandBand.WorldMark.CandidateSelected);
         }
 
-        CoverageRoutes ReadCoverageRoutes(object target, string circuit, CommandBand.WorldMark mark) {
+        internal static CoverageRoutes Read(CrossingCoverageScene coverageScene, object target, string circuit, CommandBand.WorldMark mark) {
             try {
-                var paths = crossingCoverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
+                var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                     .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();
                 return paths.Any(path => path.Count >= 2) ? new CoverageRoutes(paths, mark) : null;
             } catch (Exception e) {
                 PatcherLog.Debug("Couldn't draw the current detection routes: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
-        }
-
-        void ShowAppliedCoverageRoutes(object target, string circuit) =>
-            appliedCoverageRoutes = ReadCoverageRoutes(target, circuit, CommandBand.WorldMark.Relation);
-
-        CoverageRoutes ShownCoverageRoutes() {
-            if (inspectorTab.Value != ConnectionsTab || presentation.Compact || FileLocked || guided.Enabled || inventory?.IsStale == true) return null;
-            if (preparedCoverage?.Matches(coverageFields) == true) return preparedCoverage.Routes;
-            return appliedCoverageRoutes?.Current == true ? appliedCoverageRoutes : null;
         }
     }
 }
