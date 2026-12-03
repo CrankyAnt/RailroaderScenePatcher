@@ -259,13 +259,6 @@ namespace RailroaderScenePatcher.Core {
             return false;
         }
     }
-    // A scene whose objects can hold explicit relationships. Check runs before any mutation of the operation.
-    public interface IRelationshipScene {
-        // Throws when the state holds a relationship the object does not support, a relationship target that does not
-        // resolve uniquely, or a setting the object's relationships make unsupported, such as an explicit enable of an
-        // object whose activity follows a track group.
-        void CheckRelationships(object target, ObjectState state);
-    }
     // The group-driven activity of a marker object: its TrackRelativePosition subscribes to the track graph's group
     // event for the bound segment's group and activates or deactivates the object with that group. The explicit-disable
     // hold replaces the native activation step and keeps the object inactive.
@@ -359,26 +352,6 @@ namespace RailroaderScenePatcher.Core {
     public interface IModObjectMarkers {
         bool IsModObject(object marker);
     }
-    // A capability whose scene markers can take a replacement ID.
-    public interface IMarkerIdScene {
-        // The scene markers and registrations other than the target that use the id, by name.
-        IReadOnlyList<string> MarkerIdUsers(object target, string id);
-        // Whether applying this state to the marker rewrites its registration, which a duplicate marker ID refuses:
-        // a setting of its activity, binding or track following, or any setting while a dependent cache such as a map
-        // label's track group disagrees with its location.
-        bool RewritesRegistration(object target, ObjectState state);
-        // Why the marker cannot take this replacement ID in the world as it is, or null, as the edit checks it before
-        // mutation. The target's own claim is excluded from the availability check.
-        string MarkerIdRefusal(object target, string id);
-        // Why a mod object made from the source cannot hold the id as its own marker ID, or null: the id passes the
-        // rules of a replacement ID, differs from the source's and no scene marker, registration or map object uses it.
-        string NewMarkerIdRefusal(object source, string id);
-    }
-    internal interface IMarkerIdReadouts {
-        void PreflightMarkerId(object target, string id);
-        string MarkerIdRefusal(object target, string id, out string windowReason);
-        string NewMarkerIdRefusal(object source, string id, out string windowReason);
-    }
     // The rules of a replacement ID, which repairs a duplicate marker ID: one holder takes an id that is not empty,
     // does not begin with a prefix the game uses for its own registrations, and that no other scene marker, graph
     // registration or map object of the map context uses. Lua scripts and third-party mods that look a marker up by id
@@ -423,15 +396,13 @@ namespace RailroaderScenePatcher.Core {
         internal static string WindowClearRefusal(string id, string user) => ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Observed)
             + " is also used by " + UserReadout(user) + ", so this marker's activity, binding, and track-following settings need its replacement ID. " + WindowGuidance.ClearSettingsFirst;
 
-        internal static string CheckUse(IMarkerIdScene scene, object target, string id, out string windowReason) {
-            if (scene is IMarkerIdReadouts readouts) return readouts.MarkerIdRefusal(target, id, out windowReason);
-            windowReason = null;
-            return scene == null ? NotSupported : scene.MarkerIdRefusal(target, id);
+        internal static string CheckUse(SceneTargetHandler scene, object target, string id, out string windowReason) {
+            if (scene == null || !scene.SupportsMarkerId) { windowReason = null; return NotSupported; }
+            return scene.MarkerIdRefusal(target, id, out windowReason);
         }
-        internal static string CheckNewUse(IMarkerIdScene scene, object source, string id, out string windowReason) {
-            if (scene is IMarkerIdReadouts readouts) return readouts.NewMarkerIdRefusal(source, id, out windowReason);
-            windowReason = null;
-            return scene == null ? NotSupported : scene.NewMarkerIdRefusal(source, id);
+        internal static string CheckNewUse(SceneTargetHandler scene, object source, string id, out string windowReason) {
+            if (scene == null || !scene.SupportsMarkerId) { windowReason = null; return NotSupported; }
+            return scene.NewMarkerIdRefusal(source, id, out windowReason);
         }
 
         // A generated replacement ID: letters and digits only, so it passes Problem, in GeneratedLength characters. With
@@ -468,13 +439,9 @@ namespace RailroaderScenePatcher.Core {
     // Repairs, replaces and detaches the location relationship of a Generic track marker together with its graph
     // registration, and places or enables the marker object. A relationship edit never moves the object:
     // placement stays a separate, independently set value.
-    public sealed class TrackMarkerScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IMarkerIdReadouts, IFramedScene, IRecordedPlacementScene, IRetainedScene {
+    public sealed class TrackMarkerScene : SceneTargetHandler {
         public const string Structure = "track-marker-v1", RequiredVersion = "0.5.0";
         readonly MarkerRelationship relationship;
-        // The scene ground masks at and below a marker object, such as the Hemingway station, whose track marker stands
-        // on the root of its building: a move of the marker rebuilds them, a mask that flattens the terrain height
-        // included.
-        readonly MaskFollowing masks;
         // The markers whose track sets their place, shared with the group capability: a marker with a track-following
         // placement stays on its track point when its group moves.
         readonly ITrackMarkerWorld world;
@@ -482,57 +449,56 @@ namespace RailroaderScenePatcher.Core {
         ITrackMarkerGroupWorld groups;
         PartHolds holds;
         static readonly Placement Origin = new Placement(new double[3], new double[] { 0, 0, 0, 1 });
-        public TrackMarkerScene(ITrackMarkerWorld world, Capability capability, GroundMasks masks = null, TrackPlacedObjects placed = null) {
-            relationship = new MarkerRelationship(world, Structure, null); Capability = capability; this.masks = new MaskFollowing(masks); this.world = world; this.placed = placed;
+        public TrackMarkerScene(ITrackMarkerWorld world, Capability capability, GroundMasks masks = null, TrackPlacedObjects placed = null) : base(masks) {
+            relationship = new MarkerRelationship(world, Structure, null); Capability = capability; this.world = world; this.placed = placed;
         }
-        // Gives a capability built before the world's ground masks existed, as for a new game's start, those masks. A
-        // capability that already has masks keeps them.
-        public void UseMasks(GroundMasks value) => masks.Use(value);
         // Groups are prepared at world load. Early marker checks can run before the group world exists.
         public void UseGroups(ITrackMarkerGroupWorld world, PartHolds partHolds) {
             groups = world;
             holds = partHolds;
         }
         internal object GroupOf(object target) => groups?.MarkerGroup(target);
+        internal override object MarkerGroup(object target) => GroupOf(target);
+        public override bool SupportsSeparatePart => true;
+        public override bool SupportsMarkerId => true;
+        public override bool HasPlacementPreflight => true;
         IPartMembershipWorld Membership => groups as IPartMembershipWorld;
         object PartGroupOf(object target) => Membership?.PartGroup(target) ?? GroupOf(target);
-        public Placement FramePlacement(object target) => PartGroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
-        public Placement Recorded(object target, Placement inMap) {
+        public override Placement FramePlacement(object target) => PartGroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
+        public override Placement Recorded(object target, Placement inMap) {
             var group = PartGroupOf(target);
             return group == null ? inMap : OwnPlacement.Recorded(groups, holds, target, group, inMap, Membership?.IsSeparatePart(target) == true);
         }
-        public Placement InMap(object target, Placement recorded) {
+        public override Placement InMap(object target, Placement recorded) {
             var group = recorded?.SeparatePart == false ? PartGroupOf(target) : GroupOf(target);
             return group == null || placed?.Contains(target) == true ? recorded : OwnPlacement.InMap(groups, holds, group, recorded);
         }
-        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
-        public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
-        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
-        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
-        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
-        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
-        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
-        public DependentOutput Output(object target) => masks.Output(target);
-        public void RetryOutput(object target) => masks.RetryOutput(target);
-        public IEnumerable<string> MapIds => relationship.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) => relationship.Resolve(identity);
-        public bool StillIdentifies(object target, TargetIdentity identity) => relationship.StillIdentifies(target, identity);
-        public void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, "Track.TrackMarker", RequiredVersion);
-        public void Preflight(object target) => relationship.Preflight(target);
-        public void CheckRelationships(object target, ObjectState state) {
+        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
+        public override bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
+        public override string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public override string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        internal override void PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
+        internal override string MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
+        public override IEnumerable<string> MapIds => relationship.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => relationship.Resolve(identity);
+        public override bool StillIdentifies(object target, TargetIdentity identity) => relationship.StillIdentifies(target, identity);
+        public override void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, "Track.TrackMarker", RequiredVersion);
+        public override void Preflight(object target) => relationship.Preflight(target);
+        public override void CheckRelationships(object target, ObjectState state) {
             relationship.CheckRelationships(target, state);
             OwnPlacement.CheckMembership(groups, target, state?.Placement);
         }
-        internal void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
+        internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
             relationship.CheckRelationships(target, state, priorRenames);
         sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Authored; internal bool? Membership; }
-        public object Capture(object target) => new Taken {
+        public override object Capture(object target) => new Taken {
             Inner = relationship.Capture(target), Placed = placed?.Contains(target) == true,
             Group = holds?.GroupOf(target), Held = holds?.Of(target), Authored = holds?.AuthoredOf(target), Membership = Membership?.PartMembership(target)
         };
-        public ObjectState Read(object target) {
+        public override ObjectState Read(object target) {
             var state = relationship.Read(target);
             var group = GroupOf(target);
             if (placed?.Contains(target) == true) return state;
@@ -541,7 +507,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // The applied state decides whether the track sets the marker's place from now on: only a track-following
         // placement does; a fixed placement or none leaves the marker's place to its object.
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             var desired = state.Placement;
             OwnPlacement.ApplyMembership(groups, target, desired);
             var group = desired == null ? null : PartGroupOf(target);
@@ -552,41 +518,41 @@ namespace RailroaderScenePatcher.Core {
                 authored = holds.AuthoredOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
                 if (!separate) state = state.At(OwnPlacement.InMap(groups, holds, group, desired));
             }
-            masks.Write(target, () => relationship.Apply(target, state));
+            Masks.Write(target, () => relationship.Apply(target, state));
             if (desired == null) return;
             holds?.Set(target, authored == null ? null : desired, group, authored, separatePart: separate);
             placed?.Set(target, world, desired.Following != null);
         }
-        public void ApplyFollowUpdate(object target, ObjectState state) {
-            masks.Write(target, () => relationship.Apply(target, state, true));
+        public override void ApplyFollowUpdate(object target, ObjectState state) {
+            Masks.Write(target, () => relationship.Apply(target, state, true));
             placed?.Set(target, world, state?.Placement?.Following != null);
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var taken = (Taken)snapshot;
             Membership?.SetPartMembership(target, taken.Membership);
-            var restored = masks.Restore(target, () => relationship.Restore(target, taken.Inner));
+            var restored = Masks.Restore(target, () => relationship.Restore(target, taken.Inner));
             holds?.Set(target, taken.Held, taken.Group, taken.Authored, separatePart: Membership?.IsSeparatePart(target) == true);
             placed?.Set(target, world, taken.Placed);
             return restored;
         }
-        public void Release(object target) {
+        public override void Release(object target) {
             Membership?.SetPartMembership(target, null);
             holds?.Set(target, null);
             placed?.Set(target, world, false);
         }
-        public bool Unsettled(object target) => false;
+        public override bool Unsettled(object target) => false;
     }
     // State that a marker's consumer derives from the marker's location and the object's placement, such as generated geometry.
-    internal interface IMarkerConsumer {
-        object Capture(object target);
+    internal abstract class MarkerConsumer {
+        public abstract object Capture(object target);
         // Brings the derived state up to date with the current location and placement. A following object's placement follows
         // a track, so its derived state also follows that track's shape; an explicit application, such as an edit or a
         // removal, also brings derived state up to date with a track shape it recorded.
-        void Refresh(object target, bool resolvable, bool following, bool explicitApply);
+        public abstract void Refresh(object target, bool resolvable, bool following, bool explicitApply);
         // Why the derived state disagrees with the current location and placement, or null.
-        string Problem(object target, bool resolvable, bool following, bool explicitApply);
+        public abstract string Problem(object target, bool resolvable, bool following, bool explicitApply);
         // Why the restored derived state differs from the captured one, or null.
-        string Restored(object target, object captured);
+        public abstract string Restored(object target, object captured);
     }
     // The shared relationship of a track-marker object: the serialized location, its graph registration, the object's
     // placement and activity, and an optional consumer of the location.
@@ -595,10 +561,10 @@ namespace RailroaderScenePatcher.Core {
         sealed class Snapshot { internal TrackLocation Location; internal double[] Position, Rotation; internal bool Active, Held; internal object Consumer; internal string Id; }
         readonly ITrackMarkerWorld world;
         readonly string structure;
-        readonly IMarkerConsumer consumer;
+        readonly MarkerConsumer consumer;
         // The marker IDs of the world, whether or not its markers take a replacement ID.
         readonly IMarkerIdWorld ids;
-        internal MarkerRelationship(ITrackMarkerWorld world, string structure, IMarkerConsumer consumer) {
+        internal MarkerRelationship(ITrackMarkerWorld world, string structure, MarkerConsumer consumer) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             this.structure = structure;
             this.consumer = consumer;

@@ -51,64 +51,61 @@ namespace RailroaderScenePatcher.Core {
     // as for a Generic track marker. Physical placement and binding stay separate settings. The post keeps its model,
     // mile value and display, and the origin cache keeps its entry: every write is checked against the state before it,
     // and a difference fails the write, which the engine then restores.
-    public sealed class MilepostScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IDependentOutputScene, IMarkerIdScene, IMarkerIdReadouts {
+    public sealed class MilepostScene : SceneTargetHandler {
         public const string Structure = "milepost-v1", RequiredVersion = VersionRequirement.Delivery, Component = "Helpers.MilePost";
         readonly MarkerRelationship relationship;
         readonly IMilepostWorld world;
-        // The scene ground masks at and below the post: they move with it, a mask that flattens the terrain height included.
-        readonly MaskFollowing masks;
-        public MilepostScene(IMilepostWorld world, Capability capability, GroundMasks masks = null) {
+        public MilepostScene(IMilepostWorld world, Capability capability, GroundMasks masks = null) : base(masks) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             relationship = new MarkerRelationship(world, Structure, new Preserved(world));
-            Capability = capability; this.masks = new MaskFollowing(masks);
+            Capability = capability;
         }
         // A milepost that is a mod object holds a marker ID of its own and takes a replacement ID; a milepost of the map
         // takes none.
-        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
-        public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
-        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
-        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
-        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => Preflight(target, id);
-        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
-        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
-        public DependentOutput Output(object target) => masks.Output(target);
-        public void RetryOutput(object target) => masks.RetryOutput(target);
-        public void UseMasks(GroundMasks value) => masks.Use(value);
-        public IEnumerable<string> MapIds => relationship.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Component == Component ? relationship.Resolve(identity) : Array.Empty<object>();
-        public bool StillIdentifies(object target, TargetIdentity identity) => identity.Component == Component && relationship.StillIdentifies(target, identity);
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, Component, RequiredVersion);
+        public override bool SupportsMarkerId => true;
+        public override bool HasPlacementPreflight => true;
+        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
+        public override bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state);
+        public override string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public override string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        internal override void PreflightMarkerId(object target, string id) => Preflight(target, id);
+        internal override string MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
+        public override IEnumerable<string> MapIds => relationship.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Component == Component ? relationship.Resolve(identity) : Array.Empty<object>();
+        public override bool StillIdentifies(object target, TargetIdentity identity) => identity.Component == Component && relationship.StillIdentifies(target, identity);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, Component, RequiredVersion);
         // A milepost that is a mod object is never the origin of its prefix: the game takes the first post with the
         // origin flag that it finds for a prefix as that prefix's origin, so a second one would change a game scene object's
         // role. The host clears the flag on the copy (ModObjects.NotCopied); a mod object that still holds it is refused.
         public const string ModObjectOrigin = "A copied milepost can't be the origin for its prefix.";
-        public void Preflight(object target) => Preflight(target, null);
+        public override void Preflight(object target) => Preflight(target, null);
         void Preflight(object target, string id) {
             relationship.Preflight(target, id);
             if (world is IModObjectMarkers made && made.IsModObject(target) && world.Milepost(target).Origin) throw new InvalidOperationException(ModObjectOrigin);
         }
-        public void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
-        public void CheckRelationships(object target, ObjectState state) => relationship.CheckRelationships(target, state);
-        public object Capture(object target) => relationship.Capture(target);
-        public ObjectState Read(object target) => relationship.Read(target);
-        public void Apply(object target, ObjectState state) => Checked(target, () => relationship.Apply(target, state));
-        public void ApplyFollowUpdate(object target, ObjectState state) => Checked(target, () => relationship.Apply(target, state, true));
-        public bool Restore(object target, object snapshot) => masks.Restore(target, () => relationship.Restore(target, snapshot));
+        public override void PreflightPlacement(object target) => relationship.PreflightPlacement(target);
+        public override void CheckRelationships(object target, ObjectState state) => relationship.CheckRelationships(target, state);
+        public override object Capture(object target) => relationship.Capture(target);
+        public override ObjectState Read(object target) => relationship.Read(target);
+        public override void Apply(object target, ObjectState state) => Checked(target, () => relationship.Apply(target, state));
+        public override void ApplyFollowUpdate(object target, ObjectState state) => Checked(target, () => relationship.Apply(target, state, true));
+        public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => relationship.Restore(target, snapshot));
         void Checked(object target, Action write) {
             var before = world.Milepost(target);
-            masks.Write(target, write);
+            Masks.Write(target, write);
             var difference = world.Milepost(target).Difference(before);
             if (difference != null) throw new InvalidOperationException("The milepost edit changed a value that must stay unchanged: " + difference);
         }
         // The preserved milepost state is captured with the marker state, and restoration verifies that it returned.
-        sealed class Preserved : IMarkerConsumer {
+        sealed class Preserved : MarkerConsumer {
             readonly IMilepostWorld world;
             internal Preserved(IMilepostWorld world) { this.world = world; }
-            public object Capture(object target) => world.Milepost(target);
-            public void Refresh(object target, bool resolvable, bool following, bool explicitApply) { }
-            public string Problem(object target, bool resolvable, bool following, bool explicitApply) => null;
-            public string Restored(object target, object captured) => world.Milepost(target).Difference((MilepostState)captured);
+            public override object Capture(object target) => world.Milepost(target);
+            public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { }
+            public override string Problem(object target, bool resolvable, bool following, bool explicitApply) => null;
+            public override string Restored(object target, object captured) => world.Milepost(target).Difference((MilepostState)captured);
         }
     }
 }

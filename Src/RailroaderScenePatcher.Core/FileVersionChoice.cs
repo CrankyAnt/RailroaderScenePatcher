@@ -7,7 +7,11 @@ using System.Text;
 using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core {
-    public interface IVersionBackupStorage : IRecoveryStorage {
+    public interface IVersionBackupStorage {
+        // Copies the scene patch file's bytes beside it, verifies the copy and returns its path.
+        string BackupScenePatchFile();
+        // Whether the backup and the scene patch file both still hold the bytes the backup secured.
+        bool MatchesPatchBackup(string backup);
         string ReserveVersionBackup();
         string RelativeVersionBackup(string path);
         string BackupScenePatchFile(string path);

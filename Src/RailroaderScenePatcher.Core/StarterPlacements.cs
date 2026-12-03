@@ -113,22 +113,6 @@ namespace RailroaderScenePatcher.Core {
         public StarterTrackException(string reason, string windowReason = null) : base(reason) { WindowReason = windowReason; }
         internal string WindowReason { get; }
     }
-    // A scene that judges one modification together with the other modifications of its scene patch file: before a scene patch file's
-    // modifications are checked, the engine and the session give it the desired state of every object the scene patch file's
-    // other modifications set, and null afterwards.
-    public interface IPlannedStateScene {
-        void Plan(IReadOnlyDictionary<object, ObjectState> desired);
-    }
-    // The track as the game's car placement rule walks it. Positions are map coordinates.
-    public interface IStarterTrack {
-        // The location reached by moving the distance along the track from a location: a positive distance moves away from
-        // the location's end, a negative one towards it and on through the node at that end. A switch lined against the
-        // movement or the end of the track throws StarterTrackException with the game's reason.
-        TrackLocation Move(TrackLocation from, double distance);
-        // Why the game cannot place a car at the location, such as "Track not available.", or null.
-        string Unplaceable(TrackLocation at);
-        double[] Position(TrackLocation at);
-    }
     // One car placement's cut as the game places it: its front at the marker's track location and its length, the length
     // of its cars with the gaps between them. A null front is a marker whose track location does not resolve.
     public sealed class StarterCut {
@@ -149,7 +133,7 @@ namespace RailroaderScenePatcher.Core {
         // checks the location and moves 1.5 m back while the walked distance plus a step stays below the length; the
         // last location moves back by the remainder and is checked again. For a length of whole steps the remainder is 0,
         // so the game checks its last step twice and never the back end; this rule does the same.
-        public static IReadOnlyList<TrackLocation> Checked(IStarterTrack track, TrackLocation front, double length) {
+        public static IReadOnlyList<TrackLocation> Checked(IStarterPlacementWorld track, TrackLocation front, double length) {
             var found = new List<TrackLocation>();
             var at = front;
             var distance = (float)length;
@@ -163,9 +147,9 @@ namespace RailroaderScenePatcher.Core {
         }
         // The positions along a cut from its front to its back, every half metre: where its cars stand once placed. A
         // path that cannot be walked to its end stops there, and the error says why; it is null for a whole path.
-        public static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length, out string error) =>
+        public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length, out string error) =>
             Body(track, front, length, out error, out _);
-        static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length, out string error, out string windowError) {
+        static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length, out string error, out string windowError) {
             var points = new List<double[]>();
             error = null;
             windowError = null;
@@ -180,7 +164,7 @@ namespace RailroaderScenePatcher.Core {
             } catch (StarterTrackException e) { error = PatcherLog.Reason(e); windowError = e.WindowReason; }
             return points;
         }
-        public static IReadOnlyList<double[]> Body(IStarterTrack track, TrackLocation front, double length) => Body(track, front, length, out _);
+        public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length) => Body(track, front, length, out _);
         // Whether a car of a placed cut stands within the game's check radius of the point: within half a car's width
         // plus the radius beside the cut's path, or within the radius of its ends, and at most 4 m above or below.
         static bool Blocks(IReadOnlyList<double[]> body, double[] point) {
@@ -201,7 +185,7 @@ namespace RailroaderScenePatcher.Core {
         }
         static double Horizontal(double[] a, double[] b) { double dx = a[0] - b[0], dz = a[2] - b[2]; return Math.Sqrt(dx * dx + dz * dz); }
         // Why the cut fails the rule, or null: the game's reason, or the earlier cut it runs into.
-        static string Failure(IStarterTrack track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker, out string windowError) {
+        static string Failure(IStarterPlacementWorld track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker, out string windowError) {
             blocker = null;
             windowError = null;
             if (cut.Front == null) return "the marker's track location does not resolve to a track point.";
@@ -219,8 +203,8 @@ namespace RailroaderScenePatcher.Core {
         // Why the setup's cuts fail the rule where the marker's cut takes part, or null: the marker's own cut fails, or
         // another cut runs into it. A failure of another cut that the marker's cut does not cause belongs to that cut's
         // own marker. Each cut is checked against the cuts before it that passed.
-        public static string Problem(IStarterTrack track, IReadOnlyList<StarterCut> cuts, object marker) => Problem(track, cuts, marker, out _);
-        internal static string Problem(IStarterTrack track, IReadOnlyList<StarterCut> cuts, object marker, out string windowReason) {
+        public static string Problem(IStarterPlacementWorld track, IReadOnlyList<StarterCut> cuts, object marker) => Problem(track, cuts, marker, out _);
+        internal static string Problem(IStarterPlacementWorld track, IReadOnlyList<StarterCut> cuts, object marker, out string windowReason) {
             windowReason = null;
             var placed = new List<KeyValuePair<StarterCut, IReadOnlyList<double[]>>>();
             foreach (var cut in cuts) {

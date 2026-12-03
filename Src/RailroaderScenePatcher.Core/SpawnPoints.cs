@@ -148,36 +148,28 @@ namespace RailroaderScenePatcher.Core {
     }
     // Places and enables or disables a scene spawn point. The game reads its transform each time it starts, rescues or
     // teleports a player, so nothing else needs to follow; it has no renderer, collider or culling of its own.
-    public sealed class SpawnPointScene : IScene, IVersionedScene, IRelationshipScene, IDependentOutputScene {
+    public sealed class SpawnPointScene : SceneTargetHandler {
         readonly ISpawnPointWorld world;
-        // The scene ground masks at and below the spawn point: they move with it, a mask that flattens the terrain height
-        // included.
-        readonly MaskFollowing masks;
-        public SpawnPointScene(ISpawnPointWorld world, Capability capability, GroundMasks masks = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.masks = new MaskFollowing(masks); }
-        // Gives a capability built before the world's ground masks existed, as for a new game's start, those masks. A
-        // capability that already has masks keeps them.
-        public void UseMasks(GroundMasks value) => masks.Use(value);
-        public DependentOutput Output(object target) => masks.Output(target);
-        public void RetryOutput(object target) => masks.RetryOutput(target);
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public SpawnPointScene(ISpawnPointWorld world, Capability capability, GroundMasks masks = null) : base(masks) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; }
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != SpawnPoints.Component || (identity.Structure != null && identity.Structure != SpawnPoints.Structure)) return Array.Empty<object>();
             return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
             if (!GroupChecks.Finite(world.Observe(target).Placement)) throw new RefusalException(RefusalCode.State, "The spawn point's map coordinates are unavailable.");
         }
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Spawn points do not support track-marker relationships.");
             if (state?.Coverage != null) throw new InvalidOperationException("Spawn points do not support crossing-coverage relationships.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         }
-        public object Capture(object target) => world.Observe(target);
-        public ObjectState Read(object target) => world.Observe(target);
-        public void Apply(object target, ObjectState state) => masks.Write(target, () => Change(target, state));
+        public override object Capture(object target) => world.Observe(target);
+        public override ObjectState Read(object target) => world.Observe(target);
+        public override void Apply(object target, ObjectState state) => Masks.Write(target, () => Change(target, state));
         void Change(object target, ObjectState state) {
             var before = world.Observe(target);
             if (state.Placement != null) GroupChecks.CheckPlacement(state.Placement);
@@ -191,7 +183,7 @@ namespace RailroaderScenePatcher.Core {
             if (placement != null) world.SetPlacement(target, placement);
             if (!active && was != false) world.SetActive(target, false);
         }
-        public bool Restore(object target, object snapshot) => masks.Restore(target, () => Restored(target, snapshot));
+        public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, snapshot));
         bool Restored(object target, object snapshot) {
             var captured = (ObjectState)snapshot;
             try {
@@ -200,6 +192,6 @@ namespace RailroaderScenePatcher.Core {
                 return GroupChecks.SamePlacement(current.Placement, captured.Placement) && current.Active == captured.Active;
             } catch { return false; }
         }
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, SpawnPoints.Structure, SpawnPoints.Component, SpawnPoints.RequiredVersion);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, SpawnPoints.Structure, SpawnPoints.Component, SpawnPoints.RequiredVersion);
     }
 }

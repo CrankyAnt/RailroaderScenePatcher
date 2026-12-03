@@ -92,7 +92,7 @@ namespace RailroaderScenePatcher {
         // Where the target stands in map coordinates: an object with its own placement in a frame reads it as recorded there.
         Placement ShownPlacement() {
             var read = scene.Read(target).Placement;
-            var root = scene is IRecordedPlacementScene recorded ? recorded.InMap(target, read) : read;
+            var root = scene is SceneTargetHandler recorded ? recorded.InMap(target, read) : read;
             groupPiece = GroupPlacement.Read(target as GameObject, identity, trackPlaced);
             return DisplayPlacement(root);
         }

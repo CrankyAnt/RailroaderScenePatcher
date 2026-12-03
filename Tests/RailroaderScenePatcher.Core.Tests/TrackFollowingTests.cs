@@ -9,7 +9,8 @@ using RailroaderScenePatcher.Core;
 class TrackScene : Scene, ITrackPoseScene, ITargetLiveness {
     // Whether a target resolved earlier is still the object of its identity, answered without searching the scene.
     public Func<object, TargetIdentity, bool> Live;
-    public bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
+    public override bool HasLiveness => true;
+    public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
     public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
     public int PoseQueries;
     public TrackPose TrackPose(TrackAnchor anchor) {

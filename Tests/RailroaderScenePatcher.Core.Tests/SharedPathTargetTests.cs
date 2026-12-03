@@ -29,7 +29,8 @@ static class SharedPathTargetTests {
     // x/z.
     sealed class KeyedScene : Scene, ITargetKeyScene {
         public readonly Dictionary<object, TargetKey> Keys = new Dictionary<object, TargetKey>();
-        public TargetKey KeyOf(object target) => Keys.TryGetValue(target, out var key) ? key : null;
+        public override bool SupportsTargetKeys => true;
+        public override TargetKey KeyOf(object target) => Keys.TryGetValue(target, out var key) ? key : null;
         public Box Add(string path, double x, double z, string markerId = null) {
             var box = new Box { Position = new[] { x - Origin, 5, z }, Rotation = new[] { 0.0, 0, 0, 1 } };
             if (!Objects.TryGetValue(path, out var at)) Objects[path] = at = new List<object>();

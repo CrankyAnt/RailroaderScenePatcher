@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Core {
             inspected.Validate(scene, target, resolved[0]);
             // The snap works in map coordinates: an object with its own placement in a frame reads it as recorded there.
             var prior = scene.Read(resolved[0]).Placement;
-            if (scene is IRecordedPlacementScene recorded) prior = recorded.InMap(resolved[0], prior);
+            if (scene is SceneTargetHandler recorded) prior = recorded.InMap(resolved[0], prior);
             PatchEngine.CheckPlacement(prior.Position, prior.Rotation);
             var position = TrackSnapGeometry.Position(geometry, prior.Position);
             PatchEngine.CheckPlacement(position, prior.Rotation);

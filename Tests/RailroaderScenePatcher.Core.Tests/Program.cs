@@ -5,15 +5,19 @@ using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core;
 namespace UnityEngine { sealed class SerializeField : Attribute { } }
-class Scene : IScene, IInspectionScene, IMapPatchContext {
+abstract class TestSceneBase : SceneTargetHandler {
+    protected Capability capability = Capability.Unchecked;
+    public override Capability Capability => capability;
+}
+class Scene : TestSceneBase, IInspectionScene, IMapPatchContext {
     // The map patches in the map context, as while the native map editor edits a map patch.
     public string[] MapPatches = new string[0];
-    public IEnumerable<string> MapPatchIds => MapPatches;
+    public override IEnumerable<string> MapPatchIds => MapPatches;
     public Func<IEnumerable<SceneObservation>> Observations;
     public IEnumerable<SceneObservation> Discover() => Observations == null ? Array.Empty<SceneObservation>() : Observations();
-    public IEnumerable<string> MapIds => Maps;
+    public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };
-    public Capability Capability { get; set; } = Capability.Unchecked;
+    public new Capability Capability { get => capability; set => capability = value; }
     public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
     public double Origin = 100;
     public bool FailApply { get; set; }
@@ -22,18 +26,18 @@ class Scene : IScene, IInspectionScene, IMapPatchContext {
     public int ResolveCalls, MutationCalls;
     public readonly List<object> MutationLog = new List<object>();
     public Action BeforeCapture;
-    public IReadOnlyList<object> Resolve(TargetIdentity identity) { ResolveCalls++; return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>(); }
-    public void Preflight(object target) { }
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) { ResolveCalls++; return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>(); }
+    public override void Preflight(object target) { }
     public bool FailRead { get; set; }
     public int FailNextApplies;
     // The next write throws this exception after it changed the object, as a reflected game call throws.
     public Exception NextApplyFailure;
-    public object Capture(object target) { BeforeCapture?.Invoke(); var box = (Box)target; return new object[] { (double[])box.Position.Clone(), (double[])box.Rotation.Clone(), box.Active }; }
+    public override object Capture(object target) { BeforeCapture?.Invoke(); var box = (Box)target; return new object[] { (double[])box.Position.Clone(), (double[])box.Rotation.Clone(), box.Active }; }
     public Action BeforeRead;
-    public ObjectState Read(object target) { var hook = BeforeRead; BeforeRead = null; hook?.Invoke(); if (FailRead) throw new Exception("injected read"); var box = (Box)target; return new ObjectState(new Placement(new[] { box.Position[0] + Origin, box.Position[1], box.Position[2] }, (double[])box.Rotation.Clone()), box.Active); }
+    public override ObjectState Read(object target) { var hook = BeforeRead; BeforeRead = null; hook?.Invoke(); if (FailRead) throw new Exception("injected read"); var box = (Box)target; return new ObjectState(new Placement(new[] { box.Position[0] + Origin, box.Position[1], box.Position[2] }, (double[])box.Rotation.Clone()), box.Active); }
     // Refuses a write before it changes anything, such as a restoration that cannot start.
     public Func<ObjectState, bool> RefuseState;
-    public void Apply(object target, ObjectState state) {
+    public override void Apply(object target, ObjectState state) {
         MutationCalls++; MutationLog.Add(target); var box = (Box)target;
         if (RefuseState?.Invoke(state) == true) throw new Exception("injected refusal before the write");
         if (state.Placement != null) { box.Position = new[] { state.Placement.Position[0] - Origin, state.Placement.Position[1], state.Placement.Position[2] }; box.Rotation = (double[])state.Placement.Rotation.Clone(); }
@@ -42,7 +46,7 @@ class Scene : IScene, IInspectionScene, IMapPatchContext {
         if (NextApplyFailure != null) { var failure = NextApplyFailure; NextApplyFailure = null; throw failure; }
         if (FailApply || ReferenceEquals(target, FailingTarget)) throw new Exception("injected");
     }
-    public bool Restore(object target, object snapshot) { if (FailRestore) return false; var box = (Box)target; var placement = (object[])snapshot; box.Position = (double[])placement[0]; box.Rotation = (double[])placement[1]; box.Active = (bool)placement[2]; return true; }
+    public override bool Restore(object target, object snapshot) { if (FailRestore) return false; var box = (Box)target; var placement = (object[])snapshot; box.Position = (double[])placement[0]; box.Rotation = (double[])placement[1]; box.Active = (bool)placement[2]; return true; }
 }
 class Box { public double[] Position = new double[3], Rotation = new double[4]; public bool Active = true; public double X { get => Position[0]; set => Position[0] = value; } }
 // One peer's world state as the native entry point binds it: an adapter and its engine.

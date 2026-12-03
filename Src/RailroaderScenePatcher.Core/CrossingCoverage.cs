@@ -276,7 +276,7 @@ namespace RailroaderScenePatcher.Core {
     // whole (WholeMove): its masts with their lights and gates and its bell move together, and its pads and detection
     // spans stay where they are, so the coverage is the same before and after. Without a whole move the capability
     // moves no crossing.
-    public sealed class CrossingCoverageScene : IScene, IRelationshipScene, IVersionedScene, IRetainedScene, IDisposable, ICrossingBellChoiceScene, IDependentOutputScene {
+    public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         public const string Structure = "crossing-coverage-v1", RequiredVersion = VersionRequirement.Delivery, ComponentType = "Track.Crossings.GradeCrossingController";
         // The start of the ID of every span the patcher owns (NewId); CircuitSpanProblems.CircuitKey reads it back.
         internal const string OwnedPrefix = "CrankyAnt.ScenePatcher.";
@@ -300,23 +300,24 @@ namespace RailroaderScenePatcher.Core {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.setup = setup;
             this.bellChoice = bellChoice;
         }
-        IReadOnlyList<CrossingBellOption> ICrossingBellChoiceScene.BellOptions(object target) =>
+        public override bool SupportsCrossingBellChoice => true;
+        public override IReadOnlyList<CrossingBellOption> BellOptions(object target) =>
             bellChoice?.BellOptions(target) ?? Array.Empty<CrossingBellOption>();
         // The terrain output that follows a ground mask of the setup after a whole move, by the crossing controller.
-        public DependentOutput Output(object target) => setup?.Output(target) ?? DependentOutput.None;
-        public void RetryOutput(object target) => setup?.RetryOutput(target);
+        public override DependentOutput Output(object target) => setup?.Output(target) ?? DependentOutput.None;
+        public override void RetryOutput(object target) => setup?.RetryOutput(target);
         // Why a track-following placement of a crossing controller is refused before any change.
         public const string NoFollowing = "A grade-crossing setup uses fixed placement. Track-following placement does not apply to it";
         public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement and crossing relationships";
         // Whether a placement of a controller moves its setup as a whole; without it this capability moves no crossing.
         public bool MovesSetup => setup != null;
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Structure != null && identity.Structure != Structure) return Array.Empty<object>();
             return world.Resolve(identity) ?? Array.Empty<object>();
         }
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
         // Spans the patcher owns for the controller in this load, for inspection.
         public IReadOnlyList<object> OwnedSpans(object target) => baselines.TryGetValue(target, out var b) ? b.Owned.ToArray() : Array.Empty<object>();
         public IReadOnlyList<string> CoveredSegments(object target, string circuit = null) {
@@ -383,7 +384,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // Removes the spans the patcher owns for a crossing that no longer stands under its identity, and forgets the crossing.
         // The map's own detection spans and circuits stay in place. The next release retries any owned spans still registered.
-        public void Release(object target) {
+        public override void Release(object target) {
             if (!baselines.TryGetValue(target, out var baseline)) return;
             string problem = null;
             foreach (var span in baseline.Owned.ToList()) {
@@ -393,7 +394,7 @@ namespace RailroaderScenePatcher.Core {
             bellChoice?.SetBellDefinition(target, null);
             baselines.Remove(target);
         }
-        public bool Unsettled(object target) => world.Unsettled(target);
+        public override bool Unsettled(object target) => world.Unsettled(target);
         // Ends this state while the scene may stay, as a mod reload or unload without a scene unload would: every crossing it changed returns to
         // the map's own circuits and detection spans for that crossing, and the spans the patcher owns are removed, so a later state records the true native
         // coverage. A crossing that is gone or no longer conforms has nothing to return to; its owned spans are still removed.
@@ -412,7 +413,7 @@ namespace RailroaderScenePatcher.Core {
             }
             baselines.Clear();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var problem = world.PatternProblem(target);
             if (problem != null) throw new InvalidOperationException(problem);
             var baseline = BaselineOf(target);
@@ -423,7 +424,7 @@ namespace RailroaderScenePatcher.Core {
                     context + (readout ?? difference) + ". " + WindowGuidance.ReloadBeforeEditing);
             }
         }
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
             if (state.CrossingBell != null) {
                 if (bellChoice == null) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
@@ -487,8 +488,8 @@ namespace RailroaderScenePatcher.Core {
             if (TrackLocation.Same(range.From, range.To)) return "the selected track has no length";
             return null;
         }
-        public object Capture(object target) { var baseline = BaselineOf(target); return new Snapshot { Coverage = Observed(target, baseline), Setup = setup?.Capture(target), Bell = bellChoice?.BellDefinition(target) }; }
-        public ObjectState Read(object target) {
+        public override object Capture(object target) { var baseline = BaselineOf(target); return new Snapshot { Coverage = Observed(target, baseline), Setup = setup?.Capture(target), Bell = bellChoice?.BellDefinition(target) }; }
+        public override ObjectState Read(object target) {
             var baseline = BaselineOf(target);
             return new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target), null, Observed(target, baseline), null, bellChoice?.BellDefinition(target));
         }
@@ -514,7 +515,7 @@ namespace RailroaderScenePatcher.Core {
         SpanRange[] NativeRanges(object[] spans) {
             try { var read = spans.Select(world.Range).ToArray(); return read.Any(r => r == null) ? null : read; } catch (Exception) { return null; }
         }
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (setup == null && state.Placement != null && !Placements.Same(state.Placement, new Placement(world.Position(target), world.Rotation(target)))) throw new InvalidOperationException("Crossing coverage does not move the crossing");
             if (state.Active != null && state.Active.Value != world.Active(target)) throw new InvalidOperationException("Crossing coverage does not change the crossing's activity");
@@ -533,7 +534,7 @@ namespace RailroaderScenePatcher.Core {
                 bellChoice.SetBellDefinition(target, state.CrossingBell);
             }
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             try {
                 var baseline = BaselineOf(target);
                 var captured = (Snapshot)snapshot;

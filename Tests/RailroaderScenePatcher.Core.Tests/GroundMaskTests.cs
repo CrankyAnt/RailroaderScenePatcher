@@ -691,10 +691,10 @@ static class GroundMaskTests {
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
         var now = f.Scene.Read(f.Holder).Placement.Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
         Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, authored), family + ": the move carries the flattening mask to the holder's new place: " + outcome.Error);
-        var output = ((IDependentOutputScene)f.Scene).Output(f.Holder);
+        var output = ((SceneTargetHandler)f.Scene).Output(f.Holder);
         Assert(output.Outstanding.Count == 2 && output.Error == null, family + ": the terrain output at the old and the new place is reported: " + String.Join("; ", output.Outstanding));
         f.Terrain.BuildTiles(new[] { authored, now }); f.Masks.Poll();
-        Assert(((IDependentOutputScene)f.Scene).Output(f.Holder).Settled, family + ": the terrain output completes");
+        Assert(((SceneTargetHandler)f.Scene).Output(f.Holder).Settled, family + ": the terrain output completes");
         var g = Fresh();
         var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
         g.Terrain.FailRebuild = true;

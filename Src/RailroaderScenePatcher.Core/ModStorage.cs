@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Core {
         public virtual void CreateDirectory(string path) { Directory.CreateDirectory(path); }
     }
     // The two files of the edited mod that the patcher writes: Data/scene-patches.json and Info.json.
-    public sealed class ModStorage : IStorage, IRecoveryStorage, IVersionBackupStorage {
+    public sealed class ModStorage : IStorage, IVersionBackupStorage {
         public static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         readonly IModFiles files;
         readonly Action<string> patchWritten;

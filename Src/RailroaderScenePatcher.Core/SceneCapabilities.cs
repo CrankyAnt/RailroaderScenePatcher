@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core {
     public interface ITargetLiveness {
         bool IsLive(object target, TargetIdentity identity);
     }
-    public sealed class SceneCapabilities : IModObjectPartScene, ITargetKeyScene, IPadMarkerIdentityScene, IConstructionSegmentScene, IMarkerIdScene, IMarkerIdReadouts, IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IRelationshipScene, ITrackPoseScene, ITrackPointLookup, IDerivedStateScene, ITargetConfirmation, IPlacementPreflight, IFollowUpdateScene, IRetainedScene, ITargetLiveness, ITargetedInspectionScene, IPlannedStateScene, ICrossingBellChoiceScene, IFramedScene, IRecordedPlacementScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
+    public sealed class SceneCapabilities : SceneTargetHandler, IModObjectPartScene, ITargetKeyScene, IInspectionScene, ITrackPoseScene, ITrackPointLookup, ITargetLiveness, ITargetedInspectionScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
         // Supplied by the host: what builds and removes mod objects. Without it no mod object is built.
         public IModObjectScene ModObjectWorld { get; set; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) =>
@@ -43,25 +43,27 @@ namespace RailroaderScenePatcher.Core {
         }
         // Supplied by the host: the map patches in the map context, which only the native map editor's context holds.
         public Func<IEnumerable<string>> MapPatches { get; set; }
-        public IEnumerable<string> MapPatchIds => MapPatches?.Invoke() ?? Enumerable.Empty<string>();
+        public override IEnumerable<string> MapPatchIds => MapPatches?.Invoke() ?? Enumerable.Empty<string>();
         // The frame belongs to the adapter that resolved the object; an adapter without frames reports none.
-        public Placement FramePlacement(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is IFramedScene framed ? framed.FramePlacement(target) : null;
-        internal object MarkerGroup(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is TrackMarkerScene markers ? markers.GroupOf(target) : null;
+        public override Placement FramePlacement(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler framed ? framed.FramePlacement(target) : null;
+        internal override object MarkerGroup(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler handler ? handler.MarkerGroup(target) : null;
         // An object whose adapter records no own placement records its map placement.
-        public Placement Recorded(object target, Placement inMap) => target != null && owners.TryGetValue(target, out var owner) && owner is IRecordedPlacementScene recorded ? recorded.Recorded(target, inMap) : inMap;
-        public Placement InMap(object target, Placement recorded) => target != null && owners.TryGetValue(target, out var owner) && owner is IRecordedPlacementScene placed ? placed.InMap(target, recorded) : recorded;
+        public override Placement Recorded(object target, Placement inMap) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler recorded ? recorded.Recorded(target, inMap) : inMap;
+        public override Placement InMap(object target, Placement recorded) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler placed ? placed.InMap(target, recorded) : recorded;
         // The observation of one object, when the inspection source can make it.
         public SceneObservation Observe(object handle, TargetIdentity identity) {
             return inspection is ITargetedInspectionScene targeted ? targeted.Observe(handle, identity) : inspection?.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
         }
         // Supplied by the host: whether the object still exists at the identity's scene and path.
         public Func<object, TargetIdentity, bool> Live { get; set; }
-        public bool IsLive(object target, TargetIdentity identity) { return Live != null && target != null && Live(target, identity); }
+        public override bool HasLiveness => true;
+        public override bool IsLive(object target, TargetIdentity identity) { return Live != null && target != null && Live(target, identity); }
         // Supplied by the host: an object's key as the game gave it (ITargetKeyScene). Without it no keyed target matches.
         public Func<object, TargetKey> Keys { get; set; }
+        public override bool SupportsTargetKeys => true;
         // The placeholder of a capability whose game functions are missing matches any key, so a keyed target of it
         // fails with that reason, as an unkeyed one does.
-        public TargetKey KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
+        public override TargetKey KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
         // Supplied by the host: told of every object a capability resolves, before anything is applied to it.
         public Action<object> Resolved { get; set; }
         sealed class ByReference : IEqualityComparer<object> {
@@ -86,11 +88,11 @@ namespace RailroaderScenePatcher.Core {
         public TrackLocation TrackAt(double[] position) => TrackLookup?.TrackAt(position);
         public TrackPose TrackPose(TrackAnchor anchor) => (Tracks ?? throw new InvalidOperationException("Track-following placement is unavailable: the track graph is not available")).TrackPose(anchor);
         public void Add(IScene capability) { capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability))); }
-        internal ExistingEquipmentScene MastCapability => capabilities.OfType<ExistingEquipmentScene>().FirstOrDefault(capability => capability.HandlesMasts);
+        internal SceneTargetHandler MastCapability => capabilities.OfType<SceneTargetHandler>().FirstOrDefault(capability => capability.HandlesMasts);
         // Records a capability whose required game functions are missing. Targets naming its structure fail with the reason.
         public void AddUnavailable(string structure, string reason) { unavailable[structure] = new Unavailable { Structure = structure, Reason = reason }; }
-        public IEnumerable<string> MapIds => mapIds();
-        public Capability Capability {
+        public override IEnumerable<string> MapIds => mapIds();
+        public override Capability Capability {
             get {
                 var available = capabilities.Where(c => c.Capability != Capability.Incompatible).ToList();
                 if (available.Count == 0) return Capability.Incompatible;
@@ -98,11 +100,16 @@ namespace RailroaderScenePatcher.Core {
             }
         }
         public IEnumerable<SceneObservation> Discover() => inspection == null ? Enumerable.Empty<SceneObservation>() : inspection.Discover();
+        public override bool AcceptsPadMarkerId => true;
+        public override bool HasPlacementPreflight => true;
+        public override bool SupportsMarkerId => true;
+        public override bool SupportsCrossingBellChoice => true;
+        internal override bool UsesPlannedState => capabilities.OfType<SceneTargetHandler>().Any(h => h.UsesPlannedState);
         // A pad marker ID is resolved only by a capability that accepts it, so no other capability matches the path alone.
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             var found = new List<object>();
             foreach (var capability in capabilities) {
-                if (identity.PadMarkerId != null && !(capability is IPadMarkerIdentityScene)) continue;
+                if (identity.PadMarkerId != null && !(capability is SceneTargetHandler pad && pad.AcceptsPadMarkerId)) continue;
                 foreach (var item in capability.Resolve(identity) ?? Array.Empty<object>()) {
                     // An object claimed by two capabilities appears twice and stays ambiguous.
                     if (item != null) { owners[item] = capability; Resolved?.Invoke(item); }
@@ -113,9 +120,9 @@ namespace RailroaderScenePatcher.Core {
             return found;
         }
         // The structure picks the capability that judges a pad marker ID; without one, the first that accepts the identity.
-        public string PadMarkerRefusal(TargetIdentity identity) {
+        public override string PadMarkerRefusal(TargetIdentity identity) {
             if (identity?.PadMarkerId == null) return null;
-            var accepting = capabilities.OfType<IPadMarkerIdentityScene>().ToArray();
+            var accepting = capabilities.OfType<SceneTargetHandler>().Where(c => c.AcceptsPadMarkerId).ToArray();
             if (accepting.Length == 0) return TargetIdentity.PadMarkerNotAccepted;
             var refusals = accepting.Select(c => c.PadMarkerRefusal(identity)).ToArray();
             return refusals.Any(r => r == null) ? null : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted) ?? TargetIdentity.PadMarkerNotAccepted;
@@ -126,13 +133,12 @@ namespace RailroaderScenePatcher.Core {
             if (owner.Capability == Capability.Incompatible) throw new InvalidOperationException("The patcher cannot edit this object on this game build. " + PatcherLog.ReportToAuthor);
             return owner;
         }
-        public void Preflight(object target) { Owner(target).Preflight(target); }
-        internal TrackMarkerScene GenericMarkerScene(object target) => Owner(target) as TrackMarkerScene;
-        internal bool IsCrossingPad(object target) => owners.TryGetValue(target, out var owner) && owner is CrossingPadScene;
+        public override void Preflight(object target) { Owner(target).Preflight(target); }
+        internal override bool IsCrossingPad(object target) => owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler handler && handler.IsCrossingPad(target);
         // The adapter that resolved the object releases its own state for it; the object then has no owner.
-        public void Release(object target) {
+        public override void Release(object target) {
             if (target == null || !owners.TryGetValue(target, out var owner)) return;
-            (owner as IRetainedScene)?.Release(target);
+            (owner as SceneTargetHandler)?.Release(target);
             owners.Remove(target);
         }
         // Ends every capability that holds state over the scene, such as owned crossing spans, when the patcher state ends.
@@ -140,78 +146,74 @@ namespace RailroaderScenePatcher.Core {
             foreach (var capability in capabilities.OfType<IDisposable>().ToArray()) { try { capability.Dispose(); } catch { } }
             owners.Clear();
         }
-        public bool Unsettled(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is IRetainedScene retained && retained.Unsettled(target);
+        public override bool Unsettled(object target) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler retained && retained.Unsettled(target);
         // Throws the incompatibility of a capability whose game functions are missing, when the target is its placeholder.
         internal void CheckAvailable(object target) { if (target is Unavailable) Owner(target); }
-        public object Capture(object target) => Owner(target).Capture(target);
-        public ObjectState Read(object target) => Owner(target).Read(target);
-        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
-        public bool RewritesRegistration(object target, ObjectState state) => Owner(target) is IMarkerIdScene ids && ids.RewritesRegistration(target, state);
-        public string MarkerIdRefusal(object target, string id) => Owner(target) is IMarkerIdScene ids ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
-        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) {
+        public override object Capture(object target) => Owner(target).Capture(target);
+        public override ObjectState Read(object target) => Owner(target).Read(target);
+        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
+        public override bool RewritesRegistration(object target, ObjectState state) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId && ids.RewritesRegistration(target, state);
+        public override string MarkerIdRefusal(object target, string id) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
+        internal override void PreflightMarkerId(object target, string id) {
             var owner = Owner(target);
-            if (owner is IMarkerIdReadouts markers) markers.PreflightMarkerId(target, id);
+            if (owner is SceneTargetHandler markers) markers.PreflightMarkerId(target, id);
             else owner.Preflight(target);
         }
-        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) =>
-            ReplacementMarkerIds.CheckUse(Owner(target) as IMarkerIdScene, target, id, out windowReason);
+        internal override string MarkerIdRefusal(object target, string id, out string windowReason) =>
+            ReplacementMarkerIds.CheckUse(Owner(target) as SceneTargetHandler, target, id, out windowReason);
         // An identical instance that stands in for a missing original was resolved by no capability: the marker ID
         // capabilities read the ids of every scene marker alike, so the first of them checks it.
-        IMarkerIdScene NewMarkerIdScene(object source) =>
-            source != null && owners.TryGetValue(source, out var owner) ? owner as IMarkerIdScene : capabilities.OfType<IMarkerIdScene>().FirstOrDefault();
-        public string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out _);
-        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) =>
+        SceneTargetHandler NewMarkerIdScene(object source) =>
+            source != null && owners.TryGetValue(source, out var owner) ? owner as SceneTargetHandler : capabilities.OfType<SceneTargetHandler>().FirstOrDefault(h => h.SupportsMarkerId);
+        public override string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out _);
+        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) =>
             ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out windowReason);
-        public void Apply(object target, ObjectState state) { Owner(target).Apply(target, state); }
-        public bool Restore(object target, object snapshot) => Owner(target).Restore(target, snapshot);
+        public override void Apply(object target, ObjectState state) { Owner(target).Apply(target, state); }
+        public override bool Restore(object target, object snapshot) => Owner(target).Restore(target, snapshot);
         // Relationships belong to the adapter that resolved the object; an adapter without them refuses any relationship.
-        public void CheckRelationships(object target, ObjectState state) {
+        internal override void ValidateRelationships(object target, ObjectState state) {
             var owner = Owner(target);
-            if (state?.Placement?.SeparatePart != null && !(owner is ChildObjects || owner is SceneObjects || owner is ExistingEquipmentScene || owner is TrackMarkerScene))
-                throw new InvalidPatchDefinitionException(OwnPlacement.MembershipUnsupported);
-            // Only a capability that holds the relationship accepts construction segments.
-            if (state?.Segments != null && !(owner is IConstructionSegmentScene)) throw new InvalidPatchDefinitionException(ConstructionSegmentRule.NoRelationship);
-            // Only the generic track markers take a replacement ID.
-            if (state?.MarkerId != null && !(owner is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported, refusalCode: RefusalCode.Replacement);
-            if (state?.PadLength != null && !(owner is CrossingPadScene)) throw new InvalidPatchDefinitionException(CrossingPadScene.LengthOnlyForPads);
-            if (state?.CrossingBell != null && !(owner is ICrossingBellChoiceScene)) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
-            if (owner is IRelationshipScene relationships) { relationships.CheckRelationships(target, state); return; }
-            if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
-            if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
-            if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
+            if (owner is SceneTargetHandler handler) { handler.ValidateRelationships(target, state); return; }
+            base.ValidateRelationships(target, state);
         }
-        IReadOnlyList<CrossingBellOption> ICrossingBellChoiceScene.BellOptions(object target) =>
-            Owner(target) is ICrossingBellChoiceScene bell ? bell.BellOptions(target) : Array.Empty<CrossingBellOption>();
+        public override void CheckRelationships(object target, ObjectState state) => ValidateRelationships(target, state);
+        internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) {
+            var owner = Owner(target);
+            if (owner is SceneTargetHandler handler) { handler.CheckEarlyRelationships(target, state, priorRenames); return; }
+            base.ValidateRelationships(target, state);
+        }
+        public override IReadOnlyList<CrossingBellOption> BellOptions(object target) =>
+            Owner(target) is SceneTargetHandler bell && bell.SupportsCrossingBellChoice ? bell.BellOptions(target) : Array.Empty<CrossingBellOption>();
         // Only the adapter that resolved the object can confirm it; an object no adapter resolved is not confirmed.
-        public bool StillIdentifies(object target, TargetIdentity identity) =>
-            target != null && owners.TryGetValue(target, out var owner) && owner.Capability != Capability.Incompatible && owner is ITargetConfirmation confirmation && confirmation.StillIdentifies(target, identity);
+        public override bool StillIdentifies(object target, TargetIdentity identity) =>
+            target != null && owners.TryGetValue(target, out var owner) && owner.Capability != Capability.Incompatible && owner is SceneTargetHandler confirmation && confirmation.StillIdentifies(target, identity);
         // An adapter without a follow update applies the state as an edit.
-        public void ApplyFollowUpdate(object target, ObjectState state) { var owner = Owner(target); if (owner is IFollowUpdateScene follow) follow.ApplyFollowUpdate(target, state); else owner.Apply(target, state); }
+        public override void ApplyFollowUpdate(object target, ObjectState state) { var owner = Owner(target); if (owner is SceneTargetHandler follow) follow.ApplyFollowUpdate(target, state); else owner.Apply(target, state); }
         // An adapter without a placement preflight takes its full preflight.
-        public void PreflightPlacement(object target) { var owner = Owner(target); if (owner is IPlacementPreflight placement) placement.PreflightPlacement(target); else owner.Preflight(target); }
+        public override void PreflightPlacement(object target) { var owner = Owner(target); if (owner is SceneTargetHandler placement) placement.PreflightPlacement(target); else owner.Preflight(target); }
         // Derived state belongs to the adapter that resolved the object; an adapter without it reports none.
-        public string DerivedProblem(object target, ObjectState desired) => Owner(target) is IDerivedStateScene derived ? derived.DerivedProblem(target, desired) : null;
+        public override string DerivedProblem(object target, ObjectState desired) => Owner(target) is SceneTargetHandler derived ? derived.DerivedProblem(target, desired) : null;
         // Dependent output belongs to the adapter that resolved the object; an adapter without it reports none.
-        public DependentOutput Output(object target) {
-            if (target == null || target is Unavailable || !owners.TryGetValue(target, out var owner) || !(owner is IDependentOutputScene dependent)) return DependentOutput.None;
+        public override DependentOutput Output(object target) {
+            if (target == null || target is Unavailable || !owners.TryGetValue(target, out var owner) || !(owner is SceneTargetHandler dependent)) return DependentOutput.None;
             return dependent.Output(target) ?? DependentOutput.None;
         }
-        public void RetryOutput(object target) { if (Owner(target) is IDependentOutputScene dependent) dependent.RetryOutput(target); }
+        public override void RetryOutput(object target) { if (Owner(target) is SceneTargetHandler dependent) dependent.RetryOutput(target); }
         // Every adapter that judges a modification with its scene patch file receives the desired states of the objects it resolved.
-        public void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
-            foreach (var adapter in capabilities.OfType<IPlannedStateScene>())
+        public override void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
+            foreach (var adapter in capabilities.OfType<SceneTargetHandler>().Where(h => h.UsesPlannedState))
                 adapter.Plan(desired?.Where(pair => pair.Key != null && owners.TryGetValue(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, new ByReference()));
         }
         // A crossing pad's binding from end a, or the original location for any other adapter.
-        public TrackLocation StoredBinding(object target, TrackLocation location) =>
-            Owner(target) is CrossingPadScene pad ? pad.StoredLocation(location) : location;
+        public override TrackLocation StoredBinding(object target, TrackLocation location) =>
+            Owner(target) is SceneTargetHandler handler ? handler.StoredBinding(target, location) : location;
         // The cut the starter placement capability that resolved the object would place at the location; empty for any other object.
-        public IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) =>
-            Owner(target) is StarterPlacementScene starter ? starter.CutPath(target, location) : Array.Empty<double[]>();
+        public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) =>
+            Owner(target) is SceneTargetHandler handler ? handler.StarterCut(target, location) : Array.Empty<double[]>();
         // The highest version any adapter requires for the target.
-        public string MinimumPatcherVersion(TargetIdentity target) {
+        public override string MinimumPatcherVersion(TargetIdentity target) {
             string minimum = null;
-            foreach (var versioned in capabilities.OfType<IVersionedScene>()) {
+            foreach (var versioned in capabilities.OfType<SceneTargetHandler>()) {
                 var required = versioned.MinimumPatcherVersion(target);
                 if (required != null && (minimum == null || DependencyMetadata.Number(required) > DependencyMetadata.Number(minimum))) minimum = required;
             }

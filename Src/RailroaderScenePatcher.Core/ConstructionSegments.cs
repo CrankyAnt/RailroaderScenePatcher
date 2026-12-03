@@ -27,8 +27,6 @@ namespace RailroaderScenePatcher.Core {
         // A modification's setting replaces the set below it; an omitted setting keeps it.
         public static ConstructionSegments Overlay(ConstructionSegments under, ConstructionSegments mod) => mod ?? under;
     }
-    // A scene whose capabilities can hold the construction-segment relationship; every other scene refuses it.
-    public interface IConstructionSegmentScene { }
     // The game-facing operations of the construction-segment relationship.
     public interface IConstructionSegmentWorld {
         // The segment ids the construction controller of the object names now, or null when the object holds no
@@ -106,24 +104,25 @@ namespace RailroaderScenePatcher.Core {
     // A construction controller on an object of its own: its construction segments are its only supported edit. Its
     // position has no effect in the game, and its activity runs the construction's visibility control, so a placement or
     // an Enabled setting that differs from the object's own is refused before any mutation.
-    public sealed class ConstructionSceneryScene : IScene, IRelationshipScene, IVersionedScene, IConstructionSegmentScene {
+    public sealed class ConstructionSceneryScene : SceneTargetHandler {
         public const string Structure = "bridge-construction-scenery-v1", ComponentType = "Game.Mow.TrackConstructionScenery";
         public const string NoPlacement = "A construction controller switches the bridge's parts on or off regardless of its own position. Moving it has no effect in the game. Move the bridge or its parts instead.";
         public const string NoActivity = "This controller switches the bridge's parts on or off as construction progresses. Disabling it would stop the game from doing this. Disable the bridge or its parts instead.";
         readonly IConstructionSceneryWorld world;
         public ConstructionSceneryScene(IConstructionSceneryWorld world, Capability capability = Capability.Unchecked) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; }
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override bool SupportsConstructionSegments => true;
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
             if (world.ConstructionSegments(target) == null) throw new InvalidOperationException("The object no longer has a construction controller.");
         }
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
@@ -135,20 +134,20 @@ namespace RailroaderScenePatcher.Core {
         }
         static bool SameMap(Placement a, Placement b) => b?.Position != null && a.Position != null && a.Rotation != null && b.Rotation != null
             && a.Position.Zip(b.Position, (x, y) => Math.Abs(x - y)).All(d => d <= 0.01) && Math.Abs(Math.Abs(a.Rotation.Zip(b.Rotation, (x, y) => x * y).Sum()) - 1) <= 1e-6;
-        public object Capture(object target) => ConstructionSegmentRule.Read(world, target);
-        public ObjectState Read(object target) => new ObjectState(world.Placement(target), world.Active(target)).WithSegments(ConstructionSegmentRule.Read(world, target));
-        public void Apply(object target, ObjectState state) {
+        public override object Capture(object target) => ConstructionSegmentRule.Read(world, target);
+        public override ObjectState Read(object target) => new ObjectState(world.Placement(target), world.Active(target)).WithSegments(ConstructionSegmentRule.Read(world, target));
+        public override void Apply(object target, ObjectState state) {
             ConstructionSegmentRule.Apply(world, target, state?.Segments);
             var problem = ConstructionSegmentRule.Verify(world, target, state?.Segments);
             if (problem != null) throw new InvalidOperationException("Applied construction segments did not verify: " + problem);
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             try {
                 var captured = (ConstructionSegments)snapshot;
                 ConstructionSegmentRule.Apply(world, target, captured);
                 return ConstructionSegmentRule.Verify(world, target, captured) == null;
             } catch { return false; }
         }
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, ConstructionSegmentRule.RequiredVersion);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, ConstructionSegmentRule.RequiredVersion);
     }
 }

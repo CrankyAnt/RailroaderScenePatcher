@@ -109,7 +109,7 @@ namespace RailroaderScenePatcher.Core {
     // scene object with child objects does, and the culler keeps its radius. Equipment with its own placement keeps it
     // relative to its crossing controller and moves with it (PartHolds); without one it stands where the scene has it in
     // the object above it.
-    public sealed class ExistingEquipmentScene : IScene, IVersionedScene, IFramedScene, IRecordedPlacementScene, IRelationshipScene, IRetainedScene {
+    public sealed class ExistingEquipmentScene : SceneTargetHandler {
         public const string MastStructure = "existing-crossing-mast-v1", BellStructure = "existing-crossing-bell-v1";
         public const string MastComponent = "Track.KeyValueLampMaterialController", BellComponent = "Audio.IntegerLoopingPlayer", GateComponent = "RollingStock.Controls.KeyValueBoolAnimator";
         public const string MastFamily = "Crossing mast", BellFamily = "Crossing bell";
@@ -127,16 +127,17 @@ namespace RailroaderScenePatcher.Core {
         // The mast and bell capabilities of one scene share the fixed placements, so one crossing has one culling plan.
         public static ExistingEquipmentScene Masts(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) => new ExistingEquipmentScene(world, holds, MastComponent, MastStructure, "mast", capability);
         public static ExistingEquipmentScene Bells(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) => new ExistingEquipmentScene(world, holds, BellComponent, BellStructure, "bell", capability);
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        internal bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
-        internal Placement RecordForController(object controller, Placement placement) => holds.Recorded(world, controller, placement);
-        internal Placement MapForController(object controller, Placement placement) => holds.InMap(world, controller, placement);
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override bool SupportsSeparatePart => true;
+        internal override bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
+        internal override Placement RecordForController(object controller, Placement placement) => holds.Recorded(world, controller, placement);
+        internal override Placement MapForController(object controller, Placement placement) => holds.InMap(world, controller, placement);
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != component || (identity.Structure != null && identity.Structure != structure)) return Array.Empty<object>();
             return world.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.PartRefusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
             var observed = world.ObservePart(target);
@@ -144,17 +145,17 @@ namespace RailroaderScenePatcher.Core {
         }
         // Equipment with its own placement reads it as recorded in its crossing controller (PartHolds). Without one the
         // equipment stands in the object above it: its placement says so, and applied back it returns the equipment there.
-        public ObjectState Read(object target) {
+        public override ObjectState Read(object target) {
             var observed = world.ObservePart(target);
             var placement = OwnPlacement.Read(world, holds, target, observed);
             // Equipment that a culler of the game switches itself reads no activity: Enabled does not apply to it.
             return new ObjectState(placement, world.ActivityRefusal(target) != null ? null : observed.Part.Active);
         }
-        public Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
-        public Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
-        public Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
+        public override Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
+        public override Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
+        public override Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
         // Placement and activity leave the logical binding: the equipment takes no relationship of any kind.
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             OwnPlacement.CheckMembership(world, target, state?.Placement);
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. " + WindowGuidance.SetCoverageOnController);
@@ -166,7 +167,7 @@ namespace RailroaderScenePatcher.Core {
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
-        public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
+        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
         void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
             holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
             world.SetPartPlacement(target, placement);
@@ -178,7 +179,7 @@ namespace RailroaderScenePatcher.Core {
             world.RefreshCulling(controller, plan);
             return plan;
         }
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             var desired = state.Placement;
             if (desired != null) GroupChecks.CheckPlacement(desired);
             OwnPlacement.ApplyMembership(world, target, desired);
@@ -207,7 +208,7 @@ namespace RailroaderScenePatcher.Core {
                 ?? GroupChecks.Culling(after.GroupState, now.Active != false, plan);
             if (difference != null) throw new InvalidOperationException("Editing the " + noun + " changed more than the " + noun + " itself: " + difference);
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var captured = (Snapshot)snapshot;
             try {
                 var current = world.ObservePart(target);
@@ -223,14 +224,14 @@ namespace RailroaderScenePatcher.Core {
             } catch { return false; }
         }
         // Equipment that no longer stands under its identity holds nothing any more, and its crossing lets go of its own culling.
-        public void Release(object target) {
+        public override void Release(object target) {
             var controller = holds.GroupOf(target);
             if (controller != null && world.Alive(controller)) Refresh(controller, target);
             (world as IPartMembershipWorld)?.SetPartMembership(target, null);
             holds.Set(target, null);
         }
-        public bool Unsettled(object target) => false;
-        public string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? RequiredVersion : null;
+        public override bool Unsettled(object target) => false;
+        public override string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? RequiredVersion : null;
         // The requirement holds for the scene patch file whether or not this capability is available in the current load.
         public static bool Requires(TargetIdentity target) => target != null && (target.Structure == MastStructure || target.Structure == BellStructure);
     }

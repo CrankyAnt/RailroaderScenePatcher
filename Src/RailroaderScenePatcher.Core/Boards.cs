@@ -17,17 +17,6 @@ namespace RailroaderScenePatcher.Core {
         public string Error { get; }
         public bool Settled => Outstanding.Count == 0 && Error == null;
     }
-    // A scene whose mutations start dependent native writes that complete after the mutation returns.
-    public interface IDependentOutputScene {
-        DependentOutput Output(object target);
-        // Requests the outstanding writes again through the native mechanism.
-        void RetryOutput(object target);
-    }
-    // A scene that knows which patcher version first supports a target.
-    public interface IVersionedScene {
-        // Null when the target needs no version beyond the scene patch file's own requirements.
-        string MinimumPatcherVersion(TargetIdentity target);
-    }
 
     // Side-effect-free facts about a board candidate.
     public sealed class BoardFacts {
@@ -81,7 +70,7 @@ namespace RailroaderScenePatcher.Core {
     // Location signs: scene objects with a renderer culler and a circle map mask and no track relationship.
     // Placement and activity refresh the culling sphere and the mask registration; the game's terrain system
     // then regenerates the output at the old and new positions, which this capability tracks to completion.
-    public sealed class LocationSigns : IScene, IInspectionScene, IDependentOutputScene, IVersionedScene, IDisposable {
+    public sealed class LocationSigns : SceneTargetHandler, IInspectionScene, IDisposable {
         public const string Structure = "location-sign-v1";
         public const string CullerType = CullerTypes.RendererCuller;
         public const string SylvaScene = "BushnellWhittier-MapManager", SylvaPath = "World/Signs/Loc: Sylva Int";
@@ -98,11 +87,11 @@ namespace RailroaderScenePatcher.Core {
             this.discover = discover ?? (() => Array.Empty<SceneObservation>());
             output = new TerrainOutput(world);
         }
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability => Capability.Unchecked;
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability => Capability.Unchecked;
         public IEnumerable<SceneObservation> Discover() => discover();
 
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != CullerType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             // Other capabilities share the renderer culler; only an object that carries a circle mask is a board candidate.
             return (world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>()).Where(o => world.Facts(o).Masks > 0).ToArray();
@@ -118,15 +107,15 @@ namespace RailroaderScenePatcher.Core {
             return null;
         }
         public string Refusal(object target) => RefusalDetail(target)?.Detail;
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = RefusalDetail(target);
             if (refusal != null) throw new RefusalException(refusal);
             Finite(world.Position(target));
         }
-        public object Capture(object target) => new Snapshot { Position = world.Position(target), Rotation = world.Rotation(target), Active = world.Active(target), Parent = world.Facts(target).Parent };
-        public ObjectState Read(object target) => new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target));
+        public override object Capture(object target) => new Snapshot { Position = world.Position(target), Rotation = world.Rotation(target), Active = world.Active(target), Parent = world.Facts(target).Parent };
+        public override ObjectState Read(object target) => new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target));
 
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             double[] position = null, rotation = null;
             if (state.Placement != null) {
                 position = Finite(state.Placement.Position); rotation = Finite(state.Placement.Rotation);
@@ -160,7 +149,7 @@ namespace RailroaderScenePatcher.Core {
             if (registration.CullingCenter == null || Distance(registration.CullingCenter, now) > RegistrationTolerance) throw new InvalidOperationException("The culling sphere did not follow the board");
             if (registration.MaskCenters.Count == 0 || registration.MaskCenters.Any(c => Flat(c, now) > RegistrationTolerance)) throw new InvalidOperationException("The mask registration did not follow the board");
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var state = (Snapshot)snapshot;
             if (!ReferenceEquals(world.Facts(target).Parent, state.Parent)) return false;
             Apply(target, new ObjectState(new Placement(state.Position, state.Rotation), state.Active));
@@ -172,8 +161,8 @@ namespace RailroaderScenePatcher.Core {
         public void Poll() => output.Poll();
         public long TerrainRevision => output.Revision;
         public bool TerrainWorkingSince(long revision) => output.WorkingSince(revision);
-        public DependentOutput Output(object target) => output.Output(target);
-        public void RetryOutput(object target) => output.RetryOutput(target);
+        public override DependentOutput Output(object target) => output.Output(target);
+        public override void RetryOutput(object target) => output.RetryOutput(target);
         // Boards whose dependent output stopped without completing, with their reports.
         public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
         public string Status {
@@ -183,7 +172,7 @@ namespace RailroaderScenePatcher.Core {
                 return outstanding == 0 ? "No terrain output outstanding" : "Terrain output outstanding at " + outstanding + " position(s); the game is regenerating it";
             }
         }
-        public string MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
+        public override string MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
         // The requirement holds for the scene patch file whether or not this capability is available in the current load.
         public static string RequiredVersion(TargetIdentity target) =>
             target != null && target.Component == CullerType && (target.Structure == null || target.Structure == Structure) && (target.Scene != SylvaScene || target.Path != SylvaPath) ? PatternVersion : null;

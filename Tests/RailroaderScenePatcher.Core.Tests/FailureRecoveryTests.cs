@@ -239,10 +239,10 @@ static class FailureRecoveryTests {
         Assert(!player.Lines.Any(l => l.Value.Contains("ArgumentOutOfRangeException")), "Player mode leaves the exception detail out: " + String.Join(" | ", player.PlayerLines));
     }
     // A scene whose mutations leave dependent output, such as terrain, outstanding until the test settles it.
-    sealed class OutputScene : Scene, IDependentOutputScene {
+    sealed class OutputScene : Scene {
         public bool Pending;
-        public DependentOutput Output(object target) => Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
-        public void RetryOutput(object target) { }
+        public override DependentOutput Output(object target) => Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
+        public override void RetryOutput(object target) { }
     }
     // A restored edit whose terrain is still being regenerated is waiting, not an incomplete cleanup: the next edit says
     // so, the panel asks for no Recheck, and the footer's cleanup line stays empty.

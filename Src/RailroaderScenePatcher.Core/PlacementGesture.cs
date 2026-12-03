@@ -29,7 +29,7 @@ namespace RailroaderScenePatcher.Core {
         public string CleanupFailure { get; private set; }
         public Placement Initial => Copy(beforeInMap);
         public Placement Current => Copy(desired ?? beforeInMap);
-        Placement Recorded(Placement inMap) => scene is IRecordedPlacementScene recorded ? recorded.Recorded(target, inMap) : inMap;
+        Placement Recorded(Placement inMap) => scene is SceneTargetHandler recorded ? recorded.Recorded(target, inMap) : inMap;
         public PlacementGesture(PatchEngine engine, PatchEditingSession session, TargetIdentity identity, InspectedTarget inspected) {
             this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
             this.session = session ?? throw new ArgumentNullException(nameof(session));
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core {
             if (own.Length > 1) throw new InvalidOperationException(PatchEditingSession.SeveralModifications);
             foreach (var item in own) PatchEngine.Parse(item);
             before = scene.Read(target);
-            beforeInMap = scene is IRecordedPlacementScene placed ? placed.InMap(target, before.Placement) : before.Placement;
+            beforeInMap = scene is SceneTargetHandler placed ? placed.InMap(target, before.Placement) : before.Placement;
             // A placement the scene refuses, such as the move of a lake surface drawn from a static batch, refuses the
             // gesture before any preview mutates the target.
             engine.CheckRelationships(target, new ObjectState(before.Placement, null));

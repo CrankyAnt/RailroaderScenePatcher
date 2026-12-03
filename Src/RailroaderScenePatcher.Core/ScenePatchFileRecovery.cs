@@ -6,14 +6,6 @@ using System.Linq;
 using System.Text;
 
 namespace RailroaderScenePatcher.Core {
-    // Storage that can secure the exact bytes of the edited mod's scene patch file before scene patch editing replaces it.
-    // Fresh start needs it; a storage without it leaves a protected scene patch file protected.
-    public interface IRecoveryStorage {
-        // Copies the scene patch file's bytes beside it, verifies the copy and returns its path.
-        string BackupScenePatchFile();
-        // Whether the backup and the scene patch file both still hold the bytes the backup secured.
-        bool MatchesPatchBackup(string backup);
-    }
     // The recovery of a protected scene patch file: its diagnostics, confirmed re-reading after an outside correction and
     // confirmed fresh start behind a verified backup. Neither route clears history or changes the scene.
     public sealed partial class PatchEditingSession {
@@ -27,7 +19,7 @@ namespace RailroaderScenePatcher.Core {
         bool scenePatchFileProblem;
         // Whether Start fresh can replace the protected scene patch file: the scene patch file itself blocks the session and the storage
         // can secure a backup of it.
-        public bool CanStartFresh => Blocked != null && scenePatchFile == null && scenePatchFileProblem && storage is IRecoveryStorage;
+        public bool CanStartFresh => Blocked != null && scenePatchFile == null && scenePatchFileProblem && storage is IVersionBackupStorage;
         // The backup a confirmed fresh start secured, until Save replaced the original with the fresh scene patch file.
         string replacementBackup;
         // What the last read of the scene patch file found wrong, with the place, the text there and what the format expects.
@@ -98,7 +90,7 @@ namespace RailroaderScenePatcher.Core {
                 if (!confirmed) throw new InvalidOperationException("Fresh start wasn't confirmed; the scene patch file is unchanged. " + WindowGuidance.ConfirmFreshStart);
                 CheckRecoverable(nativeDirty);
                 if (!scenePatchFileProblem) throw new InvalidOperationException("Scene patch editing is blocked by Info.json, not by the scene patch file. " + WindowGuidance.CorrectInfoJsonAndRead);
-                if (!(storage is IRecoveryStorage recovery)) throw new InvalidOperationException("This storage cannot secure a backup of the original scene patch file");
+                if (!(storage is IVersionBackupStorage recovery)) throw new InvalidOperationException("This storage cannot secure a backup of the original scene patch file");
                 if (!ScenePatchFileExists()) throw new InvalidOperationException("The scene patch file no longer exists. " + WindowGuidance.ReopenToStartNew);
                 var backup = recovery.BackupScenePatchFile();
                 if (String.IsNullOrWhiteSpace(backup) || !recovery.MatchesPatchBackup(backup)) throw new InvalidOperationException("The backup of the original scene patch file could not be verified; the original stays protected");
@@ -123,7 +115,7 @@ namespace RailroaderScenePatcher.Core {
                     throw new InvalidOperationException("the file changed after its backup was written. " + WindowGuidance.ReviewBeforeSaving);
                 return;
             }
-            if (!((IRecoveryStorage)storage).MatchesPatchBackup(replacementBackup))
+            if (!((IVersionBackupStorage)storage).MatchesPatchBackup(replacementBackup))
                 throw new InvalidOperationException("the original scene patch file or its backup changed after fresh start. Both are kept. " + WindowGuidance.ReopenToRead);
         }
     }

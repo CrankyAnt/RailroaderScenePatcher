@@ -61,37 +61,32 @@ namespace RailroaderScenePatcher.Core {
     // Station map icons: places and enables or disables one map icon below World/Map Labels/Station Icons. The map draws
     // the icon where its object stands; the icon registers with the map when it is enabled and leaves it when it is
     // disabled. Native map data, such as the station's track span, house and station agent, is not touched.
-    public sealed class StationMapIconScene : IScene, IVersionedScene, IRelationshipScene, IDependentOutputScene {
+    public sealed class StationMapIconScene : SceneTargetHandler {
         const double PositionTolerance = 0.01, AngleToleranceDegrees = 0.01;
         readonly IMapIconWorld world;
-        // The scene ground masks at and below the icon object: they move with it, a mask that flattens the terrain height
-        // included.
-        readonly MaskFollowing masks;
-        public StationMapIconScene(IMapIconWorld world, Capability capability = Capability.Unchecked, GroundMasks masks = null) {
-            this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.masks = new MaskFollowing(masks);
+        public StationMapIconScene(IMapIconWorld world, Capability capability = Capability.Unchecked, GroundMasks masks = null) : base(masks) {
+            this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability;
         }
-        public DependentOutput Output(object target) => masks.Output(target);
-        public void RetryOutput(object target) => masks.RetryOutput(target);
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity == null || identity.Component != StationMapIconRules.Component || (identity.Structure != null && identity.Structure != StationMapIconRules.Structure)) return Array.Empty<object>();
             return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
             if (!Finite(world.Observe(target).Root.Placement)) throw new RefusalException(RefusalCode.State, "The station map icon's map coordinates are unavailable.");
         }
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
         }
-        public object Capture(object target) => world.Observe(target);
-        public ObjectState Read(object target) => world.Observe(target).Root;
-        public void Apply(object target, ObjectState state) => masks.Write(target, () => Change(target, state));
+        public override object Capture(object target) => world.Observe(target);
+        public override ObjectState Read(object target) => world.Observe(target).Root;
+        public override void Apply(object target, ObjectState state) => Masks.Write(target, () => Change(target, state));
         void Change(object target, ObjectState state) {
             var before = world.Observe(target);
             if (state.Placement != null) CheckPlacement(state.Placement);
@@ -116,7 +111,7 @@ namespace RailroaderScenePatcher.Core {
             if (after.ActiveInHierarchy && after.Registered == false) return "the map does not have the enabled icon registered";
             return null;
         }
-        public bool Restore(object target, object snapshot) => masks.Restore(target, () => Restored(target, snapshot));
+        public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, snapshot));
         bool Restored(object target, object snapshot) {
             var captured = (MapIconObservation)snapshot;
             try {
@@ -127,7 +122,7 @@ namespace RailroaderScenePatcher.Core {
                 return Verify(target, root.Placement, root.Active != false, captured.Parent) == null;
             } catch { return false; }
         }
-        public string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? StationMapIconRules.RequiredVersion : null;
+        public override string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? StationMapIconRules.RequiredVersion : null;
         // Whether a modification of this target needs the station map icon capability, whether or not it is available.
         public static bool Requires(TargetIdentity target) =>
             target != null && (target.Structure == StationMapIconRules.Structure || (target.Structure == null && target.Component == StationMapIconRules.Component));

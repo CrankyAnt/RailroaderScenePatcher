@@ -457,16 +457,16 @@ static class ModObjectTests {
 
     // The plain scene of the engine tests with objects below a mod object: a build copies the source and what stands
     // below it.
-    sealed class PlainScene : Scene, IModObjectScene, IRetainedScene {
+    sealed class PlainScene : Scene, IModObjectScene {
         public int Removes;
         public readonly HashSet<object> Owned = new HashSet<object>();
         public bool RejectRelease;
-        public void Release(object target) {
+        public override void Release(object target) {
             if (!Owned.Contains(target)) return;
             if (RejectRelease) throw new InvalidOperationException("The owned state is still registered");
             Owned.Remove(target);
         }
-        public bool Unsettled(object target) => false;
+        public override bool Unsettled(object target) => false;
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {

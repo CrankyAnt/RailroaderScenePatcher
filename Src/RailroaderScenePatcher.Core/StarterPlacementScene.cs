@@ -8,7 +8,14 @@ using System.Linq;
 namespace RailroaderScenePatcher.Core {
     // The game-facing operations of the starter placement capability: the marker operations of a track marker, the
     // new-game setups that read markers, the cars' lengths and the track as the game's car placement rule walks it.
-    public interface IStarterPlacementWorld : ITrackMarkerWorld, IStarterTrack {
+    public interface IStarterPlacementWorld : ITrackMarkerWorld {
+        // The location reached by moving the distance along the track from a location: a positive distance moves away from
+        // the location's end, a negative one towards it and on through the node at that end. A switch lined against the
+        // movement or the end of the track throws StarterTrackException with the game's reason.
+        TrackLocation Move(TrackLocation from, double distance);
+        // Why the game cannot place a car at the location, such as "Track not available.", or null.
+        string Unplaceable(TrackLocation at);
+        double[] Position(TrackLocation at);
         // The car placements of every loaded setup, read now.
         StarterSetups Setups();
         // The marker a setup's car placement holds for the object.
@@ -27,7 +34,7 @@ namespace RailroaderScenePatcher.Core {
     // part in where the cars start, so a starter placement leaves them alone. A new location must resolve on the loaded
     // track and must let the whole cut, with the cuts of the setup's other placements, pass the game's placement rule.
     // The starter placement also sets the wreck setting of the one car placement that reads the marker.
-    public sealed class StarterPlacementScene : IScene, IRelationshipScene, IVersionedScene, ITargetConfirmation, IPlannedStateScene, IMarkerIdScene, IMarkerIdReadouts {
+    public sealed class StarterPlacementScene : SceneTargetHandler {
         public const string Structure = "starter-placement-v1", RequiredVersion = "0.5.0";
         readonly IStarterPlacementWorld world;
         readonly MarkerRelationship relationship;
@@ -35,19 +42,22 @@ namespace RailroaderScenePatcher.Core {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             relationship = new MarkerRelationship(world, Structure, null); Capability = capability;
         }
-        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
-        public bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state) || state?.Starter?.Track != null;
-        public string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
-        public string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
-        void IMarkerIdReadouts.PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
-        string IMarkerIdReadouts.MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
-        string IMarkerIdReadouts.NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
+        public override bool SupportsMarkerId => true;
+        internal override bool UsesPlannedState => true;
+        public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => CutPath(target, location);
+        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => relationship.IdUsers(target, id);
+        public override bool RewritesRegistration(object target, ObjectState state) => relationship.RewritesRegistration(target, state) || state?.Starter?.Track != null;
+        public override string MarkerIdRefusal(object target, string id) => relationship.MarkerIdRefusal(target, id, out _);
+        public override string NewMarkerIdRefusal(object source, string id) => relationship.NewMarkerIdRefusal(source, id, out _);
+        internal override void PreflightMarkerId(object target, string id) => relationship.Preflight(target, id);
+        internal override string MarkerIdRefusal(object target, string id, out string windowReason) => relationship.MarkerIdRefusal(target, id, out windowReason);
+        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) => relationship.NewMarkerIdRefusal(source, id, out windowReason);
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
         // The track locations the scene patch file being checked sets for other markers, by the marker a car placement holds. The
         // whole-cut check judges those markers' cuts there, so the result does not depend on which modification runs first.
         Dictionary<object, TrackLocation> planned = new Dictionary<object, TrackLocation>();
-        public void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
+        public override void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
             var next = new Dictionary<object, TrackLocation>();
             if (desired != null)
                 foreach (var pair in desired) {
@@ -58,20 +68,20 @@ namespace RailroaderScenePatcher.Core {
             planned = next;
         }
         // Only an identity that names this capability's structure: a starter placement marker is also a track marker.
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Structure == Structure ? relationship.Resolve(identity) : Array.Empty<object>();
-        public bool StillIdentifies(object target, TargetIdentity identity) => identity.Structure == Structure && relationship.StillIdentifies(target, identity);
-        public string MinimumPatcherVersion(TargetIdentity target) => target.Structure == Structure ? RequiredVersion : null;
-        public void Preflight(object target) => relationship.Preflight(target);
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Structure == Structure ? relationship.Resolve(identity) : Array.Empty<object>();
+        public override bool StillIdentifies(object target, TargetIdentity identity) => identity.Structure == Structure && relationship.StillIdentifies(target, identity);
+        public override string MinimumPatcherVersion(TargetIdentity target) => target.Structure == Structure ? RequiredVersion : null;
+        public override void Preflight(object target) => relationship.Preflight(target);
         // The marker's own snapshot, with the wreck setting of the car placement that read it, when one did. Setups or a
         // marker that cannot be read leave the wreck setting out, so the marker's capture stands as it did without it.
         sealed class Snapshot { internal object Marker; internal bool? Wreck; }
-        public object Capture(object target) {
+        public override object Capture(object target) {
             bool? wreck = null;
             try { wreck = world.Setups().Reader(world.Marker(target), out _)?.Wreck; } catch (Exception) { }
             return new Snapshot { Marker = relationship.Capture(target), Wreck = wreck };
         }
         // Returns the captured wreck setting and then the marker's track location; true only when both verify.
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var captured = (Snapshot)snapshot;
             var wreck = true;
             if (captured.Wreck != null) {
@@ -84,7 +94,7 @@ namespace RailroaderScenePatcher.Core {
             var marker = relationship.Restore(target, captured.Marker);
             return wreck && marker;
         }
-        public ObjectState Read(object target) {
+        public override ObjectState Read(object target) {
             var setups = world.Setups();
             var reader = setups.Reader(world.Marker(target), out _);
             return new ObjectState(new Placement(world.Position(target), world.Rotation(target)), world.Active(target), null, null,
@@ -92,7 +102,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // Writes the wreck setting of the car placement that reads the marker, and the track location with its
         // registration; the object keeps its placement and activity. A setting the state leaves out is not written.
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             var starter = state?.Starter;
             var track = starter?.Track;
             if (track != null && track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
@@ -103,7 +113,7 @@ namespace RailroaderScenePatcher.Core {
                 if (reader.Wreck != starter.Wreck.Value) world.SetWreck(reader, starter.Wreck.Value);
             }
         }
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
             if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings, refusalCode: RefusalCode.Starter);
             if (state.Marker != null || state.Coverage != null) throw new InvalidPatchDefinitionException(StarterPlacements.OtherRelationships);

@@ -1218,7 +1218,7 @@ namespace RailroaderScenePatcher.Core {
     // A top scene object that stands in a frame of its own, a crossbuck in its crossing object (IFrameWorld.FrameAbove),
     // follows the own-placement rule of PartHolds: with a placement of its own it moves with its crossing object and keeps
     // its placement relative to it; without one it keeps its place in the crossing object.
-    public sealed class SceneObjects : IScene, IVersionedScene, IRelationshipScene, IConstructionSegmentScene, IDependentOutputScene, IPadMarkerIdentityScene, IFramedScene, IRecordedPlacementScene, IRetainedScene, IDisposable {
+    public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         public const string Structure = "scene-object-v1", ComponentType = "UnityEngine.Transform", RequiredVersion = "0.5.0";
         readonly IGroupWorld world;
         readonly PartHolds holds;
@@ -1231,14 +1231,17 @@ namespace RailroaderScenePatcher.Core {
         public SceneObjects(IGroupWorld world, Capability capability = Capability.Unchecked, PartHolds holds = null, GroundMasks masks = null, TrackPlacedObjects placed = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.holds = holds ?? new PartHolds(); this.masks = masks; this.placed = placed;
         }
+        public override bool SupportsSeparatePart => true;
+        public override bool SupportsConstructionSegments => true;
+        public override bool AcceptsPadMarkerId => true;
         // The terrain output that follows a ground mask of the group, by the edited top scene object.
-        public DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
-        public void RetryOutput(object target) => masks?.RetryOutput(target);
+        public override DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
+        public override void RetryOutput(object target) => masks?.RetryOutput(target);
         // The capability ends: the world gives back what its own culling of moved parts took over from the game.
         public void Dispose() => (world as IDisposable)?.Dispose();
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             if (identity.PadMarkerId == null) return world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();
             // Existing targets keep their original mapping even when a replacement ID reuses a released ID.
@@ -1249,12 +1252,12 @@ namespace RailroaderScenePatcher.Core {
         }
         IReadOnlyList<CrossbuckPadIdentity> Crossbucks(TargetIdentity identity) =>
             (world as ICrossbuckWorld)?.CrossbucksAt(identity.Scene, identity.Path) ?? Array.Empty<CrossbuckPadIdentity>();
-        public string PadMarkerRefusal(TargetIdentity identity) {
+        public override string PadMarkerRefusal(TargetIdentity identity) {
             if (identity.PadMarkerId == null) return null;
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return TargetIdentity.PadMarkerNotAccepted;
             return SceneObjectRules.PadMarkerRefusal(Crossbucks(identity).Count);
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal == SceneObjectRules.GroupHolderRefusal || refusal == SceneObjectRules.BridgePartIsGrouped) throw new InvalidPatchDefinitionException(refusal);
             if (refusal != null) throw new InvalidOperationException(refusal);
@@ -1263,7 +1266,7 @@ namespace RailroaderScenePatcher.Core {
         // A group has no relationships but the construction segments of a construction controller on its root; a
         // placement the world refuses, such as the move of a lake surface whose water is part of a static batch, is
         // refused here, before any mutation.
-        public void CheckRelationships(object target, ObjectState state) {
+        public override void CheckRelationships(object target, ObjectState state) {
             OwnPlacement.CheckMembership(world, target, state?.Placement);
             ConstructionSegmentRule.Check(Segments, target, state?.Segments);
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
@@ -1280,13 +1283,13 @@ namespace RailroaderScenePatcher.Core {
         object FrameOf(object target) => (world as IFrameWorld)?.FrameAbove(target);
         object PartFrameOf(object target) => (world as IPartMembershipWorld)?.PartGroup(target) ?? FrameOf(target);
         static Placement PlacementOf(IGroupWorld world, object handle) => (world as IFrameWorld)?.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
-        public object Capture(object target) {
+        public override object Capture(object target) {
             holds.Remember(world, target);
             return new Snapshot { Observed = world.Observe(target), Segments = ConstructionSegmentRule.Read(Segments, target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
         }
         // A top scene object in a frame reads its own placement as recorded in that frame, and without one its map
         // placement in that frame, so a removal returns it to its place in the frame wherever the frame stands.
-        public ObjectState Read(object target) {
+        public override ObjectState Read(object target) {
             holds.Remember(world, target);
             var root = world.Observe(target).Root;
             var frame = FrameOf(target);
@@ -1296,21 +1299,21 @@ namespace RailroaderScenePatcher.Core {
             placement = OwnPlacement.WithMembership(world, holds, target, placement, (world as IPartMembershipWorld)?.IsSeparatePart(target) == true);
             return new ObjectState(placement, root.Active).WithSegments(ConstructionSegmentRule.Read(Segments, target));
         }
-        public Placement FramePlacement(object target) { var frame = PartFrameOf(target); return frame == null ? null : PlacementOf(world, frame); }
-        public Placement Recorded(object target, Placement inMap) {
+        public override Placement FramePlacement(object target) { var frame = PartFrameOf(target); return frame == null ? null : PlacementOf(world, frame); }
+        public override Placement Recorded(object target, Placement inMap) {
             var frame = PartFrameOf(target);
             return frame == null ? inMap : OwnPlacement.Recorded(world, holds, target, frame, inMap, FrameOf(target) == null);
         }
-        public Placement InMap(object target, Placement recorded) {
+        public override Placement InMap(object target, Placement recorded) {
             var frame = recorded?.SeparatePart == false ? PartFrameOf(target) : FrameOf(target);
             return frame == null || holds.Follows(target) ? recorded : OwnPlacement.InMap(world, holds, frame, recorded);
         }
         // A top scene object in a frame that no longer stands under its identity holds nothing any more.
-        public void Release(object target) {
+        public override void Release(object target) {
             (world as IPartMembershipWorld)?.SetPartMembership(target, null);
             holds.Set(target, null);
         }
-        public bool Unsettled(object target) => false;
+        public override bool Unsettled(object target) => false;
         // The map placement a desired placement puts the top scene object at. In a frame, a recorded placement holds the
         // object in its frame and a placement read in the frame lets it go.
         Placement Hold(object target, Placement desired) {
@@ -1342,7 +1345,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // The construction segments apply first: the controller then shows the construction's parts by their state, and
         // the layout that every later check compares with is the one after that.
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             if (state.Placement != null) GroupChecks.CheckPlacement(state.Placement);
             holds.Remember(world, target);
             ConstructionSegmentRule.Apply(Segments, target, state.Segments);
@@ -1365,7 +1368,7 @@ namespace RailroaderScenePatcher.Core {
             // The ground masks at and below the root register again where their holders stand now.
             masks?.Follow(target, target, masked);
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var taken = (Snapshot)snapshot; var captured = taken.Observed;
             try {
                 if (!ReferenceEquals(world.Observe(target).Parent, captured.Parent)) return false;
@@ -1390,13 +1393,13 @@ namespace RailroaderScenePatcher.Core {
         // The parts that keep their map placement when the top scene object moves: only the markers whose track sets their
         // place. A part with its own placement moves with it too.
         static Func<object, bool> Fixed(IReadOnlyList<TrackPlacedObjects.Kept> kept) => part => kept != null && kept.Any(one => ReferenceEquals(one.Target, part));
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
     }
     // Parts of scene objects with child objects: places and enables or disables one scene object inside a listed group. A part edit
     // is an ordinary scene-object edit; the top scene object and the other parts keep their placement and activity. The
     // part's own placement is recorded relative to its group and moves with the group when the group moves later
     // (PartHolds); the placement the part has without any modification stays relative to the object above it.
-    public sealed class ChildObjects : IScene, IVersionedScene, IFramedScene, IRecordedPlacementScene, IRelationshipScene, IRetainedScene, IDependentOutputScene {
+    public sealed class ChildObjects : SceneTargetHandler {
         public const string Structure = "child-object-v1", ComponentType = SceneObjects.ComponentType, RequiredVersion = "0.5.0";
         readonly IGroupWorld world;
         readonly PartHolds holds;
@@ -1405,19 +1408,20 @@ namespace RailroaderScenePatcher.Core {
         public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); Capability = capability; this.masks = masks;
         }
+        public override bool SupportsSeparatePart => true;
         // The terrain output that follows a ground mask at or below the part, by the edited part.
-        public DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
-        public void RetryOutput(object target) => masks?.RetryOutput(target);
-        public IEnumerable<string> MapIds => world.MapIds;
-        public Capability Capability { get; }
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public override DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
+        public override void RetryOutput(object target) => masks?.RetryOutput(target);
+        public override IEnumerable<string> MapIds => world.MapIds;
+        public override Capability Capability { get; }
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             var found = world.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
             // The group capability owns unstructured targets that used to resolve to a standalone group.
             return identity.Structure != null ? found : found.Where(part => world.PartRefusal(part) != SceneObjectRules.TopObjectRefusal
                 && world.Refusal(part) != SceneObjectRules.BridgePartIsGrouped).ToArray();
         }
-        public void Preflight(object target) {
+        public override void Preflight(object target) {
             var refusal = world.PartRefusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
             var observed = world.ObservePart(target);
@@ -1425,7 +1429,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // A part with its own placement reads it as recorded in its top scene object (PartHolds). Without one the part
         // stands in the object above it: its placement says so, and applied back it returns the part to its place there.
-        public ObjectState Read(object target) {
+        public override ObjectState Read(object target) {
             var observed = world.ObservePart(target);
             var placement = OwnPlacement.Read(world, holds, target, observed);
             // The activity of a part a game-object culler switches is the culler's: the part reads none, so neither the
@@ -1433,10 +1437,10 @@ namespace RailroaderScenePatcher.Core {
             return new ObjectState(placement, world.ActivityRefusal(target) != null ? null : observed.Part.Active);
         }
         // A part stands in the object directly above it, so a part below a moved part keeps its place in that part.
-        public Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
-        public Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
-        public Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
-        public void CheckRelationships(object target, ObjectState state) {
+        public override Placement FramePlacement(object target) => OwnPlacement.Frame(world.ObservePart(target));
+        public override Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(world, holds, target, inMap);
+        public override Placement InMap(object target, Placement recorded) => OwnPlacement.Current(world, holds, target, recorded);
+        public override void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Parts do not support track-marker relationships");
             OwnPlacement.CheckMembership(world, target, state?.Placement);
             if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
@@ -1447,7 +1451,7 @@ namespace RailroaderScenePatcher.Core {
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
-        public object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
+        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
         // The part's placement applies, then every held part below it takes its own placement again. scene is where
         // the part stood in the object above it before any hold.
         void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
@@ -1461,7 +1465,7 @@ namespace RailroaderScenePatcher.Core {
             world.RefreshCulling(group, plan);
             return plan;
         }
-        public void Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             var before = world.ObservePart(target);
             var desired = state.Placement;
             if (desired != null) GroupChecks.CheckPlacement(desired);
@@ -1493,7 +1497,7 @@ namespace RailroaderScenePatcher.Core {
                 ?? GroupChecks.Colliders(before.GroupState, after.GroupState) ?? GroupChecks.Culling(after.GroupState, now.Active != false, plan);
             if (difference != null) throw new InvalidOperationException("Editing the part changed more than the part itself: " + difference);
         }
-        public bool Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             var captured = (Snapshot)snapshot;
             try {
                 var current = world.ObservePart(target);
@@ -1513,14 +1517,14 @@ namespace RailroaderScenePatcher.Core {
         // A part that no longer stands under its identity holds nothing any more, and its group, when the group still
         // stands, lets go of the part's own culling.
         // The culling refresh comes first: when it fails the hold stays, and the next load attempt releases it again.
-        public void Release(object target) {
+        public override void Release(object target) {
             var group = holds.GroupOf(target);
             if (group != null && world.Alive(group) && world.Refusal(group) == null) Refresh(group, target);
             (world as IPartMembershipWorld)?.SetPartMembership(target, null);
             holds.Set(target, null);
         }
-        public bool Unsettled(object target) => false;
-        public string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+        public override bool Unsettled(object target) => false;
+        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
     }
 
     // The debug summary of the scene object rule's verdicts for one load attempt. The objects that share a verdict are

@@ -35,10 +35,6 @@ namespace RailroaderScenePatcher.Core {
         IReadOnlyList<CrossingBellOption> BellOptions(object target);
     }
 
-    internal interface ICrossingBellChoiceScene {
-        IReadOnlyList<CrossingBellOption> BellOptions(object target);
-    }
-
     public sealed class BellFacts {
         // The definition's kind, such as Bell or Horn.
         public string Kind = "Bell";

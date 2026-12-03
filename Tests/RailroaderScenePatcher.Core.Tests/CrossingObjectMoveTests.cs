@@ -179,21 +179,22 @@ static class CrossingObjectMoveTests {
         public void Remove(object modObject) => tree.Roots.Remove((Node)modObject);
     }
     // The marker IDs a duplicated crossing's pads take: any ID the pads of the tree leave free.
-    sealed class PadIds : IScene, IMarkerIdScene {
+    sealed class PadIds : SceneTargetHandler {
         readonly Tree tree;
         public PadIds(Tree tree) { this.tree = tree; }
-        public IEnumerable<string> MapIds => tree.MapIds;
-        public Capability Capability => Capability.Unchecked;
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) => new object[0];
-        public void Preflight(object target) { }
-        public object Capture(object target) => null;
-        public ObjectState Read(object target) => new ObjectState(null, null);
-        public void Apply(object target, ObjectState state) { }
-        public bool Restore(object target, object snapshot) => true;
-        public IReadOnlyList<string> MarkerIdUsers(object target, string id) => tree.All.Where(n => n.PadId == id).Select(n => n.Path).ToList();
-        public bool RewritesRegistration(object target, ObjectState state) => false;
-        public string MarkerIdRefusal(object target, string id) => null;
-        public string NewMarkerIdRefusal(object source, string id) => tree.All.Any(n => n.PadId == id) ? "The marker ID is taken" : null;
+        public override bool SupportsMarkerId => true;
+        public override IEnumerable<string> MapIds => tree.MapIds;
+        public override Capability Capability => Capability.Unchecked;
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => new object[0];
+        public override void Preflight(object target) { }
+        public override object Capture(object target) => null;
+        public override ObjectState Read(object target) => new ObjectState(null, null);
+        public override void Apply(object target, ObjectState state) { }
+        public override bool Restore(object target, object snapshot) => true;
+        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => tree.All.Where(n => n.PadId == id).Select(n => n.Path).ToList();
+        public override bool RewritesRegistration(object target, ObjectState state) => false;
+        public override string MarkerIdRefusal(object target, string id) => null;
+        public override string NewMarkerIdRefusal(object source, string id) => tree.All.Any(n => n.PadId == id) ? "The marker ID is taken" : null;
     }
 
     // The inventory of the tree as the native inventory lists it: each crossing object, which its outliner node inspects,
