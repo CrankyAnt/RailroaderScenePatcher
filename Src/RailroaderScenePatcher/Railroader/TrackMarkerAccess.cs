@@ -257,8 +257,5 @@ namespace RailroaderScenePatcher {
                 yield return new ReferenceField(f.Name, descriptor.Value, () => f.GetValue(owner), ReferenceScan.IsSerialized(f));
             }
         }
-
-        // Temporary forwarding helper for unmigrated Batch 3/4 callers of TrackMarkerWorld.Field; removed in Batch 4.
-        internal static object ReadLegacyField(object owner, string name) => Native.Read(owner, name);
     }
 }

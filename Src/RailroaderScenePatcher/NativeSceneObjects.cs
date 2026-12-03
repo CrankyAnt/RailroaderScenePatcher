@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
+using Game.Mow;
+using Helpers;
 using RailroaderScenePatcher.Core;
+using RollingStock;
+using RollingStock.Controls;
+using Track;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -22,18 +26,16 @@ namespace RailroaderScenePatcher {
         internal static IHierarchyNode ClassificationFacts(GameObject go) => go == null ? null : Facts(go);
         internal static string ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
         internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
-        static readonly Type constructionType = Native.Type(ConstructionScenery);
         static Dictionary<GameObject, GameObject> separateConstruction;
         static int constructionFrame = -1;
         static IReadOnlyDictionary<GameObject, GameObject> SeparateConstruction() {
             if (separateConstruction != null && constructionFrame == Time.frameCount) return separateConstruction;
             var found = new Dictionary<GameObject, GameObject>();
-            if (constructionType != null)
-                foreach (var controller in Resources.FindObjectsOfTypeAll(constructionType).OfType<Component>()) {
-                    if (controller == null || !TrackMarkerWorld.Loaded(controller.gameObject)) continue;
-                    if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
-                        found[controller.gameObject] = root.Transform.gameObject;
-                }
+            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>()) {
+                if (controller == null || !TrackMarkerWorld.Loaded(controller.gameObject)) continue;
+                if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
+                    found[controller.gameObject] = root.Transform.gameObject;
+            }
             constructionFrame = Time.frameCount;
             return separateConstruction = found;
         }
@@ -43,16 +45,15 @@ namespace RailroaderScenePatcher {
             return ModObjectWorld.IsBridgeCopy(go) || (Get(go, BoardScene.CullerType) != null && SeparateConstruction().Values.Contains(go));
         }
 
-        internal static string MarkerKind(Component marker) { try { return Convert.ToString(NativeInventory.Field(marker, "type"), CultureInfo.InvariantCulture); } catch { return null; } }
+        internal static string MarkerKind(Component marker) => marker is TrackMarker tm ? Convert.ToString(tm.type, CultureInfo.InvariantCulture) : null;
         // The markers a builder photo rig holds, read once per discovery.
         static HashSet<object> photoMarkers;
         static HashSet<object> PhotoMarkers(bool again = false) {
             if (photoMarkers != null && !again) return photoMarkers;
             var found = new HashSet<object>();
             try {
-                var type = Native.Type(SceneObjectRules.PhotoController);
-                if (type != null) foreach (var rig in Resources.FindObjectsOfTypeAll(type)) {
-                    var held = rig == null ? null : NativeInventory.Field(rig, "marker") as Component;
+                foreach (var rig in Resources.FindObjectsOfTypeAll<BuilderPhotoController>()) {
+                    var held = SceneryAccess.PhotoRigMarker(rig);
                     if (held != null) found.Add(held);
                 }
             } catch { }
@@ -115,8 +116,7 @@ namespace RailroaderScenePatcher {
 
         internal static bool IsCrossingObject(GameObject go) {
             if (go == null || !TrackMarkerWorld.Loaded(go) || ScopeExclusion(go) != null) return false;
-            var controller = Native.Type(CrossingCoverageScene.ComponentType); var marker = Native.Type(TrackMarkerWorld.MarkerType);
-            if ((controller != null && go.GetComponentInParent(controller) != null) || (marker != null && go.GetComponent(marker) != null)) return false;
+            if (go.GetComponentInParent<GradeCrossingController>() != null || go.GetComponent<TrackMarker>() != null) return false;
             return ModObjectWorld.IsModObject(go) || CrossingObjectWorld.PadMarkers(go).Any();
         }
         // Whether the inventory lists the object as the crossing object of a crossing without signals: it holds a crossing
@@ -196,13 +196,13 @@ namespace RailroaderScenePatcher {
         // The targets of the construction controller's visibility switches.
         static GameObject[] ConstructionTargets(GameObject controller) {
             try {
-                var scenery = Get(controller, ConstructionScenery);
+                var scenery = controller.GetComponent<TrackConstructionScenery>();
                 if (scenery == null) return Array.Empty<GameObject>();
                 var found = new List<GameObject>();
-                if (!(NativeInventory.Field(scenery, "entries") is IEnumerable entries)) return null;
-                foreach (var entry in entries) {
-                    if (entry == null || !(NativeInventory.Field(entry, "targets") is GameObject[] targets)) return null;
-                    found.AddRange(targets.Where(target => target != null).Select(target => GroupWorld.HeldThrough(target) ?? target));
+                if (scenery.entries == null) return null;
+                foreach (var entry in scenery.entries) {
+                    if (entry.targets == null) return null;
+                    found.AddRange(entry.targets.Where(target => target != null).Select(target => GroupWorld.HeldThrough(target) ?? target));
                 }
                 return found.Distinct().ToArray();
             } catch (Exception e) {
@@ -310,7 +310,7 @@ namespace RailroaderScenePatcher {
                 // says so.
                 foreach (var group in classified.Where(v => v.Disposition == GroupDisposition.Group)) {
                     var topObject = ((HierarchyNode)group.Node).Transform;
-                    if (pickableToggle != null && topObject.GetComponentsInChildren(pickableToggle, true).Length != 0) togglesNow.Add(topObject.gameObject);
+                    if (topObject.GetComponentsInChildren<KeyValuePickableToggle>(true).Length != 0) togglesNow.Add(topObject.gameObject);
                     groupSkips.ReadParts(() => GroupPath(topObject.gameObject), () => {
                         foreach (var part in SceneObjectRules.Parts(new[] { group }, MapPosition)) {
                             var go = ((HierarchyNode)part.Node).Transform.gameObject;
@@ -321,12 +321,10 @@ namespace RailroaderScenePatcher {
                 }
                 foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
                     ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, roots, drivenNow);
-                var crossingType = Native.Type(Crossing);
-                if (crossingType != null)
-                    foreach (var controller in world.GetComponentsInChildren(crossingType, true).OfType<Component>())
-                        if (controller != null && ScopeExclusion(controller.gameObject) == null)
-                            ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
-                                child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
+                foreach (var controller in world.GetComponentsInChildren<GradeCrossingController>(true))
+                    if (controller != null && ScopeExclusion(controller.gameObject) == null)
+                        ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
+                            child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
             }
             verdictKey = text; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
             membershipRoots = roots; rangeParts = roots.ToLookup(pair => pair.Value, pair => pair.Key);
@@ -356,7 +354,6 @@ namespace RailroaderScenePatcher {
         internal static ISet<string> SharedCrossingNames() { Verdicts(); return sharedCrossingNames; }
         // The listed top scene objects that hold a pickable toggle at any depth, read once with the verdicts: only their entries
         // read the toggles, key-value objects and name texts they own (NativeInventory.InteractiveBindings).
-        static readonly Type pickableToggle = Native.Type(CommandBand.PickableToggle);
         static HashSet<GameObject> toggleRoots = new HashSet<GameObject>();
         internal static bool HoldsToggles(GameObject root) { if (root == null) return false; Verdicts(); return toggleRoots.Contains(root); }
         internal static PartVerdict PartVerdictOf(GameObject go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
@@ -517,9 +514,8 @@ namespace RailroaderScenePatcher {
             }
             public string SynchronizedText {
                 get {
-                    var text = Get(Transform.gameObject, SceneObjectRules.TextSynchronizer);
-                    try { return text == null ? null : NativeInventory.Field(text, "text") as string; }
-                    catch { return null; }
+                    var text = Transform.GetComponent<TextSynchronizer>();
+                    return text?.text;
                 }
             }
             public int? Layer => Transform.gameObject.layer;
@@ -531,20 +527,7 @@ namespace RailroaderScenePatcher {
             }
         }
 
-        // A gauge, lantern or clock controller can name a separate transform it moves.
-        static readonly Tuple<Type, FieldInfo>[] drivenFields = SceneObjectRules.DrivenFields
-            .Select(d => { var type = Native.Type(d.Component); return Tuple.Create(type, type?.GetField(d.Field, Native.Flags)); })
-            .Where(d => d.Item1 != null && d.Item2 != null && typeof(Component).IsAssignableFrom(d.Item2.FieldType)).ToArray();
-        // A component of SceneObjectRules.Animators, such as the KeyValueBoolAnimator of a stall's doors,
-        // animates the object it stands on.
-        static readonly Type[] animators = SceneObjectRules.Animators.Select(Native.Type).Where(type => type != null).ToArray();
-        static void AddDriven(Transform world, HashSet<Transform> found) {
-            foreach (var type in animators)
-                foreach (var animator in world.GetComponentsInChildren(type, true)) if (animator is Component c && c != null) found.Add(c.transform);
-            foreach (var driven in drivenFields)
-                foreach (var owner in world.GetComponentsInChildren(driven.Item1, true))
-                    if (owner != null && driven.Item2.GetValue(owner) is Component target && target != null) found.Add(target.transform);
-        }
+        static void AddDriven(Transform world, HashSet<Transform> found) => SceneryAccess.AddDrivenTransforms(world, found);
         // The object or one above it is a transform the game animates, as of the last classification.
         internal static bool MovesWhileRunning(Transform t) => Animated(t, null);
         // The part or an object above it, below the root, is a transform the game animates.

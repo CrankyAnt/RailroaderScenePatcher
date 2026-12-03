@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Reflection;
+using Helpers;
 using RailroaderScenePatcher.Core;
+using UI;
+using UI.Windows;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -16,7 +18,7 @@ namespace RailroaderScenePatcher {
     [DefaultExecutionOrder(-20000)]
     public sealed class InspectionInputBlocker : MonoBehaviour {
         GameObject canvasRoot;
-        Component nativeWindow;
+        Window nativeWindow;
         RectTransform nativeWindowBounds;
         RectTransform toggleRegion, panelRegion, dragRegion;
         Image dragImage;
@@ -47,8 +49,6 @@ namespace RailroaderScenePatcher {
         internal Vector2? WorldClick { get; private set; }
         Vector2? candidate, confirmed;
         bool choiceWheelShield;
-        MethodInfo overUiPoint;
-        FieldInfo pressInput, primaryState, pressClaimed, pressStarted;
         // The UI gate's problem, kept until the gate answers again, and the press claim's, kept until the claim reads again.
         string gateProblem, claimProblem;
         internal string WorldInputProblem => gateProblem ?? claimProblem;
@@ -57,18 +57,8 @@ namespace RailroaderScenePatcher {
         internal void Initialize(WorldPickShield inspectionInput) {
             inspectShield = inspectionInput;
             inspectShield.ChoiceEnded += EndInspectionChoice;
-            var input = Native.Type("UI.GameInput");
-            if (input == null || input.GetMethod("IsMouseOverUI", Native.Flags) == null)
-                throw new InvalidOperationException("Native UI pointer gate unavailable");
-            overUiPoint = input.GetMethod("IsScreenPointOverUI", Native.Flags, null, new[] { typeof(Vector2), typeof(bool) }, null);
-            pressInput = input.GetField("pressInput", Native.Flags);
-            primaryState = pressInput?.FieldType.GetField("_primaryState", Native.Flags);
-            pressClaimed = primaryState?.FieldType.GetField("_pressClaimed", Native.Flags);
-            pressStarted = primaryState?.FieldType.GetField("_startedThisFrame", Native.Flags);
-            if (overUiPoint == null || !overUiPoint.IsStatic || overUiPoint.ReturnType != typeof(bool) || input.GetProperty("Shared", Native.Flags) == null
-                || pressClaimed == null || pressClaimed.FieldType != typeof(bool) || pressStarted == null || pressStarted.FieldType != typeof(bool))
-                throw new InvalidOperationException("Native popup blocker and press claim gates unavailable");
-            var layer = Convert.ToInt32(Native.Read(Native.Type("Helpers.Layers"), "UI"));
+            UiAccess.RequirePressClaimGate();
+            var layer = Layers.UI;
             if (layer < 0 || layer > 31) throw new InvalidOperationException("Native UI layer unavailable");
             canvasRoot = new GameObject("CrankyAnt Scene Patcher pointer regions", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
             canvasRoot.layer = layer;
@@ -96,33 +86,30 @@ namespace RailroaderScenePatcher {
         void InitializeNativeWindow() {
             // Strategy wheel input uses WindowManager.HitTest, separately from UI raycasts.
             // A bare Window is invalid: Awake requires the native prefab's serialized wiring.
-            var manager = Native.Read(Native.Type("UI.Windows.WindowManager"), "Shared") as Component;
-            var windowType = Native.Type("UI.Windows.Window");
-            if (manager == null || windowType == null || windowType.GetMethod("ShowWindow", Native.Flags) == null || windowType.GetMethod("CloseWindow", Native.Flags) == null || windowType.GetProperty("IsShown", Native.Flags) == null)
+            var manager = WindowManager.Shared;
+            if (manager == null)
                 throw new InvalidOperationException("Native window hit testing unavailable");
-            var prefab = Native.Read(manager, "windowPrefab");
-            var prefabRoot = prefab is Component component ? component.gameObject : prefab as GameObject;
-            var template = prefabRoot == null ? null : prefabRoot.GetComponent(windowType);
-            if (template == null || Native.Read(template, "contentRectTransform") == null || Native.Read(template, "draggablePanel") == null || Native.Read(template, "resizer") == null)
+            var template = manager.windowPrefab;
+            if (template == null || !UiAccess.HasWindowPrefabWiring(template))
                 throw new InvalidOperationException("Native window prefab wiring unavailable");
-            var root = Instantiate(prefabRoot, manager.transform, false);
-            nativeWindow = root.GetComponent(windowType);
+            var root = Instantiate(template.gameObject, manager.transform, false);
+            nativeWindow = root.GetComponent<Window>();
             nativeWindowBounds = (RectTransform)root.transform;
             root.name = "CrankyAnt Scene Patcher native pointer boundary";
             var group = root.GetComponent<CanvasGroup>() ?? root.AddComponent<CanvasGroup>();
             group.alpha = 0; group.interactable = false; group.blocksRaycasts = false;
             foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) { graphic.raycastTarget = false; graphic.enabled = false; }
-            Native.Call(nativeWindow, "CloseWindow");
+            nativeWindow.CloseWindow();
         }
         // The native pointer boundary is a window under the WindowManager it was made in. A Map Editor reload in the same
         // world builds a new WindowManager and leaves the boundary destroyed, or under the old manager, so the blocker
         // is no longer Available and no Scene Patcher window or entry icon is built. Renew makes the boundary again
         // under the current WindowManager. A failure is kept for that manager and not tried again every frame.
-        Component failedManager;
+        WindowManager failedManager;
         internal string RenewProblem { get; private set; }
         internal void Renew() {
             if (canvasRoot == null) return;
-            var manager = Native.Read(Native.Type("UI.Windows.WindowManager"), "Shared") as Component;
+            var manager = WindowManager.Shared;
             if (manager == null) return;
             if (nativeWindow != null && nativeWindow.transform.parent == manager.transform) return;
             if (ReferenceEquals(failedManager, manager)) return;
@@ -160,8 +147,10 @@ namespace RailroaderScenePatcher {
         }
         void SetNativeWindow(bool shown, Rect bounds) {
             if (nativeWindow == null || !nativeWindow.gameObject.activeInHierarchy) return;
-            var wasShown = (bool)Native.Read(nativeWindow, "IsShown");
-            if (wasShown != shown) Native.Call(nativeWindow, shown ? "ShowWindow" : "CloseWindow");
+            if (nativeWindow.IsShown != shown) {
+                if (shown) nativeWindow.ShowWindow();
+                else nativeWindow.CloseWindow();
+            }
             if (!shown) return;
             // HitTest transforms bottom-left screen pixels with InverseTransformPoint.
             // Position in that same space and account for the native canvas's scale.
@@ -222,10 +211,9 @@ namespace RailroaderScenePatcher {
                         // The native UI gate first checks the EventSystem's cached hover state.
                         // Arm the shield before the click, and hide it while checking for native UI underneath.
                         dragImage.raycastTarget = false;
-                        var input = Native.Type("UI.GameInput");
-                        bool overUi = (bool)Native.Call(input, "IsMouseOverUI", null, null)
-                            || (bool)overUiPoint.Invoke(null, new object[] { (Vector2)position, true });
-                        bool overWorld = (bool)Native.Call(input, "IsMouseOverGameWindow", new object[] { null });
+                        bool overUi = GameInput.IsMouseOverUI(out _, out _)
+                            || GameInput.IsScreenPointOverUI((Vector2)position, true);
+                        bool overWorld = GameInput.IsMouseOverGameWindow(null);
                         if (!overUi && overWorld) {
                             worldHoverShield = needsWorldShield;
                             // The native editor's world picker also checks the UI gate before selecting.
@@ -256,11 +244,7 @@ namespace RailroaderScenePatcher {
             if (candidate == null) return;
             var point = candidate; candidate = null;
             try {
-                var shared = Native.Read(Native.Type("UI.GameInput"), "Shared");
-                var press = shared == null ? null : pressInput.GetValue(shared);
-                var state = press == null ? null : primaryState.GetValue(press);
-                if (state == null) throw new InvalidOperationException("Native primary press state unavailable");
-                var claimed = (bool)pressStarted.GetValue(state) && (bool)pressClaimed.GetValue(state);
+                var claimed = UiAccess.IsPrimaryPressClaimed(GameInput.Shared);
                 claimProblem = null;
                 if (!claimed) confirmed = point;
             } catch (Exception e) {
@@ -288,7 +272,7 @@ namespace RailroaderScenePatcher {
             WorldClick = candidate = confirmed = null; InspectionClick = null;
             if (nativeWindow != null) {
                 var root = nativeWindow.gameObject;
-                if (root.activeInHierarchy) Native.Call(nativeWindow, "CloseWindow");
+                if (root.activeInHierarchy) nativeWindow.CloseWindow();
                 root.transform.SetParent(null, false);
                 root.SetActive(false); Destroy(root); nativeWindow = null; nativeWindowBounds = null;
             }

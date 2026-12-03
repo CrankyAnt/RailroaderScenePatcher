@@ -219,7 +219,7 @@ namespace RailroaderScenePatcher {
         // The construction segments of the controller on the top scene object itself, such as on Bryson Bridge 1 and the
         // Almond Bridge top scene object; a group without one has no construction-segment relationship.
         static TrackConstructionScenery OwnController(object group) => group is GameObject root && RailBridgeRoot(root) ? ConstructionSegmentNative.On(root) : null;
-        public IReadOnlyList<string> ConstructionSegments(object group) => ConstructionSegmentNative.Read(OwnController(group));
+        public IReadOnlyList<string> ConstructionSegments(object group) => ConstructionSegmentNative.Segments(OwnController(group));
         public IReadOnlyList<string> NativeConstructionSegments(object group) => ConstructionSegmentNative.NativeOf(OwnController(group));
         public int SegmentMatches(string id) => ConstructionSegmentNative.Matches(id);
         public void SetConstructionSegments(object group, IReadOnlyList<string> ids) => ConstructionSegmentNative.Write(OwnController(group), ids);

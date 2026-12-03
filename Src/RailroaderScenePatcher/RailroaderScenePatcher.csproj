@@ -145,6 +145,24 @@
     <Publicize Include="Map.Runtime:Map.Runtime.MaskComponents.MapMaskBase.MakeMaskDescriptor" />
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointA" />
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointB" />
+    <Publicize Include="Railroader:UI.GameInput.pressInput" />
+    <Publicize Include="Railroader:UI.PressInput._primaryState" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState._pressClaimed" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState._startedThisFrame" />
+    <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
+    <Publicize Include="Railroader:UI.Windows.Window.resizer" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._isVisible" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._lastShownTooltip" />
+    <Publicize Include="Railroader:Game.MapEditor.TrackClickPicker" />
+    <Publicize Include="Railroader:Game.MapEditor.TrackClickPicker.SnapRadius" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.bulkScenery" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.industryComponentId" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.loadId" />
+    <Publicize Include="Railroader:Helpers.PropInstance._model" />
+    <Publicize Include="Railroader:Helpers.PropInstance._definition" />
+    <Publicize Include="Railroader:RollingStock.BuilderPhotoController.marker" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />

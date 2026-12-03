@@ -66,7 +66,6 @@ namespace RailroaderScenePatcher {
             UiAccess.RequireMapLabels();
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        internal static object Field(object owner, string name) => TrackMarkerAccess.ReadLegacyField(owner, name);
         internal static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         internal static Component Get(GameObject go, string type) => go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);
         static Graph Graph() => Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");

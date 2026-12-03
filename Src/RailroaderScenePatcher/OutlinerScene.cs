@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Model.Ops;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
@@ -25,9 +25,9 @@ namespace RailroaderScenePatcher {
                 return key.Append(ops == null ? "no ops" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ops).ToString()).ToString();
             }
         }
-        static object Ops(List<string> notes) {
-            try { return Native.Read(Native.Type("Model.Ops.OpsController"), "Shared"); }
-            catch (Exception e) when (e is InvalidOperationException || e is MissingMemberException || e is System.Reflection.TargetInvocationException) {
+        static OpsController Ops(List<string> notes) {
+            try { return OpsController.Shared; }
+            catch (Exception e) when (e is InvalidOperationException || e is MissingMemberException) {
                 notes?.Add("OpsController.Shared could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return null;
             }
         }
@@ -88,23 +88,27 @@ namespace RailroaderScenePatcher {
             // The game's map data: the areas and passenger stops of the operations data.
             var ops = Ops(notes);
             if (ops == null) notes.Add("the game's operations data is not loaded");
-            else { ReadOps(ops, "Areas", "Position", PlaceSourceKind.MapDataArea, sources, notes); ReadOps(ops, "AllPassengerStops", "CenterPoint", PlaceSourceKind.MapDataPassengerStop, sources, notes); }
+            else {
+                ReadOps("Areas", () => ops.Areas, area => area?.name, area => area.Position, PlaceSourceKind.MapDataArea, sources, notes);
+                ReadOps("AllPassengerStops", () => ops.AllPassengerStops, stop => stop?.name, stop => stop.CenterPoint, PlaceSourceKind.MapDataPassengerStop, sources, notes);
+            }
             try { ReadUnlisted(entries, sources); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("the scenes could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
             return sources;
         }
         // One list of the operations data (areas or passenger stops): each item's name and position. One unreadable item
         // never drops the rest. Area.Position and TrackSpan.GetCenterPoint are map positions.
-        static void ReadOps(object ops, string listMember, string positionMember, PlaceSourceKind kind, List<PlaceSource> sources, List<string> notes) {
-            IEnumerable items;
-            try { items = Native.Read(ops, listMember) as IEnumerable; }
+        static void ReadOps<T>(string listMember, Func<IEnumerable<T>> readList, Func<T, string> readName, Func<T, Vector3> readPosition, PlaceSourceKind kind, List<PlaceSource> sources, List<string> notes) {
+            IEnumerable<T> items;
+            try { items = readList(); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return; }
-            foreach (var item in items ?? new object[0]) {
+            if (items == null) return;
+            foreach (var item in items) {
                 string name = null;
                 try {
-                    name = Native.Read(item, "name") as string;
-                    double[] at = null;
-                    if (Native.Read(item, positionMember) is Vector3 p && Finite(p.x, p.z)) at = new double[] { p.x, p.z };
+                    name = readName(item);
+                    var p = readPosition(item);
+                    double[] at = Finite(p.x, p.z) ? new double[] { p.x, p.z } : null;
                     if (!String.IsNullOrWhiteSpace(name)) sources.Add(new PlaceSource(kind, name.Trim(), at));
                 } catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " " + (name ?? "?") + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
             }

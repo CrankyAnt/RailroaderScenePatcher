@@ -24,11 +24,11 @@ namespace RailroaderScenePatcher {
         static readonly Dictionary<TrackConstructionScenery, string[]> native = new Dictionary<TrackConstructionScenery, string[]>();
         // The construction controller on the object itself, or null.
         internal static TrackConstructionScenery On(GameObject go) => go == null ? null : go.GetComponent<TrackConstructionScenery>();
-        internal static string[] Read(Component c) => c == null ? null : ((c as TrackConstructionScenery)?.segmentIds ?? throw new InvalidOperationException("The construction segment IDs are unavailable."));
+        internal static string[] Segments(Component c) => c == null ? null : ((c as TrackConstructionScenery)?.segmentIds ?? throw new InvalidOperationException("The construction segment IDs are unavailable."));
         internal static string[] NativeOf(TrackConstructionScenery c) {
             if (c == null) return null;
             foreach (var gone in native.Keys.Where(k => k == null).ToList()) native.Remove(gone);
-            if (!native.TryGetValue(c, out var found)) native[c] = found = (Read(c) ?? Array.Empty<string>()).ToArray();
+            if (!native.TryGetValue(c, out var found)) native[c] = found = (Segments(c) ?? Array.Empty<string>()).ToArray();
             return found;
         }
         // A loaded segment is unique by its id: segment ids are the keys of the graph's segment lookup.
@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher {
             return new Placement(new double[] { position.x, position.y, position.z }, new double[] { rotation.x, rotation.y, rotation.z, rotation.w });
         }
         public bool Active(object target) => ((GameObject)target).activeSelf;
-        public IReadOnlyList<string> ConstructionSegments(object target) => ConstructionSegmentNative.Read(Controller(target));
+        public IReadOnlyList<string> ConstructionSegments(object target) => ConstructionSegmentNative.Segments(Controller(target));
         public IReadOnlyList<string> NativeConstructionSegments(object target) => ConstructionSegmentNative.NativeOf(Controller(target));
         public int SegmentMatches(string id) => ConstructionSegmentNative.Matches(id);
         public void SetConstructionSegments(object target, IReadOnlyList<string> ids) => ConstructionSegmentNative.Write(Controller(target), ids);

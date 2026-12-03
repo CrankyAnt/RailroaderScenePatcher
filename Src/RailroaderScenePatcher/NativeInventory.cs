@@ -5,8 +5,17 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
+using Game.Mow;
+using Helpers;
+using Helpers.Culling;
+using Model.Ops;
+using Model.Ops.Definition;
 using RailroaderScenePatcher.Core;
+using RollingStock.Controls;
+using Scenery;
+using TMPro;
+using Track;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -91,19 +100,13 @@ namespace RailroaderScenePatcher {
             for (var t = c.transform; t != null; t = t.parent) { var found = Get(t.gameObject, type); if (found != null) return found; }
             return null;
         }
+        static T Parent<T>(Component c) where T : Component {
+            for (var t = c.transform; t != null; t = t.parent) { var found = t.GetComponent<T>(); if (found != null) return found; }
+            return null;
+        }
         static TargetIdentity ReferenceIdentity(Component c) =>
             c == null ? null : new TargetIdentity(c.gameObject.scene.name, BoardScene.PathOf(c.transform), TypeName(c));
         static string Label(Component c) => c == null ? "missing" : ReferenceReadout.Target(ReferenceIdentity(c), ReferenceStatus.Observed);
-        static IEnumerable<FieldInfo> Fields(Type type) {
-            for (; type != null && type != typeof(MonoBehaviour) && type != typeof(Behaviour) && type != typeof(Component); type = type.BaseType)
-                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) yield return field;
-        }
-        internal static object Field(object owner, string name) {
-            if (owner == null) throw new InvalidOperationException("Missing owner for " + name);
-            var field = Fields(owner.GetType()).FirstOrDefault(f => f.Name == name);
-            if (field == null) throw new MissingFieldException(owner.GetType().FullName, name);
-            return field.GetValue(owner);
-        }
         static string Text(object value) => Convert.ToString(value, CultureInfo.InvariantCulture);
         // The game logic a top scene object or part of a building with pickable toggles owns, as bindings in the order the
         // scene lists it: its own object and the objects below it down to the next part. A toggle in a part below is
@@ -121,17 +124,17 @@ namespace RailroaderScenePatcher {
             foreach (var at in owned) {
                 var components = at.GetComponents<Component>().Where(c => c != null).ToArray();
                 var types = components.Select(TypeName).ToArray();
-                foreach (var toggle in components.Where(c => TypeName(c) == CommandBand.PickableToggle)) {
-                    bindings.Add(CommandBand.ToggleBinding(CommandBand.ToggleKind(types), NativeInteractiveFields.ToggleKeyOf(toggle)));
+                foreach (var toggle in components.OfType<KeyValuePickableToggle>()) {
+                    bindings.Add(CommandBand.ToggleBinding(CommandBand.ToggleKind(types), toggle.key));
                     toggles++;
                 }
                 if (types.Contains(CommandBand.KeyValueObject)) {
-                    var global = components.FirstOrDefault(c => TypeName(c) == CommandBand.GlobalKeyValueObject);
-                    bindings.Add(CommandBand.KeyObjectBinding(global == null ? null : NativeInteractiveFields.GlobalIdOf(global)));
+                    var global = components.OfType<GlobalKeyValueObject>().FirstOrDefault();
+                    bindings.Add(CommandBand.KeyObjectBinding(global?.globalObjectId));
                     holders++;
                 }
-                foreach (var text in components.Where(c => TypeName(c) == CommandBand.NameTextType)) {
-                    var value = text.GetType().GetProperty("text", BindingFlags.Instance | BindingFlags.Public)?.GetValue(text) as string;
+                foreach (var text in components.OfType<TextMeshPro>()) {
+                    var value = text.text;
                     if (!String.IsNullOrWhiteSpace(value)) bindings.Add(CommandBand.NameTextBinding(String.Join(" ", value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
                 }
             }
@@ -147,19 +150,17 @@ namespace RailroaderScenePatcher {
         // the Object tab, by the names the game shows or by those ids while the industry or load is not known. Null for
         // a pile that no loaded synchronizer names. A log pond's logs show their storage the same way.
         internal static Tuple<string, string> PileStorage(GameObject pile) {
-            var scenery = pile == null ? null : Get(pile, Pile) ?? Get(pile, LogPond);
-            var type = Native.Type(StorageSynchronizer);
-            if (scenery == null || type == null) return null;
-            foreach (var storage in Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null && Loaded(c)).OrderBy(c => c.GetInstanceID())) {
-                if (!(Field(storage, "bulkScenery") is IEnumerable filled) || !filled.Cast<object>().Any(item => ReferenceEquals(item, scenery))) continue;
-                var componentId = Text(Field(storage, "industryComponentId")); var loadId = Text(Field(storage, "loadId"));
+            var scenery = pile == null ? null : (BulkScenery)pile.GetComponent<Pile>() ?? pile.GetComponent<LogPond>();
+            if (scenery == null) return null;
+            foreach (var storage in Resources.FindObjectsOfTypeAll<BulkIndustryStorageSynchronizer>().Where(c => c != null && Loaded(c)).OrderBy(c => c.GetInstanceID())) {
+                if (!SceneryAccess.TryStorageSync(storage, out var filled, out var componentId, out var loadId) || filled == null || !filled.Any(item => ReferenceEquals(item, scenery))) continue;
                 string industry = null, load = null;
                 try {
-                    var ops = Native.Read(Native.Type("Model.Ops.OpsController"), "Shared"); var dot = componentId?.IndexOf('.') ?? -1;
-                    var found = ops == null || dot <= 0 ? null : Native.Call(ops, "IndustryForId", componentId.Substring(0, dot));
-                    industry = found == null ? null : Text(Native.Read(found, "name"));
+                    var ops = OpsController.Shared; var dot = componentId?.IndexOf('.') ?? -1;
+                    var found = ops == null || dot <= 0 ? null : ops.IndustryForId(componentId.Substring(0, dot));
+                    industry = found == null ? null : found.name;
                 } catch { }
-                try { var known = Native.Call(Native.Type("Model.Ops.Definition.CarLoadLibrary"), "GetLoad", loadId); load = known == null ? null : Text(Native.Read(known, "description")); } catch { }
+                try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; } catch { }
                 return Tuple.Create(CommandBand.StorageBinding(componentId, loadId), CommandBand.StorageName(industry, load, componentId, loadId));
             }
             return null;
@@ -208,11 +209,11 @@ namespace RailroaderScenePatcher {
                 // of the patcher and says nothing about the scene.
                 if (owner.GetType().Assembly == typeof(NativeInventory).Assembly) return;
                 // The objects a culler switches on and off by camera distance, read from the same walk over the fields.
-                if (field.Name == "gameObjects" && owner.GetType().FullName == GameObjectCuller && value is IList switched)
+                if (field.Name == "gameObjects" && owner is GameObjectCuller switcher && value is IList switched)
                 {
                     var shows = false;
-                    try { shows = Text(Field(owner, "_cullingState")) == "Visible"; } catch { }
-                    foreach (var item in switched) if (item is GameObject listed && listed != null) { culled[listed] = Label((Component)owner); if (!shows) hidden.Add(listed); }
+                    try { shows = CullingAccess.IsVisible(switcher); } catch { }
+                    foreach (var item in switched) if (item is GameObject listed && listed != null) { culled[listed] = Label(switcher); if (!shows) hidden.Add(listed); }
                 }
                 try {
                     foreach (var reference in References(value)) {
@@ -304,10 +305,8 @@ namespace RailroaderScenePatcher {
             // A crossing pad's builder generates its mesh into a container and destroys whatever is there first. The
             // containers of every pad at or below the object count: a crossing object or a crossing controller holds pads.
             var containers = new List<Transform>();
-            var builder = Native.Type("Track.TrackCurveMeshBuilder");
-            if (builder != null)
-                foreach (var held in go.GetComponentsInChildren(builder, true))
-                    try { if (held != null && Field(held, "meshContainer") is Transform filled && filled != null) containers.Add(filled); } catch { }
+            foreach (var held in go.GetComponentsInChildren<TrackCurveMeshBuilder>(true))
+                try { var filled = CrossingAccess.MeshContainer(held); if (filled != null) containers.Add(filled); } catch { }
             foreach (var child in components) {
                 if (child == null) { notes.Add("Missing script in inspected hierarchy"); continue; }
                 if (child is Transform) continue;
@@ -340,7 +339,7 @@ namespace RailroaderScenePatcher {
             if (working.TryGetValue(go, out var rootHeld)) runtimeReferences.AddRange(rootHeld);
             if (scanErrors != 0) notes.Add("Direct-reference scan incomplete: " + scanErrors + " unreadable fields");
             void Read(Action action) { try { action(); } catch (Exception e) { notes.Add("Inspection unavailable: " + (ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true))); } }
-            var marker = TypeName(c) == Marker ? c : Get(go, Marker);
+            var marker = c as TrackMarker ?? go.GetComponent<TrackMarker>();
             TrackLocation markerLocation = null;
             double? markerSegmentLength = null;
             string markerId = null, markerType = null;
@@ -351,8 +350,8 @@ namespace RailroaderScenePatcher {
             // The holders of a duplicate marker ID; their lines and problem follow once the object's capability is known.
             MarkerIdHolders markerHolders = null;
             if (marker != null) Read(() => {
-                var kind = markerType = Text(Field(marker, "type"));
-                markerId = Text(Field(marker, "id"));
+                var kind = markerType = Text(marker.type);
+                markerId = marker.id;
                 bindings.Add(SceneObservation.MarkerIdBinding(markerId, kind));
                 // What the game needs from this kind's binding decides whether its state is a problem; the setups say
                 // whether a new-game car placement reads it whatever its activity, and which ones do.
@@ -360,9 +359,9 @@ namespace RailroaderScenePatcher {
                 // A milepost or Generic track marker that a mod placed needs the binding it got at placement.
                 var need = BindingRules.NeedAt(reading.Need, BoardScene.PathOf(go.transform));
                 if (reading.Note != null) notes.Add(reading.Note);
-                var follower = Get(go, Relative);
-                var follows = follower != null && Field(follower, "targetActiveFollowsTrackGroup") is bool flag && flag;
-                var storedLocation = Field(marker, "_location");
+                var follower = go.GetComponent<TrackRelativePosition>();
+                var follows = follower != null && TrackMarkerAccess.FollowsTrackGroup(follower);
+                var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
                 markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, familyId == FamilyId.CrossingPad);
                 // Every setup and car placement that reads a starter placement marker, with its cars and wreck setting.
@@ -383,24 +382,29 @@ namespace RailroaderScenePatcher {
                 dependencyReferences.Add(storedRow);
                 dependencyReferences.AddRange(connectionReferences);
             }
-            if (TypeName(c) == Span) Read(() => {
-                connectionReferences.Add(ObservedReference.ForId("Span ID", ReferenceKind.Span, Text(Field(c, "id")), ReferenceStatus.Observed));
-                foreach (var end in new[] { "Lower", "Upper" }) {
-                    var location = Field(c, "_" + end.ToLowerInvariant());
-                    Location(location, end, problems, notes, segmentIds, graphError);
-                    var at = StoredLocation(location);
-                    connectionReferences.Add(ObservedReference.ForLocation(end + " endpoint", at, ReferenceReadout.Membership(at.Segment, segmentIds), isBinding: true));
+            if (c is TrackSpan spanComponent) Read(() => {
+                connectionReferences.Add(ObservedReference.ForId("Span ID", ReferenceKind.Span, spanComponent.id, ReferenceStatus.Observed));
+                foreach (var pair in new[] { ("Lower", TrackMarkerAccess.SpanLower(spanComponent)), ("Upper", TrackMarkerAccess.SpanUpper(spanComponent)) }) {
+                    Location(pair.Item2, pair.Item1, problems, notes, segmentIds, graphError);
+                    var at = StoredLocation(pair.Item2);
+                    connectionReferences.Add(ObservedReference.ForLocation(pair.Item1 + " endpoint", at, ReferenceReadout.Membership(at.Segment, segmentIds), isBinding: true));
                 }
                 dependencies.Add("Track graph span registration and occupancy consumers.");
             });
-            var relative = TypeName(c) == Relative ? c : Get(go, Relative);
+            var relative = c as TrackRelativePosition ?? go.GetComponent<TrackRelativePosition>();
             if (relative != null) Read(() => {
-                foreach (var name in new[] { "targetTransform", "targetOffset", "targetAngle", "snapToTerrain", "targetActiveFollowsTrackGroup", "_observedGroupId" })
-                    bindings.Add("Track-relative " + name + "=" + Describe(Field(relative, name)));
+                bindings.Add("Track-relative targetTransform=" + Describe(TrackMarkerAccess.TargetTransform(relative)));
+                bindings.Add("Track-relative targetOffset=" + Describe(TrackMarkerAccess.TargetOffset(relative)));
+                bindings.Add("Track-relative targetAngle=" + Describe(TrackMarkerAccess.TargetAngle(relative)));
+                bindings.Add("Track-relative snapToTerrain=" + Describe(TrackMarkerAccess.SnapToTerrain(relative)));
+                bindings.Add("Track-relative targetActiveFollowsTrackGroup=" + Describe(TrackMarkerAccess.FollowsTrackGroup(relative)));
+                bindings.Add("Track-relative _observedGroupId=" + Describe(TrackMarkerAccess.ObservedGroupId(relative)));
                 dependencies.Add("Track-relative placement and track-group subscription.");
             });
-            if (TypeName(c) == Milepost) Read(() => {
-                foreach (var name in new[] { "prefix", "origin", "mileage" }) bindings.Add("Milepost " + name + "=" + Describe(Field(c, name)));
+            if (c is MilePost milepostComponent) Read(() => {
+                bindings.Add("Milepost prefix=" + Describe(milepostComponent.prefix));
+                bindings.Add("Milepost origin=" + Describe(milepostComponent.origin));
+                bindings.Add("Milepost mileage=" + Describe(milepostComponent.mileage));
                 dependencies.Add("Milepost origin cache and rendered display.");
             });
             // A spawn point names what teleport offers, its priority and the start setups that name it.
@@ -408,16 +412,16 @@ namespace RailroaderScenePatcher {
                 bindings.AddRange(SpawnPointWorld.Bindings(c));
                 dependencies.Add(SpawnPoints.Dependency);
             });
-            if (TypeName(c) == ConstructionScenery) Read(() => {
-                var ids = Field(c, "segmentIds") as string[];
+            if (c is TrackConstructionScenery constructionComponent) Read(() => {
+                var ids = constructionComponent.segmentIds;
                 if (ids == null) throw new InvalidOperationException("Construction segment IDs unavailable");
                 constructionIds = ids;
-                var entries = Field(c, "entries") as IEnumerable;
+                var entries = constructionComponent.entries;
                 if (entries == null) throw new InvalidOperationException("Construction scenery entries unavailable");
                 foreach (var entry in entries) {
-                    var targets = Field(entry, "targets") as GameObject[];
+                    var targets = entry.targets;
                     if (targets == null) throw new InvalidOperationException("Construction scenery targets unavailable");
-                    var condition = "state=" + Text(Field(entry, "trackConstructionState")) + "; condition=" + Text(Field(entry, "condition"));
+                    var condition = "state=" + Text(entry.trackConstructionState) + "; condition=" + Text(entry.condition);
                     foreach (var target in targets) {
                         if (target != null) hierarchyDependencies.Add(new HierarchyReference(ReferenceIdentity(target.transform), "Construction target ", " (" + condition + ")."));
                         if (target == null) problems.Add(new InspectionProblem("Missing construction-scenery target"));
@@ -425,10 +429,10 @@ namespace RailroaderScenePatcher {
                 }
                 dependencies.Add("Native construction and track-group visibility control. Target placement is separate from controller placement.");
             });
-            var controller = Parent(c, Crossing);
+            var controller = Parent<GradeCrossingController>(c);
             if (controller != null) Read(() => {
                 dependencyReferences.Add(ObservedReference.ForTarget("Controller", ReferenceIdentity(controller), ReferenceStatus.Observed));
-                var sets = Field(controller, "circuitSets") as IEnumerable;
+                var sets = controller.circuitSets;
                 if (sets == null) throw new InvalidOperationException("Crossing circuit sets unavailable");
                 int index = 0;
                 // The controller itself reads the spans of its circuits, under the circuit's name on its Connections tab;
@@ -438,22 +442,26 @@ namespace RailroaderScenePatcher {
                 var own = ReferenceEquals(controller, c);
                 if (own && segmentIds == null) notes.Add(CircuitSpanProblems.Unknown(graphError));
                 // A duplicated crossing starts without a circuit, and no train triggers it until detection is added.
-                if (own && ModObjectWorld.IsModObject(go) && !sets.Cast<object>().Any()) problems.Add(CircuitSpanProblems.NoDetectionProblem());
+                if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0) problems.Add(CircuitSpanProblems.NoDetectionProblem());
                 foreach (var set in sets) {
                     string circuit = null;
                     if (own) try {
-                        var island = Field(set, "island") as Component;
-                        circuit = island == null ? null : CircuitSpanProblems.CircuitKey(Text(Field(island, "id")), CrossingCoverageWorld.AdditionOf(set));
+                        var island = set?.island;
+                        circuit = island == null ? null : CircuitSpanProblems.CircuitKey(island.id, CrossingCoverageWorld.AdditionOf(set));
                     } catch (Exception e) { notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
                     var read = new DetectionSpan[CircuitCoverage.Roles.Length];
                     for (var role = 0; role < read.Length; role++) {
-                        var span = Field(set, CircuitCoverage.Roles[role]) as Component;
-                        connectionReferences.Add(ObservedReference.ForTarget("Circuit " + index + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]),
+                        var roleName = CircuitCoverage.Roles[role];
+                        TrackSpan span = set == null ? null
+                            : roleName == "approachA" ? set.approachA
+                            : roleName == "island" ? set.island
+                            : roleName == "approachB" ? set.approachB : null;
+                        connectionReferences.Add(ObservedReference.ForTarget("Circuit " + index + " " + CircuitCoverage.RoleCaption(roleName),
                             ReferenceIdentity(span), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, "None"));
-                        if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing circuit " + index + " " + CircuitCoverage.Roles[role], InspectionProblemKind.CrossingDetection)); continue; }
+                        if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing circuit " + index + " " + roleName, InspectionProblemKind.CrossingDetection)); continue; }
                         if (span == null) continue;
                         // A span that cannot be read is a note of its own, so the other spans and circuits stay listed.
-                        try { read[role] = new DetectionSpan(Text(Field(span, "id")), StoredLocation(Field(span, "_lower")), StoredLocation(Field(span, "_upper"))); }
+                        try { read[role] = new DetectionSpan(span.id, StoredLocation(TrackMarkerAccess.SpanLower(span)), StoredLocation(TrackMarkerAccess.SpanUpper(span))); }
                         catch (Exception e) { read[role] = DetectionSpan.Unreadable(null, PatcherLog.Reason(e, useBaseException: true)); }
                     }
                     if (own) detection.Add(Tuple.Create(index, circuit, read));
@@ -742,8 +750,11 @@ namespace RailroaderScenePatcher {
             });
             double? padLength = null;
             if (structure == CrossingPadScene.Structure) Read(() => {
-                var builder = TrackMarkerWorld.Get(go, TrackMarkerWorld.PadBuilder);
-                if (Native.Read(builder, "width") is float length && length > 0 && !Single.IsInfinity(length)) padLength = length;
+                var builder = go.GetComponent<TrackCurveMeshBuilder>();
+                if (builder != null) {
+                    var length = CrossingAccess.Width(builder);
+                    if (length > 0 && !Single.IsInfinity(length)) padLength = length;
+                }
             });
             return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, BoardScene.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
                 active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
@@ -777,11 +788,11 @@ namespace RailroaderScenePatcher {
         static IReadOnlyList<string> Ancestors(Transform t) { var names = new List<string>(); for (var p = t.parent; p != null; p = p.parent) names.Add(p.name); return names; }
         // A marker's binding, judged by what the game needs from its kind. A span's two locations keep Location below.
         // A crossing pad's line also holds the length of its bound segment, which its distance counts along.
-        static double? MarkerLocation(object location, BindingNeed need, bool enabled, bool followsGroup, List<string> bindings, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError, bool pad) {
-            var segment = Text(Field(location, "segmentId"));
+        static double? MarkerLocation(SerializableLocation location, BindingNeed need, bool enabled, bool followsGroup, List<string> bindings, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError, bool pad) {
+            var segment = location.segmentId ?? "";
             var resolves = String.IsNullOrWhiteSpace(segment) ? false : segmentIds == null ? (bool?)null : segmentIds.Contains(segment);
             var length = pad && resolves == true ? SegmentLength(segment) : null;
-            bindings.Add("Marker segment=" + segment + "; end=" + Text(Field(location, "end")) + "; distance=" + Text(Field(location, "distance"))
+            bindings.Add("Marker segment=" + segment + "; end=" + Text(location.end) + "; distance=" + Text(location.distance)
                 + (length == null ? "" : "; " + CommandBand.SegmentLengthKey + "=" + Text(length.Value)));
             var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
             if (problem != null) problems.Add(problem);
@@ -795,16 +806,15 @@ namespace RailroaderScenePatcher {
         static double? SegmentLength(string id) {
             try {
                 var lookup = TrackGraphAccess.SegmentsLookup();
-                var segment = lookup != null && lookup.Contains(id) ? lookup[id] : null;
-                var length = segment?.GetType().GetMethod("GetLength", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null)?.Invoke(segment, null);
-                return length == null ? (double?)null : Convert.ToDouble(length, CultureInfo.InvariantCulture);
+                var segment = lookup != null && lookup.Contains(id) ? lookup[id] as TrackSegment : null;
+                return segment == null ? (double?)null : segment.GetLength();
             } catch (Exception e) { PatcherLog.Debug("The length of track segment " + id + " is unavailable: " + PatcherLog.Reason(e)); return null; }
         }
         // A span end as the scene stores it: segment, end and distance, without resolving it on the graph.
-        static TrackLocation StoredLocation(object location) =>
-            new TrackLocation(Text(Field(location, "segmentId")), Text(Field(location, "end")).ToLowerInvariant(), Convert.ToDouble(Field(location, "distance"), CultureInfo.InvariantCulture));
-        static void Location(object location, string role, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError) {
-            var segment = Text(Field(location, "segmentId"));
+        static TrackLocation StoredLocation(SerializableLocation location) =>
+            new TrackLocation(location.segmentId ?? "", Text(location.end).ToLowerInvariant(), location.distance);
+        static void Location(SerializableLocation location, string role, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError) {
+            var segment = location.segmentId ?? "";
             var resolves = segmentIds == null ? (bool?)null : segmentIds.Contains(segment);
             var problem = BindingRules.Problem(BindingNeed.Required, true, role, segment, resolves);
             if (problem != null) problems.Add(new InspectionProblem(problem, InspectionProblemKind.SpanBinding));

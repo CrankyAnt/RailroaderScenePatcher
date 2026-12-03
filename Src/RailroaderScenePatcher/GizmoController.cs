@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Events;
-using HarmonyLib;
+using Game.MapEditor;
 using RailroaderScenePatcher.Core;
 using UI.Gizmos;
 using UnityEngine;
@@ -19,7 +19,7 @@ namespace RailroaderScenePatcher {
         const string HookId = "CrankyAnt.ScenePatcher.Gizmo";
         static GizmoController current;
         TransformGizmo visual;
-        Behaviour controller;
+        MapEditorController controller;
         MapEditorAttachment attachment;
         PatchEngine engine;
         TargetIdentity identity;
@@ -105,20 +105,15 @@ namespace RailroaderScenePatcher {
             dragFault = new DragFault(attachment.Fault);
             try {
                 if (current != null) throw new EditRefusal("Another scene-patch gizmo is shown");
-                controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as Behaviour;
-                if (controller == null || !ReferenceEquals(Native.Read(controller, "MapEditor"), attachment.MapEditor)) throw new EditRefusal("The Map Editor changed");
+                controller = MapEditorController.Shared;
+                if (controller == null || !ReferenceEquals(controller.MapEditor, attachment.MapEditor)) throw new EditRefusal("The Map Editor changed");
                 target = Checked(inspected);
                 shown = ShownPlacement();
                 var position = MapToWorld(shown);
-                var nativeGizmo = Native.Read(controller, "TransformGizmo");
-                var native = nativeGizmo == null ? null : Native.Read(nativeGizmo, "_gizmo") as TransformGizmo;
+                var native = MapEditorAccess.NativeVisual(controller.TransformGizmo);
                 if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
                 if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
-                var box = Native.Read(controller, "BoxSelect");
-                if (box != null && (bool)Native.Read(box, "IsDragging")) {
-                    Native.Call(box, "Cancel");
-                    Native.Call(controller, "RefreshWindowSelection");
-                }
+                if (MapEditorAccess.CancelBoxDrag(controller)) MapEditorAccess.RefreshWindowSelection(controller);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
                 hooks = HarmonyHost.Install(HookId, patcher =>
                     NativeGizmoInput.PatchDragCancellation(patcher, controller, attachment, typeof(GizmoController), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
@@ -240,7 +235,7 @@ namespace RailroaderScenePatcher {
         }
         void Update() {
             if (!Shown) return;
-            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(Native.Read(controller, "MapEditor"), attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
+            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(controller.MapEditor, attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
             if (Active && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Cancel();
         }
         void OnApplicationFocus(bool focused) { if (!focused && Active) Cancel(); }

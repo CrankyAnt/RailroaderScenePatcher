@@ -34,6 +34,20 @@ namespace RailroaderScenePatcher {
             && CheckField(typeof(CameraSelector), "_pendingJump", null);
         static readonly bool hasRestoreState = typeof(RestoreNotifier).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic) != null;
         static readonly bool hasEnablePriority = typeof(GameBehaviour).GetProperty("EnablePriority", BindingFlags.Instance | BindingFlags.NonPublic)?.PropertyType == typeof(int);
+        static readonly bool hasTrackSnapRadius = CheckTrackSnapRadius();
+
+        static bool CheckTrackSnapRadius() {
+            var type = typeof(MapEditorController).Assembly.GetType("Game.MapEditor.TrackClickPicker", false);
+            return type?.GetField("SnapRadius", Flags)?.FieldType == typeof(float);
+        }
+
+        internal static float TrackClickSnapRadius() {
+            if (!hasTrackSnapRadius) throw new MissingFieldException("Game.MapEditor.TrackClickPicker", "SnapRadius");
+            return ReadTrackSnapRadius();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static float ReadTrackSnapRadius() => TrackClickPicker.SnapRadius;
 
         static bool CheckField(Type owner, string name, Type expectedType) {
             var field = owner.GetField(name, Flags);
@@ -207,10 +221,10 @@ namespace RailroaderScenePatcher {
             return ReadBoxOwnsPointer(controller);
         }
 
-        internal static void CancelBoxDrag(MapEditorController controller) {
-            if (controller == null) return;
+        internal static bool CancelBoxDrag(MapEditorController controller) {
+            if (controller == null) return false;
             if (!hasBoxSelect) throw new MissingMemberException(typeof(MapEditorController).FullName, "_boxSelectTool");
-            RunCancelBoxDrag(controller);
+            return RunCancelBoxDrag(controller);
         }
 
         internal static void RefreshWindowSelection(MapEditorController controller) {
@@ -231,9 +245,11 @@ namespace RailroaderScenePatcher {
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static void RunCancelBoxDrag(MapEditorController controller) {
+        static bool RunCancelBoxDrag(MapEditorController controller) {
             var box = controller._boxSelectTool;
-            if (box != null && box.IsDragging) box.Cancel();
+            if (box == null || !box.IsDragging) return false;
+            box.Cancel();
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

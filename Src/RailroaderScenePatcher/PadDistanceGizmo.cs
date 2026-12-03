@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
+using Game.MapEditor;
 using RailroaderScenePatcher.Core;
 using UI.Gizmos;
 using UnityEngine;
@@ -20,7 +20,7 @@ namespace RailroaderScenePatcher {
         const string HookId = "CrankyAnt.ScenePatcher.PadDistanceGizmo";
         static PadDistanceGizmo current;
         TransformGizmo visual;
-        Behaviour controller;
+        MapEditorController controller;
         MapEditorAttachment attachment;
         NativeTrackPoses track;
         TargetIdentity identity;
@@ -59,10 +59,9 @@ namespace RailroaderScenePatcher {
             this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
             try {
                 if (current != null || GizmoController.IsShown) throw new EditRefusal("Another scene-patch gizmo is shown");
-                controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as Behaviour;
-                if (controller == null || !ReferenceEquals(Native.Read(controller, "MapEditor"), attachment.MapEditor)) throw new EditRefusal("The Map Editor changed");
-                var nativeGizmo = Native.Read(controller, "TransformGizmo");
-                var native = nativeGizmo == null ? null : Native.Read(nativeGizmo, "_gizmo") as TransformGizmo;
+                controller = MapEditorController.Shared;
+                if (controller == null || !ReferenceEquals(controller.MapEditor, attachment.MapEditor)) throw new EditRefusal("The Map Editor changed");
+                var native = MapEditorAccess.NativeVisual(controller.TransformGizmo);
                 if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
                 if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
                 var pose = Pose(start);
@@ -200,7 +199,7 @@ namespace RailroaderScenePatcher {
         }
         void Update() {
             if (!Shown) return;
-            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(Native.Read(controller, "MapEditor"), attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
+            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(controller.MapEditor, attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
             if (Active && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Cancel();
         }
         void OnApplicationFocus(bool focused) { if (!focused && Active) Cancel(); }

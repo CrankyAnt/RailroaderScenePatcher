@@ -89,7 +89,7 @@ namespace RailroaderScenePatcher {
             if (settings.Count == 0) return false;
             var graph = Track.Graph.Shared;
             if (graph == null) return false;
-            return DeferredRestoreRule.DeferConstruction(settings, ConstructionSegmentNative.Read(controller), id => graph.GetSegment(id) != null);
+            return DeferredRestoreRule.DeferConstruction(settings, ConstructionSegmentNative.Segments(controller), id => graph.GetSegment(id) != null);
         }
         // Hands every skipped callback back to the game's restore notifier, which runs it in its next LateUpdate. A callback
         // whose component was destroyed or disabled since is dropped. A disabled construction controller is not unregistered

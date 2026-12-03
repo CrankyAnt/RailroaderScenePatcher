@@ -72,10 +72,9 @@ namespace RailroaderScenePatcher {
         readonly Dictionary<Mesh, Vector3[]> batchPoints = new Dictionary<Mesh, Vector3[]>();
         readonly List<Mesh> batchOrder = new List<Mesh>();
 
-        // Where a static-batched renderer's part of the combined mesh begins and the transform that places the batch:
-        // the engine keeps both internal. Without them static-batched parts are framed by their world boxes.
-        static readonly PropertyInfo batchRoot = typeof(Renderer).GetProperty("staticBatchRootTransform", Native.Flags),
-            batchStart = typeof(Renderer).GetProperty("subMeshStartIndex", Native.Flags);
+        // The transform that places a static-batched renderer's combined mesh is internal in UnityEngine.CoreModule.
+        // Without it static-batched parts are framed by their world boxes.
+        static readonly PropertyInfo batchRoot = typeof(Renderer).GetProperty("staticBatchRootTransform", HarmonyHost.AllFlags);
         static bool unavailableSaid, notReadableSaid;
         static void Unavailable(Renderer renderer, string reason) {
             if (unavailableSaid) return;
@@ -93,7 +92,7 @@ namespace RailroaderScenePatcher {
         // object then waits, as for a renderer whose kind is not read yet.
         public bool Own(Renderer renderer, out WorldPoint[] corners, out OwnBoxSource source) {
             corners = null; source = OwnBoxSource.None;
-            if (renderer is MeshRenderer) {
+            if (renderer is MeshRenderer meshRenderer) {
                 var filter = renderer.GetComponent<MeshFilter>();
                 var mesh = filter != null ? filter.sharedMesh : null;
                 if (renderer.isPartOfStaticBatch) {
@@ -102,7 +101,7 @@ namespace RailroaderScenePatcher {
                         // The part is placed in the world by the renderer's world box, which only a renderer that
                         // shows has: one that does not show yet is read once it shows.
                         if (!renderer.enabled || !renderer.gameObject.activeInHierarchy) return true;
-                        part = StartPart(renderer, mesh);
+                        part = StartPart(meshRenderer, mesh);
                         if (part == null) return false;
                         parts[renderer] = part;
                     }
@@ -148,10 +147,10 @@ namespace RailroaderScenePatcher {
         }
         // A read of a static-batched renderer's own submeshes in the combined mesh, carried into the world by the
         // batch root where there is one. Null when the bulk read of the combined mesh's points has to wait.
-        FittedBox StartPart(Renderer renderer, Mesh combined) {
+        FittedBox StartPart(MeshRenderer renderer, Mesh combined) {
             var part = new FittedBox();
-            if (batchStart == null || batchRoot == null) {
-                Unavailable(renderer, (batchStart == null ? "Renderer.subMeshStartIndex" : "Renderer.staticBatchRootTransform") + " is missing");
+            if (batchRoot == null) {
+                Unavailable(renderer, "Renderer.staticBatchRootTransform is missing");
                 part.Source = OwnBoxSource.BatchUnavailable;
                 return part;
             }
@@ -163,7 +162,7 @@ namespace RailroaderScenePatcher {
                     batchOrder.Add(combined);
                     LetGoOfOldBatches();
                 }
-                var first = (int)batchStart.GetValue(renderer, null);
+                var first = renderer.subMeshStartIndex;
                 var root = batchRoot.GetValue(renderer, null) as Transform;
                 var ranges = new List<KeyValuePair<int, int>>();
                 for (int sub = first; sub < first + renderer.sharedMaterials.Length && sub < combined.subMeshCount; sub++) {

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Game.MapEditor;
 using RailroaderScenePatcher.Core;
 using TMPro;
 using UI.Builder;
@@ -627,9 +628,7 @@ namespace RailroaderScenePatcher {
             if (template == null) throw new InvalidOperationException("the strip has no icon button to follow");
             var bytes = System.IO.File.ReadAllBytes(IconPath);
             entryTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "CrankyAnt Scene Patcher icon", hideFlags = HideFlags.DontSave };
-            // The image module targets a newer framework surface than this assembly references; call it through reflection.
-            var load = Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule")?.GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]), typeof(bool) });
-            if (load == null || !(bool)load.Invoke(null, new object[] { entryTexture, bytes, false })) throw new InvalidOperationException("the icon could not be read");
+            if (!UiAccess.LoadImage(entryTexture, bytes, false)) throw new InvalidOperationException("the icon could not be read");
             entrySprite = Sprite.Create(entryTexture, IconFrame(entryTexture), new Vector2(0.5f, 0.5f), 100f);
             entrySprite.name = entryTexture.name; entrySprite.hideFlags = HideFlags.DontSave;
             // Instantiate under an inactive holder: no Awake or OnEnable of a native script runs on the clone.
@@ -801,18 +800,14 @@ namespace RailroaderScenePatcher {
         int pointerFrame = -10;
         // While the pause menu is open no tooltip of the panel stays drawn behind it: the game's tooltip callout is
         // made invisible while the game is paused and the panel is open. The game fades the callout in only when its
-        // own visible state changes, so on unpause a tooltip that is still due is made visible again here. The game
-        // types are looked up once.
-        static Type pauseType;
-        static readonly System.Reflection.FieldInfo calloutCanvasGroup = typeof(UI.Tooltips.UITooltipController).GetField("_calloutCanvasGroup", Native.Flags);
+        // own visible state changes, so on unpause a tooltip that is still due is made visible again here.
         bool tooltipHidden;
         internal void PauseTooltip() {
             if (!IsOpen && !tooltipHidden) return;
             try {
-                if (pauseType == null) pauseType = Native.Type("PauseMenu");
-                var paused = Native.Read(pauseType, "IsPaused") is bool flag && flag;
+                var paused = PauseMenu.IsPaused;
                 var controller = UI.Tooltips.UITooltipController.Shared;
-                var group = controller == null ? null : calloutCanvasGroup?.GetValue(controller) as CanvasGroup;
+                var group = UiAccess.TooltipCalloutGroup(controller);
                 if (group == null) { tooltipHidden = false; return; }
                 // The native controller creates its callout once. Windows added or raised later can draw over it.
                 var callout = group.transform;
@@ -824,7 +819,7 @@ namespace RailroaderScenePatcher {
                 if (CommandBand.HidesTooltip(paused, IsOpen, tooltipHidden)) { if (group.alpha != 0f) group.alpha = 0f; tooltipHidden = true; return; }
                 // Unpaused: a callout the game still counts as visible shows again.
                 tooltipHidden = false;
-                if (Native.Read(controller, "_isVisible") is bool visible && visible) group.alpha = 1f;
+                if (UiAccess.IsTooltipVisible(controller)) group.alpha = 1f;
             } catch { tooltipHidden = false; }
         }
         // Whether a field of the panel has the keyboard: Escape is then left alone, as in the native map editor. A text
@@ -1154,10 +1149,8 @@ namespace RailroaderScenePatcher {
         // moved event makes the native persistence save the placed bounds in its own format.
         void SaveBounds(Window native) {
             try {
-                var moved = typeof(Window).GetField("OnDidPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(native) as Action<Vector2>;
-                if (moved == null) { SaveProblem = "the native window exposes no moved event"; return; }
-                moved(native.GetPosition());
-                SaveProblem = null;
+                UiAccess.TryNotifyWindowPositioned(native, out var problem);
+                SaveProblem = problem;
             } catch (Exception e) { SaveProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
         // Why the default placement could not be saved, or null. The window then opens at its initial position in the
@@ -1184,8 +1177,7 @@ namespace RailroaderScenePatcher {
         // content stands for it.
         static PanelPlacement.Area? MapEditorTitleBar() {
             try {
-                var type = Native.Type("Game.MapEditor.MapEditorWindow");
-                var mapEditor = type == null ? null : UnityEngine.Object.FindAnyObjectByType(type) as Component;
+                var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
                 var native = mapEditor == null ? null : mapEditor.GetComponent<Window>();
                 if (native == null || !native.IsShown) return null;
                 var whole = Bounds((RectTransform)native.transform);
@@ -1202,8 +1194,7 @@ namespace RailroaderScenePatcher {
         }
         static Rect MapEditorBounds() {
             try {
-                var type = Native.Type("Game.MapEditor.MapEditorWindow");
-                var mapEditor = type == null ? null : UnityEngine.Object.FindAnyObjectByType(type) as Component;
+                var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
                 var native = mapEditor == null ? null : mapEditor.GetComponent<Window>();
                 return native != null && native.IsShown ? Bounds((RectTransform)native.transform) : Rect.zero;
             } catch { return Rect.zero; }
@@ -1225,9 +1216,7 @@ namespace RailroaderScenePatcher {
         // to zero when the window goes; a running controller fades it in again for whatever the pointer rests on next.
         static void HideTooltip() {
             try {
-                var controller = UI.Tooltips.UITooltipController.Shared;
-                if (controller == null) return;
-                var group = typeof(UI.Tooltips.UITooltipController).GetField("_calloutCanvasGroup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(controller) as CanvasGroup;
+                var group = UiAccess.TooltipCalloutGroup(UI.Tooltips.UITooltipController.Shared);
                 if (group != null) group.alpha = 0;
             } catch { }
         }

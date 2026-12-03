@@ -4,7 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using BezierCurveMesh;
+using Game.Mow;
+using Helpers.Culling;
 using RailroaderScenePatcher.Core;
+using Scenery;
 using UnityEngine;
 using UnityEngine.Rendering;
 using MarkingPoint = RailroaderScenePatcher.Core.ScreenPoint;
@@ -91,15 +95,13 @@ namespace RailroaderScenePatcher {
         }
         // The game's components that switch renderers off by camera distance and hold the renderers they switch: a
         // renderer culler (_cullRenderers) and the builder of a curve mesh such as a crossing pad (_renderers).
-        static readonly Type rendererCuller = Native.Type(SceneObjectRules.RendererCuller), curveBuilder = Native.Type("BezierCurveMesh.CurveMeshBuilderBase");
-        static readonly System.Reflection.FieldInfo cullRenderers = rendererCuller?.GetField("_cullRenderers", Native.Flags), curveRenderers = curveBuilder?.GetField("_renderers", Native.Flags);
         static bool HeldByCuller(Renderer renderer) {
             for (var t = renderer.transform; t != null; t = t.parent)
                 foreach (var behaviour in t.GetComponents<MonoBehaviour>()) {
                     if (behaviour == null) continue;
-                    var type = behaviour.GetType();
-                    var field = rendererCuller != null && rendererCuller.IsAssignableFrom(type) ? cullRenderers : curveBuilder != null && curveBuilder.IsAssignableFrom(type) ? curveRenderers : null;
-                    if (field != null && field.GetValue(behaviour) is Renderer[] held && Array.IndexOf(held, renderer) >= 0) return true;
+                    var held = behaviour is RendererCuller rc ? CullingAccess.Renderers(rc)
+                        : behaviour is CurveMeshBuilderBase cb ? CrossingAccess.Renderers(cb) : null;
+                    if (held != null && Array.IndexOf(held, renderer) >= 0) return true;
                 }
             return false;
         }
@@ -124,34 +126,32 @@ namespace RailroaderScenePatcher {
         // The storage piles and log ponds at and below an object that outline it: listed with its renderers, and passed
         // over while the scene or a modder switched them off, as a renderer is. Both lay out their logs through the
         // game's instancer and have no renderer of their own.
-        static readonly Type pileType = Native.Type(SceneObjectRules.StoragePile), pondType = Native.Type(SceneObjectRules.LogPond);
-        static readonly System.Reflection.FieldInfo pileWidth = pileType?.GetField("width", Native.Flags), pileHeight = pileType?.GetField("maxHeight", Native.Flags),
-            pileProfile = (pileType ?? pondType)?.BaseType?.GetField("profile", Native.Flags), pondWidth = pondType?.GetField("width", Native.Flags), pondLength = pondType?.GetField("length", Native.Flags);
-        readonly Dictionary<GameObject, KeyValuePair<int, Component[]>> piles = new Dictionary<GameObject, KeyValuePair<int, Component[]>>();
-        IEnumerable<Component> Piles(GameObject go) {
-            if (pileType == null && pondType == null) return Array.Empty<Component>();
+        readonly Dictionary<GameObject, KeyValuePair<int, BulkScenery[]>> piles = new Dictionary<GameObject, KeyValuePair<int, BulkScenery[]>>();
+        IEnumerable<BulkScenery> Piles(GameObject go) {
             if (!piles.TryGetValue(go, out var kept) || Time.frameCount >= kept.Key)
-                piles[go] = kept = new KeyValuePair<int, Component[]>(Time.frameCount + 90 + (go.GetInstanceID() & 63),
-                    (pileType == null ? new Component[0] : go.GetComponentsInChildren(pileType, true)).Concat(pondType == null ? new Component[0] : go.GetComponentsInChildren(pondType, true)).ToArray());
+                piles[go] = kept = new KeyValuePair<int, BulkScenery[]>(Time.frameCount + 90 + (go.GetInstanceID() & 63),
+                    go.GetComponentsInChildren<Pile>(true).Cast<BulkScenery>().Concat(go.GetComponentsInChildren<LogPond>(true)).ToArray());
             return kept.Value.Where(pile => {
                 if (pile == null) return false;
                 try {
                     var chain = new List<MarkingLink>();
                     for (var t = pile.transform; t != null; t = t.parent) chain.Add(Link(t.gameObject));
-                    return ObjectMarkingGeometry.Outlines(((Behaviour)pile).enabled, false, chain);
+                    return ObjectMarkingGeometry.Outlines(pile.enabled, false, chain);
                 } catch { return pile.gameObject.activeInHierarchy; }
             });
         }
         // The eight corners of the box a pile lays its logs out in (Scenery.Pile's own bounds gizmo): its width across,
         // its height up from the ground plus one log's radius, and the logs' length along it. Null when the pile has no
         // profile or its settings cannot be read.
-        internal static WorldPoint[] PileBox(Component pile) {
-            if (pondType != null && pondType.IsInstanceOfType(pile)) return PondBox(pile);
+        internal static WorldPoint[] PileBox(Component component) {
+            if (component is LogPond pond) return PondBox(pond);
+            if (!(component is Pile pile)) return null;
             try {
-                var profile = pileProfile?.GetValue(pile);
-                if (profile == null || pileWidth == null || pileHeight == null) return null;
-                float width = (float)pileWidth.GetValue(pile), height = (float)pileHeight.GetValue(pile);
-                float radius = Convert.ToSingle(Native.Read(profile, "EffectiveRadius")), length = Convert.ToSingle(Native.Read(profile, "EffectiveLength"));
+                var profile = CullingAccess.BulkProfile(pile);
+                if (profile == null || !CullingAccess.HasPileDimensions) return null;
+                var dimensions = CullingAccess.PileDimensions(pile);
+                float width = dimensions.Width, height = dimensions.MaxHeight;
+                float radius = profile.EffectiveRadius, length = profile.EffectiveLength;
                 var centre = new Vector3(0, height / 2 + radius, 0); var half = new Vector3(width / 2, height / 2, length / 2);
                 var matrix = pile.transform.localToWorldMatrix; var corners = new WorldPoint[8];
                 for (var i = 0; i < 8; i++) corners[i] = Point(matrix.MultiplyPoint3x4(centre + Vector3.Scale(half, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
@@ -161,11 +161,12 @@ namespace RailroaderScenePatcher {
         // The eight corners of the box a log pond lays its logs out in (SceneObjectRules.LogPondBox): its width across,
         // its length plus width along, and one log's radius up and down from the water line. Null when the log pond has
         // no profile or its settings cannot be read.
-        static WorldPoint[] PondBox(Component pond) {
+        static WorldPoint[] PondBox(LogPond pond) {
             try {
-                var profile = pileProfile?.GetValue(pond);
-                if (profile == null || pondWidth == null || pondLength == null) return null;
-                var box = SceneObjectRules.LogPondBox((float)pondWidth.GetValue(pond), (float)pondLength.GetValue(pond), Convert.ToSingle(Native.Read(profile, "EffectiveRadius")));
+                var profile = CullingAccess.BulkProfile(pond);
+                if (profile == null || !CullingAccess.HasLogPondDimensions) return null;
+                var dimensions = CullingAccess.LogPondDimensions(pond);
+                var box = SceneObjectRules.LogPondBox(dimensions.Width, dimensions.Length, profile.EffectiveRadius);
                 var centre = new Vector3((float)box.Item1[0], (float)box.Item1[1], (float)box.Item1[2]); var half = new Vector3((float)box.Item2[0], (float)box.Item2[1], (float)box.Item2[2]);
                 var matrix = pond.transform.localToWorldMatrix; var corners = new WorldPoint[8];
                 for (var i = 0; i < 8; i++) corners[i] = Point(matrix.MultiplyPoint3x4(centre + Vector3.Scale(half, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
@@ -249,14 +250,13 @@ namespace RailroaderScenePatcher {
             if (!controlled.TryGetValue(go, out var targets)) {
                 var found = new List<GameObject>();
                 try {
-                    foreach (var behaviour in go.GetComponents<MonoBehaviour>()) {
-                        if (behaviour == null || behaviour.GetType().FullName != "Game.Mow.TrackConstructionScenery") continue;
-                        if (!(Native.Read(behaviour, "entries") is System.Collections.IEnumerable entries)) continue;
-                        foreach (var entry in entries)
-                            if (Native.Read(entry, "targets") is GameObject[] list)
+                    foreach (var scenery in go.GetComponents<TrackConstructionScenery>()) {
+                        if (scenery == null || scenery.entries == null) continue;
+                        foreach (var entry in scenery.entries)
+                            if (entry.targets != null)
                                 // A target under the controller itself is not dropped: its renderers are among the
                                 // controller's own, listed above, so it is only not listed twice.
-                                foreach (var target in list) if (target != null && !target.transform.IsChildOf(go.transform) && !found.Contains(target)) found.Add(target);
+                                foreach (var target in entry.targets) if (target != null && !target.transform.IsChildOf(go.transform) && !found.Contains(target)) found.Add(target);
                     }
                 } catch { }
                 controlled[go] = targets = found.ToArray();
@@ -1236,7 +1236,7 @@ namespace RailroaderScenePatcher {
             }
             if (candidate.ControlPoints != null) {
                 if (trackRadius == 0) {
-                    trackRadius = (float)Native.Read(Native.Type("Game.MapEditor.TrackClickPicker"), "SnapRadius");
+                    trackRadius = MapEditorAccess.TrackClickSnapRadius();
                     if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
                         throw new InvalidOperationException("The patcher couldn't prepare track selection because TrackClickPicker.SnapRadius is invalid. Include the Player log. " + PatcherLog.ReportToAuthor);
                 }

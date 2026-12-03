@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -82,8 +83,8 @@ namespace RailroaderScenePatcher {
                 yield break;
             }
 
-            var graph = Native.Read(Native.Type("Track.Graph"), "Shared");
-            var members = Native.Read(graph, kind == SelectionKind.TrackSegment ? "AllSegments" : "Nodes") as IEnumerable;
+            var graph = Graph.Shared;
+            IEnumerable members = graph == null ? null : kind == SelectionKind.TrackSegment ? (IEnumerable)graph.AllSegments : graph.Nodes;
             if (members == null) throw new InvalidOperationException("The patcher can't read the track collection for the loaded map. " + PatcherLog.ReportToAuthor);
             foreach (var member in members) {
                 var candidate = Of(kind, member);
@@ -91,43 +92,47 @@ namespace RailroaderScenePatcher {
             }
         }
 
-        // The members of the loaded track graph of one kind.
-        static IEnumerable Members(SelectionKind kind) =>
-            Native.Read(Native.Read(Native.Type("Track.Graph"), "Shared"), kind == SelectionKind.TrackSegment ? "AllSegments" : "Nodes") as IEnumerable;
         // The loaded segment or node with this ID, or null.
         internal static object Member(SelectionIdentity identity) {
-            var members = Members(identity.Kind);
-            if (members == null) return null;
-            foreach (var member in members) if (member != null && Native.Read(member, "id") as string == identity.Identifier) return member;
+            var graph = Graph.Shared;
+            if (graph == null) return null;
+            if (identity.Kind == SelectionKind.TrackSegment) {
+                if (graph.AllSegments == null) return null;
+                foreach (var segment in graph.AllSegments) if (segment != null && segment.id == identity.Identifier) return segment;
+                return null;
+            }
+            if (graph.Nodes == null) return null;
+            foreach (var node in graph.Nodes) if (node != null && node.id == identity.Identifier) return node;
             return null;
         }
         // One segment or node of the track graph as a candidate with its current geometry, or null without an ID.
         internal static SpatialCandidate Of(SelectionKind kind, object member) {
             if (member == null) return null;
-            var id = Native.Read(member, "id") as string;
-            if (String.IsNullOrWhiteSpace(id)) return null;
-            var identity = SelectionIdentity.Graph(kind, id);
             if (kind == SelectionKind.TrackNode) {
-                var point = (Vector3)Native.Read(member, "Position");
-                return new SpatialCandidate(new SelectionCandidate(member, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), Coordinates(point)),
+                if (!(member is TrackNode node) || String.IsNullOrWhiteSpace(node.id)) return null;
+                var nodeIdentity = SelectionIdentity.Graph(kind, node.id);
+                var point = node.Position;
+                return new SpatialCandidate(new SelectionCandidate(node, nodeIdentity, ReferenceReadout.Selection(nodeIdentity, ReferenceStatus.Observed), Coordinates(point)),
                     Finite(point) ? new[] { point } : Array.Empty<Vector3>(), "Map position: x=" + ShownNumber.Text(point.x) + ", y=" + ShownNumber.Text(point.y) + ", z=" + ShownNumber.Text(point.z));
             }
 
-            var a = Native.Read(member, "a");
-            var b = Native.Read(member, "b");
+            if (!(member is TrackSegment segment) || String.IsNullOrWhiteSpace(segment.id)) return null;
+            var identity = SelectionIdentity.Graph(kind, segment.id);
+            var a = segment.a;
+            var b = segment.b;
             if (a == null || b == null) {
-                return new SpatialCandidate(new SelectionCandidate(member, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), "Missing endpoints"),
+                return new SpatialCandidate(new SelectionCandidate(segment, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), "Missing endpoints"),
                     Array.Empty<Vector3>(), "Endpoints unavailable");
             }
-            var endA = Native.Read(a, "id") as string;
-            var endB = Native.Read(b, "id") as string;
-            var curve = Native.Read(member, "Curve");
-            var p0 = (Vector3)Native.Read(curve, "P0");
-            var p1 = (Vector3)Native.Read(curve, "P1");
-            var p2 = (Vector3)Native.Read(curve, "P2");
-            var p3 = (Vector3)Native.Read(curve, "P3");
+            var endA = a.id;
+            var endB = b.id;
+            var curve = segment.Curve;
+            var p0 = curve.P0;
+            var p1 = curve.P1;
+            var p2 = curve.P2;
+            var p3 = curve.P3;
             var points = Array.Empty<Vector3>();
-            bool active = (bool)Native.Read(member, "Available") && (bool)Native.Read(member, "GroupEnabled");
+            bool active = segment.Available && segment.GroupEnabled;
             if (!String.IsNullOrWhiteSpace(endA) && !String.IsNullOrWhiteSpace(endB) &&
                 Finite(p0) && Finite(p1) && Finite(p2) && Finite(p3)) {
                 points = new Vector3[17];
@@ -140,7 +145,7 @@ namespace RailroaderScenePatcher {
             var ends = "Endpoints: " + ReferenceReadout.Id(ReferenceKind.Node, endA, ReferenceStatus.Observed) + " / " + ReferenceReadout.Id(ReferenceKind.Node, endB, ReferenceStatus.Observed);
             var evidence = String.Join("|", active.ToString(), endA, endB, Coordinates(p0), Coordinates(p1), Coordinates(p2), Coordinates(p3));
             var label = ReferenceReadout.Selection(identity, ReferenceStatus.Observed) + (active ? "" : " [inactive]");
-            return new SpatialCandidate(new SelectionCandidate(member, identity, label, evidence), points, ends,
+            return new SpatialCandidate(new SelectionCandidate(segment, identity, label, evidence), points, ends,
                 controlPoints: new[] { p0, p1, p2, p3 });
         }
 

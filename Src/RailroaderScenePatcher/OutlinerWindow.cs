@@ -39,8 +39,6 @@ namespace RailroaderScenePatcher {
         static UI.Tooltips.UITooltipProvider current;
         static string currentTitle;
         static float since, lastAsked;
-        static System.Reflection.FieldInfo lastShown;
-        static bool lastShownRead;
         readonly HashSet<UI.Tooltips.UITooltipProvider> wrapped = new HashSet<UI.Tooltips.UITooltipProvider>();
         float nextScan;
         // The list makes its row cells as it scrolls, so new cells are found as they appear.
@@ -55,12 +53,8 @@ namespace RailroaderScenePatcher {
         }
         // Whether the game shows the next tooltip at once: it holds the tooltip it showed last.
         static bool ShowsAtOnce() {
-            try {
-                var controller = UI.Tooltips.UITooltipController.Shared;
-                if (controller == null) return false;
-                if (!lastShownRead) { lastShownRead = true; lastShown = typeof(UI.Tooltips.UITooltipController).GetField("_lastShownTooltip", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); }
-                return lastShown != null && lastShown.GetValue(controller) is TooltipInfo shown && !shown.IsEmpty;
-            } catch (Exception) { return false; }
+            try { return UiAccess.HasLastShownTooltip(UI.Tooltips.UITooltipController.Shared); }
+            catch (Exception) { return false; }
         }
         static TooltipInfo Ask(UI.Tooltips.UITooltipProvider row) {
             var title = row.Title;

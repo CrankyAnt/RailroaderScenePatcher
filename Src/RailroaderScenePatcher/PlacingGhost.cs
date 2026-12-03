@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AssetPack.Runtime;
+using BezierCurveMesh;
+using Helpers;
+using Helpers.Culling;
 using RailroaderScenePatcher.Core;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -60,8 +64,7 @@ namespace RailroaderScenePatcher {
             bool Kept(Transform t) => !left.Any(gone => t.IsChildOf(gone));
             var culled = Culled(from);
             var count = Add(from.transform, renderer => Kept(renderer.transform) && ShownWhenPlaced(renderer.transform, from.transform, culled), renderer => frame * renderer.transform.localToWorldMatrix);
-            var padType = Native.Type(TrackMarkerWorld.PadBuilder);
-            if (padType != null) foreach (var pad in from.GetComponentsInChildren(padType, true)) {
+            foreach (var pad in from.GetComponentsInChildren<TrackCurveMeshBuilder>(true)) {
                 if (Kept(pad.transform) && ShownWhenPlaced(pad.transform, from.transform, culled) && AddUngeneratedPad(pad, frame)) count++;
             }
             var loads = 0;
@@ -72,18 +75,18 @@ namespace RailroaderScenePatcher {
         }
         // A pad outside culling range may never have generated its source mesh. Build the same
         // visual mesh from the source curves without running its builder's Generate or cloning its scripts.
-        bool AddUngeneratedPad(Component pad, Matrix4x4 frame) {
+        bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame) {
             try {
-                var container = TrackMarkerWorld.Field(pad, "meshContainer") as Transform;
+                var container = CrossingAccess.MeshContainer(pad);
                 if (container == null || container.GetComponentsInChildren<MeshFilter>(true).Any(f => f.sharedMesh != null)) return false;
-                var profile = TrackMarkerWorld.Field(pad, "meshProfile");
-                var filter = profile == null ? null : Native.Read(profile, "meshFilter") as MeshFilter;
-                var generator = Native.Type("BezierCurveMesh.CurveMeshGenerator");
-                if (filter == null || filter.sharedMesh == null || generator == null) return false;
-                if (!(Native.Call(pad, "GetCurves") is IList curves) || curves.Count == 0) return false;
+                var profile = CrossingAccess.MeshProfile(pad);
+                var filter = profile?.meshFilter;
+                if (filter == null || filter.sharedMesh == null) return false;
+                var curves = CrossingAccess.GetCurves(pad);
+                if (curves == null || curves.Count == 0) return false;
                 var offset = -NativeInventory.MapPosition(pad.transform);
-                for (var i = 0; i < curves.Count; i++) curves[i] = Native.Call(curves[i], "OffsetBy", offset);
-                var mesh = Native.Call(generator, "GenerateMeshAlongCurves", filter.sharedMesh, curves, Native.Read(profile, "forwardAxis"), Native.Read(profile, "vertexScale")) as Mesh;
+                for (var i = 0; i < curves.Count; i++) curves[i] = curves[i].OffsetBy(offset);
+                var mesh = CurveMeshGenerator.GenerateMeshAlongCurves(filter.sharedMesh, curves, profile.forwardAxis, profile.vertexScale);
                 if (mesh == null) return false;
                 generated.Add(mesh);
                 mesh.hideFlags = HideFlags.HideAndDontSave;
@@ -144,15 +147,12 @@ namespace RailroaderScenePatcher {
             return count;
         }
 
-        const string PropInstanceType = "Helpers.PropInstance", PropManagerType = "Helpers.PropManager";
-        static IEnumerable<Component> Props(GameObject from) {
-            var type = Native.Type(PropInstanceType);
-            return type == null ? Enumerable.Empty<Component>() : from.GetComponentsInChildren(type, true).Where(c => c != null);
-        }
+        static IEnumerable<PropInstance> Props(GameObject from) =>
+            from.GetComponentsInChildren<PropInstance>(true).Where(c => c != null);
         // Whether the prop instance is active below the source, as the placed object will hold it: the component is
         // enabled and the placed object shows its object. A prop that the game or a patch switched off loads no model
         // there, so the ghost loads none either.
-        static bool Active(Component prop, Transform source, ICollection<Transform> culled) => !(prop is Behaviour behaviour && !behaviour.enabled) && ShownWhenPlaced(prop.transform, source, culled);
+        static bool Active(PropInstance prop, Transform source, ICollection<Transform> culled) => prop.enabled && ShownWhenPlaced(prop.transform, source, culled);
         // Whether the placed object shows t (PlacingGhostRules.ShownWhenPlaced): every object from t up to the source
         // is active or switched by one of the source's cullers. The cullers of a crossing controller switch its masts
         // and gates off while the source is out of view, which is where it mostly stands while its copy is placed. A
@@ -164,13 +164,11 @@ namespace RailroaderScenePatcher {
         // decide (ModObjectWorld): the objects on a game-object culler's list and a simple culler's own object.
         static HashSet<Transform> Culled(GameObject from) {
             var culled = new HashSet<Transform>();
-            var switcher = Native.Type(CullerTypes.GameObjectCuller);
-            if (switcher != null) foreach (var culler in from.GetComponentsInChildren(switcher, true)) {
-                if (culler == null || !(switcher.GetField("gameObjects", Native.Flags)?.GetValue(culler) is System.Collections.IEnumerable listed)) continue;
-                foreach (var item in listed) if (item is GameObject go && go != null && go.transform.IsChildOf(from.transform)) culled.Add(go.transform);
+            foreach (var culler in from.GetComponentsInChildren<GameObjectCuller>(true)) {
+                if (culler == null || culler.gameObjects == null) continue;
+                foreach (var go in culler.gameObjects) if (go != null && go.transform.IsChildOf(from.transform)) culled.Add(go.transform);
             }
-            var simple = Native.Type(CullerTypes.SimpleCuller);
-            if (simple != null) foreach (var culler in from.GetComponentsInChildren(simple, true)) if (culler != null) culled.Add(culler.transform);
+            foreach (var culler in from.GetComponentsInChildren<SimpleCuller>(true)) if (culler != null) culled.Add(culler.transform);
             return culled;
         }
         // Whether every object from t up to model is active: the loaded model of a prop shows such an object.
@@ -180,8 +178,8 @@ namespace RailroaderScenePatcher {
         }
         // Whether the prop instance holds no model now. A prop whose state can't be read counts as loaded: the ghost
         // then shows what stands below it, as before.
-        static bool Unloaded(Component prop) {
-            try { return Native.Read(prop, "_model") as GameObject == null; }
+        static bool Unloaded(PropInstance prop) {
+            try { return SceneryAccess.PropModel(prop) == null; }
             catch (Exception e) { PatcherLog.Debug("The placing ghost can't read the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true)); return false; }
         }
         // Whether a renderer of a loaded model shows: the game takes only the enabled renderers of the model it
@@ -190,19 +188,15 @@ namespace RailroaderScenePatcher {
         // Starts loading the model of a prop instance through the game's own prop load (PropManager.LoadProp with the
         // definition's ModelIdentifier, as PropInstance.SetLoaded does). The loaded prefab is never instantiated: the ghost
         // copies its meshes as it copies the source's. Returns whether the load started.
-        bool Load(Component prop, Matrix4x4 frame) {
+        bool Load(PropInstance prop, Matrix4x4 frame) {
             try {
-                var identifier = Native.Read(prop, "identifier") as string;
+                var identifier = prop.identifier;
                 if (String.IsNullOrEmpty(identifier)) return false;
-                var manager = Native.Read(Native.Type(PropManagerType) ?? throw new InvalidOperationException("The prop manager is unavailable"), "Shared");
-                var definition = Native.Read(prop, "_definition");
-                if (definition == null) {
-                    var args = new object[] { identifier, prop, null };
-                    if (!(bool)Native.Call(manager, "TryGetPropDefinition", args) || args[2] == null) return false;
-                    definition = args[2];
-                }
+                var manager = PropManager.Shared ?? throw new InvalidOperationException("The prop manager is unavailable");
+                var definition = SceneryAccess.PropDefinition(prop);
+                if (definition == null && (!manager.TryGetPropDefinition(identifier, prop, out definition) || definition == null)) return false;
                 if (SynchronizationContext.Current == null) throw new InvalidOperationException("The model must be loaded on the game's main thread");
-                var task = (Task)Native.Call(manager, "LoadProp", Native.Read(definition, "ModelIdentifier"), identifier);
+                var task = manager.LoadProp(definition.ModelIdentifier, identifier);
                 var ghost = root;
                 // The prop's place relative to the source does not change while the ghost exists: read it now.
                 var at = frame * prop.transform.localToWorldMatrix;
@@ -217,13 +211,13 @@ namespace RailroaderScenePatcher {
         // On the main thread after the load ends: the ghost it was started for, if it still stands, takes the model's
         // meshes. The game instantiates the model at the prop's position and rotation below it with the model's own
         // scale, which the prop's frame times the model root's scale gives. A late load releases its reference at once.
-        void Loaded(Task task, GameObject ghost, Matrix4x4 at, string name) {
-            var result = task.Status == TaskStatus.RanToCompletion ? Native.Read(task, "Result") as IDisposable : null;
+        void Loaded(Task<LoadedAssetReference<GameObject>> task, GameObject ghost, Matrix4x4 at, string name) {
+            var result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
             if (result == null) { PatcherLog.Debug("The placing ghost can't load the model of " + name + ": " + (PatcherLog.Reason(task.Exception, useBaseException: true) ?? "no model was returned")); return; }
             if (ghost == null || !ReferenceEquals(ghost, root)) { try { result.Dispose(); } catch { } return; }
             loaded.Add(result);
             try {
-                var model = Native.Read(result, "Asset") as GameObject;
+                var model = result.Asset;
                 if (model == null) throw new InvalidOperationException("the loaded model is missing");
                 var instance = at * Matrix4x4.Scale(model.transform.localScale) * model.transform.worldToLocalMatrix;
                 var count = Add(model.transform, renderer => Shows(renderer, model.transform), renderer => instance * renderer.transform.localToWorldMatrix);
