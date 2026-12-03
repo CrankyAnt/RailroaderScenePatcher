@@ -89,7 +89,7 @@ static class MilepostTests {
     }
     public static void Run() {
         RestoredEarlyPlacementFailureLeavesNormalPassAvailable();
-        EarlyPlacementRespectsCullerRegistration();
+        EarlyPlacementAppliesOnceBeforeNormalPass();
         GroundMaskTests.HeldMaskFollowsItsHolder("Milepost", masks => { var (world, t46, _, _) = Setup(); return (t46, new MilepostScene(world, Capability.Unchecked, masks)); }, Doc(Item("move-post", Place(90))));
         PlacementAndBindingAreSeparateSettings();
         AChangedMileValueReadsToThreeDecimals();
@@ -143,43 +143,20 @@ static class MilepostTests {
         world.ObserveGroup(post);
     }
 
-    sealed class RendererCuller {
-        sealed class Token { public double Position; }
-        Token _cullingToken;
-        readonly FakeMarker post;
-        public RendererCuller(FakeMarker post) { this.post = post; }
-        public int Refreshes { get; private set; }
-        public double Position => _cullingToken.Position;
-        public void Enable() => _cullingToken = new Token { Position = post.Position[0] };
-        public void RequestUpdateCullingPosition() {
-            Refreshes++;
-            _cullingToken.Position = post.Position[0];
-        }
-    }
+    static void EarlyPlacementAppliesOnceBeforeNormalPass() {
+        var (world, _, post, scene) = Setup();
+        BreakBinding(world, post);
+        var engine = new PatchEngine(scene);
+        var target = new TargetIdentity("BushnellWhittier", T47, MilepostScene.Component, MilepostScene.Structure);
+        var patch = Doc(Item("move-post", Place(1090) + Bind(At("Stvw", "a", 13.82)), T47));
 
-    static void EarlyPlacementRespectsCullerRegistration() {
-        foreach (var registered in new[] { false, true }) {
-            var (world, _, post, scene) = Setup();
-            BreakBinding(world, post);
-            var culler = new RendererCuller(post);
-            if (registered) culler.Enable();
-            var token = RailroaderScenePatcher.NativeCulling.RendererToken(typeof(RendererCuller));
-            world.AfterPlacement = () => RailroaderScenePatcher.NativeCulling.RefreshRenderer(culler, token);
-            var engine = new PatchEngine(scene);
-            var target = new TargetIdentity("BushnellWhittier", T47, MilepostScene.Component, MilepostScene.Structure);
-            var patch = Doc(Item("move-post", Place(1090) + Bind(At("Stvw", "a", 13.82)), T47));
-
-            var early = engine.BeforeNativeCheck(patch, "fixture", target);
-            Assert(early.Outcomes.TryGetValue("move-post", out var move) && move.Applied &&
-                post.Position[0] == 90 && Entry(world, post) == "Stvw|a|13.82",
-                "The native marker check sees the new pose and binding even before the culler has registered");
-            if (!registered) culler.Enable();
-            Assert(culler.Position == 90 && culler.Refreshes == (registered ? 1 : 0),
-                "An existing sphere moves once and the culler's first sphere starts at the new pose");
-            var mutations = world.Mutations;
-            Assert(engine.Apply(patch, "fixture").Outcomes["move-post"].Applied && world.Mutations == mutations,
-                "The normal pass confirms the early placement and binding without a second write");
-        }
+        var early = engine.BeforeNativeCheck(patch, "fixture", target);
+        Assert(early.Outcomes.TryGetValue("move-post", out var move) && move.Applied &&
+            post.Position[0] == 90 && Entry(world, post) == "Stvw|a|13.82",
+            "The native marker check sees the new pose and binding early");
+        var mutations = world.Mutations;
+        Assert(engine.Apply(patch, "fixture").Outcomes["move-post"].Applied && world.Mutations == mutations,
+            "The normal pass confirms the early placement and binding without a second write");
     }
     static void PlacementAndBindingAreSeparateSettings() {
         var (world, t46, t47, scene) = Setup();

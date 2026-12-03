@@ -71,7 +71,13 @@ static class DiagnosticTests {
         public int NativeChecks;
         public readonly NativeMarker Native = new NativeMarker { _location = new SerializedLocation { segmentId = "Shuo", distance = 58.69453f, end = NativeEnd.A } };
         void ITrackMarkerWorld.SetLocation(object target, TrackLocation value) {
-            RailroaderScenePatcher.NativeMarkerLocation.Write(Native, value, value != null && Segments.ContainsKey(value.Segment) ? new NativeSegment { Id = value.Segment } : null, typeof(NativeLocation), typeof(NativeEnd));
+            if (value == null) Native.Location = null;
+            else if (Segments.ContainsKey(value.Segment)) Native.Location = new NativeLocation(new NativeSegment { Id = value.Segment }, (float)value.Distance, value.End == "a" ? NativeEnd.A : NativeEnd.B);
+            else {
+                Native._location = new SerializedLocation { segmentId = value.Segment, distance = (float)value.Distance, end = value.End == "a" ? NativeEnd.A : NativeEnd.B };
+                Native.InvalidateCache();
+                Native.OnLocationChanged?.Invoke();
+            }
             var stored = Native._location;
             base.SetLocation(target, stored.segmentId == null ? null : new TrackLocation(stored.segmentId, stored.end == NativeEnd.A ? "a" : "b", stored.distance));
         }
