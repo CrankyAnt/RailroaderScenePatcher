@@ -67,13 +67,8 @@ namespace RailroaderScenePatcher {
         // A replaced map manager or track graph starts a new load attempt within the same map context. Neither establishes
         // that the scene objects are new; the reconciliation decides that per object.
         static object AttemptIdentity() {
-            var manager = Native.Read(Native.Type("Map.Runtime.MapManager"), "Instance") ?? throw new InvalidOperationException("Map manager unavailable");
-            return Tuple.Create(manager, CurrentGraph());
-        }
-        static object CurrentGraph() {
-            var graphType = Native.Type("Track.Graph");
-            if (graphType == null) return null;
-            try { return Native.Read(graphType, "Shared"); } catch (MissingMemberException) { return null; }
+            var manager = Map.Runtime.MapManager.Instance ?? throw new InvalidOperationException("Map manager unavailable");
+            return Tuple.Create(manager, (object)Track.Graph.Shared);
         }
         PatcherBehaviour CreateHost() {
             var host = new GameObject("CrankyAnt Scene Patcher"); UnityEngine.Object.DontDestroyOnLoad(host);
@@ -542,8 +537,8 @@ namespace RailroaderScenePatcher {
         // The native map editor appears after world load and is replaced by a native map editor reload.
         void Attach() {
             if (!inMapEditor || engine == null) return;
-            var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared");
-            var found = controller as UnityEngine.Object == null ? null : Native.Read(controller, "MapEditor");
+            var controller = Game.MapEditor.MapEditorController.Shared;
+            var found = controller == null ? null : controller.MapEditor;
             if (ReferenceEquals(found, attachedMapEditor)) { if (found != null) Present(); return; }
             presentation?.Dispose(); presentation = null;
             selection?.Cancel(); selectionProblem = null; ClearSnap();
@@ -613,8 +608,8 @@ namespace RailroaderScenePatcher {
         // A check the game build does not offer counts as ready, so the window never waits for it forever.
         static bool SessionReady() {
             try {
-                var state = Native.Read(Native.Type("Game.State.StateManager"), "Shared");
-                return state == null || !(Native.Read(state, "IsSessionReady") is bool ready) || ready;
+                var state = Game.State.StateManager.Shared;
+                return state == null || state.IsSessionReady;
             } catch { return true; }
         }
         void Detach() {
@@ -1953,10 +1948,8 @@ namespace RailroaderScenePatcher {
             return InspectedTrackPoint() == null ? trackPointMissing : null;
         }
         static void JumpTo(Vector3 position) {
-            var type = Native.Type("CameraSelector");
-            var selector = Native.Read(type, "shared");
-            var strategy = Enum.Parse(type.GetNestedType("CameraIdentifier", Native.Flags), "Strategy");
-            Native.Call(selector, "JumpToPoint", position, Quaternion.identity, strategy);
+            var selector = CameraSelector.shared ?? throw new InvalidOperationException("Native camera unavailable");
+            selector.JumpToPoint(position, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
         }
     }
 }

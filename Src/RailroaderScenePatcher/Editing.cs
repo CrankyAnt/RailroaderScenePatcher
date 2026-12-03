@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Reflection.Emit;
+using Core;
+using Game.MapEditor;
 using HarmonyLib;
 using RailroaderScenePatcher.Core;
-using UI.Builder;
+using UI.CarEditor;
+using UI.Common;
 
 namespace RailroaderScenePatcher {
     // The native map editor's Save button stays enabled with its own unsaved tint and tooltip. Its click callback writes the
@@ -23,30 +24,13 @@ namespace RailroaderScenePatcher {
         static FieldInfo mapEditorField;
         // Why the click hook is not installed, for the log only, or null.
         internal static string Problem { get; private set; }
-        static IEnumerable<Type> Nested(Type type) {
-            foreach (var nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)) {
-                yield return nested;
-                foreach (var child in Nested(nested)) yield return child;
-            }
-        }
-        static bool CallsSave(MethodBase method, MethodInfo save) {
-            try { return PatchProcessor.GetOriginalInstructions(method).Any(i => (i.opcode == OpCodes.Call || i.opcode == OpCodes.Callvirt) && Equals(i.operand, save)); }
-            catch { return false; }
-        }
         internal static void Install() {
             if (harmony != null || Problem != null) return;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var window = Native.Type("Game.MapEditor.MapEditorWindow") ?? throw new MissingMemberException("Native map editor window unavailable");
-                    var mapEditor = Native.Type("Game.MapEditor.MapEditor") ?? throw new MissingMemberException("Native map editor unavailable");
-                    var save = mapEditor.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null) ?? throw new MissingMethodException("Native map editor Save unavailable");
-                    var candidates = Nested(window).SelectMany(t => t.GetMethods(Native.Flags | BindingFlags.DeclaredOnly))
-                        .Where(m => !m.IsStatic && m.GetParameters().Length == 0 && m.GetMethodBody() != null && CallsSave(m, save)).ToArray();
-                    if (candidates.Length != 1) throw new MissingMethodException("Native Save click could not be identified uniquely");
-                    var fields = candidates[0].DeclaringType.GetFields(Native.Flags).Where(f => !f.IsStatic && f.FieldType == mapEditor).ToArray();
-                    if (fields.Length != 1) throw new MissingMemberException("Native Save click Map Editor identity unavailable");
-                    mapEditorField = fields[0];
-                    patcher.Patch(candidates[0], prefix: new HarmonyMethod(typeof(NativeSaveClick).GetMethod(nameof(BeforeClick), Native.Flags)));
+                    var target = MapEditorAccess.FindSaveClickTarget();
+                    mapEditorField = target.MapEditorField;
+                    patcher.Patch(target.Method, prefix: new HarmonyMethod(typeof(NativeSaveClick), nameof(BeforeClick)));
                 });
             } catch (Exception e) {
                 mapEditorField = null;
@@ -68,38 +52,21 @@ namespace RailroaderScenePatcher {
     }
     // The native map editor's own undo manager, read through the internal members this capability checks.
     internal sealed class NativeHistory : INativeHistory, INativeHistoryActions {
-        readonly object manager;
-        readonly FieldInfo undo, redo;
-        readonly MethodInfo register;
-        readonly Type groupType;
-        readonly PropertyInfo actions;
-        internal NativeHistory(object manager) {
-            this.manager = manager;
-            var type = manager.GetType();
-            undo = type.GetField("_undoStack", Native.Flags); redo = type.GetField("_redoStack", Native.Flags);
-            register = type.GetMethod("RegisterUndo", new[] { typeof(Action), typeof(string) });
-            groupType = type.GetNestedType("UndoGroup", BindingFlags.Public | BindingFlags.NonPublic);
-            actions = groupType?.GetProperty("Actions", BindingFlags.Public | BindingFlags.Instance);
-            if (undo == null || redo == null || register == null || !(undo.GetValue(manager) is IEnumerable) || !(redo.GetValue(manager) is IEnumerable))
-                throw new MissingMemberException("Native undo history members unavailable");
-            if (groupType == null || actions == null || !typeof(IEnumerable<Action>).IsAssignableFrom(actions.PropertyType))
-                throw new MissingMemberException("Native undo group actions unavailable");
-            foreach (var group in ((IEnumerable)undo.GetValue(manager)).Cast<object>().Concat(((IEnumerable)redo.GetValue(manager)).Cast<object>())) GroupActions(group);
+        readonly UndoManager manager;
+        internal NativeHistory(UndoManager manager) {
+            this.manager = manager ?? throw new MissingMemberException("Native undo history members unavailable");
+            MapEditorAccess.RequireUndoStacks(manager);
+            foreach (var group in UndoGroups.Concat(RedoGroups)) GroupActions(group);
         }
-        // The native stacks enumerate newest first.
-        static IReadOnlyList<object> Oldest(object stack) { var items = ((IEnumerable)stack).Cast<object>().ToList(); items.Reverse(); return items; }
-        public IReadOnlyList<object> UndoGroups => Oldest(undo.GetValue(manager));
-        public IReadOnlyList<object> RedoGroups => Oldest(redo.GetValue(manager));
-        public IReadOnlyList<Action> GroupActions(object group) {
-            if (group == null || !groupType.IsInstanceOfType(group) || !(actions.GetValue(group) is IEnumerable<Action> values))
-                throw new InvalidOperationException("Native undo group actions unavailable");
-            return values.ToArray();
-        }
-        public void Register(Action inverse, string name) { register.Invoke(manager, new object[] { inverse, name }); }
+        public IReadOnlyList<object> UndoGroups => MapEditorAccess.OldestUndoGroups(manager);
+        public IReadOnlyList<object> RedoGroups => MapEditorAccess.OldestRedoGroups(manager);
+        public IReadOnlyList<Action> GroupActions(object group) => MapEditorAccess.UndoGroupActions(group);
+        public void Register(Action inverse, string name) { manager.RegisterUndo(inverse, name); }
     }
     // One attached native map editor: its session, history and files.
     internal sealed class MapEditorAttachment : IDisposable {
-        internal readonly object MapEditor, Manager;
+        internal readonly MapEditor MapEditor;
+        internal readonly UndoManager Manager;
         internal readonly PatchEditingSession Session;
         internal readonly string PatchPath;
         // The window's red line for this native map editor: a patcher failure, also written once as a player error, or
@@ -110,21 +77,19 @@ namespace RailroaderScenePatcher {
         // The scene patch file the Save and history lines are about: the edited mod's identifier, as the load lines name it.
         internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
         internal string Outstanding() { var list = Session.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
-        readonly EventInfo changed;
         readonly Action handler;
         readonly NativeDirtyTracker nativeDirty;
-        int ChangeCount => Convert.ToInt32(Native.Read(Manager, "ChangeCount"));
-        internal MapEditorAttachment(PatchEngine engine, object mapEditor) {
-            MapEditor = mapEditor; Manager = Native.Read(mapEditor, "UndoManager");
-            if (Manager == null) throw new MissingMemberException("Native undo manager unavailable");
-            Native.Read(mapEditor, "_cleanChangeCount"); Native.Read(mapEditor, "_upgradedOnLoad"); Native.Read(Manager, "ChangeCount");
+        int ChangeCount => Manager.ChangeCount;
+        internal MapEditorAttachment(PatchEngine engine, MapEditor mapEditor) {
+            MapEditor = mapEditor ?? throw new ArgumentNullException(nameof(mapEditor));
+            Manager = mapEditor.UndoManager ?? throw new MissingMemberException("Native undo manager unavailable");
+            MapEditorAccess.RequireMapEditorDirtyFields();
+            var cleanCount = MapEditorAccess.CleanChangeCount(MapEditor);
+            var upgraded = MapEditorAccess.UpgradedOnLoad(MapEditor);
             var storage = ModScenePatchFiles.ActiveStorage(); PatchPath = storage.PatchPath;
             var history = new NativeHistory(Manager);
             Session = new PatchEditingSession(engine, history, storage, ModScenePatchFiles.PatcherId, ModScenePatchFiles.EditedModId());
-            var cleanCount = Convert.ToInt32(Native.Read(MapEditor, "_cleanChangeCount"));
             nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
-            changed = Manager.GetType().GetEvent("DidChange", Native.Flags);
-            if (changed == null || changed.EventHandlerType != typeof(Action)) throw new MissingMemberException("Native history notification unavailable");
             // The native controller rebuilds the title and Save button on this notification before this handler accounts for
             // the change, so a patch-only edit refreshes them again. Undo and Redo refresh once their history identity settled.
             Session.OutstandingMayHaveChanged = RefreshChrome;
@@ -132,16 +97,16 @@ namespace RailroaderScenePatcher {
                 try { Session.HistoryChanged(); var ignored = NativeDirty; }
                 catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true)); }
             };
-            changed.AddEventHandler(Manager, handler);
+            Manager.DidChange += handler;
         }
         // The native map editor values every change of the outstanding work passes through: an edit, Undo and Redo move the change
         // count, a completed Save moves the clean count.
-        internal string ChangeKey => Native.Read(MapEditor, "_upgradedOnLoad") + "|" + Native.Read(Manager, "ChangeCount") + "|" + Native.Read(MapEditor, "_cleanChangeCount");
+        internal string ChangeKey => MapEditorAccess.UpgradedOnLoad(MapEditor) + "|" + Manager.ChangeCount + "|" + MapEditorAccess.CleanChangeCount(MapEditor);
         // Tracks native work separately from patch-only history and retains unexplained count changes until Save.
         internal bool NativeDirty {
             get {
                 var initialPending = nativeDirty.InitialDirtyPending;
-                var dirty = nativeDirty.Observe(ChangeCount, (bool)Native.Read(MapEditor, "_upgradedOnLoad"));
+                var dirty = nativeDirty.Observe(ChangeCount, MapEditorAccess.UpgradedOnLoad(MapEditor));
                 if (initialPending && !nativeDirty.InitialDirtyPending) Session.AlignNativeCleanHistory();
                 return dirty;
             }
@@ -152,12 +117,12 @@ namespace RailroaderScenePatcher {
         // The native title and Save button read the dirty state when they are built; rebuild them after the accounting changed.
         internal void RefreshChrome() {
             try {
-                var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared");
-                var window = controller as UnityEngine.Object == null ? null : Native.Read(controller, "_window");
-                if (window as UnityEngine.Object != null) Native.Call(window, "RefreshChrome");
+                var controller = MapEditorController.Shared;
+                var window = controller == null ? null : MapEditorAccess.WindowOf(controller);
+                if (window != null) window.RefreshChrome();
             } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true)); }
         }
-        public void Dispose() { changed.RemoveEventHandler(Manager, handler); }
+        public void Dispose() { Manager.DidChange -= handler; }
     }
     // Extends the native map editor's Save, dirty state, Undo/Redo and exit confirmation. Installed once per process.
     internal static class Hooks {
@@ -170,19 +135,12 @@ namespace RailroaderScenePatcher {
             if (harmony != null || Error != null) return;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var mapEditor = Native.Type("Game.MapEditor.MapEditor"); var undo = Native.Type("Core.UndoManager"); var window = Native.Type("Game.MapEditor.MapEditorWindow");
-                    var save = mapEditor?.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null);
-                    var dirty = mapEditor?.GetProperty("IsDirty", Native.Flags)?.GetGetMethod(true);
-                    var undoMethod = undo?.GetMethod("Undo", Native.Flags, null, Type.EmptyTypes, null);
-                    var redoMethod = undo?.GetMethod("Redo", Native.Flags, null, Type.EmptyTypes, null);
-                    var exit = window?.GetMethod("ConfirmExitEditor", Native.Flags, null, Type.EmptyTypes, null);
-                    if (save == null || dirty == null || undoMethod == null || redoMethod == null || exit == null || window.GetMethod("RefreshChrome", Native.Flags) == null) throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
-                    PresentMethod();
-                    patcher.Patch(save, prefix: Method(nameof(BeforeSave)), postfix: Method(nameof(AfterSave)), finalizer: Method(nameof(SaveFinalizer)));
-                    patcher.Patch(dirty, postfix: Method(nameof(AfterIsDirty)));
-                    patcher.Patch(undoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
-                    patcher.Patch(redoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
-                    patcher.Patch(exit, prefix: Method(nameof(BeforeConfirmExit)));
+                    var targets = MapEditorAccess.EditingHookTargets();
+                    patcher.Patch(targets.Save, prefix: Method(nameof(BeforeSave)), postfix: Method(nameof(AfterSave)), finalizer: Method(nameof(SaveFinalizer)));
+                    patcher.Patch(targets.IsDirty, postfix: Method(nameof(AfterIsDirty)));
+                    patcher.Patch(targets.Undo, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
+                    patcher.Patch(targets.Redo, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
+                    patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeConfirmExit)));
                 });
             } catch (Exception e) {
                 Error = "The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + PatcherLog.Reason(e, useBaseException: true);
@@ -193,7 +151,7 @@ namespace RailroaderScenePatcher {
             harmony?.Dispose();
             harmony = null;
         }
-        static HarmonyMethod Method(string name) => new HarmonyMethod(typeof(Hooks).GetMethod(name, Native.Flags));
+        static HarmonyMethod Method(string name) => new HarmonyMethod(typeof(Hooks), name);
         static MapEditorAttachment For(object mapEditor) { var current = Current; return current != null && ReferenceEquals(current.MapEditor, mapEditor) ? current : null; }
         static MapEditorAttachment ForManager(object manager) { var current = Current; return current != null && ReferenceEquals(current.Manager, manager) ? current : null; }
         // Runs before the native map write. A refusal the Save click did not catch first, and a failing patcher write, abort the
@@ -239,13 +197,6 @@ namespace RailroaderScenePatcher {
             }
             return __exception;
         }
-        internal static MethodInfo PresentMethod() {
-            var alerts = Native.Type("UI.Common.ModalAlertController");
-            var present = alerts?.GetMethods(BindingFlags.Public | BindingFlags.Static).SingleOrDefault(m => m.Name == "Present" && m.IsGenericMethodDefinition && m.GetParameters().Length == 4 && m.GetParameters()[1].ParameterType == typeof(string));
-            var mode = Native.Type("UI.CarEditor.DefinitionEditorModeController");
-            if (present == null || mode?.GetProperty("IsEditing", Native.Flags) == null || mode.GetMethod("ExitEditorMode", Native.Flags, null, Type.EmptyTypes, null) == null) throw new MissingMethodException("Native exit confirmation unavailable");
-            return present.MakeGenericMethod(typeof(int));
-        }
         // Replaces the native exit confirmation only while work is outstanding, with the same Cancel and Exit choices.
         static bool BeforeConfirmExit() {
             var current = Current;
@@ -255,10 +206,9 @@ namespace RailroaderScenePatcher {
                 var message = current.Session.ExitPrompt(current.NativeDirty);
                 if (message == null) return true;
                 Action<int> choose = choice => {
-                    var mode = Native.Type("UI.CarEditor.DefinitionEditorModeController");
-                    if (choice == 1 && (bool)Native.Read(mode, "IsEditing")) Native.Call(mode, "ExitEditorMode");
+                    if (choice == 1 && DefinitionEditorModeController.IsEditing) DefinitionEditorModeController.ExitEditorMode();
                 };
-                PresentMethod().Invoke(null, new object[] { "Exit Map Editor", message, new[] { (0, "Cancel"), (1, "Exit") }, choose });
+                ModalAlertController.Present("Exit Map Editor", message, new[] { (0, "Cancel"), (1, "Exit") }, choose);
                 return false;
             } catch (Exception e) { current.Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true)); return false; }
         }

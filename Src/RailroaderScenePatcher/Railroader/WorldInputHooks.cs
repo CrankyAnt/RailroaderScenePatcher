@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Reflection;
 using Game.MapEditor;
 using HarmonyLib;
 using RailroaderScenePatcher.Core;
+using UI;
+using UI.ContextMenu;
 using UI.Gizmos;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,8 +16,6 @@ namespace RailroaderScenePatcher {
         static HarmonyScope hooks;
         static int owners;
         static bool editOpen;
-        static FieldInfo nativeVisualField, gizmoControllerField, pickerField;
-        static MethodInfo pickBest, pickHandle, pickSegment;
         static MapEditorController trackedEditor;
         static GizmoVisibility visibility = new GizmoVisibility();
         static object placementTarget;
@@ -45,30 +44,24 @@ namespace RailroaderScenePatcher {
         internal static void Acquire() {
             if (owners != 0) { owners++; return; }
             hooks = HarmonyHost.Install(HookId, patcher => {
+                MapEditorAccess.RequireWorldInputMembers();
                 var editor = typeof(MapEditorController);
                 var wrapper = typeof(MapEditorTransformGizmo);
-                nativeVisualField = Field(wrapper, "_gizmo");
-                gizmoControllerField = Field(typeof(TransformGizmo), "_controller");
-                pickerField = Field(editor, "_picker");
-                pickBest = Method(pickerField.FieldType, "PickBest", typeof(Vector2));
-                pickHandle = Method(editor, "PickHandle", typeof(Vector2));
-                pickSegment = Method(editor, "PickSegment", typeof(Vector2));
                 Prefix(patcher, editor, "HandleMouseInput", nameof(BlockEditorClick));
-                patcher.Patch(Method(editor, "PickAt", typeof(Vector2)),
+                patcher.Patch(HarmonyHost.Method(editor, "PickAt", typeof(Vector2)),
                     prefix: First(nameof(AllowEditorPick)), postfix: Hook(nameof(AfterEditorPick)));
-                patcher.Patch(Method(wrapper, "OnSelectionChanged"), postfix: Hook(nameof(AfterSelection)));
-                patcher.Patch(Method(wrapper, "OnToolModeChanged"), postfix: Hook(nameof(AfterNativeAction)));
-                patcher.Patch(Method(wrapper, "OnDragStarted"), postfix: Hook(nameof(AfterNativeAction)));
-                Prefix(patcher, Native.Type("UI.ContextMenu.TrackContextMenu"), "TryShow", nameof(BlockWorldClick), typeof(Camera));
+                patcher.Patch(HarmonyHost.Method(wrapper, "OnSelectionChanged"), postfix: Hook(nameof(AfterSelection)));
+                patcher.Patch(HarmonyHost.Method(wrapper, "OnToolModeChanged"), postfix: Hook(nameof(AfterNativeAction)));
+                patcher.Patch(HarmonyHost.Method(wrapper, "OnDragStarted"), postfix: Hook(nameof(AfterNativeAction)));
+                Prefix(patcher, typeof(TrackContextMenu), nameof(TrackContextMenu.TryShow), nameof(BlockWorldClick), typeof(Camera));
                 Prefix(patcher, typeof(ObjectPicker), "TryGetPickableUnderMouse", nameof(FindPickable),
                     typeof(Ray), typeof(PickableActivation?), typeof(IPickable).MakeByRefType(), typeof(float).MakeByRefType());
-                Prefix(patcher, Native.Type("Game.MapEditor.BoxSelectTool"), "Update", nameof(UpdateBoxSelect));
+                Prefix(patcher, MapEditorAccess.BoxSelectToolType(), "Update", nameof(UpdateBoxSelect));
                 Prefix(patcher, typeof(TransformGizmo), "OnRenderObject", nameof(RenderGizmo));
-                patcher.Patch(Method(typeof(TransformGizmo), "Update"),
+                patcher.Patch(HarmonyHost.Method(typeof(TransformGizmo), "Update"),
                     prefix: First(nameof(BeforeGizmoInput)), finalizer: Hook(nameof(AfterGizmoInput)));
-                var gameInput = Native.Type("UI.GameInput");
-                var uiGate = gameInput?.GetMethod("IsMouseOverUI", Native.Flags);
-                if (uiGate == null) throw new MissingMethodException("UI.GameInput", "IsMouseOverUI");
+                var uiGate = HarmonyHost.Method(typeof(GameInput), nameof(GameInput.IsMouseOverUI),
+                    typeof(TooltipInfo).MakeByRefType(), typeof(string).MakeByRefType());
                 // IMGUI is absent from EventSystem's cached hover state, including on the first frame over a row.
                 patcher.Patch(uiGate, postfix: new HarmonyMethod(typeof(WorldInputHooks), nameof(IncludeOverlay)));
             });
@@ -85,17 +78,11 @@ namespace RailroaderScenePatcher {
             GizmoEditOpen = false;
         }
 
-        static FieldInfo Field(Type type, string name) => type.GetField(name, Native.Flags)
-            ?? throw new MissingFieldException(type.FullName, name);
-
-        static MethodInfo Method(Type type, string name, params Type[] parameters) =>
-            type?.GetMethod(name, Native.Flags, null, parameters, null) ?? throw new MissingMethodException(type?.FullName, name);
-
         static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(WorldInputHooks), name);
         static HarmonyMethod First(string name) => new HarmonyMethod(typeof(WorldInputHooks), name) { priority = Priority.First };
 
         static void Prefix(Harmony patcher, Type type, string name, string prefix, params Type[] parameters) =>
-            patcher.Patch(Method(type, name, parameters), prefix: First(prefix));
+            patcher.Patch(HarmonyHost.Method(type, name, parameters), prefix: First(prefix));
 
         static MapEditorController TrackEditor() {
             var editor = MapEditorController.Shared;
@@ -125,10 +112,7 @@ namespace RailroaderScenePatcher {
                 return false;
             }
             if (!GizmoBlocksWorld()) return true;
-            var args = new object[] { __0 };
-            var picker = pickerField.GetValue(__instance);
-            if (picker != null && pickHandle.Invoke(__instance, args) == null && pickSegment.Invoke(__instance, args) == null
-                && pickBest.Invoke(picker, args) is GizmoTarget target && target.Selectable?.AsNode != null) return true;
+            if (MapEditorAccess.PicksNodeOnly(__instance, __0)) return true;
             __result = false;
             return false;
         }
@@ -174,19 +158,16 @@ namespace RailroaderScenePatcher {
         static bool UpdateBoxSelect() => !CommandBand.BlocksBoxSelect(EditOpen, GizmoController.IsDragging, PadDistanceGizmo.Blocking);
 
         static void CancelBoxDrag() {
-            var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as Behaviour;
+            var controller = MapEditorController.Shared;
             if (controller == null) return;
-            var box = Native.Read(controller, "_boxSelectTool");
-            if (box != null && (bool)Native.Read(box, "IsDragging")) Native.Call(box, "Cancel");
+            MapEditorAccess.CancelBoxDrag(controller);
         }
 
-        static TransformGizmo NativeVisual(MapEditorController editor) {
-            var wrapper = editor == null ? null : editor.TransformGizmo;
-            return wrapper == null ? null : (TransformGizmo)nativeVisualField.GetValue(wrapper);
-        }
+        static TransformGizmo NativeVisual(MapEditorController editor) =>
+            editor == null ? null : MapEditorAccess.NativeVisual(editor.TransformGizmo);
 
         static TransformGizmoController Controller(TransformGizmo visual) =>
-            (TransformGizmoController)gizmoControllerField.GetValue(visual);
+            MapEditorAccess.ControllerOf(visual);
 
         static bool Available(TransformGizmo visual) =>
             visual != null && visual.isActiveAndEnabled && visual.Visible && visual.Mode != TransformGizmoMode.None;

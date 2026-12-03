@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using Game.Diagnostics;
 using HarmonyLib;
 using RailroaderScenePatcher.Core;
@@ -55,16 +54,15 @@ namespace RailroaderScenePatcher {
             owner = value;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var method = typeof(TrackMarker).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                    var method = HarmonyHost.FindMethod(typeof(TrackMarker), "OnEnable");
                     if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("TrackMarker.OnEnable");
                     patcher.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Finish)));
                 });
             } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to repair track markers before the game checks them: " + PatcherLog.Reason(e, useBaseException: true); }
             if (harmony == null) return;
             try {
-                var relative = typeof(TrackRelativePosition);
-                var method = relative.GetMethod("ObserveTrackGroup", Native.Flags, null, Type.EmptyTypes, null);
-                if (method?.ReturnType != typeof(void) || relative.GetField("_marker", Native.Flags)?.FieldType != typeof(TrackMarker))
+                var method = HarmonyHost.FindMethod(typeof(TrackRelativePosition), "ObserveTrackGroup");
+                if (method?.ReturnType != typeof(void) || !TrackMarkerAccess.HasRelativeMarker)
                     throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(BeforeObserver)));
             } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare track group observation before the game reads the binding: " + PatcherLog.Reason(e, useBaseException: true)); }
@@ -81,7 +79,7 @@ namespace RailroaderScenePatcher {
         }
         static void BeforeObserver(TrackRelativePosition __instance) {
             try {
-                if (Application.isPlaying && !applying) TryEarly(Native.Read(__instance, "_marker") as TrackMarker);
+                if (Application.isPlaying && !applying) TryEarly(TrackMarkerAccess.RelativeMarker(__instance));
             } catch (Exception e) { PatcherLog.Debug("Early track group observation deferred: " + PatcherLog.Reason(e)); }
         }
         static void Before(TrackMarker __instance, out CheckState __state) {
@@ -96,8 +94,8 @@ namespace RailroaderScenePatcher {
                 if (location.HasValue && location.Value.IsValid) return;
                 // Shared native marker IDs cannot identify one registration or diagnostic safely.
                 if (String.IsNullOrEmpty(marker.id) || Resources.FindObjectsOfTypeAll<TrackMarker>().Count(m => m != null && m.gameObject.scene.IsValid() && m.id == marker.id) != 1) return;
-                var serialized = Native.Read(marker, "_location");
-                var segment = Native.Read(serialized, "segmentId"); var distance = Convert.ToSingle(Native.Read(serialized, "distance"), CultureInfo.InvariantCulture);
+                var serialized = TrackMarkerAccess.SerializedLocation(marker);
+                var segment = serialized.segmentId; var distance = serialized.distance;
                 var state = new CheckState { Marker = marker, Reason = reason, Collector = MessageCollector.Shared,
                     Expected = "Track marker " + marker.id + " is not on the track at " + segment + " + " + distance.ToString("F1", CultureInfo.CurrentCulture) + "m and will have no effect." };
                 if (state.Collector == null) return;

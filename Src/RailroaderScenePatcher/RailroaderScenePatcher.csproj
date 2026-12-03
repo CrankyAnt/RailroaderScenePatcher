@@ -7,6 +7,7 @@
     <Reference Include="Railroader"><HintPath>$(GameManaged)/Railroader.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Map.Runtime"><HintPath>$(GameManaged)/Map.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Core"><HintPath>$(GameManaged)/Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KeyValue.Runtime"><HintPath>$(GameManaged)/KeyValue.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManaged)/Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="../RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" />
     <PackageReference Include="Lib.Harmony" Version="2.4.2" />
@@ -28,6 +29,46 @@
   </ItemGroup>
   <ItemGroup>
     <Publicize Include="Railroader:Track.Graph._segmentsLookup" />
+    <Publicize Include="Core:Core.UndoManager._undoStack" />
+    <Publicize Include="Core:Core.UndoManager._redoStack" />
+    <Publicize Include="Core:Core.UndoManager+UndoGroup" />
+    <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditor._upgradedOnLoad" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._window" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._picker" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._boxSelectTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._terrainPaintTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._terrainTileTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinPlacementTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinAnchorTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._spanEndpointTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.BoxSelect" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickHandle" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickSegment" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.RefreshWindowSelection" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorPicker" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.Armed" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.IsDragging" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.Cancel" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinPlacementTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinPlacementTool.OwnsPointer" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinAnchorTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinAnchorTool.Target" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool.OwnsPointer" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool.EndpointAssign" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorTransformGizmo._gizmo" />
+    <Publicize Include="Railroader:UI.Gizmos.TransformGizmo._controller" />
+    <Publicize Include="Railroader:CameraSelector._currentCamera" />
+    <Publicize Include="Railroader:CameraSelector._initializationScope" />
+    <Publicize Include="Railroader:CameraSelector._pendingJump" />
+    <Publicize Include="Railroader:Game.State.RestoreNotifier._state" />
+    <Publicize Include="Railroader:Game.State.RestoreNotifier+State" />
+    <Publicize Include="Railroader:Game.GameBehaviour.EnablePriority" />
+    <Publicize Include="Railroader:Track.TrackMarker._location" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._marker" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />

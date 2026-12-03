@@ -37,8 +37,7 @@ namespace RailroaderScenePatcher {
                 // Another mod's registry under the shared key, of another type, is left as it is.
                 if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var target = AccessTools.Method(typeof(UI.PreferencesWindow.PreferencesBuilder), "BuildTabs", new[] { typeof(UITabbedPanelBuilder) });
-                    if (target == null || target.ReturnType != typeof(void)) throw new MissingMethodException("PreferencesBuilder.BuildTabs");
+                    var target = UiAccess.PreferencesBuildTabsMethod();
                     patcher.Patch(target, postfix: new HarmonyMethod(typeof(PreferencesModsTab), nameof(AfterBuildTabs)));
                     section = DrawSection;
                     var list = Sections(true) ?? throw new InvalidOperationException("the patcher can't read the list of mod settings sections");

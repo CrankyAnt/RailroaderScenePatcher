@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Reflection;
+using Game;
+using Game.MapEditor;
+using Game.State;
 using HarmonyLib;
 using TMPro;
 using UI.Builder;
@@ -16,20 +18,14 @@ namespace RailroaderScenePatcher {
         static HarmonyScope harmony;
         static bool confirming, allowed, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
-        internal static string ActiveMapId => Native.Read(Native.Type("Game.ActiveMapDefinition"), "Identifier")?.ToString();
+        internal static string ActiveMapId => ActiveMapDefinition.Identifier;
         internal static string Error { get; private set; }
         internal static void Install() {
             if (harmony != null || Error != null) return;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var state = Native.Type("Game.State.StateManager");
-                    var relaunch = state?.GetMethod("RelaunchEditorWithMap", Native.Flags, null, new[] { typeof(string) }, null);
-                    if (relaunch == null || state.GetProperty("Shared", Native.Flags) == null) throw new MissingMethodException("Native Map Editor relaunch unavailable");
-                    Hooks.PresentMethod();
-                    if (typeof(ModalAlertController).GetMethod("Present", BindingFlags.Public | BindingFlags.Static, null,
-                        new[] { typeof(Action<UIPanelBuilder, Action>), typeof(bool), typeof(int), typeof(Action<Action>) }, null) == null)
-                        throw new MissingMethodException("Native reload confirmation layout unavailable");
-                    patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReload).GetMethod(nameof(BeforeRelaunch), Native.Flags)));
+                    var relaunch = MapEditorAccess.RelaunchEditorMethod();
+                    patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReload), nameof(BeforeRelaunch)));
                 });
             } catch (Exception e) {
                 Error = "The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true);
@@ -62,15 +58,15 @@ namespace RailroaderScenePatcher {
                     var problem = current.Session.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
                         if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. " + WindowGuidance.RequestReloadAgain);
                         CaptureLocation(current, mapIdentifier);
-                        var state = Native.Read(Native.Type("Game.State.StateManager"), "Shared");
+                        var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);
-                        try { allowed = true; Native.Call(state, "RelaunchEditorWithMap", mapIdentifier); }
+                        try { allowed = true; state.RelaunchEditorWithMap(mapIdentifier); }
                         catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
                         finally { allowed = false; }
                     });
                     if (problem != null) {
                         current.Fault.Fail(EditingFailure.ReloadStopped, problem);
-                        Hooks.PresentMethod().Invoke(null, new object[] { "Reload Cancelled", problem + " The Map Editor remains open. You can try again, discard the remaining unsaved work, or cancel.", new[] { (0, "OK") }, (Action<int>)(_ => { }) });
+                        ModalAlertController.Present("Reload Cancelled", problem + " The Map Editor remains open. You can try again, discard the remaining unsaved work, or cancel.", new[] { (0, "OK") }, _ => { });
                     }
                 };
                 confirming = true;
@@ -103,37 +99,37 @@ namespace RailroaderScenePatcher {
         }
         static void Save(MapEditorAttachment current) {
             // This is the native Save button's order. A terrain failure must stop the map and patch writes too.
-            var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared");
-            if (!ReferenceEquals(Native.Read(controller, "MapEditor"), current.MapEditor)) throw new InvalidOperationException("The active Map Editor changed before Save");
-            var terrain = Native.Read(controller, "TerrainPaintTool");
-            try { if (terrain != null) Native.Call(terrain, "SaveEditedTiles"); }
+            var controller = MapEditorController.Shared ?? throw new InvalidOperationException("Native Map Editor controller unavailable");
+            if (!ReferenceEquals(controller.MapEditor, current.MapEditor)) throw new InvalidOperationException("The active Map Editor changed before Save");
+            var terrain = controller.TerrainPaintTool;
+            try { if (terrain != null) terrain.SaveEditedTiles(); }
             catch (Exception e) {
                 throw new InvalidOperationException("Native terrain data was not saved: " + PatcherLog.Reason(e, useBaseException: true)
                     + ". Outstanding: terrain data, " + current.Outstanding() + ". No reload was started; edits remain in memory.");
             }
-            try { Native.Call(current.MapEditor, "Save"); }
-            catch (TargetInvocationException e) { throw new InvalidOperationException(PatcherLog.Reason(e)); }
+            try { current.MapEditor.Save(); }
+            catch (Exception e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
             finally { current.RefreshChrome(); }
         }
         static void CaptureLocation(MapEditorAttachment current, string mapIdentifier) {
             returns.Cancel();
             if (mapIdentifier != ActiveMapId) return;
             try {
-                var selector = Native.Read(Native.Type("CameraSelector"), "shared");
+                var selector = CameraSelector.shared;
                 var point = GroundPoint(selector);
                 var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), DateTime.UtcNow);
                 PatcherLog.Debug("Recorded working location " + point + " on map " + mapIdentifier + " for reload return " + id + ".");
             } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Working-location capture for reload on map " + mapIdentifier + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         static int ControllerId() {
-            var controller = Native.Read(Native.Type("Game.MapEditor.MapEditorController"), "Shared") as UnityEngine.Object;
+            var controller = MapEditorController.Shared;
             if (controller == null) throw new InvalidOperationException("Native Map Editor controller unavailable");
             return controller.GetInstanceID();
         }
-        static Vector3 GroundPoint(object selector) {
-            if (selector as UnityEngine.Object == null || Native.Read(selector, "_currentCamera") == null)
+        static Vector3 GroundPoint(CameraSelector selector) {
+            if (selector == null || !MapEditorAccess.HasCurrentCamera(selector))
                 throw new InvalidOperationException("Native camera unavailable");
-            return SceneCoordinates.ToMap((Vector3)Native.Read(selector, "CurrentCameraGroundPosition"));
+            return SceneCoordinates.ToMap(selector.CurrentCameraGroundPosition);
         }
         static double[] Coordinates(Vector3 point) => new double[] { point.x, point.y, point.z };
         internal static void Poll(MapEditorAttachment current) {
@@ -145,8 +141,8 @@ namespace RailroaderScenePatcher {
             }
             relaunching = true;
             try {
-                var state = Native.Read(Native.Type("Game.State.StateManager"), "Shared");
-                if (!(bool)Native.Read(state, "IsSessionReady")) return;
+                var state = StateManager.Shared;
+                if (state == null || !state.IsSessionReady) return;
                 // A different ready map invalidates the handoff even if scene patch editing is unavailable there.
                 // Do not inspect a transient map definition while the old session is tearing down.
                 if (!ModScenePatchFiles.IsMapEditor) { returns.Cancel(); relaunching = false; return; }
@@ -156,15 +152,14 @@ namespace RailroaderScenePatcher {
                 var pending = returns.Pending(map, controller, now);
                 if (pending == null) { relaunching = returns.Active(now); return; }
                 if (current == null) return;
-                var selectorType = Native.Type("CameraSelector"); var selector = Native.Read(selectorType, "shared");
-                if (selector as UnityEngine.Object == null) return;
+                var selector = CameraSelector.shared;
+                if (selector == null) return;
                 // Native camera initialization and priority terrain loading finish asynchronously.
-                if (Native.Read(selector, "_initializationScope") != null || Native.Read(selector, "_pendingJump") != null) return;
+                if (MapEditorAccess.IsCameraBusy(selector)) return;
                 if (!pending.Requested) {
                     var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);
-                    var strategy = Enum.Parse(selectorType.GetNestedType("CameraIdentifier", Native.Flags), "Strategy");
                     if (!returns.MarkRequested(pending.RequestId, map, controller, now)) return;
-                    Native.Call(selector, "JumpToPoint", point, Quaternion.identity, strategy);
+                    selector.JumpToPoint(point, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
                     PatcherLog.Debug("Reload return " + pending.RequestId + " requested to working location " + point + " on map " + map + "; arrival pending.");
                     return;
                 }

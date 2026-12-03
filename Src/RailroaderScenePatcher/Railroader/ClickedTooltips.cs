@@ -29,9 +29,9 @@ namespace RailroaderScenePatcher {
             if (harmony != null || Error != null) return;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var getter = AccessTools.PropertyGetter(typeof(UITooltipProvider), nameof(UITooltipProvider.TooltipInfo));
+                    var getter = HarmonyHost.FindPropertyGetter(typeof(UITooltipProvider), nameof(UITooltipProvider.TooltipInfo));
                     if (getter == null || getter.ReturnType != typeof(TooltipInfo)) throw new MissingMethodException("UITooltipProvider.TooltipInfo");
-                    patcher.Patch(getter, postfix: new HarmonyMethod(typeof(ClickedTooltips).GetMethod(nameof(AfterTooltipInfo), Native.Flags)));
+                    patcher.Patch(getter, postfix: new HarmonyMethod(typeof(ClickedTooltips), nameof(AfterTooltipInfo)));
                 });
             } catch (Exception e) {
                 Error = "The patcher can't hide a control's tooltip after you click it (" + PatcherLog.Reason(e, useBaseException: true) + ")";

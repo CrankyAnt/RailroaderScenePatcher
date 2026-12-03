@@ -1,27 +1,30 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Linq;
+using System.Runtime.CompilerServices;
+using Helpers;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
     internal static class SceneCoordinates {
-        static Type Transformer => Native.Type("Helpers.WorldTransformer");
-        internal static bool Available => Transformer != null;
+        static readonly bool hasShared = HarmonyHost.FindPropertyGetter(typeof(WorldTransformer), "Shared") != null;
+
+        internal static bool Available => hasShared;
 
         internal static void CheckHooks() {
-            var transformer = Transformer;
-            foreach (var method in new[] { "WorldToGame", "GameToWorld" })
-                if (transformer.GetMethods(Native.Flags).Count(m => m.Name == method && m.GetParameters().Length == 1) != 1)
-                    throw new MissingMethodException(method);
+            if (!hasShared) throw new MissingMemberException(typeof(WorldTransformer).FullName, "Shared");
         }
 
         internal static void RequireShared() {
-            if (Native.Read(Transformer, "Shared") == null) throw new InvalidOperationException("Floating origin unavailable");
+            if (!hasShared) throw new MissingMemberException(typeof(WorldTransformer).FullName, "Shared");
+            if (ReadShared() == null) throw new InvalidOperationException("Floating origin unavailable");
         }
 
-        internal static Vector3 Offset() => (Vector3)Native.Call(Transformer, "GameToWorld", Vector3.zero);
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WorldTransformer ReadShared() => WorldTransformer.Shared;
+
+        internal static Vector3 Offset() => WorldTransformer.GameToWorld(Vector3.zero);
 
         internal static Vector3 ToMap(Vector3 scene, bool movesWithOrigin = true) =>
             movesWithOrigin ? Convert(scene.x, scene.y, scene.z, Offset(), toScene: false) : scene;

@@ -9,8 +9,18 @@ namespace RailroaderScenePatcher {
     // Single owner of Harmony patch installation and unpatching across the mod.
     // Each feature registers under its own Harmony ID so capability isolation and unload semantics stay independent.
     internal static class HarmonyHost {
+        internal const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         static readonly object gate = new object();
         static readonly Dictionary<string, Harmony> active = new Dictionary<string, Harmony>(StringComparer.Ordinal);
+
+        internal static MethodInfo FindMethod(Type type, string name, params Type[] parameters) =>
+            type?.GetMethod(name, AllFlags, null, parameters, null);
+
+        internal static MethodInfo Method(Type type, string name, params Type[] parameters) =>
+            FindMethod(type, name, parameters) ?? throw new MissingMethodException(type?.FullName, name);
+
+        internal static MethodInfo FindPropertyGetter(Type type, string name) =>
+            type?.GetProperty(name, AllFlags)?.GetGetMethod(true);
 
         // Installs all patches for a feature ID atomically. If apply throws, any partial patches under that ID are
         // unpatched before the exception propagates.

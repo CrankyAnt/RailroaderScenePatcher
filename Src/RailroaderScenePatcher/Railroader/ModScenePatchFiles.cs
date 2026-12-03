@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Game;
+using Model.Database;
+using Model.Definition.Data;
 using RailroaderScenePatcher.Core;
 
 namespace RailroaderScenePatcher {
@@ -20,12 +22,11 @@ namespace RailroaderScenePatcher {
             return new ModStorage(root, null, text => Written?.Invoke(text));
         }
         internal static string[] MapIds() {
-            var active = Native.Type("Game.ActiveMapDefinition");
-            var id = Native.Read(active, "Identifier")?.ToString();
+            var id = ActiveMapDefinition.Identifier;
             if (String.IsNullOrEmpty(id)) throw new InvalidOperationException("No active map definition");
-            var layers = Native.Read(active, "MapLayerIdentifiers") as IEnumerable;
+            var layers = ActiveMapDefinition.MapLayerIdentifiers;
             if (layers == null) throw new InvalidOperationException("Resolved map layers unavailable");
-            return new[] { id }.Concat(layers.Cast<object>().Select(v => v.ToString())).Distinct(StringComparer.Ordinal).ToArray();
+            return new[] { id }.Concat(layers).Distinct(StringComparer.Ordinal).ToArray();
         }
         // The map patches in the map context: map definitions whose role is Patch. Only the native map editor's context holds
         // them, the edited map patch and the map patches it builds on among its map layers; in a save none is there. When the
@@ -43,40 +44,35 @@ namespace RailroaderScenePatcher {
         // Receives the one log line of the fallback above; the mod sets it to its log.
         static bool mapPatchFallbackLogged;
         static string[] ReadMapPatchIds() {
-            var role = Native.Type("Model.Definition.Data.MapRole");
-            var definitionType = Native.Type("Model.Definition.Data.MapDefinition");
-            var extensions = Native.Type("Model.Database.DefinitionProviderExtensions");
-            if (role == null || definitionType == null) throw new MissingMemberException("Model.Definition.Data.MapRole or MapDefinition is unavailable");
-            var patch = Enum.Parse(role, "Patch");
             var found = new List<string>();
-            var current = Native.Read(Native.Type("Game.ActiveMapDefinition"), "Current");
-            var edited = current == null ? null : Native.Read(current, "Definition");
-            if (edited != null && Equals(Native.Read(edited, "Role"), patch)) found.Add(Native.Read(current, "Identifier").ToString());
-            var lookup = extensions?.GetMethods(Native.Flags).FirstOrDefault(m => m.Name == "DefinitionForIdentifier" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3)?.MakeGenericMethod(definitionType);
-            var provider = Native.Read(Native.Type("Model.Database.AssetPackManager"), "Shared");
-            if (lookup != null && provider != null)
+            var current = ActiveMapDefinition.Current;
+            if (current != null && current.Definition != null && current.Definition.Role == MapRole.Patch)
+                found.Add(current.Identifier);
+            var provider = AssetPackManager.Shared;
+            if (provider != null) {
                 foreach (var id in MapIds().Skip(1)) {
                     try {
-                        var definition = lookup.Invoke(null, new object[] { provider, id, null });
-                        if (definition != null && Equals(Native.Read(definition, "Role"), patch)) found.Add(id);
-                    } catch (System.Reflection.TargetInvocationException) { }
+                        var definition = provider.DefinitionForIdentifier<MapDefinition>(id, out _);
+                        if (definition != null && definition.Role == MapRole.Patch) found.Add(id);
+                    } catch { }
                 }
+            }
             return found.Distinct(StringComparer.Ordinal).ToArray();
         }
-        internal static bool IsMapEditor => (bool)Native.Read(Native.Type("Game.ActiveMapDefinition"), "IsEditTarget");
+        internal static bool IsMapEditor => ActiveMapDefinition.IsEditTarget;
         internal static string ActiveRoot() {
-            var manager = Native.Read(Native.Type("Model.Database.AssetPackManager"), "Shared");
-            var root = Native.Call(manager, "GetPackBasePathForDefinition", Native.Read(Native.Type("Game.ActiveMapDefinition"), "Identifier")) as string;
+            var manager = AssetPackManager.Shared ?? throw new InvalidOperationException("Native receiver unavailable for GetPackBasePathForDefinition");
+            var root = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
             return root == null ? null : Path.GetFullPath(root);
         }
         // The identifier of the mod that owns the active map definition: the key its scene patch file is applied under.
         internal static string EditedModId() {
             var root = ActiveRoot();
-            var manager = Native.Read(Native.Type("Model.Database.AssetPackManager"), "Shared");
-            if (root != null && Native.Read(manager, "OrderedPacks") is IEnumerable mods)
-                foreach (var entry in mods) {
-                    var store = Native.Read(entry, "Store");
-                    if (String.Equals(Path.GetFullPath((string)Native.Read(store, "BasePath")), root, StringComparison.OrdinalIgnoreCase)) return Native.Read(store, "Identifier").ToString();
+            var manager = AssetPackManager.Shared;
+            if (root != null && manager?.OrderedPacks != null)
+                foreach (var entry in manager.OrderedPacks) {
+                    var store = entry.Store;
+                    if (String.Equals(Path.GetFullPath(store.BasePath), root, StringComparison.OrdinalIgnoreCase)) return store.Identifier;
                 }
             throw new InvalidOperationException("Edited mod owner unavailable");
         }
@@ -85,12 +81,11 @@ namespace RailroaderScenePatcher {
         internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
         internal static IReadOnlyList<LoadedMod> DiscoverMarkerClaimSources() => Discover(onlyEditedMod: false);
         static IReadOnlyList<LoadedMod> Discover(bool onlyEditedMod) {
-            var manager = Native.Read(Native.Type("Model.Database.AssetPackManager"), "Shared");
-            var mods = Native.Read(manager, "OrderedPacks") as IEnumerable;
-            if (mods == null) throw new InvalidOperationException("Load order unavailable");
+            var manager = AssetPackManager.Shared ?? throw new InvalidOperationException("Load order unavailable");
+            var mods = manager.OrderedPacks ?? throw new InvalidOperationException("Load order unavailable");
             string editedModRoot = null;
             if (IsMapEditor) {
-                editedModRoot = Native.Call(manager, "GetPackBasePathForDefinition", Native.Read(Native.Type("Game.ActiveMapDefinition"), "Identifier")) as string;
+                editedModRoot = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
                 if (editedModRoot == null) throw new InvalidOperationException("Edited mod owner unavailable");
                 editedModRoot = Path.GetFullPath(editedModRoot);
             }
@@ -100,9 +95,9 @@ namespace RailroaderScenePatcher {
                 position++;
                 string identifier = null;
                 try {
-                    var store = Native.Read(entry, "Store");
-                    identifier = Native.Read(store, "Identifier")?.ToString();
-                    var root = Path.GetFullPath((string)Native.Read(store, "BasePath"));
+                    var store = entry.Store;
+                    identifier = store.Identifier;
+                    var root = Path.GetFullPath(store.BasePath);
                     var editTarget = editedModRoot != null && String.Equals(root, editedModRoot, StringComparison.OrdinalIgnoreCase);
                     if (onlyEditedMod && editedModRoot != null && !editTarget) continue;
                     var path = Path.Combine(root, "Data", "scene-patches.json");

@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Game;
+using Game.Mow;
 using Game.State;
 using HarmonyLib;
 using RailroaderScenePatcher.Core;
@@ -24,43 +26,39 @@ namespace RailroaderScenePatcher {
         // One restore-time callback the patcher can defer: the component type, its GameBehaviour.OnEnableWithProperties
         // override, and whether its call on the component would act on data the loaded scene patch files change.
         sealed class Hook {
-            internal string TypeName;
-            internal Func<Component, RestoreTargets, bool> Defer;
             internal Type Type;
+            internal Func<Component, RestoreTargets, bool> Defer;
             internal MethodInfo Method;
         }
         static readonly Hook[] Hooks = {
             // Game.Mow.TrackConstructionScenery.OnEnableWithProperties calls UpdateVisibility, which dereferences each
             // segment that segmentIds names on the track graph; a saved id a native split removed throws there.
-            new Hook { TypeName = SceneObjectRules.ConstructionController, Defer = DeferConstruction },
+            new Hook { Type = typeof(TrackConstructionScenery), Defer = DeferConstruction },
         };
-        sealed class Skipped { internal Component Instance; internal Hook Hook; }
+        sealed class Skipped { internal GameBehaviour Instance; internal Hook Hook; }
         static HarmonyScope harmony;
         static readonly List<Skipped> skipped = new List<Skipped>();
         static RestoreTargets targets;
         static object targetsNotifier, targetsGraph;
-        static FieldInfo notifierState;
-        static PropertyInfo enablePriority;
         // Why the hook is not installed, or null.
         internal static string Error { get; private set; }
         internal static void Install() {
             try {
-                notifierState = typeof(RestoreNotifier).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingFieldException("RestoreNotifier._state");
-                enablePriority = typeof(Game.GameBehaviour).GetProperty("EnablePriority", BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingMemberException("GameBehaviour.EnablePriority");
+                MapEditorAccess.RequireRestoreMembers();
                 harmony = HarmonyHost.Install(Id, patcher => {
                     foreach (var hook in Hooks) {
-                        hook.Type = Native.Type(hook.TypeName) ?? throw new TypeLoadException(hook.TypeName + " is unavailable");
                         hook.Method = hook.Type.GetMethod("OnEnableWithProperties", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
-                        if (hook.Method == null || hook.Method.ReturnType != typeof(void) || !typeof(Game.GameBehaviour).IsAssignableFrom(hook.Type)) throw new MissingMethodException(hook.TypeName + ".OnEnableWithProperties");
+                        if (hook.Method == null || hook.Method.ReturnType != typeof(void) || !typeof(GameBehaviour).IsAssignableFrom(hook.Type))
+                            throw new MissingMethodException(hook.Type.FullName + ".OnEnableWithProperties");
                         patcher.Patch(hook.Method, prefix: new HarmonyMethod(typeof(DeferredRestores), nameof(Before)));
                     }
                 });
             } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         internal static void Remove() { HandBack(); harmony?.Dispose(); harmony = null; }
-        static bool InProgress(RestoreNotifier notifier) => notifier != null && notifierState != null && notifierState.GetValue(notifier)?.ToString() == "InProgress";
+        static bool InProgress(RestoreNotifier notifier) => MapEditorAccess.IsRestoreInProgress(notifier);
         // Returns false to skip the original call; true runs it. Every failure runs it.
-        static bool Before(Component __instance) {
+        static bool Before(GameBehaviour __instance) {
             try {
                 if (__instance == null) return true;
                 var notifier = RestoreNotifier.Shared;
@@ -100,7 +98,7 @@ namespace RailroaderScenePatcher {
         // still in progress; the calls wait for the next hand-back, at the latest the relay's once the notifier is complete.
         // Without a notifier, as after the map unloaded, nothing is left to run them.
         internal static bool Pending => skipped.Count > 0;
-        internal static bool Complete => RestoreNotifier.Shared == null || notifierState?.GetValue(RestoreNotifier.Shared)?.ToString() == "Complete";
+        internal static bool Complete => MapEditorAccess.IsRestoreComplete(RestoreNotifier.Shared);
         internal static void HandBack() {
             try {
                 var notifier = RestoreNotifier.Shared;
@@ -110,9 +108,9 @@ namespace RailroaderScenePatcher {
                 if (notifier == null) return;
                 foreach (var call in calls) {
                     try {
-                        if (call.Instance == null || !(call.Instance is Behaviour behaviour) || !behaviour.isActiveAndEnabled) continue;
+                        if (call.Instance == null || !call.Instance.isActiveAndEnabled) continue;
                         var action = (Action)Delegate.CreateDelegate(typeof(Action), call.Instance, call.Hook.Method);
-                        notifier.RegisterForRestore((int)enablePriority.GetValue(call.Instance, null), call.Instance, action);
+                        notifier.RegisterForRestore(MapEditorAccess.EnablePriorityOf(call.Instance), call.Instance, action);
                     } catch (Exception e) { PatcherLog.Warning(Name(call.Instance) + " may not match its saved state because the patcher couldn't hand its restore step back to the game. " + PatcherLog.ReportToAuthor, e); }
                 }
             } catch (Exception e) { skipped.Clear(); PatcherLog.Warning("Some scene objects may not match their saved state because the patcher couldn't hand their restore steps back to the game. " + PatcherLog.ReportToAuthor, e); }
