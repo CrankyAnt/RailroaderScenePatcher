@@ -269,8 +269,7 @@ namespace RailroaderScenePatcher {
                 NativeSceneObjects.FamilyOf,
                 () => {
                     try {
-                        var graph = Native.Read(Native.Type("Track.Graph"), "Shared");
-                        var lookup = Field(graph, "_segmentsLookup") as IDictionary;
+                        var lookup = TrackGraphAccess.SegmentsLookup();
                         if (lookup == null) throw new InvalidOperationException("Track segment lookup unavailable");
                         segmentIds = new HashSet<string>(lookup.Keys.Cast<object>().Select(Text), StringComparer.Ordinal);
                     } catch (Exception e) { graphError = PatcherLog.Reason(e, useBaseException: true); }
@@ -795,7 +794,7 @@ namespace RailroaderScenePatcher {
         // The length of the loaded track segment with the ID, or null when the graph doesn't give it.
         static double? SegmentLength(string id) {
             try {
-                var lookup = Field(Native.Read(Native.Type("Track.Graph"), "Shared"), "_segmentsLookup") as IDictionary;
+                var lookup = TrackGraphAccess.SegmentsLookup();
                 var segment = lookup != null && lookup.Contains(id) ? lookup[id] : null;
                 var length = segment?.GetType().GetMethod("GetLength", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null)?.Invoke(segment, null);
                 return length == null ? (double?)null : Convert.ToDouble(length, CultureInfo.InvariantCulture);
