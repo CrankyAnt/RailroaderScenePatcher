@@ -4,7 +4,6 @@ using System;
 using Game;
 using Game.MapEditor;
 using Game.State;
-using HarmonyLib;
 using TMPro;
 using UI.Builder;
 using UI.Common;
@@ -14,31 +13,19 @@ using RailroaderScenePatcher.Core;
 namespace RailroaderScenePatcher {
     // Reload is an explicit native world relaunch, separate from Save. This capability fails independently.
     internal static class MapEditorReload {
-        const string Id = "crankyant.scene-patcher.reload";
-        static HarmonyScope harmony;
-        static bool confirming, allowed, relaunching;
+        static bool confirming, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
         internal static string ActiveMapId => ActiveMapDefinition.Identifier;
-        internal static string Error { get; private set; }
-        internal static void Install() {
-            if (harmony != null || Error != null) return;
-            try {
-                harmony = HarmonyHost.Install(Id, patcher => {
-                    var relaunch = MapEditorAccess.RelaunchEditorMethod();
-                    patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReload), nameof(BeforeRelaunch)));
-                });
-            } catch (Exception e) {
-                Error = "The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true);
-            }
-        }
+        internal static string Error => MapEditorReloadHook.Error;
+        internal static void Install() => MapEditorReloadHook.Install(BeforeRelaunch);
         internal static void Remove() {
-            harmony?.Dispose(); harmony = null;
+            MapEditorReloadHook.Remove();
             // The runtime owns the bounded scalar return handoff. Teardown must release our hooks and
             // local state without deleting the request that a replacement mod instance needs.
-            confirming = allowed = relaunching = false;
+            confirming = relaunching = false;
         }
         static bool BeforeRelaunch(string mapIdentifier) {
-            if (allowed || Hooks.Current == null) return true;
+            if (Hooks.Current == null) return true;
             Request(Hooks.Current, mapIdentifier);
             return false;
         }
@@ -60,9 +47,8 @@ namespace RailroaderScenePatcher {
                         CaptureLocation(current, mapIdentifier);
                         var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);
-                        try { allowed = true; state.RelaunchEditorWithMap(mapIdentifier); }
+                        try { MapEditorReloadHook.RunAllowed(() => state.RelaunchEditorWithMap(mapIdentifier)); }
                         catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
-                        finally { allowed = false; }
                     });
                     if (problem != null) {
                         current.Fault.Fail(EditingFailure.ReloadStopped, problem);

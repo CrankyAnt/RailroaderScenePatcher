@@ -24,14 +24,14 @@ namespace RailroaderScenePatcher {
 
         // Installs all patches for a feature ID atomically. If apply throws, any partial patches under that ID are
         // unpatched before the exception propagates.
-        internal static HarmonyScope Install(string id, Action<Harmony> apply) {
+        internal static HarmonyScope Install(string id, Action<Harmony> apply, Action onDispose = null) {
             if (String.IsNullOrEmpty(id)) throw new ArgumentException("Harmony ID is required.", nameof(id));
             if (apply == null) throw new ArgumentNullException(nameof(apply));
             var patcher = new Harmony(id);
             try {
                 apply(patcher);
                 lock (gate) active[id] = patcher;
-                return new HarmonyScope(id, patcher);
+                return new HarmonyScope(id, patcher, onDispose);
             } catch {
                 try { patcher.UnpatchAll(id); } catch { }
                 throw;
@@ -53,10 +53,12 @@ namespace RailroaderScenePatcher {
     // Per-feature Harmony registration handle returned by HarmonyHost.Install.
     internal sealed class HarmonyScope : IDisposable {
         Harmony patcher;
+        Action onDispose;
 
-        internal HarmonyScope(string id, Harmony patcher) {
+        internal HarmonyScope(string id, Harmony patcher, Action onDispose = null) {
             Id = id;
             this.patcher = patcher;
+            this.onDispose = onDispose;
         }
 
         internal string Id { get; }
@@ -68,9 +70,12 @@ namespace RailroaderScenePatcher {
 
         public void Dispose() {
             var current = patcher;
+            var cleanup = onDispose;
             patcher = null;
+            onDispose = null;
             if (current == null) return;
-            HarmonyHost.Unpatch(Id);
+            try { cleanup?.Invoke(); }
+            finally { HarmonyHost.Unpatch(Id); }
         }
     }
 }

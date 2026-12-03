@@ -5,6 +5,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
 using UI;
 using UI.Builder;
 using UI.Common;
@@ -89,5 +90,23 @@ namespace RailroaderScenePatcher {
 
         internal static bool LoadImage(Texture2D texture, byte[] bytes, bool markNonReadable) =>
             loadImageMethod != null && (bool)loadImageMethod.Invoke(null, new object[] { texture, bytes, markNonReadable });
+    }
+
+    // Postfix hook on PreferencesBuilder.BuildTabs so Scene Patcher can add its Mods tab section.
+    internal static class PreferencesTabsHook {
+        const string Id = "crankyant.scene-patcher.preferences";
+        static HarmonyScope harmony;
+        static Action<UITabbedPanelBuilder> onAfterBuildTabs;
+        internal static void Install(Action<UITabbedPanelBuilder> afterBuildTabs, Action afterPatch) {
+            onAfterBuildTabs = afterBuildTabs;
+            try {
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    patcher.Patch(UiAccess.PreferencesBuildTabsMethod(), postfix: new HarmonyMethod(typeof(PreferencesTabsHook), nameof(AfterBuildTabs)));
+                    afterPatch();
+                });
+            } catch { onAfterBuildTabs = null; throw; }
+        }
+        internal static void Remove() { try { harmony?.Dispose(); } catch { } harmony = null; onAfterBuildTabs = null; }
+        static void AfterBuildTabs(UITabbedPanelBuilder builder) => onAfterBuildTabs?.Invoke(builder);
     }
 }

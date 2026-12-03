@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher {
         MapEditorAttachment attachment;
         NativeTrackPoses track;
         TargetIdentity identity;
-        HarmonyScope hooks;
+        IDisposable hooks;
         bool stopping, worldHooks, dragging;
         float activated;
         Vector3 anchor;
@@ -66,8 +66,7 @@ namespace RailroaderScenePatcher {
                 if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
                 var pose = Pose(start);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
-                hooks = HarmonyHost.Install(HookId, patcher =>
-                    NativeGizmoInput.PatchDragCancellation(patcher, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
+                hooks = NativeGizmoInput.InstallDragCancellation(HookId, () => Active, attachment.MapEditor, attachment.Manager, Cancel);
                 WorldInputHooks.Acquire(); worldHooks = true;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
@@ -94,15 +93,6 @@ namespace RailroaderScenePatcher {
         bool CanDrag() {
             if (!Shown || Time.unscaledTime - activated < 0.2f || attachment.Session.Blocked != null) return false;
             return NativeGizmoInput.CanStartDrag(controller) && !WorldInputHooks.NativeHandleTakesPress();
-        }
-        static bool BeforeEscape(ref bool __result) {
-            if (current == null || !current.Active) return true;
-            current.Cancel(); __result = true; return false;
-        }
-        static void BeforeSaveOrHistory(object __instance) {
-            var owner = current;
-            if (owner == null || !owner.Active) return;
-            if (ReferenceEquals(owner.attachment.MapEditor, __instance) || ReferenceEquals(owner.attachment.Manager, __instance)) owner.Cancel();
         }
         void Begin() {
             WorldInputHooks.PlacementAction();

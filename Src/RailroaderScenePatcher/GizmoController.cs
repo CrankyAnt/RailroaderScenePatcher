@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher {
         InspectedTarget inspected;
         PlacementGesture gesture;
         Action<Outcome, string> finished;
-        HarmonyScope hooks;
+        IDisposable hooks;
         bool stopping, holding, worldHooks;
         IScene scene;
         object target;
@@ -115,8 +115,7 @@ namespace RailroaderScenePatcher {
                 if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
                 if (MapEditorAccess.CancelBoxDrag(controller)) MapEditorAccess.RefreshWindowSelection(controller);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
-                hooks = HarmonyHost.Install(HookId, patcher =>
-                    NativeGizmoInput.PatchDragCancellation(patcher, typeof(GizmoController), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
+                hooks = NativeGizmoInput.InstallDragCancellation(HookId, () => Active, attachment.MapEditor, attachment.Manager, Cancel);
                 WorldInputHooks.Acquire(); worldHooks = true;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
@@ -139,15 +138,6 @@ namespace RailroaderScenePatcher {
         }
         // Switches between Move and Rotate while the gizmo stands; not during a drag.
         internal void SetMode(TransformGizmoMode mode) { if (Shown && !Active) visual.Mode = mode; }
-        static bool BeforeEscape(ref bool __result) {
-            if (current == null || !current.Active) return true;
-            current.Cancel(); __result = true; return false;
-        }
-        static void BeforeSaveOrHistory(object __instance) {
-            var owner = current;
-            if (owner == null || !owner.Active) return;
-            if (ReferenceEquals(owner.attachment.MapEditor, __instance) || ReferenceEquals(owner.attachment.Manager, __instance)) owner.Cancel();
-        }
         void Begin() {
             WorldInputHooks.PlacementAction();
             dragFault.Begin();

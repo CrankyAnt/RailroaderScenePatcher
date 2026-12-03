@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using HarmonyLib;
 using RailroaderScenePatcher.Core;
 using TMPro;
 using UI.Builder;
@@ -17,10 +16,8 @@ namespace RailroaderScenePatcher {
     // draws every section in list order. The patcher adds the tab itself when no other mod has, and depends on none.
     // BuildTabs is an internal game function: when it is missing the section is unavailable and the log stays in player mode.
     internal static class PreferencesModsTab {
-        const string Id = "crankyant.scene-patcher.preferences";
         const string Slot = "ashenmare.preferences-mods.v1";
         const string TabId = "ashenmare.mods";
-        static HarmonyScope harmony;
         static Action<UIPanelBuilder> section;
         static DebugOption option;
         static readonly UIState<bool> expanded = new UIState<bool>(true);
@@ -36,9 +33,7 @@ namespace RailroaderScenePatcher {
                 settings = Path.Combine(modDirectory, DebugOption.FileName);
                 // Another mod's registry under the shared key, of another type, is left as it is.
                 if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
-                harmony = HarmonyHost.Install(Id, patcher => {
-                    var target = UiAccess.PreferencesBuildTabsMethod();
-                    patcher.Patch(target, postfix: new HarmonyMethod(typeof(PreferencesModsTab), nameof(AfterBuildTabs)));
+                PreferencesTabsHook.Install(AfterBuildTabs, () => {
                     section = DrawSection;
                     var list = Sections(true) ?? throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
                     lock (list) list.Add(section);
@@ -55,8 +50,8 @@ namespace RailroaderScenePatcher {
                 var list = Sections(false);
                 if (list != null && section != null) lock (list) list.Remove(section);
             } catch { }
-            try { harmony?.Dispose(); } catch { }
-            harmony = null; section = null; option = null;
+            PreferencesTabsHook.Remove();
+            section = null; option = null;
         }
         static List<Action<UIPanelBuilder>> Sections(bool create) {
             var domain = AppDomain.CurrentDomain;
