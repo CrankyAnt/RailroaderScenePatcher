@@ -11,13 +11,13 @@ namespace RailroaderScenePatcher.Core {
         // A world rotation applies before the object's own rotation, which is the same as a turn about the object's own
         // axis when the gizmo's axis is that axis.
         public static Placement Turned(Placement start, double[] rotation, WorldPoint? middle = null) {
-            var turn = Quaternion.Normalize(rotation);
+            var turn = QuaternionMath.Normalize(rotation);
             var position = (double[])start.Position.Clone();
             if (middle is WorldPoint c) {
-                var offset = Quaternion.Rotate(turn, new[] { position[0] - c.X, position[1] - c.Y, position[2] - c.Z });
+                var offset = QuaternionMath.Rotate(turn, new[] { position[0] - c.X, position[1] - c.Y, position[2] - c.Z });
                 position = new[] { c.X + offset[0], c.Y + offset[1], c.Z + offset[2] };
             }
-            return new Placement(position, Quaternion.Normalize(Quaternion.Multiply(turn, start.Rotation)));
+            return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(turn, start.Rotation)));
         }
 
         public static Placement AtMiddle(Placement root, WorldPoint middle) =>
@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.Core {
         public static Placement AtRoot(Placement placement, WorldPoint middle) =>
             Offset(placement, middle, -1);
         static Placement Offset(Placement placement, WorldPoint middle, int direction) {
-            var offset = Quaternion.Rotate(Quaternion.Normalize(placement.Rotation), new[] { middle.X, middle.Y, middle.Z });
+            var offset = QuaternionMath.Rotate(QuaternionMath.Normalize(placement.Rotation), new[] { middle.X, middle.Y, middle.Z });
             return new Placement(new[] { placement.Position[0] + direction * offset[0], placement.Position[1] + direction * offset[1], placement.Position[2] + direction * offset[2] },
                 placement.Rotation);
         }

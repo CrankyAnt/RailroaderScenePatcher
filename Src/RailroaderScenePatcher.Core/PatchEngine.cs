@@ -140,12 +140,12 @@ namespace RailroaderScenePatcher.Core {
         // The placement that keeps this placement's place in its frame, evaluated at the frame's placement now.
         internal Placement InFrame(Placement now) {
             if (Frame == null || now?.Position == null || now.Rotation == null) return this;
-            var inverse = Quaternion.Conjugate(Quaternion.Normalize(Frame.Rotation));
-            var local = Quaternion.Rotate(inverse, new[] { Position[0] - Frame.Position[0], Position[1] - Frame.Position[1], Position[2] - Frame.Position[2] });
-            var turn = Quaternion.Normalize(now.Rotation);
-            var moved = Quaternion.Rotate(turn, local);
+            var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(Frame.Rotation));
+            var local = QuaternionMath.Rotate(inverse, new[] { Position[0] - Frame.Position[0], Position[1] - Frame.Position[1], Position[2] - Frame.Position[2] });
+            var turn = QuaternionMath.Normalize(now.Rotation);
+            var moved = QuaternionMath.Rotate(turn, local);
             return new Placement(new[] { now.Position[0] + moved[0], now.Position[1] + moved[1], now.Position[2] + moved[2] },
-                Quaternion.Normalize(Quaternion.Multiply(turn, Quaternion.Multiply(inverse, Rotation)))) {
+                QuaternionMath.Normalize(QuaternionMath.Multiply(turn, QuaternionMath.Multiply(inverse, Rotation)))) {
                     Frame = new Placement((double[])now.Position.Clone(), (double[])now.Rotation.Clone()), SeparatePart = SeparatePart, AuthoredPart = AuthoredPart
                 };
         }

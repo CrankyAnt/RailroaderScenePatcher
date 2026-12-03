@@ -123,12 +123,12 @@ namespace RailroaderScenePatcher {
                 var components = at.GetComponents<Component>().Where(c => c != null).ToArray();
                 var types = components.Select(TypeName).ToArray();
                 foreach (var toggle in components.Where(c => TypeName(c) == CommandBand.PickableToggle)) {
-                    bindings.Add(CommandBand.ToggleBinding(CommandBand.ToggleKind(types), CommandBand.ToggleKeyOf(toggle)));
+                    bindings.Add(CommandBand.ToggleBinding(CommandBand.ToggleKind(types), NativeInteractiveFields.ToggleKeyOf(toggle)));
                     toggles++;
                 }
                 if (types.Contains(CommandBand.KeyValueObject)) {
                     var global = components.FirstOrDefault(c => TypeName(c) == CommandBand.GlobalKeyValueObject);
-                    bindings.Add(CommandBand.KeyObjectBinding(global == null ? null : CommandBand.GlobalIdOf(global)));
+                    bindings.Add(CommandBand.KeyObjectBinding(global == null ? null : NativeInteractiveFields.GlobalIdOf(global)));
                     holders++;
                 }
                 foreach (var text in components.Where(c => TypeName(c) == CommandBand.NameTextType)) {

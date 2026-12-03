@@ -1097,18 +1097,18 @@ namespace RailroaderScenePatcher.Core {
         }
         // The placement that stands in the frame now as the placement stood in the frame at from: to ∘ from⁻¹ ∘ placement.
         internal static Placement Carried(Placement from, Placement to, Placement placement) {
-            var inverse = Quaternion.Conjugate(Quaternion.Normalize(from.Rotation));
-            var local = Quaternion.Rotate(inverse, new[] { placement.Position[0] - from.Position[0], placement.Position[1] - from.Position[1], placement.Position[2] - from.Position[2] });
-            var turn = Quaternion.Normalize(to.Rotation); var moved = Quaternion.Rotate(turn, local);
-            return new Placement(new[] { to.Position[0] + moved[0], to.Position[1] + moved[1], to.Position[2] + moved[2] }, Quaternion.Normalize(Quaternion.Multiply(turn, Quaternion.Multiply(inverse, placement.Rotation))));
+            var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(from.Rotation));
+            var local = QuaternionMath.Rotate(inverse, new[] { placement.Position[0] - from.Position[0], placement.Position[1] - from.Position[1], placement.Position[2] - from.Position[2] });
+            var turn = QuaternionMath.Normalize(to.Rotation); var moved = QuaternionMath.Rotate(turn, local);
+            return new Placement(new[] { to.Position[0] + moved[0], to.Position[1] + moved[1], to.Position[2] + moved[2] }, QuaternionMath.Normalize(QuaternionMath.Multiply(turn, QuaternionMath.Multiply(inverse, placement.Rotation))));
         }
         internal static (double[], double[]) InMap(Placement root, GroupPart part) {
-            var turn = Quaternion.Normalize(root.Rotation); var offset = Quaternion.Rotate(turn, part.RootPosition);
-            return (new[] { root.Position[0] + offset[0], root.Position[1] + offset[1], root.Position[2] + offset[2] }, Quaternion.Multiply(turn, part.RootRotation));
+            var turn = QuaternionMath.Normalize(root.Rotation); var offset = QuaternionMath.Rotate(turn, part.RootPosition);
+            return (new[] { root.Position[0] + offset[0], root.Position[1] + offset[1], root.Position[2] + offset[2] }, QuaternionMath.Multiply(turn, part.RootRotation));
         }
         static (double[], double[]) Relative(GroupPart frame, GroupPart part) {
-            var inverse = Quaternion.Conjugate(Quaternion.Normalize(frame.RootRotation));
-            return (Quaternion.Rotate(inverse, new[] { part.RootPosition[0] - frame.RootPosition[0], part.RootPosition[1] - frame.RootPosition[1], part.RootPosition[2] - frame.RootPosition[2] }), Quaternion.Multiply(inverse, part.RootRotation));
+            var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(frame.RootRotation));
+            return (QuaternionMath.Rotate(inverse, new[] { part.RootPosition[0] - frame.RootPosition[0], part.RootPosition[1] - frame.RootPosition[1], part.RootPosition[2] - frame.RootPosition[2] }), QuaternionMath.Multiply(inverse, part.RootRotation));
         }
         // A part's placement in the object directly above it, the top scene object or another part; null for an unknown part.
         internal static Placement InParent(GroupObservation observed, object handle) {

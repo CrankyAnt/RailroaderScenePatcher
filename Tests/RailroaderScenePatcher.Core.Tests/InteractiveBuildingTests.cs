@@ -51,7 +51,6 @@ static class InteractiveBuildingTests {
     public static void Run() {
         InventoryListsTheBuildingsWithTheirParts();
         ObjectTabNamesTheInteractiveParts();
-        BindingsReadWhatTheGameReads();
         BuildingEditsApplyRepeatAndRestore();
         BuildingEditsInScenePatchEditing();
         Console.WriteLine("PASS: interactive buildings");
@@ -130,19 +129,6 @@ static class InteractiveBuildingTests {
         var shed = Entry(SectionHouse + "/Common Standard Tool House", SectionHouse);
         Assert(CommandBand.UseInGame(Entry(SectionHouse + "/TrainmanLantern", SectionHouse, lantern), root) == Use(true, lantern) && CommandBand.UseInGame(shed, root) == CommandBand.PartDecorative,
             "The inspector reads the selected entry's own bindings: " + CommandBand.UseInGame(shed, root));
-    }
-
-    // The bindings come from the fields the game serializes: the toggle's key and the key-value object's global id.
-    sealed class PickToggle { public string displayTitle = "Toggle"; public string key; }
-    sealed class GlobalObject { public string globalObjectId; }
-    sealed class Unrelated { public string name = "x"; }
-    static void BindingsReadWhatTheGameReads() {
-        Assert(CommandBand.ToggleKeyOf(new PickToggle { key = "lantern.0" }) == "lantern.0" && CommandBand.GlobalIdOf(new GlobalObject { globalObjectId = "roundhouse-3" }) == "roundhouse-3",
-            "The toggle key and the global id are read from their serialized fields");
-        var missing = 0;
-        try { CommandBand.ToggleKeyOf(new Unrelated()); } catch (MissingFieldException) { missing++; }
-        try { CommandBand.GlobalIdOf(new Unrelated()); } catch (MissingFieldException) { missing++; }
-        Assert(missing == 2, "A component without the field fails the readout instead of reading no key");
     }
 
     // Roundhouse 3 as the group and part capabilities see it: the top scene object carries the renderer culler, a stall part

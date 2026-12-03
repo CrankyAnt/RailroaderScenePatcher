@@ -441,14 +441,6 @@ namespace RailroaderScenePatcher {
             return "Decorative. The industry loads and unloads on its native track spans, so moving or disabling this " + (part ? "part" : "group") + " doesn't affect loading or unloading." +
                 (holdsPiles ? " Its piles keep showing the industry's storage." : "");
         }
-        static object Member(object owner, string name) {
-            if (owner == null) return null;
-            for (var type = owner.GetType(); type != null; type = type.BaseType) {
-                var field = type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly);
-                if (field != null) return field.GetValue(owner);
-            }
-            throw new MissingFieldException(owner.GetType().FullName, name);
-        }
         // The game logic of the buildings with pickable toggles (Railroader 0.6.3). A pickable toggle
         // (RollingStock.Controls.KeyValuePickableToggle) is clicked through a collider at or below its object, wherever
         // that stands, and flips one Boolean key of the nearest key-value object above it, which it looks up when it is
@@ -481,10 +473,6 @@ namespace RailroaderScenePatcher {
         // The text of a name sign in a building with toggles, which the scene saves with its object.
         const string NameTextPrefix = "Name text=";
         internal static string NameTextBinding(string text) => NameTextPrefix + text;
-        // The key a pickable toggle flips and the global id of a key-value object, as the game serializes them. A
-        // component without the field fails the readout (MissingFieldException).
-        internal static string ToggleKeyOf(object toggle) => Convert.ToString(Member(toggle ?? throw new ArgumentNullException(nameof(toggle)), "key"), System.Globalization.CultureInfo.InvariantCulture);
-        internal static string GlobalIdOf(object globalObject) => Convert.ToString(Member(globalObject ?? throw new ArgumentNullException(nameof(globalObject)), "globalObjectId"), System.Globalization.CultureInfo.InvariantCulture);
         // The Use in the game text for the toggles, key-value object and name text an entry carries, or null when it
         // carries none of them. Each toggle is named by what it switches.
         static string Interactive(bool part, IReadOnlyList<string> lines) {

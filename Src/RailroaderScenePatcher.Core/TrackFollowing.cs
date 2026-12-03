@@ -43,19 +43,19 @@ namespace RailroaderScenePatcher.Core {
         // The absolute placement for the anchor's current native pose.
         public Placement Evaluate(TrackPose track) {
             if (track?.Position == null || track.Rotation == null || track.Position.Length != 3 || track.Rotation.Length != 4
-                || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v)) || Quaternion.Length(track.Rotation) == 0)
+                || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v)) || QuaternionMath.Length(track.Rotation) == 0)
                 throw new InvalidOperationException("Track anchor " + Anchor + " has no finite native pose");
-            var frame = Quaternion.Normalize(track.Rotation);
-            var turned = Quaternion.Rotate(frame, Offset);
+            var frame = QuaternionMath.Normalize(track.Rotation);
+            var turned = QuaternionMath.Rotate(frame, Offset);
             var position = new[] { track.Position[0] + turned[0], track.Position[1] + turned[1], track.Position[2] + turned[2] };
-            return new Placement(position, Quaternion.Normalize(Quaternion.Multiply(frame, Rotation))) { Following = this };
+            return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(frame, Rotation))) { Following = this };
         }
         // The relative placement that keeps an absolute placement at the anchor's current native pose.
         public static TrackFollowing Relative(TrackAnchor anchor, TrackPose track, double[] position, double[] rotation) {
-            if (track?.Position == null || track.Rotation == null || Quaternion.Length(track.Rotation) == 0) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
-            var inverse = Quaternion.Conjugate(Quaternion.Normalize(track.Rotation));
-            var offset = Quaternion.Rotate(inverse, new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] });
-            return new TrackFollowing(anchor, offset, Quaternion.Normalize(Quaternion.Multiply(inverse, rotation)));
+            if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
+            var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
+            var offset = QuaternionMath.Rotate(inverse, new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] });
+            return new TrackFollowing(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));
         }
         internal static bool Same(TrackFollowing a, TrackFollowing b) =>
             a == null ? b == null : b != null && TrackAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Core {
         TrackLocation TrackAt(double[] position);
     }
     // Quaternions in x, y, z, w order, as the game stores them.
-    internal static class Quaternion {
+    internal static class QuaternionMath {
         internal static double Length(IReadOnlyList<double> q) => Math.Sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
         internal static double[] Normalize(IReadOnlyList<double> q) { var l = Length(q); return new[] { q[0] / l, q[1] / l, q[2] / l, q[3] / l }; }
         internal static double[] Conjugate(IReadOnlyList<double> q) => new[] { -q[0], -q[1], -q[2], q[3] };
