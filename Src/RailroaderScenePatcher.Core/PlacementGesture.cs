@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher.Core {
                 engine.GuardMutation(identity, target, maps, expected);
                 var restored = mutated;
                 Restore(); active = false;
-                if (desired == null || Unchanged(beforeInMap, desired)) { engine.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
+                if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) { engine.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
                 // The guard above checked the target against what the previews made of it, and the restoration verified
                 // the captured placement within the read-back tolerance. A native transform can read that placement back a unit
                 // in the last place off, which the inspection compares exactly, so the edit binds to the target as
@@ -130,21 +130,9 @@ namespace RailroaderScenePatcher.Core {
             mutated = false;
         }
         static Placement Copy(Placement placement) => new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
-        // Whether a read-back placement is the placement that was written or restored. A native transform can return a rotation
-        // slightly off the one it was given, so this check allows about half a degree; a tighter one would report a
-        // sound restoration as unverified and guard the object.
-        static bool SamePlacement(Placement a, Placement b) => a != null && b != null && SamePosition(a, b) && Alignment(a, b) > 0.99999;
-        // Whether the gesture ended where it began, so that it records nothing. The angle is the smallest one the scene
-        // adapters verify: any rotation they can tell from the starting one is a change, however small.
-        const double ChangedAngleDegrees = 0.01;
-        static bool Unchanged(Placement before, Placement desired) =>
-            SamePosition(before, desired) && 2 * Math.Acos(Math.Min(1, Alignment(before, desired))) * 180 / Math.PI <= ChangedAngleDegrees;
-        static bool SamePosition(Placement a, Placement b) => !a.Position.Zip(b.Position, (x, y) => Math.Abs(x - y)).Any(d => d > 0.01);
-        // The cosine of half the angle between two rotations, or zero when either quaternion is zero.
-        static double Alignment(Placement a, Placement b) {
-            double dot = 0, aa = 0, bb = 0;
-            for (var i = 0; i < 4; i++) { dot += a.Rotation[i] * b.Rotation[i]; aa += a.Rotation[i] * a.Rotation[i]; bb += b.Rotation[i] * b.Rotation[i]; }
-            return aa > 0 && bb > 0 ? Math.Abs(dot) / Math.Sqrt(aa * bb) : 0;
-        }
+        // Native transforms can read back a rotation slightly off the one written; allow ~0.51° (cos(theta/2) >= 0.99999).
+        static readonly double PreviewAngleToleranceDegrees = 2 * Math.Acos(0.99999) * 180 / Math.PI;
+        static bool SamePlacement(Placement a, Placement b) =>
+            PlacementMath.SamePlacement(a, b, PlacementMath.PositionTolerance, PreviewAngleToleranceDegrees);
     }
 }

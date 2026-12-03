@@ -28,8 +28,8 @@ namespace RailroaderScenePatcher {
     // The outliner as one tree across families, by category or by place. The rules that decide category, kind and
     // place are in the core (SceneClassification, ScenePlaces) and the levels of the tree are in OutlineTree. Here
     // the inventory's rows become the tree's rows: each object outside a group with its parts or detection spans
-    // beneath it, and each crossing as one node (OutlinerCrossings.cs).
-    internal static partial class OutlinerGrouping {
+    // beneath it, and each crossing as one node.
+    internal static class OutlinerGrouping {
         internal static bool ByPlace { get; set; }
         // The next build writes the debug lines of the tree once.
         internal static bool LogPending { get; set; } = true;
@@ -543,6 +543,142 @@ namespace RailroaderScenePatcher {
             PatcherLog.Debug("Crossings grouped in the outliner: " + result.Crossings.Count + " {" + String.Join(" | ", result.Crossings) + "}");
             PatcherLog.Debug("Objects listed for inspection only in the outliner: " + result.InspectionOnlyRows.Count + " {" + String.Join(" | ", result.InspectionOnlyRows) + "}");
             PatcherLog.Debug("Outliner exclusions, native containers and track spans: " + result.Hidden.Count + " {" + String.Join(" | ", result.Hidden) + "}");
+        }
+
+        // Crossings: one node per crossing under Grade crossing.
+        sealed class UnprotectedCrossing {
+            internal ScenePath Crossing;
+            internal string PadMarkerId;
+            internal readonly List<Unit> Members = new List<Unit>();
+        }
+
+        static bool IsCrossbuck(SceneObservation r) => SceneObjectRules.IsCrossbuck(r);
+        static bool CanJoinCrossing(SceneObservation r) =>
+            r != null && !r.SeparatePart && (r.FamilyId.IsCrossingEquipment() || IsCrossbuck(r));
+
+        // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
+        static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
+        static int CrossingChildRank(SceneObservation row) {
+            if (row == null) return 99;
+            switch (row.FamilyId) {
+                case FamilyId.CrossingMast: return 0;
+                case FamilyId.CrossingBell: return 2;
+                case FamilyId.CrossingPad: return 4;
+                case FamilyId.TrackSpan: return 6;
+                default: return IsCrossbuck(row) ? 0 : 5;
+            }
+        }
+        // Inside a crossing, crossbucks, masts and bells show their own game name, without the " at <crossing>" the flat
+        // list adds to tell them apart.
+        static string CrossingMemberLabel(SceneObservation row, string label) =>
+            row != null && !ModObjects.IsPath(row.Identity.Path) && (row.FamilyId == FamilyId.CrossingMast || row.FamilyId == FamilyId.CrossingBell || IsCrossbuck(row)) ? Last(row.Identity.Path) : label;
+        static int CompareCrossingChildren(OutlineNode a, OutlineNode b) {
+            var byKind = CrossingChildRank(a.Row).CompareTo(CrossingChildRank(b.Row));
+            if (byKind != 0) return byKind;
+            var byName = StringComparer.OrdinalIgnoreCase.Compare(a.Label, b.Label);
+            return byName != 0 ? byName : StringComparer.Ordinal.Compare(a.Row?.Identity.Path ?? a.Key, b.Row?.Identity.Path ?? b.Key);
+        }
+        static void SortCrossingChildren(OutlineNode node) => node.Children.Sort(CompareCrossingChildren);
+        internal static string[] CrossingPartLabels(IEnumerable<SceneObservation> parts) {
+            var rows = parts.Select(part => new OutlineNode { Row = part, Label = CrossingMemberLabel(part, RowName(part)) }).ToArray();
+            Array.Sort(rows, CompareCrossingChildren);
+            return rows.Select(row => row.Label).ToArray();
+        }
+        static void Join(Unit holder, Unit member) {
+            member.Node.Label = CrossingMemberLabel(member.Row, member.Node.Label);
+            holder.Node.Children.Add(member.Node);
+            holder.Node.Count += member.Node.Count;
+        }
+
+        // A protected crossing: the crossing controller is the clickable parent row. It holds its detection spans and the
+        // members below it: masts, the bell and pads. A holder with one controller can also hold crossing equipment
+        // directly beside it.
+        static void GroupProtectedCrossings(BuildContext b) {
+            var controllers = b.Entries.Where(e => e.FamilyId == FamilyId.CrossingController && e.HolderPath == null).ToArray();
+            var controllersPerFolder = controllers.GroupBy(c => new ScenePath(c.Identity.Scene, Parent(c.Identity.Path))).ToDictionary(g => g.Key, g => g.Count());
+            string OwnFolder(SceneObservation c) {
+                var folder = Parent(c.Identity.Path);
+                if (folder == null || controllersPerFolder[new ScenePath(c.Identity.Scene, folder)] != 1) return null;
+                return ReadFacts(c, SceneObjectRules.CrossingMayShareHolder) ? folder : null;
+            }
+            var ownFolders = controllers.ToDictionary(c => c, OwnFolder);
+            SceneObservation ControllerOf(SceneObservation r) {
+                if (!CanJoinCrossing(r)) return null;
+                var path = r.Identity.Path;
+                // A controller above the object first, the nearest one; else the controller whose own folder holds it.
+                return controllers.Where(c => c.Identity.Scene == r.Identity.Scene && path.StartsWith(c.Identity.Path + "/", StringComparison.Ordinal)).OrderByDescending(c => c.Identity.Path.Length).FirstOrDefault()
+                    ?? controllers.FirstOrDefault(c => c.Identity.Scene == r.Identity.Scene && ownFolders[c] != null && Parent(path) == ownFolders[c]);
+            }
+            var joined = new HashSet<Unit>();
+            foreach (var u in b.Units.ToArray()) {
+                var controller = u.Row == null ? null : ControllerOf(u.Row);
+                if (controller == null) continue;
+                var key = new ScenePath(controller.Identity.Scene, controller.Identity.Path);
+                if (!b.ByPath.TryGetValue(key, out var holder)) holder = b.Make(controller, key, true);
+                Join(holder, u);
+                joined.Add(u);
+            }
+            b.Units.RemoveAll(joined.Contains);
+            foreach (var c in b.Units.Where(u => u.Row?.FamilyId == FamilyId.CrossingController && u.Node.Children.Count > 0)) {
+                SortCrossingChildren(c.Node);
+                // A controller named only "Crossing" or "Grade Crossing" shows the name of its own crossing folder.
+                var own = Last(c.Row.Identity.Path);
+                if (ownFolders.TryGetValue(c.Row, out var folder) && folder != null && (own.Equals("Crossing", StringComparison.OrdinalIgnoreCase) || own.Equals("Grade Crossing", StringComparison.OrdinalIgnoreCase)))
+                    c.Node.Label = Last(folder);
+                if (b.Diagnostics) b.Result.Crossings.Add("protected " + c.Node.Label + " (" + c.Row.Identity.Path + "): " + String.Join(", ", c.Node.Children.Select(m => m.Row.Family + " " + m.Label)));
+            }
+        }
+
+        // The key of the node of the crossing whose crossing object stands at the path.
+        internal static string CrossingNodeKey(string scene, string path, string padMarkerId) => "crossing\n" + scene + "\n" + path + "\n" + padMarkerId;
+        // An unprotected crossing: the crossing object that holds crossbucks or pads becomes a node named with its game
+        // name, holding its crossbucks and pads. Crossings that share one crossing path are told apart by pad marker ID.
+        // A member in a shared crossing whose ID matches no crossbuck stays in a node of the shared path alone, logged.
+        // The inventory entry of the crossing object, where it is listed, is the node's row: a click on the node inspects
+        // the crossing object, which moves the crossing as a whole.
+        static void GroupUnprotectedCrossings(BuildContext b) {
+            var crossingObjects = new HashSet<ScenePath>();
+            var sharedPadIds = new Dictionary<ScenePath, HashSet<string>>();
+            foreach (var e in b.Entries.Where(e => IsCrossbuck(e) || e.FamilyId == FamilyId.CrossingPad)) {
+                var parent = Parent(e.Identity.Path);
+                if (parent == null) continue;
+                var crossing = new ScenePath(e.Identity.Scene, parent);
+                crossingObjects.Add(crossing);
+                if (IsCrossbuck(e) && !String.IsNullOrEmpty(e.Identity.PadMarkerId)) {
+                    if (!sharedPadIds.TryGetValue(crossing, out var ids)) sharedPadIds[crossing] = ids = new HashSet<string>(StringComparer.Ordinal);
+                    ids.Add(e.Identity.PadMarkerId);
+                }
+            }
+            var crossings = new Dictionary<(ScenePath, string), UnprotectedCrossing>();
+            foreach (var u in b.Units) {
+                var r = u.Row;
+                if (r == null || r.SeparatePart || !(IsCrossbuck(r) || r.FamilyId == FamilyId.CrossingPad)) continue;
+                var crossing = new ScenePath(r.Identity.Scene, Parent(r.Identity.Path));
+                if (!crossingObjects.Contains(crossing)) continue;
+                string padMarkerId = null;
+                if (sharedPadIds.TryGetValue(crossing, out var ids)) {
+                    var id = MarkerIdOf(r);
+                    if (id != null && ids.Contains(id)) padMarkerId = id;
+                    else if (b.Diagnostics) b.Result.Crossings.Add("unmatched in shared crossing " + crossing.Path + ": " + r.Family + " " + Last(r.Identity.Path) + " (marker id " + (id ?? "none") + ")");
+                }
+                if (!crossings.TryGetValue((crossing, padMarkerId), out var found)) crossings[(crossing, padMarkerId)] = found = new UnprotectedCrossing { Crossing = crossing, PadMarkerId = padMarkerId };
+                found.Members.Add(u);
+            }
+            var joined = new HashSet<Unit>();
+            var rows = b.Units.Where(u => u.Row?.FamilyId == FamilyId.CrossingObject).GroupBy(u => (new ScenePath(u.Row.Identity.Scene, u.Row.Identity.Path), u.Row.Identity.PadMarkerId)).ToDictionary(g => g.Key, g => g.First());
+            foreach (var crossing in crossings.Values.Where(c => c.Members.Count >= 2)) {
+                rows.TryGetValue((crossing.Crossing, crossing.PadMarkerId), out var own);
+                var node = new OutlineNode { Key = CrossingNodeKey(crossing.Crossing.Scene, crossing.Crossing.Path, crossing.PadMarkerId), Label = Last(ModObjects.Plain(crossing.Crossing.Path)), Row = own?.Row };
+                var unit = new Unit { Node = node, Row = own?.Row, Members = crossing.Members, CrossingPath = crossing.Crossing.Path, CrossingScene = crossing.Crossing.Scene, CrossingPadMarkerId = crossing.PadMarkerId };
+                if (own != null) { node.Count += own.Node.Count; joined.Add(own); }
+                foreach (var m in crossing.Members) { Join(unit, m); joined.Add(m); }
+                SortCrossingChildren(node);
+                unit.Category = SceneObjectCategories.GradeCrossing;
+                b.Units.Add(unit);
+                if (b.Diagnostics) b.Result.Crossings.Add("unprotected " + node.Label + " (" + crossing.Crossing.Path + (crossing.PadMarkerId == null ? "" : ", pad marker " + crossing.PadMarkerId) + "): "
+                    + String.Join(", ", crossing.Members.Select(m => m.Row.Family + " " + m.Node.Label)));
+            }
+            b.Units.RemoveAll(joined.Contains);
         }
     }
 }
