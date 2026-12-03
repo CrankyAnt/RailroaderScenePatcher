@@ -337,12 +337,6 @@ namespace RailroaderScenePatcher.Core.Families {
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) => PlacementMath.Near(a, b, tolerance);
         internal static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.SameRotation(a, b, AngleToleranceDegrees);
         internal static bool SamePlacement(Placement a, Placement b) => PlacementMath.SamePlacement(a, b, PositionTolerance, AngleToleranceDegrees);
-        internal static void CheckPlacement(Placement placement) {
-            var position = placement.Position; var rotation = placement.Rotation;
-            if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4) throw new InvalidOperationException("Invalid placement coordinates");
-            if (position.Concat(rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v) || Math.Abs(v) > Single.MaxValue)) throw new InvalidOperationException("Coordinate exceeds native precision");
-            if (Math.Abs(rotation.Sum(x => x * x) - 1) > 0.001) throw new InvalidOperationException("Rotation must be a unit quaternion");
-        }
         internal static bool Finite(Placement placement) => PlacementMath.IsFinitePosition(placement);
     }
     public readonly struct CrossbuckPadIdentity {
@@ -468,7 +462,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         // Apply construction segments first so the controller switches parts before layout verification observes them.
         public override void Apply(object target, ObjectState state) {
-            if (state.Placement != null) GroupChecks.CheckPlacement(state.Placement);
+            if (state.Placement != null) PlacementMath.Check(state.Placement);
             holds.Remember(world, target);
             ConstructionSegmentRule.Apply(Segments, target, state.Segments);
             var segments = ConstructionSegmentRule.Verify(Segments, target, state.Segments);

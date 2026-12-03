@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher.Families {
 
         public override FamilyId FamilyId => isTop ? FamilyId.SceneObject : FamilyId.ChildObject;
         public override string Structure => isTop ? SceneObjects.Structure : ChildObjects.Structure;
-        public override string UnavailableLogPrefix => isTop ? "The patcher couldn't prepare to change groups and parts: " : null;
+        protected override string UnavailableLogKey => "groups and parts";
         public override bool MovesGroundMasks => true;
         public override bool IsTopSceneObject => isTop;
         public override bool IsChildPart => !isTop;
@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Families {
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             if (!isTop) {
-                if (context.GroupWorld == null) throw new InvalidOperationException(context.GroupWorldUnavailable ?? "groups are unavailable");
+                if (context.GroupWorld == null) throw new InvalidOperationException(context.UnavailableReason(SceneObjects.Structure) ?? "groups are unavailable");
                 return new ChildObjects(context.GroupWorld, context.GroupHolds, masks: context.GroundMasks);
             }
             var groupWorld = context.GroupWorld = new GroupWorld(context.TrackPlaced);
@@ -45,11 +45,6 @@ namespace RailroaderScenePatcher.Families {
             var handler = context.SceneObjects = new SceneObjects(groupWorld, Capability.Unchecked, holds, context.GroundMasks, context.TrackPlaced);
             context.MarkerScene?.UseGroups(groupWorld, holds);
             return handler;
-        }
-
-        public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
-            if (isTop) context.GroupWorldUnavailable = reason;
-            base.OnUnavailable(context, reason);
         }
 
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {

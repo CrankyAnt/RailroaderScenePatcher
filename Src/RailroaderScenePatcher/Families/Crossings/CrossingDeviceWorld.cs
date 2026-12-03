@@ -210,23 +210,15 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static CrossingEquipmentFamily Bell() => new CrossingEquipmentFamily(true);
         public override FamilyId FamilyId => bells ? FamilyId.CrossingBell : FamilyId.CrossingMast;
         public override string Structure => bells ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure;
+        protected override string UnavailableLogKey => "existing crossing equipment";
         public override bool MovesGroundMasks => false;
         public override bool UsesCulledActivity => true;
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-            context.EnsureCrossingEquipment();
-            if (context.MastWorld == null) throw new InvalidOperationException(context.DevicesUnavailable);
-            return !bells ? ExistingEquipmentScene.Masts(context.MastWorld, context.CrossingHolds)
+            var mastWorld = context.RequireMastWorld();
+            return !bells ? ExistingEquipmentScene.Masts(mastWorld, context.CrossingHolds)
                 : ExistingEquipmentScene.Bells(new CrossingDeviceWorld(context.GroupWorld, true, context.BellChoiceWorld?.ReconfigureBell,
                     context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
-        }
-
-        public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
-            context.Capabilities.AddUnavailable(Structure, reason);
-            if (!bells || !context.EquipmentFailureLogged) {
-                context.EquipmentFailureLogged = true;
-                PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + reason);
-            }
         }
 
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {

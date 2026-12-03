@@ -394,14 +394,12 @@ public sealed class PerformanceObserver : MonoBehaviour {
     // Audio-<id>.started.json, or Audio-<id>.result.json with status rejected. Audio-<id>.stop.json {schemaVersion,id,issuedUtc,
     // action:"stop"} ends the capture with Audio-<id>.result.json, or Audio-<id>.stop-rejected.json when none is active.
     // Every intervalSeconds, taken in Update, one line is appended to Audio-<id>.samples.jsonl and flushed:
-    //   {"t","utc","frame","signalBell","keyBell","sources":[{"id","path","wrapper","isPlaying","time","volume","clip","pos"}]}
+    //   {"t","utc","frame","signalBell","keyBell","sources":[{"id","path","isPlaying","time","volume","clip","pos"}]}
     // "sources" are the AudioSources at or below the controller object, inactive ones included. "id" is the AudioSource's
-    // instance id (the game's audio pool may move a source under another parent), "wrapper" the nearest object named with
-    // EquipmentWrapperPrefix (the patcher's added equipment) or null. signalBell and keyBell are the controller's SignalBell
-    // property and KeyBell field, null when unreadable. The capture ends complete on a stop request ("stop request") or at
-    // maxSeconds ("max duration"); it ends incomplete on a world unload, a destroyed controller, a failed sample or the sample
-    // limit. Read-only: getters, GetComponents and GetComponentsInChildren; no game method is called.
-    const string EquipmentWrapperPrefix="CrankyAnt Scene Patcher equipment ";
+    // instance id. signalBell and keyBell are the controller's SignalBell property and KeyBell field, null when unreadable.
+    // The capture ends complete on a stop request ("stop request") or at maxSeconds ("max duration"); it ends incomplete
+    // on a world unload, a destroyed controller, a failed sample or the sample limit. Read-only: getters, GetComponents
+    // and GetComponentsInChildren; no game method is called.
     const int AudioSampleLimit=20000;
     sealed class AudioCapture { public string id, scene, path, controllerPath, samplesFile, startUtc; public GameObject target; public Component controller; public double interval, maxSeconds; public int samples, startFrame; public long startTicks; public JObject request, initialIdentity; public StreamWriter writer; public readonly List<string> errors=new List<string>(); }
     AudioCapture audio; DateTimeOffset lastAudioUtc=DateTimeOffset.MinValue; long nextAudioTicks, audioEndTicks;
@@ -463,10 +461,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
             var sources=new JArray();
             foreach(var s in a.target.GetComponentsInChildren<AudioSource>(true)) {
                 if(s==null) continue;
-                Transform wrapper=null;
-                for(var x=s.transform; x!=null && x!=a.target.transform; x=x.parent) if(x.name.StartsWith(EquipmentWrapperPrefix,StringComparison.Ordinal)) { wrapper=x; break; }
                 var clip=s.clip;
-                sources.Add(new JObject{["id"]=s.GetInstanceID(),["path"]=FullPath(s.transform),["wrapper"]=wrapper==null?null:FullPath(wrapper),["isPlaying"]=s.isPlaying,["time"]=s.time,["volume"]=s.volume,["clip"]=clip==null?null:clip.name,["pos"]=V(s.transform.position)});
+                sources.Add(new JObject{["id"]=s.GetInstanceID(),["path"]=FullPath(s.transform),["isPlaying"]=s.isPlaying,["time"]=s.time,["volume"]=s.volume,["clip"]=clip==null?null:clip.name,["pos"]=V(s.transform.position)});
             }
             var row=new JObject{["t"]=Math.Round((now-a.startTicks)/(double)frequency,3),["utc"]=DateTime.UtcNow.ToString("o"),["frame"]=Time.frameCount,["signalBell"]=ControllerBool(a.controller),["keyBell"]=ControllerKey(a.controller),["sources"]=sources};
             a.writer.WriteLine(row.ToString(Formatting.None)); a.writer.Flush(); a.samples++;

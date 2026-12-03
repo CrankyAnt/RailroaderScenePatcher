@@ -29,7 +29,6 @@ namespace RailroaderScenePatcher.Families {
 
         public override FamilyId FamilyId => FamilyId.Bridge;
         public override string Structure => BridgeScene.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change bridges: ";
         protected override string DependencyText => BridgeDependency;
         protected override string OperationsText => BridgeOperations;
         protected override bool KeepStructureWhenRefused => true;

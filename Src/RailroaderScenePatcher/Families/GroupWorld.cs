@@ -652,12 +652,7 @@ namespace RailroaderScenePatcher.Families {
         }
         public void SetPartPlacement(object target, Placement placement) => Place(PartObject(target), placement);
         static void Place(GameObject go, Placement placement) {
-            var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
-            var rotation = new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
-            var moves = NativeInventory.MovesWithOrigin(go.transform);
-            var scene = NativeInventory.ScenePosition(map, moves);
-            if ((NativeInventory.MapPosition(scene, moves) - map).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
-            go.transform.SetPositionAndRotation(scene, rotation);
+            SceneHierarchy.WritePlacement(go.transform, placement.Position, placement.Rotation, floatingOriginOnly: false);
             // Sync physics immediately so moved static colliders match queries and checks.
             Physics.SyncTransforms();
         }
@@ -734,7 +729,6 @@ namespace RailroaderScenePatcher.Families {
             var at = NativeInventory.MapPosition(go.transform); var turn = go.transform.rotation;
             return new Placement(new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w });
         }
-        static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
     }
     // Forwarding base delegating transform, culling, membership, and staying objects to GroupWorld.
     internal abstract class GroupWorldAdapter : IGroupWorld {

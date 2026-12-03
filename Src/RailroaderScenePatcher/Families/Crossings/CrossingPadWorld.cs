@@ -32,7 +32,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         public override FamilyId FamilyId => FamilyId.CrossingPad;
         public override string Structure => CrossingPadScene.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change crossing pads: ";
         public override bool RegisterEarly => false;
         public override bool MovesGroundMasks => true;
         public override bool IsCrossingPad => true;
@@ -78,13 +77,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "Only Crossing and Generic pad markers are supported; this marker is " + type);
             if (CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null)
                 return new Refusal(RefusalCode.Structure, "The pad builder has no mesh container or mesh profile; native generation cannot produce its geometry");
-            // Group-driven activity is only supported on Generic track markers.
-            var relative = go.GetComponent<TrackRelativePosition>();
-            if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative))
-                return new Refusal(RefusalCode.TrackGroupActivity, "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity");
-            // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders.
+            // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders and track-group activity.
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
-                ((c is TrackRelativePosition && field == "_marker") || (c is TrackCurveMeshBuilder && field == "_marker")), placementOnly);
+                ((c is TrackRelativePosition && field == "_marker") || (c is TrackCurveMeshBuilder && field == "_marker")), placementOnly,
+                groupActivityRefusal: "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity");
         }
         internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) =>
             PadRefusal(go, references, setups, placementOnly)?.Detail;

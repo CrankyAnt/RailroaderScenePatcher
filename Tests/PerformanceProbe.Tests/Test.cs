@@ -431,7 +431,7 @@ class Test {
   var world=new UnityEngine.GameObject("AudioWorld"); var scenery=Child(world,"Large Scenery"); var bryson=Child(scenery,"Bryson"); var crossing=Child(bryson,"Grade Crossing - Bryson Everett");
   var ctl=crossing.AddComponent<Track.Crossings.GradeCrossingController>(); ctl.KeyBell="crossing-bell-key";
   var native=Child(crossing,"Bell").AddComponent<UnityEngine.AudioSource>(); native.clip=new UnityEngine.AudioClip{name="uss-teardrop"};
-  var wrapper=Child(crossing,"CrankyAnt Scene Patcher equipment bell-1"); var added=Child(wrapper,"Bell player").AddComponent<UnityEngine.AudioSource>(); added.clip=new UnityEngine.AudioClip{name="uss-teardrop"};
+  var secondBell=Child(crossing,"Bell 2"); var added=Child(secondBell,"Bell player").AddComponent<UnityEngine.AudioSource>(); added.clip=new UnityEngine.AudioClip{name="uss-teardrop"};
   UnityEngine.SceneManagement.SceneManager.Loaded.Add(new UnityEngine.SceneManagement.Scene{name="AudioScene",isLoaded=true,roots=new[]{world}});
 
   // Paths without a crossing controller, and intervals out of range, are rejected.
@@ -458,7 +458,7 @@ class Test {
   var rows=File.ReadAllLines(Path.Combine(output,"Audio-"+id+".samples.jsonl")).Select(l=>JObject.Parse(l)).ToArray();
   Assert(rows.Length==3 && (bool)rows[0]["signalBell"] && (string)rows[0]["keyBell"]=="crossing-bell-key" && (double)rows[0]["t"]>=0 && (int)rows[0]["frame"]>0,"samples carry the controller bell state, its key and a timestamp");
   var s0=(JArray)rows[0]["sources"]; var s1=(JArray)rows[1]["sources"]; var s2=(JArray)rows[2]["sources"];
-  Assert(SourceAt(s0,"/Bell")["wrapper"].Type==JTokenType.Null && (string)SourceAt(s1,"/Bell player")["wrapper"]=="AudioWorld/Large Scenery/Bryson/Grade Crossing - Bryson Everett/CrankyAnt Scene Patcher equipment bell-1" && (string)SourceAt(s1,"/Bell player")["clip"]=="uss-teardrop","native and added sources are told apart by their wrapper");
+  Assert(SourceAt(s0,"/Bell")["wrapper"]==null && (string)SourceAt(s1,"/Bell player")["clip"]=="uss-teardrop","audio sources record clip without legacy wrapper fields");
   Assert((bool)SourceAt(s0,"/Bell")["isPlaying"] && !(bool)SourceAt(s0,"/Bell player")["isPlaying"] && (bool)SourceAt(s1,"/Bell player")["isPlaying"] && !(bool)SourceAt(s2,"/Bell")["isPlaying"] && !(bool)rows[2]["signalBell"],"isPlaying per sample follows the scripted passage");
 
   // maxSeconds ends a capture as complete without a stop request.

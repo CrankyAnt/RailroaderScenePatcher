@@ -23,7 +23,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
     internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld {
         public override FamilyId FamilyId => FamilyId.CrossingController;
         public override string Structure => CrossingCoverageScene.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change crossing detection coverage: ";
         public override bool MovesGroundMasks => false;
 
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);

@@ -238,7 +238,7 @@ namespace RailroaderScenePatcher.Session {
                     live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
                 var registration = new FamilyRegistrationContext {
                     Capabilities = capabilities, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced, MarkerScene = markerScene,
-                    MaskHandlers = maskHandlers, Discover = () => native.Discover(), Report = (key, message) => Report(key, message),
+                    MaskHandlers = maskHandlers, Report = (key, message) => Report(key, message),
                     Warn = Report, SetStatus = message => status = message,
                 };
                 maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));

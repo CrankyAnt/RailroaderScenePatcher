@@ -18,7 +18,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
     internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld {
         public override FamilyId FamilyId => FamilyId.CrossingObject;
         public override string Structure => CrossingObjectScene.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to duplicate a crossing without signals: ";
         public override bool MovesGroundMasks => false;
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {

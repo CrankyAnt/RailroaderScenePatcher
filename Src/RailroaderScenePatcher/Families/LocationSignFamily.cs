@@ -20,7 +20,6 @@ namespace RailroaderScenePatcher.Families {
 
         public override FamilyId FamilyId => FamilyId.LocationSign;
         public override string Structure => LocationSigns.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change location signs: ";
         public override bool MovesGroundMasks => false;
         protected override string DependencyText => null;
         protected override string OperationsText => "Move, rotate, enable, or disable this board.";
@@ -46,13 +45,13 @@ namespace RailroaderScenePatcher.Families {
             TerrainMaskAccess.RequireBoardTerrainMembers();
             if (context.TerrainWorld == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
             var world = new LocationSignFamily(context.TerrainWorld);
-            var handler = new LocationSigns(world, context.Discover, context.TerrainWorld);
+            var handler = new LocationSigns(world, context.TerrainWorld);
             context.LocationSigns = handler;
             return handler;
         }
 
         public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
-            var message = UnavailableLogPrefix + reason;
+            var message = "The patcher couldn't prepare to change location signs: " + reason;
             context.SetStatus?.Invoke(message);
             context.Report?.Invoke("capability", message + ". " + PatcherLog.ReportToAuthor);
             context.Capabilities.AddUnavailable(Structure, message);

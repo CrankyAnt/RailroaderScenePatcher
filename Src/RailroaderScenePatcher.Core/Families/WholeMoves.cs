@@ -5,6 +5,7 @@ using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     // Moves non-SceneObject groups (crossings) while keeping Staying objects fixed in map coords and sharing PartHolds culling.
@@ -38,7 +39,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         static Func<object, bool> Framed(IReadOnlyList<object> staying) => handle => staying.Any(kept => ReferenceEquals(kept, handle));
         internal void Move(object group, Placement placement) {
-            GroupChecks.CheckPlacement(placement);
+            PlacementMath.Check(placement);
             holds.Remember(world, group);
             var before = world.Observe(group);
             if (!GroupChecks.Finite(before.Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");

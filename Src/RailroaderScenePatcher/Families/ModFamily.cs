@@ -40,6 +40,9 @@ namespace RailroaderScenePatcher.Families {
 
     internal sealed class FamilyRegistrationContext {
         bool crossingEquipmentPrepared;
+        string crossingEquipmentError;
+        readonly Dictionary<string, string> unavailableReasons = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly HashSet<string> loggedUnavailable = new HashSet<string>(StringComparer.Ordinal);
         internal SceneCapabilities Capabilities { get; set; }
         internal NativeTerrainWorld TerrainWorld { get; set; }
         internal GroundMaskWorld GroundMaskWorld { get; set; }
@@ -47,7 +50,6 @@ namespace RailroaderScenePatcher.Families {
         internal List<SceneTargetHandler> MaskHandlers { get; set; }
         internal Func<ReferenceScan> KnownReferrers { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; set; }
-        internal Func<IEnumerable<SceneObservation>> Discover { get; set; }
         internal Action<string, string> Report { get; set; }
         internal Action<string, string, string> Warn { get; set; }
         internal Action<string> SetStatus { get; set; }
@@ -56,15 +58,22 @@ namespace RailroaderScenePatcher.Families {
         internal TrackMarkerScene MarkerScene { get; set; }
         internal GroupWorld GroupWorld { get; set; }
         internal PartHolds GroupHolds { get; set; }
-        internal string GroupWorldUnavailable { get; set; }
         internal SceneObjects SceneObjects { get; set; }
         internal CrossingBellChoiceWorld BellChoiceWorld { get; set; }
         internal PartHolds CrossingHolds { get; set; }
         internal CrossingDeviceWorld MastWorld { get; set; }
-        internal string DevicesUnavailable { get; set; }
-        internal bool EquipmentFailureLogged { get; set; }
         internal CrossingCoverageScene CrossingCoverageScene { get; set; }
         internal CrossingObjectScene CrossingObjectScene { get; set; }
+
+        internal string UnavailableReason(string key) => unavailableReasons.TryGetValue(key, out var reason) ? reason : null;
+        internal void RecordUnavailable(string structure, string key, string reason) {
+            if (structure != null) {
+                Capabilities.AddUnavailable(structure, reason);
+                unavailableReasons[structure] = reason;
+            }
+            if (loggedUnavailable.Add(key ?? structure ?? ""))
+                PatcherLog.Debug("The patcher couldn't prepare " + (key ?? structure) + ": " + reason);
+        }
 
         internal void EnsureCrossingEquipment() {
             if (crossingEquipmentPrepared) return;
@@ -75,7 +84,11 @@ namespace RailroaderScenePatcher.Families {
             try {
                 if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
                 MastWorld = new CrossingDeviceWorld(GroupWorld, false);
-            } catch (Exception e) { DevicesUnavailable = PatcherLog.Reason(e, useBaseException: true); }
+            } catch (Exception e) { crossingEquipmentError = PatcherLog.Reason(e, useBaseException: true); }
+        }
+        internal CrossingDeviceWorld RequireMastWorld() {
+            EnsureCrossingEquipment();
+            return MastWorld ?? throw new InvalidOperationException(crossingEquipmentError ?? "crossing equipment is unavailable");
         }
     }
 
@@ -88,7 +101,8 @@ namespace RailroaderScenePatcher.Families {
         public abstract FamilyId FamilyId { get; }
         /// <summary>Serialized patch structure identifier, or null for inspection-only families.</summary>
         public abstract string Structure { get; }
-        public virtual string UnavailableLogPrefix => null;
+        /// <summary>Shared capability-unavailable log key for within-load deduplication.</summary>
+        protected virtual string UnavailableLogKey => FamilyId.ToFamilyName();
         /// <summary>When true, registered before world-level terrain and ground-mask setup.</summary>
         public virtual bool RegisterEarly => false;
         /// <summary>When true, attaches ground-mask tracking to the created handler.</summary>
@@ -100,10 +114,8 @@ namespace RailroaderScenePatcher.Families {
         public virtual bool UsesCulledActivity => false;
 
         /// <summary>Records capability unavailability when <see cref="CreateHandler"/> throws.</summary>
-        public virtual void OnUnavailable(FamilyRegistrationContext context, string reason) {
-            if (Structure != null) context.Capabilities.AddUnavailable(Structure, reason);
-            if (UnavailableLogPrefix != null) PatcherLog.Debug(UnavailableLogPrefix + reason);
-        }
+        public virtual void OnUnavailable(FamilyRegistrationContext context, string reason) =>
+            context.RecordUnavailable(Structure, UnavailableLogKey, reason);
 
         /// <summary>Populates inspection metadata, bindings, and refusals for <paramref name="target"/>.</summary>
         public abstract void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details);

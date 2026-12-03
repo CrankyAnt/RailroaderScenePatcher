@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     /// <summary>
@@ -75,7 +76,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override void Apply(object target, ObjectState state) {
             var desired = state.Placement;
-            if (desired != null) GroupChecks.CheckPlacement(desired);
+            if (desired != null) PlacementMath.Check(desired);
             var masked = masks == null ? null : masks.Observe(World.ObservePart(target).Group);
             OwnPlacement.ApplyMembership(World, target, desired);
             var before = World.ObservePart(target);

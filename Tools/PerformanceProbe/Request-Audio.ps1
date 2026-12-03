@@ -9,7 +9,7 @@
 #       prints the capture id once the probe has resolved the controller (or throws with the probe's rejection).
 #   Request-Audio.ps1 -Stop -Id <id>
 #       ends the capture (unless it already ended at -MaxSeconds), prints the summary and the result path.
-# The probe samples in Update every IntervalSeconds: every AudioSource at or below the controller (its path, wrapper, isPlaying,
+# The probe samples in Update every IntervalSeconds: every AudioSource at or below the controller (its path, isPlaying,
 # time, volume, clip and position), and the controller's SignalBell and KeyBell. The probe folder holds the samples
 # (Audio-<id>.samples.jsonl), result (Audio-<id>.result.json) and summary (Audio-<id>.summary.json).
 [CmdletBinding(DefaultParameterSetName = 'Start')]

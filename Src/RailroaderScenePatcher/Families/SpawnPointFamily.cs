@@ -18,7 +18,6 @@ namespace RailroaderScenePatcher.Families {
     internal sealed class SpawnPointFamily : UnityTargetWorld<ObjectState>, ISpawnPointPriorities {
         public override FamilyId FamilyId => FamilyId.SpawnPoint;
         public override string Structure => SpawnPoints.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change spawn points: ";
         public override bool RegisterEarly => true;
         protected override string DependencyText => null;
         protected override string OperationsText => SpawnPoints.Operations;

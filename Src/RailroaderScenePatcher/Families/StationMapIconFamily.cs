@@ -14,7 +14,6 @@ namespace RailroaderScenePatcher.Families {
     internal sealed class StationMapIconFamily : UnityTargetWorld<MapIconObservation> {
         public override FamilyId FamilyId => FamilyId.StationMapIcon;
         public override string Structure => StationMapIconRules.Structure;
-        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change station map icons: ";
         protected override string DependencyText => StationMapIconRules.Dependency;
         protected override string OperationsText => StationMapIconRules.Operations;
         protected override string MissingTargetMessage => "The station map icon no longer exists.";

@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     // Tracks culling sphere, circle map mask, and asynchronous terrain regeneration for location signs.
-    public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, IInspectionScene, IDisposable {
+    public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, IDisposable {
         public const string Structure = "location-sign-v1";
         public const string CullerType = CullerTypes.RendererCuller;
         public const string SylvaScene = "BushnellWhittier-MapManager", SylvaPath = "World/Signs/Loc: Sylva Int";
@@ -56,29 +56,16 @@ namespace RailroaderScenePatcher.Core.Families {
         public const double OutputTimeout = TerrainOutput.Timeout;
         const double RegistrationTolerance = 0.1;
 
-        readonly Func<IEnumerable<SceneObservation>> discover;
         readonly TerrainOutput output;
 
-        public LocationSigns(ITargetWorld<BoardObservation> world, Func<IEnumerable<SceneObservation>> discover = null, ITerrainWorld terrain = null)
+        public LocationSigns(ITargetWorld<BoardObservation> world, ITerrainWorld terrain = null)
             : base(world, Capability.Unchecked) {
-            this.discover = discover ?? (() => Array.Empty<SceneObservation>());
             output = new TerrainOutput(terrain ?? world as ITerrainWorld ?? throw new ArgumentException("Location sign world must implement ITerrainWorld.", nameof(world)));
         }
 
         protected override string ComponentType => CullerType;
         protected override string StructureId => Structure;
         protected override ObjectState RootOf(BoardObservation observation) => observation.Root;
-
-        public IEnumerable<SceneObservation> Discover() => discover();
-        public IEnumerable<SceneObservation> DiscoverInSteps() => discover();
-        public bool CanObserveSingle => false;
-        public SceneObservation Observe(object handle, TargetIdentity identity) => null;
-        public bool CanObserveRelated => false;
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
-        public bool Present(object handle) => false;
-        public IEnumerable<string> CheckedObjects() => Array.Empty<string>();
-        public bool SupportsHolders => false;
-        public object HolderOf(object handle) => null;
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
             base.Resolve(identity).Where(o => World.Observe(o).Facts.Masks > 0).ToArray();
