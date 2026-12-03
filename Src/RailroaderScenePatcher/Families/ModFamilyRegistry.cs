@@ -14,6 +14,9 @@ namespace RailroaderScenePatcher {
             new StationMapIconFamily(),
             new BridgeConstructionFamily(),
             new SpawnPointFamily(),
+            TrackMarkerWorld.Descriptor(),
+            MilepostFamily.Descriptor(),
+            StarterPlacementFamily.Descriptor(),
         };
 
         static readonly Dictionary<FamilyId, ModFamily> ById = Families.ToDictionary(family => family.FamilyId);

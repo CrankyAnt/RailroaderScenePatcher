@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core;
 // Controlled crossing pads: Generic-marker graph behavior plus the native curve-mesh builder. Generation reads the
 // marker location and the object's map position; a pad generated before the adapter observed it has no known source,
 // as a pad the game generated at load. Generation from a missing or unresolvable location leaves no geometry.
-class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IPlacementPattern, ITrackMarkerDiagnostics {
+class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
     sealed class Mesh { public string Signature, Curves, Token; public TrackLocation Source; public double[] Origin; public bool CullingAligned = true; public double Length; }
     readonly Dictionary<FakeMarker, Mesh> meshes = new Dictionary<FakeMarker, Mesh>();
     readonly Dictionary<object, double> lengths = new Dictionary<object, double>();
@@ -26,19 +26,19 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld, ITargetConfirmation, IP
     public bool FailGenerate, EmptyGenerate, StaleCulling;
     // Scene-wide work, counted: resolutions, pattern checks with their reference scan, and curve builds; and the cheap checks.
     public int Resolutions, PatternChecks, CurveBuilds, CurveTokens, Confirmations;
-    public new string PatternProblem(object target) { PatternChecks++; return base.PatternProblem(target); }
+    public override string PatternProblem(object target) { PatternChecks++; return base.PatternProblem(target); }
     // The placement-only pattern reads the object alone; the native warning reconciliation searches every marker.
     public int PlacementChecks, WarningReconciliations;
-    public string PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern; }
-    public void AfterVerifiedState(object target) => WarningReconciliations++;
-    public bool StillIdentifies(object target, TargetIdentity identity) {
+    public override string PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern; }
+    public override void AfterVerifiedState(object target) => WarningReconciliations++;
+    public override bool StillIdentifies(object target, TargetIdentity identity) {
         Confirmations++;
         return identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target);
     }
     // A token that cannot be computed, as when the native adapter cannot read the track around the pad.
     public bool TokenUnavailable;
     public string CurveToken(object target) { CurveTokens++; return TokenUnavailable ? null : Curves((FakeMarker)target); }
-    public new IReadOnlyList<object> Resolve(TargetIdentity identity) {
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         Resolutions++;
         if (identity.Component != "Track.TrackMarker" || (identity.Structure != null && identity.Structure != CrossingPadScene.Structure)) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();

@@ -160,7 +160,6 @@ namespace RailroaderScenePatcher {
         NativeRows rows;
         NativeRows Rows => rows ?? (rows = new NativeRows(new NativeRowOutput(() => loadId)));
         TrackMarkerWorld markerWorld;
-        MilepostScene milepostScene;
         bool markerChecksFinished;
         TrackMarkerScene markerScene;
         internal bool Initialized { get; private set; }
@@ -315,8 +314,6 @@ namespace RailroaderScenePatcher {
                     PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
                 }
                 ModFamilyRegistry.AttachMasks(maskHandlers, groundMasks);
-                markerScene?.UseMasks(groundMasks);
-                milepostScene?.UseMasks(groundMasks);
                 // Groups and their parts share one world and the own placements of parts, which move with their group. The
                 // whole move of a crossing without signals shares them too: its crossbucks are groups.
                 GroupWorld groupWorld = null;
@@ -389,19 +386,16 @@ namespace RailroaderScenePatcher {
             native = new NativeInventory(() => scene != null);
             OutlinerGrouping.Scene = new OutlinerScene();
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
-            try { markerWorld = new TrackMarkerWorld(); markerWorld.KnownReferrers = KnownReferrers; capabilities.Add(markerScene = new TrackMarkerScene(markerWorld, Capability.Unchecked, groundMasks, trackPlaced)); }
-            catch (Exception e) { capabilities.AddUnavailable(TrackMarkerScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
-            try { capabilities.Add(milepostScene = new MilepostScene(new MilepostWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked, groundMasks)); }
-            catch (Exception e) { capabilities.AddUnavailable(MilepostScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
-            try { capabilities.Add(new StarterPlacementScene(new StarterPlacementWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked)); }
-            catch (Exception e) { capabilities.AddUnavailable(StarterPlacementScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
-            // A new game reads its start spawn point before the world load, so early families are ready with the runtime.
-            maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(new FamilyRegistrationContext {
+            // Early marker checks and new-game start spawn points can run before world load, so early families are ready with the runtime.
+            var early = new FamilyRegistrationContext {
                 Capabilities = capabilities,
                 GroundMasks = groundMasks,
                 KnownReferrers = KnownReferrers,
                 TrackPlaced = trackPlaced,
-            }));
+            };
+            maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(early));
+            markerWorld = early.MarkerWorld;
+            markerScene = early.MarkerScene;
             engine = new PatchEngine(capabilities);
             if (inMapEditor) engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
             nativeDiagnostics = new NativePatchDiagnostics(Report);
@@ -1158,7 +1152,7 @@ namespace RailroaderScenePatcher {
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
             groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
-            runtime = null; markerWorld = null; markerScene = null; milepostScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
+            runtime = null; markerWorld = null; markerScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);
         void OnDestroy() { Release(); }

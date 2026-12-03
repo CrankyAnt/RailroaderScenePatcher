@@ -41,18 +41,6 @@ namespace RailroaderScenePatcher.Core {
         // segments within reach and the segments connected at their nodes. An unchanged token means unchanged source curves.
         string CurveToken(object pad);
     }
-    // A scene whose objects derive state from their desired state beyond their placement, such as a track-following pad's
-    // geometry generated from the track's curves. Track-following reconciliation applies the desired state when either differs.
-    // A scene that can confirm, without a scene-wide search, that a previously resolved object is still the object its
-    // identity names. Uniqueness is not checked again; a mutation still resolves and preflights first.
-    public interface ITargetConfirmation {
-        bool StillIdentifies(object target, TargetIdentity identity);
-    }
-    // A world that can check its pattern for an update that changes only the placement of an object, without the consumer
-    // scans of the full check. Placement does not touch the relationship those scans guard.
-    public interface IPlacementPattern {
-        string PlacementProblem(object target);
-    }
     // Rebinds the track-marker location of a crossing pad with its graph registration and regenerates the pad's
     // geometry and culling from the mod's location. A pad without a track location has no geometry, so a
     // relationship must name a location; disabling the pad is the way to hide it. Placement and activity stay

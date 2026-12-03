@@ -36,9 +36,9 @@ static class ModObjectMarkerTests {
             Tracks.Where(t => Math.Abs(t.At[0] - position[0]) < 25 && Math.Abs(t.At[2] - position[2]) < 25).Select(t => t.Location).FirstOrDefault();
     }
     // A marker world that tells its mod objects apart, as the native world does by the objects it built.
-    sealed class PostWorld : FakeMilepostWorld, IModObjectMarkers {
+    sealed class PostWorld : FakeMilepostWorld {
         public readonly HashSet<FakeMarker> Made = new HashSet<FakeMarker>();
-        public bool IsModObject(object marker) => marker is FakeMarker m && Made.Contains(m);
+        public override bool IsModObject(object marker) => marker is FakeMarker m && Made.Contains(m);
     }
     // Builds a mod object from a source marker as the native world does: a copy below an inactive holder takes its
     // marker ID before it starts, and starting registers it under that id at the location it copied from its source.
@@ -110,7 +110,7 @@ static class ModObjectMarkerTests {
             foreach (var m in (original ? new[] { Source, Other, Twin } : new[] { Other, Twin })) { Markers.Load(m); Markers.Relative(m); }
             Markers.MapObjects.Add("water-tower-1");
             Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), TrackLookup = Lookup };
-            Scene.Add(milepost ? (IScene)new MilepostScene((PostWorld)Markers, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
+            Scene.Add(milepost ? (IScene)new MilepostScene((PostWorld)Markers, ((PostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
             Engine = new PatchEngine(Scene);
             if (original) { Builder.Builds[Source] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(Path, Source)); }
             Builder.Builds[Twin] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(TwinPath, Twin));

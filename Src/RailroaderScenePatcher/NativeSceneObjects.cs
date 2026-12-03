@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher {
             Milepost = MilepostScene.Component, ConstructionScenery = ConstructionSceneryScene.ComponentType,
             MastFamily = ExistingEquipmentScene.MastFamily, BellFamily = ExistingEquipmentScene.BellFamily;
 
-        static Component Get(GameObject go, string type) => TrackMarkerWorld.Get(go, type);
+        static Component Get(GameObject go, string type) => SceneHierarchy.Get(go, type);
         static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
         internal static IHierarchyNode ClassificationFacts(GameObject go) => go == null ? null : Facts(go);
         internal static string ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher {
             if (separateConstruction != null && constructionFrame == Time.frameCount) return separateConstruction;
             var found = new Dictionary<GameObject, GameObject>();
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>()) {
-                if (controller == null || !TrackMarkerWorld.Loaded(controller.gameObject)) continue;
+                if (controller == null || !SceneHierarchy.Loaded(controller.gameObject)) continue;
                 if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
                     found[controller.gameObject] = root.Transform.gameObject;
             }
@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher {
         internal static StarterReading StarterReading(Component marker, string kind, bool pad) => starters.Reading(marker, kind, pad);
 
         internal static bool IsCrossingObject(GameObject go) {
-            if (go == null || !TrackMarkerWorld.Loaded(go) || ScopeExclusion(go) != null) return false;
+            if (go == null || !SceneHierarchy.Loaded(go) || ScopeExclusion(go) != null) return false;
             if (go.GetComponentInParent<GradeCrossingController>() != null || go.GetComponent<TrackMarker>() != null) return false;
             return ModObjectWorld.IsModObject(go) || CrossingObjectWorld.PadMarkers(go).Any();
         }
@@ -448,7 +448,7 @@ namespace RailroaderScenePatcher {
         // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad. Several stand at one
         // path where crossings share it, as the three crossings below World/Roads Bryson/Old River Rd do.
         internal static IReadOnlyList<KeyValuePair<object, string>> Crossbucks(string scene, string path) =>
-            SceneHierarchy.LoadedAt(scene, path).Where(g => TrackMarkerWorld.Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
+            SceneHierarchy.LoadedAt(scene, path).Where(g => SceneHierarchy.Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
                 .Select(g => new KeyValuePair<object, string>(g, VerdictOf(g).PadMarkerId)).ToArray();
         // The pad marker ID a crossbuck's target carries: only where other crossbucks share its path, so its path alone
         // does not name it. Null for every other object.

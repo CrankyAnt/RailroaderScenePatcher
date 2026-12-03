@@ -172,7 +172,7 @@ namespace RailroaderScenePatcher {
         // The families other than the scene object with child objects family whose capability moves the scene ground masks at and
         // below its object.
         static bool MovesGroundMasks(FamilyId family) => ModFamilyRegistry.MovesGroundMasks(family)
-            || family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad;
+            || family == FamilyId.CrossingPad;
         // The discovery in one piece: the stepped walk without its pauses, so both read the scene in the same order.
         public IEnumerable<SceneObservation> Discover() => Steps(locationSignAvailable, true).Where(observation => observation != null);
         public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(locationSignAvailable, false);
@@ -561,21 +561,11 @@ namespace RailroaderScenePatcher {
             var rotation = go.transform.rotation;
             // Why an object of a supported family cannot be edited is no detected problem: it stands under Supported
             // edits.
-            var marked = familyId == FamilyId.TrackMarker;
-            Refusal markerRefusal = marked ? new Refusal(RefusalCode.State, "Generic track marker editing is unavailable") : null;
-            if (marked) Read(() => markerRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
-                : TrackMarkerWorld.ProblemRefusal(go, markerReferrers, setups));
-            var markerEditable = marked && markerRefusal == null;
             var pad = familyId == FamilyId.CrossingPad;
             Refusal padRefusal = pad ? new Refusal(RefusalCode.State, "Crossing pad editing is unavailable") : null;
             if (pad) Read(() => padRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
                 : CrossingPadWorld.PadRefusal(go, markerReferrers, setups));
             var padEditable = pad && padRefusal == null;
-            var milepost = familyId == FamilyId.Milepost;
-            Refusal milepostRefusal = milepost ? new Refusal(RefusalCode.State, "Milepost editing is unavailable") : null;
-            if (milepost) Read(() => milepostRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
-                : MilepostWorld.MilepostRefusal(go, markerReferrers, setups));
-            var milepostEditable = milepost && milepostRefusal == null;
             Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
             if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.ProblemRefusal(go); });
             Refusal partRefusal = null; string groupPath = null;
@@ -615,30 +605,21 @@ namespace RailroaderScenePatcher {
             var coverageEditable = crossing && coverageRefusal == null;
             // A kind no supported family covers is inspection only, which is another state than an object of a supported
             // family that cannot be edited: a Generic track marker whose type could not be read, and every family without
-            // an edit. A starter placement marker is a supported kind with its own workflow.
-            var starter = familyId == FamilyId.StarterPlacement;
+            // an edit.
             Refusal onlyRefusal = registeredFamily?.InspectionOnly;
             if (onlyRefusal != null) { }
-            else if (marked) Read(() => {
-                var type = NativeSceneObjects.MarkerKind(marker);
-                if (type != "Generic") onlyRefusal = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type));
-            });
             else if (part || crossingObject) { }
             else if (topObject) onlyRefusal = CommandBand.GroupInspectionOnlyRefusal(verdict, family);
             else if (familyId == FamilyId.TrackSpan) onlyRefusal = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
-            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, registeredFamily != null || pad || crossing || starter || milepost || mast || ownBell);
+            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, registeredFamily != null || pad || crossing || mast || ownBell);
             var only = onlyRefusal?.Detail;
-            if (only != null) markerEditable = false;
-            var structure = only != null ? null : registeredFamily != null ? registeredFamily.Structure : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : null;
+            var structure = only != null ? null : registeredFamily != null ? registeredFamily.Structure : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : padEditable ? CrossingPadScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : null;
             var observationRefusal = onlyRefusal != null ? onlyRefusal
                 : registeredFamily != null ? registeredFamily.Refusal
                 : crossingObject ? null
                 : part ? partRefusal
                 : topObject ? groupRefusal
-                : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
-                : marked ? markerRefusal
                 : pad ? padRefusal
-                : milepost ? milepostRefusal
                 : mast || ownBell ? equipmentRefusal
                 : spanHolder != null ? new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)
                 : coverageRefusal;
@@ -647,13 +628,8 @@ namespace RailroaderScenePatcher {
                 : crossingObject ? CommandBand.CrossingObjectOperations
                 : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail))
                 : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal.Detail))
-                : starter ? StarterPlacements.Operations
-                : markerEditable ? CommandBand.MarkerOperations
-                : marked ? CommandBand.NotEditable(markerRefusal.Detail)
                 : padEditable ? CommandBand.PadOperations
                 : pad ? CommandBand.NotEditable(padRefusal.Detail)
-                : milepostEditable ? CommandBand.MilepostOperations
-                : milepost ? CommandBand.NotEditable(milepostRefusal.Detail)
                 : mast ? (equipmentRefusal == null ? CommandBand.MastOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
                 : ownBell ? (equipmentRefusal == null ? CommandBand.BellOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
                 : spanHolder != null ? CommandBand.DetectionSpanOperations

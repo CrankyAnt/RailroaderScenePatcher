@@ -8,35 +8,35 @@ using RailroaderScenePatcher.Core;
 // Controlled mileposts: Generic-marker graph behavior plus the milepost's own state, which no edit may change: its
 // prefix, origin flag, mile value, displayed text and model, and the game's origin cache, which maps a prefix to the
 // origin milepost object once something has looked it up.
-class FakeMilepostWorld : FakeMarkerWorld, IMilepostWorld, ITargetConfirmation, IPlacementPattern {
+class FakeMilepostWorld : FakeMarkerWorld {
     // Text is the synchronizer's text; Rendered is what its rendered texts show, null until the text object first wakes.
     // TextModel is the mesh a 3D text creates when it wakes; like the native adapter, the model signature leaves it out.
     public sealed class Post { public string Prefix = "T"; public bool Origin; public double Mileage; public string Text, Rendered, Model = "post-mesh", TextModel; }
     public readonly Dictionary<FakeMarker, Post> Posts = new Dictionary<FakeMarker, Post>();
     // The game's origin cache by prefix: absent, or the origin milepost it found, which may be none.
     public readonly Dictionary<string, FakeMarker> OriginCache = new Dictionary<string, FakeMarker>();
-    public new IReadOnlyList<object> Resolve(TargetIdentity identity) {
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != "Helpers.MilePost" || (identity.Structure != null && identity.Structure != MilepostScene.Structure)) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found.Where(o => Posts.ContainsKey((FakeMarker)o)).ToList() : new List<object>();
     }
-    public bool StillIdentifies(object target, TargetIdentity identity) =>
+    public override bool StillIdentifies(object target, TargetIdentity identity) =>
         identity.Component == "Helpers.MilePost" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target) && Posts.ContainsKey((FakeMarker)target);
-    public string PlacementProblem(object target) => ((FakeMarker)target).Pattern;
+    public override string PlacementProblem(object target) => ((FakeMarker)target).Pattern;
     // Failure injections: an edit step that changes what the patcher must preserve.
     public bool ChangeMileageOnLocation, DropCacheOnLocation;
     public Action AfterPlacement;
-    public new void SetPlacement(object target, double[] position, double[] rotation) {
+    public override void SetPlacement(object target, double[] position, double[] rotation) {
         base.SetPlacement(target, position, rotation);
         AfterPlacement?.Invoke();
     }
-    public new void SetLocation(object target, TrackLocation location) {
+    public override void SetLocation(object target, TrackLocation location) {
         base.SetLocation(target, location);
         var m = (FakeMarker)target;
         if (ChangeMileageOnLocation) { ChangeMileageOnLocation = false; Posts[m].Mileage += 1; }
         if (DropCacheOnLocation) { DropCacheOnLocation = false; OriginCache.Remove(Posts[m].Prefix); }
     }
     // The first activation of a post that has never been awake creates its text mesh and fills its rendered texts.
-    public new void SetActive(object target, bool active) {
+    public override void SetActive(object target, bool active) {
         base.SetActive(target, active);
         var post = Posts[(FakeMarker)target];
         if (active && post.Rendered == null) { post.Rendered = post.Text; post.TextModel = "tmp-mesh-" + post.Text; }
@@ -71,7 +71,7 @@ static class MilepostTests {
         world.Posts[t47] = new FakeMilepostWorld.Post { Mileage = 47, Text = "47", Rendered = "47" };
         foreach (var m in new[] { t46, t47 }) { world.LoadFollower(m); world.Relative(m); }
         world.Mutations = 0;
-        return (world, t46, t47, new MilepostScene(world, Capability.Unchecked));
+        return (world, t46, t47, new MilepostScene(world, world.Milepost, Capability.Unchecked));
     }
     static string Entry(FakeMarkerWorld world, FakeMarker marker) {
         var entries = world.Registrations(marker);
@@ -90,7 +90,7 @@ static class MilepostTests {
     public static void Run() {
         RestoredEarlyPlacementFailureLeavesNormalPassAvailable();
         EarlyPlacementAppliesOnceBeforeNormalPass();
-        GroundMaskTests.HeldMaskFollowsItsHolder("Milepost", masks => { var (world, t46, _, _) = Setup(); return (t46, new MilepostScene(world, Capability.Unchecked, masks)); }, Doc(Item("move-post", Place(90))));
+        GroundMaskTests.HeldMaskFollowsItsHolder("Milepost", masks => { var (world, t46, _, _) = Setup(); return (t46, new MilepostScene(world, world.Milepost, Capability.Unchecked, masks)); }, Doc(Item("move-post", Place(90))));
         PlacementAndBindingAreSeparateSettings();
         AChangedMileValueReadsToThreeDecimals();
         TargetsResolveExactlyOnce();

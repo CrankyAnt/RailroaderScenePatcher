@@ -23,7 +23,7 @@ class FakeStarterWorld : FakeMarkerWorld, IStarterPlacementWorld {
     // A map x position at which the track reports no position, as a native failure inside the game would.
     public double? NoPositionAt;
     public void Line(string segment, double start, double length) { Segments[segment] = new List<double> { length }; Starts[segment] = start; }
-    public new IReadOnlyList<object> Resolve(TargetIdentity identity) {
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != "Track.TrackMarker" || identity.Structure != StarterPlacementScene.Structure) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
     }

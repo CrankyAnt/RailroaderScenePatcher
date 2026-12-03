@@ -65,12 +65,12 @@ static class DiagnosticTests {
             set { _location = value == null ? default(SerializedLocation) : new SerializedLocation { segmentId = value.Segment.Id, distance = value.Distance, end = value.End }; InvalidateCache(); OnLocationChanged?.Invoke(); }
         }
     }
-    sealed class SerializedWorld : FakeMarkerWorld, ITrackMarkerWorld, ITrackMarkerDiagnostics {
+    sealed class SerializedWorld : FakeMarkerWorld {
         public readonly Warnings Messages = new Warnings();
         readonly RailroaderScenePatcher.NativeMarkerWarnings warningHistory = new RailroaderScenePatcher.NativeMarkerWarnings();
         public int NativeChecks;
         public readonly NativeMarker Native = new NativeMarker { _location = new SerializedLocation { segmentId = "Shuo", distance = 58.69453f, end = NativeEnd.A } };
-        void ITrackMarkerWorld.SetLocation(object target, TrackLocation value) {
+        public override void SetLocation(object target, TrackLocation value) {
             if (value == null) Native.Location = null;
             else if (Segments.ContainsKey(value.Segment)) Native.Location = new NativeLocation(new NativeSegment { Id = value.Segment }, (float)value.Distance, value.End == "a" ? NativeEnd.A : NativeEnd.B);
             else {
@@ -81,7 +81,7 @@ static class DiagnosticTests {
             var stored = Native._location;
             base.SetLocation(target, stored.segmentId == null ? null : new TrackLocation(stored.segmentId, stored.end == NativeEnd.A ? "a" : "b", stored.distance));
         }
-        public void AfterVerifiedState(object target) {
+        public override void AfterVerifiedState(object target) {
             warningHistory.Verified(target, Segments.ContainsKey(Native._location.segmentId ?? ""), ((FakeMarker)target).Active, Messages, () => {
                 NativeChecks++;
                 var row = new CurrentWarning(new object(), "System", "M5pp", "Whistle sign", "Original broken Shuo reference");
