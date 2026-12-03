@@ -15,8 +15,8 @@ namespace RailroaderScenePatcher {
     // Native operations and inventory registration for the Bridge family: a renderer-culler root
     // whose descendants hold the bridge colliders and the construction controller's targets.
     // Generated trestles and the separate construction controller stay in place when the bridge moves.
-    internal sealed class BridgeFamily : ITargetWorld<BridgeObservation>, IModFamily {
-        internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
+    internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
+        const string SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
         const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
         const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
@@ -24,74 +24,60 @@ namespace RailroaderScenePatcher {
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
         readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
 
-        public FamilyId FamilyId => FamilyId.Bridge;
-        public string Structure => BridgeScene.Structure;
-        public string UnavailableLogPrefix => "The patcher couldn't prepare to change bridges: ";
-        public bool MovesGroundMasks => true;
+        public override FamilyId FamilyId => FamilyId.Bridge;
+        public override string Structure => BridgeScene.Structure;
+        public override string UnavailableLogPrefix => "The patcher couldn't prepare to change bridges: ";
+        protected override string DependencyText => BridgeDependency;
+        protected override string OperationsText => BridgeOperations;
+        protected override bool KeepStructureWhenRefused => true;
+        protected override string ExpectedComponent => BoardScene.CullerType;
+        protected override bool FloatingOriginOnly => true;
 
-        public SceneTargetHandler CreateHandler(GroundMasks groundMasks) {
+        public override SceneTargetHandler CreateHandler(GroundMasks groundMasks) {
             if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
             SceneCoordinates.CheckHooks();
             SceneryAccess.RequireTrestleMembers();
             return new BridgeScene(new BridgeFamily(), Capability.Unchecked, groundMasks);
         }
 
-        public void Observe(GameObject target, Action<Action> read, FamilyObservationDetails details) {
-            details.Dependencies.Add(BridgeDependency);
-            Refusal refusal = null;
-            read(() => refusal = PatternRefusal(target));
-            details.Refusal = refusal;
-            details.Structure = BridgeScene.Structure;
-            details.Operations = refusal == null ? BridgeOperations : CommandBand.NotEditable(refusal.Detail);
-        }
+        protected override bool MatchesTarget(GameObject go) => NativeSceneObjects.IsBridge(go);
+        protected override void AfterPreflight(GameObject go) => SceneCoordinates.CheckedMap(go.transform.position);
 
-        public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridge(g);
-
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity.Component != BoardScene.CullerType) return Array.Empty<object>();
-            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(IsSupported).Cast<object>().ToArray();
-        }
-
-        public void Preflight(object target) {
-            var problem = PatternRefusal(target as GameObject);
-            if (problem != null) throw new RefusalException(problem);
-            SceneCoordinates.CheckedMap(((GameObject)target).transform.position);
-        }
-
-        public string DisableRefusal(object target) => null;
-
-        // Why the object does not conform to the supported bridge pattern, or null. Shared with inventory observation.
-        internal static Refusal PatternRefusal(GameObject bridge) {
-            if (bridge == null || !IsSupported(bridge)) return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
+        protected override Refusal CheckTarget(GameObject bridge) {
+            if (bridge == null || !Loaded(bridge) || !NativeSceneObjects.IsBridge(bridge))
+                return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
             // The root itself may be inactive through an explicit disable; its parents and root culler may not.
-            if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy) return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
+            if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy)
+                return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
             var rootCuller = bridge.GetComponent<RendererCuller>();
-            if (rootCuller == null || !rootCuller.enabled) return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
+            if (rootCuller == null || !rootCuller.enabled)
+                return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
             var components = bridge.GetComponentsInChildren<Component>(true);
-            if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script in the bridge hierarchy");
-            var owned = components.FirstOrDefault(c => { var n = c.GetType().FullName ?? ""; return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType; });
+            var common = CheckStaticComponents(components,
+                "Missing script in the bridge hierarchy",
+                "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported");
+            if (common != null) return common;
+            var owned = components.FirstOrDefault(c => {
+                var n = c.GetType().FullName ?? "";
+                return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType;
+            });
             if (owned != null) return new Refusal(RefusalCode.Structure, "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy");
-            if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported");
             if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
             // Native construction control may switch bridge parts, never the root that an explicit disable owns.
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject))) {
                 if (controller.entries == null) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
                 foreach (var entry in controller.entries) {
                     if (entry.targets == null) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
-                    if (entry.targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform))) return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
+                    if (entry.targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform)))
+                        return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
                 }
             }
             return null;
         }
 
-        public BridgeObservation Observe(object target) {
-            var bridge = (GameObject)target;
+        protected override BridgeObservation ObserveObject(GameObject bridge) {
             Physics.SyncTransforms();
             var root = bridge.transform;
-            var position = SceneCoordinates.CheckedMap(root.position); var rotation = root.rotation;
-            var state = new ObjectState(new Placement(new double[] { position.x, position.y, position.z }, new double[] { rotation.x, rotation.y, rotation.z, rotation.w }), bridge.activeSelf);
             var colliders = new List<ColliderState>();
             foreach (var c in bridge.GetComponentsInChildren<Collider>(true)) {
                 var t = c.transform; var chain = true;
@@ -100,7 +86,13 @@ namespace RailroaderScenePatcher {
                 colliders.Add(new ColliderState(Relative(root, t) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), Shape(c), c.enabled, chain, c.gameObject.activeInHierarchy,
                     new double[] { local.x, local.y, local.z }, new double[] { turn.x, turn.y, turn.z, turn.w }, BoundsFollow(c)));
             }
-            return new BridgeObservation(state, bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
+            return new BridgeObservation(ReadRootState(bridge), bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
+        }
+
+        protected override void AfterSetPlacement(GameObject bridge) {
+            // An inactive culler holds no culling sphere; it registers at the current placement when it is enabled.
+            foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
+                c.RequestUpdateCullingPosition();
         }
 
         static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
@@ -181,28 +173,5 @@ namespace RailroaderScenePatcher {
             foreach (var point in c.controlPoints) if (point != null && (c.transform.TransformPoint(point.position) - center).magnitude <= TrestleRadius) return true;
             return false;
         }
-
-        public void SetActive(object target, bool active) {
-            var bridge = (GameObject)target;
-            bridge.SetActive(active);
-            Physics.SyncTransforms();
-        }
-
-        public void SetPlacement(object target, Placement placement) {
-            var bridge = (GameObject)target;
-            var position = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
-            var rotation = new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
-            if (Math.Abs(Quaternion.Dot(rotation, rotation) - 1f) > 0.001f) throw new InvalidOperationException("Rotation must be a unit quaternion");
-            var local = SceneCoordinates.CheckedScene(position);
-            if ((SceneCoordinates.CheckedMap(local) - position).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
-            bridge.transform.SetPositionAndRotation(local, rotation);
-            // An inactive culler holds no culling sphere; it registers at the current placement when it is enabled.
-            foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
-                c.RequestUpdateCullingPosition();
-            // Physics reads moved static colliders at the next simulation step; synchronise now so queries and checks agree.
-            Physics.SyncTransforms();
-        }
-
-        static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
     }
 }

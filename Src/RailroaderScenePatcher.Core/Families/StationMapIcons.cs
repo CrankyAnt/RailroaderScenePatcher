@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core {
     // Which scene objects are station map icons, and the texts of their family.
@@ -49,67 +48,32 @@ namespace RailroaderScenePatcher.Core {
     // Station map icons: places and enables or disables one map icon below World/Map Labels/Station Icons. The map draws
     // the icon where its object stands; the icon registers with the map when it is enabled and leaves it when it is
     // disabled. Native map data, such as the station's track span, house and station agent, is not touched.
-    public sealed class StationMapIconScene : SceneTargetHandler {
-        readonly ITargetWorld<MapIconObservation> world;
-        public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null) : base(masks) {
-            this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability;
-        }
-        public override IEnumerable<string> MapIds => world.MapIds;
-        public override Capability Capability { get; }
-        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity == null || identity.Component != StationMapIconRules.Component || (identity.Structure != null && identity.Structure != StationMapIconRules.Structure)) return Array.Empty<object>();
-            return world.Resolve(identity) ?? Array.Empty<object>();
-        }
-        public override void Preflight(object target) {
-            world.Preflight(target);
-            if (!PlacementMath.IsFinitePosition(world.Observe(target).Root.Placement))
+    public sealed class StationMapIconScene : PlacementTargetHandler<MapIconObservation> {
+        public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null)
+            : base(world, capability, masks) { }
+
+        protected override string ComponentType => StationMapIconRules.Component;
+        protected override string StructureId => StationMapIconRules.Structure;
+        protected override string RequiredVersion => StationMapIconRules.RequiredVersion;
+        protected override string VerifyFailurePrefix => "The station map icon did not verify: ";
+        protected override ObjectState RootOf(MapIconObservation observation) => observation.Root;
+
+        protected override void PreflightObserved(object target, MapIconObservation current) {
+            if (!PlacementMath.IsFinitePosition(current.Root.Placement))
                 throw new RefusalException(RefusalCode.State, "The station map icon's map coordinates are unavailable.");
         }
-        public override void CheckRelationships(object target, ObjectState state) {
-            base.CheckRelationships(target, state);
-            if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
-        }
-        public override object Capture(object target) => world.Observe(target);
-        public override ObjectState Read(object target) => world.Observe(target).Root;
-        public override void Apply(object target, ObjectState state) => Masks.Write(target, () => Change(target, state));
-        void Change(object target, ObjectState state) {
-            var before = world.Observe(target);
-            if (state.Placement != null) PlacementMath.Check(state.Placement);
-            var active = state.Active ?? before.Root.Active ?? true;
-            Write(target, before, state.Placement, active);
-            var difference = Verify(target, state.Placement ?? before.Root.Placement, active, before.Parent);
-            if (difference != null) throw new InvalidOperationException("The station map icon did not verify: " + difference);
-        }
-        // Enabling comes first and disabling last, so the icon never registers with the map at a placement it leaves.
-        void Write(object target, MapIconObservation before, Placement placement, bool active) {
-            if (active && before.Root.Active != true) world.SetActive(target, true);
-            if (placement != null) world.SetPlacement(target, placement);
-            if (!active && before.Root.Active != false) world.SetActive(target, false);
-        }
-        // What differs from the requested state, or null: the placement, the activity, the object the icon stands in, and
-        // the map's registration of an icon that is active with its parents.
-        string Verify(object target, Placement placement, bool active, object parent) {
-            var after = world.Observe(target);
-            if (!PlacementMath.SamePlacement(after.Root.Placement, placement)) return "its placement does not match the requested placement";
-            if (after.Root.Active != active) return "its activity does not match the requested activity";
-            if (!ReferenceEquals(after.Parent, parent)) return "it no longer stands in the same object";
+
+        protected override bool CanRestore(MapIconObservation current, MapIconObservation captured) =>
+            ReferenceEquals(current.Parent, captured.Parent);
+
+        protected override string VerifyExtra(object target, MapIconObservation before, MapIconObservation after, bool restoring) {
+            if (!ReferenceEquals(after.Parent, before.Parent)) return "it no longer stands in the same object";
             if (after.ActiveInHierarchy && after.Registered == false) return "the map does not have the enabled icon registered";
             return null;
         }
-        public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, snapshot));
-        bool Restored(object target, object snapshot) {
-            var captured = (MapIconObservation)snapshot;
-            try {
-                var current = world.Observe(target);
-                if (!ReferenceEquals(current.Parent, captured.Parent)) return false;
-                var root = captured.Root;
-                Write(target, current, root.Placement, root.Active != false);
-                return Verify(target, root.Placement, root.Active != false, captured.Parent) == null;
-            } catch { return false; }
-        }
-        public override string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? StationMapIconRules.RequiredVersion : null;
+
         // Whether a modification of this target needs the station map icon capability, whether or not it is available.
         public static bool Requires(TargetIdentity target) =>
-            target != null && (target.Structure == StationMapIconRules.Structure || (target.Structure == null && target.Component == StationMapIconRules.Component));
+            VersionRequirement.For(target, StationMapIconRules.Structure, StationMapIconRules.Component, StationMapIconRules.RequiredVersion) != null;
     }
 }
