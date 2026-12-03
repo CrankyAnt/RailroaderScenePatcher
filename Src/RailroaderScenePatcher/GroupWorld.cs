@@ -4,8 +4,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using Game.Mow;
+using Game.Progression;
+using Helpers;
+using Helpers.Culling;
 using RailroaderScenePatcher.Core;
+using Scenery;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -14,27 +19,16 @@ namespace RailroaderScenePatcher {
     // SceneObjectRules, SceneObjects and ChildObjects.
     internal sealed class GroupWorld : ITrackMarkerGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisableRefusal, IGroupActivityRefusal, IPartMembershipWorld, IDisposable {
         internal const string SimpleCullerType = CullerTypes.SimpleCuller, GameObjectCullerType = CullerTypes.GameObjectCuller;
-        static readonly Type simple = Native.Type(SimpleCullerType), renderer = Native.Type(BoardScene.CullerType), switcher = Native.Type(GameObjectCullerType);
-        static readonly FieldInfo cullingGroup = simple?.GetField("_cullingGroup", Native.Flags), cullingSpheres = simple?.GetField("_cullingSpheres", Native.Flags),
-            rendererToken = renderer?.GetField("_cullingToken", Native.Flags), switcherToken = switcher?.GetField("_cullingToken", Native.Flags),
-            managerSpheres = NativeCulling.ManagerSpheres;
-        static readonly MethodInfo simpleMoved = simple?.GetMethod("OnTransformDidChange", Native.Flags, null, Type.EmptyTypes, null);
-        static readonly FieldInfo simpleRadius = simple?.GetField("radius", Native.Flags), rendererRadius = renderer?.GetField("radius", Native.Flags), switcherRadius = switcher?.GetField("radius", Native.Flags),
-            switcherState = switcher?.GetField("_cullingState", Native.Flags);
         // A storage pile (Scenery.Pile, a Scenery.BulkScenery) lays its logs out in map space from where it stands when
         // it builds them, and registers a culling sphere of its own at its transform. Read lazily: a group without a
         // pile needs none of these, and a group with a pile is refused while one is missing (PileProblem). The logs of a
         // log pond (Scenery.LogPond) are a Scenery.BulkScenery too and take the same refresh; "pile" below covers them.
-        static readonly Type bulk = Native.Type("Scenery.BulkScenery");
-        static readonly FieldInfo bulkVisible = bulk?.GetField("_cullingVisible", Native.Flags), bulkToken = bulk?.GetField("_cullingToken", Native.Flags);
-        static readonly MethodInfo bulkRebuild = bulk?.GetMethod("Rebuild", Native.Flags, null, Type.EmptyTypes, null), bulkRefresh = bulk?.GetMethod("RequestUpdateCullingPosition", Native.Flags, null, Type.EmptyTypes, null),
-            bulkRadius = bulk?.GetMethod("GetCullingRadius", Native.Flags, null, Type.EmptyTypes, null);
         static Refusal PileRefusal(GameObject root) {
-            var found = bulk == null ? new Component[0] : root.GetComponentsInChildren(bulk, true);
+            var found = root.GetComponentsInChildren<BulkScenery>(true);
             if (found.Length == 0) return null;
-            if (bulkVisible?.FieldType == typeof(bool) && bulkToken != null && bulkRebuild != null && bulkRefresh != null && bulkRadius != null) return null;
-            var ponds = found.Any(c => c != null && c.GetType().FullName == SceneObjectRules.LogPond);
-            return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(found.Any(c => c != null && c.GetType().FullName != SceneObjectRules.LogPond), ponds));
+            if (CullingAccess.HasBulkMembers) return null;
+            var ponds = found.Any(c => c is LogPond);
+            return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(found.Any(c => c != null && !(c is LogPond)), ponds));
         }
         // The lake surface (LakePolygon) at or below an object whose water mesh renderer is part of a static batch, by
         // its name, or null. The game draws a batched mesh where the scene had it, whatever its transform says, so such
@@ -52,18 +46,17 @@ namespace RailroaderScenePatcher {
         }
         // The collider a pile builds near the camera: its mesh is a new one at every rebuild, which the game does not
         // destroy; a rebuild the patcher starts destroys the mesh it replaced.
-        static readonly FieldInfo pileCollider = Native.Type(SceneObjectRules.StoragePile)?.GetField("_colliderObject", Native.Flags);
         // A log pond (Scenery.LogPond, also a Scenery.BulkScenery) builds no collider.
-        static Mesh ColliderMesh(Component pile) {
-            var holder = pileCollider != null && pileCollider.DeclaringType.IsInstanceOfType(pile) ? pileCollider.GetValue(pile) as GameObject : null;
+        static Mesh ColliderMesh(BulkScenery bulk) {
+            var holder = bulk is Pile pile ? CullingAccess.PileColliderObject(pile) : null;
             var collider = holder == null ? null : holder.GetComponent<MeshCollider>();
             return collider == null ? null : collider.sharedMesh;
         }
         // Where each pile stood, in map coordinates, when it last laid out its logs as far as this patcher knows: read
         // when its group is first observed, and after each refresh. Only a pile that stands elsewhere now is laid out
         // again, so a gizmo drag rebuilds the piles it moves and no other.
-        static readonly Dictionary<Component, Placement> laidOut = new Dictionary<Component, Placement>();
-        static Placement PileAt(Component pile) => new Placement(Coordinates(NativeInventory.MapPosition(pile.transform)), Coordinates(pile.transform.rotation));
+        static readonly Dictionary<BulkScenery, Placement> laidOut = new Dictionary<BulkScenery, Placement>();
+        static Placement PileAt(BulkScenery pile) => new Placement(Coordinates(NativeInventory.MapPosition(pile.transform)), Coordinates(pile.transform.rotation));
         // Within a centimetre and a hundredth of a degree, as the group checks compare placements; a sphere within ten
         // centimetres, as they compare registrations.
         const double SameDistance = 0.01, SameAngle = 0.01, SphereDistance = 0.1;
@@ -72,9 +65,8 @@ namespace RailroaderScenePatcher {
             Distance(a.Position, b.Position) <= SameDistance && Quaternion.Angle(new Quaternion((float)a.Rotation[0], (float)a.Rotation[1], (float)a.Rotation[2], (float)a.Rotation[3]),
                 new Quaternion((float)b.Rotation[0], (float)b.Rotation[1], (float)b.Rotation[2], (float)b.Rotation[3])) <= SameAngle;
         static void RememberPiles(GameObject root) {
-            if (bulk == null) return;
             foreach (var gone in laidOut.Keys.Where(pile => pile == null).ToList()) laidOut.Remove(gone);
-            foreach (var pile in root.GetComponentsInChildren(bulk, true)) if (!laidOut.ContainsKey(pile)) laidOut[pile] = PileAt(pile);
+            foreach (var pile in root.GetComponentsInChildren<BulkScenery>(true)) if (!laidOut.ContainsKey(pile)) laidOut[pile] = PileAt(pile);
         }
         // Own culling of moved parts: one controller for the loaded world, so the readers of the inventory and the
         // inspector see what it holds. A new world replaces it.
@@ -83,13 +75,7 @@ namespace RailroaderScenePatcher {
         readonly TrackPlacedObjects trackPlaced;
         internal GroupWorld(TrackPlacedObjects trackPlaced = null) {
             this.trackPlaced = trackPlaced;
-            if (simple == null || renderer == null || switcher == null) throw new InvalidOperationException("Culler types unavailable");
-            if (cullingGroup?.FieldType != typeof(CullingGroup) || cullingSpheres?.FieldType != typeof(BoundingSphere[]) || simpleMoved == null || simpleRadius?.FieldType != typeof(float)) throw new MissingMemberException("Simple culler members unavailable");
-            if (rendererToken == null || switcherToken == null || managerSpheres == null) throw new MissingMemberException("Culling registration members unavailable");
-            if (renderer.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null || switcher.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
-            if (rendererRadius?.FieldType != typeof(float) || switcherRadius?.FieldType != typeof(float) || switcherState == null) throw new MissingMemberException("Culling radius members unavailable");
-            var token = rendererToken.FieldType;
-            if (token.GetProperty("Index") == null || token.GetField("Manager") == null || token.GetProperty("IsRemoved") == null) throw new MissingMemberException("Culling token members unavailable");
+            CullingAccess.RequireGroupCullers();
             if (!SceneCoordinates.Available) throw new InvalidOperationException("Floating origin unavailable");
             // The private culling fields that own culling reads and writes are checked here: a missing one fails the
             // adapter with its name, not a scene edit.
@@ -185,22 +171,10 @@ namespace RailroaderScenePatcher {
         internal static Refusal DisableProblemRefusal(GameObject go) {
             if (go == null) return null;
             if ((SwitchKinds(go) & GameSwitchActivity.Progressions) != 0 && switches == null) return GameSwitchActivity.UnsharedRefusalDetail;
-            if (progression != null && !ProgressionReadable && NamedBy(progression, go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
-            if (mapFeature != null && !FeatureReadable && NamedBy(mapFeature, go)) return GameSwitchActivity.MapFeatureMembersRefusalDetail;
+            if (!SceneryAccess.HasProgressionLists && SceneryAccess.NamedInAnyListField(LoadedOf<ProgressionEntityObjectController>(), go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
             return null;
         }
         internal static string DisableProblem(GameObject go) => DisableProblemRefusal(go)?.Detail;
-        // Whether a loaded component of the type names the object in any list field, read without knowing the field: the
-        // case when its known members are missing.
-        static bool NamedBy(Type type, GameObject go) {
-            foreach (var component in LoadedOf(type))
-                foreach (var field in component.GetType().GetFields(Native.Flags)) {
-                    if (field.FieldType == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(field.FieldType)) continue;
-                    try { if (field.GetValue(component) is IEnumerable items && items.Cast<object>().Any(item => ReferenceEquals(item, go))) return true; }
-                    catch { }
-                }
-            return false;
-        }
         // The object a stand-in of the shared activity holds the list entries for, or null: the reference scan names the
         // switch that holds the stand-in as a referrer of that object, so its dependencies do not change by the hold.
         internal static GameObject HeldThrough(UnityEngine.Object standIn) => standIn is GameObject go && go != null ? switchHost?.HeldBy(go) : null;
@@ -244,7 +218,7 @@ namespace RailroaderScenePatcher {
         public string Refusal(object group) => Problem(group as GameObject);
         // The construction segments of the controller on the top scene object itself, such as on Bryson Bridge 1 and the
         // Almond Bridge top scene object; a group without one has no construction-segment relationship.
-        static Component OwnController(object group) => group is GameObject root && RailBridgeRoot(root) ? ConstructionSegmentNative.On(root) : null;
+        static TrackConstructionScenery OwnController(object group) => group is GameObject root && RailBridgeRoot(root) ? ConstructionSegmentNative.On(root) : null;
         public IReadOnlyList<string> ConstructionSegments(object group) => ConstructionSegmentNative.Read(OwnController(group));
         public IReadOnlyList<string> NativeConstructionSegments(object group) => ConstructionSegmentNative.NativeOf(OwnController(group));
         public int SegmentMatches(string id) => ConstructionSegmentNative.Matches(id);
@@ -261,7 +235,7 @@ namespace RailroaderScenePatcher {
             if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody; only static colliders are supported");
             // The track and what the game builds for it are native map data, which a rail bridge move must leave in place.
             if (RailBridgeRoot(root)) { var owned = SceneObjectRules.TrackOwnedRefusal(components.Where(c => c != null).Select(c => c.GetType().FullName)); if (owned != null) return new Refusal(RefusalCode.Structure, owned); }
-            return ConstructionRefusal(root) ?? PileRefusal(root) ?? MaskRefusal(root);
+            return PileRefusal(root) ?? MaskRefusal(root);
         }
         internal static string Problem(GameObject root) => ProblemRefusal(root)?.Detail;
         // A group that holds a scene ground mask is not edited while the mask cannot be read and rebuilt: a move would
@@ -291,15 +265,14 @@ namespace RailroaderScenePatcher {
         internal static Refusal ActivityProblemRefusal(GameObject go) => go == null ? null : SwitchedPartRefusal(go) ?? MarkerActivityRefusal(go);
         internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
         public string GroupActivityRefusal(object group) => MarkerActivityProblem(group as GameObject);
-        static readonly Type trackMarker = Native.Type(SceneObjectRules.Marker);
         // Why a group or part that holds track markers takes no activity, or null: disabling it would take its markers off
         // the track. A group reads it from its verdict, a part from the scene-saved markers below it.
         static Refusal MarkerActivityRefusal(GameObject go) {
             if (go == null) return null;
             var verdict = NativeSceneObjects.VerdictOf(go);
             if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
-            if (!NativeSceneObjects.IsPart(go) || trackMarker == null) return null;
-            return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+            if (!NativeSceneObjects.IsPart(go)) return null;
+            return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
         }
         static string MarkerActivityProblem(GameObject go) => MarkerActivityRefusal(go)?.Detail;
         public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
@@ -312,43 +285,22 @@ namespace RailroaderScenePatcher {
             return verdict?.Disposition == GroupDisposition.Group ? verdict.Bridge : BridgeKind.None;
         }
         static bool RailBridgeRoot(GameObject go) { var verdict = NativeSceneObjects.VerdictOf(go); return verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail; }
-        // A rail bridge's construction controller (Game.Mow.TrackConstructionScenery): the track segment ids it reads and
-        // the objects of its entries, which it switches on and off by the construction state of those segments. Read
-        // lazily: a group without a controller needs none of these, and one with a controller is refused while one is
-        // missing (ConstructionProblem).
-        static readonly Type construction = Native.Type(SceneObjectRules.ConstructionController);
-        static readonly FieldInfo constructionEntries = construction?.GetField("entries", Native.Flags), constructionSegments = construction?.GetField("segmentIds", Native.Flags);
-        static readonly FieldInfo entryTargets = constructionEntries?.FieldType.GetElementType()?.GetField("targets", Native.Flags);
-        static bool ConstructionReadable => constructionEntries != null && constructionSegments?.FieldType == typeof(string[]) && entryTargets?.FieldType == typeof(GameObject[]);
-        static Refusal ConstructionRefusal(GameObject root) {
-            if (construction == null || ConstructionReadable) return null;
-            var held = root.GetComponentsInChildren(construction, true).Length != 0;
-            for (var t = root.transform.parent; t != null && !held; t = t.parent) held = t.GetComponent(construction) != null;
-            return held ? new Refusal(RefusalCode.Members, "The game's track construction members are unavailable, so you can't move, enable, or disable this rail bridge.") : null;
-        }
         // A progression controller (Game.Progression.ProgressionEntityObjectController) sets the objects of its two lists
         // from its industry's or station's progression state, at Awake and on every IndustriesDidChange; a map feature
         // (Game.Progression.MapFeature) sets the objects of gameObjectsEnableOnUnlock from whether it is unlocked
         // (MapFeatureManager.UpdateFeatureForUnlocked). Railroader 0.6.3: the Cochran, Alarka, Alarka Jct and Hemingway
         // station groups and 13 station map icons, and the track markers Sign Begin CTC Andrews and Sign Begin CTC Sylva.
         internal const string ProgressionControllerType = "Game.Progression.ProgressionEntityObjectController", MapFeatureType = "Game.Progression.MapFeature";
-        static readonly Type progression = Native.Type(ProgressionControllerType), mapFeature = Native.Type(MapFeatureType);
-        static readonly FieldInfo progressionOn = progression?.GetField("activeOnProgressionEnabled", Native.Flags), progressionOff = progression?.GetField("inactiveOnProgressionEnabled", Native.Flags),
-            featureObjects = mapFeature?.GetField("gameObjectsEnableOnUnlock", Native.Flags);
-        static bool ObjectList(FieldInfo field) => field != null && typeof(IList).IsAssignableFrom(field.FieldType) && (field.FieldType == typeof(GameObject[]) || field.FieldType == typeof(List<GameObject>));
-        static bool ProgressionReadable => ObjectList(progressionOn) && ObjectList(progressionOff);
-        static bool FeatureReadable => ObjectList(featureObjects);
         // Why the patcher cannot see what progression or a map feature switches, or null.
         static string SwitchMembersProblem =>
-            progression != null && !ProgressionReadable ? "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor
-            : mapFeature != null && !FeatureReadable ? "The patcher can't read which objects the game's map features switch on or off. " + PatcherLog.ReportToAuthor : null;
+            !SceneryAccess.HasProgressionLists ? "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor : null;
         // The loaded components of the switch types, read again only when the loaded scenes change: a switch is a scene
         // component, so the frames between scene changes find the same ones.
         static readonly Dictionary<Type, Component[]> loadedSwitches = new Dictionary<Type, Component[]>();
         static string switchScenes;
         static int switchScenesFrame = -1;
-        static IEnumerable<Component> LoadedOf(Type type) {
-            if (type == null) return Enumerable.Empty<Component>();
+        static IEnumerable<T> LoadedOf<T>() where T : Component {
+            var type = typeof(T);
             if (switchScenesFrame != Time.frameCount) {
                 switchScenesFrame = Time.frameCount;
                 var key = new System.Text.StringBuilder();
@@ -360,24 +312,25 @@ namespace RailroaderScenePatcher {
                 if (text != switchScenes) { switchScenes = text; loadedSwitches.Clear(); }
             }
             if (!loadedSwitches.TryGetValue(type, out var found) || found.Any(c => c == null))
-                loadedSwitches[type] = found = Resources.FindObjectsOfTypeAll(type).OfType<Component>().Where(c => c != null && Loaded(c.gameObject)).ToArray();
-            return found;
+                loadedSwitches[type] = found = Resources.FindObjectsOfTypeAll<T>().Where(c => c != null && Loaded(c.gameObject)).Cast<Component>().ToArray();
+            return found.Cast<T>();
         }
         // Every object list of every loaded switch of the game, with the switch it belongs to. A list is the game's own
         // array or list, so a stand-in written into it receives the switch's writes.
         static IEnumerable<KeyValuePair<IList, GameSwitch>> SwitchLists() {
-            if (construction != null && ConstructionReadable)
-                foreach (var controller in LoadedOf(construction))
-                    if (constructionEntries.GetValue(controller) is Array entries)
-                        foreach (var entry in entries)
-                            if (entry != null && entryTargets.GetValue(entry) is GameObject[] targets) yield return new KeyValuePair<IList, GameSwitch>(targets, GameSwitch.Construction);
-            if (ProgressionReadable)
-                foreach (var controller in LoadedOf(progression))
-                    foreach (var field in new[] { progressionOn, progressionOff })
-                        if (field.GetValue(controller) is IList list) yield return new KeyValuePair<IList, GameSwitch>(list, GameSwitch.Progression);
-            if (FeatureReadable)
-                foreach (var feature in LoadedOf(mapFeature))
-                    if (featureObjects.GetValue(feature) is IList list) yield return new KeyValuePair<IList, GameSwitch>(list, GameSwitch.MapFeature);
+            foreach (var controller in LoadedOf<TrackConstructionScenery>())
+                if (controller.entries != null)
+                    foreach (var entry in controller.entries)
+                        if (entry.targets != null) yield return new KeyValuePair<IList, GameSwitch>(entry.targets, GameSwitch.Construction);
+            if (SceneryAccess.HasProgressionLists)
+                foreach (var controller in LoadedOf<ProgressionEntityObjectController>()) {
+                    var on = SceneryAccess.ActiveOnProgressionEnabled(controller);
+                    if (on != null) yield return new KeyValuePair<IList, GameSwitch>(on, GameSwitch.Progression);
+                    var off = SceneryAccess.InactiveOnProgressionEnabled(controller);
+                    if (off != null) yield return new KeyValuePair<IList, GameSwitch>(off, GameSwitch.Progression);
+                }
+            foreach (var feature in LoadedOf<MapFeature>())
+                if (feature.gameObjectsEnableOnUnlock != null) yield return new KeyValuePair<IList, GameSwitch>(feature.gameObjectsEnableOnUnlock, GameSwitch.MapFeature);
         }
         // The objects every loaded switch of the game sets, with the switches that set each, read once per frame.
         static Dictionary<GameObject, GameSwitch> switchTargets;
@@ -441,10 +394,10 @@ namespace RailroaderScenePatcher {
         // The track segment ids of the construction controller at or above the object, which decide the visibility of
         // its construction, or null when no controller stands there. A segment that no longer exists stays in the list.
         internal static string[] ConstructionSegmentsOf(GameObject go) {
-            if (construction == null || go == null) return null;
+            if (go == null) return null;
             for (var t = go.transform; t != null; t = t.parent) {
-                var controller = t.GetComponent(construction);
-                if (controller != null) return constructionSegments?.GetValue(controller) as string[] ?? throw new InvalidOperationException("The construction segment IDs are unavailable.");
+                var controller = t.GetComponent<TrackConstructionScenery>();
+                if (controller != null) return controller.segmentIds ?? throw new InvalidOperationException("The construction segment IDs are unavailable.");
             }
             return null;
         }
@@ -456,43 +409,41 @@ namespace RailroaderScenePatcher {
         }
         internal static string SwitchedPart(GameObject part) => SwitchedPartRefusal(part)?.Detail;
         // The game-object culler in the part's group that lists the object, or null.
-        static Component ListingCuller(GameObject go, GameObject root) {
-            if (switcher == null || switchedObjects == null || root == null) return null;
-            foreach (var culler in root.GetComponentsInChildren(switcher, true))
+        static GameObjectCuller ListingCuller(GameObject go, GameObject root) {
+            if (root == null) return null;
+            foreach (var culler in root.GetComponentsInChildren<GameObjectCuller>(true))
                 if (Switches(culler).Contains(go)) return culler;
             return null;
         }
         // Whether a game-object culler on the holder switches the object: it lists it, or own culling took it out of its list.
         internal static bool ListedOn(GameObject go, GameObject holder) =>
-            switcher != null && switchedObjects != null && go != null && holder != null && holder.GetComponents(switcher).Any(culler => culler != null && Switches(culler).Contains(go));
+            go != null && holder != null && holder.GetComponents<GameObjectCuller>().Any(culler => culler != null && Switches(culler).Contains(go));
         // Whether a simple culler on the object switches the object itself by camera distance now.
-        internal static bool SwitchesItself(GameObject go) { if (simple == null || cullingGroup == null) return false; var group = GroupOf(go.GetComponent(simple)); return group != null && group.enabled; }
+        internal static bool SwitchesItself(GameObject go) { var group = GroupOf(go.GetComponent<SimpleCuller>()); return group != null && group.enabled; }
         // A part's own activity is switched by a simple culler on it, or by a game-object culler that lists it.
-        static bool Switched(Transform t, HashSet<GameObject> listed) => (simple != null && t.GetComponent(simple) != null) || listed.Contains(t.gameObject);
-        static readonly FieldInfo switchedObjects = switcher?.GetField("gameObjects", Native.Flags);
+        static bool Switched(Transform t, HashSet<GameObject> listed) => t.GetComponent<SimpleCuller>() != null || listed.Contains(t.gameObject);
         internal static bool RegisterCrossingMast(GameObject controller, GameObject mast) {
-            var cullers = controller.GetComponents(switcher);
+            var cullers = controller.GetComponents<GameObjectCuller>();
             if (cullers.Length == 0) return true;
-            if (cullers.Length != 1 || !(switchedObjects.GetValue(cullers[0]) is IList list))
+            if (cullers.Length != 1 || cullers[0].gameObjects == null)
                 throw new InvalidOperationException("The crossing controller's culling list is unavailable.");
-            var visible = Convert.ToString(switcherState.GetValue(cullers[0])) != "NotVisible";
-            list.Add(mast);
+            var visible = !CullingAccess.IsNotVisible(cullers[0]);
+            cullers[0].gameObjects.Add(mast);
             return visible;
         }
         internal static void UnregisterCrossingMast(GameObject controller, GameObject mast) {
             if (controller == null) return;
-            foreach (var culler in controller.GetComponents(switcher))
-                (switchedObjects.GetValue(culler) as IList)?.Remove(mast);
+            foreach (var culler in controller.GetComponents<GameObjectCuller>())
+                culler.gameObjects?.Remove(mast);
         }
         static HashSet<GameObject> Listed(GameObject root) {
             var listed = new HashSet<GameObject>();
-            if (switcher == null || switchedObjects == null) return listed;
-            foreach (var culler in root.GetComponentsInChildren(switcher, true))
+            foreach (var culler in root.GetComponentsInChildren<GameObjectCuller>(true))
                 foreach (var go in Switches(culler)) listed.Add(go);
             return listed;
         }
-        static Component OwnSimple(GameObject root) => simple == null ? null : root.GetComponent(simple);
-        static CullingGroup GroupOf(Component culler) => culler == null ? null : cullingGroup.GetValue(culler) as CullingGroup;
+        static SimpleCuller OwnSimple(GameObject root) => root.GetComponent<SimpleCuller>();
+        static CullingGroup GroupOf(SimpleCuller culler) => CullingAccess.Group(culler);
         // The object's own activity as the scene authored it. A simple culler on the object, or a game-object culler in
         // its group that lists it, switches it off while the camera is far away; off while that culler hides it, the
         // object counts as on, as AuthoredActivity.Enabled reads it for the inventory.
@@ -510,7 +461,7 @@ namespace RailroaderScenePatcher {
             var group = GroupOf(OwnSimple(go));
             if (AuthoredActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
             var culler = ListingCuller(go, listingRoot ?? NativeSceneObjects.TopObjectOf(go) ?? go);
-            return culler != null && AuthoredActivity.Enabled(false, true, Convert.ToString(switcherState.GetValue(culler)) == "Visible");
+            return culler != null && AuthoredActivity.Enabled(false, true, CullingAccess.IsVisible(culler));
         }
         // Whether an object that is switched off is off only through a culler (CullingActivity.OffThroughCuller): own
         // culling, a simple culler on it, or a game-object culler on it, on any object above it, such as a crossing
@@ -518,14 +469,12 @@ namespace RailroaderScenePatcher {
         internal static bool OffThroughCuller(GameObject go) {
             var group = GroupOf(OwnSimple(go));
             var listing = new List<KeyValuePair<bool, bool>>();
-            if (switcher != null && switchedObjects != null && switcherState != null) {
-                var cullers = new List<Component>();
-                for (var t = go.transform; t != null; t = t.parent) cullers.AddRange(t.GetComponents(switcher));
-                var root = NativeSceneObjects.TopObjectOf(go);
-                if (root != null) cullers.AddRange(root.GetComponentsInChildren(switcher, true));
-                foreach (var culler in cullers.Distinct())
-                    if (culler != null) listing.Add(new KeyValuePair<bool, bool>(Switches(culler).Contains(go), Convert.ToString(switcherState.GetValue(culler)) == "Visible"));
-            }
+            var cullers = new List<GameObjectCuller>();
+            for (var t = go.transform; t != null; t = t.parent) cullers.AddRange(t.GetComponents<GameObjectCuller>());
+            var root = NativeSceneObjects.TopObjectOf(go);
+            if (root != null) cullers.AddRange(root.GetComponentsInChildren<GameObjectCuller>(true));
+            foreach (var culler in cullers.Distinct())
+                if (culler != null) listing.Add(new KeyValuePair<bool, bool>(Switches(culler).Contains(go), CullingAccess.IsVisible(culler)));
             return CullingActivity.OffThroughCuller(culling?.Desired(go), group != null && group.enabled, group != null && group.enabled && group.IsVisible(0), listing);
         }
         static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
@@ -552,34 +501,34 @@ namespace RailroaderScenePatcher {
             }
             var cullers = new List<GroupCuller>();
             var regions = culling == null ? new ObservedRegion[0] : culling.Regions(root);
-            foreach (var culler in root.GetComponentsInChildren(simple, true)) {
-                var group = GroupOf(culler); var spheres = cullingSpheres.GetValue(culler) as BoundingSphere[];
+            foreach (var culler in root.GetComponentsInChildren<SimpleCuller>(true)) {
+                var group = GroupOf(culler); var spheres = CullingAccess.Spheres(culler);
                 var holds = group != null && group.enabled && spheres != null && spheres.Length > 0 && (culler.transform == t || culler.transform.parent.gameObject.activeInHierarchy);
                 // Each culler reports the radius of its sphere and the radius the scene gives it.
-                var authored = (float)simpleRadius.GetValue(culler);
+                var authored = culler.radius;
                 var radius = spheres != null && spheres.Length > 0 ? spheres[0].radius : authored;
                 cullers.Add(new GroupCuller(CullerId(t, culler), holds ? Map(spheres[0].position, culler.transform) : null, Map(culler.transform.position, culler.transform), radius, authored, culler.gameObject, null, CullerKind.Simple, culler, regions.Where(r => ReferenceEquals(r.Culler, culler))));
             }
-            foreach (var type in new[] { renderer, switcher })
-                foreach (var culler in root.GetComponentsInChildren(type, true)) {
-                    var switches = type == switcher ? Switches(culler) : new GameObject[0];
-                    cullers.Add(new GroupCuller(CullerId(t, culler), Registered(culler), Map(culler.transform.position, culler.transform), SphereRadius(culler), (float)(type == switcher ? switcherRadius : rendererRadius).GetValue(culler), culler.gameObject, switches,
-                        type == switcher ? CullerKind.GameObject : CullerKind.Renderer, culler, regions.Where(r => ReferenceEquals(r.Culler, culler))));
-                }
-            var own = GroupOf(OwnSimple(root));
+            foreach (var culler in root.GetComponentsInChildren<RendererCuller>(true)) {
+                cullers.Add(new GroupCuller(CullerId(t, culler), Registered(CullingAccess.Token(culler), culler.transform), Map(culler.transform.position, culler.transform), SphereRadius(CullingAccess.Token(culler), culler.radius), culler.radius, culler.gameObject, Array.Empty<GameObject>(),
+                    CullerKind.Renderer, culler, regions.Where(r => ReferenceEquals(r.Culler, culler))));
+            }
+            foreach (var culler in root.GetComponentsInChildren<GameObjectCuller>(true)) {
+                cullers.Add(new GroupCuller(CullerId(t, culler), Registered(CullingAccess.Token(culler), culler.transform), Map(culler.transform.position, culler.transform), SphereRadius(CullingAccess.Token(culler), culler.radius), culler.radius, culler.gameObject, Switches(culler),
+                    CullerKind.GameObject, culler, regions.Where(r => ReferenceEquals(r.Culler, culler))));
+            }
+            var ownGroup = GroupOf(OwnSimple(root));
             var verdict = NativeSceneObjects.VerdictOf(root);
             // Every edit of a bridge construction verifies its colliders; a rail bridge also the track-owned scenery beside it.
             var bridge = verdict?.Disposition == GroupDisposition.Group && (verdict.Bridge == BridgeKind.Rail || verdict.Bridge == BridgeKind.Road);
             var rail = bridge && verdict.Bridge == BridgeKind.Rail;
-            return new GroupObservation(state, parts, cullers, t.parent, own == null ? (bool?)null : own.enabled, bridge ? Colliders(t) : null, rail ? TrackScenery(root) : null, partialDisables.ContainsKey(root));
+            return new GroupObservation(state, parts, cullers, t.parent, ownGroup == null ? (bool?)null : ownGroup.enabled, bridge ? Colliders(t) : null, rail ? TrackScenery(root) : null, partialDisables.ContainsKey(root));
         }
         // The generated trestles near a rail bridge, as the Ela bridge describes them: selected at the first observation
         // of each bridge, so a moved bridge keeps comparing the same ones.
-        static readonly Type trestle = Native.Type(BridgeWorld.TrestleType);
-        static readonly Dictionary<GameObject, Component[]> trestles = new Dictionary<GameObject, Component[]>();
+        static readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
         static string TrackScenery(GameObject root) {
-            if (trestle == null) return "";
-            if (!trestles.TryGetValue(root, out var selected)) trestles[root] = selected = BridgeWorld.TrestlesNear(trestle, root.transform.position);
+            if (!trestles.TryGetValue(root, out var selected)) trestles[root] = selected = BridgeWorld.TrestlesNear(root.transform.position);
             return BridgeWorld.DescribeTrestles(selected);
         }
         // The colliders the scene saves at and below a rail or road bridge's root, with copied values, as the Ela
@@ -609,18 +558,17 @@ namespace RailroaderScenePatcher {
         }
         static string CullerId(Transform root, Component culler) => Relative(root, culler.transform) + "|" + culler.GetType().FullName;
         // The objects a game-object culler switches: those in its list and those own culling took out of it.
-        static GameObject[] Switches(Component culler) =>
-            ListedObjects.Union(switchedObjects?.GetValue(culler) is System.Collections.IEnumerable objects ? objects.Cast<object>() : null, culling?.HandedOver(culler)).OfType<GameObject>().Where(go => go != null).ToArray();
+        static GameObject[] Switches(GameObjectCuller culler) =>
+            ListedObjects.Union(culler.gameObjects?.Cast<object>(), culling?.HandedOver(culler)).OfType<GameObject>().Where(go => go != null).ToArray();
         // The radius a renderer or game-object culler's sphere holds in its culling manager, or its authored radius while
         // it holds none.
-        static double SphereRadius(Component culler) {
-            var token = (culler.GetType() == switcher ? switcherToken : rendererToken).GetValue(culler);
-            if (token != null && !(bool)Native.Read(token, "IsRemoved")) {
-                var index = (int)Native.Read(token, "Index");
-                var all = (BoundingSphere[])managerSpheres.GetValue(Native.Read(token, "Manager"));
-                if (index >= 0 && index < all.Length) return all[index].radius;
+        static double SphereRadius(CullingManager.Token token, float authoredRadius) {
+            if (token != null && !token.IsRemoved) {
+                var index = token.Index;
+                var all = CullingAccess.Spheres(token.Manager);
+                if (all != null && index >= 0 && index < all.Length) return all[index].radius;
             }
-            return (float)(culler.GetType() == switcher ? switcherRadius : rendererRadius).GetValue(culler);
+            return authoredRadius;
         }
         // The corners of the renderer, collider and light bounds at and below the part. The bounds come from the meshes
         // and collider shapes, which an object that is switched off still has. A visual effect gives no presence, and a
@@ -641,9 +589,9 @@ namespace RailroaderScenePatcher {
             var shapes = points.Count;
             foreach (var collider in part.GetComponentsInChildren<Collider>(true)) if (Counts(collider)) Add(Corners(collider), collider);
             // A storage pile has no saved renderer or collider: it counts with the culling sphere it lays its logs out in.
-            if (bulk != null && bulkRadius != null)
-                foreach (var pile in part.GetComponentsInChildren(bulk, true))
-                    if (Counts(pile)) { var r = (float)bulkRadius.Invoke(pile, null); for (var i = 0; i < 8; i++) points.Add(pile.transform.position + Sign(i) * r); shapes++; }
+            if (CullingAccess.HasBulkMembers)
+                foreach (var pile in part.GetComponentsInChildren<BulkScenery>(true))
+                    if (Counts(pile)) { var r = CullingAccess.BulkCullingRadius(pile); for (var i = 0; i < 8; i++) points.Add(pile.transform.position + Sign(i) * r); shapes++; }
             if (shapes == 0) foreach (var light in part.GetComponentsInChildren<Light>(true)) if (Counts(light)) points.Add(light.transform.position);
             var moves = NativeInventory.MovesWithOrigin(part);
             return points.Select(point => { var map = NativeInventory.MapPosition(point, moves); return (IReadOnlyList<double>)new double[] { map.x, map.y, map.z }; }).ToArray();
@@ -684,13 +632,12 @@ namespace RailroaderScenePatcher {
         static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
         static double[] Map(Vector3 scene, Transform owner) { var p = NativeInventory.MapPosition(scene, NativeInventory.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
         // The centre of the culling sphere a renderer or game-object culler holds in its culling manager, or null.
-        static double[] Registered(Component culler) {
-            var token = (culler.GetType() == switcher ? switcherToken : rendererToken).GetValue(culler);
-            if (token == null || (bool)Native.Read(token, "IsRemoved")) return null;
-            var index = (int)Native.Read(token, "Index");
-            var all = (BoundingSphere[])managerSpheres.GetValue(Native.Read(token, "Manager"));
-            if (index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
-            return Map(all[index].position, culler.transform);
+        static double[] Registered(CullingManager.Token token, Transform owner) {
+            if (token == null || token.IsRemoved) return null;
+            var index = token.Index;
+            var all = CullingAccess.Spheres(token.Manager);
+            if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
+            return Map(all[index].position, owner);
         }
         public void SetActive(object target, bool active) {
             var root = Root(target);
@@ -740,7 +687,7 @@ namespace RailroaderScenePatcher {
                     restores.Add(shape, () => { if (shape != null) shape.enabled = true; });
                     shape.enabled = false;
                 } else if (component is Behaviour behaviour && behaviour.enabled &&
-                    (behaviour is Light || bulk?.IsInstanceOfType(behaviour) == true || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName }) || behaviour.GetType().FullName == CommandBand.PickableToggle)) {
+                    (behaviour is Light || behaviour is BulkScenery || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName }) || behaviour.GetType().FullName == CommandBand.PickableToggle)) {
                     restores.Add(behaviour, () => { if (behaviour != null) behaviour.enabled = true; });
                     behaviour.enabled = false;
                 }
@@ -759,8 +706,8 @@ namespace RailroaderScenePatcher {
         // culling group sends no events, and it resumes when the object is enabled.
         void Switch(GameObject go, bool active) {
             var group = GroupOf(OwnSimple(go));
-            // An object a switch of the game sets: a disable holds it off against the switch, and Enable returns it to the
-            // switch's current choice.
+            // An object a switch of the game sets: a disable holds it off against the switch, and Enable returns it to
+            // the switch's current choice.
             if (!disposed && ownSwitches.Set(go, active)) { if (group != null) group.enabled = active; Physics.SyncTransforms(); return; }
             // An object own culling switches takes the value as its desired activity and shows by its spheres.
             if (!disposed && own.SetDesired(go, active)) { if (group != null) group.enabled = active; Physics.SyncTransforms(); return; }
@@ -801,13 +748,13 @@ namespace RailroaderScenePatcher {
             var root = Root(target);
             // A renderer or game-object culler keeps its sphere where it registered it; an inactive one holds none and
             // registers at the current placement when it is enabled.
-            foreach (var type in new[] { renderer, switcher })
-                foreach (var culler in root.GetComponentsInChildren(type, true))
-                    if (culler is Behaviour behaviour && behaviour.isActiveAndEnabled && (culler.GetType() == switcher ? switcherToken : rendererToken).GetValue(culler) != null)
-                        Native.Call(culler, "RequestUpdateCullingPosition");
+            foreach (var culler in root.GetComponentsInChildren<RendererCuller>(true))
+                if (culler.isActiveAndEnabled) CullingAccess.RefreshRenderer(culler);
+            foreach (var culler in root.GetComponentsInChildren<GameObjectCuller>(true))
+                if (culler.isActiveAndEnabled) CullingAccess.RefreshSwitcher(culler);
             // A simple culler moves its sphere in its own Update, which does not run while the camera has culled it.
-            foreach (var culler in root.GetComponentsInChildren(simple, true))
-                if (cullingSpheres.GetValue(culler) != null) simpleMoved.Invoke(culler, null);
+            foreach (var culler in root.GetComponentsInChildren<SimpleCuller>(true))
+                if (CullingAccess.Spheres(culler) != null) CullingAccess.NotifyTransformChanged(culler);
             RefreshPiles(root);
             // Every culler keeps the radius the scene gives it. A moved part outside a culler's sphere gets a sphere of
             // its own instead, as the plan names it.
@@ -823,24 +770,24 @@ namespace RailroaderScenePatcher {
         // pile's new place in map coordinates with the radius the pile gives it; otherwise the edit fails and is
         // restored, so a moved pile never stays culled at its old place.
         static void RefreshPiles(GameObject root) {
-            if (bulk == null || PileRefusal(root) != null) return;
-            foreach (var pile in root.GetComponentsInChildren(bulk, true)) {
+            if (PileRefusal(root) != null) return;
+            foreach (var pile in root.GetComponentsInChildren<BulkScenery>(true)) {
                 var now = PileAt(pile);
                 if (laidOut.TryGetValue(pile, out var was) && SamePile(was, now)) continue;
-                var token = pile is Behaviour behaviour && behaviour.isActiveAndEnabled ? bulkToken.GetValue(pile) : null;
+                var token = pile.isActiveAndEnabled ? CullingAccess.BulkToken(pile) : null;
                 // A disabled pile, or one whose sphere is gone, registers and lays out at its place when it starts again.
-                if (token == null || (bool)Native.Read(token, "IsRemoved")) { laidOut[pile] = now; continue; }
-                bulkRefresh.Invoke(pile, null);
-                if ((bool)bulkVisible.GetValue(pile)) {
+                if (token == null || token.IsRemoved) { laidOut[pile] = now; continue; }
+                pile.RequestUpdateCullingPosition();
+                if (CullingAccess.BulkVisible(pile)) {
                     var replaced = ColliderMesh(pile);
-                    bulkRebuild.Invoke(pile, null);
+                    pile.Rebuild();
                     if (replaced != null && replaced != ColliderMesh(pile)) UnityEngine.Object.Destroy(replaced);
                 }
-                var index = (int)Native.Read(token, "Index");
-                var all = (BoundingSphere[])managerSpheres.GetValue(Native.Read(token, "Manager"));
-                if (index < 0 || index >= all.Length) throw new InvalidOperationException("The culling sphere of the " + SceneObjectRules.BulkKind(pile.GetType().FullName) + " " + pile.name + " isn't registered.");
+                var index = token.Index;
+                var all = CullingAccess.Spheres(token.Manager);
+                if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("The culling sphere of the " + SceneObjectRules.BulkKind(pile.GetType().FullName) + " " + pile.name + " isn't registered.");
                 var centre = Map(all[index].position, pile.transform);
-                if (Distance(centre, now.Position) > SphereDistance || Math.Abs(all[index].radius - (float)bulkRadius.Invoke(pile, null)) > SameDistance)
+                if (Distance(centre, now.Position) > SphereDistance || Math.Abs(all[index].radius - CullingAccess.BulkCullingRadius(pile)) > SameDistance)
                     throw new InvalidOperationException("The culling sphere of the " + SceneObjectRules.BulkKind(pile.GetType().FullName) + " " + pile.name + " didn't move with it to its new position.");
                 laidOut[pile] = now;
             }

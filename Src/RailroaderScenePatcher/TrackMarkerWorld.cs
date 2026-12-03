@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher {
             TrackMarkerAccess.RequireTrackMarkerMembers();
             TrackGraphAccess.RequireTrackMarkerMembers();
             SceneCoordinates.CheckHooks();
-            NativeCulling.RequireRendererCuller();
+            CullingAccess.RequireRendererCuller();
             // Map labels below a marker are dimmed by the track group of that marker's location; the map builder caches that group when a label registers.
             UiAccess.RequireMapLabels();
         }
@@ -390,7 +390,7 @@ namespace RailroaderScenePatcher {
             if ((NativeInventory.MapPosition(local, moves) - p).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             go.transform.SetPositionAndRotation(local, q);
             foreach (var c in go.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.isActiveAndEnabled))
-                NativeCulling.RefreshRenderer(c);
+                CullingAccess.RefreshRenderer(c);
             Physics.SyncTransforms();
         }
         // The native marker lifecycle registers or removes the marker when the object's activity changes. A marker a

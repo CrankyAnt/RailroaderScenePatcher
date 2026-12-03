@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Game.Mow;
+using Helpers.Culling;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
@@ -17,27 +17,14 @@ namespace RailroaderScenePatcher {
     internal sealed class BridgeWorld : IBridgeWorld {
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
-        readonly Type culler, trestle, scenery;
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
-        readonly Dictionary<GameObject, Component[]> trestles = new Dictionary<GameObject, Component[]>();
+        readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
         internal BridgeWorld() {
-            culler = Native.Type(BoardScene.CullerType);
-            trestle = Native.Type(TrestleType); scenery = Native.Type(SceneryType);
-            if (!SceneCoordinates.Available || culler == null || trestle == null || scenery == null) throw new InvalidOperationException("Bridge prerequisites unavailable");
+            if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
             SceneCoordinates.CheckHooks();
-            if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null) throw new MissingMethodException("Culling refresh unavailable");
-            foreach (var field in new[] { "controlPoints", "_beamMatrices", "_hasGenerated" }) if (FieldOf(trestle, field) == null) throw new MissingFieldException(TrestleType, field);
-            foreach (var field in new[] { "segmentIds", "entries" }) if (FieldOf(scenery, field) == null) throw new MissingFieldException(SceneryType, field);
+            SceneryAccess.RequireTrestleMembers();
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        static FieldInfo FieldOf(Type type, string name) {
-            for (var t = type; t != null; t = t.BaseType) { var f = t.GetField(name, Native.Flags | BindingFlags.DeclaredOnly); if (f != null) return f; }
-            return null;
-        }
-        static object Field(object owner, string name) {
-            var field = FieldOf(owner.GetType(), name) ?? throw new MissingFieldException(owner.GetType().FullName, name);
-            return field.GetValue(owner);
-        }
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static bool IsSupported(GameObject g) => Loaded(g) && NativeSceneObjects.IsBridge(g);
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
@@ -52,10 +39,10 @@ namespace RailroaderScenePatcher {
         // Why the object does not conform to the supported bridge pattern, or null. Shared with the inventory.
         internal static Refusal PatternRefusal(GameObject bridge) {
             if (bridge == null || !IsSupported(bridge)) return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
-            var cullerType = Native.Type(BoardScene.CullerType);
             // The root itself may be inactive through an explicit disable; its parents and root culler may not.
             if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy) return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
-            if (cullerType == null || !(bridge.GetComponent(cullerType) is Behaviour rootCuller) || !rootCuller.enabled) return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
+            var rootCuller = bridge.GetComponent<RendererCuller>();
+            if (rootCuller == null || !rootCuller.enabled) return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
             var components = bridge.GetComponentsInChildren<Component>(true);
             if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script in the bridge hierarchy");
             var owned = components.FirstOrDefault(c => { var n = c.GetType().FullName ?? ""; return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType; });
@@ -63,11 +50,11 @@ namespace RailroaderScenePatcher {
             if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported");
             if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
             // Native construction control may switch bridge parts, never the root that an explicit disable owns.
-            foreach (var controller in Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && Loaded(c.gameObject) && c.GetType().FullName == SceneryType)) {
-                if (!(Field(controller, "entries") is IEnumerable entries)) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
-                foreach (var entry in entries) {
-                    if (entry == null || !(Field(entry, "targets") is GameObject[] targets)) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
-                    if (targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform))) return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
+            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject))) {
+                if (controller.entries == null) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
+                foreach (var entry in controller.entries) {
+                    if (entry.targets == null) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
+                    if (entry.targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform))) return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
                 }
             }
             return null;
@@ -113,14 +100,14 @@ namespace RailroaderScenePatcher {
             return (c.bounds.center - c.transform.TransformPoint(center)).magnitude <= 0.01f;
         }
         string SeparateScenery(GameObject bridge) {
-            if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = NearbyTrestles(bridge.transform.position));
+            if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
             var text = new StringBuilder(DescribeTrestles(selected));
             // Construction-scenery controllers that reference the bridge: their placement and configuration.
-            foreach (var controller in Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && Loaded(c.gameObject) && c.GetType().FullName == SceneryType).OrderBy(c => c.GetInstanceID())) {
+            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
                 var description = new StringBuilder(); var references = false;
-                foreach (var entry in (IEnumerable)Field(controller, "entries")) {
-                    var targets = (GameObject[])Field(entry, "targets");
-                    description.Append(" entry=").Append(Field(entry, "trackConstructionState")).Append('/').Append(Field(entry, "condition")).Append(':')
+                foreach (var entry in controller.entries) {
+                    var targets = entry.targets;
+                    description.Append(" entry=").Append(entry.trackConstructionState).Append('/').Append(entry.condition).Append(':')
                         .Append(String.Join(",", targets.Select(g => g == null ? "null" : g.GetInstanceID().ToString(CultureInfo.InvariantCulture))));
                     references |= targets.Any(g => g != null && g.transform.IsChildOf(bridge.transform));
                 }
@@ -128,37 +115,37 @@ namespace RailroaderScenePatcher {
                 var t = controller.transform;
                 text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(BoardScene.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
                     .Append(" active=").Append(controller.gameObject.activeSelf).Append(" enabled=").Append(controller.enabled)
-                    .Append(" segments=").Append(String.Join(",", (string[])Field(controller, "segmentIds") ?? new string[0])).Append(description).AppendLine();
+                    .Append(" segments=").Append(String.Join(",", controller.segmentIds ?? Array.Empty<string>())).Append(description).AppendLine();
             }
             return text.ToString();
         }
         // The placement, activity, control points and generated beams of generated trestles, one line each.
-        internal static string DescribeTrestles(IEnumerable<Component> selected) {
+        internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
             var text = new StringBuilder();
             foreach (var c in selected) {
                 if (c == null) { text.AppendLine("trestle destroyed"); continue; }
                 var t = c.transform;
                 text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(BoardScene.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
                     .Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation)).Append(' ').Append(V(t.localScale))
-                    .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(((Behaviour)c).enabled)
-                    .Append(" generated=").Append(Field(c, "_hasGenerated"));
-                if (Field(c, "controlPoints") is IEnumerable points) foreach (var point in points) text.Append(" point=").Append(point == null ? "null" : V((Vector3)Field(point, "position")) + "/" + Q((Quaternion)Field(point, "rotation")));
+                    .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(c.enabled)
+                    .Append(" generated=").Append(SceneryAccess.HasGenerated(c));
+                if (c.controlPoints != null) foreach (var point in c.controlPoints) text.Append(" point=").Append(point == null ? "null" : V(point.position) + "/" + Q(point.rotation));
                 var matrices = new StringBuilder(); var count = 0;
-                if (Field(c, "_beamMatrices") is IEnumerable beams) foreach (Matrix4x4 m in beams) { for (var i = 0; i < 16; i++) matrices.Append(F(m[i])).Append(','); matrices.Append(';'); count++; }
+                var beams = SceneryAccess.BeamMatrices(c);
+                if (beams != null) foreach (var m in beams) { for (var i = 0; i < 16; i++) matrices.Append(F(m[i])).Append(','); matrices.Append(';'); count++; }
                 using (var sha = SHA256.Create()) text.Append(" beams=").Append(count).Append(' ').Append(BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(matrices.ToString()))).Replace("-", ""));
                 text.AppendLine();
             }
             return text.ToString();
         }
         // The generated trestles within 250 m of a point, or whose control points lie there.
-        internal static Component[] TrestlesNear(Type trestle, Vector3 center) =>
-            Resources.FindObjectsOfTypeAll(trestle).OfType<Component>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
-        Component[] NearbyTrestles(Vector3 center) => TrestlesNear(trestle, center);
+        internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>
+            Resources.FindObjectsOfTypeAll<AutoTrestle.AutoTrestle>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
         // Distances in world space equal distances in map space under the floating origin.
-        static bool Near(Component c, Vector3 center) {
+        static bool Near(AutoTrestle.AutoTrestle c, Vector3 center) {
             if ((c.transform.position - center).magnitude <= TrestleRadius) return true;
-            if (!(Field(c, "controlPoints") is IEnumerable points)) return false;
-            foreach (var point in points) if (point != null && (c.transform.TransformPoint((Vector3)Field(point, "position")) - center).magnitude <= TrestleRadius) return true;
+            if (c.controlPoints == null) return false;
+            foreach (var point in c.controlPoints) if (point != null && (c.transform.TransformPoint(point.position) - center).magnitude <= TrestleRadius) return true;
             return false;
         }
         public void SetActive(object target, bool active) {
@@ -175,8 +162,8 @@ namespace RailroaderScenePatcher {
             if ((SceneCoordinates.CheckedMap(local) - position).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
             bridge.transform.SetPositionAndRotation(local, rotation);
             // An inactive culler holds no culling sphere; it registers at the current placement when it is enabled.
-            foreach (var c in bridge.GetComponentsInChildren(culler, true).OfType<Behaviour>().Where(c => c.enabled && c.gameObject.activeInHierarchy))
-                Native.Call(c, "RequestUpdateCullingPosition");
+            foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
+                c.RequestUpdateCullingPosition();
             // Physics reads moved static colliders at the next simulation step; synchronise now so queries and checks agree.
             Physics.SyncTransforms();
         }

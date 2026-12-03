@@ -2,9 +2,20 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using Effects;
+using Game;
+using Game.Mow;
+using Game.Progression;
+using Helpers;
+using Helpers.Culling;
 using RailroaderScenePatcher.Core;
+using RollingStock.Controls;
+using Track;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -62,12 +73,9 @@ namespace RailroaderScenePatcher {
         // in something a mod added to the crossing is not among them, as the copy does not hold it. The crossing is a
         // crossing controller's object or the crossing object of a crossing without signals; no other source that can
         // be duplicated holds a pad below it.
-        static List<Component> Pads(GameObject crossing) {
-            var marker = Native.Type(TrackMarkerWorld.MarkerType);
-            if (marker == null) return new List<Component>();
-            return crossing.GetComponentsInChildren(marker, true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
-        }
-        static bool IsPad(Component marker) => TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder) != null;
+        static List<TrackMarker> Pads(GameObject crossing) =>
+            crossing.GetComponentsInChildren<TrackMarker>(true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
+        static bool IsPad(TrackMarker marker) => marker.GetComponent<TrackCurveMeshBuilder>() != null;
         public IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
         public double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
             var root = ((GameObject)crossing).transform;
@@ -83,9 +91,7 @@ namespace RailroaderScenePatcher {
         public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
         public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() {
-            var type = Native.Type(ControllerType);
-            if (type == null) yield break;
-            var controllers = Resources.FindObjectsOfTypeAll(type).OfType<Component>()
+            var controllers = Resources.FindObjectsOfTypeAll<GradeCrossingController>()
                 .Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded)
                 .Select(c => c.gameObject).Distinct()
                 .GroupBy(go => (Scene: go.scene.name, Path: BoardScene.PathOf(go.transform)));
@@ -93,7 +99,7 @@ namespace RailroaderScenePatcher {
                 var count = group.Count();
                 foreach (var go in group) {
                     var key = count > 1 ? TargetKeyCache.Of(go) : null;
-                    var identity = TargetKeys.For(group.Key.Scene, group.Key.Path, ControllerType, key?.MarkerId, key?.MapPosition, count, CrossingCoverageScene.Structure);
+                    var identity = TargetKeys.For(group.Key.Scene, group.Key.Path, CrossingCoverageScene.ComponentType, key?.MarkerId, key?.MapPosition, count, CrossingCoverageScene.Structure);
                     var position = NativeInventory.MapPosition(go.transform);
                     yield return (identity, new double[] { position.x, position.y, position.z });
                 }
@@ -102,8 +108,7 @@ namespace RailroaderScenePatcher {
         public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
             var from = source as GameObject;
             var controller = destination as GameObject;
-            var type = Native.Type(ControllerType);
-            if (controller == null || type == null || controller.GetComponents(type).Length != 1)
+            if (controller == null || controller.GetComponents<GradeCrossingController>().Length != 1)
                 throw new InvalidOperationException("The recorded crossing controller is unavailable.");
             var problem = CrossingDeviceWorld.MastProblem(from);
             if (problem != null) throw new InvalidOperationException(problem);
@@ -177,18 +182,18 @@ namespace RailroaderScenePatcher {
                 var bell = SourceBell(from, made);
                 Prepare(from, made);
                 StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
-                var boundPads = locations == null ? new List<Component>() : Pads(made);
+                var boundPads = locations == null ? new List<TrackMarker>() : Pads(made);
                 for (var i = 0; i < boundPads.Count; i++) BindPad(boundPads[i].gameObject, locations[i]);
                 OwnGlobalIds(made, identity.Path);
                 // A scene marker takes its own marker ID before it starts: under its source's ID its start would replace
                 // the source's registration in the track graph, which holds one entry per ID and segment.
                 if (markerId != null) {
-                    var marker = made.GetComponent(Native.Type(TrackMarkerWorld.MarkerType)) ?? throw new InvalidOperationException("The source of this mod object has no track marker for its marker ID.");
-                    SetMarkerId(marker, markerId);
+                    var marker = made.GetComponent<TrackMarker>() ?? throw new InvalidOperationException("The source of this mod object has no track marker for its marker ID.");
+                    marker.id = markerId;
                     if (IsPad(marker)) {
                         ClearPadMesh(marker);
                         if (padLocation != null) BindPad(made, padLocation);
-                        else Unbind(marker);
+                        else marker.Location = null;
                     }
                 }
                 // Entering its parent starts its components, at its placement.
@@ -225,7 +230,6 @@ namespace RailroaderScenePatcher {
             world.SetLocation(pad, PadDistance.Along(location.Segment, fromA, lengths[0]));
         }
 
-
         // The model and build of an object: its components and the components of its parts in hierarchy order, with the
         // meshes and materials they show, by asset name. Names of objects are left out: identical objects carry the
         // names of their places. Below a prop instance nothing is read: the game loads that model itself, named by the
@@ -235,11 +239,11 @@ namespace RailroaderScenePatcher {
             var from = source as GameObject;
             if (from == null) return null;
             try {
-                var text = new System.Text.StringBuilder();
+                var text = new StringBuilder();
                 var count = Describe(from.transform, 0, text);
-                using (var sha = System.Security.Cryptography.SHA256.Create()) {
-                    var digest = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text.ToString()));
-                    return BuildVersion + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + BitConverter.ToString(digest, 0, 16).Replace("-", "").ToLowerInvariant();
+                using (var sha = SHA256.Create()) {
+                    var digest = sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()));
+                    return BuildVersion + count.ToString(CultureInfo.InvariantCulture) + ":" + BitConverter.ToString(digest, 0, 16).Replace("-", "").ToLowerInvariant();
                 }
             } catch (Exception e) {
                 PatcherLog.Debug("Couldn't read the model and build of the mod object's source: " + PatcherLog.Reason(e, useBaseException: true));
@@ -247,7 +251,7 @@ namespace RailroaderScenePatcher {
             }
         }
         const string BuildVersion = "v1:";
-        static int Describe(Transform t, int depth, System.Text.StringBuilder text) {
+        static int Describe(Transform t, int depth, StringBuilder text) {
             text.Append(depth).Append('|');
             var prop = false;
             foreach (var component in t.GetComponents<Component>()) {
@@ -257,7 +261,7 @@ namespace RailroaderScenePatcher {
                 if (component is MeshFilter filter) text.Append('=').Append(AssetName(filter.sharedMesh));
                 else if (component is SkinnedMeshRenderer skinned) text.Append('=').Append(AssetName(skinned.sharedMesh));
                 if (component is Renderer renderer) { text.Append('='); foreach (var material in renderer.sharedMaterials) text.Append(AssetName(material)).Append(','); }
-                if (type == PropInstanceType) { prop = true; text.Append('=').Append(Field(component, "identifier")?.GetValue(component) as string); }
+                if (component is PropInstance propInstance) { prop = true; text.Append('=').Append(propInstance.identifier); }
                 text.Append(';');
             }
             text.Append('\n');
@@ -281,15 +285,14 @@ namespace RailroaderScenePatcher {
         static bool MadeWhileRunning(Transform child) {
             var go = child.gameObject;
             if ((go.hideFlags & HideFlags.DontSave) != 0) return true;
-            var type = Native.Type(ControllerType); var parent = child.parent;
-            var controller = type == null || parent == null ? null : parent.GetComponent(type);
-            return controller != null && (type.GetField("_bellPlayer", Native.Flags)?.GetValue(controller) as Component)?.gameObject == go;
+            var parent = child.parent;
+            var controller = parent == null ? null : parent.GetComponent<GradeCrossingController>();
+            return controller != null && CrossingAccess.BellPlayer(controller)?.gameObject == go;
         }
         // The number of objects Describe reads below and at the object, without building the description.
         static int Size(Transform t, Dictionary<Transform, int> sizes) {
             var count = 1;
-            var prop = false;
-            foreach (var component in t.GetComponents<Component>()) if (component != null && component.GetType().FullName == PropInstanceType) { prop = true; break; }
+            var prop = t.GetComponent<PropInstance>() != null;
             for (var i = 0; i < t.childCount; i++) { var below = Size(t.GetChild(i), sizes); if (!prop && !MadeWhileRunning(t.GetChild(i))) count += below; }
             sizes[t] = count;
             return count;
@@ -299,14 +302,14 @@ namespace RailroaderScenePatcher {
         public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) {
             if (source == null || build == null || !build.StartsWith(BuildVersion, StringComparison.Ordinal)) return Array.Empty<SourceInstance>();
             var sizeText = build.Substring(BuildVersion.Length).Split(':')[0];
-            if (!Int32.TryParse(sizeText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var size)) return Array.Empty<SourceInstance>();
+            if (!Int32.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var size)) return Array.Empty<SourceInstance>();
             return Loaded(source, (go, objects) => objects == size && BuildOf(go) == build);
         }
         // Every loaded object of the source's scene with its component, whatever its build, in the same fixed order.
         public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => source == null ? Array.Empty<SourceInstance>() : Loaded(source, (go, objects) => true);
         IReadOnlyList<SourceInstance> Loaded(TargetIdentity source, Func<GameObject, int, bool> keep) {
             var found = new List<KeyValuePair<Transform, string>>();
-            var component = Native.Type(source.Component);
+            var component = SceneryAccess.ResolveComponentType(source.Component);
             if (component == null) return Array.Empty<SourceInstance>();
             for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
                 var loaded = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -324,17 +327,11 @@ namespace RailroaderScenePatcher {
             return found.OrderBy(p => p.Value, StringComparer.Ordinal).ThenBy(p => p.Key.GetSiblingIndex()).Select(p => new SourceInstance(p.Value, p.Key.gameObject)).ToArray();
         }
 
-        const string ControllerType = CrossingCoverageScene.ComponentType, SpanType = "Track.TrackSpan";
-        static void SetMarkerId(Component marker, string id) =>
-            (marker.GetType().GetField("id", Native.Flags) ?? throw new MissingFieldException(TrackMarkerWorld.MarkerType, "id")).SetValue(marker, id);
-        // Clears the copy's inherited location through the marker's own setter.
-        static void Unbind(Component marker) {
-            (marker.GetType().GetProperty("Location", Native.Flags) ?? throw new MissingMemberException(TrackMarkerWorld.MarkerType, "Location")).SetValue(marker, null, null);
-        }
         // Discards the mesh the source's builder generated along the source's track.
-        static void ClearPadMesh(Component marker) {
-            var builder = TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.PadBuilder);
-            if (builder == null || !(TrackMarkerWorld.Field(builder, "meshContainer") is Transform container) || container == null) return;
+        static void ClearPadMesh(TrackMarker marker) {
+            var builder = marker.GetComponent<TrackCurveMeshBuilder>();
+            var container = CrossingAccess.MeshContainer(builder);
+            if (container == null) return;
             for (var child = container.childCount - 1; child >= 0; child--) UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
         }
         // The copy's object at the place in the hierarchy where the source has the item, or null.
@@ -348,10 +345,9 @@ namespace RailroaderScenePatcher {
         // The copy of the bell player that the source's crossing controller made beneath itself when it started
         // (GradeCrossingController.CreateBellPlayer), or null. The copy's controller makes its own when it starts.
         static GameObject SourceBell(GameObject from, GameObject made) {
-            var type = Native.Type(ControllerType);
-            var controller = type == null ? null : from.GetComponent(type);
+            var controller = from.GetComponent<GradeCrossingController>();
             if (controller == null) return null;
-            var player = type.GetField("_bellPlayer", Native.Flags)?.GetValue(controller) as Component;
+            var player = CrossingAccess.BellPlayer(controller);
             if (player == null || !player.transform.IsChildOf(from.transform) || player.transform == from.transform) return null;
             var twin = TwinOf(from.transform, player.transform, made.transform);
             return twin == null || twin.name != player.name ? null : twin.gameObject;
@@ -362,19 +358,18 @@ namespace RailroaderScenePatcher {
         // it is bound. Empty for any other object. The placing ghost keeps the generated surface as a visual.
         internal static List<GameObject> NotHeld(GameObject root, bool includePadMeshes = false) {
             var left = new List<GameObject>();
-            var markerType = Native.Type(TrackMarkerWorld.MarkerType);
-            if (root == null || markerType == null) return left;
-            var controllerType = Native.Type(ControllerType);
-            var markers = root.GetComponentsInChildren(markerType, true).Where(m => m != null).ToArray();
+            if (root == null) return left;
+            var markers = root.GetComponentsInChildren<TrackMarker>(true).Where(m => m != null).ToArray();
             var pads = markers.Where(IsPad).ToArray();
-            if ((controllerType == null || root.GetComponent(controllerType) == null) && pads.Length == 0) return left;
+            if (root.GetComponent<GradeCrossingController>() == null && pads.Length == 0) return left;
             foreach (var marker in markers) if (marker.gameObject != root && !IsPad(marker)) left.Add(marker.gameObject);
             foreach (var node in root.GetComponentsInChildren<Transform>(true))
                 if (node != root.transform && ModObjects.IsPath(node.name)) left.Add(node.gameObject);
             if (includePadMeshes) return left;
             foreach (var pad in pads) {
-                var builder = TrackMarkerWorld.Get(pad.gameObject, TrackMarkerWorld.PadBuilder);
-                if (builder != null && TrackMarkerWorld.Field(builder, "meshContainer") is Transform container && container != null)
+                var builder = pad.GetComponent<TrackCurveMeshBuilder>();
+                var container = CrossingAccess.MeshContainer(builder);
+                if (container != null)
                     for (var child = 0; child < container.childCount; child++) left.Add(container.GetChild(child).gameObject);
             }
             return left;
@@ -388,20 +383,15 @@ namespace RailroaderScenePatcher {
         // and separately duplicated masts stay with the source, as does the source controller's bell player. Each pad of the copy takes the
         // marker ID given for it and no track location. Nothing here runs for a source that is no crossing.
         static void StandAlone(GameObject made, GameObject sourceBell, IReadOnlyList<string> partMarkerIds) {
-            var controllerType = Native.Type(ControllerType);
-            var controller = controllerType == null ? null : made.GetComponent(controllerType);
+            var controller = made.GetComponent<GradeCrossingController>();
             // A crossing without signals has no controller: its crossing object holds its pads.
             if (controller == null && Pads(made).Count == 0) {
                 if (partMarkerIds.Count != 0) throw new InvalidOperationException(ModObjects.PartMarkerIdCount(0, partMarkerIds.Count));
                 return;
             }
-            if (controller != null) {
-                var sets = controllerType.GetField("circuitSets", Native.Flags) ?? throw new MissingFieldException(ControllerType, "circuitSets");
-                sets.SetValue(controller, Activator.CreateInstance(sets.FieldType));
-            }
+            if (controller != null) controller.circuitSets = new List<GradeCrossingController.CircuitSet>();
             var leaving = new List<GameObject>();
-            var spanType = Native.Type(SpanType) ?? throw new InvalidOperationException("The track span type is unavailable.");
-            foreach (var span in made.GetComponentsInChildren(spanType, true)) {
+            foreach (var span in made.GetComponentsInChildren<TrackSpan>(true)) {
                 // A span stands on an object of its own; one that shares its object leaves alone.
                 var go = span.gameObject;
                 if (go == made || go.transform.childCount != 0 || go.GetComponents<Component>().Length != 2) UnityEngine.Object.DestroyImmediate(span);
@@ -411,18 +401,11 @@ namespace RailroaderScenePatcher {
             if (sourceBell != null) leaving.Add(sourceBell);
             foreach (var go in leaving) if (go != null) UnityEngine.Object.DestroyImmediate(go);
             // A game-object culler switches the objects on its list; what left the copy leaves the list.
-            var cullerType = Native.Type(CullerTypes.GameObjectCuller);
-            if (cullerType != null) foreach (var culler in made.GetComponentsInChildren(cullerType, true)) {
-                var field = Field(culler, "gameObjects");
-                if (!(field?.GetValue(culler) is System.Collections.IList list)) continue;
-                var kept = list.Cast<object>().Where(item => item as UnityEngine.Object != null).ToArray();
-                if (kept.Length == list.Count) continue;
-                if (list is Array) { var array = Array.CreateInstance(field.FieldType.GetElementType(), kept.Length); kept.CopyTo(array, 0); field.SetValue(culler, array); }
-                else { list.Clear(); foreach (var item in kept) list.Add(item); }
-            }
+            foreach (var culler in made.GetComponentsInChildren<GameObjectCuller>(true))
+                culler.gameObjects?.RemoveAll(item => item == null);
             var pads = Pads(made);
             if (pads.Count != partMarkerIds.Count) throw new InvalidOperationException(ModObjects.PartMarkerIdCount(pads.Count, partMarkerIds.Count));
-            for (var i = 0; i < pads.Count; i++) { SetMarkerId(pads[i], partMarkerIds[i]); Unbind(pads[i]); ClearPadMesh(pads[i]); }
+            for (var i = 0; i < pads.Count; i++) { pads[i].id = partMarkerIds[i]; pads[i].Location = null; ClearPadMesh(pads[i]); }
         }
         // A key-value object with a global ID registers under that ID while it is enabled, and the game keeps its
         // values under the ID in the save and between the peers of a multiplayer game (GlobalKeyValueObject.OnEnable,
@@ -430,13 +413,10 @@ namespace RailroaderScenePatcher {
         // such object of the copy takes an ID of its own before it starts, so the copy never shares that state with
         // its source and never removes the source's registration.
         static void OwnGlobalIds(GameObject made, string path) {
-            var type = Native.Type(CommandBand.GlobalKeyValueObject);
-            if (type == null) return;
-            var id = type.GetField("globalObjectId", Native.Flags) ?? throw new MissingFieldException(CommandBand.GlobalKeyValueObject, "globalObjectId");
-            foreach (var global in made.GetComponentsInChildren(type, true)) id.SetValue(global, ModObjects.OwnGlobalId(id.GetValue(global) as string, path));
+            foreach (var global in made.GetComponentsInChildren<GlobalKeyValueObject>(true))
+                global.globalObjectId = ModObjects.OwnGlobalId(global.globalObjectId, path);
         }
-        const string PropInstanceType = "Helpers.PropInstance", NightLightType = "Effects.NightLightController", OriginTargetType = "Helpers.WorldTransformerTarget";
-        static FieldInfo Field(Component component, string name) => component.GetType().GetField(name, Native.Flags);
+        const string OriginTargetType = "Helpers.WorldTransformerTarget";
         // Brings the copy, still inactive below the holder, to the state a scene object has before the game starts it.
         // A copy takes what the game made of its source while it ran: renderers and objects a culler hid because the
         // camera is far from the source, a light the night light controller dimmed, and the model a prop instance
@@ -456,56 +436,50 @@ namespace RailroaderScenePatcher {
             // A renderer culler keeps only the renderers that are enabled when it starts: the ones its source culler
             // switched off are switched on again in the copy.
             Step("renderer cullers", () => {
-                void Restore(Component culler) {
-                    if (!(Field(culler, "_cullRenderers")?.GetValue(culler) is Renderer[] held)) return;
+                void Restore(RendererCuller culler) {
+                    var held = CullingAccess.Renderers(culler);
+                    if (held == null) return;
                     foreach (var renderer in held) if (Twin(renderer) is Renderer twin) twin.enabled = true;
                 }
                 for (var i = 0; i < copies.Length; i++) {
-                    if (TypeOf(copies[i]) != CullerTypes.RendererCuller) continue;
-                    if (paired) Restore(sources[i]);
+                    if (!(copies[i] is RendererCuller)) continue;
+                    if (paired) Restore((RendererCuller)sources[i]);
                     else foreach (var renderer in copies[i].GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
                 }
                 // A part can leave its group's culler behind. Restore only the renderers that culler held within the
                 // source. Renderers that were already disabled when the culler started are absent from its list.
-                var cullerType = Native.Type(CullerTypes.RendererCuller);
-                if (paired && cullerType != null)
+                if (paired)
                     for (var parent = from.transform.parent; parent != null; parent = parent.parent)
-                        foreach (var culler in parent.GetComponents(cullerType)) Restore(culler);
+                        foreach (var culler in parent.GetComponents<RendererCuller>()) Restore(culler);
             });
             // A game-object culler switches the objects on its list, and a simple culler its own object: each is on
             // until its culler in the copy decides.
             Step("object cullers", () => {
                 foreach (var culler in copies) {
-                    if (TypeOf(culler) == CullerTypes.GameObjectCuller && Field(culler, "gameObjects")?.GetValue(culler) is System.Collections.IEnumerable listed)
-                        foreach (var item in listed) if (item is GameObject switched && switched != null && switched.transform.IsChildOf(made.transform)) switched.SetActive(true);
-                    if (TypeOf(culler) == CullerTypes.SimpleCuller) culler.gameObject.SetActive(true);
+                    if (culler is GameObjectCuller switcher && switcher.gameObjects != null)
+                        foreach (var switched in switcher.gameObjects) if (switched != null && switched.transform.IsChildOf(made.transform)) switched.SetActive(true);
+                    if (culler is SimpleCuller) culler.gameObject.SetActive(true);
                 }
             });
             // The night light controller takes the light's intensity at its start as the full intensity.
             Step("night lights", () => {
                 for (var i = 0; paired && i < copies.Length; i++) {
-                    if (TypeOf(copies[i]) != NightLightType) continue;
-                    if (Field(copies[i], "light")?.GetValue(copies[i]) is Light light && light != null && Field(sources[i], "_lightIntensityMultiplier")?.GetValue(sources[i]) is float full) light.intensity = full;
+                    if (!(copies[i] is NightLightController copyLight) || !(sources[i] is NightLightController sourceLight)) continue;
+                    if (copyLight.light != null && SceneryAccess.TryLightIntensityMultiplier(sourceLight, out var full)) copyLight.light.intensity = full;
                 }
             });
             // A copy takes no game role of its source: a milepost copy is never the origin of its prefix.
             Step("game roles", () => {
-                foreach (var copy in copies) {
-                    if (copy == null) continue;
-                    foreach (var field in ModObjects.NotCopied.Where(f => f.Key == TypeOf(copy)))
-                        if (Field(copy, field.Value) is FieldInfo info && info.FieldType == typeof(bool)) info.SetValue(copy, false);
-                        else throw new MissingFieldException(field.Key, field.Value);
-                }
+                foreach (var copy in copies) SceneryAccess.ClearNotCopiedRoleFlags(copy);
             });
             // The copy moves with the origin through its parent; a registration of its own would shift it twice.
             Step("origin targets", () => { foreach (var target in copies) if (TypeOf(target) == OriginTargetType) UnityEngine.Object.DestroyImmediate(target); });
             // A prop instance loads its model itself: the copied model goes, and the copy keeps the source's styles.
             Step("prop instances", () => {
                 for (var i = 0; i < copies.Length; i++) {
-                    if (TypeOf(copies[i]) != PropInstanceType) continue;
-                    var styles = copies[i].GetType().GetProperty("PlacementStyles", Native.Flags);
-                    if (paired && styles != null && styles.CanWrite) styles.SetValue(copies[i], styles.GetValue(sources[i]));
-                    var prop = copies[i].transform;
+                    if (!(copies[i] is PropInstance copyProp)) continue;
+                    if (paired && sources[i] is PropInstance sourceProp) copyProp.PlacementStyles = sourceProp.PlacementStyles;
+                    var prop = copyProp.transform;
                     for (var child = prop.childCount - 1; child >= 0; child--) UnityEngine.Object.DestroyImmediate(prop.GetChild(child).gameObject);
                 }
             });
@@ -521,42 +495,40 @@ namespace RailroaderScenePatcher {
         // (TrackConstructionMilestone). A map feature also sets gameObjectsEnableOnUnlock by whether it is unlocked
         // (MapFeatureManager.UpdateFeatureForUnlocked), a progression controller its two lists by its progression state
         // (ProgressionEntityObjectController), and a map object activation its own object by its unlock key.
-        const string MapFeatureType = GroupWorld.MapFeatureType, ProgressionType = GroupWorld.ProgressionControllerType, MapObjectActivationType = SceneObjectRules.MapObject;
-        static IEnumerable<object> Items(object list) => list as System.Collections.IEnumerable == null ? Enumerable.Empty<object>() : ((System.Collections.IEnumerable)list).Cast<object>();
-        static object Member(object owner, string name) {
-            var field = owner.GetType().GetField(name, Native.Flags) ?? throw new MissingFieldException(owner.GetType().FullName, name);
-            return field.GetValue(owner);
-        }
         // A mod object stands built and active from its placement, whatever the progression and the construction state,
         // and no switch of the game ever sets it: every object of the copy that a switch names takes the activity it has
         // with all track complete, every feature unlocked and every progression enabled, and the switches inside the
         // copy, whose lists Unity pointed at the copy's own objects, are removed. Switches elsewhere keep naming the source.
         // twin gives the copy's object for an object of the source, or null.
         static void StandBuilt(GameObject from, GameObject made, Func<GameObject, GameObject> twin) {
-            GameObject Copied(object item, bool inside) {
-                if (!(item is GameObject target) || target == null) return null;
+            GameObject Copied(GameObject target, bool inside) {
+                if (target == null) return null;
                 if (inside) return target.transform.IsChildOf(made.transform) ? target : null;
                 return target.transform.IsChildOf(from.transform) ? twin(target) ?? throw new InvalidOperationException("Couldn't find a match for " + target.name + " in the mod object.") : null;
             }
-            void Set(object list, bool inside, bool active) { foreach (var item in Items(list)) Copied(item, inside)?.SetActive(active); }
-            IEnumerable<Component> Switches(string type, bool inside) {
-                var found = Native.Type(type);
-                if (found == null) return Enumerable.Empty<Component>();
-                return inside ? made.GetComponentsInChildren(found, true)
-                    : Resources.FindObjectsOfTypeAll(found).OfType<Component>().Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded && !c.transform.IsChildOf(made.transform));
+            void Set(IEnumerable<GameObject> list, bool inside, bool active) {
+                if (list == null) return;
+                foreach (var item in list) Copied(item, inside)?.SetActive(active);
             }
+            IEnumerable<T> Switches<T>(bool inside) where T : Component =>
+                inside ? made.GetComponentsInChildren<T>(true)
+                : Resources.FindObjectsOfTypeAll<T>().Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded && !c.transform.IsChildOf(made.transform));
             foreach (var inside in new[] { false, true }) {
-                foreach (var controller in Switches(SceneObjectRules.ConstructionController, inside))
-                    foreach (var entry in Items(Member(controller, "entries")))
-                        Set(Member(entry, "targets"), inside, ConstructionSegmentRule.ShownWhenComplete(Member(entry, "condition")?.ToString(), Convert.ToInt32(Member(entry, "trackConstructionState"))));
-                foreach (var feature in Switches(MapFeatureType, inside)) Set(Member(feature, "gameObjectsEnableOnUnlock"), inside, true);
-                foreach (var controller in Switches(ProgressionType, inside)) {
-                    Set(Member(controller, "activeOnProgressionEnabled"), inside, true);
-                    Set(Member(controller, "inactiveOnProgressionEnabled"), inside, false);
+                foreach (var controller in Switches<TrackConstructionScenery>(inside))
+                    if (controller.entries != null)
+                        foreach (var entry in controller.entries)
+                            Set(entry.targets, inside, ConstructionSegmentRule.ShownWhenComplete(entry.condition.ToString(), (int)entry.trackConstructionState));
+                foreach (var feature in Switches<MapFeature>(inside)) Set(feature.gameObjectsEnableOnUnlock, inside, true);
+                foreach (var controller in Switches<ProgressionEntityObjectController>(inside)) {
+                    if (!SceneryAccess.HasProgressionLists) throw new MissingFieldException(typeof(ProgressionEntityObjectController).FullName, "activeOnProgressionEnabled");
+                    Set(SceneryAccess.ActiveOnProgressionEnabled(controller), inside, true);
+                    Set(SceneryAccess.InactiveOnProgressionEnabled(controller), inside, false);
                 }
             }
-            foreach (var type in new[] { SceneObjectRules.ConstructionController, MapFeatureType, ProgressionType, MapObjectActivationType })
-                foreach (var own in Switches(type, true)) UnityEngine.Object.DestroyImmediate(own);
+            foreach (var own in Switches<TrackConstructionScenery>(true)) UnityEngine.Object.DestroyImmediate(own);
+            foreach (var own in Switches<MapFeature>(true)) UnityEngine.Object.DestroyImmediate(own);
+            foreach (var own in Switches<ProgressionEntityObjectController>(true)) UnityEngine.Object.DestroyImmediate(own);
+            foreach (var own in Switches<MapObjectActivation>(true)) UnityEngine.Object.DestroyImmediate(own);
             // The copy itself starts active, whatever a switch did to its source.
             if (!made.activeSelf) made.SetActive(true);
         }

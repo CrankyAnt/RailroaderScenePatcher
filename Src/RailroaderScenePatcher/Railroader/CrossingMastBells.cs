@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Reflection.Emit;
 using Audio;
 using HarmonyLib;
@@ -16,7 +15,6 @@ namespace RailroaderScenePatcher {
         const string HookId = "CrankyAnt.RailroaderScenePatcher.CrossingMastBells";
         static readonly Dictionary<Transform, List<Location>> locations = new Dictionary<Transform, List<Location>>();
         static readonly Dictionary<IAudioSource, List<Mirror>> mirrors = new Dictionary<IAudioSource, List<Mirror>>();
-        static readonly FieldInfo bellPlayer = AccessTools.Field(typeof(GradeCrossingController), "_bellPlayer");
         static HarmonyScope hooks;
         static bool active;
 
@@ -76,12 +74,12 @@ namespace RailroaderScenePatcher {
             HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(CrossingMastBells), name);
             try {
                 hooks = HarmonyHost.Install(HookId, patcher => {
-                    if (bellPlayer == null) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
+                    if (!CrossingAccess.HasBellPlayer) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
                     var player = typeof(IntegerLoopingPlayer);
-                    patcher.Patch(AccessTools.Method(player, "PlayNow"), transpiler: Hook(nameof(RouteSchedule)));
-                    patcher.Patch(AccessTools.Method(player, "PlayNext"), transpiler: Hook(nameof(RouteSchedule)));
-                    patcher.Patch(AccessTools.Method(player, "ClearSources"), prefix: Hook(nameof(BeforeClearSources)));
-                    patcher.Patch(AccessTools.Method(AccessTools.TypeByName("Audio.VirtualAudioSource"), nameof(IAudioSource.Stop)), postfix: Hook(nameof(AfterStop)));
+                    patcher.Patch(HarmonyHost.Method(player, "PlayNow", typeof(double)), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(HarmonyHost.Method(player, "PlayNext", typeof(double)), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(HarmonyHost.Method(player, "ClearSources"), prefix: Hook(nameof(BeforeClearSources)));
+                    patcher.Patch(CrossingAccess.VirtualAudioSourceStopMethod(), postfix: Hook(nameof(AfterStop)));
                 });
             } catch (Exception e) {
                 PatcherLog.Warning("The patcher couldn't set up bell playback at crossing masts.", e);
@@ -90,13 +88,13 @@ namespace RailroaderScenePatcher {
 
         static IEnumerable<CodeInstruction> RouteSchedule(IEnumerable<CodeInstruction> instructions) {
             var code = instructions.ToList();
-            var schedule = AccessTools.Method(typeof(IAudioSource), nameof(IAudioSource.PlayScheduled));
+            var schedule = HarmonyHost.Method(typeof(IAudioSource), nameof(IAudioSource.PlayScheduled), typeof(double));
             var calls = code.Where(instruction => instruction.Calls(schedule)).ToArray();
             if (calls.Length != 1) throw new InvalidOperationException("The game's crossing bell scheduling call has changed.");
             var call = calls[0];
             code.Insert(code.IndexOf(call), new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(call));
             call.opcode = OpCodes.Call;
-            call.operand = AccessTools.Method(typeof(CrossingMastBells), nameof(Schedule));
+            call.operand = HarmonyHost.Method(typeof(CrossingMastBells), nameof(Schedule), typeof(IAudioSource), typeof(double), typeof(IntegerLoopingPlayer));
             return code;
         }
 
@@ -109,7 +107,7 @@ namespace RailroaderScenePatcher {
             foreach (var location in group) {
                 if (!location.IsFar) continue;
                 try {
-                    if (ReferenceEquals(bellPlayer.GetValue(location.Controller), player)) location.Play(source, player, playback.Value);
+                    if (ReferenceEquals(CrossingAccess.BellPlayer(location.Controller), player)) location.Play(source, player, playback.Value);
                 }
                 catch (Exception e) { location.Failed(e); }
             }

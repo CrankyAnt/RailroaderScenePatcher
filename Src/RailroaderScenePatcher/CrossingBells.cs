@@ -1,29 +1,34 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using AssetPack.Runtime;
+using Audio;
+using KeyValue.Runtime;
+using Model.Database;
+using Model.Definition;
+using Model.Definition.Data;
 using RailroaderScenePatcher.Core;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
     // A bell definition of the content library, as the bell pattern resolves it.
     internal sealed class BellSource {
         internal string Identifier, Name;
-        internal object Definition;
+        internal ObjectDefinition Definition;
     }
     // A selection follows its controller when Railroader replaces the controller's bell player.
     internal sealed class NativeCrossingBellSelection : MonoBehaviour {
         internal string Identifier;
         internal CancellationTokenSource Cancel;
         internal IDisposable AudioReference;
-        internal UnityEngine.Object Clip;
+        internal AudioClip Clip;
         internal BellFacts Facts;
-        internal Component ConfiguredPlayer;
+        internal IntegerLoopingPlayer ConfiguredPlayer;
         internal object ConfiguredDefaultReference;
         internal Action Refresh;
         void LateUpdate() => Refresh?.Invoke();
@@ -47,54 +52,24 @@ namespace RailroaderScenePatcher {
     // and volume, keeps and later disposes the loaded reference, and sets the player's play field and its key-value object's
     // bell key from the lights state. Locomotive bells (Audio.BellController) load their definition the same way.
     internal sealed class CrossingBells {
-        const string PlayerType = "Audio.IntegerLoopingPlayer", DefinitionType = "Model.Definition.Data.BellDefinition", ObjectDefinitionType = "Model.Definition.Data.ObjectDefinition",
-            ProviderType = "Model.Database.IDefinitionProvider", LibraryType = "Model.Database.IContentLibrary", LocatorType = "Model.Database.AssetLocator",
-            ReferenceType = "Model.Definition.Data.AssetReference", StoreExtensions = "Model.Database.PrefabStoreExtensions", TrainType = "TrainController",
-            OwnerType = "KeyValue.Runtime.KeyValueObject", ClipType = "UnityEngine.AudioClip";
-        readonly Type player, definition, objectDefinition, locator, reference, train, owner, clip;
-        readonly MethodInfo allOfType, tryGet, resolve, load, configure;
-        readonly ConstructorInfo locatorFromReference;
-        readonly FieldInfo controllerPlayer, controllerReference;
         // The bell sources: the identifiers of the bell definitions the game's crossing controllers load.
         internal IReadOnlyList<string> Sources { get; }
-        readonly Type controllerType;
         // Raises a warning with a key, a message and the originator it is about; null logs it to the Unity log.
         internal Action<string, string, string> Warn;
-        internal CrossingBells(Type controller) {
-            controllerType = controller;
-            player = Need(PlayerType); definition = Need(DefinitionType); objectDefinition = Need(ObjectDefinitionType); locator = Need(LocatorType); reference = Need(ReferenceType);
-            train = Need(TrainType); owner = Need(OwnerType); clip = Need(ClipType);
-            var provider = Need(ProviderType); var library = Need(LibraryType);
-            allOfType = provider.GetMethod("AllDefinitionInfosOfType", Native.Flags) ?? throw new MissingMethodException(ProviderType, "AllDefinitionInfosOfType");
-            tryGet = provider.GetMethod("TryGetDefinitionInfo", Native.Flags) ?? throw new MissingMethodException(ProviderType, "TryGetDefinitionInfo");
-            resolve = library.GetMethod("TryResolveAssetReference", Native.Flags) ?? throw new MissingMethodException(LibraryType, "TryResolveAssetReference");
-            load = Need(StoreExtensions).GetMethods(Native.Flags).SingleOrDefault(m => m.Name == "LoadAssetAsync" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3 && m.GetParameters()[1].ParameterType == locator)
-                ?? throw new MissingMethodException(StoreExtensions, "LoadAssetAsync");
-            locatorFromReference = locator.GetConstructor(new[] { reference, typeof(string) }) ?? throw new MissingMethodException(LocatorType, ".ctor");
-            configure = player.GetMethods(Native.Flags).SingleOrDefault(m => m.Name == "Configure" && m.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[] { clip, typeof(float[]), typeof(float) }))
-                ?? throw new MissingMethodException(PlayerType, "Configure");
-            controllerPlayer = Field(controller, "_bellPlayer"); controllerReference = Field(controller, "_audioLoadReference");
-            if (train.GetProperty("Shared", Native.Flags) == null || train.GetProperty("ContentLibrary", Native.Flags) == null) throw new MissingMemberException(TrainType, "Shared or ContentLibrary");
-            var crossingBell = controller.GetField("DefaultCrossingBellIdentifier", Native.Flags);
-            if (crossingBell == null || !crossingBell.IsLiteral || !(crossingBell.GetRawConstantValue() is string identifier) || String.IsNullOrEmpty(identifier)) throw new MissingFieldException(controller.FullName, "DefaultCrossingBellIdentifier");
-            Sources = new[] { identifier };
+        internal CrossingBells() {
+            CrossingAccess.RequireBellMembers();
+            Sources = new[] { CrossingAccess.DefaultCrossingBellId };
         }
-        static Type Need(string name) => Native.Type(name) ?? throw new TypeLoadException(name + " unavailable");
-        static FieldInfo Field(Type type, string name) => type.GetField(name, Native.Flags) ?? throw new MissingFieldException(type.FullName, name);
-        object Library() {
-            var shared = Native.Read(train, "Shared") ?? throw new InvalidOperationException("The train controller is not loaded, so the content library is unavailable");
-            return Native.Read(shared, "ContentLibrary") ?? throw new InvalidOperationException("The content library is unavailable");
+        static IContentLibrary Library() {
+            var shared = TrainController.Shared ?? throw new InvalidOperationException("The train controller is not loaded, so the content library is unavailable");
+            return shared.ContentLibrary ?? throw new InvalidOperationException("The content library is unavailable");
         }
         // Every bell definition the content library holds.
         internal IReadOnlyList<BellSource> All() => All(Library());
-        IReadOnlyList<BellSource> All(object library) {
-            var items = (IEnumerable)allOfType.MakeGenericMethod(definition).Invoke(library, null);
-            return items.Cast<object>().Select(Source).OrderBy(b => b.Identifier, StringComparer.Ordinal).ToList();
-        }
-        static BellSource Source(object item) {
-            var metadata = Native.Read(item, "Metadata");
-            return new BellSource { Identifier = (string)Native.Read(item, "Identifier"), Definition = Native.Read(item, "Definition"), Name = metadata == null ? null : Native.Read(metadata, "Name") as string };
-        }
+        static IReadOnlyList<BellSource> All(IContentLibrary library) =>
+            library.AllDefinitionInfosOfType<BellDefinition>().Select(Source).OrderBy(b => b.Identifier, StringComparer.Ordinal).ToList();
+        static BellSource Source<T>(TypedContainerItem<T> item) where T : ObjectDefinition =>
+            new BellSource { Identifier = item.Identifier, Definition = item.Definition, Name = item.Metadata?.Name };
         // The definitions under the identifier: its bell definitions, or a definition of another kind for the pattern to
         // reject. The content library keys definitions by identifier, so at most one is found. Nothing is loaded.
         internal IReadOnlyList<BellSource> Resolve(string identifier) {
@@ -103,46 +78,39 @@ namespace RailroaderScenePatcher {
             var other = Find(Library(), identifier);
             return other == null ? Array.Empty<BellSource>() : new[] { other };
         }
-        BellSource Find(object library, string identifier) {
-            var args = new object[] { identifier, null };
-            return (bool)tryGet.MakeGenericMethod(objectDefinition).Invoke(library, args) && args[1] != null ? Source(args[1]) : null;
-        }
-        static MethodInfo FindStore(object library) => library.GetType().GetMethod("TryGetStoreForDefinition", Native.Flags)
-                ?? throw new MissingMethodException(library.GetType().FullName, "TryGetStoreForDefinition");
-        static bool FromModPack(object library, MethodInfo findStore, string identifier) {
-            var args = new object[] { identifier, null };
-            return (bool)findStore.Invoke(library, args) && args[1] != null
-                && Native.Read(args[1], "Identifier") is string pack && !pack.StartsWith("rr/", StringComparison.Ordinal);
-        }
+        static BellSource Find(IContentLibrary library, string identifier) =>
+            library.TryGetDefinitionInfo<ObjectDefinition>(identifier, out var info) && info != null ? Source(info) : null;
+        static AssetPackManager StoreManager(IContentLibrary library) =>
+            library as AssetPackManager ?? throw new MissingMethodException(library.GetType().FullName, nameof(AssetPackManager.TryGetStoreForDefinition));
+        static bool FromModPack(AssetPackManager manager, string identifier) =>
+            manager.TryGetStoreForDefinition(identifier, out var store) && store != null
+            && store.Identifier is string pack && !pack.StartsWith("rr/", StringComparison.Ordinal);
         internal IReadOnlyList<CrossingBellOption> Options(GameObject destination) {
             var library = Library();
-            var findStore = FindStore(library);
-            return All(library).Where(source => source.Identifier != Sources[0] && FromModPack(library, findStore, source.Identifier)
+            var manager = StoreManager(library);
+            return All(library).Where(source => source.Identifier != Sources[0] && FromModPack(manager, source.Identifier)
                     && BellPattern.Problem(Facts(source, destination, true, library)) == null)
                 .Select(source => new CrossingBellOption(source.Identifier, source.Name)).ToArray();
         }
         // What the bell pattern reads from the definition and the destination controller.
         internal BellFacts Facts(BellSource source, GameObject destination) => Facts(source, destination, false, Library());
-        BellFacts Facts(BellSource source, GameObject destination, bool selectedSource, object library) {
-            var facts = new BellFacts { DestinationKeyValueObjects = destination.GetComponents(owner).Length, Kind = Native.Read(source.Definition, "Kind") as string, CrossingBell = selectedSource || Sources.Contains(source.Identifier) };
-            if (facts.Kind != "Bell") return facts;
-            var audio = Native.Read(source.Definition, "Audio");
-            var asset = audio == null ? null : Native.Read(audio, "Audio");
-            facts.AudioNamed = asset != null && !(bool)Native.Read(asset, "IsEmpty");
+        BellFacts Facts(BellSource source, GameObject destination, bool selectedSource, IContentLibrary library) {
+            var facts = new BellFacts { DestinationKeyValueObjects = destination.GetComponents<KeyValueObject>().Length, Kind = source.Definition.Kind, CrossingBell = selectedSource || Sources.Contains(source.Identifier) };
+            if (facts.Kind != "Bell" || !(source.Definition is BellDefinition bell)) return facts;
+            var audio = bell.Audio;
+            var asset = audio?.Audio;
+            facts.AudioNamed = asset != null && !asset.IsEmpty;
             if (!facts.AudioNamed) return facts;
             facts.Audio = asset.ToString();
-            try {
-                var args = new[] { locatorFromReference.Invoke(new[] { asset, source.Identifier }), null };
-                facts.AudioResolves = (bool)resolve.Invoke(library, args);
-            } catch (TargetInvocationException) { facts.AudioResolves = false; }
-            facts.Indexes = ((Native.Read(audio, "Indexes") as float[]) ?? new float[0]).Select(i => (double)i).ToArray();
-            facts.Volume = Convert.ToDouble(Native.Read(audio, "Volume"));
+            try { facts.AudioResolves = library.TryResolveAssetReference(new AssetLocator(asset, source.Identifier), out _); }
+            catch { facts.AudioResolves = false; }
+            facts.Indexes = (audio.Indexes ?? Array.Empty<float>()).Select(i => (double)i).ToArray();
+            facts.Volume = audio.Volume;
             return facts;
         }
-        Task LoadAudio(BellSource source, CancellationToken token) {
-            var asset = Native.Read(Native.Read(source.Definition, "Audio"), "Audio");
-            try { return (Task)load.MakeGenericMethod(clip).Invoke(null, new[] { Library(), locatorFromReference.Invoke(new[] { asset, source.Identifier }), token }); }
-            catch (TargetInvocationException e) { throw new InvalidOperationException("Couldn't load the bell audio: " + PatcherLog.Reason(e), e); }
+        static Task<LoadedAssetReference<AudioClip>> LoadAudio(BellSource source, CancellationToken token) {
+            var asset = ((BellDefinition)source.Definition).Audio.Audio;
+            return Library().LoadAssetAsync<AudioClip>(new AssetLocator(asset, source.Identifier), token);
         }
         // Configures a controller's own bell player again with the clip the controller loaded, its definition's indexes
         // and volume: what GradeCrossingController.LoadBellAudio does once. A player that was disabled destroyed the
@@ -150,24 +118,24 @@ namespace RailroaderScenePatcher {
         // again: called on the inactive player, Configure sets the clips and starts no loop.
         // While the controller's audio still loads there is nothing to do: the controller configures the player itself.
         internal void ReconfigureNative(GameObject controllerObject) {
-            if (controllerObject == null || controllerObject.GetComponent(controllerType) == null) throw new InvalidOperationException("This bell's crossing controller no longer exists");
+            if (controllerObject == null || controllerObject.GetComponent<GradeCrossingController>() == null) throw new InvalidOperationException("This bell's crossing controller no longer exists");
             var native = NativeBell(controllerObject);
             var reference = DefaultReference(controllerObject);
-            var audio = AudioClip(reference);
+            var audio = reference?.Asset;
             if (native == null || audio == null) return;
             var selection = Selection(controllerObject);
             if (!ConfigureSelection(selection, native, reference, audio)) ConfigureDefault(controllerObject, native, audio);
         }
-        object DefaultReference(GameObject destination) => controllerReference.GetValue(destination.GetComponent(controllerType));
-        static UnityEngine.Object AudioClip(object reference) => reference == null ? null : Native.Read(reference, "Asset") as UnityEngine.Object;
-        void ConfigureDefault(GameObject destination, Component native, UnityEngine.Object audio, bool silent = false) {
+        static LoadedAssetReference<AudioClip> DefaultReference(GameObject destination) =>
+            CrossingAccess.AudioLoadReference(destination.GetComponent<GradeCrossingController>());
+        void ConfigureDefault(GameObject destination, IntegerLoopingPlayer native, AudioClip audio, bool silent = false) {
             var identifier = Sources[0];
             var source = Find(Library(), identifier) ?? throw new InvalidOperationException("The crossing bell definition " + identifier + " is not in the content library");
             Configure(native, audio, Facts(source, destination), silent);
         }
-        void Configure(Component native, UnityEngine.Object audio, BellFacts facts, bool silent = false) => configure.Invoke(native,
-            new object[] { audio, facts.Indexes.Select(i => (float)i).ToArray(), silent ? 0f : (float)facts.Volume });
-        bool ConfigureSelection(NativeCrossingBellSelection selection, Component native, object defaultReference, UnityEngine.Object defaultAudio) {
+        static void Configure(IntegerLoopingPlayer native, AudioClip audio, BellFacts facts, bool silent = false) =>
+            native.Configure(audio, facts.Indexes.Select(i => (float)i).ToArray(), silent ? 0f : (float)facts.Volume);
+        bool ConfigureSelection(NativeCrossingBellSelection selection, IntegerLoopingPlayer native, object defaultReference, AudioClip defaultAudio) {
             if (selection == null) return false;
             // Configure stops any scheduled sound and keeps the player under the controller's normal play signal.
             if (selection.Identifier == CrossingBellChoice.None) ConfigureDefault(selection.gameObject, native, defaultAudio, true);
@@ -189,7 +157,7 @@ namespace RailroaderScenePatcher {
             var source = Find(library, identifier) ?? throw CrossingBellChoice.Missing(identifier);
             facts = Facts(source, destination, true, library);
             var problem = BellPattern.Problem(facts);
-            if (problem == null && (identifier == Sources[0] || !FromModPack(library, FindStore(library), identifier)))
+            if (problem == null && (identifier == Sources[0] || !FromModPack(StoreManager(library), identifier)))
                 problem = "the game supplies it";
             if (problem != null) {
                 var message = "Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.";
@@ -215,7 +183,7 @@ namespace RailroaderScenePatcher {
                 if (selection != null && selection.isActiveAndEnabled && source != null) StartLoad(selection, source);
                 var native = NativeBell(destination);
                 var defaultReference = DefaultReference(destination);
-                var defaultAudio = AudioClip(defaultReference);
+                var defaultAudio = defaultReference?.Asset;
                 if (native != null && defaultAudio != null) {
                     try {
                         if (!ConfigureSelection(selection, native, defaultReference, defaultAudio) && previous?.ConfiguredPlayer == native)
@@ -243,16 +211,16 @@ namespace RailroaderScenePatcher {
             selection.Cancel = new CancellationTokenSource();
             LoadAudio(source, selection.Cancel.Token).ContinueWith(task => LoadSelection(selection, task), CancellationToken.None, TaskContinuationOptions.None, scheduler);
         }
-        void LoadSelection(NativeCrossingBellSelection selection, Task task) {
-            IDisposable result = null;
+        void LoadSelection(NativeCrossingBellSelection selection, Task<LoadedAssetReference<AudioClip>> task) {
+            LoadedAssetReference<AudioClip> result = null;
             try {
-                result = task.Status == TaskStatus.RanToCompletion ? Native.Read(task, "Result") as IDisposable : null;
+                result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
                 if (selection == null || selection.Refresh == null) { _ = task.Exception; return; }
                 if (task.IsFaulted) throw task.Exception.GetBaseException();
                 if (result == null) throw new InvalidOperationException("the audio load returned no reference");
-                var audio = AudioClip(result);
+                var audio = result.Asset;
                 if (audio == null) throw new InvalidOperationException("the loaded audio clip is missing");
-                var problem = BellPattern.ClipProblem(Convert.ToInt32(Native.Read(audio, "samples")), Convert.ToInt32(Native.Read(audio, "frequency")), selection.Facts.Indexes);
+                var problem = BellPattern.ClipProblem(audio.samples, audio.frequency, selection.Facts.Indexes);
                 if (problem != null) throw new InvalidOperationException(problem);
                 selection.Clip = audio;
                 selection.AudioReference = result;
@@ -272,7 +240,7 @@ namespace RailroaderScenePatcher {
                 // The game configures its default player when this reference arrives. Wait for it before applying the choice.
                 var defaultReference = DefaultReference(destination);
                 if (native == selection.ConfiguredPlayer && ReferenceEquals(defaultReference, selection.ConfiguredDefaultReference)) return;
-                var defaultAudio = AudioClip(defaultReference);
+                var defaultAudio = defaultReference?.Asset;
                 if (defaultAudio == null) return;
                 try { ConfigureSelection(selection, native, defaultReference, defaultAudio); }
                 catch {
@@ -288,9 +256,7 @@ namespace RailroaderScenePatcher {
             Retire(selection);
             PatcherLog.Warning(message, error);
         }
-        Component NativeBell(GameObject controller) {
-            var component = controller == null ? null : controller.GetComponent(controllerType);
-            return component == null ? null : controllerPlayer.GetValue(component) as Component;
-        }
+        static IntegerLoopingPlayer NativeBell(GameObject controller) =>
+            controller == null ? null : CrossingAccess.BellPlayer(controller.GetComponent<GradeCrossingController>());
     }
 }

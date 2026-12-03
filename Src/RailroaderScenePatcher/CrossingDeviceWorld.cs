@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using Audio;
+using Helpers.Culling;
+using KeyValue.Runtime;
 using RailroaderScenePatcher.Core;
+using RollingStock.Controls;
+using Track;
+using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -28,31 +32,10 @@ namespace RailroaderScenePatcher {
     // back where they stood (Stays). A detection span reads its two track locations and never its transform
     // (Track.TrackSpan), and a crossing pad is generated along its marker's track location, so neither follows a move.
     internal sealed class CrossingDeviceWorld : IWholeMoveWorld, IFrameWorld, IPartMembershipWorld {
-        const string ControllerType = CrossingCoverageScene.ComponentType, LampType = ExistingEquipmentScene.MastComponent, GateType = ExistingEquipmentScene.GateComponent,
-            BellType = ExistingEquipmentScene.BellComponent, OwnerType = "KeyValue.Runtime.KeyValueObject", SpanType = "Track.TrackSpan", RelativeType = "Track.TrackRelativePosition";
-        static readonly Type controller = Native.Type(ControllerType), lamp = Native.Type(LampType), gate = Native.Type(GateType), bell = Native.Type(BellType), keyOwner = Native.Type(OwnerType),
-            span = Native.Type(SpanType), relative = Native.Type(RelativeType), switcher = Native.Type(GroupWorld.GameObjectCullerType);
-        static readonly FieldInfo lampKey = lamp?.GetField("key", Native.Flags), lampTargets = lamp?.GetField("targetObjects", Native.Flags), gateKey = gate?.GetField("key", Native.Flags),
-            bellPlayer = controller?.GetField("_bellPlayer", Native.Flags), circuitSets = controller?.GetField("circuitSets", Native.Flags), followsGroup = relative?.GetField("targetActiveFollowsTrackGroup", Native.Flags);
-        static readonly string[] keys = Keys();
-        static string[] Keys() {
-            try {
-                return new[] { "KeyLights", "KeyGates" }.Select(name => {
-                    var field = controller?.GetField(name, Native.Flags);
-                    return field != null && field.IsLiteral && field.GetRawConstantValue() is string value && value.Length != 0 ? value : throw new MissingFieldException(ControllerType, name);
-                }).ToArray();
-            } catch { return null; }
-        }
+        static readonly string[] keys = CrossingAccess.EquipmentKeys;
         // Why the capability cannot run on this game build, or null. Checked once: a missing member fails the adapter
         // with its name, not a scene edit.
-        internal static readonly string Unavailable = Check();
-        static string Check() {
-            if (controller == null || lamp == null || gate == null || bell == null || keyOwner == null || span == null || switcher == null) return "crossing equipment types are missing";
-            if (lampKey?.FieldType != typeof(string) || gateKey?.FieldType != typeof(string) || lampTargets?.FieldType != typeof(GameObject[])) return "the key or target fields of a crossing lamp or gate changed";
-            if (bellPlayer == null || circuitSets == null) return "Track.Crossings.GradeCrossingController._bellPlayer or circuitSets is missing";
-            if (keys == null) return "the lights and gates keys of Track.Crossings.GradeCrossingController are missing";
-            return null;
-        }
+        internal static readonly string Unavailable = CrossingAccess.EquipmentUnavailable();
         readonly GroupWorld groups;
         readonly bool bells;
         // Configures a controller's own bell again after it was enabled, or null when bells cannot be configured on this build.
@@ -67,19 +50,18 @@ namespace RailroaderScenePatcher {
         static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
-        static Component[] All(GameObject root, Type type) => root.GetComponentsInChildren(type, true).Where(c => c != null).ToArray();
+        static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
         static bool Inside(GameObject root, GameObject child) => child != null && child.transform.IsChildOf(root.transform);
         // The object of the crossing controller above the object, or null. A controller's own object stands below none.
         internal static GameObject ControllerOf(GameObject go) {
-            if (controller == null || go == null) return null;
-            for (var t = go.transform.parent; t != null; t = t.parent) if (t.GetComponent(controller) != null) return t.gameObject;
+            if (go == null) return null;
+            for (var t = go.transform.parent; t != null; t = t.parent) if (t.GetComponent<GradeCrossingController>() != null) return t.gameObject;
             return null;
         }
         // Whether a lamp stands on the object or on an object above it, below the crossing controller: the object is
         // then the light object of a mast or a part of one, such as its gate.
         internal static bool OnLightObject(Transform at) {
-            if (lamp == null || controller == null) return false;
-            for (var t = at; t != null && t.GetComponent(controller) == null; t = t.parent) if (t.GetComponent(lamp) != null) return true;
+            for (var t = at; t != null && t.GetComponent<GradeCrossingController>() == null; t = t.parent) if (t.GetComponent<KeyValueLampMaterialController>() != null) return true;
             return false;
         }
         static GameObject Device(object target, string noun) => target as GameObject ?? throw new InvalidOperationException("The " + noun + " no longer exists");
@@ -87,30 +69,28 @@ namespace RailroaderScenePatcher {
         // What the mast pattern reads from the object: a light object, or a gate that stands on none.
         static MastFacts Facts(GameObject go) {
             var owner = ControllerOf(go);
-            Component nearest = null;
-            for (var t = go.transform; t != null && nearest == null; t = t.parent) nearest = t.GetComponent(keyOwner);
+            KeyValueObject nearest = null;
+            for (var t = go.transform; t != null && nearest == null; t = t.parent) nearest = t.GetComponent<KeyValueObject>();
             var facts = new MastFacts {
                 MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
                 BelowController = owner != null && nearest != null && nearest.gameObject == owner,
-                Controllers = All(go, controller).Length, KeyValueObjects = All(go, keyOwner).Length, Spans = All(go, span).Length, Cullers = All(go, switcher).Length,
-                Bells = All(go, bell).Length, Rigidbodies = go.GetComponentsInChildren<Rigidbody>(true).Length,
-                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && (held.GetComponent(lamp) != null || held.GetComponent(gate) != null))
+                Controllers = All<GradeCrossingController>(go).Length, KeyValueObjects = All<KeyValueObject>(go).Length, Spans = All<TrackSpan>(go).Length, Cullers = All<GameObjectCuller>(go).Length,
+                Bells = All<IntegerLoopingPlayer>(go).Length, Rigidbodies = go.GetComponentsInChildren<Rigidbody>(true).Length,
+                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && (held.GetComponent<KeyValueLampMaterialController>() != null || held.GetComponent<KeyValueBoolAnimator>() != null))
             };
-            var own = go.GetComponents(lamp).Where(c => c != null).ToArray();
+            var own = go.GetComponents<KeyValueLampMaterialController>().Where(c => c != null).ToArray();
             foreach (var l in own) {
-                var targets = lampTargets.GetValue(l) as GameObject[] ?? new GameObject[0];
-                facts.Lamps.Add(new LampFacts { Name = l.name, Key = lampKey.GetValue(l) as string, Targets = targets.Length, MissingTargets = targets.Count(t => t == null), OutsideTargets = targets.Count(t => t != null && !Inside(go, t)) });
+                var targets = l.targetObjects ?? Array.Empty<GameObject>();
+                facts.Lamps.Add(new LampFacts { Name = l.name, Key = l.key, Targets = targets.Length, MissingTargets = targets.Count(t => t == null), OutsideTargets = targets.Count(t => t != null && !Inside(go, t)) });
             }
-            facts.LampsBelow = own.Length == 0 ? 0 : All(go, lamp).Length - own.Length;
+            facts.LampsBelow = own.Length == 0 ? 0 : All<KeyValueLampMaterialController>(go).Length - own.Length;
             // The gates below the object directly above the light object that do not stand at or below the light object.
             var above = go.transform.parent;
-            if (own.Length != 0 && above != null && above.gameObject != owner) facts.GatesBeside = All(above.gameObject, gate).Count(g => !Inside(go, g.gameObject));
-            foreach (var g in All(go, gate)) facts.Gates.Add(new GateFacts { Name = g.name, Key = gateKey.GetValue(g) as string });
-            if (relative != null && followsGroup != null) {
-                var followers = All(go, relative).ToList();
-                for (var t = go.transform.parent; t != null && (owner == null || t.gameObject != owner); t = t.parent) followers.AddRange(t.GetComponents(relative).Where(c => c != null));
-                facts.FollowsTrackGroup = followers.Any(f => followsGroup.GetValue(f) is bool follows && follows);
-            }
+            if (own.Length != 0 && above != null && above.gameObject != owner) facts.GatesBeside = All<KeyValueBoolAnimator>(above.gameObject).Count(g => !Inside(go, g.gameObject));
+            foreach (var g in All<KeyValueBoolAnimator>(go)) facts.Gates.Add(new GateFacts { Name = g.name, Key = g.key });
+            var followers = All<TrackRelativePosition>(go).ToList();
+            for (var t = go.transform.parent; t != null && (owner == null || t.gameObject != owner); t = t.parent) followers.AddRange(t.GetComponents<TrackRelativePosition>().Where(c => c != null));
+            facts.FollowsTrackGroup = followers.Any(TrackMarkerAccess.FollowsTrackGroup);
             return facts;
         }
         // Why the light object, or the gate that stands on none, cannot be edited, or null. Shared with the inventory.
@@ -125,33 +105,33 @@ namespace RailroaderScenePatcher {
             if (Unavailable != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + Unavailable);
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "its scene is not loaded");
             var owner = ControllerOf(go);
-            var component = owner == null ? null : owner.GetComponent(controller) as Behaviour;
-            var player = go.GetComponent(bell);
+            var component = owner == null ? null : owner.GetComponent<GradeCrossingController>();
+            var player = go.GetComponent<IntegerLoopingPlayer>();
             return ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts {
-                ControllersOwn = component != null && player != null && ReferenceEquals(bellPlayer.GetValue(component), player),
+                ControllersOwn = component != null && player != null && ReferenceEquals(CrossingAccess.BellPlayer(component), player),
                 ControllerActive = component != null && component.isActiveAndEnabled,
                 MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
-                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && held.GetComponent(bell) != null)
+                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && held.GetComponent<IntegerLoopingPlayer>() != null)
             });
         }
         internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
         // Why Enabled cannot be set for the equipment, or null: a game-object culler on an object above it lists the
         // equipment itself and would override a stored setting; or a bell could not be configured again once enabled.
         internal static Refusal ActivityProblemRefusal(GameObject go) {
-            if (go == null || switcher == null) return null;
+            if (go == null) return null;
             for (var t = go.transform.parent; t != null; t = t.parent) {
                 if (GroupWorld.ListedOn(go, t.gameObject)) return new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched);
-                if (controller != null && t.GetComponent(controller) != null) break;
+                if (t.GetComponent<GradeCrossingController>() != null) break;
             }
-            return bell != null && go.GetComponent(bell) != null ? bellEnable : null;
+            return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnable : null;
         }
         internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
         // What an inspection shows of a mast: each lamp and gate with the key it observes, and the controller that drives them.
         internal static IEnumerable<string> Describe(GameObject go) {
             var lines = new List<string>();
             if (Unavailable != null || go == null) return lines;
-            foreach (var l in All(go, lamp)) lines.Add("Mast light " + l.name + " observes key '" + (lampKey.GetValue(l) as string) + "'");
-            foreach (var g in All(go, gate)) lines.Add("Mast gate " + g.name + " observes key '" + (gateKey.GetValue(g) as string) + "'");
+            foreach (var l in All<KeyValueLampMaterialController>(go)) lines.Add("Mast light " + l.name + " observes key '" + l.key + "'");
+            foreach (var g in All<KeyValueBoolAnimator>(go)) lines.Add("Mast gate " + g.name + " observes key '" + g.key + "'");
             var owner = ControllerOf(go);
             if (owner != null) lines.Add("Driven by crossing controller " + BoardScene.PathOf(owner.transform));
             return lines;
@@ -162,7 +142,7 @@ namespace RailroaderScenePatcher {
         internal static IEnumerable<string> CullingState(GameObject go) {
             var lines = new List<string>();
             var owner = ControllerOf(go);
-            if (owner == null || switcher == null) return lines;
+            if (owner == null) return lines;
             var handed = GroupWorld.HandedOver().ToList();
             for (var t = go.transform; t != null && t.gameObject != owner; t = t.parent) {
                 if (handed.Any(item => item.Item1 == t.gameObject)) lines.Add("Culling membership: " + BoardScene.PathOf(t) + " was removed from the crossing culler's list and uses separate culling");
@@ -186,14 +166,13 @@ namespace RailroaderScenePatcher {
             if (Unavailable != null || heldSpan == null) return null;
             if (holders == null || holdersFrame != Time.frameCount) {
                 var found = new Dictionary<Component, GameObject>();
-                foreach (var owner in Resources.FindObjectsOfTypeAll(controller).OfType<Component>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
-                    if (!(circuitSets.GetValue(owner) is IEnumerable sets)) continue;
-                    foreach (var set in sets)
-                        foreach (var role in CircuitCoverage.Roles) {
-                            if (set == null) continue;
-                            var member = set.GetType().GetField(role, Native.Flags)?.GetValue(set) as Component;
+                foreach (var owner in Resources.FindObjectsOfTypeAll<GradeCrossingController>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
+                    if (owner.circuitSets == null) continue;
+                    foreach (var set in owner.circuitSets) {
+                        if (set == null) continue;
+                        foreach (var member in new[] { set.approachA, set.island, set.approachB })
                             if (member != null && !found.ContainsKey(member)) found[member] = owner.gameObject;
-                        }
+                    }
                 }
                 holders = found; holdersFrame = Time.frameCount;
             }
@@ -224,9 +203,8 @@ namespace RailroaderScenePatcher {
         }
         // The transforms at and below an animator move while the game runs, as a gate's arm does: they keep only
         // their identity and activity in the check that nothing but the equipment changed.
-        static readonly Type animator = Native.Type("UnityEngine.Animator");
         internal static bool AnimatedPart(Transform part, Transform root) {
-            for (var t = part; t != null && t != root; t = t.parent) if (animator != null && t.GetComponent(animator) != null) return true;
+            for (var t = part; t != null && t != root; t = t.parent) if (t.GetComponent<Animator>() != null) return true;
             return false;
         }
         public GroupObservation Observe(object group) {
@@ -234,7 +212,7 @@ namespace RailroaderScenePatcher {
             return groups.Observe(root, root, part => AnimatedPart(part, root.transform));
         }
         public IReadOnlyList<object> FindParts(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && g.GetComponent(bells ? bell : lamp) != null).Cast<object>().ToArray();
+            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();
         public string PartRefusal(object part) {
             var go = part as GameObject;
             var problem = go == null ? "it no longer exists" : bells ? BellProblem(go) : MastProblem(go);

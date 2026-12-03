@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using Helpers.Culling;
+using Map.Runtime;
+using Map.Runtime.MaskComponents;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
@@ -15,43 +16,24 @@ namespace RailroaderScenePatcher {
         internal const string CullerType = LocationSigns.CullerType;
         internal const string MaskType = SceneObjectRules.CircleMask;
         internal const string Structure = LocationSigns.Structure;
-        readonly Type culler, mask, maskBase;
-        object terrain;
-        readonly EventInfo tileEvent;
+        MapManager terrain;
         readonly Action<Bounds> tileHandler;
         readonly InstanceSubscription tiles;
-        readonly FieldInfo token, keys, spheres, maskStorage, heightStorage, storedModifiers, flatten;
-        readonly MethodInfo invalidate, tileOf, held;
         public event Action<double[], double[]> TileBuilt;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         internal BoardScene() {
             _ = ModScenePatchFiles.MapIds();
-            culler = Native.Type(CullerType); mask = Native.Type(MaskType); maskBase = Native.Type("Map.Runtime.MaskComponents.MaskComponentBase");
-            var manager = Native.Type("Map.Runtime.MapManager");
-            terrain = manager == null ? null : Native.Read(manager, "Instance");
-            if (!SceneCoordinates.Available || culler == null || mask == null || maskBase == null || terrain == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
+            terrain = MapManager.Instance;
+            if (!SceneCoordinates.Available || terrain == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
             // Check this capability's required members before any target is resolved.
             SceneCoordinates.CheckHooks();
-            if (culler.GetMethod("RequestUpdateCullingPosition", Native.Flags) == null || mask.GetMethod("Rebuild", Native.Flags) == null) throw new MissingMethodException("Board refresh functions unavailable");
-            token = culler.GetField("_cullingToken", Native.Flags);
-            keys = maskBase.GetField("_modifierKeys", Native.Flags);
-            flatten = mask.GetField("flattenHeightmap", Native.Flags);
-            var tokenType = token?.FieldType;
-            spheres = NativeCulling.ManagerSpheres;
-            maskStorage = manager.GetField("_maskModifiers", Native.Flags); heightStorage = manager.GetField("_heightmapModifiers", Native.Flags);
-            storedModifiers = maskStorage?.FieldType.GetField("_modifiers", Native.Flags);
-            if (tokenType?.GetProperty("Index") == null || tokenType.GetField("Manager") == null || tokenType.GetProperty("IsRemoved") == null || keys == null || flatten == null || spheres == null || maskStorage == null || heightStorage == null || storedModifiers == null)
-                throw new MissingMemberException("Board registration members unavailable");
-            invalidate = manager.GetMethod("Invalidate", Native.Flags, null, new[] { typeof(Vector2Int) }, null);
-            tileOf = manager.GetMethod("TilePositionFromPoint", Native.Flags, null, new[] { typeof(Vector3) }, null);
-            held = manager.GetMethod("IsTileHeld", Native.Flags, null, new[] { typeof(Vector2Int) }, null);
-            if (invalidate == null || tileOf == null || held == null) throw new MissingMethodException("Terrain tile functions unavailable");
-            tileEvent = terrain.GetType().GetEvent("OnTileBuilt", Native.Flags);
-            if (tileEvent == null || tileEvent.EventHandlerType != typeof(Action<Bounds>)) throw new MissingMemberException("Terrain completion event unavailable");
-            Native.Read(terrain, "PendingInvalidationCount");
-            Native.Call(terrain, "IsTerrainWorkIdle");
+            CullingAccess.RequireRendererCuller();
+            CullingAccess.RequireManagerSpheres();
+            TerrainMaskAccess.RequireBoardTerrainMembers();
+            _ = terrain.PendingInvalidationCount;
+            _ = terrain.IsTerrainWorkIdle();
             tileHandler = OnTileBuilt;
-            tiles = new InstanceSubscription(t => tileEvent.AddEventHandler(t, tileHandler), t => tileEvent.RemoveEventHandler(t, tileHandler));
+            tiles = new InstanceSubscription(t => ((MapManager)t).OnTileBuilt += tileHandler, t => ((MapManager)t).OnTileBuilt -= tileHandler);
             tiles.Bind(terrain);
         }
         // A mod object with an object name of its own, such as a duplicated spawn point's teleport name, stands in the
@@ -59,7 +41,7 @@ namespace RailroaderScenePatcher {
         internal static string PathOf(Transform t) => t.parent == null ? ModObjectWorld.PathName(t) : PathOf(t.parent) + "/" + ModObjectWorld.PathName(t);
         static GameObject Board(object board) => board as GameObject ?? throw new InvalidOperationException("The board no longer exists");
         public IReadOnlyList<object> Find(string scene, string path) =>
-            LoadedAt(scene, path).Where(g => g != null && g.GetComponent(culler) != null && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
+            LoadedAt(scene, path).Where(g => g != null && g.GetComponent<RendererCuller>() != null && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         // The loaded objects at a scene and path. The walk goes down from the roots of the scenes of that name and follows
         // only the children whose name continues the path, so its cost follows the path and not the size of the scene.
         // A name may hold a slash; each child is therefore matched against the rest of the path, not against a segment.
@@ -99,20 +81,20 @@ namespace RailroaderScenePatcher {
         }
         public BoardFacts Facts(object target) {
             var board = Board(target);
-            var cull = board.GetComponent(culler) as Behaviour;
-            var masks = board.GetComponents(mask).OfType<Behaviour>().ToArray();
+            var cull = board.GetComponent<RendererCuller>();
+            var masks = board.GetComponents<CircleMapMask>();
             return new BoardFacts(board.scene.name, PathOf(board.transform), board.scene.IsValid() && board.scene.isLoaded,
                 board.transform.parent == null || board.transform.parent.gameObject.activeInHierarchy, cull != null, cull != null && cull.enabled,
-                masks.Length, masks.Length != 0 && masks.All(m => m.enabled), masks.Any(m => (bool)flatten.GetValue(m)), Unexpected(board, cull, masks), board.transform.parent);
+                masks.Length, masks.Length != 0 && masks.All(m => m.enabled), masks.Any(m => m.flattenHeightmap), Unexpected(board, cull, masks), board.transform.parent);
         }
         // Components in the hierarchy whose dependent state a move would leave stale.
-        string Unexpected(GameObject board, Component cull, Behaviour[] masks) {
+        static string Unexpected(GameObject board, RendererCuller cull, CircleMapMask[] masks) {
             foreach (var component in board.GetComponentsInChildren<Component>(true)) {
                 if (component == null) return "a missing script";
                 if (ReferenceEquals(component, cull) || masks.Contains(component) || component is Transform) continue;
                 var type = component.GetType();
                 if ((type.FullName ?? "").StartsWith("Track.", StringComparison.Ordinal)) return type.FullName;
-                if (maskBase.IsAssignableFrom(type) || culler.IsAssignableFrom(type) || type.GetInterfaces().Any(i => i.Name == "ICullingEventHandler")) return type.FullName;
+                if (component is MaskComponentBase || component is RendererCuller || component is CullingManager.ICullingEventHandler) return type.FullName;
             }
             return null;
         }
@@ -128,42 +110,37 @@ namespace RailroaderScenePatcher {
             board.transform.SetPositionAndRotation(local, new Quaternion(CheckedFloat(rotation[0]), CheckedFloat(rotation[1]), CheckedFloat(rotation[2]), CheckedFloat(rotation[3])));
         }
         public void SetActive(object board, bool active) => Board(board).SetActive(active);
-        public void RefreshCulling(object board) => Native.Call(Board(board).GetComponent(culler), "RequestUpdateCullingPosition");
-        public void RebuildMask(object board) => Native.Call(Board(board).GetComponent(mask), "Rebuild");
+        public void RefreshCulling(object board) => Board(board).GetComponent<RendererCuller>().RequestUpdateCullingPosition();
+        public void RebuildMask(object board) => Board(board).GetComponent<CircleMapMask>().Rebuild();
         public BoardRegistration Registration(object target) {
             var board = Board(target);
             double[] sphere = null;
-            var current = token.GetValue(board.GetComponent(culler));
-            if (current != null && !(bool)Native.Read(current, "IsRemoved")) {
-                var index = (int)Native.Read(current, "Index");
-                var all = (BoundingSphere[])spheres.GetValue(Native.Read(current, "Manager"));
-                if (index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
+            var current = CullingAccess.Token(board.GetComponent<RendererCuller>());
+            if (current != null && !current.IsRemoved) {
+                var index = current.Index;
+                var all = CullingAccess.Spheres(current.Manager);
+                if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
                 var center = SceneCoordinates.CheckedMap(all[index].position);
                 sphere = new double[] { center.x, center.y, center.z };
             }
             var centers = new List<double[]>(); var missing = 0;
-            foreach (var component in board.GetComponents(mask)) {
-                foreach (var key in ((IEnumerable<string>)keys.GetValue(component)).ToArray()) {
-                    var found = Stored(maskStorage, key) ?? Stored(heightStorage, key);
+            foreach (var component in board.GetComponents<CircleMapMask>()) {
+                foreach (var key in TerrainMaskAccess.ModifierKeys(component).ToArray()) {
+                    var found = StoredMask(key);
                     if (found == null) { missing++; continue; }
                     // Modifiers added in world coordinates are stored offset to map coordinates.
-                    var bounds = (Bounds)Native.Read(Native.Read(found, "Mask"), "Bounds");
+                    var bounds = found.Bounds;
                     centers.Add(new double[] { bounds.center.x, bounds.center.y, bounds.center.z });
                 }
             }
             return new BoardRegistration(sphere, centers, missing);
         }
-        object Stored(FieldInfo storage, string key) {
-            var dictionary = storage.GetValue(terrain) is object store ? store.GetType().GetField("_modifiers", Native.Flags)?.GetValue(store) as IDictionary : null;
-            if (dictionary == null) throw new MissingMemberException("Terrain modifier storage unavailable");
-            return dictionary.Contains(key) ? dictionary[key] : null;
-        }
-        // The terrain modifier the terrain system stores under a mask component's key, or null.
-        internal object StoredModifier(string key) => Stored(maskStorage, key) ?? Stored(heightStorage, key);
-        object Tile(double[] position) => tileOf.Invoke(terrain, new object[] { new Vector3((float)position[0], (float)position[1], (float)position[2]) });
-        public bool TileLoaded(double[] position) => (bool)held.Invoke(terrain, new[] { Tile(position) });
-        public void InvalidateTile(double[] position) => invalidate.Invoke(terrain, new[] { Tile(position) });
-        public bool TerrainIdle => (bool)Native.Call(terrain, "IsTerrainWorkIdle") && Convert.ToInt32(Native.Read(terrain, "PendingInvalidationCount")) == 0;
+        // The terrain mask descriptor the terrain system stores under a mask component's key, or null.
+        internal IMaskDescriptor StoredMask(string key) => TerrainMaskAccess.StoredMask(terrain, key);
+        Vector2Int Tile(double[] position) => terrain.TilePositionFromPoint(new Vector3((float)position[0], (float)position[1], (float)position[2]));
+        public bool TileLoaded(double[] position) => terrain.IsTileHeld(Tile(position));
+        public void InvalidateTile(double[] position) => terrain.Invalidate(Tile(position));
+        public bool TerrainIdle => terrain.IsTerrainWorkIdle() && terrain.PendingInvalidationCount == 0;
         public double Now => Time.realtimeSinceStartup;
         // Native OnTileBuilt bounds use map coordinates, independently of origin.
         void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(new double[] { bounds.min.x, bounds.min.y, bounds.min.z }, new double[] { bounds.max.x, bounds.max.y, bounds.max.z });
@@ -172,9 +149,8 @@ namespace RailroaderScenePatcher {
         // A load attempt over a retained world can find a replaced map manager. Terrain calls and the completion event then
         // move to the current instance, so the board keeps exactly one subscription. Without a current instance nothing changes.
         internal void Rebind() {
-            var current = Native.Read(Native.Type("Map.Runtime.MapManager"), "Instance");
-            if ((current as UnityEngine.Object) == null || ReferenceEquals(current, terrain)) return;
-            if (current.GetType().GetEvent("OnTileBuilt", Native.Flags) != tileEvent) throw new MissingMemberException("Terrain completion event unavailable");
+            var current = MapManager.Instance;
+            if (current == null || ReferenceEquals(current, terrain)) return;
             tiles.Bind(current);
             terrain = current;
         }

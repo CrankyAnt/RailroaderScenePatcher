@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Game.Events;
 using Helpers;
 using Helpers.Culling;
@@ -16,22 +15,12 @@ namespace RailroaderScenePatcher {
     // of a game-object culler. The rules live in Core's CullingPlan and PartCullingController. Everything here stands
     // on top of the game's own registrations and is put back when a part's own culling ends.
     internal sealed class PartCullingHost : ICullingHost {
-        static readonly FieldInfo simpleGroup = typeof(SimpleCuller).GetField("_cullingGroup", Native.Flags),
-            rendererList = typeof(RendererCuller).GetField("_cullRenderers", Native.Flags), rendererManager = typeof(RendererCuller).GetField("cullingManagerName", Native.Flags),
-            rendererState = typeof(RendererCuller).GetField("_cullingState", Native.Flags), switcherManager = typeof(GameObjectCuller).GetField("cullingManagerName", Native.Flags),
-            switcherMode = typeof(GameObjectCuller).GetField("cullingMode", Native.Flags), switcherState = typeof(GameObjectCuller).GetField("_cullingState", Native.Flags),
-            managerSpheres = NativeCulling.ManagerSpheres;
         readonly IDisposable[] subscriptions;
         bool unloading;
         // Raised when the map starts to unload, before anything else may touch a culling manager.
         internal Action Unloaded;
         internal PartCullingHost() {
-            if (simpleGroup?.FieldType != typeof(CullingGroup)) throw new MissingFieldException("Own culling unavailable: Helpers.SimpleCuller._cullingGroup is missing");
-            if (rendererList?.FieldType != typeof(Renderer[])) throw new MissingFieldException("Own culling unavailable: Helpers.Culling.RendererCuller._cullRenderers is missing");
-            if (rendererManager?.FieldType != typeof(CullingManagerName) || switcherManager?.FieldType != typeof(CullingManagerName)) throw new MissingFieldException("Own culling unavailable: the cullingManagerName of a renderer or game-object culler is missing");
-            if (rendererState == null || switcherState == null) throw new MissingFieldException("Own culling unavailable: the _cullingState of a renderer or game-object culler is missing");
-            if (switcherMode == null) throw new MissingFieldException("Own culling unavailable: Helpers.Culling.GameObjectCuller.cullingMode is missing");
-            if (managerSpheres?.FieldType != typeof(BoundingSphere[])) throw new MissingFieldException("Own culling unavailable: Helpers.Culling.CullingManager._spheres is missing");
+            CullingAccess.RequirePartCullingHost();
             // The game destroys its culling managers when the map starts to unload; reading one after that would create
             // them again in the middle of the unload.
             subscriptions = new[] {
@@ -47,9 +36,9 @@ namespace RailroaderScenePatcher {
         public bool Available => !unloading;
         public bool Alive(object target) => target is UnityEngine.Object native && native != null;
 
-        static CullingGroup GroupOf(object culler) => culler is SimpleCuller simple && simple != null ? simpleGroup.GetValue(simple) as CullingGroup : null;
+        static CullingGroup GroupOf(object culler) => culler is SimpleCuller simple && simple != null ? CullingAccess.Group(simple) : null;
         public bool Started(object culler) =>
-            culler is SimpleCuller ? GroupOf(culler) != null : !(culler is RendererCuller renderer) || rendererList.GetValue(renderer) != null;
+            culler is SimpleCuller ? GroupOf(culler) != null : !(culler is RendererCuller renderer) || CullingAccess.Renderers(renderer) != null;
         public bool Visible(object simpleCuller) { var group = GroupOf(simpleCuller); return group == null || group.IsVisible(0); }
 
         sealed class HookToken { internal CullingGroup.StateChanged Before, Installed; internal bool Released; }
@@ -98,12 +87,12 @@ namespace RailroaderScenePatcher {
             try {
                 // A simple culler has a culling group of its own and no distance band; its stand-in lives with the scenery.
                 if (kind == CullerKind.Simple) registration.Manager = CullingManager.Scenery;
-                else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; registration.Manager = CullingManager.ManagerForName((CullingManagerName)rendererManager.GetValue(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
+                else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
                 else {
                     var switcher = (GameObjectCuller)culler;
-                    registration.Manager = CullingManager.ManagerForName((CullingManagerName)switcherManager.GetValue(switcher));
+                    registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(switcher));
                     registration.VisibleBand = switcher.visibleDistanceBand;
-                    registration.DistanceBandMode = Convert.ToString(switcherMode.GetValue(switcher)) == "DistanceBand";
+                    registration.DistanceBandMode = CullingAccess.IsDistanceBandMode(switcher);
                 }
                 // A manager that is missing or switched off takes no sphere: asking it would throw every frame.
                 if (registration.Manager == null || !registration.Manager.isActiveAndEnabled) return null;
@@ -135,16 +124,16 @@ namespace RailroaderScenePatcher {
         public IReadOnlyList<double> Sphere(object registration) {
             var own = (Registration)registration;
             if (!own.Live || own.Owner == null) return null;
-            var spheres = managerSpheres.GetValue(own.Manager) as BoundingSphere[];
+            var spheres = CullingAccess.Spheres(own.Manager);
             var index = own.Token.Index;
             if (spheres == null || index < 0 || index >= spheres.Length) return null;
             var map = NativeInventory.MapPosition(spheres[index].position, NativeInventory.MovesWithOrigin(own.Owner));
             return new double[] { map.x, map.y, map.z, spheres[index].radius };
         }
         public void SetActive(object node, bool active) { var go = (GameObject)node; if (go.activeSelf != active) go.SetActive(active); }
-        public IReadOnlyList<object> Renderers(object rendererCuller) => ((Renderer[])rendererList.GetValue(rendererCuller) ?? new Renderer[0]).Cast<object>().ToArray();
-        public void SetRenderers(object rendererCuller, IReadOnlyList<object> renderers) => rendererList.SetValue(rendererCuller, renderers.Cast<Renderer>().ToArray());
-        public bool Shows(object culler) => Convert.ToString((culler is GameObjectCuller ? switcherState : rendererState).GetValue(culler)) == "Visible";
+        public IReadOnlyList<object> Renderers(object rendererCuller) => (CullingAccess.Renderers((RendererCuller)rendererCuller) ?? Array.Empty<Renderer>()).Cast<object>().ToArray();
+        public void SetRenderers(object rendererCuller, IReadOnlyList<object> renderers) => CullingAccess.SetRenderers((RendererCuller)rendererCuller, renderers.Cast<Renderer>().ToArray());
+        public bool Shows(object culler) => culler is GameObjectCuller switcher ? CullingAccess.IsVisible(switcher) : CullingAccess.IsVisible((RendererCuller)culler);
         public void SetEnabled(object renderer, bool enabled) { var shape = (Renderer)renderer; if (shape.enabled != enabled) shape.enabled = enabled; }
         public bool Under(object renderer, object node) => ((Renderer)renderer).transform.IsChildOf(((GameObject)node).transform);
         public int Unlist(object gameObjectCuller, object node) {

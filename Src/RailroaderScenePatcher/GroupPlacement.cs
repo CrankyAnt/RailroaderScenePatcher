@@ -4,17 +4,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core;
+using Scenery;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
     internal static class GroupPlacement {
-        static readonly Type marker = Native.Type(TrackMarkerWorld.MarkerType), span = Native.Type("Track.TrackSpan"),
-            pad = Native.Type(SceneObjectRules.PadBuilder), pile = Native.Type(SceneObjectRules.StoragePile), pond = Native.Type(SceneObjectRules.LogPond);
-
         internal static IReadOnlyList<GameObject> StayingTrackObjects(GameObject root, bool includeSpans) {
-            var types = includeSpans ? new[] { marker, span } : new[] { marker };
-            return types.Where(type => type != null).SelectMany(type => root.GetComponentsInChildren(type, true))
-                .Where(component => component != null && component.gameObject != root).Select(component => component.gameObject).Distinct().ToArray();
+            var found = new List<GameObject>();
+            foreach (var marker in root.GetComponentsInChildren<TrackMarker>(true))
+                if (marker != null && marker.gameObject != root) found.Add(marker.gameObject);
+            if (includeSpans)
+                foreach (var span in root.GetComponentsInChildren<TrackSpan>(true))
+                    if (span != null && span.gameObject != root) found.Add(span.gameObject);
+            return found.Distinct().ToArray();
         }
 
         // The middle and box are measured in the root's rigid frame, with scale included in the bounds.
@@ -34,7 +37,7 @@ namespace RailroaderScenePatcher {
                 if (NativeSceneObjects.Transient(part, frame) || NativeSceneObjects.SeparateFrom(frame, part)) return false;
                 for (var t = part; t != null && t != frame; t = t.parent)
                     if (staying?.Contains(t.gameObject) == true || trackPlaced.Contains(t.gameObject) ||
-                        (pad != null && t.GetComponent(pad) != null) || (span != null && t.GetComponent(span) != null)) return false;
+                        t.GetComponent<TrackCurveMeshBuilder>() != null || t.GetComponent<TrackSpan>() != null) return false;
                 return true;
             }
             var toLocal = Quaternion.Inverse(frame.rotation);
@@ -53,12 +56,9 @@ namespace RailroaderScenePatcher {
                     !Moves(renderer.transform) || Animated(renderer.transform)) continue;
                 Add(renderer.transform, MeshBounds(renderer, Local));
             }
-            foreach (var type in new[] { pile, pond }) {
-                if (type == null) continue;
-                foreach (var component in root.GetComponentsInChildren(type, true)) {
-                    if (component == null || !Moves(component.transform) || Animated(component.transform)) continue;
-                    Add(component.transform, WorldSelectionOverlay.PileBox(component)?.Select(point => Local(Vector(point))).ToArray());
-                }
+            foreach (var component in root.GetComponentsInChildren<BulkScenery>(true)) {
+                if (component == null || (!(component is Pile) && !(component is LogPond)) || !Moves(component.transform) || Animated(component.transform)) continue;
+                Add(component.transform, WorldSelectionOverlay.PileBox(component)?.Select(point => Local(Vector(point))).ToArray());
             }
             foreach (var member in members)
                 if (member != null && !hasBounds.Contains(member.transform) && Moves(member.transform))

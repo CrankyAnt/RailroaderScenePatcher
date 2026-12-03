@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core;
+using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -13,13 +14,11 @@ namespace RailroaderScenePatcher {
     // object this patcher built from one is a crossing object too.
     internal sealed class CrossingObjectWorld : ICrossingObjectWorld {
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        internal static IEnumerable<Component> PadMarkers(GameObject crossing) {
-            var marker = Native.Type(TrackMarkerWorld.MarkerType);
-            if (marker == null) yield break;
+        internal static IEnumerable<TrackMarker> PadMarkers(GameObject crossing) {
             for (var i = 0; i < crossing.transform.childCount; i++) {
                 var child = crossing.transform.GetChild(i).gameObject;
-                var held = child.GetComponent(marker);
-                if (held != null && TrackMarkerWorld.Get(child, TrackMarkerWorld.PadBuilder) != null) yield return held;
+                var held = child.GetComponent<TrackMarker>();
+                if (held != null && child.GetComponent<TrackCurveMeshBuilder>() != null) yield return held;
             }
         }
         public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(NativeSceneObjects.IsCrossingObject).Cast<object>().ToArray();
@@ -27,12 +26,12 @@ namespace RailroaderScenePatcher {
         internal static bool SharesPath(GameObject go) => BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(NativeSceneObjects.IsCrossingObject) > 1;
         internal static string OriginalMarkerId(Component marker) {
             var key = TargetKeyCache.Of(marker);
-            return key == null ? TrackMarkerWorld.Field(marker, "id") as string : key.MarkerId;
+            return key == null ? (marker as TrackMarker)?.id : key.MarkerId;
         }
         // The original marker ID of the crossing object's first pad names it where crossings share a path.
         internal static string PadMarkerId(GameObject go) => PadMarkers(go).Select(OriginalMarkerId).FirstOrDefault(id => !String.IsNullOrEmpty(id));
         internal static string[] CurrentPadMarkerIds(GameObject go) =>
-            PadMarkers(go).Select(m => TrackMarkerWorld.Field(m, "id") as string).Where(id => !String.IsNullOrEmpty(id)).ToArray();
+            PadMarkers(go).Select(m => m.id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
         internal static bool HasSeveralPads(GameObject go) => PadMarkers(go).Skip(1).Any();
         public IReadOnlyList<string> PadMarkerIds(object crossing) =>
             crossing is GameObject go && go != null ? PadMarkers(go).Select(OriginalMarkerId).Where(id => !String.IsNullOrEmpty(id)).ToArray() : new string[0];
