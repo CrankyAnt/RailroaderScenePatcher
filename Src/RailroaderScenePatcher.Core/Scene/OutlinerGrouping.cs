@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Globalization;
 using System.Linq;
-using RailroaderScenePatcher.Core;
-using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Scene {
     // What the outliner reads from the loaded world. Without one, an object is classified by its name and family and
     // stands at its observed position.
     internal interface IOutlinerScene {

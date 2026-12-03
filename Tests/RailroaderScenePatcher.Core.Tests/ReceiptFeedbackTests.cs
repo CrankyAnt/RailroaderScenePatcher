@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
 static class ReceiptFeedbackTests {
     const string Empty = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";

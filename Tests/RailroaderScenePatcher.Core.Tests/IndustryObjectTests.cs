@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Industry scene objects and storage piles: the storage displays of Andrews Snowbird Paper, Sylva Paperboard and
 // Connelly join the Scene object and Child object families with their piles as parts, and the Object tab says what moving a pile

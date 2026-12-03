@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Globalization;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     internal sealed class SpatialCandidate {
         internal SelectionCandidate Choice { get; }
         internal SceneObservation Observation { get; }

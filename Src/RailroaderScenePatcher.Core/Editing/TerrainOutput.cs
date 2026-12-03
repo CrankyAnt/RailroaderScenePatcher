@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // Native writes that follow a mutation asynchronously, such as generated terrain output.
     // Completed and Outstanding name individual writes; Error is set when they stopped without completing.
     public sealed class DependentOutput {

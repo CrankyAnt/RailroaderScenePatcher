@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     public static class CrossingMastBell {
         const double Distance = 25;
 

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Families;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // One registration a scene ground mask holds in the game's terrain system, in map coordinates: the centre of the
     // mask's shape and the direction of its long axis on the ground, or no axis for a shape without a direction.
     public sealed class GroundMaskRegistration {

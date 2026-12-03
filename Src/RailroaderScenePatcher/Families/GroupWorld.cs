@@ -1,19 +1,26 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
+using System;
 using Game.Mow;
 using Game.Progression;
-using Helpers;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using Scenery;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // The native operations of the scene object with child objects and part capabilities: the transform and activity of a top scene object
     // or a part, the game's cullers in the group and the physics state of its colliders. The rules live in Core's
     // SceneObjectRules, SceneObjects and ChildObjects.

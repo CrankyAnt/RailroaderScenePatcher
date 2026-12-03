@@ -1,19 +1,25 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
 using BezierCurveMesh;
 using Game.Mow;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using Scenery;
-using UnityEngine;
 using UnityEngine.Rendering;
-using MarkingPoint = RailroaderScenePatcher.Core.ScreenPoint;
+using UnityEngine;
+using MarkingPoint = RailroaderScenePatcher.Core.Scene.ScreenPoint;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // Screen shapes are shared by drawing and picking, including labels and the track-width ribbon.
     internal sealed class WorldSelectionOverlay {
         const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;

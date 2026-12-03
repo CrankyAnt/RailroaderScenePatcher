@@ -1,19 +1,27 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Globalization;
 using System.Linq;
+using System;
 using Game.Mow;
-using Helpers;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
-using Track;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.World;
 using Track.Crossings;
+using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // Reads serialized bindings and direct references, never binding/cache getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
         public bool CanObserveSingle => true;

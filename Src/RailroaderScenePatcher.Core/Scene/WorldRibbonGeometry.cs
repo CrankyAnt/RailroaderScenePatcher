@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     public readonly struct WorldPoint {
         public WorldPoint(double x, double y, double z) { X = x; Y = y; Z = z; }
         public double X { get; }

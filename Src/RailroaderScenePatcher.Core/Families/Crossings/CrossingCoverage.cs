@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The track a detection span covers: the route between two track locations.
     public sealed class SpanRange {
         public SpanRange(TrackLocation from, TrackLocation to) { From = from ?? throw new ArgumentNullException(nameof(from)); To = to ?? throw new ArgumentNullException(nameof(to)); }

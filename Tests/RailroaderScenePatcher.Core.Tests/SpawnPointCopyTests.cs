@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // A duplicated spawn point: a teleport point under the name its modder gives it. The teleport name is a value of the
 // copy's own modification and becomes the copy's object name in the game, by which the console's teleport command

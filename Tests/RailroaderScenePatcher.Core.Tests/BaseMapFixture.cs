@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // The base map of Railroader 0.6.3 as the inventory of patcher build 7962df1 listed it, read from
 // Fixtures/BaseMapInventory.tsv: every listed object with its hierarchy path, the components on it, the family that

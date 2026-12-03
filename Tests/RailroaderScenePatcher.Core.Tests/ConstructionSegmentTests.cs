@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // The construction segments of a rail bridge construction as a relationship: omitted keeps the controller's native
 // segments, an explicit reference replaces the set with exactly the selected segments, and an explicit detach is refused.

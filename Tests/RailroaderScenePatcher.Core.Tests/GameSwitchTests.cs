@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Objects the game switches on and off itself, outside track-group activation: a progression controller sets a
 // station's building group and station map icon from the station's progression state, and a map feature sets the
@@ -46,7 +48,7 @@ static class GameSwitchTests {
             "The map feature warning: " + GameSwitchActivity.HoldWarning(GameSwitch.MapFeature));
         Assert(GameSwitchActivity.HoldWarning(GameSwitch.Progression | GameSwitch.MapFeature) == GameSwitchActivity.ProgressionOrMapFeatureHoldWarning
             && GameSwitchActivity.ProgressionOrMapFeatureHoldWarning.Contains("progression or a map feature"), "Both switches: " + GameSwitchActivity.ProgressionOrMapFeatureHoldWarning);
-        Assert(RailroaderScenePatcher.CommandBand.ConstructionHoldWarning == GameSwitchActivity.ConstructionHoldWarning, "The footer and Object tab read the same construction warning");
+        Assert(CommandBand.ConstructionHoldWarning == GameSwitchActivity.ConstructionHoldWarning, "The footer and Object tab read the same construction warning");
     }
 
     // Three station building groups: Cochran and Alarka, which their progression controllers switch, and Almond, which

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Import of outside changes into a running session: classification against the session's start state and the text last
 // read or written, conflict recognition, atomic application with restoration, Cancel, Save refusal and invalid files.

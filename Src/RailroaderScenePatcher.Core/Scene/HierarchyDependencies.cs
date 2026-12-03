@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Scene {
     // One component of an inspected hierarchy, with copied values: its label, its enabled state when it is a behaviour,
     // whether it belongs to a runtime-generated (DontSave) object, and the direct references to it.
     internal sealed class HierarchyComponent {

@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // The road bridges of the base-game map join the Scene object and Child object families under Bridge /
 // Road bridges, each with its parts. A road bridge carries a renderer culler and its own scene ground mask on its root,

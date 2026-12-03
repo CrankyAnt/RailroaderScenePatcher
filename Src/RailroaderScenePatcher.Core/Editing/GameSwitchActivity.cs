@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // What of the game switches a scene object on and off itself, by the list that names it.
     [Flags]
     public enum GameSwitch {

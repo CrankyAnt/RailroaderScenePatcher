@@ -1,18 +1,24 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Audio;
 using Helpers.Culling;
 using KeyValue.Runtime;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using RollingStock.Controls;
-using Track;
 using Track.Crossings;
+using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     // The native operations of the existing crossing equipment capability: the light object of a mast, with its gate on
     // a child, and the bell player a crossing controller creates. The crossing controller's object is the equipment's
     // group: its transforms, cullers and own culling are read and written through the group world, so a moved mast

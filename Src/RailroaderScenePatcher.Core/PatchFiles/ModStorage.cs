@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System;
+using RailroaderScenePatcher.Core.Editing;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.PatchFiles {
     // The file operations the edited mod's storage uses. Tests substitute a failing operation.
     public interface IModFiles {
         bool Exists(string path);

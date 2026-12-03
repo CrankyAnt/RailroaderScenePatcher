@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The one edit or preview that waits until the panel knows its snapshot agrees with the scene. A request belongs to
     // the open panel and the native map editor it was made in: closing the panel, leaving the native map editor or ending the load attempt
     // cancels it, as Cancel applies to every pending interaction. A cancelled request never runs and leaves a refusal

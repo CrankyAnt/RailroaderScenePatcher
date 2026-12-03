@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The file panel: while the scene patch file waits for a version choice, needs repair or is being imported, this panel
     // takes the place of the inspector tabs and tab body, and every other Scene Patcher control except Refresh is
     // unavailable with the panel's reason. Its heading names the state. UI-independent, shared with the core tests.

@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // Where a renderer's own box came from, as the frame check names it.
     enum OwnBoxSource { None, MeshPoints, MeshBounds, BatchPoints, BatchNotReadable, BatchUnavailable }
 

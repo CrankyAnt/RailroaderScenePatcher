@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Families;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The objects whose place their track sets, such as a Generic track marker with a track-following placement, each with
     // the marker world that places it. A group that moves as a whole leaves each of them below it where it stands, as a
     // crossing pad stays when its setup moves. The marker capability records a marker when it applies a track-following

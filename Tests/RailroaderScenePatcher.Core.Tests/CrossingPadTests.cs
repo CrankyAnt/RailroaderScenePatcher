@@ -1,9 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Controlled crossing pads: Generic-marker graph behavior plus the native curve-mesh builder. Generation reads the
 // marker location and the object's map position; a pad generated before the adapter observed it has no known source,
@@ -97,14 +102,14 @@ class FakePadInspection : FakeInspectionScene {
     public override IEnumerable<string> MapIds => world.MapIds;
     public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
         var m = (FakeMarker)target;
-        var components = new List<RailroaderScenePatcher.HierarchyComponent> {
-            new RailroaderScenePatcher.HierarchyComponent(o.Key + " [Track.TrackMarker]", true, false),
-            new RailroaderScenePatcher.HierarchyComponent(o.Key + " [Track.TrackCurveMeshBuilder]", true, false) };
+        var components = new List<HierarchyComponent> {
+            new HierarchyComponent(o.Key + " [Track.TrackMarker]", true, false),
+            new HierarchyComponent(o.Key + " [Track.TrackCurveMeshBuilder]", true, false) };
         if (world.Geometry(m).Generated)
-            components.Add(new RailroaderScenePatcher.HierarchyComponent(o.Key + "/Mesh/Curve Mesh [UnityEngine.MeshRenderer]", !world.Visible.TryGetValue(m, out var visible) || visible, true));
+            components.Add(new HierarchyComponent(o.Key + "/Mesh/Curve Mesh [UnityEngine.MeshRenderer]", !world.Visible.TryGetValue(m, out var visible) || visible, true));
         return new SceneObservation(m, new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", CrossingPadScene.Structure), "Crossing pad marker", m.Active,
             world.Position(m), world.Rotation(m), new[] { "Marker segment=" + m.Segment + "; end=" + m.End + "; distance=" + m.Distance },
-            RailroaderScenePatcher.HierarchyDependencies.Describe(DescribeAsPad, components), Array.Empty<string>(), "pad binding");
+            HierarchyDependencies.Describe(DescribeAsPad, components), Array.Empty<string>(), "pad binding");
     }));
 }
 static class CrossingPadTests {
@@ -221,7 +226,7 @@ static class CrossingPadTests {
         var released = completed.Complete();
         var fields = new[] { "Sj7c", "a", "188" };
         Outcome outcome = null;
-        RailroaderScenePatcher.CommandBand.ReleasePad(fields, null, start, released,
+        CommandBand.ReleasePad(fields, null, start, released,
             () => outcome = session.Bind(Pad, MarkerBinding.At(new TrackLocation(fields[0], fields[1], Double.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture)))));
         Assert(outcome?.Applied == true && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1,
             "Release binds the final point even when it arrived after this frame's preview");
@@ -262,31 +267,31 @@ static class CrossingPadTests {
     // A pad can carry a mesh object that was saved with the scene under the builder's container. The first generation
     // destroys it and builds a runtime one. Neither is a dependency, so the pad's dependency lines stay the same.
     static void ASavedMeshUnderThePadContainerIsOutput() {
-        RailroaderScenePatcher.HierarchyComponent Component(string label, bool createdAtRuntime, bool belowContainer) =>
-            new RailroaderScenePatcher.HierarchyComponent(label, null, RailroaderScenePatcher.HierarchyDependencies.IsOutput(createdAtRuntime, belowContainer));
+        HierarchyComponent Component(string label, bool createdAtRuntime, bool belowContainer) =>
+            new HierarchyComponent(label, null, HierarchyDependencies.IsOutput(createdAtRuntime, belowContainer));
         var before = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false), Component("pad/Curve Mesh [UnityEngine.MeshFilter]", false, true), Component("pad/Curve Mesh [UnityEngine.MeshRenderer]", false, true) };
         var after = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false), Component("pad/Curve Mesh [UnityEngine.MeshFilter]", true, true), Component("pad/Curve Mesh [UnityEngine.MeshRenderer]", true, true) };
         var never = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false) };
-        var lines = RailroaderScenePatcher.HierarchyDependencies.Describe(true, before).ToArray();
-        if (!lines.SequenceEqual(RailroaderScenePatcher.HierarchyDependencies.Describe(true, after)) || !lines.SequenceEqual(RailroaderScenePatcher.HierarchyDependencies.Describe(true, never)))
+        var lines = HierarchyDependencies.Describe(true, before).ToArray();
+        if (!lines.SequenceEqual(HierarchyDependencies.Describe(true, after)) || !lines.SequenceEqual(HierarchyDependencies.Describe(true, never)))
             throw new Exception("A saved mesh, a generated mesh and no mesh under the pad's container give the same dependency lines: " + String.Join(" | ", lines));
         if (lines.Any(line => line.Contains("Curve Mesh")) || lines.Length != 3) throw new Exception("The pad's dependencies name no mesh component: " + String.Join(" | ", lines));
-        if (RailroaderScenePatcher.HierarchyDependencies.IsOutput(false, false)) throw new Exception("A saved component outside the container is authored");
+        if (HierarchyDependencies.IsOutput(false, false)) throw new Exception("A saved component outside the container is authored");
         // A crossing object at Alarka Jct holds its crossbucks and the pad of its crossing. The pad generates its mesh
         // after the world loads, with no edit: the mesh below the pad's container is output for the crossing object too,
         // so the first edit after the load is not refused as a stale inventory. The pad itself and a crossbuck stay.
         var parents = new Dictionary<string, string> { ["crossing/Sign-Crossing0 (1)"] = "crossing", ["crossing/Crossing Pad"] = "crossing", ["crossing/Crossing Pad/Curve Mesh"] = "crossing/Crossing Pad", ["crossing"] = null };
         string Up(string node) => parents.TryGetValue(node, out var up) ? up : null;
         var padContainers = new[] { "crossing/Crossing Pad" };
-        if (!RailroaderScenePatcher.HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", padContainers, Up)) throw new Exception("The pad's generated mesh is output for the crossing object that holds the pad");
-        if (RailroaderScenePatcher.HierarchyDependencies.BelowContainer("crossing/Crossing Pad", padContainers, Up) || RailroaderScenePatcher.HierarchyDependencies.BelowContainer("crossing/Sign-Crossing0 (1)", padContainers, Up)
-            || RailroaderScenePatcher.HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", new string[0], Up))
+        if (!HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", padContainers, Up)) throw new Exception("The pad's generated mesh is output for the crossing object that holds the pad");
+        if (HierarchyDependencies.BelowContainer("crossing/Crossing Pad", padContainers, Up) || HierarchyDependencies.BelowContainer("crossing/Sign-Crossing0 (1)", padContainers, Up)
+            || HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", new string[0], Up))
             throw new Exception("The container itself, a crossbuck and a hierarchy without pads are authored");
-        RailroaderScenePatcher.HierarchyComponent Held(string path, string type, bool createdAtRuntime) =>
-            new RailroaderScenePatcher.HierarchyComponent(path + " [" + type + "]", null, RailroaderScenePatcher.HierarchyDependencies.IsOutput(createdAtRuntime, RailroaderScenePatcher.HierarchyDependencies.BelowContainer(path, padContainers, Up)));
-        RailroaderScenePatcher.HierarchyComponent[] Crossing(bool generated) => new[] { Held("crossing/Sign-Crossing0 (1)", "Helpers.Culling.SimpleCuller", false), Held("crossing/Crossing Pad", "Track.TrackMarker", false),
+        HierarchyComponent Held(string path, string type, bool createdAtRuntime) =>
+            new HierarchyComponent(path + " [" + type + "]", null, HierarchyDependencies.IsOutput(createdAtRuntime, HierarchyDependencies.BelowContainer(path, padContainers, Up)));
+        HierarchyComponent[] Crossing(bool generated) => new[] { Held("crossing/Sign-Crossing0 (1)", "Helpers.Culling.SimpleCuller", false), Held("crossing/Crossing Pad", "Track.TrackMarker", false),
             Held("crossing/Crossing Pad/Curve Mesh", "UnityEngine.MeshFilter", generated) };
-        string[] Authored(RailroaderScenePatcher.HierarchyComponent[] all) => RailroaderScenePatcher.HierarchyDependencies.Describe(false, all.Where(c => !c.Generated)).ToArray();
+        string[] Authored(HierarchyComponent[] all) => HierarchyDependencies.Describe(false, all.Where(c => !c.Generated)).ToArray();
         if (!Authored(Crossing(false)).SequenceEqual(Authored(Crossing(true))) || Authored(Crossing(true)).Any(line => line.Contains("Curve Mesh")))
             throw new Exception("The crossing object's dependency lines name no pad mesh and stay the same when the pad generates it: " + String.Join(" | ", Authored(Crossing(false))));
     }
@@ -649,7 +654,7 @@ static class CrossingPadTests {
             var choice = new PendingSelection(snapTracks, SelectionKind.TrackSegment, "Follow track");
             choice.Offer(new[] { segment });
             Assert(choice.Confirm() && choice.Confirmed.Identity.Identifier == "Sj7c", "The track segment is confirmed");
-            var feedback = new RailroaderScenePatcher.EditFeedback();
+            var feedback = new EditFeedback();
             var anchor = TrackAnchor.At(new TrackLocation(choice.Confirmed.Identity.Identifier, "a", 185.9477));
             var followed = feedback.Run("follow", "Track following", null, inventory, selected, inspection => session.Follow(selected.Identity, anchor, inspection));
             if (available) {

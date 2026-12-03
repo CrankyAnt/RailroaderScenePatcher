@@ -1,17 +1,26 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Window;
+using RailroaderScenePatcher.World;
 using TMPro;
 using UI.Builder;
 using UI.Common;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Panels {
     internal sealed class CrossingConnectionsPanel {
         sealed class CrossingConnectionsState {
             internal string Circuit;

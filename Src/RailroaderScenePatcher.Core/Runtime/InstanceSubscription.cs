@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Runtime {
     // One handler on the current instance of a native event source, such as the map manager's terrain completion event.
     // Binding to another instance moves the handler; binding again to the same instance adds nothing. UI-independent,
     // shared with the controlled tests.

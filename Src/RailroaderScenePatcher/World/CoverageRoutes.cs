@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families.Crossings;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     internal sealed class CoverageRoutes {
         readonly Graph graph = Graph.Shared;
         readonly int revision = CrossingDetectionTrack.Revision;

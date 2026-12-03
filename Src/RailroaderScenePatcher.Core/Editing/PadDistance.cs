@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The geometry of the loaded track segments that a crossing pad's distance gizmo moves along. Positions are map
     // coordinates.
     public interface ISegmentGeometry {

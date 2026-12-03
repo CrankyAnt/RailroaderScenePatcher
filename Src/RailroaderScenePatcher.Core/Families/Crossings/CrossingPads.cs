@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The generated geometry of a crossing pad as the native curve-mesh builder holds it.
     public sealed class PadGeometry {
         public PadGeometry(string signature, TrackLocation source, double[] origin, bool cullingAligned, string curves = null, string curveToken = null, double? length = null) {

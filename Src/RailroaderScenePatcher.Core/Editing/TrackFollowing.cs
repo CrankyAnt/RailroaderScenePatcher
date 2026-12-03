@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The explicitly selected track of a track-following placement: a location on one segment, or one endpoint node.
     public sealed class TrackAnchor {
         TrackAnchor(TrackLocation location, string node) { Location = location; Node = node; }

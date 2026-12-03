@@ -1,15 +1,27 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Outliner;
+using RailroaderScenePatcher.UI.Panels;
+using RailroaderScenePatcher.World;
 using TMPro;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     // Full-window layout, command bands, four inspector tabs, footer messages/actions, and session details.
     internal sealed class InspectorLayout {
         internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
@@ -24,7 +36,7 @@ namespace RailroaderScenePatcher {
         readonly ScenePatcherUi ui;
         readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.ObjectTab);
         readonly InspectedOutput inspectedGroupOutput = new InspectedOutput();
-        UI.Gizmos.TransformGizmoMode gizmoTool = UI.Gizmos.TransformGizmoMode.Move;
+        global::UI.Gizmos.TransformGizmoMode gizmoTool = global::UI.Gizmos.TransformGizmoMode.Move;
         int placementMode;
         bool candidateDetails, dependenciesLong, runtimeLong, firstOpenDone;
         RectTransform refreshButton, windowHelpButton;
@@ -37,7 +49,7 @@ namespace RailroaderScenePatcher {
 
         internal string ActiveTab { get => inspectorTab.Value; set => inspectorTab.Value = value; }
         internal int PlacementMode { get => placementMode; set => placementMode = value; }
-        internal UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
+        internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
         internal bool CandidateDetails => candidateDetails;
         internal string ChoiceBlock => host.Selection?.Pending != null ? PendingChoice : null;
         internal string FeedbackView() => inspectorTab.Value + "/" + (inspectorTab.Value == ScenePatcherUi.PlacementTab ? placementMode : 0);
@@ -183,7 +195,7 @@ namespace RailroaderScenePatcher {
                     tabs.AddTab("Changes", ScenePatcherUi.ChangesTab, body => DrawTab(body, ScenePatcherUi.ChangesTab, DrawChanges));
                 });
             }
-            var tabView = headingRow.parent.GetComponentInChildren<UI.TabView.TabView>(true);
+            var tabView = headingRow.parent.GetComponentInChildren<global::UI.TabView.TabView>(true);
             if (tabView != null) {
                 var tabsLayout = tabView.Ensure<LayoutElement>();
                 tabsLayout.minHeight = tabsLayout.preferredHeight = ScenePatcherUi.TabStripHeight + ScenePatcherUi.TabBodyMinimumHeight + ScenePatcherUi.RowHeight;
@@ -444,15 +456,15 @@ namespace RailroaderScenePatcher {
                 }
             } else if (placementMode == 1) {
                 var noRotation = CommandBand.RotationBlock(selected?.Identity.Structure);
-                if (noRotation != null && gizmoTool != UI.Gizmos.TransformGizmoMode.Move) { gizmoTool = UI.Gizmos.TransformGizmoMode.Move; host.Gizmo?.SetMode(gizmoTool); }
+                if (noRotation != null && gizmoTool != global::UI.Gizmos.TransformGizmoMode.Move) { gizmoTool = global::UI.Gizmos.TransformGizmoMode.Move; host.Gizmo?.SetMode(gizmoTool); }
                 builder.AddSegmentedControlCompact(tools => {
-                    foreach (var tool in new[] { UI.Gizmos.TransformGizmoMode.Move, UI.Gizmos.TransformGizmoMode.Rotate }) {
-                        var chosen = tool; var name = tool == UI.Gizmos.TransformGizmoMode.Move ? "Move" : "Rotate";
-                        var toolBlock = ChoiceBlock ?? (tool == UI.Gizmos.TransformGizmoMode.Rotate ? noRotation : null);
+                    foreach (var tool in new[] { global::UI.Gizmos.TransformGizmoMode.Move, global::UI.Gizmos.TransformGizmoMode.Rotate }) {
+                        var chosen = tool; var name = tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Move" : "Rotate";
+                        var toolBlock = ChoiceBlock ?? (tool == global::UI.Gizmos.TransformGizmoMode.Rotate ? noRotation : null);
                         tools.AddSegment(name, gizmoTool == tool, ui.Presentation.Action(() => {
                             if (host.Selection?.Pending != null || toolBlock != null) return;
                             gizmoTool = chosen; host.Gizmo?.SetMode(chosen); WorldInputHooks.PlacementAction();
-                        })).Inactive(toolBlock != null).Tooltip(name, CommandBand.Tooltip(tool == UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
+                        })).Inactive(toolBlock != null).Tooltip(name, CommandBand.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
                     }
                 }, true);
                 var live = new TMP_Text[2];

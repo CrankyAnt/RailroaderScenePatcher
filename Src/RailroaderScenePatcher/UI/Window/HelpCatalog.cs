@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Scene;
 using UI.Builder;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     internal static class HelpCatalog {
         internal sealed class HelpText {
             internal string Title, Intro;

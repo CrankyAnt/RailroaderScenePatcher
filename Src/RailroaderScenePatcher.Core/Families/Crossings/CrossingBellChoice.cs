@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     public static class CrossingBellChoice {
         public const string None = "none", Default = "default";
         internal const string Member = "crossingBell";

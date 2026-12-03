@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Model.Ops;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Outliner {
     // What the outliner reads from the loaded world: where an object shows, what stands on and below it, and the
     // places the game names beside the listed objects. The rules that use these facts are in the core.
     internal sealed class OutlinerScene : IOutlinerScene {

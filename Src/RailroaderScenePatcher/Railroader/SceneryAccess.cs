@@ -1,23 +1,24 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using Effects;
 using Game.Mow;
 using Game.Progression;
 using Helpers;
 using Model.Definition.Data;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Scene;
 using RollingStock;
 using Scenery;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public construction, trestle, progression, night-light, prop, storage, and photo members (ADR 0004).
     internal static class SceneryAccess {
         const BindingFlags Flags = HarmonyHost.AllFlags;

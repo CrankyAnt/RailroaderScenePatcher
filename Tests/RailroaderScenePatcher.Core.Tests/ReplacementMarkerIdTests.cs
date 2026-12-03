@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // A replacement ID repairs a duplicate marker ID: one holder takes a new id that no other scene marker, map object
 // or game registration uses, while every other holder of the old id keeps its registration. The id applies before the
@@ -482,19 +486,19 @@ static class ReplacementMarkerIdTests {
         Assert(w.Session.MarkerIdRefusal(yard, "Mg6m") == null, "The marker's own ID is left to Apply, which treats it as no change or a clear");
         // The guided task's Review step asks the session with its draft, stays in Review with the recovery, and keeps
         // Apply unavailable with the refusal until Back.
-        var guided = new RailroaderScenePatcher.GuidedTaskState();
+        var guided = new GuidedTaskState();
         var target = new SceneObservation(new object(), yard, "Generic track marker", false, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
-        guided.Start(RailroaderScenePatcher.GuidedTaskKind.MarkerId, target, new[] { "Mg6m" });
+        guided.Start(GuidedTaskKind.MarkerId, target, new[] { "Mg6m" });
         guided.SetValues(new[] { "Mown" }); guided.Review();
         var refused = guided.CheckReview(w.Session.MarkerIdRefusal, "Click Back to correct the values.");
-        Assert(refused != null && refused.Contains(UnrelatedPath) && guided.Step == RailroaderScenePatcher.GuidedTaskStep.Review && guided.Recovery == "Click Back to correct the values." && guided.ApplyBlock == refused,
+        Assert(refused != null && refused.Contains(UnrelatedPath) && guided.Step == GuidedTaskStep.Review && guided.Recovery == "Click Back to correct the values." && guided.ApplyBlock == refused,
             "Review refuses the used ID with its recovery and keeps Apply unavailable: " + refused + " / " + guided.ApplyBlock);
         guided.Back();
-        Assert(guided.ApplyBlock == null && guided.Step == RailroaderScenePatcher.GuidedTaskStep.Values, "Back clears the refusal");
+        Assert(guided.ApplyBlock == null && guided.Step == GuidedTaskStep.Values, "Back clears the refusal");
         guided.SetValues(new[] { "Mg6m-yard" }); guided.Review();
         Assert(guided.CheckReview(w.Session.MarkerIdRefusal, "Click Back to correct the values.") == null && guided.ApplyBlock == null, "A free ID passes Review and Apply stays available");
-        var placement = new RailroaderScenePatcher.GuidedTaskState();
-        placement.Start(RailroaderScenePatcher.GuidedTaskKind.Placement, target, new[] { "1", "2", "3", "0", "0", "0" }); placement.Review();
+        var placement = new GuidedTaskState();
+        placement.Start(GuidedTaskKind.Placement, target, new[] { "1", "2", "3", "0", "0", "0" }); placement.Review();
         Assert(placement.CheckReview((t, id) => "asked", "r") == null, "Review asks about a replacement ID only for that task");
         Assert(w.Registrations() == before && w.Markers.Mutations == 0, "Review changes nothing");
         // Every replacement ID refusal already says what to enter instead, so its correction adds no second instruction.
@@ -511,7 +515,7 @@ static class ReplacementMarkerIdTests {
     static void ClearBindingStatesWhenThereIsNothingToClear() {
         var w = new World(); var unrelated = Marker(UnrelatedPath);
         Assert(!w.Session.HasTrackBinding(unrelated), "An unchanged marker has no track binding value");
-        Assert(RailroaderScenePatcher.CommandBand.ClearBindingReason(false) == "This mod sets no track binding for this object, so there is nothing to clear." && RailroaderScenePatcher.CommandBand.ClearBindingReason(true) == null,
+        Assert(CommandBand.ClearBindingReason(false) == "This mod sets no track binding for this object, so there is nothing to clear." && CommandBand.ClearBindingReason(true) == null,
             "Clear binding states when there is nothing to clear");
         Assert(w.Session.Bind(unrelated, MarkerBinding.At(new TrackLocation("Sa", "a", 10))).Applied && w.Session.HasTrackBinding(unrelated), "A rebind sets the track binding value");
         Assert(w.Session.Edit(Marker(WhistlePaths[0]), new Placement(new[] { 1080.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && !w.Session.HasTrackBinding(Marker(WhistlePaths[0])), "A placement alone sets no track binding value");
@@ -520,22 +524,22 @@ static class ReplacementMarkerIdTests {
     // reason for any marker that does not take one, and Set id and Clear id state why they cannot be used.
     static void MarkerIdRowStatesItsReasons() {
         // A milepost and a starter placement marker are native track markers of type Generic too; the reason names the family.
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false) == "Requires a supported scene marker",
-            "A marker of another family keeps the row disabled with its reason: " + RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false));
+        Assert(CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false) == "Requires a supported scene marker",
+            "A marker of another family keeps the row disabled with its reason: " + CommandBand.MarkerIdUnavailable("Milepost", false, "Mpad", 1, false));
         Assert(ReplacementMarkerIds.NotSupported.Contains("supported scene marker"),
             "The refusal names the requirement for a supported scene marker: " + ReplacementMarkerIds.NotSupported);
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mown", 0, false) == "No other object uses its marker ID", "A marker ID of its own needs no replacement");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 1, false) == null && RailroaderScenePatcher.CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 0, true) == null,
+        Assert(CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mown", 0, false) == "No other object uses its marker ID", "A marker ID of its own needs no replacement");
+        Assert(CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 1, false) == null && CommandBand.MarkerIdUnavailable("Generic track marker", true, "Mg6m", 0, true) == null,
             "A shared native id offers the replacement ID, and a marker that already has one keeps the row");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, "", "Mg6m") == ReplacementMarkerIds.Empty, "An empty field states the reason");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, "flare:1", "Mg6m").StartsWith("Replacement ID flare:1 begins with flare:", StringComparison.Ordinal), "A reserved prefix states the reason");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, "Mg6m", "Mg6m") == "The field already contains the marker's current ID.", "The current id has nothing to set");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason("Editing is unavailable.", "Mx", "Mg6m") == "Editing is unavailable." && RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, "Mx", "Mg6m") == null, "The general reason comes first");
-        Assert(RailroaderScenePatcher.CommandBand.ClearMarkerIdReason(false) == "This mod sets no replacement ID for this marker, so there is nothing to clear." && RailroaderScenePatcher.CommandBand.ClearMarkerIdReason(true) == null, "Clear id states when there is nothing to clear");
-        Assert(RailroaderScenePatcher.GuidedTaskState.Tasks.Contains(RailroaderScenePatcher.GuidedTaskKind.MarkerId), "The guided task list offers the replacement ID");
-        Assert(RailroaderScenePatcher.CommandBand.MarkerIdSetReason(null, " Mx", "Mg6m").Contains("begins or ends with a space"), "A space at either end states the reason");
-        Assert(RailroaderScenePatcher.CommandBand.ClearMarkerIdReason("Editing is unavailable.", true) == "Editing is unavailable.", "Clear ID follows the general edit block first");
-        Assert(RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m") == "Also using Marker ID Mg6m (ambiguous)" && RailroaderScenePatcher.CommandBand.SharersCaption("Mg6m", "Mg6m-yard") == "Still using Marker ID Mg6m, the underlying ID",
+        Assert(CommandBand.MarkerIdSetReason(null, "", "Mg6m") == ReplacementMarkerIds.Empty, "An empty field states the reason");
+        Assert(CommandBand.MarkerIdSetReason(null, "flare:1", "Mg6m").StartsWith("Replacement ID flare:1 begins with flare:", StringComparison.Ordinal), "A reserved prefix states the reason");
+        Assert(CommandBand.MarkerIdSetReason(null, "Mg6m", "Mg6m") == "The field already contains the marker's current ID.", "The current id has nothing to set");
+        Assert(CommandBand.MarkerIdSetReason("Editing is unavailable.", "Mx", "Mg6m") == "Editing is unavailable." && CommandBand.MarkerIdSetReason(null, "Mx", "Mg6m") == null, "The general reason comes first");
+        Assert(CommandBand.ClearMarkerIdReason(false) == "This mod sets no replacement ID for this marker, so there is nothing to clear." && CommandBand.ClearMarkerIdReason(true) == null, "Clear id states when there is nothing to clear");
+        Assert(GuidedTaskState.Tasks.Contains(GuidedTaskKind.MarkerId), "The guided task list offers the replacement ID");
+        Assert(CommandBand.MarkerIdSetReason(null, " Mx", "Mg6m").Contains("begins or ends with a space"), "A space at either end states the reason");
+        Assert(CommandBand.ClearMarkerIdReason("Editing is unavailable.", true) == "Editing is unavailable.", "Clear ID follows the general edit block first");
+        Assert(CommandBand.SharersCaption("Mg6m", "Mg6m") == "Also using Marker ID Mg6m (ambiguous)" && CommandBand.SharersCaption("Mg6m", "Mg6m-yard") == "Still using Marker ID Mg6m, the underlying ID",
             "After the repair the caption no longer says the marker holds the underlying ID");
     }
 

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Scene;
 
 // Select in world keeps its per-frame work proportional to what changes: an object's piece is kept between camera
 // moves, an object outside the view or beyond the frame distance reads no ground, a still camera reuses its pass, and

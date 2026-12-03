@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.Loader;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
 static class ReloadReturnTests {
     // Separate, collectible copies of the product core share only the runtime's AppDomain and BCL values.
@@ -14,7 +14,7 @@ static class ReloadReturnTests {
         readonly object owner;
         internal Copy(string key) {
             var assembly = context.LoadFromAssemblyPath(typeof(PatchEngine).Assembly.Location);
-            var type = assembly.GetType("RailroaderScenePatcher.Core.ReloadReturn", true);
+            var type = assembly.GetType("RailroaderScenePatcher.Core.Runtime.ReloadReturn", true);
             owner = Activator.CreateInstance(type, key);
         }
         internal object Call(string method, params object[] arguments) => owner.GetType().GetMethod(method).Invoke(owner, arguments);

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The teleport name field on the Object tab of a duplicated spawn point. The teleport name becomes the copy's object
     // name in the game, by which the console's teleport command finds it, as it finds the map's own
     // spawn points by theirs. The field is empty after placing; while it stays empty, the tab says how hard the copy is

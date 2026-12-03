@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     public enum ReferenceStatus { Unverified, Observed, Missing, Ambiguous }
     public enum ReferenceKind { Node, Segment, Span, Marker }
 

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
-using RailroaderScenePatcher;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Scene objects categories: which category the generic rules give each top scene object, which scene objects only hold other
 // scene objects, which are kept out, and how the outliner nests groups under categories and parts under groups. All from

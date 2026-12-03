@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
+using System;
+using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Scene {
     // One row the tree places: an object with what stands beneath it (its parts, or the members of a crossing), its
     // category, its kind inside that category or null, and its place or null.
     internal sealed class OutlineEntry {

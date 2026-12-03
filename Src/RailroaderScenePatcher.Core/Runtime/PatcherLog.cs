@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System;
+using RailroaderScenePatcher.Core.Editing;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // Debug lines are written only while the debug option is on. Warnings and errors make up player mode and are always written.
     public enum LogLevel { Debug, Warning, Error }
     // Where the patcher's log lines go: the player log in the game, a recording in tests.

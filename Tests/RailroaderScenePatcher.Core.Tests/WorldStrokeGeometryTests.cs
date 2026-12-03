@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
 static class WorldStrokeGeometryTests {
     // capture-f297085c9edf42e1963739d5a18e1294-15654.jsonl, source a9,

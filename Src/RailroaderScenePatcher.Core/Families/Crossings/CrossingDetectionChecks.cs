@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     // A detection span of a circuit as the inspection reads it: its ID and its stored lower and upper ends. An end
     // keeps the segment, end and distance the scene stores; the segment is empty when none is assigned. A span whose
     // ends could not be read carries the reason instead (Unreadable).

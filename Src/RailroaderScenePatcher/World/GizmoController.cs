@@ -1,11 +1,17 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UI.Gizmos;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // Shows the native gizmo on the inspected object for as long as the Gizmo mode is open, without selecting or editing
     // native map DTOs. Its handles take input when the native tools leave the pointer free.
     [DefaultExecutionOrder(-10000)]

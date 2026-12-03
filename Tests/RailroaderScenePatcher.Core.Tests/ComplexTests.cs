@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
 // Complexes: which inventory objects a group holds, from supplied hierarchy and component facts, and how a
 // group and its objects show and are picked at each distance, from supplied positions and distances to bounds.

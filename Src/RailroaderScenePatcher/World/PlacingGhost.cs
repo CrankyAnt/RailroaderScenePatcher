@@ -1,19 +1,22 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
 using AssetPack.Runtime;
 using BezierCurveMesh;
-using Helpers;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // The ghost of a mod object while it is being placed: a visual stand-in of its source that stands on the pointer.
     // It holds only the source's meshes with their own materials, at the source's own arrangement: no component of the
     // source, no collider and no script, so the game neither finds nor runs it, and no raycast, such as the ground

@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Game.Events;
-using Helpers;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // The game side of own culling for moved child objects: the handler of a simple culler's culling
     // group, registrations with the game's culling managers, the renderer list of a renderer culler and the object list
     // of a game-object culler. The rules live in Core's CullingPlan and PartCullingController. Everything here stands

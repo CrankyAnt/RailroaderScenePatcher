@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Interrupted construction of owned state: the retry reconciles the actual owned state with the persistent identities
 // the scene patch file names before anything further is built.
@@ -22,7 +26,7 @@ static partial class CoverageTests {
         // the native inventory lists the crossing's spans, so leftover spans make the inspection stale.
         var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, new string[0], new[] { "Owned spans " + OwnedAnywhere(f) }, new string[0], "Crossing coverage") } };
         var inventory = new SceneInventory(panel); inventory.Refresh();
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         Outcome failed = null;
         feedback.Run("Crossing coverage", RecoveryGuidance.DetectionAddition, null, inventory, inventory.Entries.Single(), _ => failed = session.AddDetection(Crossing, "spur", Extra("Sspur")), _ => null);
         Assert(feedback.Result.StartsWith("Detection addition failed; cleanup is incomplete. ", StringComparison.Ordinal) && feedback.Recovery.Guide == "adding-crossing-detection.md", "A failed addition from the coverage tab opens the detection guide: " + feedback.Result + " -> " + feedback.Recovery?.Guide);
@@ -42,7 +46,7 @@ static partial class CoverageTests {
         // The panel's Recheck finds and inspects the object again before it pins: its Refresh, then the same object. The
         // controlled coverage scene cannot check an inspection token itself, so the session runs without one here; the pin
         // is where the stale refusal came from.
-        var presentation = new RailroaderScenePatcher.InventoryPresentationState();
+        var presentation = new InventoryPresentationState();
         inventory.Refresh();
         inspected = presentation.CurrentSelection(inventory, inspected);
         Assert(feedback.Run("Modification", "Recheck", null, inventory, inspected, inspection => recheck = session.Recheck(Crossing)), "Recheck straight after the failure succeeds without a separate Refresh: " + feedback.Result);

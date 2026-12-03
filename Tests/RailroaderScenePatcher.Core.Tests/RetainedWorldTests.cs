@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Retained-world reconciliation: a later load attempt over the same local map keeps the patcher state of the objects that
 // still stand under their identities and releases the state of objects that were reconstructed.

@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // A temporary checked preview. Only Complete changes the canonical scene patch file and native history.
     public sealed class PlacementGesture {
         readonly PatchEngine engine;

@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Objects that share a hierarchy path and component: a target names one of them by a key, the game's marker ID where
 // the object has one, else its map position within a small tolerance. A target whose path is unique holds no key.
@@ -194,7 +197,7 @@ static class SharedPathTargetTests {
     }
     // The outliner shows the game's name with the sequence number for each object that shares its path and component;
     // the numbers follow where the game placed the objects, also after one of them moved, and the object keeps its path.
-    sealed class Places : RailroaderScenePatcher.IOutlinerScene {
+    sealed class Places : IOutlinerScene {
         public string WorldKey => "shared paths";
         public IHierarchyNode Facts(SceneObservation entry) => null;
         public double[] Bounds(SceneObservation entry) => null;
@@ -216,21 +219,21 @@ static class SharedPathTargetTests {
             new string[0], new string[0], new string[0], "Placement");
         listing.Objects.AddRange(new[] { junction, alarkaEnd, wilmot });
         var inventory = new SceneInventory(listing); inventory.Refresh();
-        RailroaderScenePatcher.OutlinerGrouping.InvalidatePlaces();
-        RailroaderScenePatcher.OutlinerGrouping.Scene = new Places();
-        RailroaderScenePatcher.OutlinerGrouping.LogPending = false;
+        OutlinerGrouping.InvalidatePlaces();
+        OutlinerGrouping.Scene = new Places();
+        OutlinerGrouping.LogPending = false;
         try {
-            RailroaderScenePatcher.OutlinerGrouping.ByPlace = false;
-            var rows = RailroaderScenePatcher.OutlinerGrouping.Rows(inventory, "", RailroaderScenePatcher.OutlinerFilter.All, null, null);
-            var tree = RailroaderScenePatcher.OutlinerGrouping.Build(rows, inventory.Entries, "", false, null);
+            OutlinerGrouping.ByPlace = false;
+            var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.All, null, null);
+            var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", false, null);
             var labels = new Dictionary<SceneObservation, string>();
-            void Collect(IEnumerable<RailroaderScenePatcher.InventoryPresentationState.OutlineNode> nodes) { foreach (var n in nodes) { if (n.Row != null) labels[n.Row] = n.Label; Collect(n.Children); } }
+            void Collect(IEnumerable<InventoryPresentationState.OutlineNode> nodes) { foreach (var n in nodes) { if (n.Row != null) labels[n.Row] = n.Label; Collect(n.Children); } }
             Collect(tree.Tops);
             Check(labels[alarkaEnd] == "Speed - Alarka Branch (1)" && labels[junction] == "Speed - Alarka Branch (2)", "the Alarka branch signs are numbered from the Alarka end: " + labels[alarkaEnd] + " / " + labels[junction]);
             Check(labels[wilmot] == "Loc: Wilmot", "an object with a path of its own keeps the game's name: " + labels[wilmot]);
-            Check(RailroaderScenePatcher.InventoryPresentationState.Name(alarkaEnd) == "Speed - Alarka Branch (1)", "the window names the object with its number too");
+            Check(InventoryPresentationState.Name(alarkaEnd) == "Speed - Alarka Branch (1)", "the window names the object with its number too");
             Check(alarkaEnd.Identity.Path == Shared && alarkaEnd.DisplayName == "Speed - Alarka Branch", "the object keeps the game's name and path");
-        } finally { RailroaderScenePatcher.OutlinerGrouping.Scene = null; RailroaderScenePatcher.OutlinerGrouping.InvalidatePlaces(); }
+        } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
     }
     static readonly string[] ExpectedNumbers = {
         "World/Large Scenery/Sylva/Speed Sign Sylva Wye @ 25091,-911 = 1",

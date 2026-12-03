@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Shared Mod-side base for placement-and-activity families implementing ITargetWorld<TObservation>:
     // owns map IDs, loaded-scene checks, resolution, inventory observation wiring, coordinate conversion with
     // round-trip verification, root state reads, activity and disable-refusal delegation, and common component checks.

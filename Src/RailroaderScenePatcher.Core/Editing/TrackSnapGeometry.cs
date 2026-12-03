@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     internal static class TrackSnapGeometry {
         internal static double[] Position(SnapGeometry geometry, double[] origin) {
             var points = geometry.Points;

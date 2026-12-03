@@ -1,24 +1,31 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System;
 using Effects;
-using Game;
 using Game.Mow;
 using Game.Progression;
-using Helpers;
+using Game;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using RollingStock.Controls;
-using Track;
 using Track.Crossings;
+using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // Builds mod objects in the loaded scene (IModObjectScene). A mod object is a runtime copy of its source that stands
     // beside its source, in the source's parent, under the name its modification's target gives it: beside its original,
     // or beside the identical instance that stands in for a missing original. The inventory and the capability of its

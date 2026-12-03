@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The edits that the Placement, Object and Connections controls offer for an inventory entry, for every family, and
     // for each edit that is not available the reason that its control's tooltip gives. One rule set serves both: the
     // Object tab lists Supported edits from it, and each control takes its object reason from it. What holds an edit back

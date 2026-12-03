@@ -1,18 +1,25 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System;
 using Core;
 using Helpers;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     // The crossing-pad pattern: a track marker whose colocated Track.TrackCurveMeshBuilder generates the pad mesh from
     // the marker location. The builder generates once, when its culling sphere first becomes visible or near, and
     // never again on its own: a rebinding leaves the old mesh in place until Generate runs. Generate reads the marker's

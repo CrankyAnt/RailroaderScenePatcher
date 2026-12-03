@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Session;
 using TMPro;
 using Track;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     internal sealed class ProblemButtonText : MonoBehaviour {
         RectTransform frame;
         TMP_Text text;
@@ -302,7 +305,7 @@ namespace RailroaderScenePatcher {
             } else {
                 var live = act.Live; var tip = act.Tip;
                 button.Inactive(reason != null);
-                button.RectTransform.Ensure<UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo =
+                button.RectTransform.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo =
                     () => new TooltipInfo(title, CommandBand.Tooltip(tip, blocked ?? live()));
                 typed.Add(() => { if (button.RectTransform != null) button.Inactive((blocked ?? live()) != null); });
             }

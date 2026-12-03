@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Runtime.CompilerServices;
+using System;
 using Helpers;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Scene;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal static class SceneCoordinates {
         static readonly bool hasShared = HarmonyHost.FindPropertyGetter(typeof(WorldTransformer), "Shared") != null;
 

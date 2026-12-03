@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
 using Track;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // The native marker's resolved Location setter cannot represent an unresolved serialized reference.
     internal static class NativeMarkerLocation {
         internal static void Write(TrackMarker marker, TrackLocation value, TrackSegment segment) {

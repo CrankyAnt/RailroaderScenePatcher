@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Crossing coverage across load attempts over a retained world: owned spans and circuits are reconciled by their persistent
 // identities, and only the patcher's own state of a reconstructed crossing is removed.

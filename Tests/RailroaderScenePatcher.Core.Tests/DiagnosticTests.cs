@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 static class DiagnosticTests {
     sealed class Messages : IPatchDiagnostics {
@@ -67,7 +71,7 @@ static class DiagnosticTests {
     }
     sealed class SerializedWorld : FakeMarkerWorld {
         public readonly Warnings Messages = new Warnings();
-        readonly RailroaderScenePatcher.NativeMarkerWarnings warningHistory = new RailroaderScenePatcher.NativeMarkerWarnings();
+        readonly NativeMarkerWarnings warningHistory = new NativeMarkerWarnings();
         public int NativeChecks;
         public readonly NativeMarker Native = new NativeMarker { _location = new SerializedLocation { segmentId = "Shuo", distance = 58.69453f, end = NativeEnd.A } };
         public override void SetLocation(object target, TrackLocation value) {

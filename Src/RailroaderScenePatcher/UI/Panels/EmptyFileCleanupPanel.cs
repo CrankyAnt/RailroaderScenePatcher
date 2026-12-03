@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Panels {
     internal sealed class EmptyFileCleanupPanel {
         const string RemoveAllModifications = "Remove all modifications";
         const string RemoveEmptyFile = "Remove empty scene patch file";

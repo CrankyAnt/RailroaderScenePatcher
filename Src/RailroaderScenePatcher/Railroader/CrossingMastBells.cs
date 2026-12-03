@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
+using System;
 using Audio;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 using Track.Crossings;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal static class CrossingMastBells {
         const string HookId = "CrankyAnt.RailroaderScenePatcher.CrossingMastBells";
         static readonly Dictionary<Transform, List<Location>> locations = new Dictionary<Transform, List<Location>>();

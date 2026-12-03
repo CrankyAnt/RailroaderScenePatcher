@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Game.Progression;
 using Game.State;
 using Helpers;
 using Model;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Native operations and inventory registration for the Starter placement marker family.
     internal sealed class StarterPlacementFamily : TrackMarkerWorld, IStarterPlacementWorld {
         StarterSetups setups;
@@ -42,7 +45,7 @@ namespace RailroaderScenePatcher {
             if (InMarkerCheck) return ReadStarterSetups(VisibleForCheck);
             if (setupsFrame == Time.frameCount && setups != null) return setups;
             try { setups = StarterSetups(); }
-            catch (Exception e) { setups = Core.StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) { setups = Core.Families.StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
             setupsFrame = Time.frameCount;
             return setups;
         }

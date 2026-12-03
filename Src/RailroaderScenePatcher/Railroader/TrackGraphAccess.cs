@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 using Track;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public Track.Graph internals via Krafs.Publicizer (ADR 0004).
     internal static class TrackGraphAccess {
         static readonly bool hasSegmentsLookup = MemberCheck.Field<Graph>("_segmentsLookup", typeof(IDictionary));

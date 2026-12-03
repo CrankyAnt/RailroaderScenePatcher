@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Controlled mileposts: Generic-marker graph behavior plus the milepost's own state, which no edit may change: its
 // prefix, origin flag, mile value, displayed text and model, and the game's origin cache, which maps a prefix to the
@@ -393,16 +395,16 @@ static class MilepostTests {
         Assert(PatchEditingSession.ChangeLines(new ObjectState(null, false), null).SequenceEqual(new[] { "Enabled: from unknown to No" }), "An underlying state that was never read stays unknown");
     }
     static void EnableIsInactiveForAGroupFollower() {
-        var refusal = RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: true, followsGroup: true);
+        var refusal = CommandBand.ActivityRefusal(enable: true, followsGroup: true);
         Assert(refusal != null && refusal.Code == RefusalCode.GroupEnable, "Enable is inactive for a group follower");
-        Assert(RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: false, followsGroup: true) == null, "Disable stays available for a group follower");
-        Assert(RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: true, followsGroup: false) == null, "Enable stays available for an object without group-driven activity");
+        Assert(CommandBand.ActivityRefusal(enable: false, followsGroup: true) == null, "Disable stays available for a group follower");
+        Assert(CommandBand.ActivityRefusal(enable: true, followsGroup: false) == null, "Enable stays available for an object without group-driven activity");
     }
     static void FollowModeIsInactiveForAMilepost() {
-        var edits = RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, RailroaderScenePatcher.CommandBand.MilepostOperations));
-        Assert(RailroaderScenePatcher.SupportedEdits.ModeBlock(edits, RailroaderScenePatcher.CommandBand.FollowMode, true) != null, "Follow is inactive for a milepost");
-        foreach (var mode in new[] { RailroaderScenePatcher.CommandBand.NumericMode, RailroaderScenePatcher.CommandBand.GizmoMode, RailroaderScenePatcher.CommandBand.SnapMode })
-            Assert(RailroaderScenePatcher.SupportedEdits.ModeBlock(edits, mode, true) == null, "Mode " + mode + " stays open for a milepost");
+        var edits = SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, CommandBand.MilepostOperations));
+        Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null, "Follow is inactive for a milepost");
+        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
+            Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, "Mode " + mode + " stays open for a milepost");
     }
     // Two mileposts share a marker ID: a rebind of one would remove the other's registration and is refused before
     // mutation; a fixed placement touches no registration and applies.

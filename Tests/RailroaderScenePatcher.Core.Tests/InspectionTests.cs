@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 static class InspectionTests {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
@@ -353,21 +357,21 @@ static class InspectionTests {
         scene.Objects["p"] = new List<object> { box };
         scene.Observations = () => new[] { new SceneObservation(box, new TargetIdentity("scene", "p", "Culler"), "Board", true, box.Position, box.Rotation, new string[0], new string[0], new string[0], "Fixed placement") };
         var inventory = new SceneInventory(scene);
-        var notice = RailroaderScenePatcher.InventoryPresentationState.Notice(inventory, true);
+        var notice = InventoryPresentationState.Notice(inventory, true);
         Check(notice == "not yet scanned. Click Refresh to update the inventory. " + refused && Refused(() => inventory.Pin(null)), "An unscanned inventory refuses edits and says so: " + notice);
         inventory.Refresh();
-        notice = RailroaderScenePatcher.InventoryPresentationState.Notice(inventory, false);
+        notice = InventoryPresentationState.Notice(inventory, false);
         Check(notice == "The inventory is up to date. You can inspect and edit objects.", "A current inventory with current definitions is a snapshot: " + notice);
-        notice = RailroaderScenePatcher.InventoryPresentationState.Notice(inventory, true);
+        notice = InventoryPresentationState.Notice(inventory, true);
         Check(notice == "the supplied definitions changed or were not read. Click Refresh to update the inventory." && inventory.Pin(inventory.Entries.Single()) != null,
             "Changed definitions alone are named as stale without a refusal the pin does not make: " + notice);
         box.X = 8; inventory.CheckFreshness();
         foreach (var definitionsStale in new[] { false, true }) {
-            notice = RailroaderScenePatcher.InventoryPresentationState.Notice(inventory, definitionsStale);
+            notice = InventoryPresentationState.Notice(inventory, definitionsStale);
             Check(notice == "scene/p [Culler] changed (position). Click Refresh to update the inventory. " + refused && Refused(() => inventory.Pin(inventory.Entries.Single())),
                 "A stale inventory names its own reason and the refusal, whatever the definitions: " + notice);
         }
-        notice = RailroaderScenePatcher.InventoryPresentationState.Notice(null, false);
+        notice = InventoryPresentationState.Notice(null, false);
         Check(notice == "inspection is unavailable. Click Refresh to update the inventory. " + refused, "A missing inventory refuses edits and says so: " + notice);
     }
 
@@ -379,7 +383,7 @@ static class InspectionTests {
         var scenePatchFile = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"move\":{\"target\":{\"scene\":\"scene\",\"path\":\"p\",\"component\":\"Culler\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}";
         var inventory = new SceneInventory(scene); inventory.Refresh();
         var log = new List<string>(); var calls = 0;
-        var feedback = new RailroaderScenePatcher.EditFeedback { Describe = text => { log.Add(text); return text; } };
+        var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
         Func<InspectedTarget, Outcome> move = inspection => { calls++; return new PatchEngine(scene).Apply(scenePatchFile, "pack", new Dictionary<string, InspectedTarget> { ["move"] = inspection }).Outcomes["move"]; };
 
         box.X = 8;
@@ -533,7 +537,7 @@ static class InspectionTests {
     }
 
     static void RefreshPresentation(FakeInspectionScene fixture, SceneInventory inventory, SceneObservation original) {
-        var presentation = new RailroaderScenePatcher.InventoryPresentationState();
+        var presentation = new InventoryPresentationState();
         var selected = original;
         Check(presentation.Observe(inventory, selected, "board"), "Initial inventory presentation needs rows");
         Check(!presentation.Observe(inventory, selected, "board"), "Unchanged presentation does not repeatedly rebuild");
@@ -583,8 +587,8 @@ static class InspectionTests {
         fixture.Objects.Add(Entry("World/Bridges/Ela", "Bridge"));
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         Func<SceneObservation, bool> changed = entry => entry.Identity.Path == "World/Board" || entry.Identity.Path == "World/Post";
-        string[] Paths(string search, RailroaderScenePatcher.OutlinerFilter filter) => RailroaderScenePatcher.InventoryPresentationState.Rows(inventory, search, filter, changed).Select(e => e.Identity.Path).ToArray();
-        var all = RailroaderScenePatcher.OutlinerFilter.All; var problems = RailroaderScenePatcher.OutlinerFilter.Problems; var modified = RailroaderScenePatcher.OutlinerFilter.Changed;
+        string[] Paths(string search, OutlinerFilter filter) => InventoryPresentationState.Rows(inventory, search, filter, changed).Select(e => e.Identity.Path).ToArray();
+        var all = OutlinerFilter.All; var problems = OutlinerFilter.Problems; var modified = OutlinerFilter.Changed;
         Check(Paths("", problems).SequenceEqual(new[] { "World/Sign", "World/Post" }), "The Problems filter limits the outliner to objects with detected problems");
         Check(Paths("", modified).SequenceEqual(new[] { "World/Board", "World/Post" }), "The Changed filter limits the outliner to objects this mod modifies");
         Check(Paths("", all).SequenceEqual(new[] { "World/Board", "World/Sign", "World/Post", "World/Bridges/Ela" }), "All shows every inventory entry");
@@ -592,7 +596,7 @@ static class InspectionTests {
         Check(Paths("marker", all).SequenceEqual(new[] { "World/Sign", "World/Post" }) && Paths("Added Alpha", all).SequenceEqual(new[] { "World/Sign" })
             && Paths("World/Post", all).SequenceEqual(new[] { "World/Post" }), "Search finds visible names while keeping the original identity path searchable");
         Check(inventory.Entries.Count == 4 && !inventory.IsStale, "Filtering changes neither the inventory nor its freshness");
-        Check(RailroaderScenePatcher.InventoryPresentationState.Rows(null, "", problems, changed).Count == 0, "A missing inventory has no rows");
+        Check(InventoryPresentationState.Rows(null, "", problems, changed).Count == 0, "A missing inventory has no rows");
         // The Disabled filter lists the objects whose own active flag is off: not one that is inactive through a parent.
         var switched = Fixture();
         SceneObservation Flagged(string path, bool active, bool? enabled) => new SceneObservation(new object(), new TargetIdentity("scene", path, "Component"), "Generic track marker", active,
@@ -602,7 +606,7 @@ static class InspectionTests {
         switched.Objects.Add(Flagged("World/Parent off", false, true));
         switched.Objects.Add(Flagged("World/Own off", false, false));
         var flags = new SceneInventory(switched); flags.Refresh();
-        Check(RailroaderScenePatcher.InventoryPresentationState.Rows(flags, "", RailroaderScenePatcher.OutlinerFilter.Disabled, null).Select(e => e.Identity.Path).SequenceEqual(new[] { "World/Off", "World/Own off" }),
+        Check(InventoryPresentationState.Rows(flags, "", OutlinerFilter.Disabled, null).Select(e => e.Identity.Path).SequenceEqual(new[] { "World/Off", "World/Own off" }),
             "The Disabled filter lists objects that are switched off themselves");
         Check(flags.Entries[0].Enabled && !flags.Entries[1].Enabled && flags.Entries[2].Enabled && !flags.Entries[2].Active, "Without a value the own flag is the activity; an object can be enabled under an inactive parent");
         Check(Flagged("World/X", false, true).Difference(Flagged("World/X", false, false)) == "identity",
@@ -628,8 +632,8 @@ static class InspectionTests {
         Check(AuthoredActivity.Enabled(true, true, true) && AuthoredActivity.Enabled(true, true, false), "An object that is on is enabled, whatever its culler does");
         Check(AuthoredActivity.Enabled(false, true, false), "Off while its culler hides its objects: camera culling does not disable an object");
         Check(!AuthoredActivity.Enabled(false, true, true), "Off while its culler shows its objects: authored off or disabled by a patch");
-        Check(RailroaderScenePatcher.InventoryPresentationState.Rows(inventory, "", modified, null).Count == 0, "Without a scene patch file nothing is changed");
-        var presentation = new RailroaderScenePatcher.InventoryPresentationState();
+        Check(InventoryPresentationState.Rows(inventory, "", modified, null).Count == 0, "Without a scene patch file nothing is changed");
+        var presentation = new InventoryPresentationState();
         Check(presentation.Observe(inventory, null, "", all, "1") && !presentation.Observe(inventory, null, "", all, "1"), "A settled outliner does not rebuild");
         Check(presentation.Observe(inventory, null, "", problems, "1"), "Switching a filter rebuilds the outliner");
         Check(!presentation.Observe(inventory, null, "", problems, "1") && presentation.Observe(inventory, null, "", all, "1"), "Returning to All rebuilds the outliner once");
@@ -1042,8 +1046,8 @@ static class InspectionTests {
     // The message area shows the result of the last action and the latest follow-up of that action above it.
     static void FollowUpsKeepTheActionResultVisible() {
         var log = new List<string>();
-        var feedback = new RailroaderScenePatcher.EditFeedback { Describe = text => { log.Add(text); return text; } };
-        string Line(RailroaderScenePatcher.EditFeedback.Message m) => m.Source + ": " + m.Text;
+        var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
+        string Line(EditFeedback.Message m) => m.Source + ": " + m.Text;
         feedback.Follow("Terrain output", "Terrain output complete.");
         Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Terrain output: Terrain output complete." }), "A follow-up without a result is shown");
         feedback.Report("Placement", "Placement completed.");
@@ -1062,7 +1066,7 @@ static class InspectionTests {
     // the footer's Remove modification and Recheck, stays through a tab switch. Both go with their object, on a new
     // action and on a history move.
     static void MessagesFollowTheirScope() {
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         feedback.GeneralPlaces.Add("Modification");
         object board = new object(), sign = new object();
         feedback.Inspecting(board);
@@ -1152,19 +1156,19 @@ static class InspectionTests {
         fixture.Objects.Add(Entry("World/Span", "Track span", none, "Not yet supported: the patcher has no edit for the Track span family yet", false));
         fixture.Objects.Add(Entry("World/Refused", "Generic track marker", none));
         var inventory = new SceneInventory(fixture); inventory.Refresh();
-        string[] Paths(RailroaderScenePatcher.OutlinerFilter filter, string search = "") => RailroaderScenePatcher.InventoryPresentationState.Rows(inventory, search, filter, null).Select(e => e.Identity.Path).ToArray();
-        var all = RailroaderScenePatcher.OutlinerFilter.All;
+        string[] Paths(OutlinerFilter filter, string search = "") => InventoryPresentationState.Rows(inventory, search, filter, null).Select(e => e.Identity.Path).ToArray();
+        var all = OutlinerFilter.All;
         // The All and Disabled filters apply to these entries.
-        Check(Paths(RailroaderScenePatcher.OutlinerFilter.Disabled).SequenceEqual(new[] { "World/Span" }), "The Disabled filter lists a disabled Inspection only object");
+        Check(Paths(OutlinerFilter.Disabled).SequenceEqual(new[] { "World/Span" }), "The Disabled filter lists a disabled Inspection only object");
         Check(Paths(all).Length == 5, "All lists the inspection only entries with the rest");
         // No problem and no problem marker on an Inspection only entry: what would be a problem is a note.
         var post = inventory.Entries.Single(e => e.Identity.Path == "World/Post 1");
         Check(post.InspectionOnly == reason && post.Problems.Count == 0 && post.Notes.SequenceEqual(new[] { "Marker broken binding: missing segment S9" }), "An Inspection only entry has no problem; what was found is kept as a note");
-        Check(RailroaderScenePatcher.CommandBand.RowMarkers(post.Problems.Count != 0, false, false) == "", "Its row has no problem marker");
+        Check(CommandBand.RowMarkers(post.Problems.Count != 0, false, false) == "", "Its row has no problem marker");
         // The Problems filter excludes the group and excludes inspection notes.
-        Check(Paths(RailroaderScenePatcher.OutlinerFilter.Problems).SequenceEqual(new[] { "World/Sign" }), "The Problems filter lists only the repairable defect: " + String.Join(",", Paths(RailroaderScenePatcher.OutlinerFilter.Problems)));
+        Check(Paths(OutlinerFilter.Problems).SequenceEqual(new[] { "World/Sign" }), "The Problems filter lists only the repairable defect: " + String.Join(",", Paths(OutlinerFilter.Problems)));
         var board = inventory.Entries.Single(e => e.Identity.Path == "World/Board");
-        Check(board.Problems.Count == 0 && board.Notes.Count == 1 && RailroaderScenePatcher.CommandBand.RowMarkers(board.Problems.Count != 0, false, false) == "", "An inspection note is no problem and gives no marker");
+        Check(board.Problems.Count == 0 && board.Notes.Count == 1 && CommandBand.RowMarkers(board.Problems.Count != 0, false, false) == "", "An inspection note is no problem and gives no marker");
         // Which lines are notes: what the inspection could not read or check.
         foreach (var line in new[] { "Direct-reference scan incomplete: 3 unreadable fields", "Inspection unavailable: no graph", "Marker binding validity unknown: no graph", "Lower binding validity unknown: no graph", "Construction segment validity unknown: no graph", "Missing script in inspected hierarchy" })
             Check(BindingRules.IsNote(line), "An inspection failure is a note: " + line);
@@ -1181,7 +1185,7 @@ static class InspectionTests {
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { binding }, none, none, reason, null, null, null, reason);
         var twins = Fixture(); twins.Objects.Add(Twin("Span ID=A")); twins.Objects.Add(Twin("Span ID=B"));
         var doubled = new SceneInventory(twins); doubled.Refresh();
-        var state = new RailroaderScenePatcher.InventoryPresentationState();
+        var state = new InventoryPresentationState();
         var first = doubled.Entries[0]; var second = doubled.Entries[1];
         Check(state.CanSelect(doubled, first) && state.CanSelect(doubled, second), "Both rows of a shared identity can be selected");
         Check(ReferenceEquals(state.CurrentSelection(doubled, first), first) && ReferenceEquals(state.CurrentSelection(doubled, second), second), "A row of a shared identity selects itself, not nothing");
@@ -1217,7 +1221,7 @@ static class InspectionTests {
 
     // Auto-fit sizes the outliner column to most names, relative to the window, within a cap.
     static void AutoFitSizesTheOutlinerToMostNames() {
-        float Fit(IEnumerable<float> widths, float window) => RailroaderScenePatcher.InventoryPresentationState.FitWidth(widths, 40, window, 140, 320, 6);
+        float Fit(IEnumerable<float> widths, float window) => InventoryPresentationState.FitWidth(widths, 40, window, 140, 320, 6);
         var few = new float[] { 60, 80, 100 };
         Check(Fit(few, 1000) == 140, "With few rows the longest name decides, and the column keeps its minimum: " + Fit(few, 1000));
         Check(Fit(new float[] { 60, 80, 170 }, 1000) == 210, "With few rows the longest name plus the row decoration is the width");
@@ -1235,7 +1239,7 @@ static class InspectionTests {
     // history moves: after a native Undo, "Enable completed" would be untrue.
     static void RepeatedMessagesCollapse() {
         var log = new List<string>();
-        var feedback = new RailroaderScenePatcher.EditFeedback { Describe = text => { log.Add(text); return text; } };
+        var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
         feedback.Refuse("Placement", "Placement", "The inventory is stale");
         feedback.Refuse("Placement", "Placement", "The inventory is stale");
         Check(feedback.Messages.Count == 1 && log.Count == 2, "The same refusal again is one message, and both are logged");
@@ -1274,7 +1278,7 @@ static class InspectionTests {
     // Each message keeps the action group it came from, and inspecting another object clears the messages.
     static void MessagesKeepTheirSourceNewestFirst() {
         var log = new List<string>();
-        var feedback = new RailroaderScenePatcher.EditFeedback { Describe = text => { log.Add(text); return text; } };
+        var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
         Check(feedback.Messages.Count == 0, "No message before the first result");
         feedback.Refuse("Track binding", "Track binding", "enter a segment ID");
         Check(feedback.Messages.Select(m => m.Source + ": " + m.Text).SequenceEqual(new[] { "Track binding: Track binding refused. Enter a segment ID." }), "A message keeps its source");
@@ -1291,7 +1295,7 @@ static class InspectionTests {
     // A result or refusal is about the object that was inspected when it was reported.
     static void ResultsBelongToTheInspectedObject() {
         var log = new List<string>();
-        var feedback = new RailroaderScenePatcher.EditFeedback { Describe = text => { log.Add(text); return text; } };
+        var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
         object first = new object(), second = new object();
         feedback.Inspecting(first);
         feedback.Refuse("placement", "Placement", "Target must resolve uniquely");

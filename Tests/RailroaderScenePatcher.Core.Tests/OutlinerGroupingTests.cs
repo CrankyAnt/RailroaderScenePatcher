@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
-using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
 // The outliner's rows from an inventory: an object with its parts or detection spans beneath it, each crossing as
 // one node, what has no row, what a search and a filter show, the count line and the row tooltip.

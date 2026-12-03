@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     internal static class WorldMarkingDiagnostics {
         internal const string DrawFailed = "Couldn't show world markings.";
 

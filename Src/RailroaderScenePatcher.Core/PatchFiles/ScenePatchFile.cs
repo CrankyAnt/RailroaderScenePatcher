@@ -1,16 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.IO;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Newtonsoft.Json;
+using System;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.PatchFiles {
     // JSON that survives an edit: every numeric literal keeps its source text unless that value is replaced.
     internal sealed class PreservingJson {
         // The source text of each number read from a text, by token. A token an edit creates has none.
@@ -168,7 +172,7 @@ namespace RailroaderScenePatcher.Core {
             static readonly Shape Entry = new Shape { Known = new[] { "approachA", "island", "approachB", "detach" }, Member = name => name == "approachA" || name == "island" || name == "approachB" ? Span : Unknown };
             static readonly Shape Entries = new Shape { Member = name => Entry };
             static readonly Shape Coverage = new Shape { Known = new[] { "circuits", "additions" }, Member = name => name == "circuits" || name == "additions" ? Entries : Unknown };
-            static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation", Core.Placement.SeparatePartMember }, Member = name => name == "track" ? Location : Unknown };
+            static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation", Runtime.Placement.SeparatePartMember }, Member = name => name == "track" ? Location : Unknown };
             // The construction segments are a set: their ids are written in ordinal order.
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };

@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // The category and kind the outliner lists an object under. Recognised is false when no rule recognised the object
     // and it took the category of last resort.
     public sealed class SceneClass {

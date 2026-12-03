@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using Model.Ops;
+using System;
 using Model.Ops.Definition;
-using RailroaderScenePatcher.Core;
+using Model.Ops;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using RollingStock.Controls;
 using Scenery;
 using TMPro;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Registration and inventory observation for SceneObject (top scene objects) and ChildObject (parts).
     internal sealed class SceneObjectFamily : ModFamily {
         const string Pile = SceneObjectRules.StoragePile, LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;

@@ -1,14 +1,19 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Helpers.Culling;
 using Map.Runtime.MaskComponents;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Native operations and inventory registration for the Location sign family.
     // The capability rules live in Core's LocationSigns; terrain tile access lives in NativeTerrainWorld.
     internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {

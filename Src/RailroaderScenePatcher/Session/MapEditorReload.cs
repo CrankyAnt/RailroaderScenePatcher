@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using Game;
 using Game.MapEditor;
 using Game.State;
+using Game;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
 using TMPro;
 using UI.Builder;
 using UI.Common;
 using UnityEngine;
-using RailroaderScenePatcher.Core;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // Reload is an explicit native world relaunch, separate from Save. This capability fails independently.
     internal static class MapEditorReload {
         static bool confirming, relaunching;

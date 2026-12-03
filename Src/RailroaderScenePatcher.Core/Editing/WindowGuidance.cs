@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
 using System.Reflection;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // What the Scene Patcher window tells a map modder to do after a refusal or failure: a repair step, or the fact that
     // makes the step possible, such as a fallback control. The window shows a reason followed by its guidance; a log line
     // records only what happened, so PatcherLog leaves every text of this class out of the lines it writes. A message

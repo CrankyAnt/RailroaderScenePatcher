@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.IO;
 using System.Linq;
+using System;
 using Game.MapEditor;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 using UI.CarEditor;
 using UI.Common;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // The native map editor's Save button stays enabled with its own unsaved tint and tooltip. Its click callback writes the
     // edited terrain before MapEditor.Save, so a Save refusal runs before that callback: it reports the patcher's reason in the
     // scene patch editing feedback, or in a native alert while the Scene Patcher window is closed, and skips the callback,

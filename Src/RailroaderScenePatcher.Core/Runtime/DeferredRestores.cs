@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // The modifications of the scene patch files that would apply in this load, read once per load attempt for the
     // decisions of the game's restore-time callbacks, which run before the world-load apply. A scene patch file counts when
     // its mod is applicable, the file is readable, and it names the loaded map or one of its layers that is not a map
@@ -61,9 +63,9 @@ namespace RailroaderScenePatcher.Core {
         public static bool DeferConstruction(IReadOnlyList<ConstructionSegments> settings, IReadOnlyList<string> saved, Func<string, bool> onTrack) {
             if (settings == null || settings.Count == 0 || saved == null || onTrack == null) return false;
             if (saved.All(id => id != null && onTrack(id))) return false;
-            var native = Core.ConstructionSegments.Of(saved.Where(id => id != null));
+            var native = Families.ConstructionSegments.Of(saved.Where(id => id != null));
             bool OnTrack(ConstructionSegments s) => s.Ids.All(id => id != null && onTrack(id));
-            var applied = settings.LastOrDefault(s => s != null && !s.IsDetached && s.Ids.Count > 0 && (Core.ConstructionSegments.Same(s, native) || OnTrack(s)));
+            var applied = settings.LastOrDefault(s => s != null && !s.IsDetached && s.Ids.Count > 0 && (Families.ConstructionSegments.Same(s, native) || OnTrack(s)));
             return applied != null && OnTrack(applied);
         }
     }

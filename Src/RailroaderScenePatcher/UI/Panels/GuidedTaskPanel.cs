@@ -1,11 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Window;
 using UI.Builder;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Panels {
     internal sealed class GuidedTaskPanel {
         internal const string GuidedPlace = "Guided task";
         const string GuidedRecovery = "Click Target to discard the draft. Click Refresh, then inspect the object and start again.";

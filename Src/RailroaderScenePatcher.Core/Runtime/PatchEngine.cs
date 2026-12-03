@@ -1,12 +1,17 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using System.Runtime.CompilerServices;
+using System;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // A checked supplied value/reference is invalid. Native or unexpected exceptions retain an unknown cause.
     public sealed class InvalidPatchDefinitionException : InvalidOperationException {
         public InvalidPatchDefinitionException(string message, string windowMessage = null, RefusalCode refusalCode = RefusalCode.None) : base(message) { WindowMessage = windowMessage; RefusalCode = refusalCode; }

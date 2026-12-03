@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The result of the last action, for the message area and for the log. An edit that is refused or does not run
     // always leaves its reason here. A result describes the present: it goes when another object is inspected, when a
     // new action reports its own result, and when the native map editor's history moves by Undo or Redo, after which "Enable

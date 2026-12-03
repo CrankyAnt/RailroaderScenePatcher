@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // Whether a world marking pass can be used again: its markers and frames hold while the camera's numbers (its
     // position, rotation, projection, view and the world origin) and the pass's inputs (the candidates, the choice and
     // the inspected object, the inventory snapshot) stay the same and it is less than its kept age old, so parts the

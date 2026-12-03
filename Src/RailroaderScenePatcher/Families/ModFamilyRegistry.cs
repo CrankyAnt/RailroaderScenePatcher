@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Railroader;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Registry of all Mod family modules for NativeInventory observation and EntryPoint capability wiring.
     internal static class ModFamilyRegistry {
         static readonly ModFamily[] Families = {

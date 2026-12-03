@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // The patcher's settings file in its own mod folder. Read returns null while the file does not exist.
     public interface ISettingsStore {
         string Read();

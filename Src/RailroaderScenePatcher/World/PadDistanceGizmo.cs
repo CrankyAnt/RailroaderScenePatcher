@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UI.Gizmos;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // The distance gizmo of a crossing pad: the native move gizmo, standing on the pad's track location, that moves along
     // the entered segment. Only its move handles along the track and in the ground plane take a drag.
     [DefaultExecutionOrder(-10000)]

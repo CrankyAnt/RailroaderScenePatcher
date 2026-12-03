@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using AssetPack.Runtime;
 using Audio;
 using BezierCurveMesh;
 using Core;
 using Helpers.Culling;
-using Track;
 using Track.Crossings;
+using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public grade-crossing, bell, and crossing-pad builder members (ADR 0004).
     internal static class CrossingAccess {
         static readonly bool hasBellPlayer = MemberCheck.Field<GradeCrossingController>("_bellPlayer", typeof(IntegerLoopingPlayer));

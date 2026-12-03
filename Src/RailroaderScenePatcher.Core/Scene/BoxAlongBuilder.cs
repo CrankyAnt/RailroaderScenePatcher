@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // The one box around points that follows what they make up, built from the points part by part, so that a large
     // mesh is read over several frames and no single read takes more than a frame's share.
     //

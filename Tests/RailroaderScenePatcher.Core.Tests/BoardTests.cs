@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // A controlled board world with the lifecycle the game's components have: enabling a board registers its
 // culling sphere and circle-mask modifiers at the current placement, disabling releases them, moving the transform
@@ -195,7 +198,7 @@ static class BoardTests {
         Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "The board moves to another terrain tile");
         SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, new string[0], new string[0], new string[0], "Fixed placement and activity");
         var inspected = Observe();
-        var output = new RailroaderScenePatcher.InspectedOutput();
+        var output = new InspectedOutput();
         var finds = world.Finds;
         for (var frame = 0; frame < 100; frame++) {
             var current = output.Of(session, inspected, out var problem);

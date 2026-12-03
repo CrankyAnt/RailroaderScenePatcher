@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // The helper marker of an invisible scene object from one camera position: its square marker at the object's pivot,
     // and the frame of its colliders' bounds, or the least frame about the marker for an object without colliders.
     // It is presentation only: it holds no colour, which the object's state gives from the world colour table, and it

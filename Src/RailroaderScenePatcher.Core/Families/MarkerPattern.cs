@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Families {
     // The structural facts of a scene object that decide whether it is a Generic track marker of the supported pattern,
     // copied from the object before the consumer checks run.
     internal sealed class MarkerShape {

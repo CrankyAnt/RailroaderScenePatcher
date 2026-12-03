@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
 static class LegacyCrossingEquipmentTests {
     public static void Run() {

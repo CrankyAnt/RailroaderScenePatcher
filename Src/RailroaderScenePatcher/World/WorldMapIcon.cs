@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
-using UnityEngine;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // The map's icon of a station map icon, drawn in the world: while the icon is selected at its place, and while a
     // duplicate of it is being placed as the ghost on the pointer. The map draws the icon's image on the map layer,
     // which the world camera does not show; this draws the same image over the world view at the icon's place

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
 static class WorldRibbonGeometryTests {
     // Actual offered ca9713f054c6487ebd6ef142a01a8eb1 and chosen

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // The game's Log window. It is ready once the game's message collector runs; before that the game writes a row only to
     // its file log, which is no row a player sees. The game writes every row it shows to the player log itself.
     public interface INativeRowOutput {

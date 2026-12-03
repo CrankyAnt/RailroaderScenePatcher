@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.PatchFiles {
     // One loaded mod that carries a scene patch file, with the supplying metadata of its Info.json.
     public sealed class LoadedMod {
         public const string PatcherId = "crankyant/scene-patcher";

@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
 using Track.Crossings;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     internal sealed class CrossingBellChoiceWorld : ICrossingBellChoiceWorld {
         readonly CrossingBells bells;
         readonly string bellsUnavailable;

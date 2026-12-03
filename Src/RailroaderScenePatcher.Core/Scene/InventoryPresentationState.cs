@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Scene {
     // Which inventory entries the outliner shows: every entry, those with a detected problem, or those the active
     // mod modifies.
     // Problems: objects with a detected problem. Changed: objects the edited mod modifies. Disabled: objects whose

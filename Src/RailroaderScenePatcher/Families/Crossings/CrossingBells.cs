@@ -1,21 +1,24 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
 using AssetPack.Runtime;
 using Audio;
 using KeyValue.Runtime;
 using Model.Database;
-using Model.Definition;
 using Model.Definition.Data;
-using RailroaderScenePatcher.Core;
+using Model.Definition;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using Track.Crossings;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     // A bell definition of the content library, as the bell pattern resolves it.
     internal sealed class BellSource {
         internal string Identifier, Name;

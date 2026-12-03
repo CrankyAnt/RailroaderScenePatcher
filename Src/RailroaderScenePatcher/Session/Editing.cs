@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Core;
 using Game.MapEditor;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // The native map editor's own undo manager, read through the internal members this capability checks.
     internal sealed class NativeHistory : INativeHistory, INativeHistoryActions {
         readonly UndoManager manager;

@@ -1,10 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Failure isolation, recovery and retry through complete scene patch files and the scene patch editing session: each failure
 // is classified by what it did to the scene, an incomplete cleanup names what remains and blocks retry until a recheck
@@ -210,7 +215,7 @@ static class FailureRecoveryTests {
     // The message area's result for each outcome, through the panel's own feedback route.
     static void PanelResultsDistinguishOutcomesAndKeepTheGuide() {
         var w = new EditWorld();
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         bool Run(Func<InspectedTarget, Outcome> change) { w.Inventory.Refresh(); return feedback.Run("Placement", "Placement", null, w.Inventory, w.Inventory.Entries.Single(e => e.Identity.Path == "p"), change); }
         Assert(!Run(inspection => w.Session.Edit(P, null, null, inspection)) && feedback.Result.StartsWith("Placement refused. Nothing to change. Nothing changed.", StringComparison.Ordinal) && feedback.Recovery.Kind == FailureKind.Refused, "A refusal says nothing changed: " + feedback.Result);
         w.Scene.FailNextApplies = 1;
@@ -226,7 +231,7 @@ static class FailureRecoveryTests {
     // and the debug log keeps the game's exception with its stack.
     static void GameCallFailuresGiveTheGameReason() {
         var w = new EditWorld();
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         Exception game;
         try { throw new ArgumentOutOfRangeException("distance", "Location is past the end of the track"); } catch (Exception e) { game = e; }
         w.Scene.NextApplyFailure = new System.Reflection.TargetInvocationException(game);
@@ -277,7 +282,7 @@ static class FailureRecoveryTests {
     static void RetryAfterIncompleteCleanupIsBlockedNotStale() {
         var w = new EditWorld();
         var entry = w.Inventory.Entries.Single(e => e.Identity.Path == "p");
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
         Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, inspection => w.Session.Edit(P, At(80), null, inspection)) && feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && w.P.X == 80, "The cleanup is incomplete and the object stays moved: " + feedback.Result);
         w.Scene.RefuseState = null;
@@ -290,19 +295,19 @@ static class FailureRecoveryTests {
         Assert(w.Session.GuardOutcome(Q) == null, "Another object has no guard");
     }
     static void FailureColourFollowsTheFailureKind() {
-        Assert(RailroaderScenePatcher.CommandBand.RecoveryWarning(FailureKind.AwaitingOutput), "An edit that was undone and waits for its terrain is a warning");
+        Assert(CommandBand.RecoveryWarning(FailureKind.AwaitingOutput), "An edit that was undone and waits for its terrain is a warning");
         foreach (var kind in new[] { FailureKind.Refused, FailureKind.DependencyFailed, FailureKind.Restored, FailureKind.IncompleteCleanup, FailureKind.Blocked, FailureKind.AlreadyFailed })
-            Assert(!RailroaderScenePatcher.CommandBand.RecoveryWarning(kind), kind + " is a failure colour");
+            Assert(!CommandBand.RecoveryWarning(kind), kind + " is a failure colour");
         // The message of an undone edit that waits for its terrain carries that kind, whatever its words.
         var scene = new OutputScene { Origin = 0 }; var p = NewBox(4);
         scene.Objects["p"] = new List<object> { p };
         scene.Observations = () => new[] { new SceneObservation(p, P, "Board", p.Active, p.Position.ToArray(), p.Rotation.ToArray(), new string[0], new string[0], new string[0], "Fixed placement") };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
         var inventory = new SceneInventory(scene); inventory.Refresh();
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         scene.FailNextApplies = 1; scene.Pending = true;
         feedback.Run("Placement", "Placement", null, inventory, inventory.Entries.Single(), inspection => session.Edit(P, At(70), null, inspection));
-        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && feedback.Result.Contains("was undone; waiting for terrain") && RailroaderScenePatcher.CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "The message reports the restoration and takes the warning colour by its kind: " + feedback.Result);
+        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && feedback.Result.Contains("was undone; waiting for terrain") && CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "The message reports the restoration and takes the warning colour by its kind: " + feedback.Result);
     }
     sealed class Rows : IPatchDiagnostics { public readonly List<PatchFailure> Failures = new List<PatchFailure>(); public void Warning(PatchFailure failure) => Failures.Add(failure); }
     // A runtime failure goes to the player as a report request, never as a request to repair the distributed scene patch file.

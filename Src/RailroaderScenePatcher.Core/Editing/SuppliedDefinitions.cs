@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // Whether the supplied definitions, the scene patch files of the loaded mods, are still the ones the last refresh
     // read. Stale says that something other than this panel changed them: a scene patch file edited, added or removed outside
     // scene patch editing. A scene patch file counts as edited when its content differs under the Saved equality of the scene patch file,

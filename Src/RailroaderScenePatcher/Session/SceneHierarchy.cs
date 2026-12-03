@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.World;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // Shared Unity scene hierarchy lookup and component helpers across Mod families and inspection.
     internal static class SceneHierarchy {
         internal static bool Loaded(GameObject go) => go != null && go.scene.IsValid() && go.scene.isLoaded;

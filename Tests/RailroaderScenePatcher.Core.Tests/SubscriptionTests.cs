@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
 // A native event source, such as the map manager's terrain completion event.
 class FakeEventSource {

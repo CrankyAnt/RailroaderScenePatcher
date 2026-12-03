@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families {
     // The scene spawn points (Character.SpawnPoint), such as those under World/POIs: what the game uses them for, how
     // the inventory lists them and the Object tab names their uses. Native spawns (Map.json) are another
     // kind: the native map editor edits them in its Spawns category, and the inventory does not list them.

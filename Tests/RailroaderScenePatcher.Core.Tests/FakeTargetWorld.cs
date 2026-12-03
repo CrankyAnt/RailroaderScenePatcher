@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
 
 // Reusable test double base for ITargetWorld<TObservation>: owns map IDs, scene-path lookup,
 // floating-origin conversion, preflight/disable refusals, mutation counting, and placement fault

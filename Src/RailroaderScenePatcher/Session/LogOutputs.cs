@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 using System;
 using Railroader.Modding;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // The only places that hand log lines to the game. Everything else writes through PatcherLog.
 
     // Writes PatcherLog's lines to the player log through the game's mod logger, which tags each line with this mod.

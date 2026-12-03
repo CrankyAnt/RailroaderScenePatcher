@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Game;
+using System;
 using Game.State;
-using RailroaderScenePatcher.Core;
+using Game;
+using RailroaderScenePatcher.Core.Editing;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public TrackMarker, TrackSpan, TrackRelativePosition, and MapLoader members (ADR 0004).
     internal static class TrackMarkerAccess {
         static readonly bool hasMarkerLocation = MemberCheck.Field<TrackMarker>("_location", typeof(SerializableLocation));

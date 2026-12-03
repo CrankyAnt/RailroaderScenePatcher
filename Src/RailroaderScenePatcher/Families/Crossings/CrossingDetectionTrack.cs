@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using UnityEngine;
-using RailroaderScenePatcher.Core;
-using Track;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Scene;
 using Track.Search;
+using Track;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     // The loaded track graph as the crossing detection checks read it. A track span routes between its two ends, each
     // clamped onto its segment, with the game's route search under the track span costs and iteration limit
     // (TrackSpan.UpdateCachedPointsIfNeeded, RouteSearchPoints.FindPoints). The game builds a span's points from each

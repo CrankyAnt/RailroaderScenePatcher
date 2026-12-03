@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.PatchFiles {
     public enum ImportChangeKind { New, Changed, Removed }
     public enum ImportConflictCase { EditedInBoth, SameObject, NewOnBothSides }
     // One change the file made to an entry since scene patch editing last read or wrote it, which Import applies.

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families {
     // Shared lifecycle, own-placement, culling refresh, and verification base for part handlers
     // (child objects of a group and existing crossing masts/bells).
     public abstract class PartTargetHandler : SceneTargetHandler {

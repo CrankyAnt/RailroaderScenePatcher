@@ -1,18 +1,19 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 using TMPro;
 using UI.Builder;
 using UI.Common;
 using UI.Windows;
-using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     internal static class InactiveStyle {
         internal static IConfigurableElement Inactive(this IConfigurableElement element, bool inactive) {
             element.Disable(inactive);
@@ -69,7 +70,7 @@ namespace RailroaderScenePatcher {
     }
 
     internal static class WindowGeometry {
-        internal static Vector2 WindowFrame(Window native) => ((RectTransform)native.transform).rect.size - native.GetContentSize();
+        internal static Vector2 WindowFrame(global::UI.Windows.Window native) => ((RectTransform)native.transform).rect.size - native.GetContentSize();
         internal static PanelPlacement.Area ToArea(Rect rect) => new PanelPlacement.Area { X = rect.x, Y = rect.y, Width = rect.width, Height = rect.height };
         internal static Rect FromArea(PanelPlacement.Area area) => new Rect(area.X, area.Y, area.Width, area.Height);
 

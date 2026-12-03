@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using Map.Runtime;
+using System;
 using Map.Runtime.MapModifiers;
 using Map.Runtime.MaskComponents;
-using RailroaderScenePatcher.Core;
+using Map.Runtime;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // The scene ground masks at and below a scene object as the game holds them: the mask components
     // (Map.Runtime.MaskComponents.MaskComponentBase), the keys of their registrations in the terrain system, and that
     // system's tiles via NativeTerrainWorld. The rules live in Core's GroundMasks.

@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     internal static class EnteredEditValues {
         // Keep an unsubmitted draft together, including the unchanged fields that give it meaning.
         internal static bool IsDraft(string[] fields, string[] observed, string[] submitted) =>

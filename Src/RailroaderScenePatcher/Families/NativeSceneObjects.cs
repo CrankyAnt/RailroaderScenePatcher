@@ -1,20 +1,28 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System;
 using Game.Mow;
 using Helpers;
-using RailroaderScenePatcher.Core;
-using RollingStock;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using RollingStock.Controls;
-using Track;
+using RollingStock;
 using Track.Crossings;
+using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Applies the scene object rules to loaded Unity objects. Inventory, target lookup and group edits share these decisions.
     internal static class NativeSceneObjects {
         const string Marker = SceneObjectRules.Marker, Span = "Track.TrackSpan", Crossing = CrossingCoverageScene.ComponentType,

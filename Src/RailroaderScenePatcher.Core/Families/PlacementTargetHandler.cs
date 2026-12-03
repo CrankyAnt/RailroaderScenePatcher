@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families {
     // Shared lifecycle base for placement-and-activity scene target families backed by ITargetWorld<TObservation>:
     // resolves by component/structure, enforces disable refusals, applies enable-first/place/disable-last with
     // ground-mask tracking, verifies placement/activity plus family invariants, and restores captured snapshots.

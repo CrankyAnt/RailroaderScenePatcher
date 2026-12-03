@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using Game;
+using System;
 using Game.Mow;
 using Game.State;
+using Game;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // Defers, never suppresses, the game's restore-time callback of a scene object whose data an applicable scene patch file
     // changes. RestoreNotifier.NotifyDidRestore runs these callbacks before the mods' OnWorldLoad, so such a callback reads
     // the scene's data before the patcher applies its repair. While the notifier is in progress, the prefix skips a callback

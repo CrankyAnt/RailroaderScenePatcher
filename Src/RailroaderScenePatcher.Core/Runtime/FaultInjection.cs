@@ -3,7 +3,7 @@
 #if SCENE_PATCHER_FAULTS
 using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // Test-only fault injection. It exists only in a build with -p:SceneFaults=true, which defines SCENE_PATCHER_FAULTS;
     // the normal build has no type, no hook and no way to arm a failure. One armed failure trips at the next mutation that
     // reaches its point, whether that mutation is an edit, an Undo or Redo step or a world-load application, and then

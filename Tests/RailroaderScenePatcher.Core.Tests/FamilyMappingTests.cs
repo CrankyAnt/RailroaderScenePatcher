@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
 
 // The family names of the base-map inventory after the families were named by the family rule: each family value and
 // each label the window shows for it changes only by the mapping below, and no other family changes. The counts are

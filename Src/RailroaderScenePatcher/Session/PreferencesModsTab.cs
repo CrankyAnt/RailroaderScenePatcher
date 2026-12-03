@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
 using TMPro;
 using UI.Builder;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // The Scene Patcher section in the Mods tab of the game's Preferences. The game has no Mods tab of its own: mods that
     // offer settings share one through a convention. Each adds the drawing of its section to a list in the AppDomain data
     // slot below and patches PreferencesBuilder.BuildTabs; the mod whose section is first in the list adds the tab, which

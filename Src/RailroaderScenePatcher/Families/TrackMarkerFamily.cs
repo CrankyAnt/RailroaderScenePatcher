@@ -1,21 +1,27 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Game;
+using System;
 using Game.Diagnostics;
 using Game.Progression;
-using Helpers;
+using Game;
 using Helpers.Culling;
-using RailroaderScenePatcher.Core;
+using Helpers;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using Track;
 using UI.Map;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families {
     // Shared native adapter and Mod family registration for Generic track markers (and base for MilepostFamily,
     // StarterPlacementFamily, and CrossingPadWorld). Owns track-marker bindings, graph registrations,
     // group-driven activity holds, referrer scanning, replacement marker IDs, and diagnostic reconciliation.

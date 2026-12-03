@@ -1,16 +1,21 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Outliner {
     internal sealed class OutlineSelectionAfterLayout : MonoBehaviour {
         UIOutlineViewController outline;
         UIState<string> selection;
@@ -34,16 +39,16 @@ namespace RailroaderScenePatcher {
 
     internal sealed class OutlineTooltipDelay : MonoBehaviour {
         const float Wait = 0.45f, Gap = 0.25f;
-        static UI.Tooltips.UITooltipProvider current;
+        static global::UI.Tooltips.UITooltipProvider current;
         static string currentTitle;
         static float since, lastAsked;
-        readonly HashSet<UI.Tooltips.UITooltipProvider> wrapped = new HashSet<UI.Tooltips.UITooltipProvider>();
+        readonly HashSet<global::UI.Tooltips.UITooltipProvider> wrapped = new HashSet<global::UI.Tooltips.UITooltipProvider>();
         float nextScan;
 
         void LateUpdate() {
             if (Time.unscaledTime < nextScan) return;
             nextScan = Time.unscaledTime + 0.2f;
-            foreach (var provider in GetComponentsInChildren<UI.Tooltips.UITooltipProvider>(true)) {
+            foreach (var provider in GetComponentsInChildren<global::UI.Tooltips.UITooltipProvider>(true)) {
                 if (provider == null || !wrapped.Add(provider)) continue;
                 var row = provider;
                 row.DynamicTooltipInfo = () => Ask(row);
@@ -51,11 +56,11 @@ namespace RailroaderScenePatcher {
         }
 
         static bool ShowsAtOnce() {
-            try { return UiAccess.HasLastShownTooltip(UI.Tooltips.UITooltipController.Shared); }
+            try { return UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared); }
             catch (Exception) { return false; }
         }
 
-        static TooltipInfo Ask(UI.Tooltips.UITooltipProvider row) {
+        static TooltipInfo Ask(global::UI.Tooltips.UITooltipProvider row) {
             var title = row.Title;
             if (String.IsNullOrEmpty(title)) return TooltipInfo.Empty;
             var now = Time.realtimeSinceStartup;
@@ -151,7 +156,7 @@ namespace RailroaderScenePatcher {
             builder.HStack(row => {
                 var search = row.AddFilterField(filter, value => { filter = value; results?.SetNeedsRebuild(); }, null, true);
                 var searchInput = search.GetComponentInChildren<TMP_InputField>(true);
-                (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(CommandBand.SearchTitle, CommandBand.SearchTip);
+                (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(CommandBand.SearchTitle, CommandBand.SearchTip);
                 var searchWidth = search.Ensure<LayoutElement>();
                 searchWidth.minWidth = 0; searchWidth.preferredWidth = 0; searchWidth.flexibleWidth = 1; searchWidth.layoutPriority = 2;
                 ui.HelpButton(row, "outliner", "Outliner");

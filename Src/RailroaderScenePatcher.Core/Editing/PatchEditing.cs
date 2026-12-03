@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using Newtonsoft.Json;
+using System;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The files of the edited mod. A read returns null when the file does not exist.
     public interface IStorage {
         string ReadScenePatchFile();
@@ -1602,7 +1607,7 @@ namespace RailroaderScenePatcher.Core {
                 restored = restore();
             } catch (Exception r) { restoreError = r; }
             if (restored) { left = null; return true; }
-            left = Core.RemainingState.Describe(prior, () => scene.Read(target), PatcherLog.Reason(restoreError));
+            left = PatchFiles.RemainingState.Describe(prior, () => scene.Read(target), PatcherLog.Reason(restoreError));
             engine.SetUnsafe(target, true, left);
             return false;
         }
@@ -1673,7 +1678,7 @@ namespace RailroaderScenePatcher.Core {
                         ApplyAndVerify(resolved, desired);
                     } catch (Exception e) {
                         // The scene patch file is the reference here: what still differs from it remains.
-                        var left = Core.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e));
+                        var left = PatchFiles.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e));
                         engine.SetUnsafe(resolved, true, left);
                         throw FailureWithReason(FailureKind.IncompleteCleanup, "The object still does not match the scene patch file. Reason: ", e, left);
                     }

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // Technical scene-object families supported by the patcher. Each family maps to one exact
     // display and serialized name preserved from GLOSSARY.md.
     public enum FamilyId {

@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families {
     // What a milepost edit must leave as it is: the post's prefix, origin flag, mile value, displayed text and model, and
     // the game's origin cache entry for the prefix.
     public sealed class MilepostState {

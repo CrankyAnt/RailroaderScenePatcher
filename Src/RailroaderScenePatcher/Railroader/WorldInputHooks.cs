@@ -3,14 +3,16 @@
 using System;
 using Game.MapEditor;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
-using UI;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.World;
 using UI.ContextMenu;
 using UI.Gizmos;
-using UnityEngine;
+using UI;
 using UnityEngine.InputSystem;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal static class WorldInputHooks {
         const string HookId = "CrankyAnt.ScenePatcher.WorldInput";
         static HarmonyScope hooks;

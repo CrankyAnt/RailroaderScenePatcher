@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 using UI.Tooltips;
-using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // After a click on a control of a patcher window, panel or entry button, that control's tooltip stays hidden while
     // the pointer stays on it (CommandBand.ClickedTooltip). The game's tooltip controller reads the tooltip of the control
     // under the pointer every frame through UITooltipProvider.TooltipInfo; while the rule holds, a patcher control answers

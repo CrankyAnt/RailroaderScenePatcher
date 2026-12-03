@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // The sequence numbers of objects that share a hierarchy path and component, such as the two Loc: boards at the
     // ends of a place: "Loc: Andrews (1)", "(2)". They run west to east along the main line, from Andrews towards
     // Sylva, and on the Alarka branch from the Alarka end towards Alarka Jct. Only the shown name carries the number.

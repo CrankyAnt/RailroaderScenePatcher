@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Runtime.CompilerServices;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // The key of a scene object as the game gave it (TargetKeys): its marker ID, where it holds a track marker, and its
     // map x/z. The key is read the first time the engine resolves the object (SceneCapabilities.Resolved) or the
     // inventory lists it. Both happen before this mod changes the object: the engine resolves a target before it

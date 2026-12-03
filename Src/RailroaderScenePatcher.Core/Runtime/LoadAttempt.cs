@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core.PatchFiles;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // The load in progress, shared by every part that writes a line during it. A load attempt begins when the local world
     // binding opens one, before the reconciliation of a retained world, and ends when the world-load callback has finished
     // and handed back the deferred restorations. While a load is in progress, PatcherLog starts each line with its

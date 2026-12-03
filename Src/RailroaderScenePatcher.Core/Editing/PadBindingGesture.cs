@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The temporary geometry of the actual pad. Disposing restores its captured geometry and culling.
     public interface IPadBindingPreview : IDisposable {
         void Rebuild(TrackLocation location);

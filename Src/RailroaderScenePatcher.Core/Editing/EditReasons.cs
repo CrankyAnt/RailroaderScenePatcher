@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Families;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // Presentation of typed refusals. Runtime checks retain their diagnostic detail; the window
     // names the same short reason wherever it explains an unavailable edit.
     internal static class EditReasons {

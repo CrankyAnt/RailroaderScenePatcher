@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 using Core;
 using Game.MapEditor;
 using HarmonyLib;
 using UI.Gizmos;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal static class NativeGizmoInput {
         static readonly List<(Func<bool> Active, object MapEditor, object UndoManager, Action Cancel)> cancellations =
             new List<(Func<bool>, object, object, Action)>();

@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // Starter placement markers: the markers that a new-game car placement of a loaded setup holds. The controlled setup
 // mirrors the base game's: an active setup ewh-steam with car placements, an inactive setup, and markers that no setup
@@ -108,15 +111,15 @@ static class StarterPlacementTests {
         scene.Markers.Add(new KeyValuePair<Marker, object[]>(Sign, new object[] { true, "S2", (bool?)true }));
         var inventory = new SceneInventory(scene); inventory.Refresh();
         Check(!inventory.Entries.Any(e => ReferenceEquals(e.Handle, Retired)) && !inventory.Search("starter-old").Any(), "The unused marker is absent from the inventory, also from search");
-        var problems = RailroaderScenePatcher.InventoryPresentationState.Rows(inventory, "", RailroaderScenePatcher.OutlinerFilter.Problems, null).Select(RailroaderScenePatcher.InventoryPresentationState.Name).ToArray();
+        var problems = InventoryPresentationState.Rows(inventory, "", OutlinerFilter.Problems, null).Select(InventoryPresentationState.Name).ToArray();
         Check(problems.SequenceEqual(new[] { "starter-ewh-shed1", "starter-ewh-int2" }), "The Problems filter lists the disabled used markers with an empty and a missing binding: " + String.Join(",", problems));
         var wreck = inventory.Entries.Single(e => ReferenceEquals(e.Handle, Wreck));
         Check(wreck.InspectionOnly == null && wreck.Problems.Count == 0 && wreck.Bindings.Any(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)), "A used marker is a supported kind with its readers, not inspection only");
     }
 
     static void EditsOutsideTheWorkflowSayWhy() {
-        var blocked = new Refusal(RefusalCode.Starter, RailroaderScenePatcher.CommandBand.NotEditable(StarterPlacements.ObjectSettings));
-        Check(RailroaderScenePatcher.SupportedEdits.ModeBlock(RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), RailroaderScenePatcher.CommandBand.GizmoMode, false) != null,
+        var blocked = new Refusal(RefusalCode.Starter, CommandBand.NotEditable(StarterPlacements.ObjectSettings));
+        Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), CommandBand.GizmoMode, false) != null,
             "Gizmo placement mode is blocked for starter placement markers");
     }
     // The problems a marker is listed with, as the inventory decides them: what the game needs from its binding,
@@ -157,8 +160,8 @@ static class StarterPlacementTests {
         Check(FocusTarget.Point("Generic track marker", objectPosition, new[] { trackPoint }, out refusal).SequenceEqual(objectPosition) && refusal == null,
             "Focus on another object lands on its object position");
         // The command band disables Focus with that reason before it is clicked.
-        Check(RailroaderScenePatcher.CommandBand.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
-            && RailroaderScenePatcher.CommandBand.Focus(true, null) == null && RailroaderScenePatcher.CommandBand.Focus(false, null) == "Inspect an object first.",
+        Check(CommandBand.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
+            && CommandBand.Focus(true, null) == null && CommandBand.Focus(false, null) == "Inspect an object first.",
             "Focus is disabled with the reason it has no target");
     }
 

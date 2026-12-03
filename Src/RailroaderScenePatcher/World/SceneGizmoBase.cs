@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
+using System;
 using Game.Events;
 using Game.MapEditor;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UI.Gizmos;
-using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // Shared host lifecycle for scene-patch TransformGizmo controllers: editor validation, drag-cancellation hooks,
     // world-origin shifting, input gating, and teardown on Escape, focus loss, disable, or destroy.
     [DefaultExecutionOrder(-10000)]

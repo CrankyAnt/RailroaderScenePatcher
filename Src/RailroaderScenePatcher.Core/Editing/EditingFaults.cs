@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // The failures of scene patch editing in the native map editor that would otherwise reach only the Scene Patcher
     // window, a game alert or no log. Each is a patcher failure, written once as a player error.
     public enum EditingFailure {

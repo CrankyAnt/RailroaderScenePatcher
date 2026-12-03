@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
 using Game.Diagnostics;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Runtime;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal sealed class NativePatchDiagnostics : NativeCurrentWarnings, IPatchDiagnostics {
         readonly Action<string, string, string> report;
         internal NativePatchDiagnostics(Action<string, string, string> report) { this.report = report; }

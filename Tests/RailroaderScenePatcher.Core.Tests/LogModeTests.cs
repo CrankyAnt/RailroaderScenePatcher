@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // The log output that the patcher writes, as the player log receives it: one level and one text per line.
 sealed class RecordingLog : ILogOutput {
@@ -406,19 +409,19 @@ static class LogModeTests {
     // Edit results reach the message area in both modes and the log only as debug lines.
     static void EditResults() {
         var described = 0;
-        void Edit(RailroaderScenePatcher.EditFeedback feedback) {
+        void Edit(EditFeedback feedback) {
             feedback.Report("Placement", "Placement completed.");
             feedback.Follow("Terrain output", "Terrain output completed.");
             feedback.Refuse("Track binding", "Track binding", "The segment doesn't exist.");
         }
-        RailroaderScenePatcher.EditFeedback Feedback() => new RailroaderScenePatcher.EditFeedback { Describe = text => { described++; return "[x] " + text; } };
+        EditFeedback Feedback() => new EditFeedback { Describe = text => { described++; return "[x] " + text; } };
         var offFeedback = Feedback();
         var off = RecordingLog.Capture(false, () => Edit(offFeedback));
         Assert(off.Lines.Count == 0 && described == 0 && offFeedback.Messages.Count != 0, "Debug off logs no edit result and builds no log line; the message area still has the result");
         var on = RecordingLog.Capture(true, () => Edit(Feedback()));
         Assert(on.Lines.All(l => l.Key == LogLevel.Debug) && on.Lines.Count == 3 && on.Lines[0].Value == "[x] Placement completed.", "Debug on logs each edit result as a debug line: " + String.Join(" | ", on.Lines.Select(l => l.Value)));
         // A result of an action on the scene patch file, such as Save, names the file; a result of an edit names the inspected object.
-        var subject = new RailroaderScenePatcher.EditFeedback();
+        var subject = new EditFeedback();
         subject.FilePlaces.Add("Save");
         subject.Describe = text => subject.LogLine(text, "World/Roads Sylva/Grade Crossing - Allen", "[crankyant/maptest] scene patch file");
         var named = RecordingLog.Capture(true, () => {
@@ -437,7 +440,7 @@ static class LogModeTests {
         scene.Objects["p"] = new List<object> { box };
         scene.Observations = () => new[] { new SceneObservation(box, new TargetIdentity("scene", "p", "Culler"), "Board", true, box.Position, box.Rotation, new string[0], new string[0], new string[0], "Fixed placement") };
         var inventory = new SceneInventory(scene); inventory.Refresh();
-        var feedback = new RailroaderScenePatcher.EditFeedback();
+        var feedback = new EditFeedback();
         box.X = 8;
         var stale = RecordingLog.Capture(true, () => feedback.Run("placement", "Placement", null, inventory, inventory.Entries.Single(), _ => null));
         Assert(feedback.Result == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)). Refresh and inspect again.",

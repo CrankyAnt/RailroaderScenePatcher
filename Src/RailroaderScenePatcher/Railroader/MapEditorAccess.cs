@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
-using System.Reflection;
 using System.Reflection.Emit;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using Core;
-using Game;
 using Game.MapEditor;
 using Game.State;
+using Game;
 using HarmonyLib;
 using UI.Gizmos;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public Railroader map-editor, undo-manager, camera, and restore-notifier members (ADR 0004).
     internal static class MapEditorAccess {
         const BindingFlags Flags = HarmonyHost.AllFlags;

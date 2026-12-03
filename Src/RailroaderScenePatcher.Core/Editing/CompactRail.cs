@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Editing {
     // The decisions of the compact window that need no game: its sizes, its default place and outliner height, the
     // whole rows the outliner shows, the room the context section keeps, where the full window and a dragged rail come
     // back after a UI scale change, and the rail's one-line texts. Sizes are canvas units unless a name says pixels.

@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Map.Runtime;
+using System;
 using Map.Runtime.MaskComponents;
-using RailroaderScenePatcher.Core;
+using Map.Runtime;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public Map.Runtime terrain and ground-mask internals (ADR 0004).
     internal static class TerrainMaskAccess {
         static readonly bool hasModifierStorage = MemberCheck.Field(MemberCheck.FieldType<MapManager>("_maskModifiers"), "_modifiers")

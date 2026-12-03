@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Families {
     // The whole move of a group that another capability than the scene object family edits, such as a grade-crossing
     // setup, moved through its crossing controller, or a crossing without signals, moved through its crossing object:
     // the root takes the placement, and every part that takes physical placement moves with it and keeps its placement

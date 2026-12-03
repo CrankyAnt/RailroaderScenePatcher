@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Reflection;
+using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // Declarative reflection probes for non-public Railroader members accessed via Krafs.Publicizer (ADR 0004).
     internal static class MemberCheck {
         const BindingFlags Flags = HarmonyHost.AllFlags;

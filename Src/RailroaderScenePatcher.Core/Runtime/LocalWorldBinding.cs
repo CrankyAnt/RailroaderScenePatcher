@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Runtime {
     // How a world-load callback relates to the state this peer already holds.
     public enum WorldEntry {
         // The peer had no state for this local world and created it.

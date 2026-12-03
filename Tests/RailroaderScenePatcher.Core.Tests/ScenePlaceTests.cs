@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
 // The place rule with synthetic places, positions and paths: where a place stands by the order of its sources, the
 // 500 metre boundary of a moved object, and the choice by path and distance (1500 and 3000 metres) of any other object.

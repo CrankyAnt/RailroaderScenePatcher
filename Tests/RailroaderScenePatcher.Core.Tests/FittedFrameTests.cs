@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Scene;
 
 // A frame follows its model: the one box around an object, a group or a mesh lies along what it holds, also where the
 // scene object's own axes do not, as with a top scene object that stands square to the world while its building lies along

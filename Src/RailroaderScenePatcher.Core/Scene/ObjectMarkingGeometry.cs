@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // What a renderer is to the object's outline. Only meshes outline it: an effect reaches past the object, a
     // shadows-only renderer is invisible and a lower level of detail repeats the first one.
     public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }

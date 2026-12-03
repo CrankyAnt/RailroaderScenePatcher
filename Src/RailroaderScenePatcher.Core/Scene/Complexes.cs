@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     public enum ComplexKind { GradeCrossingSetup, SceneObject, RailBridgeConstruction }
     // What a group shows in the world: each of its objects on its own, or one square marker for the group, with or
     // without the group's object frame.

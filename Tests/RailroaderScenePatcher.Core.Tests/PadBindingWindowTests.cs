@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
 
 static class PadBindingWindowTests {
     static void Check(bool value, string message) { if (!value) throw new Exception("Pad binding window: " + message); }

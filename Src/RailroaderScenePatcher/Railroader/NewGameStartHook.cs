@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 using System;
 using HarmonyLib;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // Places the spawn points a new game reads before the mods' OnWorldLoad.
     internal static class NewGameStartHook {
         const string Id = "crankyant.scene-patcher.new-game-start";

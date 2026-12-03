@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher;
+using RailroaderScenePatcher.Core.Editing;
 
 static class CompactRailTests {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }

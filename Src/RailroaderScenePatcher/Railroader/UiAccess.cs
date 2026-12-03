@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using HarmonyLib;
-using UI;
 using UI.Builder;
 using UI.Common;
 using UI.Map;
 using UI.PreferencesWindow;
 using UI.Tooltips;
 using UI.Windows;
+using UI;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access and Harmony target lookups for non-public Railroader UI internals (ADR 0004).
     internal static class UiAccess {
         static readonly bool hasMapLabels = MemberCheck.Field<MapBuilder>("_mapLabels", typeof(IDictionary))

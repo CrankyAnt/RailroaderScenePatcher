@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Helpers;
 using Helpers.Culling;
+using Helpers;
 using Scenery;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access to non-public Railroader culling and bulk-scenery internals (ADR 0004).
     internal static class CullingAccess {
         static readonly bool hasManagerSpheres = MemberCheck.Field<CullingManager>("_spheres", typeof(BoundingSphere[]));

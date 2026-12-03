@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Outliner {
     internal static class OutlinerViewIcons {
         const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place";
         const float ViewIconButtonWidth = 28f, ViewIconGlyphSize = 16f;
@@ -62,7 +64,7 @@ namespace RailroaderScenePatcher {
             layout.minHeight = layout.preferredHeight = ScenePatcherUi.RowHeight;
             layout.flexibleWidth = 0; layout.flexibleHeight = 0;
 
-            var sprite = UI.SpriteLibrary.TryGet(iconName, out var registered) && registered != null ? registered : fallback;
+            var sprite = global::UI.SpriteLibrary.TryGet(iconName, out var registered) && registered != null ? registered : fallback;
             var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image)) { layer = segment.gameObject.layer };
             var iconRect = (RectTransform)iconObject.transform;
             iconRect.SetParent(segment, false);
@@ -79,14 +81,14 @@ namespace RailroaderScenePatcher {
             if (!spriteLibraryLogged) {
                 spriteLibraryLogged = true;
                 try {
-                    var names = UI.SpriteLibrary.Shared == null ? "the game has no shared icon library" : String.Join(", ", UI.SpriteLibrary.Shared.entries.Select(entry => entry.name));
+                    var names = global::UI.SpriteLibrary.Shared == null ? "the game has no shared icon library" : String.Join(", ", global::UI.SpriteLibrary.Shared.entries.Select(entry => entry.name));
                     PatcherLog.Debug("Icon names available to the outliner: " + names);
                 } catch (Exception e) { PatcherLog.Debug("The patcher couldn't read the game's icon names for the outliner: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             if (byCategorySprite == null) byCategorySprite = GlyphRenderer.DrawSquare(ByCategoryIcon, 32, 2, p => ListPixel(p.x, p.y), out byCategoryTexture);
             if (byPlaceSprite == null) byPlaceSprite = GlyphRenderer.DrawSquare(ByPlaceIcon, 32, 2, p => PinPixel(p.x, p.y), out byPlaceTexture);
-            if (byCategoryRegistration == null) byCategoryRegistration = UI.SpriteLibrary.Register(ByCategoryIcon, byCategorySprite);
-            if (byPlaceRegistration == null) byPlaceRegistration = UI.SpriteLibrary.Register(ByPlaceIcon, byPlaceSprite);
+            if (byCategoryRegistration == null) byCategoryRegistration = global::UI.SpriteLibrary.Register(ByCategoryIcon, byCategorySprite);
+            if (byPlaceRegistration == null) byPlaceRegistration = global::UI.SpriteLibrary.Register(ByPlaceIcon, byPlaceSprite);
         }
 
         static bool ListPixel(float x, float y) {

@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System;
 using Game;
 using Model.Database;
 using Model.Definition.Data;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     internal static class ModScenePatchFiles {
         internal const string PatcherId = LoadedMod.PatcherId;
         // Raised after the patcher wrote the edited mod's scene patch file, with the written text.

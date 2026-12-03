@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using Helpers;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // JIT-isolated access and IL compatibility verification for Helpers.MilePost (ADR 0004).
     internal static class MilepostAccess {
         static readonly bool hasOriginCache = MemberCheck.Field<MilePost>("_originMilePosts", typeof(IDictionary));

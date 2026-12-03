@@ -1,15 +1,19 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Panels {
     internal sealed class FilePanel {
         internal const string ImportPlace = "Import";
         readonly PatcherBehaviour host;
@@ -158,7 +162,7 @@ namespace RailroaderScenePatcher {
         }
 
         static string RowTitle(OutlineRowClickHandler row) {
-            var provider = row.GetComponent<UI.Tooltips.UITooltipProvider>();
+            var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
             string tooltip = null;
             try { tooltip = provider?.Title; } catch { }
             var label = row.GetComponentsInChildren<TMP_Text>(true).Select(t => System.Text.RegularExpressions.Regex.Replace(t.text ?? "", "<[^>]*>", "").Trim()).FirstOrDefault(t => t.Length != 0);
@@ -174,7 +178,7 @@ namespace RailroaderScenePatcher {
                     saved = clicks.gameObject.AddComponent<UnavailableRow>();
                     saved.Alphas = clicks.GetComponentsInChildren<TMP_Text>(true).Select(t => Tuple.Create(t, t.alpha)).ToArray();
                     var row = clicks; var source = Reason;
-                    var provider = clicks.GetComponent<UI.Tooltips.UITooltipProvider>();
+                    var provider = clicks.GetComponent<global::UI.Tooltips.UITooltipProvider>();
                     if (provider != null) provider.DynamicTooltipInfo = () => new TooltipInfo(RowTitle(row), CommandBand.Tooltip(null, source()));
                 }
                 if (clicks.enabled) clicks.enabled = false;
@@ -195,7 +199,7 @@ namespace RailroaderScenePatcher {
                 if (KeepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
                 var saved = selectable.GetComponent<UnavailableTooltip>();
                 if (saved == null) {
-                    var provider = selectable.GetComponent<UI.Tooltips.UITooltipProvider>();
+                    var provider = selectable.GetComponent<global::UI.Tooltips.UITooltipProvider>();
                     string title = null;
                     try { title = provider?.Title; } catch { }
                     if (String.IsNullOrEmpty(title)) title = selectable.GetComponentsInChildren<TMP_Text>(true).Select(t => System.Text.RegularExpressions.Regex.Replace(t.text ?? "", "<[^>]*>", "").Trim()).FirstOrDefault(t => t.Length != 0) ?? "Unavailable";
@@ -206,7 +210,7 @@ namespace RailroaderScenePatcher {
                 }
                 selectable.interactable = false;
                 foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-                var tooltip = selectable.Ensure<UI.Tooltips.UITooltipProvider>();
+                var tooltip = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
                 var shown = saved.Title; var source = Reason;
                 var owner = selectable.GetComponentInParent<OutlineRowClickHandler>(true);
                 tooltip.DynamicTooltipInfo = owner != null ? (Func<TooltipInfo>)(() => new TooltipInfo(RowTitle(owner), CommandBand.Tooltip(null, source())))
@@ -220,7 +224,7 @@ namespace RailroaderScenePatcher {
                 var selectable = saved.GetComponent<Selectable>();
                 if (selectable != null) selectable.interactable = saved.Interactable;
                 foreach (var pair in saved.Alphas) if (pair.Item1 != null) pair.Item1.alpha = pair.Item2;
-                var tooltip = saved.GetComponent<UI.Tooltips.UITooltipProvider>();
+                var tooltip = saved.GetComponent<global::UI.Tooltips.UITooltipProvider>();
                 if (tooltip != null) {
                     if (saved.HadProvider) tooltip.DynamicTooltipInfo = saved.Dynamic;
                     else Destroy(tooltip);
@@ -232,7 +236,7 @@ namespace RailroaderScenePatcher {
                 if (clicks != null) clicks.enabled = true;
                 foreach (var pair in row.Alphas) if (pair.Item1 != null) pair.Item1.alpha = pair.Item2;
                 foreach (var pair in row.Layers) if (pair.Item1 != null) pair.Item1.layer = pair.Item2;
-                var tooltip = row.GetComponent<UI.Tooltips.UITooltipProvider>();
+                var tooltip = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
                 if (tooltip != null) tooltip.DynamicTooltipInfo = null;
                 Destroy(row);
             }

@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 using UI.Tooltips;
 using UI.Windows;
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     // Compact side-rail mode and post-release window moves for NativePresentation.
     internal sealed class CompactRailController {
         readonly NativePresentation host;
@@ -26,7 +27,7 @@ namespace RailroaderScenePatcher {
         PanelPlacement.Area fullCanvas;
         readonly FullWindowRecord fullRecord = new FullWindowRecord();
         Vector2 fullResizerMinimum;
-        UI.Common.PanelResizer resizer;
+        global::UI.Common.PanelResizer resizer;
         Action deferredMove;
         readonly AfterRelease afterRelease = new AfterRelease();
         readonly AfterRelease secondaryReset = new AfterRelease();
@@ -99,7 +100,7 @@ namespace RailroaderScenePatcher {
             try { record = Game.GlobalPreferences.GetString("window." + ScenePatchWindow.WindowIdentifier); } catch { record = null; }
             fullRecord.Keep(record);
             try {
-                resizer = host.MainWindow.GetComponentInChildren<UI.Common.PanelResizer>(true);
+                resizer = host.MainWindow.GetComponentInChildren<global::UI.Common.PanelResizer>(true);
                 if (resizer != null) { fullResizerMinimum = resizer.minSize; resizer.minSize = MinimumSize(); }
             } catch { resizer = null; }
             Compact = true;
@@ -244,7 +245,7 @@ namespace RailroaderScenePatcher {
         internal string State() {
             var bounds = host.PanelBounds;
             return "mode=" + (Compact ? "compact" : "full") + "; outliner=" + (OutlinerShown ? "shown (" + OutlinerRows + " rows)" : "hidden") +
-                "; rect=(" + Mathf.RoundToInt(bounds.x) + ", " + Mathf.RoundToInt(bounds.y) + ", " + Mathf.RoundToInt(bounds.width) + " x " + Mathf.RoundToInt(bounds.height) + ") px; scale=" + Core.ShownNumber.Text(host.Scale);
+                "; rect=(" + Mathf.RoundToInt(bounds.x) + ", " + Mathf.RoundToInt(bounds.y) + ", " + Mathf.RoundToInt(bounds.width) + " x " + Mathf.RoundToInt(bounds.height) + ") px; scale=" + ShownNumber.Text(host.Scale);
         }
 
         internal void Dispose() {

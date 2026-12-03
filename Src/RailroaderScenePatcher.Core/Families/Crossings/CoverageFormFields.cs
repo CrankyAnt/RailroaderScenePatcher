@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Globalization;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The fields of the coverage form on a crossing controller's Connections tab: per role (approach A, island, approach B)
     // its From and To ends, each with a segment, a segment end and a distance. The game stores a detection span's two
     // ends separately and routes between them, so the two ends of a role may lie on different segments.

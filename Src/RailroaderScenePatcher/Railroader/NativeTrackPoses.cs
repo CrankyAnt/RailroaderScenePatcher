@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 using Track;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // The loaded track graph's poses for track-following placement, in map coordinates. A segment location uses the
     // graph's position and rotation at that distance from the named end; its forward axis points away from that end
     // along the segment. An endpoint uses the node's own position and rotation. Segment and node IDs are keys of the

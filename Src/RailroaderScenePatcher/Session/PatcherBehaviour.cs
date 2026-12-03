@@ -1,15 +1,26 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.UI.Outliner;
+using RailroaderScenePatcher.UI.Panels;
+using RailroaderScenePatcher.UI.Window;
+using RailroaderScenePatcher.World;
 using TMPro;
 using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Session {
     // Non-partial MonoBehaviour host for world runtime, editing session, selection, gizmos, and UI collaborators.
     // Preserves reflection-targeted members (engine, inventory, ApplyScenePatchFiles, PresentationSnapshot, TerrainSnapshot, Inspect, Step).
     public sealed class PatcherBehaviour : MonoBehaviour {
@@ -364,7 +375,7 @@ namespace RailroaderScenePatcher {
                 attachment.SaveRefused = reason => {
                     feedback.Refuse(SavePlace, "Save", reason);
                     var alert = CommandBand.SaveRefusalAlert(presentation != null && presentation.IsOpen, reason, attachment.Session.VersionState == FileVersionState.Changed && reason == attachment.Session.SaveRefusal);
-                    if (alert != null) UI.Common.ModalAlertController.PresentOkay(alert.Value.Title, alert.Value.Message);
+                    if (alert != null) global::UI.Common.ModalAlertController.PresentOkay(alert.Value.Title, alert.Value.Message);
                 };
                 attachment.Session.Replayed = identity => replayed.Add(identity);
                 attachment.Session.HistoryNotice = feedback.QueueHistoryNotice;
@@ -644,7 +655,7 @@ namespace RailroaderScenePatcher {
             }
             var escapable = Requests.Busy || !(presentation != null && presentation.FieldFocused) && (selection?.Pending != null || gizmo?.Active == true || PadBinding.Dragging || Time.frameCount <= gizmoEnded + 1 || EscapeGizmo() || EscapeSnap() || Duplicate.Placing);
             if (escapable != escapeHeld) try {
-                if (escapable) UI.GameInput.RegisterEscapeHandler(UI.GameInput.EscapeHandler.Transient, () => {
+                if (escapable) global::UI.GameInput.RegisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient, () => {
                     if (Requests.Busy) { CancelRequest("you cancelled before the edit ran"); return true; }
                     if (Duplicate.ReleasePlacing()) { presentation?.RequestRefresh(); return true; }
                     var escape = CommandBand.Escape(presentation != null && presentation.FieldFocused, selection?.Pending?.ListOpen == true, selection?.Pending != null, gizmo?.Active == true || PadBinding.Dragging, EscapeGizmo(), EscapeSnap());
@@ -660,7 +671,7 @@ namespace RailroaderScenePatcher {
                     }
                     return Time.frameCount <= gizmoEnded + 1;
                 });
-                else UI.GameInput.UnregisterEscapeHandler(UI.GameInput.EscapeHandler.Transient);
+                else global::UI.GameInput.UnregisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient);
                 escapeHeld = escapable;
             } catch (Exception e) { escapeHeld = escapable; PatcherLog.Debug("Escape handling for the world choice and the gizmo is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             try { Attach(); } catch (Exception e) { editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
@@ -848,7 +859,7 @@ namespace RailroaderScenePatcher {
             Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
             replayed.Clear(); moved.Clear();
             inventory?.CancelFreshnessCheck();
-            if (escapeHeld) { try { UI.GameInput.UnregisterEscapeHandler(UI.GameInput.EscapeHandler.Transient); } catch { } escapeHeld = false; }
+            if (escapeHeld) { try { global::UI.GameInput.UnregisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient); } catch { } escapeHeld = false; }
             rows?.Abandon();
         }
 
@@ -976,7 +987,7 @@ namespace RailroaderScenePatcher {
             } else if (key == gizmoArmKey) return;
             if (Requests.Busy || refreshFrame != 0 || replayFrame != 0) return;
             gizmoArmKey = key; gizmoHandle = Selected.Handle;
-            BeginGizmo(CommandBand.RotationBlock(Selected.Identity.Structure) != null ? UI.Gizmos.TransformGizmoMode.Move : Inspector.GizmoTool);
+            BeginGizmo(CommandBand.RotationBlock(Selected.Identity.Structure) != null ? global::UI.Gizmos.TransformGizmoMode.Move : Inspector.GizmoTool);
         }
 
         void LogChoiceProblem() {
@@ -1227,7 +1238,7 @@ namespace RailroaderScenePatcher {
         internal void CancelGizmo() { CancelPlacementGizmo(); PadBinding.Cancel(); }
         void CancelPlacementGizmo() { var pending = gizmo; gizmo = null; pending?.Close(); }
 
-        void BeginGizmo(UI.Gizmos.TransformGizmoMode mode) {
+        void BeginGizmo(global::UI.Gizmos.TransformGizmoMode mode) {
             if (gizmo == null || !gizmo.Holding) CancelPlacementGizmo();
             Queue(GizmoPlace, "Gizmo", pin => {
                 var standing = gizmo;
@@ -1237,7 +1248,7 @@ namespace RailroaderScenePatcher {
             }, retryOnHistoryChange: true);
         }
 
-        void StartGizmo(UI.Gizmos.TransformGizmoMode mode, Func<SceneObservation, InspectedTarget> pin) {
+        void StartGizmo(global::UI.Gizmos.TransformGizmoMode mode, Func<SceneObservation, InspectedTarget> pin) {
             try {
                 if (!Editable || selection?.Pending != null || attachment == null) throw new EditRefusal("Gizmo placement requires an editable target, an editing session, and no pending world choice. " + WindowGuidance.InspectAndFinishChoice);
                 var inspection = EditRefusal.Check(() => pin(Selected));

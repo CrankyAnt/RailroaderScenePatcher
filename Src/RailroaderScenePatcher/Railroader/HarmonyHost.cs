@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System;
 using HarmonyLib;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Railroader {
     // Single owner of Harmony patch installation and unpatching across the mod.
     // Each feature registers under its own Harmony ID so capability isolation and unload semantics stay independent.
     internal static class HarmonyHost {

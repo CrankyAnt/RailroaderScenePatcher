@@ -1,16 +1,23 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using RailroaderScenePatcher.Core;
-using Track;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
 using Track.Crossings;
-using UnityEngine;
+using Track;
 using UnityEngine.SceneManagement;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Families.Crossings {
     // An existing grade crossing: a GradeCrossingController whose circuit sets each name an approach A, island and approach B
     // track span. The controller re-reads the sets and their span references on every pass of its loop, so changing them
     // changes detection from the next pass. A span registers in the track graph under its ID when it is enabled and removes

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System;
+using RailroaderScenePatcher.Core.Editing;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // Where the game names a place, most trusted name first: its map data (the areas and passenger stops of the
     // operations data, which name places as one source), a station map icon, a folder of a place below
     // World/Large Scenery, a Roads folder, a map label and a Loc: board. Where a place stands follows another order

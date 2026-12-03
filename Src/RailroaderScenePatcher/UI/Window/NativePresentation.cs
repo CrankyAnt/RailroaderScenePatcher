@@ -1,21 +1,24 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using Game.MapEditor;
-using RailroaderScenePatcher.Core;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.World;
 using TMPro;
 using UI.Builder;
 using UI.Windows;
-using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.UI.Window {
     public abstract class PatcherWindowBase : BuilderWindowBase {
         internal Action<UIPanelBuilder> Build;
-        internal Window NativeWindow => Window;
+        internal global::UI.Windows.Window NativeWindow => Window;
         protected override void BuildContent(UIPanelBuilder builder) { Build?.Invoke(builder); }
         internal void Refresh() { RebuildPanel(); }
     }
@@ -23,7 +26,7 @@ namespace RailroaderScenePatcher {
     public sealed class ScenePatchWindow : PatcherWindowBase {
         internal const string WindowIdentifier = "crankyant/scene-patcher/inspector";
         public override string Identifier => WindowIdentifier;
-        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(NativePresentation.DefaultWidth, NativePresentation.DefaultHeight), new Vector2Int(NativePresentation.MinimumWidth, NativePresentation.MinimumHeight), Window.Position.UpperLeft);
+        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(NativePresentation.DefaultWidth, NativePresentation.DefaultHeight), new Vector2Int(NativePresentation.MinimumWidth, NativePresentation.MinimumHeight), global::UI.Windows.Window.Position.UpperLeft);
         protected override string Title { get; set; } = "Scene Patcher";
     }
 
@@ -31,7 +34,7 @@ namespace RailroaderScenePatcher {
         internal const string WindowIdentifier = "crankyant/scene-patcher/session-details";
         internal const int DefaultWidth = 420, DefaultHeight = 420, MinimumWidth = 360, MinimumHeight = 320;
         public override string Identifier => WindowIdentifier;
-        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(DefaultWidth, DefaultHeight), new Vector2Int(MinimumWidth, MinimumHeight), Window.Position.UpperLeft);
+        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(DefaultWidth, DefaultHeight), new Vector2Int(MinimumWidth, MinimumHeight), global::UI.Windows.Window.Position.UpperLeft);
         protected override string Title { get; set; } = "Session details";
     }
 
@@ -39,7 +42,7 @@ namespace RailroaderScenePatcher {
         internal const string WindowIdentifier = "crankyant/scene-patcher/help";
         internal const int Width = (int)PanelPlacement.HelpWidth, DefaultHeight = 300, MinimumHeight = 120;
         public override string Identifier => WindowIdentifier;
-        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(Width, DefaultHeight), new Vector2Int(260, MinimumHeight), Window.Position.UpperLeft);
+        public override WindowConfig Config => WindowConfig.Resizable(new Vector2Int(Width, DefaultHeight), new Vector2Int(260, MinimumHeight), global::UI.Windows.Window.Position.UpperLeft);
         protected override string Title { get; set; } = "Scene Patcher help";
     }
 
@@ -72,7 +75,7 @@ namespace RailroaderScenePatcher {
         float? restoreScroll, restoreDetailsScroll;
         TMP_Text busyText;
         IConfigurableElement busyCancel;
-        UI.Common.PanelResizer busyResizer;
+        global::UI.Common.PanelResizer busyResizer;
         ColumnDivider divider;
         Func<float> dividerWidth;
         Action<string> revealDone;
@@ -138,7 +141,7 @@ namespace RailroaderScenePatcher {
                 if (button != null) button.interactable = !editBusy;
             }
             if (titleClose != null) {
-                var tooltip = titleClose.Ensure<UI.Tooltips.UITooltipProvider>();
+                var tooltip = titleClose.Ensure<global::UI.Tooltips.UITooltipProvider>();
                 tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", CommandBand.Tooltip(null, lockReason));
                 tooltip.enabled = RepairMode;
             }
@@ -204,7 +207,7 @@ namespace RailroaderScenePatcher {
             glyphImage = glyph.GetComponent<Image>();
             glyphImage.sprite = sprite; glyphImage.color = TitleGlyph; glyphImage.raycastTarget = false; glyphImage.preserveAspect = true;
             glyph.Ensure<LayoutElement>().ignoreLayout = true;
-            rect.Ensure<UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = tip;
+            rect.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = tip;
             rect.SetAsLastSibling();
             return rect;
         }
@@ -240,7 +243,7 @@ namespace RailroaderScenePatcher {
                         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
                     }
                 }
-                titleHelp.Ensure<UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
+                titleHelp.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
                     new TooltipInfo("Window help", CommandBand.Tooltip(HelpRegion == WindowHelpRegion ? "Close the help for the whole window." : "Open Scene Patcher help.", null));
                 titleHelp.SetAsLastSibling();
             } catch (Exception e) {
@@ -511,7 +514,7 @@ namespace RailroaderScenePatcher {
         }
 
         GameObject StripEntry(WindowManager manager) {
-            var area = UnityEngine.Object.FindAnyObjectByType<UI.TopRightArea>();
+            var area = UnityEngine.Object.FindAnyObjectByType<global::UI.TopRightArea>();
             if (area == null) throw new InvalidOperationException("the strip was not found");
             var strip = area.GetComponentsInChildren<Button>(true).Where(b => b.transform.parent != null).GroupBy(b => b.transform.parent)
                 .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
@@ -541,7 +544,7 @@ namespace RailroaderScenePatcher {
                 button.onClick = new Button.ButtonClickedEvent();
                 button.onClick.AddListener(EntryClicked);
                 button.interactable = true;
-                var tooltip = clone.GetComponentInChildren<UI.Tooltips.UITooltipProvider>(true) ?? clone.AddComponent<UI.Tooltips.UITooltipProvider>();
+                var tooltip = clone.GetComponentInChildren<global::UI.Tooltips.UITooltipProvider>(true) ?? clone.AddComponent<global::UI.Tooltips.UITooltipProvider>();
                 tooltip.DynamicTooltipInfo = () => new TooltipInfo(entryCaption, entryReason);
                 var images = clone.GetComponentsInChildren<Image>(true);
                 var icons = images.Where(image => image != button.targetGraphic).ToArray();
@@ -593,7 +596,7 @@ namespace RailroaderScenePatcher {
                 window.NativeWindow.contentRectTransform.Ensure<CanvasGroup>().interactable = !busy;
                 if (busy) {
                     ClearFocus();
-                    var grip = window.GetComponentInChildren<UI.Common.PanelResizer>(true);
+                    var grip = window.GetComponentInChildren<global::UI.Common.PanelResizer>(true);
                     if (grip != null && grip.enabled) { busyResizer = grip; grip.enabled = false; }
                 } else if (busyResizer != null) {
                     busyResizer.enabled = true;
@@ -616,7 +619,7 @@ namespace RailroaderScenePatcher {
             drag.enabled = !RepairMode;
             drag.Column = column; drag.Minimum = minimum; drag.Maximum = maximum; drag.Changed = changed;
             divider = drag; dividerWidth = desired;
-            rule.Ensure<UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
+            rule.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
                 new TooltipInfo("Outliner width", CommandBand.Tooltip("Drag to resize the outliner.", lockReason));
         }
 
@@ -675,7 +678,7 @@ namespace RailroaderScenePatcher {
             if (!IsOpen && !tooltipHidden) return;
             try {
                 var paused = PauseMenu.IsPaused;
-                var controller = UI.Tooltips.UITooltipController.Shared;
+                var controller = global::UI.Tooltips.UITooltipController.Shared;
                 var group = UiAccess.TooltipCalloutGroup(controller);
                 if (group == null) { tooltipHidden = false; return; }
                 var callout = group.transform;
@@ -846,14 +849,14 @@ namespace RailroaderScenePatcher {
                 if (entry != null && WindowGeometry.ScreenCanvas(entry.GetComponentInParent<Canvas>())) WindowGeometry.AddBounds(bounds, EntryBounds);
             }
             var manager = WindowManager.Shared;
-            if (manager != null) foreach (var native in manager.GetComponentsInChildren<Window>()) {
+            if (manager != null) foreach (var native in manager.GetComponentsInChildren<global::UI.Windows.Window>()) {
                 if (!native.IsShown || !native.gameObject.activeInHierarchy || (!includeOwned && Owns(native.gameObject)) ||
                     !WindowGeometry.ScreenCanvas(native.GetComponentInParent<Canvas>()) ||
                     native.GetComponentsInParent<CanvasGroup>().Any(group => group.alpha == 0)) continue;
                 WindowGeometry.AddBounds(bounds, WindowGeometry.Bounds((RectTransform)native.transform));
             }
             foreach (var graphic in UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsSortMode.InstanceID)) {
-                if (graphic.GetComponentInParent<Window>() != null) continue;
+                if (graphic.GetComponentInParent<global::UI.Windows.Window>() != null) continue;
                 var rootCanvas = graphic.canvas == null ? null : graphic.canvas.rootCanvas;
                 if (!graphic.raycastTarget ||
                     (!includeOwned && Owns(graphic.gameObject)) || graphic.GetComponentInParent<InspectionInputBlocker>() != null ||
@@ -912,7 +915,7 @@ namespace RailroaderScenePatcher {
             SaveBounds(window.NativeWindow);
         }
 
-        void SaveBounds(Window native) {
+        void SaveBounds(global::UI.Windows.Window native) {
             try { UiAccess.TryNotifyWindowPositioned(native, out var problem); SaveProblem = problem; }
             catch (Exception e) { SaveProblem = PatcherLog.Reason(e, useBaseException: true); }
         }
@@ -931,7 +934,7 @@ namespace RailroaderScenePatcher {
         static PanelPlacement.Area? MapEditorTitleBar() {
             try {
                 var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
-                var native = mapEditor == null ? null : mapEditor.GetComponent<Window>();
+                var native = mapEditor == null ? null : mapEditor.GetComponent<global::UI.Windows.Window>();
                 if (native == null || !native.IsShown) return null;
                 var whole = WindowGeometry.Bounds((RectTransform)native.transform);
                 var titleBar = native.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(r => r.name == "Title Bar");
@@ -949,7 +952,7 @@ namespace RailroaderScenePatcher {
         static Rect MapEditorBounds() {
             try {
                 var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
-                var native = mapEditor == null ? null : mapEditor.GetComponent<Window>();
+                var native = mapEditor == null ? null : mapEditor.GetComponent<global::UI.Windows.Window>();
                 return native != null && native.IsShown ? WindowGeometry.Bounds((RectTransform)native.transform) : Rect.zero;
             } catch { return Rect.zero; }
         }
@@ -959,7 +962,7 @@ namespace RailroaderScenePatcher {
 
         static void HideTooltip() {
             try {
-                var group = UiAccess.TooltipCalloutGroup(UI.Tooltips.UITooltipController.Shared);
+                var group = UiAccess.TooltipCalloutGroup(global::UI.Tooltips.UITooltipController.Shared);
                 if (group != null) group.alpha = 0;
             } catch { }
         }

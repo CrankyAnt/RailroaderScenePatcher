@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Editing {
     // A position on one track segment: the segment ID, the end the distance is measured from ("a" or "b") and the distance in metres.
     public sealed class TrackLocation {
         public TrackLocation(string segment, string end, double distance) { Segment = segment; End = end; Distance = distance; }

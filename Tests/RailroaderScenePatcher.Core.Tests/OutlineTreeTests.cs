@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher;
-using RailroaderScenePatcher.Core;
-using OutlineNode = RailroaderScenePatcher.InventoryPresentationState.OutlineNode;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
+using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
 // The outliner over every listed object of the base map, built as the window builds it (OutlinerGrouping.Build), in
 // both views: the same levels in every folder, every list in order, one node per place and no place below another,

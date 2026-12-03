@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // The share of one pass that reads which are made once and then kept may take, such as a renderer's kind or the
     // height of the ground at a place. Only the reads themselves are timed: work on what is known already costs
     // nothing here, so a pass that is slow for another reason still reads. A pass starts with Begin. Once the share is

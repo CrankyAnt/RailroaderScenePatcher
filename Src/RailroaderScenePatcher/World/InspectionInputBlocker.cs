@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: MIT
 using System;
 using Helpers;
-using RailroaderScenePatcher.Core;
-using UI;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
 using UI.Windows;
-using UnityEngine;
+using UI;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.World {
     // Native input has separate EventSystem and WindowManager hit-test gates. A world click follows the native picker's
     // gates too: a press on a popup blocker, such as the one behind an open context menu, is no world click, and neither
     // is a press the native map editor claims for itself. The claim is made after this component's Update, so a candidate

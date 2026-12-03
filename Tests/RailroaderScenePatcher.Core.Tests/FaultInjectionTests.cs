@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 // The test-only fault injection route. A normal build has no switch; a build with -p:SceneFaults=true arms each point
 // once, and the failure it produces takes the same failure handling as a real one.
@@ -20,7 +23,7 @@ static class FaultInjectionTests {
         UnreadablePartsAreSkippedOnce();
         Console.WriteLine("PASS: fault build arms each injected failure once and handles it as a real failure, and logs an unreadable group and unreadable parts once");
 #else
-        Assert(typeof(PatchEngine).Assembly.GetType("RailroaderScenePatcher.Core.FaultInjection") == null, "The normal build has no fault injection switch");
+        Assert(typeof(PatchEngine).Assembly.GetType("RailroaderScenePatcher.Core.Runtime.FaultInjection") == null, "The normal build has no fault injection switch");
         Assert(new GroupSkips(_ => { }).Read(() => "BushnellWhittier-MapManager/World/Large Scenery/Bryson/Bryson Coal Dealer", () => "read") == "read", "The normal build reads every top scene object");
         Console.WriteLine("PASS: the normal build has no fault injection switch");
 #endif

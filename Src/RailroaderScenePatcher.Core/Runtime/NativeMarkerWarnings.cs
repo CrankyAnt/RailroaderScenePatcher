@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core;
+using System;
 
-namespace RailroaderScenePatcher {
+namespace RailroaderScenePatcher.Core.Runtime {
     // Warning rows emitted by the native check after a verified restoration of a broken underlying binding.
     internal sealed class NativeMarkerWarnings {
         readonly Dictionary<object, CurrentWarning> restored = new Dictionary<object, CurrentWarning>();

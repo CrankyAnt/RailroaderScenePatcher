@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
-namespace RailroaderScenePatcher.Core {
+namespace RailroaderScenePatcher.Core.Scene {
     // One candidate of a world choice as the pointer meets it: the centre of its "+" marker on screen, whether that
     // marker is shown, and whether the pointer is inside its frame or on its track ribbon.
     public readonly struct PickTarget {
