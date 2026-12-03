@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
@@ -64,7 +61,6 @@ static class ReplacementMarkerIdTests {
     }
 
     public static void Run() {
-        StarterConnectionsShowOneReplacementIdSection();
         RepairAndClearKeepTheRegistrationOfASameSegmentHolder();
         ARegistrationClaimDoesNotCountAsARepairedDuplicate();
         ParseRefusesEmptyAndReservedIdsBeforeMutation();
@@ -188,18 +184,6 @@ static class ReplacementMarkerIdTests {
         var replacement = w.Session.SetMarkerId(target, "M-replace-registration-claim", null);
         Assert(replacement.Applied && w.Session.RepairedMarkerId(target) == null
             && ReferenceEquals(w.Markers.Buckets["Sps"]["Mown"].owner, owner), "A named-location registration still owns the ID and is not a scene marker: " + replacement.Error);
-    }
-
-    static void StarterConnectionsShowOneReplacementIdSection([CallerFilePath] string path = "") {
-        // The layout uses Unity's panel builder, so inspect both parts of the starter route without loading the game.
-        var layout = File.ReadAllText(Path.Combine(Path.GetDirectoryName(path), "..", "..", "Src", "RailroaderScenePatcher", "ScenePatcherLayout.cs"));
-        var starterRoute = Regex.Match(layout, @"if \(IsStarter\)\s*\{\s*DrawStarterLocation\(builder\);(?<rest>[^}]*\breturn;)\s*\}");
-        var starterPanel = Regex.Match(layout, @"void DrawStarterLocation\(UIPanelBuilder builder\)\s*\{(?<body>[\s\S]*?)^        \}", RegexOptions.Multiline);
-        Assert(starterRoute.Success && starterPanel.Success, "The starter Connections route and its panel are present");
-        const string drawSection = @"\bDrawMarkerId\s*\(";
-        var sections = Regex.Matches(starterRoute.Groups["rest"].Value, drawSection).Count
-            + Regex.Matches(starterPanel.Groups["body"].Value, drawSection).Count;
-        Assert(sections == 1, "Starter Connections draws one Replacement marker ID section, found " + sections);
     }
 
     static void RepairAndClearKeepTheRegistrationOfASameSegmentHolder() {

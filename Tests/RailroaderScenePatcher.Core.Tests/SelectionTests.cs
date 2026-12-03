@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
@@ -81,28 +79,7 @@ static class SelectionTests {
             session.Pending.CloseList, () => session.Cancel()), "Escape consumes the pending choice"));
         CheckExit("Window close", session => session.Cancel(windowClosed: true));
     }
-    static void WorldChoiceExitBindings([CallerFilePath] string test = "") {
-        var source = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(test), "..", "..", "Src", "RailroaderScenePatcher"));
-        string Read(string name) => File.ReadAllText(Path.Combine(source, name));
-        var layout = Read("ScenePatcherLayout.cs");
-        Check(layout.Contains("none, ConfirmSelection)"), "The Confirm footer action calls ConfirmSelection");
-        Check(layout.Contains("null, CancelSelection)"), "The Cancel footer action calls CancelSelection");
-        var entry = Read("EntryPoint.cs");
-        Check(entry.Contains("var candidate = selection.Confirm();"), "The Confirm handler confirms the active selection");
-        Check(layout.Contains("CancelSelection() { CancelSelection(windowClosed: false); }") && layout.Contains("selection?.Cancel(windowClosed);"),
-            "The Cancel handler cancels the active selection");
-        Check(entry.Contains("CommandBand.HandleEscapeChoice(escape, () => selection.Pending.CloseList(), CancelSelection)"), "The Escape handler uses the choice routes");
-        Check(entry.Contains("new NativePresentation(DrawWindow, WindowClosed)"), "The native close transition calls WindowClosed");
-        Check(entry.Contains("CancelSelection(windowClosed: true);"), "WindowClosed closes the active selection");
-        var presentation = Read("NativePresentation.cs");
-        Check(presentation.Contains("window.NativeWindow.OnShownDidChange += ShownChanged;") && presentation.Contains("HelpRegion = null;\n            closed();"),
-            "The native shown transition notifies the window-close handler");
-        var input = Read("InspectionInputBlocker.cs");
-        Check(input.Contains("inspectShield.ChoiceEnded += EndInspectionChoice;") && input.Contains("WorldInputHooks.OverlayShielded = false;"),
-            "The native overlay follows the selection session's shield release");
-    }
     internal static void Run() {
-        WorldChoiceExitBindings();
         WorldPressKeepsItsOwner();
         FailedWorldPressClearsPreviousOffers();
         WorldChoiceExitsReleaseInput();

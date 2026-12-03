@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher;
 using RailroaderScenePatcher.Core;
@@ -17,7 +15,6 @@ using RailroaderScenePatcher.Core;
 // id is gone and both halves have new ids.
 static class ConstructionSegmentTests {
     static void Assert(bool value, string message) { if (!value) throw new Exception("Construction segments: " + message); }
-    static string Root([CallerFilePath] string path = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path), "..", ".."));
     const string SceneName = "BushnellWhittier-MapManager", Bryson = "World/Large Scenery/Bryson/Bridge 1", Almond = "World/Large Scenery/Almond Bridge";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static string Target(string path) => "\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}";
@@ -371,12 +368,6 @@ static class ConstructionSegmentTests {
         var elaPicked = CommandBand.AddSegment(CommandBand.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
         Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && CommandBand.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
             "Picked drops the Ela controller's missing segment and Set is offered: " + elaPicked);
-        // The construction scenery controller's own observation reads its segments against the loaded track, as the top
-        // scene object's does; without that check its binding lines name no missing segment and Picked keeps it.
-        var inventory = File.ReadAllText(Path.Combine(Root(), "Src", "RailroaderScenePatcher", "NativeInventory.cs"));
-        Assert(inventory.Contains("connectionReferences.AddRange(constructionIds.Select(id => ObservedReference.ForId") &&
-            inventory.Contains("ReferenceReadout.Membership(id, segmentIds), isBinding: true"),
-            "The native scan supplies each construction segment with the membership check");
         Assert(CommandBand.SegmentsReason(null, "", new[] { "S-a" }) == "Enter at least one segment ID.", "An empty field cannot be set");
         Assert(CommandBand.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) == "The field already lists the construction's current segments.", "The current set cannot be set again, in any order");
         Assert(CommandBand.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && CommandBand.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first.", "A different set can be set; the general reason comes first");

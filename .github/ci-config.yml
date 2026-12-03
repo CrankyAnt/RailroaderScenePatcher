@@ -36,6 +36,10 @@ parts:
           - Src/**/*.cs
           - docs/guides/**/*.md
           - GLOSSARY.md
+      - script: Tests/CodeChecks/Test-CodeHygiene.ps1
+        paths:
+          - Src/**/*.cs
+          - Tests/CodeChecks/Test-CodeHygiene.ps1
       - script: Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1
         paths:
           - Tools/PerformanceProbe/Audio-Summary.ps1

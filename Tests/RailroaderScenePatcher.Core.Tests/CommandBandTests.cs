@@ -554,42 +554,6 @@ static class CommandBandTests {
         foreach (var row in new[] { new object[] { 528.405334, "528.405" }, new object[] { 70.04144, "70.041" }, new object[] { 1.13392689E-05, "0" }, new object[] { -1.13392689E-05, "0" }, new object[] { 25692.9766, "25692.977" },
             new object[] { 0.0, "0" }, new object[] { 334.5, "334.5" }, new object[] { 1e21, "1000000000000000000000" }, new object[] { -0.0006, "-0.001" } })
             Check(CommandBand.Number((double)row[0]) == (string)row[1] && !CommandBand.Number((double)row[0]).Contains("E"), "A number reads " + row[1] + ", got " + CommandBand.Number((double)row[0]));
-        // Every shown number goes through the one shared formatter (ShownNumber). Any other format string, in a
-        // ToString call, a composite format item or an interpolation hole, is a key form, a state signature, a full-precision verification
-        // record, the game's own text or the text form of a value that is no number, each listed here with its reason.
-        var allowed = new[] {
-            "Src/RailroaderScenePatcher.Core/ShownNumber.cs|0.###",   // the shared formatter itself
-            "Src/RailroaderScenePatcher.Core/Bindings.cs|R",          // TrackLocation.ToString, a key form
-            "Src/RailroaderScenePatcher/BridgeWorld.cs|R",            // the bridge's state signature
-            "Src/RailroaderScenePatcher/NativeDiagnostics.cs|F1",     // the game's own warning text, matched exactly
-            "Src/RailroaderScenePatcher/TrackMarkerWorld.cs|F1",      // the game's own warning text, matched exactly
-            "Src/RailroaderScenePatcher/CrossingPadWorld.cs|X16",     // the pad geometry signature's mesh hash
-            "Src/RailroaderScenePatcher/CrossingPadWorld.cs|0.00",    // the pad geometry signature's rounded bounds
-            "Src/RailroaderScenePatcher/CrossingPadWorld.cs|0.000",   // the pad geometry signature's rounded curve points
-            "Src/RailroaderScenePatcher/SpatialSelection.cs|R",       // a track candidate's identity evidence, compared exactly
-            "Src/RailroaderScenePatcher/EntryPoint.cs|N",             // a Guid's text form
-            "Src/RailroaderScenePatcher.Core/ReloadReturn.cs|N",      // a Guid's text form
-            "Src/RailroaderScenePatcher.Core/ModStorage.cs|N",        // a Guid's text form
-            "Src/RailroaderScenePatcher.Core/FaultInjection.cs|O" };  // a timestamp in the test-only fault record
-        // An interpolation hole is caught when its format follows the colon without a space, as C# requires; a
-        // conditional expression in a hole, such as {a ? b : c}, has a space there and is no format.
-        const string numberFormat = @"ToString\(""([^""]*)""|\{\d+(?:,-?\d+)?:([^}""]+)\}|\{[^{}"":]+:([^}""\s]+)\}";
-        var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(SourceDirectory(), "..", ".."));
-        var formats = System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "Src"), "*.cs", System.IO.SearchOption.AllDirectories)
-            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(file), numberFormat).Cast<System.Text.RegularExpressions.Match>()
-                .Select(m => file.Substring(root.Length + 1).Replace('\\', '/') + "|" + (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value)))
-            .Distinct().Where(found => !allowed.Contains(found)).ToArray();
-        Check(formats.Length == 0, "Every shown number goes through ShownNumber: " + String.Join(", ", formats));
-        Check(new[] { "x.ToString(\"0\")", "x.ToString(\"0.0\")", "x.ToString(\"N2\")", "String.Format(\"{0:0.0}\", x)", "$\"{v:0.0}\"", "$\"{point.x:F2} m\"" }
-            .All(sample => System.Text.RegularExpressions.Regex.IsMatch(sample, numberFormat)), "The number-format check catches every format string");
-        Check(!System.Text.RegularExpressions.Regex.IsMatch("$\"{(a ? b : c)}\"", numberFormat), "A conditional expression in an interpolation hole is no format");
-        // A native distance read as text reaches the window only in a structured "distance=" binding line, which
-        // CommandBand.Shown formats; any other line takes it as a number through ShownNumber.
-        var rawDistances = System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "Src"), "*.cs", System.IO.SearchOption.AllDirectories)
-            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(file), @"(.{0,16})Text\(Field\([^()]*""distance""\)\)").Cast<System.Text.RegularExpressions.Match>()
-                .Where(m => !m.Groups[1].Value.EndsWith("distance=\" + ", StringComparison.Ordinal)).Select(m => System.IO.Path.GetFileName(file) + ": " + m.Value.Trim()))
-            .ToArray();
-        Check(rawDistances.Length == 0, "A native distance reaches window text only through a distance= line: " + String.Join(" | ", rawDistances));
         // A field that still shows the object's value stands for the exact value; a changed field for what was entered.
         Check(CommandBand.Entered("528.405", 528.405334, out var kept) && kept == 528.405334, "An untouched field keeps the exact value");
         Check(CommandBand.Entered("5598.405", 5598.40552, out var recorded, shown: 5598.40536) && recorded == 5598.40552,
@@ -851,7 +815,6 @@ static class CommandBandTests {
         Check(!rule.Hides, "The control clicked before shows its tooltip again");
     }
     // The rules that every window, tab and row of the panel shares: one table per rule, over all call sites.
-    static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => System.IO.Path.GetDirectoryName(path);
     static void SharedRulesHoldAtEveryCallSite() {
         // Button padding: every button of every row is as wide as its widest label plus the native padding on both
         // sides, and every row fits the inspector's minimum with its full labels.

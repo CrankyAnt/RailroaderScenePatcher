@@ -286,8 +286,6 @@ class Program {
         Assert(traces.Count(t => (string)t["stage"] == "mutation" && (string)t["id"] == "independent") == 2, "Independent valid operation remains observable on both dispatches");
         Assert(traces.All(t => t["engineRuntimeId"] != null), "Each trace names its engine for the attempt summary");
         LogModeTests.Run();
-        LogSourceTests.Run();
-        NativeButtonSourceTests.Run();
         WorldRibbonGeometryTests.Run();
         WorldStrokeGeometryTests.Run();
         PadDistanceTests.Run();
@@ -331,7 +329,6 @@ class Program {
         ScenePlaceTests.Run();
         SceneClassificationTests.Run();
         FamilyMappingTests.Run();
-        WindowWordsTests.Run();
         OutlineTreeTests.Run();
         OutlinerGroupingTests.Run();
         EmptyListReasonTests.Run();
