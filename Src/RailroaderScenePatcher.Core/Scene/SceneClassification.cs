@@ -9,27 +9,21 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // The category and kind the outliner lists an object under. Recognised is false when no rule recognised the object
-    // and it took the category of last resort.
     public sealed class SceneClass {
         internal SceneClass(string category, string kind, bool recognised = true) { Category = category; Kind = kind; Recognised = recognised; }
         public string Category { get; }
-        // The kind inside the category, or null for a category without kinds.
         public string Kind { get; }
         public bool Recognised { get; }
         public override string ToString() => Kind == null ? Category : Category + " / " + Kind;
     }
 
-    // The families the inventory lists objects in, by their names: one place for the code that asks which family an
-    // object is in. A family is the object's technical kind, which its edits follow.
+    // Technical object families governing edit behavior.
     public static class SceneFamilies {
         public const string SceneObject = SceneObjectRules.Family, ChildObject = SceneObjectRules.ChildFamily, TrackMarker = "Generic track marker", Milepost = "Milepost", LocationSign = "Location sign",
             CrossingController = ObjectMarkingGeometry.ControllerFamily, CrossingPad = "Crossing pad marker", CrossingMast = ExistingEquipmentScene.MastFamily, CrossingBell = ExistingEquipmentScene.BellFamily,
             TrackSpan = FocusTarget.Span, Bridge = SceneObjectCategories.BridgeFamily, BridgeConstruction = SceneObjectCategories.ConstructionFamily,
             SpawnPoint = SpawnPoints.Family, StarterPlacement = StarterPlacements.Family, StationMapIcon = StationMapIconRules.Family;
-        // The families of a crossing's own objects: its controller, its equipment and its detection spans.
         public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan });
-        // Central conversion between serialized/display family names and FamilyId.
         public static string Name(FamilyId family) => family.ToFamilyName();
         public static FamilyId Parse(string family) {
             if (String.IsNullOrEmpty(family)) return FamilyId.None;
@@ -53,36 +47,24 @@ namespace RailroaderScenePatcher.Core.Scene {
                 default: return FamilyId.None;
             }
         }
-        // The family of a track marker that neither a milepost nor a starter placement claims, by the game's marker
-        // type: a crossing pad's marker is a Crossing pad marker, a Generic marker a Generic track marker. A marker of
-        // another type, such as Signal, Crossing, Flare or PassengerStop, is not listed. A marker whose type could not be
-        // read stays a Generic track marker, so the inventory shows it with the reason it cannot be edited.
+        // Keep unreadable markers (null type) as Generic track marker so the inventory exposes why they cannot be edited.
         public static string OfMarker(string markerType, bool crossingPad) =>
             crossingPad ? CrossingPad : markerType == null || markerType == "Generic" ? TrackMarker : null;
     }
 
-    // Category and kind fallback after the rules for characteristics and relationships, using the object's own name first.
     public static class SceneClassification {
-        // The categories of the families whose objects are a kind of their own: each is named as its family, except
-        // Starter placement, whose family is Starter placement marker, and Track marker, whose family is Generic track
-        // marker.
         public const string TrackMarker = "Track marker", SpawnPoint = SceneFamilies.SpawnPoint, StarterPlacement = "Starter placement", StationMapIcon = SceneFamilies.StationMapIcon;
-        // The category of the mileposts, which has no kinds.
         public const string Mileposts = "Mileposts";
         public const string LocationSigns = "Location signs", LocationMarkers = "Location markers", OtherSigns = "Other signs", SetupMarkers = "Setup markers";
         public const string ProtectedCrossings = "Crossings with signals", UnprotectedCrossings = "Crossings without signals";
         public const string LakeSurfaces = "Lake surfaces", StoragePiles = "Storage piles", LogPonds = "Log ponds";
         public const string LocPrefix = "Loc:";
 
-        // One word rule: a word the game's names use for a kind of object, the category it stands for, and the kind
-        // inside that category. A rule without a kind takes the object's type name (TypeName) as its kind, unless it
-        // gives no kind at all (Kindless), as a milepost and a pavilion do.
         sealed class NameRule {
             internal NameRule(string pattern, string category, string kind = null, bool kindless = false) { Pattern = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); Category = category; Kind = kind; Kindless = kindless; }
             internal readonly Regex Pattern; internal readonly string Category, Kind; internal readonly bool Kindless;
         }
-        // In order: the first rule whose word the name holds decides. A crossing and a sign come first, because their
-        // names also hold the word of what they stand at, as "Speed - Ela Bridge" and "Sign-Station" do.
+        // Ordered: crossings and signs match first because their names often reference target structures (e.g., "Speed - Ela Bridge").
         static readonly NameRule[] NameRules = {
             new NameRule(@"\bcrossing", SceneObjectCategories.GradeCrossing),
             new NameRule(@"\bmile\s*posts?\b", Mileposts, kindless: true),
@@ -102,36 +84,30 @@ namespace RailroaderScenePatcher.Core.Scene {
             new NameRule(@"\b(roundhouse|turntable|tower|section\s+house|tool\s+house|engine\s+house|sand\s+house|water\s+tank|coaling)\b", SceneObjectCategories.RailroadServiceBuilding),
             new NameRule(@"\b(shade|spotlight|spot\s+light|lamps?|lanterns?|lights?)\b", SceneObjectCategories.Lights),
             new NameRule(@"\b(mine|mill|elevator|dealer|oil|coal|loader|quarry|tannery|lumber|factory|plant|warehouse|shed|supply|works)\b", SceneObjectCategories.IndustryBuilding),
-            // A pavilion is an industry building of no kind of its own.
             new NameRule(@"\bpavilions?\b", SceneObjectCategories.IndustryBuilding, kindless: true),
         };
         static readonly Regex Ordinal = new Regex(@"(\s*\(\d+\)|(?<![xX])\s+\d+)\z"), Culled = new Regex(@"\s+culled\z", RegexOptions.IgnoreCase), Edge = new Regex(@"\A[\s\-:,&]+|[\s\-:,&]+\z"),
             Spaces = new Regex(@"\s{2,}");
 
-        // A category and kind decided elsewhere, such as the category the inventory gave a top scene object.
         public static SceneClass Class(string category, string kind) => new SceneClass(category, kind, category != SceneObjectCategories.Unclassified);
 
-        // The name of the kind of thing an object is, as the game names it: its own name without the number that tells
-        // copies apart, without the mark of a culling group, and without the place it stands at. stripPlaces takes the
-        // place names out of a name (ScenePlaces.StripPlaces); without it the place stays.
         public static string TypeName(string name, Func<string, string> stripPlaces = null) {
             if (String.IsNullOrWhiteSpace(name)) return null;
             var text = Culled.Replace(Ordinal.Replace(name.Trim(), ""), "");
             var stripped = stripPlaces == null ? text : stripPlaces(text);
-            // A name that is only a place keeps it: it has no other word to go by.
+            // Keep names that consist solely of a place name rather than returning empty.
             if (!String.IsNullOrWhiteSpace(stripped)) text = stripped;
             text = Spaces.Replace(Edge.Replace(Edge.Replace(text, ""), ""), " ");
             return text.Length == 0 ? null : text;
         }
 
-        // What an object's own name says it is, or null when its name holds none of the words.
         public static SceneClass ByName(string name, Func<string, string> stripPlaces = null) {
             if (String.IsNullOrEmpty(name)) return null;
             var rule = RuleOf(name);
             return rule == null ? null : new SceneClass(rule.Category, rule.Kindless ? null : rule.Kind ?? KindOf(rule.Category, name, stripPlaces));
         }
         static NameRule RuleOf(string name) => String.IsNullOrEmpty(name) ? null : NameRules.FirstOrDefault(rule => rule.Pattern.IsMatch(name));
-        // A grade crossing has no kinds by name: its kind comes from what it holds (signals or none).
+        // Grade crossing kinds come from structure (with/without signals), not name tokens.
         static string KindOf(string category, string name, Func<string, string> stripPlaces) {
             var kind = TypeName(name, stripPlaces);
             return category == SceneObjectCategories.GradeCrossing || String.Equals(category, kind, StringComparison.OrdinalIgnoreCase) ? null : kind;
@@ -162,8 +138,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 && named.Category != SceneObjectCategories.GradeCrossing && (category == null || named.Category == category)).ToArray();
             if (votes.Length == 0) return null;
             if (category == null) {
-                // Signs and lights are often attached to structures. Their names describe the holder only when
-                // the held names give no structure category.
+                // Ignore attached signs/lights when held structure names give a primary category.
                 var structures = votes.Where(named => named.Category != SceneObjectCategories.Lights && named.Category != SceneObjectCategories.Sign && named.Category != Mileposts).ToArray();
                 if (structures.Length != 0) votes = structures;
             }
@@ -182,8 +157,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
 
-        // An object below World/Large Scenery that is named as a structure, such as Almond Bridge or Alarka Signs: it
-        // is no place of its own, though its name may hold one.
+        // Structures under World/Large Scenery (e.g., Almond Bridge) are not place folders.
         public static bool NamesStructure(string name) => ByName(name) != null;
     }
 }

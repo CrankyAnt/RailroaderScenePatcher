@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Session {
-    // The native map editor's own undo manager, read through the internal members this capability checks.
     internal sealed class NativeHistory : INativeHistory, INativeHistoryActions {
         readonly UndoManager manager;
         internal NativeHistory(UndoManager manager) {
@@ -24,18 +23,14 @@ namespace RailroaderScenePatcher.Session {
         public void Register(Action inverse, string name) { manager.RegisterUndo(inverse, name); }
     }
 
-    // One attached native map editor: its session, history and files.
     internal sealed class MapEditorAttachment : IDisposable {
         internal readonly MapEditor MapEditor;
         internal readonly UndoManager Manager;
         internal readonly PatchEditingSession Session;
         internal readonly string PatchPath;
-        // The window's red line for this native map editor: a patcher failure, also written once as a player error, or
-        // the refusal of an editing action.
         internal readonly EditingFault Fault = new EditingFault();
         internal Action VersionChanged = () => { };
         internal Action<string> SaveRefused = _ => { };
-        // The scene patch file the Save and history lines are about: the edited mod's identifier, as the load lines name it.
         internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
         internal string Outstanding() { var list = Session.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
         readonly Action handler;
@@ -51,8 +46,7 @@ namespace RailroaderScenePatcher.Session {
             var history = new NativeHistory(Manager);
             Session = new PatchEditingSession(engine, history, storage, ModScenePatchFiles.PatcherId, ModScenePatchFiles.EditedModId());
             nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
-            // The native controller rebuilds the title and Save button on this notification before this handler accounts for
-            // the change, so a patch-only edit refreshes them again. Undo and Redo refresh once their history identity settled.
+            // Native controller rebuilds title/Save before this handler runs, so patch-only edits and Undo/Redo refresh chrome afterward.
             Session.OutstandingMayHaveChanged = RefreshChrome;
             handler = () => {
                 try { Session.HistoryChanged(); var ignored = NativeDirty; }
@@ -60,10 +54,9 @@ namespace RailroaderScenePatcher.Session {
             };
             Manager.DidChange += handler;
         }
-        // The native map editor values every change of the outstanding work passes through: an edit, Undo and Redo move the change
-        // count, a completed Save moves the clean count.
+        // Key covering all native editor dirtiness inputs: load-upgrade flag, ChangeCount (edits/Undo/Redo), and CleanChangeCount (Save).
         internal string ChangeKey => MapEditorAccess.UpgradedOnLoad(MapEditor) + "|" + Manager.ChangeCount + "|" + MapEditorAccess.CleanChangeCount(MapEditor);
-        // Tracks native work separately from patch-only history and retains unexplained count changes until Save.
+        // Tracks native edits separately from patch-only history and preserves unexplained count changes until Save.
         internal bool NativeDirty {
             get {
                 var initialPending = nativeDirty.InitialDirtyPending;
@@ -75,7 +68,7 @@ namespace RailroaderScenePatcher.Session {
         internal void BeginHistoryExecution() { nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution(); }
         internal void EndHistoryExecution(Exception error) { try { Session.EndHistoryExecution(error); } finally { nativeDirty.EndHistoryExecution(); } }
         internal void NativeSaved() => nativeDirty.Saved(ChangeCount);
-        // The native title and Save button read the dirty state when they are built; rebuild them after the accounting changed.
+        // Rebuild native title and Save button after dirty accounting changes.
         internal void RefreshChrome() {
             try {
                 var controller = MapEditorController.Shared;

@@ -45,7 +45,6 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static void RequireSpanBounds() => MemberCheck.Require(hasSpanBounds, typeof(TrackSpan), "_lower/_upper");
 
-        // --- TrackMarker ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static SerializableLocation SerializedLocation(TrackMarker marker) => (marker ?? throw new ArgumentNullException(nameof(marker)))._location;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetSerializedLocation(TrackMarker marker, SerializableLocation value) => (marker ?? throw new ArgumentNullException(nameof(marker)))._location = value;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void InvokeOnEnable(TrackMarker marker) => (marker ?? throw new ArgumentNullException(nameof(marker))).OnEnable();
@@ -58,7 +57,6 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static void InvokeLocationChanged(TrackMarker marker) => (LocationChangedHandlers(marker) as Action)?.Invoke();
 
-        // --- TrackSpan ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static SerializableLocation SpanLower(TrackSpan span) => (span ?? throw new ArgumentNullException(nameof(span)))._lower;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static SerializableLocation SpanUpper(TrackSpan span) => (span ?? throw new ArgumentNullException(nameof(span)))._upper;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void SetSpanBounds(TrackSpan span, SerializableLocation lower, SerializableLocation upper) {
@@ -67,7 +65,6 @@ namespace RailroaderScenePatcher.Railroader {
             span._upper = upper;
         }
 
-        // --- TrackRelativePosition ---
         internal static TrackMarker RelativeMarker(TrackRelativePosition relative) => relative == null ? null : ReadRelativeMarker(relative);
         [MethodImpl(MethodImplOptions.NoInlining)] static TrackMarker ReadRelativeMarker(TrackRelativePosition relative) => relative._marker;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static Transform TargetTransform(TrackRelativePosition relative) => relative.targetTransform;
@@ -85,18 +82,15 @@ namespace RailroaderScenePatcher.Railroader {
             relative.ObserveTrackGroup();
         }
 
-        // --- MapLoader ---
         internal static Graph MapLoaderGraph(MapLoader loader) => loader != null && hasMapLoaderGraph ? ReadMapLoaderGraph(loader) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static Graph ReadMapLoaderGraph(MapLoader loader) => loader._graph;
 
-        // --- Harmony target for NewGameStartHook ---
         internal static MethodInfo ApplyNewGameSetupMethod() {
             var method = HarmonyHost.FindMethod(typeof(StateManager), nameof(StateManager.ApplyNewGameSetup), typeof(NewGameSetup));
             if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("StateManager.ApplyNewGameSetup");
             return method;
         }
 
-        // --- Dynamic field scan for TrackMarkerWorld.ReferrerWalk ---
         static readonly Dictionary<Type, KeyValuePair<FieldInfo, bool>[]> descriptors = new Dictionary<Type, KeyValuePair<FieldInfo, bool>[]>();
 
         static KeyValuePair<FieldInfo, bool>[] Descriptors(Type owner) {

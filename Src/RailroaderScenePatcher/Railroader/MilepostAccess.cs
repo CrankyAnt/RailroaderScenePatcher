@@ -14,8 +14,7 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static void RequireCompatibleMilePost() {
             MemberCheck.Require(hasOriginCache, typeof(MilePost), "_originMilePosts");
-            // The milepost's location listener calls UpdateMileage. The capability relies on that recalculating nothing; a build
-            // whose listener or UpdateMileage does more is a different milepost and this capability is incompatible with it.
+            // Verify MilePost location listener only calls UpdateMileage and UpdateMileage is empty; other builds are incompatible.
             var update = HarmonyHost.FindMethod(typeof(MilePost), nameof(MilePost.UpdateMileage))
                 ?? throw new MissingMethodException(typeof(MilePost).FullName, nameof(MilePost.UpdateMileage));
             if (!EmptyBody(update.GetMethodBody()?.GetILAsByteArray()))
@@ -26,11 +25,10 @@ namespace RailroaderScenePatcher.Railroader {
                 throw new InvalidOperationException("The milepost capability expects TrackMarkerOnOnLocationChanged to contain only a call to UpdateMileage. This game build's implementation does not match");
         }
 
-        // The IL of an empty method: ret, optionally after one nop.
+        // Match IL for an empty method (optional nop + ret).
         static bool EmptyBody(byte[] il) => il != null && (il.SequenceEqual(new byte[] { 0x2A }) || il.SequenceEqual(new byte[] { 0x00, 0x2A }));
 
-        // The IL of a method that does nothing but call the target on this instance: ldarg.0, call or callvirt with the
-        // target's token, ret, optionally after one nop.
+        // Match IL for a single `this.target()` call (optional nop + ldarg.0 + call/callvirt + ret).
         static bool CallsOnly(MethodInfo method, MethodInfo target) {
             var il = method.GetMethodBody()?.GetILAsByteArray();
             if (il == null) return false;

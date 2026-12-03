@@ -22,8 +22,6 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal static string ReloadWarning(PatchEditingSession session, bool nativeDirty) => ReloadWarning(session, nativeDirty, out _);
 
-        // Whether a reload now discards unsaved work. Only then does the prompt offer Save and Reload and Discard and
-        // Reload; with everything saved it offers Cancel and Reload, as the native Exit prompt offers Cancel and Exit.
         internal static bool ReloadDiscardsWork(PatchEditingSession session, bool nativeDirty) => session.Outstanding(nativeDirty).Count != 0;
 
         static string ReloadWarning(PatchEditingSession session, bool nativeDirty, out string changes) {
@@ -48,8 +46,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             return "Exit the Map Editor?" + incomplete + pending + consequence;
         }
 
-        // Called after the explicit confirmation. The caller keeps this session attached
-        // until the native reload replaces it; Save uses the ordinary native Save route.
         internal static string Reload(PatchEditingSession session, ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) {
             if (choice == ReloadChoice.Cancel) return null;
             try {

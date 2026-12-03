@@ -13,36 +13,26 @@ using RailroaderScenePatcher.Core.Runtime;
 using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // What the outliner reads from the loaded world. Without one, an object is classified by its name and family and
-    // stands at its observed position.
     internal interface IOutlinerScene {
-        // Differs whenever the loaded scenes or the game's map data are other ones: the places are read again then.
+        // Changes when loaded scenes or map data change so places reload.
         string WorldKey { get; }
         IHierarchyNode Facts(SceneObservation entry);
-        // Where the object stands as map x/z, from what it shows in the world, or null.
+        // Map x/z bounds center from world geometry, or null if unavailable.
         double[] Bounds(SceneObservation entry);
-        // The places the world names beside the listed objects: the game's map data, map labels, and Loc: objects the
-        // inventory does not list, each where the map put it. notes takes what could not be read.
+        // Non-inventory place sources (map data, map labels, unlisted Loc: boards) at authored map positions.
         IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes);
-        // How far the object stands from where the map placed it, as map x/z (now minus then), or null when it stands
-        // where the map placed it or that is unknown.
+        // Map x/z offset from authored placement (now minus then), or null if unmoved/unknown.
         double[] Displacement(SceneObservation entry);
     }
 
-    // The outliner as one tree across families, by category or by place. The rules that decide category, kind and
-    // place are in the core (SceneClassification, ScenePlaces) and the levels of the tree are in OutlineTree. Here
-    // the inventory's rows become the tree's rows: each object outside a group with its parts or detection spans
-    // beneath it, and each crossing as one node.
     internal static class OutlinerGrouping {
         internal static bool ByPlace { get; set; }
-        // The next build writes the debug lines of the tree once.
         internal static bool LogPending { get; set; } = true;
         internal static IOutlinerScene Scene { get; set; }
         static readonly LogOnce warnings = new LogOnce();
-        // One warning per kind of failure, so a failure on each of 1,900 objects writes one line.
+        // One warning per failure kind so 1,900-object failures do not spam the log.
         internal static void WarnOnce(string kind, string message) => warnings.Warning(kind, "The scene object outliner is missing information: " + message + ". " + PatcherLog.ReportToAuthor);
 
-        // A scene object's identity in the hierarchy: its scene and path.
         internal readonly struct ScenePath : IEquatable<ScenePath> {
             internal readonly string Scene, Path;
             internal ScenePath(string scene, string path) { Scene = scene; Path = path; }
@@ -51,18 +41,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             public override int GetHashCode() => ((Scene?.GetHashCode() ?? 0) * 397) ^ (Path?.GetHashCode() ?? 0);
             public override string ToString() => Scene + "\n" + Path;
         }
-        // One node the tree places: an object with its parts, spans or crossing members beneath it, or a crossing
-        // without a controller (Row null, Members set).
         sealed class Unit {
             internal OutlineNode Node;
             internal SceneObservation Row;
             internal List<Unit> Members = new List<Unit>();
             internal string Category, Kind, Place, CrossingPath, CrossingScene, CrossingPadMarkerId;
         }
-        // A node without an inventory row that stands for a complex: where Focus goes, in map coordinates.
-        // Identity names the crossing object of a crossing without signals, with the pad marker ID that tells crossings
-        // at one path apart; Member is one of the crossing's own rows, which stands directly in that object, and Members
-        // are all its rows, which its object frame encloses.
+        // Focus/frame proxy for controllerless crossings; PadMarkerId disambiguates crossings sharing one path.
         internal sealed class GroupNode { internal string Label; internal double[] Point; internal TargetIdentity Identity; internal SceneObservation Member; internal IReadOnlyList<SceneObservation> Members = Array.Empty<SceneObservation>(); }
         internal sealed class Result {
             internal IReadOnlyList<OutlineNode> Tops;
@@ -73,12 +58,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             internal List<string> Violations = new List<string>();
             internal List<string> InspectionOnlyRows = new List<string>();
             internal List<string> Crossings = new List<string>();
-            // The crossing nodes of the tree, by node key.
+            // Crossing nodes without an inventory row, keyed by CrossingNodeKey.
             internal Dictionary<string, GroupNode> GroupNodes = new Dictionary<string, GroupNode>(StringComparer.Ordinal);
-            // Each row's category, kind and place, for its tooltip.
+            // Cached (category, kind, place) tuple per row for tooltips.
             internal Dictionary<SceneObservation, string[]> Shown = new Dictionary<SceneObservation, string[]>();
         }
-        // The state of one Build.
         sealed class BuildContext {
             internal IReadOnlyList<SceneObservation> Rows, Entries;
             internal SignGroups Signs;
@@ -106,8 +90,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static IReadOnlyDictionary<string, string> crossingNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
         static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
-        // A row shows the game's own name of its object. A part is named with its group, and an object the patcher
-        // added has no scene name of the game: both keep the name the inventory gives them.
+        // Parts include their group prefix; mod-added objects use computed display names instead of raw hierarchy paths.
         internal static string RowName(SceneObservation row) => row.GroupPath != null && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
 
         static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
@@ -149,11 +132,11 @@ namespace RailroaderScenePatcher.Core.Scene {
                     .Where(kind => kind.Any(e => ModObjects.IsPath(e.Identity.Path)))
                     .SelectMany(kind => kind.GroupBy(e => PlaceOf(e, trackPoint)));
                 foreach (var group in groups) {
-                    // The map objects occupy the first slots and keep their own names.
+                    // Map objects keep their own names and reserve the lowest sequence numbers.
                     var number = group.Count(e => !ModObjects.Within(e.Identity.Path));
                     foreach (var entry in group.Where(e => ModObjects.IsPath(e.Identity.Path))
                         .OrderBy(e => e.Identity.Scene, StringComparer.Ordinal).ThenBy(e => e.Identity.Path, ModObjects.PlacementOrder)) {
-                        // A duplicated spawn point with a teleport name shows it, as a map spawn point shows its own name.
+                        // Teleport-named spawn points keep their teleport label like map spawns.
                         var teleport = SpawnPoints.TeleportName(entry);
                         if (teleport != null) { names[entry] = teleport; continue; }
                         var source = Last(ModObjects.Plain(entry.Identity.Path));
@@ -163,8 +146,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             modObjectNames = names;
         }
-        // The objects that share their scene, hierarchy path and component with another listed object get the game's name
-        // with a sequence number (SharedPathSequence), numbered by where the game placed them.
+        // Assign west-to-east sequence numbers (SharedPathSequence) using authored map positions.
         static void NumberSharedPaths(IReadOnlyList<SceneObservation> entries) {
             var names = new Dictionary<SceneObservation, string>();
             foreach (var group in entries.Where(e => e.GroupPath == null).GroupBy(e => e.Identity.Scene + "|" + e.Identity.Path + "|" + e.Identity.Component).Where(g => g.Count() > 1)) {
@@ -179,8 +161,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static string Parent(string path) { var at = path.LastIndexOf('/'); return at < 0 ? null : path.Substring(0, at); }
         static string Round(double v) => Math.Round(v).ToString(CultureInfo.InvariantCulture);
 
-        // A holder of listed track markers with no edit and no parts of its own gets no row. An editable holder
-        // keeps its row, including when its only parts are markers listed in their own family.
+        // Hide non-editable sign holders that have no parts of their own; editable holders keep their row.
         internal sealed class SignGroups {
             internal readonly HashSet<SceneObservation> Hidden = new HashSet<SceneObservation>();
             internal readonly HashSet<ScenePath> Movable = new HashSet<ScenePath>();
@@ -205,7 +186,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             signs = groups;
             return groups;
         }
-        // Markers keep their own family and editing rules. For navigation they belong to the nearest movable sign group above them.
+        // Track markers keep their own family/rules but group under their nearest movable sign group for navigation.
         internal static string GroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
             GroupPathOf(entries == null || row?.FamilyId != FamilyId.TrackMarker || row.GroupPath != null ? null : SignGroupsFor(entries), row);
         static string GroupPathOf(SignGroups groups, SceneObservation row) {
@@ -214,38 +195,32 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (groups.Movable.Contains(new ScenePath(row.Identity.Scene, path))) return path;
             return null;
         }
-        // A track span of the scene that no crossing controller holds is a native track span and gets no row. The
-        // base map has none: the spans the game builds from its operations data while it runs never enter the
-        // inventory (SceneObjectRules.SpanListed), so they are not hidden here and are in no count.
+        // Native scene spans without a controller are hidden; runtime ops-data spans never enter the inventory.
         internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(SceneObjectRules.NativeSpanInOutliner);
-        // The outliner's count line: the rows the tree lists, of the objects it can list.
         internal static string Summary(Result result, IReadOnlyList<SceneObservation> entries) =>
             result.Listed.ToString(CultureInfo.InvariantCulture) + " of " + Math.Max(0, (entries?.Count ?? 0) - HiddenCount(entries)).ToString(CultureInfo.InvariantCulture) + " objects";
 
-        // ---- places, positions and classes, read once per world and per observation ----
         static string cachedWorldKey;
         static bool placesBuiltWithEntries;
         static IReadOnlyList<SceneObservation> preparedEntries;
         static ScenePlaces places;
         static string placesLine;
-        // Per observation: an edit replaces the observation, so these never hold a verdict older than the object.
+        // Keyed by observation reference; edits replace observations so entries never go stale.
         static Dictionary<SceneObservation, ScenePlace> placeCache;
         static Dictionary<SceneObservation, double[]> measured, placed;
         static Dictionary<SceneObservation, SceneClass> classCache;
         static Dictionary<SceneObservation, string> searchTags;
 
-        // Refresh reads the places again.
+        // Reset all world- and observation-level caches on refresh.
         internal static void InvalidatePlaces() {
             cachedWorldKey = null; placesBuiltWithEntries = false; preparedEntries = null;
             places = null; placeCache = null; measured = null; placed = null; classCache = null; searchTags = null; wholeFrom = null; signsFrom = null; signs = new SignGroups();
         }
         static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
         static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
-        // A starter placement marker and a track span stand at their resolved track point; their scene object's own
-        // position is not where they act (SceneInventory: FocusTarget).
+        // Starter placements and track spans act at their resolved track point, not their transform.
         static bool UsesTrackPoint(FamilyId family) => family == FamilyId.StarterPlacement || family == FamilyId.TrackSpan;
-        // Where an object stands, as map x/z: its track point when it uses one, else where the world shows it (a
-        // group with its parts), else its observed position.
+        // Position fallback order: track point (when used) -> scene bounds -> observed transform position.
         static double[] Measure(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
             if (measured.TryGetValue(e, out var known)) return known;
@@ -263,8 +238,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (result == null && HasPosition(e) && Finite(e.Position[0], e.Position[2])) result = new[] { e.Position[0], e.Position[2] };
             return measured[e] = result;
         }
-        // Where the map placed an object, as map x/z: where it stands less how far it was moved. An edit moves an object
-        // as a whole, so its shape moves with it.
+        // Authored map position so moving an object does not reassign its original place source.
         static double[] Placed(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
             if (placed.TryGetValue(e, out var known)) return known;
@@ -283,8 +257,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 return read(null);
             }
         }
-        // The category and kind of a listed object that is no part, from the generic rules. A top scene object keeps the
-        // category the inventory gave it by the same rules.
         static SceneClass ClassOf(SceneObservation e) {
             if (classCache.TryGetValue(e, out var known)) return known;
             return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, places.StripPlaces));
@@ -294,7 +266,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (placeCache.TryGetValue(e, out var cached)) return cached;
             return placeCache[e] = places.Of(e.Identity.Path, Measure(e, trackPoint), Placed(e, trackPoint));
         }
-        // Places are read once per loaded world, not per inventory snapshot, and at most once per outliner rebuild.
+        // Places are built once per loaded world; observation caches refresh only on new snapshots.
         static void Prepare(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
             entries = entries ?? Array.Empty<SceneObservation>();
             if (places != null && ReferenceEquals(preparedEntries, entries)) return;
@@ -314,13 +286,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             classCache = new Dictionary<SceneObservation, SceneClass>(); searchTags = new Dictionary<SceneObservation, string>();
             var notes = new List<string>();
             var sources = new List<PlaceSource>();
-            // What the world names beside the listed objects, the game's map data first.
             if (Scene != null) {
                 try { sources.AddRange(Scene.PlaceSources(entries, notes)); }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("The patcher couldn't read the world's places: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
-            // What the listed objects name by their path and name: place folders, Roads folders, station map icons, Loc:
-            // boards, each where the map placed it, so an edit moves no place.
+            // Use authored map positions so scene edits never shift place origins.
             foreach (var e in entries.Where(e => e.GroupPath == null && e.HolderPath == null)) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint)));
             places = ScenePlaces.From(sources);
             NumberSharedPaths(entries);
@@ -329,7 +299,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 p.Name + " [" + p.From + "] {" + String.Join("; ", p.Names) + "} " + String.Join(" ", p.Points.Select(at => "@" + Round(at[0]) + "," + Round(at[1]))) + (p.PointsFrom == null ? "" : " (" + p.PointsFrom + ")")))
                 + (notes.Count == 0 ? "" : " Problems reading places: " + String.Join("; ", notes));
         }
-        // An edit replaces observations; drop the cached verdicts of the ones no longer listed.
+        // Prune stale observation keys after edits replace entries beyond cache slack.
         static void TrimObservationCaches(IReadOnlyList<SceneObservation> entries) {
             if (measured.Count <= entries.Count * 2 + 500) return;
             var live = new HashSet<SceneObservation>(entries);
@@ -339,7 +309,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
 
-        // ---- search covering place, kind and crossing ----
+        // Indexes category, kind, crossing name, and place aliases so search matches grouping metadata.
         static string GroupingSearchText(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (searchTags.TryGetValue(e, out var cached)) return cached;
             var found = e.GroupPath == null && e.HolderPath == null ? ClassOf(e) : null;
@@ -352,8 +322,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             !String.IsNullOrEmpty(search) && (GroupingSearchText(e, trackPoint).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
                 || modObjectNames.TryGetValue(e, out var name) && name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
 
-        // The outliner rows in inventory order. The filter narrows them, and so does the search text, which matches
-        // what an object says about itself and also its category, kind, place and crossing. Neither changes the inventory.
         internal static IReadOnlyList<SceneObservation> Rows(SceneInventory inventory, string search, OutlinerFilter filter, Func<SceneObservation, bool> changed, Func<SceneObservation, double[]> trackPoint) {
             if (inventory == null) return Array.Empty<SceneObservation>();
             Prepare(inventory.Entries, trackPoint);
@@ -362,8 +330,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return inventory.Entries.Where(entry => InventoryPresentationState.Passes(entry, filter, changed) && (!hasSearch || matched.Contains(entry) || MatchesGrouping(entry, search, trackPoint))).ToArray();
         }
 
-        // ---- the tree ----
-        // Category levels and copied-crossing names come from the whole inventory, independent of filters.
+        // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
         static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
             if (ReferenceEquals(wholeFrom, entries)) return;
             var whole = Shape(new BuildContext { Rows = entries, Entries = entries, Signs = SignGroupsFor(entries), Search = "", TrackPoint = trackPoint });
@@ -373,7 +340,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         internal static Result Build(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> inventory, string search, bool narrowed, Func<SceneObservation, double[]> trackPoint) {
-            // A failed build leaves no tree behind for Fit to measure.
+            // Clear lastTops first so a failed build leaves no stale tree for FitLabels.
             lastTops = null;
             var entries = inventory ?? rows ?? Array.Empty<SceneObservation>();
             Prepare(entries, trackPoint);
@@ -397,6 +364,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return b.Result;
         }
+        // Pipeline: hide containers/native spans -> build units -> group protected -> group unprotected -> assign places.
         static BuildContext Shape(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings = null) {
             HideContainersAndNativeSpans(b);
             BuildUnits(b);
@@ -407,17 +375,17 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         static OutlineEntry Entry(Unit u) => new OutlineEntry { Node = u.Node, Category = u.Category, Kind = u.Kind, Place = u.Place };
         static void Remember(BuildContext b, OutlineNode node, Unit unit) {
-            // The kind counts only where the tree shows it.
+            // Omit Kind when the category suppresses kind subfolders in the tree.
             if (node.Row != null) b.Result.Shown[node.Row] = new[] { unit.Category, kindCategories.Contains(unit.Category) ? unit.Kind : null, unit.Place };
             foreach (var child in node.Children) Remember(b, child, unit);
         }
-        // The middle of a crossing's members, in map coordinates, where Focus goes.
+        // Focus target in map coordinates: mean position of crossing members.
         static double[] Centre(Unit u) {
             var at = u.Members.Select(m => m.Row).Where(r => r != null && HasPosition(r)).Select(r => r.Position).ToArray();
             return at.Length == 0 ? null : new[] { at.Average(p => p[0]), at.Average(p => p[1]), at.Average(p => p[2]) };
         }
 
-        // Sign holders and native track spans leave the list.
+        // Index all root entries before filtering so hidden parents can still be materialized as dimmed context.
         static void HideContainersAndNativeSpans(BuildContext b) {
             var signContainers = b.Signs.Hidden;
             foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || SceneObjectRules.NativeSpanInOutliner(r))) {
@@ -429,8 +397,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (e.GroupPath == null && e.HolderPath == null && !b.RootEntries.ContainsKey(at)) b.RootEntries[at] = e;
             }
         }
-        // Units: every object outside a group and outside a controller, with its parts or detection spans beneath it. A
-        // part or span whose holder the search left out brings its holder, dimmed.
+        // Promote unlisted holders of matching parts/spans as dimmed context rows.
         static void BuildUnits(BuildContext b) {
             var parts = new List<(SceneObservation Row, string Holder)>();
             foreach (var row in b.Rows.Where(r => !b.Hidden.Contains(r))) {
@@ -449,14 +416,12 @@ namespace RailroaderScenePatcher.Core.Scene {
                 holder.Node.Count++;
             }
             foreach (var u in b.Units) {
-                // A group that holds matching parts but does not match itself is shown dimmed, only to hold them.
+                // Mark non-matching parent as context when included only to hold matching parts.
                 if (!u.Node.Context && u.Row != null && u.Node.Children.Count != 0 && u.Row.GroupPath == null && u.Row.HolderPath == null && u.Row.FamilyId.IsSceneObjectGroup()
                     && !u.Row.MatchesItself(b.Search) && !MatchesGrouping(u.Row, b.Search, b.TrackPoint)) { u.Node.Context = true; u.Node.Count--; }
                 u.Node.Children.Sort((x, y) => { var by = OutlineTree.NaturalComparer.Instance.Compare(x.Label, y.Label); return by != 0 ? by : StringComparer.Ordinal.Compare(x.Row.Identity.Path, y.Row.Identity.Path); });
             }
         }
-        // The place of each unit; a crossing without a controller stands where its crossing object is, at the mean of
-        // its members. A crossing is one with signals when a crossing controller holds it, and one without otherwise.
         static void PlaceUnits(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings) {
             var crossingPlaces = numberedCrossings == null ? new Dictionary<Unit, ScenePlace>() : null;
             foreach (var u in b.Units) {
@@ -475,8 +440,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (u.Category == SceneObjectCategories.GradeCrossing) u.Kind = SceneObjectRules.CrossingKind(u.Row?.Family);
                 if (b.Diagnostics && u.Row?.InspectionOnly != null) b.Result.InspectionOnlyRows.Add(u.Node.Label + " (" + u.Row.Identity.Path + ") [" + u.Row.Family + "] under " + u.Category + ": " + u.Row.InspectionOnly);
             }
-            // A copied crossing without signals uses its source's name at the place where it stands. The map's
-            // crossings at that place occupy the first numbers and keep their names. Copies follow placement order.
+            // Copied unprotected crossings number after map crossings at the same place, in placement order.
             if (crossingPlaces == null) return;
             foreach (var group in crossingPlaces.Keys.GroupBy(u => u.Place ?? "")) {
                 var number = group.Count(u => !ModObjects.Within(u.CrossingPath));
@@ -486,19 +450,15 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         static string Describe(Unit u) => u.Node.Label + " [" + (u.Row?.Family ?? "no row") + "] " + (u.Row?.Identity.Path ?? u.Node.Key.Replace("\n", " "));
 
-        // What a row's tooltip says: the object's name and hierarchy path, where the outliner lists it, and what the
-        // row's markers mean, and for a group or a part the window's word for it. It names no rule: only what the
-        // outliner itself shows.
         internal static string Tooltip(Result result, SceneObservation item, bool changed, FailureKind? failure) {
             string[] shown = null;
             result?.Shown.TryGetValue(item, out shown);
             var lines = new List<string> { OwnName(item) };
             lines.Add(item.Identity.Path);
-            // A group says that it is a group of scene objects, and a part names its group: the same in both views.
             var groupPath = GroupPathOf(result?.Signs, item);
             if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
             else if (item.FamilyId == FamilyId.SceneObject) {
-                // A group the outliner lists under Rail bridges stands at a rail bridge, as one the edits treat as a rail bridge does.
+                // Groups under Rail bridges follow rail bridge edit rules.
                 var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Subcategory) == SceneObjectCategories.RailBridges;
                 lines.Add(CommandBand.GroupLine(CommandBand.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));
             }
@@ -515,12 +475,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return String.Join("\n", lines).Replace("<", "\\u003c").Replace(">", "\\u003e");
         }
-        // Why a row is marked as changed, also when nothing was edited in this session.
         internal const string ChangedLine = "Changed: this mod's scene patch file (Data/scene-patches.json) changes this object. The Changes tab lists the changes.";
         internal static string FolderTooltip(OutlineNode node) =>
             (node.Label + "\n" + node.Count.ToString(CultureInfo.InvariantCulture) + (node.Count == 1 ? " object" : " objects")).Replace("<", "\\u003c").Replace(">", "\\u003e");
 
-        // The text of every row of the last tree with its depth, for Fit: a folder with its count, a row with its name.
         internal static IReadOnlyList<KeyValuePair<string, int>> FitLabels() {
             var labels = new List<KeyValuePair<string, int>>();
             void Walk(OutlineNode node, int depth) {
@@ -532,9 +490,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static bool detailLogged;
-        // Debug lines, one per view switch: view, top-level nodes, objects listed, objects in a catch-all node, and
-        // what breaks the rules of the tree. The detail lines follow with an empty search: places, crossings,
-        // inspection-only rows, and the hidden objects, which are the objects of the inventory that get no row.
+        // Emit full places/crossings/exclusions breakdown on view switch or empty search.
         internal static void Log(Result result, int rowsShown, string search, string filter) {
             var tops = String.Join(", ", result.Tops.Select(t => t.Label + "=" + t.Count.ToString(CultureInfo.InvariantCulture)));
             PatcherLog.Debug("Built the outliner. View: " + (ByPlace ? "Place" : "Category") + ". Top-level folders: " + result.Tops.Count
@@ -549,7 +505,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             PatcherLog.Debug("Outliner exclusions, native containers and track spans: " + result.Hidden.Count + " {" + String.Join(" | ", result.Hidden) + "}");
         }
 
-        // Crossings: one node per crossing under Grade crossing.
         sealed class UnprotectedCrossing {
             internal ScenePath Crossing;
             internal string PadMarkerId;
@@ -560,7 +515,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         static bool CanJoinCrossing(SceneObservation r) =>
             r != null && !r.SeparatePart && (r.FamilyId.IsCrossingEquipment() || IsCrossbuck(r));
 
-        // The marker ID of a crossing pad or track marker, or the pad marker ID that names a crossbuck.
         static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
         static int CrossingChildRank(SceneObservation row) {
             if (row == null) return 99;
@@ -572,8 +526,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 default: return IsCrossbuck(row) ? 0 : 5;
             }
         }
-        // Inside a crossing, crossbucks, masts and bells show their own game name, without the " at <crossing>" the flat
-        // list adds to tell them apart.
+        // Strip " at <crossing>" suffix when equipment is nested under a crossing node.
         static string CrossingMemberLabel(SceneObservation row, string label) =>
             row != null && !ModObjects.IsPath(row.Identity.Path) && (row.FamilyId == FamilyId.CrossingMast || row.FamilyId == FamilyId.CrossingBell || IsCrossbuck(row)) ? Last(row.Identity.Path) : label;
         static int CompareCrossingChildren(OutlineNode a, OutlineNode b) {
@@ -594,9 +547,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             holder.Node.Count += member.Node.Count;
         }
 
-        // A protected crossing: the crossing controller is the clickable parent row. It holds its detection spans and the
-        // members below it: masts, the bell and pads. A holder with one controller can also hold crossing equipment
-        // directly beside it.
         static void GroupProtectedCrossings(BuildContext b) {
             var controllers = b.Entries.Where(e => e.FamilyId == FamilyId.CrossingController && e.HolderPath == null).ToArray();
             var controllersPerFolder = controllers.GroupBy(c => new ScenePath(c.Identity.Scene, Parent(c.Identity.Path))).ToDictionary(g => g.Key, g => g.Count());
@@ -609,7 +559,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             SceneObservation ControllerOf(SceneObservation r) {
                 if (!CanJoinCrossing(r)) return null;
                 var path = r.Identity.Path;
-                // A controller above the object first, the nearest one; else the controller whose own folder holds it.
+                // Prefer nearest ancestor controller; fall back to a sole controller in the same folder if permitted.
                 return controllers.Where(c => c.Identity.Scene == r.Identity.Scene && path.StartsWith(c.Identity.Path + "/", StringComparison.Ordinal)).OrderByDescending(c => c.Identity.Path.Length).FirstOrDefault()
                     ?? controllers.FirstOrDefault(c => c.Identity.Scene == r.Identity.Scene && ownFolders[c] != null && Parent(path) == ownFolders[c]);
             }
@@ -625,7 +575,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             b.Units.RemoveAll(joined.Contains);
             foreach (var c in b.Units.Where(u => u.Row?.FamilyId == FamilyId.CrossingController && u.Node.Children.Count > 0)) {
                 SortCrossingChildren(c.Node);
-                // A controller named only "Crossing" or "Grade Crossing" shows the name of its own crossing folder.
+                // Disambiguate generic "Crossing"/"Grade Crossing" controller names using their parent folder name.
                 var own = Last(c.Row.Identity.Path);
                 if (ownFolders.TryGetValue(c.Row, out var folder) && folder != null && (own.Equals("Crossing", StringComparison.OrdinalIgnoreCase) || own.Equals("Grade Crossing", StringComparison.OrdinalIgnoreCase)))
                     c.Node.Label = Last(folder);
@@ -633,13 +583,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
 
-        // The key of the node of the crossing whose crossing object stands at the path.
         internal static string CrossingNodeKey(string scene, string path, string padMarkerId) => "crossing\n" + scene + "\n" + path + "\n" + padMarkerId;
-        // An unprotected crossing: the crossing object that holds crossbucks or pads becomes a node named with its game
-        // name, holding its crossbucks and pads. Crossings that share one crossing path are told apart by pad marker ID.
-        // A member in a shared crossing whose ID matches no crossbuck stays in a node of the shared path alone, logged.
-        // The inventory entry of the crossing object, where it is listed, is the node's row: a click on the node inspects
-        // the crossing object, which moves the crossing as a whole.
+        // Group crossbucks/pads under their parent path (split by PadMarkerId when shared); clicking inspects the crossing object.
         static void GroupUnprotectedCrossings(BuildContext b) {
             var crossingObjects = new HashSet<ScenePath>();
             var sharedPadIds = new Dictionary<ScenePath, HashSet<string>>();

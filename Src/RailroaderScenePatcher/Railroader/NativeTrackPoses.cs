@@ -9,10 +9,7 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader {
-    // The loaded track graph's poses for track-following placement, in map coordinates. A segment location uses the
-    // graph's position and rotation at that distance from the named end; its forward axis points away from that end
-    // along the segment. An endpoint uses the node's own position and rotation. Segment and node IDs are keys of the
-    // graph's lookups, so an anchor is unique or missing.
+    // Resolves Track.Graph poses in map coordinates (segment distance forward from named end, or node pose).
     internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry {
         internal static ReferenceStatus AnchorStatus(TrackAnchor anchor) {
             if (anchor == null) return ReferenceStatus.Unverified;
@@ -27,8 +24,7 @@ namespace RailroaderScenePatcher.Railroader {
             TrackMarkerAccess.RequireSpanBounds();
             if (!TrackMarkerAccess.HasMarkerLocation) throw new MissingFieldException(typeof(TrackMarker).FullName, "_location");
         }
-        // The map positions of a track span's lower and upper locations that resolve on the loaded graph; a location
-        // that does not resolve is left out.
+        // Returns resolved map positions for a TrackSpan's lower/upper locations, skipping unresolved ends.
         internal double[][] SpanPositions(GameObject go) {
             var span = go == null ? null : go.GetComponent<TrackSpan>();
             var found = new List<double[]>();
@@ -43,9 +39,7 @@ namespace RailroaderScenePatcher.Railroader {
             }
             return found.ToArray();
         }
-        // The map position of a marker's serialized track location on the loaded graph: where a new-game car placement
-        // puts the front of its cut. Null for an empty location or one that does not resolve. The marker's object
-        // position plays no part.
+        // Track-graph point of a marker's serialized location (used by starter car placements, ignoring transform).
         internal double[] MarkerPoint(GameObject go) {
             var marker = go == null ? null : go.GetComponent<TrackMarker>();
             if (marker == null) return null;
@@ -56,7 +50,7 @@ namespace RailroaderScenePatcher.Railroader {
                 var end = at.end == TrackSegment.End.A ? "a" : "b";
                 return TrackPose(TrackAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
             } catch (Exception) {
-                // An unreadable location, a missing segment or a distance beyond the segment: no track point.
+                // Unreadable location, missing segment, or out-of-range distance yields null.
                 return null;
             }
         }
@@ -77,12 +71,9 @@ namespace RailroaderScenePatcher.Railroader {
             var result = shared.GetPositionRotation(native);
             return Pose(result.Position, result.Rotation, anchor);
         }
-        // The radius within which the native map editor reprojects a track-anchored object onto the track after a move
-        // (Game.MapEditor.ObjectsEditor.ReprojectTrackAnchor).
+        // Matches Game.MapEditor.ObjectsEditor.ReprojectTrackAnchor.
         internal const float LookupRadius = BindingProposal.LookupRadius;
-        // The game's own lookup from a map position to the track: Graph.TryGetLocationFromGamePoint takes, over every
-        // segment whose group is enabled, the nearest point within the radius, the earlier segment on a tie. Map
-        // coordinates are game coordinates. Null when no track lies within the radius.
+        // Uses Graph.TryGetLocationFromGamePoint across enabled-group segments.
         public TrackLocation TrackAt(double[] position) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             if (!shared.TryGetLocationFromGamePoint(new Vector3((float)position[0], (float)position[1], (float)position[2]), LookupRadius, out var found)) return null;
@@ -91,14 +82,12 @@ namespace RailroaderScenePatcher.Railroader {
             var end = found.end == TrackSegment.End.A ? "a" : "b";
             return new TrackLocation(segment, end, Math.Round(found.distance, 3));
         }
-        // The length of the loaded segment with this ID; segment IDs are keys of the graph's lookup, so there is one or none.
         public IReadOnlyList<double> SegmentLengths(string segmentId) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             var segment = String.IsNullOrWhiteSpace(segmentId) ? null : shared.GetSegment(segmentId);
             return segment == null ? new double[0] : new double[] { segment.GetLength() };
         }
-        // The distance from end a of the point on the segment nearest to a map position, by the game's own projection
-        // onto one segment (Graph.TryGetLocationFromPoint), with a radius that takes in any point of the map.
+        // Uses Graph.TryGetLocationFromPoint with an unbounded radius.
         const float AnyPoint = 100000f;
         public double DistanceFromA(string segmentId, double[] position) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
@@ -109,7 +98,6 @@ namespace RailroaderScenePatcher.Railroader {
             double distance = found.distance;
             return found.end == TrackSegment.End.A ? distance : segment.GetLength() - distance;
         }
-        // The location on the segment nearest to a world position, measured from end a, sampled every half metre.
         internal TrackLocation Nearest(string segmentId, Vector3 world) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             var segment = shared.GetSegment(segmentId) ?? throw MissingSegment(segmentId);

@@ -10,9 +10,8 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
     public interface IVersionBackupStorage {
-        // Copies the scene patch file's bytes beside it, verifies the copy and returns its path.
+        // Byte-for-byte copy beside the patch file with content verification before overwrite.
         string BackupScenePatchFile();
-        // Whether the backup and the scene patch file both still hold the bytes the backup secured.
         bool MatchesPatchBackup(string backup);
         string ReserveVersionBackup();
         string RelativeVersionBackup(string path);
@@ -24,7 +23,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
     public enum FileVersionState { None, Changed, Repair }
 
-    // Coordinates external file-version detection, version choices, backups, and protected-file recovery.
     internal sealed class PatchFileVersionAndRecovery {
         internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. " + WindowGuidance.CorrectProtectedFile;
         internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. " + WindowGuidance.CorrectInfoJson;
@@ -94,7 +92,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return shown;
         }
 
-        // Why a read scene patch file cannot be edited in this session, or null; sets the diagnostics of that read.
+        // Updates ScenePatchFileDiagnostics for the read and validates sourceMap.mapId against loaded context.
         internal string Refusal(ScenePatchFile loaded, string text) {
             ScenePatchFileDiagnostics = loaded.Diagnostics;
             if (!loaded.CanWrite) return loaded.Diagnostics[0].Message;
@@ -122,6 +120,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var previous = VersionState;
             observedMissing = false;
             try {
+                // Verify fingerprint before and after reading to detect concurrent edits mid-read.
                 var fingerprint = (storage as IVersionBackupStorage)?.VersionFingerprint();
                 if (storage is IVersionBackupStorage) observedVersion = fingerprint;
                 var text = storage.ReadScenePatchFile();
@@ -138,8 +137,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     catch { /* A damaged replacement goes through the diagnostic read below. */ }
                 }
                 if (!session.ChangedOutside(text)) {
-                    // A file restored to what the editor holds is described by its own read again, not by the
-                    // diagnosis of the changed or damaged version that the choice was about.
+                    // Re-diagnose restored files so stale diagnostics from the damaged version clear.
                     if (previous != FileVersionState.None && text != null) ScenePatchFileDiagnostics = ScenePatchFile.Load(text).Diagnostics;
                     VersionState = FileVersionState.None; VersionMessage = null; ClearVersionAcceptance(); session.Imports.Import = null; return;
                 }
@@ -149,7 +147,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version."
                     : "File needs repair: " + ScenePatchFile.Sentence(refusal) + ".";
                 if (VersionState == FileVersionState.Repair && backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
-                // A file that needs repair offers no Import; an overview of an earlier version of the file closes.
                 if (VersionState == FileVersionState.Repair) session.Imports.Import = null;
                 else if (session.Imports.Import != null && observedVersion != session.Imports.Import.Fingerprint) { session.Imports.Import = null; session.Imports.ImportOutdated = true; }
             } catch (Exception e) {
@@ -163,6 +160,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             }
         }
 
+        // Creates a verified backup before accepting repair state, or accepts missing files as an empty baseline.
         internal Outcome KeepEditorVersion() {
             var outcome = new Outcome();
             try {
@@ -200,6 +198,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return outcome;
         }
 
+        // Captures both current and incoming targets, reverts current edits via Commit, then applies file version.
         internal Outcome UseFileVersion() {
             var outcome = new Outcome();
             var snapshots = new List<Tuple<object, object>>();
@@ -226,12 +225,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                     catch (InvalidOperationException) { continue; }
                     if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
-                    // A current modification that is not applied changed nothing, so there is nothing to capture or
-                    // restore: its refusal refuses only itself, never the choice of another file version.
+                    // Unapplied modifications changed nothing, so skip snapshot/restore to keep them isolated.
                     if (session.NotAppliedOf(ScenePatchFile.Key(item)) != null) continue;
                     Capture(target, resolved);
                 }
-                // An unavailable target in the incoming file is an isolated application failure, as at load.
                 foreach (var item in loaded.Items) {
                     try {
                         var target = PatchEngine.ParseTarget(item["target"] as JObject);
@@ -240,7 +237,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         Capture(target, resolved);
                     } catch (Exception) { }
                 }
-                // Restore the current modifications before applying the new file, through the same guarded edit path.
                 foreach (var property in session.Document.Modifications.Properties().ToArray()) {
                     var item = property.Value as JObject;
                     if (item == null) continue;
@@ -260,7 +256,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 session.Imports.ResetStartState(); session.Imports.ClearStepKeys(); session.Imports.Import = null;
                 ClearAfterImport();
                 LastVersionApplication = engine.ApplyFileVersion(text, session.ScenePatchFileKey);
-                // The engine's failures of this application belong to the file version's entries; the Changes tab marks them.
+                // Reset applied baseline so failures belong to the new entries in the Changes tab.
                 session.ResetApplied(loaded.Modifications);
                 versionGeneration++;
                 outcome.Applied = true;
@@ -277,14 +273,14 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return outcome;
         }
 
-        // Recovery replaces a protected session's scene patch file only before anything else happened in it: no unsaved native
-        // work, no history change since the session started and no unrecovered native history.
+        // Recovery is allowed only before any edits, history changes, or unrecovered native history occur.
         void CheckRecoverable(bool nativeDirty) {
             if (session.Blocked == null || session.Document != null) throw new InvalidOperationException("The scene patch file is not protected; recovery is only for a protected scene patch file");
             if (nativeDirty || session.Identity.Current != session.SavedIdentity || session.Unrecovered != null || session.Uncertain)
                 throw new InvalidOperationException("Scene patch file recovery is unavailable after map edits have started. " + WindowGuidance.SaveAndReopen);
         }
 
+        // Unblocks a protected file after external correction only before any map edits or history changes.
         internal Outcome Reread(bool confirmed, bool nativeDirty = false) {
             var outcome = new Outcome();
             try {
@@ -305,8 +301,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 catch (Exception e) { scenePatchFileProblem = false; throw new InvalidOperationException("The edited mod's Info.json cannot be read. " + ScenePatchFile.Sentence(e.Message) + ". Scene patch editing stays unavailable"); }
                 session.Document = loaded; session.InfoText = metadata; session.AdoptSavedText(text); session.Imports.ResetStartState();
                 session.BlockedReason = null;
-                // The engine's failures of this application belong to the entries just read; the Changes tab marks them.
-                // The baseline follows the file before the application, so a failing application cannot leave it behind.
+                // Reset applied baseline before Apply so a failing application cannot leave stale baseline state.
                 session.ResetApplied(loaded.Modifications);
                 LastReread = session.Engine.Apply(text, session.ScenePatchFileKey);
                 outcome.Applied = true;
@@ -314,6 +309,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return outcome;
         }
 
+        // Replaces an unparseable patch file with a blank document after verifying a byte backup.
         internal Outcome FreshStart(bool confirmed, bool nativeDirty = false) {
             var outcome = new Outcome();
             try {
@@ -334,14 +330,13 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return outcome;
         }
 
-        // A scene patch file whose bytes are not UTF-8 text exists although it cannot be read as text.
+        // Non-UTF-8 files still exist on disk even though ReadScenePatchFile throws ArgumentException.
         bool ScenePatchFileExists() {
             try { return session.Storage.ReadScenePatchFile() != null; }
             catch (ArgumentException) { return true; }
         }
 
-        // A version choice checks the original against the secured bytes. Legacy fresh start
-        // also verifies its backup; a version-choice backup is left alone after initial verification.
+        // Fresh start re-verifies backup bytes; version-choice backups rely on fingerprint check after initial verification.
         internal void CheckReplacement() {
             if (versionBackup) {
                 if (((IVersionBackupStorage)session.Storage).VersionFingerprint() != backedVersionFingerprint)

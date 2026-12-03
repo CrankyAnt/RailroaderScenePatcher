@@ -11,22 +11,16 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // Mod objects in scene patch editing: the placing click of Duplicate adds a modification that holds the source, the
-    // mod object's own target and its placement; Remove modification removes the mod object with the modifications
-    // of the objects below it. Every other edit of a mod object is an ordinary edit of its target.
     internal static class ModObjectOperations {
         static readonly Random MarkerIdRandom = new Random();
 
-        // The key of this scene patch file's mod object modification whose target is the identity, or null.
         internal static string ModObjectKey(PatchEditingSession session, TargetIdentity target) {
             if (session.Document == null || target == null) return null;
             foreach (var item in session.Document.Items) if (item[ModObjects.SourceMember] != null && PatchEditingSession.Targets(item, target)) return ScenePatchFile.Key(item);
             return null;
         }
 
-        // The scene object a duplicate of the object is built from: the object itself, for a mod object of this scene
-        // patch file its own source, and for an object below a mod object the map's object it was copied from, so a mod
-        // object never depends on another mod object.
+        // Resolves root original source so mod objects never chain-depend on another mod object.
         internal static TargetIdentity DuplicateSource(PatchEditingSession session, TargetIdentity target) {
             var key = ModObjectKey(session, target);
             if (key == null) return target == null || !ModObjects.Within(target.Path) ? target : new TargetIdentity(target.Scene, ModObjects.Plain(target.Path), target.Component, target.Structure);
@@ -55,7 +49,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var mastSource = engine.MastCopyOf(origin);
                 var from = mastSource?.Source ?? DuplicateSource(session, inspectedObject);
                 var key = session.NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
-                // A crossing pad's copy stands beside the crossing that holds the pad, as a part's copy beside its group.
+                // Crossing pad copies stand beside the holding crossing, like part copies beside their group.
                 if (group == null && ModObjects.StandsBesideHolder(from.Structure)) group = ModObjects.ParentOf(ModObjects.Plain(from.Path));
                 var beside = ModObjects.Beside(ModObjects.Within(inspectedObject.Path) && group == null ? inspectedObject.Path : from.Path, group);
                 var identity = new TargetIdentity(from.Scene, ModObjects.Path(beside, session.ScenePatchFileKey, key), from.Component, ModObjects.StructureOf(from.Structure));
@@ -239,8 +233,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             session.RegisterPatchAction(() => ReplayModObject(session, name, key, identity, inverse, generation, keyGeneration), name);
         }
 
-        // An edit of an object below a mod object of this scene patch file applies after that mod object is built:
-        // dependsOn names the mod object's modification.
         internal static JObject WithModObjectDependency(PatchEditingSession session, JObject value, TargetIdentity target) {
             if (value == null || target == null) return value;
             var root = ModObjects.RootOf(target.Path);

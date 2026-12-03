@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 
 namespace RailroaderScenePatcher.Core.Runtime {
-    // NotApplicable: a scene patch file that does not apply in the loaded map context. It is no fault, so its warning names no one to report to.
+    // NotApplicable means a scene patch file doesn't match the loaded map context; it warns with no report-to author.
     public enum FailureCause { Unknown, InvalidDefinition, PatcherFault, NotApplicable }
     public sealed class PatchSource {
         public PatchSource(string identifier, string name, string version, string author = null, string website = null) {
@@ -21,8 +21,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public string Author { get; }
         public string Website { get; }
     }
-    // The line about one mod's scene patch file: the mod, the file, what happened, the patcher version and whom to report
-    // to, said once. A patcher failure names the Scene Patcher author; a diagnostic of the mod's own file names its author.
     public static class ScenePatchFileReport {
         public static string Line(PatchSource mod, string message, string patcherVersion, bool toMaintainer) {
             var reason = PatcherLog.WithoutReportToAuthor((message ?? "").TrimEnd());
@@ -35,14 +33,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal PatchFailure(PatchSource mod, string operation, TargetIdentity target, string error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey) {
             DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path; Cause = cause;
             ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "Scene Patcher author";
-            // A file that does not apply concerns the whole file, so its row names the file as the affected definition and no operation or object.
+            // File-level NotApplicable rows name only the file, omitting operation and object.
             error = PatcherLog.WithoutReportToAuthor(error);
             var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
             Message = (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + "; version " + (mod.Version ?? "not supplied") + "]. " +
                 (cause == FailureCause.NotApplicable ? "Definition Data/scene-patches.json. " : "Definition Data/scene-patches.json; operation " + operation + "; object " + (target == null ? "not resolved" : target.Label) + ". ") + error + endOfReason +
                 "Patcher " + patcherVersion + "; game " + gameVersion + ".";
             var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
-            // A row names the Scene Patcher author or the mod author by name, once.
+            // Mention only the relevant author once per row.
             if (cause == FailureCause.InvalidDefinition && error?.EndsWith(CrossingBellChoice.MissingGuidance, StringComparison.Ordinal) == true) return;
             if (cause == FailureCause.Unknown || cause == FailureCause.PatcherFault) Message += " " + PatcherLog.ReportToAuthor;
             else {
@@ -83,7 +81,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         IEnumerable<CurrentWarning> Current { get; }
         void Remove(CurrentWarning row);
     }
-    // One instance belongs to one loaded world. The sink represents the structured native collector, never the file log.
+    // One instance per loaded world; diagnostics sink is the structured native collector, never the file log.
     public sealed class PatchRuntime {
         readonly PatchEngine engine;
         readonly IPatchDiagnostics diagnostics;
@@ -96,8 +94,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             this.engine = engine ?? throw new ArgumentNullException(nameof(engine)); this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
             this.patcherVersion = patcherVersion; this.gameVersion = gameVersion;
         }
-        // Applies the scene patch files of loaded mods in the given native load order. Only a mod that declares the patcher
-        // dependency, or the native map editor's edit target, reaches the engine, which checks whether its scene target map is in the map context.
+        // Dispatches mods in native load order; only patcher-dependent mods or the editor target run.
         public IReadOnlyList<LoadedScenePatchFile> ApplyLoaded(IEnumerable<LoadedMod> loadOrder, IOverlapNotices notices) {
             if (loadOrder == null) throw new ArgumentNullException(nameof(loadOrder));
             var mods = loadOrder.ToArray();
@@ -116,11 +113,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 scenePatchFiles.Add(scenePatchFile);
                 if (mod.Error != null) { scenePatchFile.Skipped = mod.Error; continue; }
                 if (!mod.Applicable) { scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId; continue; }
-                // The engine isolates scene patch file and operation failures itself; presentation faults stay with this scene patch file.
+                // Engine isolates file/operation failures; presentation faults stay on this LoadedScenePatchFile.
                 ClearSource(mod.Source);
                 scenePatchFile.Result = mod.EditTarget && markerConflicts.Count == 0
                     ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod, markerConflicts);
-                // In the native map editor only the edited mod loads, and its mismatch stays with scene patch editing's own diagnostic.
+                // In the map editor only the edited mod loads; its map mismatch stays with editor diagnostics.
                 try {
                     ReportResult(scenePatchFile.Result, mod.Source);
                     if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget) Report(mod.Source, "document", null, scenePatchFile.Result.NotApplicable, FailureCause.NotApplicable, true);
@@ -132,10 +129,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return scenePatchFiles;
         }
         sealed class Contribution { internal string Key; internal TargetIdentity Target; internal readonly List<LoadedMod> Mods = new List<LoadedMod>(); }
-        // Supplying mods per uniquely resolved object in this loaded world, in load order, and the notices already given.
         readonly Dictionary<object, Contribution> contributions = new Dictionary<object, Contribution>(ByIdentity.Instance);
         readonly HashSet<string> noticed = new HashSet<string>(StringComparer.Ordinal);
-        // An outcome carries its resolved object only after unique resolution, so ambiguous or missing targets never count.
+        // Only uniquely resolved targets carry ResolvedTarget, so ambiguous/missing targets never trigger overlap notices.
         void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices notices) {
             Exception fault = null;
             foreach (var outcome in result.Outcomes.Values) {
@@ -170,7 +166,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         (LoadedMod Mod, string Scene, string Path)[] earlyTargets;
         IReadOnlyDictionary<string, string> earlyMarkerConflicts;
 
-        // Index once for the load attempt. The normal pass still reads the current files and confirms the revision.
+        // Index once per load attempt; normal pass still re-reads files and confirms revision.
         public ScenePatchFileResult BeforeNativeCheck(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity target, object nativeTarget) {
             if (earlyMarkerFiles == null) {
                 var mods = discover();
@@ -209,7 +205,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         void ClearSource(PatchSource source) {
             foreach (var key in latest.Keys.Where(k => k.StartsWith(Key(source, ""), StringComparison.Ordinal)).ToArray()) latest.Remove(key);
         }
-        // Records every outcome before delivery, and attempts every report even when one delivery fails.
+        // Record all outcomes first, then attempt every delivery even if one fails.
         void ReportResult(ScenePatchFileResult result, PatchSource source) {
             foreach (var item in result.Outcomes) latest[Key(source, item.Key)] = item.Value;
             Exception fault = null;
@@ -219,8 +215,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 if (!item.Value.Applied && !item.Value.MapEditorOnly && !item.Value.GroupedMarkerIdConflict) Deliver(() => Report(source, item.Key, item.Value.Target, WithRemaining(item.Value), item.Value.Cause));
             if (fault != null) throw fault;
         }
-        // Removes only the unchanged row attributed at the native check, after a separate observation of repaired state.
-        // No window or historical-log operations are exposed here. Manual closure is safe when window ownership is unknown.
+        // Removes only an unchanged attributed row after verifying repair; window ownership is unknown.
         public bool Reconcile(PatchSource source, string operation, WarningAttribution attribution, ICurrentWarnings warnings, Func<bool> verifyRepair) {
             if (attribution?.Warning == null || attribution.Target == null || String.IsNullOrWhiteSpace(attribution.EarlyRouteUnavailable) ||
                 !latest.TryGetValue(Key(source, operation), out var outcome) || !outcome.Applied || !ReferenceEquals(outcome.ResolvedTarget, attribution.Target)) return false;
@@ -239,7 +234,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var row = matches[0];
             return ReferenceEquals(row.Token, original.Token) && row.Originator == original.Originator && row.Description == original.Description ? row : null;
         }
-        // An incomplete cleanup reports the state it left behind, so the report states what remains uncertain.
+        // Appends remaining state lines on IncompleteCleanup so diagnostics state what remains uncertain.
         static string WithRemaining(Outcome outcome) => outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
             : outcome.Error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
         void Report(PatchSource source, string operation, TargetIdentity target, string error, FailureCause cause, bool scenePatchFile = false) {

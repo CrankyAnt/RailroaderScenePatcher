@@ -17,18 +17,13 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // The ghost of a mod object while it is being placed: a visual stand-in of its source that stands on the pointer.
-    // It holds only the source's meshes with their own materials, at the source's own arrangement: no component of the
-    // source, no collider and no script, so the game neither finds nor runs it, and no raycast, such as the ground
-    // raycast under the pointer, hits it. It belongs to no scene file and is gone when placing ends.
+    // Mesh-only visual stand-in for a mod object being placed; omits scripts and colliders so nothing runs or blocks pointer raycasts.
     internal sealed class PlacingGhost {
         GameObject root;
         GameObject source;
-        // The model references the ghost loaded for the source's prop instances; released when the ghost goes.
         readonly List<IDisposable> loaded = new List<IDisposable>();
         readonly List<Mesh> generated = new List<Mesh>();
 
-        // Shows the ghost of the source at the map point, with the rotation the placed object would get.
         internal void Show(GameObject from, double[] map, Quaternion rotation) {
             if (from == null || map == null || map.Length != 3) { Hide(); return; }
             if (root == null || !ReferenceEquals(source, from)) Build(from);
@@ -37,9 +32,7 @@ namespace RailroaderScenePatcher.World {
             root.transform.SetPositionAndRotation(scene, rotation);
             if (!root.activeSelf) root.SetActive(true);
         }
-        // Hides the ghost and keeps it for the next frame on the pointer.
         internal void Hide() { if (root != null && root.activeSelf) root.SetActive(false); }
-        // Removes the ghost.
         internal void Clear() {
             if (root != null) UnityEngine.Object.Destroy(root);
             root = null; source = null;
@@ -49,20 +42,14 @@ namespace RailroaderScenePatcher.World {
             generated.Clear();
         }
 
-        // The ghost holds one plain mesh renderer for each mesh the source shows, placed relative to the source's own
-        // position and rotation. What the source's cullers switched off, such as the masts and gates of a crossing out
-        // of view, counts as shown, as in the placed object. Of a level-of-detail group only the nearest level is
-        // taken, so the levels do not overlap. A prop instance, such as a station building, holds its model only while
-        // the game shows it near the camera (Railroader 0.6.3, Helpers.PropInstance.CullingSphereStateChanged); for one
-        // without its model the ghost loads that model the way the game does and adds its meshes when the load
-        // completes.
+        // Builds plain mesh renderers for the source's shown meshes (including culled masts/gates, nearest LOD only).
+        // Unloaded PropInstances are loaded via PropManager because Railroader only keeps their models near the camera.
         void Build(GameObject from) {
             Clear();
             source = from;
             root = new GameObject("CrankyAnt Scene Patcher placing ghost") { hideFlags = HideFlags.HideAndDontSave };
             root.SetActive(false);
             var frame = Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one).inverse;
-            // What the placed object will not hold, such as the whistle signs of a crossing, is no part of the ghost.
             var left = ModObjectWorld.NotHeld(from, includePadMeshes: true).Where(go => go != null).Select(go => go.transform).ToArray();
             bool Kept(Transform t) => !left.Any(gone => t.IsChildOf(gone));
             var culled = Culled(from);
@@ -76,8 +63,7 @@ namespace RailroaderScenePatcher.World {
             if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost of " + from.name + " has no mesh to show; the pointer mark stands alone.");
             else if (count != 0) PatcherLog.Debug(() => "The placing ghost of " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach()) + " m across the ground from the pointer.");
         }
-        // A pad outside culling range may never have generated its source mesh. Build the same
-        // visual mesh from the source curves without running its builder's Generate or cloning its scripts.
+        // Pads outside culling range lack generated meshes; synthesize the visual mesh from source curves without running Generate.
         bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame) {
             try {
                 var container = CrossingAccess.MeshContainer(pad);
@@ -107,9 +93,6 @@ namespace RailroaderScenePatcher.World {
                 return false;
             }
         }
-        // How far the farthest ghost part stands from the pointer across the ground, in metres: a source whose origin
-        // lies away from its meshes, such as the crossing object of a crossing without signals at its pad with the
-        // crossbucks on either side, shows them that far from the pointer mark.
         double Reach() {
             var reach = 0.0;
             for (var i = 0; i < root.transform.childCount; i++) {
@@ -118,8 +101,6 @@ namespace RailroaderScenePatcher.World {
             }
             return reach;
         }
-        // Adds a ghost part for each mesh renderer at and below model that keep accepts, except the farther levels of a
-        // level-of-detail group, placed by place relative to the source's frame. Returns how many parts it added.
         int Add(Transform model, Func<MeshRenderer, bool> keep, Func<MeshRenderer, Matrix4x4> place) {
             var farther = new HashSet<Renderer>();
             foreach (var group in model.GetComponentsInChildren<LODGroup>(true))
@@ -133,8 +114,7 @@ namespace RailroaderScenePatcher.World {
                 if (mesh == null) continue;
                 var relative = place(renderer);
                 var part = new GameObject(renderer.name) { hideFlags = HideFlags.HideAndDontSave };
-                // The source's own layer, so the camera draws the ghost as it draws the source. Without a collider no
-                // raycast hits it.
+                // Match the source layer so the camera draws the ghost identically.
                 part.layer = renderer.gameObject.layer;
                 part.transform.SetParent(root.transform, false);
                 part.transform.localPosition = relative.GetColumn(3);
@@ -152,19 +132,11 @@ namespace RailroaderScenePatcher.World {
 
         static IEnumerable<PropInstance> Props(GameObject from) =>
             from.GetComponentsInChildren<PropInstance>(true).Where(c => c != null);
-        // Whether the prop instance is active below the source, as the placed object will hold it: the component is
-        // enabled and the placed object shows its object. A prop that the game or a patch switched off loads no model
-        // there, so the ghost loads none either.
+        // Disabled/culled-out-by-patch props never load a model in the placed object, so skip them here too.
         static bool Active(PropInstance prop, Transform source, ICollection<Transform> culled) => prop.enabled && ShownWhenPlaced(prop.transform, source, culled);
-        // Whether the placed object shows t (PlacingGhostRules.ShownWhenPlaced): every object from t up to the source
-        // is active or switched by one of the source's cullers. The cullers of a crossing controller switch its masts
-        // and gates off while the source is out of view, which is where it mostly stands while its copy is placed. A
-        // renderer the game switched off by itself, such as a loaded prop's renderer away from the camera, still
-        // counts: the placed object shows it where it stands, and the ghost stands for that.
+        // Include objects hidden only by source cullers; the placed copy shows them near the camera.
         static bool ShownWhenPlaced(Transform t, Transform source, ICollection<Transform> culled) =>
             PlacingGhostRules.ShownWhenPlaced(t, source, at => at.parent, at => at.gameObject.activeSelf, culled);
-        // The objects at and below the source that its cullers switch, which the copy switches on until its own cullers
-        // decide (ModObjectWorld): the objects on a game-object culler's list and a simple culler's own object.
         static HashSet<Transform> Culled(GameObject from) {
             var culled = new HashSet<Transform>();
             foreach (var culler in from.GetComponentsInChildren<GameObjectCuller>(true)) {
@@ -174,23 +146,18 @@ namespace RailroaderScenePatcher.World {
             foreach (var culler in from.GetComponentsInChildren<SimpleCuller>(true)) if (culler != null) culled.Add(culler.transform);
             return culled;
         }
-        // Whether every object from t up to model is active: the loaded model of a prop shows such an object.
         static bool ActiveBelow(Transform t, Transform model) {
             for (; t != null && t != model; t = t.parent) if (!t.gameObject.activeSelf) return false;
             return true;
         }
-        // Whether the prop instance holds no model now. A prop whose state can't be read counts as loaded: the ghost
-        // then shows what stands below it, as before.
+        // Treat unreadable props as loaded so the ghost falls back to existing child meshes.
         static bool Unloaded(PropInstance prop) {
             try { return SceneryAccess.PropModel(prop) == null; }
             catch (Exception e) { PatcherLog.Debug("The placing ghost can't read the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true)); return false; }
         }
-        // Whether a renderer of a loaded model shows: the game takes only the enabled renderers of the model it
-        // instantiates (PropInstance.DidLoadModel), and an inactive object below the model root shows nothing.
+        // Railroader's PropInstance.DidLoadModel only instantiates enabled renderers under active parents.
         static bool Shows(MeshRenderer renderer, Transform model) => renderer.enabled && ActiveBelow(renderer.transform, model);
-        // Starts loading the model of a prop instance through the game's own prop load (PropManager.LoadProp with the
-        // definition's ModelIdentifier, as PropInstance.SetLoaded does). The loaded prefab is never instantiated: the ghost
-        // copies its meshes as it copies the source's. Returns whether the load started.
+        // Load prop prefab via PropManager without instantiating it; copy its meshes directly.
         bool Load(PropInstance prop, Matrix4x4 frame) {
             try {
                 var identifier = prop.identifier;
@@ -201,7 +168,7 @@ namespace RailroaderScenePatcher.World {
                 if (SynchronizationContext.Current == null) throw new InvalidOperationException("The model must be loaded on the game's main thread");
                 var task = manager.LoadProp(definition.ModelIdentifier, identifier);
                 var ghost = root;
-                // The prop's place relative to the source does not change while the ghost exists: read it now.
+                // Capture source-relative transform now before async load completes.
                 var at = frame * prop.transform.localToWorldMatrix;
                 var name = prop.name;
                 task.ContinueWith(t => Loaded(t, ghost, at, name), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
@@ -211,9 +178,7 @@ namespace RailroaderScenePatcher.World {
                 return false;
             }
         }
-        // On the main thread after the load ends: the ghost it was started for, if it still stands, takes the model's
-        // meshes. The game instantiates the model at the prop's position and rotation below it with the model's own
-        // scale, which the prop's frame times the model root's scale gives. A late load releases its reference at once.
+        // Apply loaded model meshes on the main thread using PropInstance scale; dispose late loads immediately.
         void Loaded(Task<LoadedAssetReference<GameObject>> task, GameObject ghost, Matrix4x4 at, string name) {
             var result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
             if (result == null) { PatcherLog.Debug("The placing ghost can't load the model of " + name + ": " + (PatcherLog.Reason(task.Exception, useBaseException: true) ?? "no model was returned")); return; }

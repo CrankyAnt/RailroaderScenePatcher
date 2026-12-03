@@ -22,9 +22,7 @@ using UI.Map;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Shared native adapter and Mod family registration for Generic track markers (and base for MilepostFamily,
-    // StarterPlacementFamily, and CrossingPadWorld). Owns track-marker bindings, graph registrations,
-    // group-driven activity holds, referrer scanning, replacement marker IDs, and diagnostic reconciliation.
+    // Shared adapter for Generic track markers (base for Milepost, StarterPlacement, and CrossingPad).
     internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         readonly NativeMarkerWarnings warningHistory = new NativeMarkerWarnings();
         readonly NativeCurrentWarnings currentWarnings = new NativeCurrentWarnings();
@@ -96,7 +94,7 @@ namespace RailroaderScenePatcher.Families {
             details.Operations = refusal == null ? operationsText : CommandBand.NotEditable(refusal.Detail);
         }
 
-        // Unity can invoke Awake and OnEnable before scene.isLoaded becomes true. All marker adapters share this scope.
+        // Unity can invoke Awake/OnEnable before scene.isLoaded becomes true.
         internal T DuringEnable<T>(GameObject target, Func<T> action) {
             var previous = enablingTarget;
             enablingTarget = target; markerCheck++;

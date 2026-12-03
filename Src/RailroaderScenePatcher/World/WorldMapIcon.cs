@@ -8,14 +8,8 @@ using UnityEngine.UI;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // The map's icon of a station map icon, drawn in the world: while the icon is selected at its place, and while a
-    // duplicate of it is being placed as the ghost on the pointer. The map draws the icon's image on the map layer,
-    // which the world camera does not show; this draws the same image over the world view at the icon's place
-    // (StationMapIconRules.WorldIcon). It only reads the icon: its activity and its registration with the map stay
-    // as they are.
+    // Draws a station map icon in world space during repaint; Railroader draws it only on the map layer.
     internal static class WorldMapIcon {
-        // Draws the map's icon of the station map icon object icon at a scene position, unless it would cover a window.
-        // Call during a repaint event.
         internal static void Draw(GameObject icon, Vector3 scene, IReadOnlyList<Rect> covered) {
             var camera = Camera.main;
             var image = Image(icon);
@@ -37,7 +31,6 @@ namespace RailroaderScenePatcher.World {
             GUI.DrawTextureWithTexCoords(rect, texture, uv, true);
             GUI.color = before;
         }
-        // The image the map shows for the icon: the first image in its hierarchy that has a sprite.
         static Image Image(GameObject icon) =>
             icon == null ? null : icon.GetComponentsInChildren<Image>(true).FirstOrDefault(i => i != null && i.sprite != null);
     }

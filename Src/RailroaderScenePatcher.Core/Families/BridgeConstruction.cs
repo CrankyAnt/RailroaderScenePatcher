@@ -9,28 +9,22 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // The construction-segment relationship of a rail bridge construction: the track segments whose construction state
-    // its construction controller (Game.Mow.TrackConstructionScenery) reads to show or hide the construction's parts.
     public sealed class ConstructionSegments {
         ConstructionSegments(IReadOnlyList<string> ids, bool detached) { Ids = ids; IsDetached = detached; }
         public static readonly ConstructionSegments Detached = new ConstructionSegments(Array.Empty<string>(), true);
         public static ConstructionSegments Of(IEnumerable<string> ids) => new ConstructionSegments((ids ?? throw new ArgumentNullException(nameof(ids))).ToArray(), false);
         public IReadOnlyList<string> Ids { get; }
         public bool IsDetached { get; }
-        // The ids in ordinal order, the order a scene patch file writes them in.
         public IReadOnlyList<string> Sorted => Ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         public string Display => IsDetached ? "detached" : Ids.Count == 0 ? "none" : String.Join(", ", Sorted);
-        // Two settings are the same when both are omitted, both detach, or both name the same set of segments.
         public static bool Same(ConstructionSegments a, ConstructionSegments b) {
             if (a == null || b == null) return a == b;
             if (a.IsDetached || b.IsDetached) return a.IsDetached == b.IsDetached;
             return new HashSet<string>(a.Ids, StringComparer.Ordinal).SetEquals(b.Ids);
         }
-        // A modification's setting replaces the set below it; an omitted setting keeps it.
         public static ConstructionSegments Overlay(ConstructionSegments under, ConstructionSegments mod) => mod ?? under;
     }
 
-    // The game-facing operations of the construction-segment relationship.
     public interface IConstructionSegmentWorld {
         IReadOnlyList<string> ConstructionSegments(object target);
         IReadOnlyList<string> NativeConstructionSegments(object target);
@@ -38,17 +32,16 @@ namespace RailroaderScenePatcher.Core.Families {
         void SetConstructionSegments(object target, IReadOnlyList<string> ids);
     }
 
-    // The checks and the write of the construction-segment relationship, which the rail bridge construction root and the
-    // separate construction controller at Ela share.
     public static class ConstructionSegmentRule {
         public const string RequiredVersion = "0.5.0";
         public const string NoDetach = "The rail bridge's construction segments can't be detached because the bridge needs them. " + WindowGuidance.SelectBridgeTrackSegments;
         public const string NoRelationship = "This object has no supported construction-segment relationship.";
-        // Whether the game's construction controller shows an entry's objects while all its track is complete.
+        // Game shows construction parts when all track is complete under these condition/state pairs.
         public static bool ShownWhenComplete(string condition, int state) => condition == "NoOverlap" || (condition == "Equal" && state == 0);
         internal static string Missing(string id) => "Construction segment " + id + " is missing on the loaded track. No other segment is used.";
         internal static string Ambiguous(string id) => "Construction segment " + id + " matches more than one segment on the loaded track. No other segment is used.";
 
+        // Accepts native segment sets without graph checks so broken native maps can still be inspected and reverted.
         public static void Check(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
             if (desired == null) return;
             if (world?.ConstructionSegments(target) == null) throw new InvalidPatchDefinitionException(NoRelationship);
@@ -81,9 +74,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
     }
 
-    // A construction controller on an object of its own: its construction segments are its only supported edit. Its
-    // position has no effect in the game, and its activity runs the construction's visibility control, so a placement or
-    // an Enabled setting that differs from the object's own is refused before any mutation.
+    // Separate construction controller ignores placement and activity; only constructionSegments is editable.
     public sealed class ConstructionSceneryScene : SceneTargetHandler {
         public const string Structure = "bridge-construction-scenery-v1", ComponentType = "Game.Mow.TrackConstructionScenery";
         public const string NoPlacement = "A construction controller switches the bridge's parts on or off regardless of its own position. Moving it has no effect in the game. Move the bridge or its parts instead.";
@@ -115,7 +106,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override void CheckRelationships(object target, ObjectState state) {
             base.CheckRelationships(target, state);
-            // The object's own placement and activity, which a complete desired state carries, change nothing.
+            // Full desired states carry current placement/active, which are allowed when unchanged.
             var current = world.Observe(target);
             var placement = state?.Placement;
             if (placement != null && (placement.Following != null || !PlacementMath.SamePlacement(placement, current.Placement)))
@@ -128,6 +119,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public override object Capture(object target) => ConstructionSegmentRule.Read(segments, target);
         public override ObjectState Read(object target) => world.Observe(target).WithSegments(ConstructionSegmentRule.Read(segments, target));
 
+        // Verifies segments after write because the controller updates construction visibility immediately.
         public override void Apply(object target, ObjectState state) {
             ConstructionSegmentRule.Apply(segments, target, state?.Segments);
             var problem = ConstructionSegmentRule.Verify(segments, target, state?.Segments);

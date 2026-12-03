@@ -19,31 +19,15 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // The native operations of the existing crossing equipment capability: the light object of a mast, with its gate on
-    // a child, and the bell player a crossing controller creates. The crossing controller's object is the equipment's
-    // group: its transforms, cullers and own culling are read and written through the group world, so a moved mast
-    // culls as a moved child object does. The rules live in Core's ExistingEquipmentPattern and
-    // ExistingEquipmentScene.
-    //
-    // Railroader 0.6.3: Track.KeyValueLampMaterialController and RollingStock.Controls.KeyValueBoolAnimator take the
-    // nearest KeyValue.Runtime.KeyValueObject among their parents when they are enabled and observe one key of it, so
-    // a lamp or gate keeps its controller wherever its object stands below that controller, and takes the key's
-    // current value again when it is enabled. Track.Crossings.GradeCrossingController creates its bell player as a
-    // child named Crossing Bell and sets its play field itself. Audio.IntegerLoopingPlayer destroys the clips it
-    // split when it is disabled and splits none when enabled, so a bell that is enabled again is configured again
-    // with the controller's loaded clip.
-    //
-    // The controller's object is also the root of the whole move of its grade-crossing setup (WholeMove): everything
-    // below it moves with its transform, and the crossing pads, the whistle signs and the detection spans are put
-    // back where they stood (Stays). A detection span reads its two track locations and never its transform
-    // (Track.TrackSpan), and a crossing pad is generated along its marker's track location, so neither follows a move.
+    // GradeCrossingController children keep their nearest KeyValueObject binding across moves.
+    // IntegerLoopingPlayer destroys split clips on disable, so re-enabling requires reconfiguring from the controller's loaded clip.
+    // WholeMove on the controller moves children but restores staying TrackMarkers and TrackSpans.
     internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         static readonly string[] keys = CrossingAccess.EquipmentKeys;
-        // Why the capability cannot run on this game build, or null. Checked once: a missing member fails the adapter
-        // with its name, not a scene edit.
+        // Checked once; missing members fail the adapter rather than failing mid-edit.
         internal static readonly string Unavailable = CrossingAccess.EquipmentUnavailable();
         readonly bool bells;
-        // Configures a controller's own bell again after it was enabled, or null when bells cannot be configured on this build.
+        // Null when bell audio reconfiguration is unavailable on this game build.
         readonly Action<GameObject> reconfigure;
         readonly string reconfigureUnavailable;
         internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject> reconfigure = null, string reconfigureUnavailable = null)
@@ -52,26 +36,24 @@ namespace RailroaderScenePatcher.Families.Crossings {
             this.bells = bells; this.reconfigure = reconfigure; this.reconfigureUnavailable = reconfigureUnavailable;
             if (bells) bellEnable = reconfigure == null ? new Refusal(RefusalCode.GameBuild, "This game build cannot reconfigure the bell when it is enabled again: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
         }
-        // Why a disabled bell could not be enabled again on this build, or null; shared with the inspector.
+        // Shared with inspector to explain disabled-bell refusals.
         static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
         static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
         static bool Inside(GameObject root, GameObject child) => child != null && child.transform.IsChildOf(root.transform);
-        // The object of the crossing controller above the object, or null. A controller's own object stands below none.
+        // Nearest ancestor GradeCrossingController GameObject, or null for the controller itself.
         internal static GameObject ControllerOf(GameObject go) {
             if (go == null) return null;
             for (var t = go.transform.parent; t != null; t = t.parent) if (t.GetComponent<GradeCrossingController>() != null) return t.gameObject;
             return null;
         }
-        // Whether a lamp stands on the object or on an object above it, below the crossing controller: the object is
-        // then the light object of a mast or a part of one, such as its gate.
+        // True if a KeyValueLampMaterialController sits on this object or an ancestor below the controller.
         internal static bool OnLightObject(Transform at) {
             for (var t = at; t != null && t.GetComponent<GradeCrossingController>() == null; t = t.parent) if (t.GetComponent<KeyValueLampMaterialController>() != null) return true;
             return false;
         }
         static GameObject Device(object target, string noun) => target as GameObject ?? throw new InvalidOperationException("The " + noun + " no longer exists");
 
-        // What the mast pattern reads from the object: a light object, or a gate that stands on none.
         static MastFacts Facts(GameObject go) {
             var owner = ControllerOf(go);
             KeyValueObject nearest = null;
@@ -89,7 +71,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 facts.Lamps.Add(new LampFacts { Name = l.name, Key = l.key, Targets = targets.Length, MissingTargets = targets.Count(t => t == null), OutsideTargets = targets.Count(t => t != null && !Inside(go, t)) });
             }
             facts.LampsBelow = own.Length == 0 ? 0 : All<KeyValueLampMaterialController>(go).Length - own.Length;
-            // The gates below the object directly above the light object that do not stand at or below the light object.
+            // Sibling gates under mast parent that lie outside this light object.
             var above = go.transform.parent;
             if (own.Length != 0 && above != null && above.gameObject != owner) facts.GatesBeside = All<KeyValueBoolAnimator>(above.gameObject).Count(g => !Inside(go, g.gameObject));
             foreach (var g in All<KeyValueBoolAnimator>(go)) facts.Gates.Add(new GateFacts { Name = g.name, Key = g.key });
@@ -98,14 +80,12 @@ namespace RailroaderScenePatcher.Families.Crossings {
             facts.FollowsTrackGroup = followers.Any(TrackMarkerAccess.FollowsTrackGroup);
             return facts;
         }
-        // Why the light object, or the gate that stands on none, cannot be edited, or null. Shared with the inventory.
         internal static Refusal MastRefusal(GameObject go) {
             if (Unavailable != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + Unavailable);
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "its scene is not loaded");
             return ExistingEquipmentPattern.MastRefusal(Facts(go), keys);
         }
         internal static string MastProblem(GameObject go) => MastRefusal(go)?.Detail;
-        // Why the bell player cannot be edited, or null. Shared with the inventory.
         internal static Refusal BellRefusal(GameObject go) {
             if (Unavailable != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + Unavailable);
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "its scene is not loaded");
@@ -120,8 +100,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             });
         }
         internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
-        // Why Enabled cannot be set for the equipment, or null: a game-object culler on an object above it lists the
-        // equipment itself and would override a stored setting; or a bell could not be configured again once enabled.
+        // Refuse Enabled edits when an ancestor GameObjectCuller would override it or bell reconfiguration is unavailable.
         internal static Refusal ActivityProblemRefusal(GameObject go) {
             if (go == null) return null;
             for (var t = go.transform.parent; t != null; t = t.parent) {
@@ -131,7 +110,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnable : null;
         }
         internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
-        // What an inspection shows of a mast: each lamp and gate with the key it observes, and the controller that drives them.
         internal static IEnumerable<string> Describe(GameObject go) {
             var lines = new List<string>();
             if (Unavailable != null || go == null) return lines;
@@ -141,9 +119,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (owner != null) lines.Add("Driven by crossing controller " + SceneHierarchy.PathOf(owner.transform));
             return lines;
         }
-        // The culling membership of a mast or bell, for the inspection's runtime state: which object at or above it
-        // the crossing's culler lists, which one own culling took out of that list, and each own culling sphere that
-        // shows the equipment or an object above it. It changes with the camera and with edits, and pins nothing.
+        // Live culling readout for inspector (culler lists, own-culling removals, active spheres); pins nothing.
         internal static IEnumerable<string> CullingState(GameObject go) {
             var lines = new List<string>();
             var owner = ControllerOf(go);
@@ -161,9 +137,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (lines.Count == 0) lines.Add("Culling membership: no game culler enables or disables this object or an object above it");
             return lines;
         }
-        // The crossing controller that holds each loaded detection span in a circuit, read once per frame for every
-        // span an inspection asks about in it. A coverage edit changes who holds what within a frame: the
-        // re-observation after an edit, and every discovery, read the controllers again (InvalidateHolders).
+        // Per-frame span-to-controller map, invalidated after coverage edits (InvalidateHolders).
         static Dictionary<Component, GameObject> holders;
         static int holdersFrame = -1;
         internal static void InvalidateHolders() { holders = null; }
@@ -187,11 +161,9 @@ namespace RailroaderScenePatcher.Families.Crossings {
         protected override GameObject RequireGroup(object group) => Device(group, "crossing controller");
         public override void SetActive(object group, bool active) => throw new InvalidOperationException("A crossing controller cannot be enabled or disabled");
         public override void SetPlacement(object group, Placement placement) => Groups.SetPlacement(RequireGroup(group), placement);
-        // The objects below the controller that keep their map placement when the setup moves as a whole: each track
-        // marker, a crossing pad or a whistle sign, whose place its track binding sets, and each detection span.
+        // TrackMarkers and TrackSpans stay at their track locations on WholeMove.
         public override IReadOnlyList<object> Stays(object group) => GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: true);
-        // The transforms at and below an animator move while the game runs, as a gate's arm does: they keep only
-        // their identity and activity in the check that nothing but the equipment changed.
+        // Exclude Animator-driven transforms (e.g. gate arms) from unchanged-sibling checks.
         internal static bool AnimatedPart(Transform part, Transform root) {
             for (var t = part; t != null && t != root; t = t.parent) if (t.GetComponent<Animator>() != null) return true;
             return false;
@@ -208,7 +180,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return problem == null ? null : "This " + (bells ? "bell" : "mast") + " cannot be edited: " + problem;
         }
         public override string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
-        // Crossing masts and bells hold no lake surface.
+        // Crossing masts and bells never hold lake surfaces.
         public override string PlacementRefusal(object target) => null;
         public override PartObservation ObservePart(object target) {
             var part = Device(target, bells ? "bell" : "mast");
@@ -219,10 +191,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
         public override void SetPartActive(object target, bool active) {
             var part = Device(target, bells ? "bell" : "mast");
-            // The player destroyed the clips it split when it was disabled and still names them. Its OnEnable starts
-            // the loop at once, which would play a destroyed clip while the crossing rings. So the controller's
-            // loaded clip configures the player while the bell is still off, and only then is the bell switched on:
-            // Configure starts no loop on an inactive player, and OnEnable starts it with the new clips.
+            // Configure the bell while still inactive (splits clips without starting the loop) before enabling.
             if (bells && active && !part.activeSelf) {
                 if (reconfigure == null) throw new RefusalException(bellEnable ?? new Refusal(RefusalCode.GameBuild, "Existing crossing bells are unavailable"));
                 reconfigure(ControllerOf(part));
@@ -230,11 +199,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             Groups.SetPartActive(part, active);
         }
         public override void SetPartPlacement(object target, Placement placement) => Groups.SetPartPlacement(Device(target, bells ? "bell" : "mast"), placement);
-        // A controller stands in no frame of its own; in a duplicated crossing its mod object is the frame it counts from.
+        // Controllers have no FrameAbove; a duplicated crossing uses its mod object as its frame.
         public override object FrameAbove(object handle) => null;
     }
 
-    // Registration and inventory observation for existing crossing equipment (masts and bells).
     internal sealed class CrossingEquipmentFamily : ModFamily {
         readonly bool bells;
         CrossingEquipmentFamily(bool bells) { this.bells = bells; }

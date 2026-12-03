@@ -57,13 +57,11 @@ namespace RailroaderScenePatcher.Railroader {
             MemberCheck.Require(hasManagerSpheres, "Own culling unavailable: Helpers.Culling.CullingManager._spheres is missing");
         }
 
-        // --- CullingManager ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static BoundingSphere[] Spheres(CullingManager manager) => manager?._spheres;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void QueueUpdate(CullingManager.Token token) {
             if (token != null && !token.IsRemoved && token.Manager != null) token.Manager._needsUpdate.Add(token);
         }
 
-        // --- RendererCuller ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static CullingManager.Token Token(RendererCuller culler) => culler?._cullingToken;
         internal static void RefreshRenderer(RendererCuller culler) {
             // OnEnable registers the first sphere at the current transform. Before then there is no sphere to move.
@@ -75,7 +73,6 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] internal static CullingManagerName ManagerName(RendererCuller culler) => culler.cullingManagerName;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool IsVisible(RendererCuller culler) => culler._cullingState == RendererCuller.CullingState.Visible;
 
-        // --- GameObjectCuller ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static CullingManager.Token Token(GameObjectCuller culler) => culler?._cullingToken;
         internal static void RefreshSwitcher(GameObjectCuller culler) {
             if (culler != null && Token(culler) != null) culler.RequestUpdateCullingPosition();
@@ -85,13 +82,11 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool IsVisible(GameObjectCuller culler) => culler._cullingState == GameObjectCuller.CullingState.Visible;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool IsNotVisible(GameObjectCuller culler) => culler._cullingState == GameObjectCuller.CullingState.NotVisible;
 
-        // --- SimpleCuller ---
         internal static CullingGroup Group(SimpleCuller culler) => culler != null && hasSimpleGroup ? ReadSimpleGroup(culler) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static CullingGroup ReadSimpleGroup(SimpleCuller culler) => culler._cullingGroup;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static BoundingSphere[] Spheres(SimpleCuller culler) => culler?._cullingSpheres;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void NotifyTransformChanged(SimpleCuller culler) { if (culler != null) culler.OnTransformDidChange(); }
 
-        // --- BulkScenery / Pile / LogPond ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool BulkVisible(BulkScenery bulk) => bulk._cullingVisible;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static CullingManager.Token BulkToken(BulkScenery bulk) => bulk?._cullingToken;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static float BulkCullingRadius(BulkScenery bulk) => bulk.GetCullingRadius();

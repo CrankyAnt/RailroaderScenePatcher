@@ -11,11 +11,7 @@ using UI.Builder;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // The Scene Patcher section in the Mods tab of the game's Preferences. The game has no Mods tab of its own: mods that
-    // offer settings share one through a convention. Each adds the drawing of its section to a list in the AppDomain data
-    // slot below and patches PreferencesBuilder.BuildTabs; the mod whose section is first in the list adds the tab, which
-    // draws every section in list order. The patcher adds the tab itself when no other mod has, and depends on none.
-    // BuildTabs is an internal game function: when it is missing the section is unavailable and the log stays in player mode.
+    // Registers Scene Patcher in the shared community Mods Preferences tab via AppDomain slot and PreferencesBuilder.BuildTabs.
     internal static class PreferencesModsTab {
         const string Slot = "ashenmare.preferences-mods.v1";
         const string TabId = "ashenmare.mods";
@@ -25,14 +21,13 @@ namespace RailroaderScenePatcher.Session {
         internal const string Title = "Scene Patcher";
         internal const string DebugLabel = "Debug logging";
         internal const string DebugTooltip = "Records load steps, scene patch file results, edits, saves, and diagnostics in the Player log. Turn this on before reproducing a problem you want to report. Turn it off when you're done.";
-        // Installs the section and returns the debug option, which is unavailable when the Preferences hook is incompatible.
         internal static DebugOption Install(string modDirectory) {
             var available = false;
             string settings = null;
             try {
                 if (String.IsNullOrEmpty(modDirectory)) throw new InvalidOperationException("the patcher's mod folder is unknown");
                 settings = Path.Combine(modDirectory, DebugOption.FileName);
-                // Another mod's registry under the shared key, of another type, is left as it is.
+                // Leave foreign registries under the shared slot untouched.
                 if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
                 PreferencesTabsHook.Install(AfterBuildTabs, () => {
                     section = DrawSection;
@@ -58,7 +53,7 @@ namespace RailroaderScenePatcher.Session {
             var domain = AppDomain.CurrentDomain;
             var value = domain.GetData(Slot);
             if (value is List<Action<UIPanelBuilder>> list) return list;
-            // Only an empty slot is filled; a value of another type belongs to another mod and stays.
+            // Only initialize an empty slot; preserve values owned by other mods.
             if (value != null || !create) return null;
             list = new List<Action<UIPanelBuilder>>();
             domain.SetData(Slot, list);
@@ -107,8 +102,7 @@ namespace RailroaderScenePatcher.Session {
         }
     }
 
-    // The patcher's settings file in its own mod folder. The release package ships none; the patcher writes it the first
-    // time a setting changes, through a temporary file so a failed write leaves the earlier file whole.
+    // Settings file is omitted from release and written atomically via temp file on first change.
     internal sealed class SettingsFile : ISettingsStore {
         readonly string path;
         internal SettingsFile(string path) { this.path = path; }

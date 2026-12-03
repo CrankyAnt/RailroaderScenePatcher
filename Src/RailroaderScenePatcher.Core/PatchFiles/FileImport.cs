@@ -11,19 +11,14 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.PatchFiles {
     public enum ImportChangeKind { New, Changed, Removed }
     public enum ImportConflictCase { EditedInBoth, SameObject, NewOnBothSides }
-    // One change the file made to an entry since scene patch editing last read or wrote it, which Import applies.
     public sealed class ImportChange {
         internal ImportChange(string key, ImportChangeKind kind, string target, string description, bool outside = false) { Key = key; Kind = kind; Target = target; Description = description; OutsideModifications = outside; }
-        // The modification ID, or for content outside the modifications, its member name.
         public string Key { get; }
         public bool OutsideModifications { get; }
         public ImportChangeKind Kind { get; }
-        // The name of the object the entry targets.
         public string Target { get; }
-        // What the change does, as one or more plain sentences.
         public string Description { get; }
     }
-    // Entries that both the file and this session's scene patch editing steps changed. The modder chooses one version for all of them.
     public sealed class ImportConflict {
         internal ImportConflict(int number, ImportConflictCase kind, IReadOnlyList<string> keys, string target, string description, string editorSide, string fileSide) {
             Number = number; Case = kind; Keys = keys; Target = target; Description = description; EditorSide = editorSide; FileSide = fileSide;
@@ -33,13 +28,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public IReadOnlyList<string> Keys { get; }
         public string Target { get; }
         public string Description { get; }
-        // What each version does to the entries.
         public string EditorSide { get; }
         public string FileSide { get; }
-        // Null until the modder chose: true for the file version, false for the editor version.
         public bool? UseFile { get; internal set; }
     }
-    // The overview Import shows: the changes that apply without conflict, then each conflict with its choice.
     public sealed class ImportOverview {
         internal ImportOverview(IReadOnlyList<ImportChange> changes, IReadOnlyList<ImportConflict> conflicts, string fingerprint, string text) {
             Changes = changes; Conflicts = conflicts; Fingerprint = fingerprint; Text = text;
@@ -49,29 +41,23 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal string Fingerprint { get; }
         internal string Text { get; }
         public bool Ready => Conflicts.All(c => c.UseFile.HasValue);
-        // Why Import cannot apply yet, or null.
         public string ApplyRefusal => Ready ? null : "The import has unresolved file/editor version conflicts. " + WindowGuidance.ChooseVersionPerConflict;
     }
-    // What the last completed Import applied.
     public sealed class ImportResult {
         public ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string> notApplied = null) { Changes = changes; FileChoices = fileChoices; EditorChoices = editorChoices; NotApplied = notApplied ?? Array.Empty<string>(); }
-        // Entries kept in the scene patch file whose target is unavailable in this session, each with its reason: an isolated
-        // application failure, as at load.
+        // Lists entries left unapplied after Import due to missing or unexecutable targets.
         public IReadOnlyList<string> NotApplied { get; }
         public int Changes { get; }
         public int FileChoices { get; }
         public int EditorChoices { get; }
     }
 
-    // Brings external file changes into the running session while tracking per-key step history and conflicts.
     internal sealed class PatchImportCoordinator {
         readonly PatchEditingSession session;
-        // The scene patch file's content when the session started, or after Use file version replaced it; kept apart from the
-        // text last read or written.
+        // Baseline content from session start or last Use file version, kept separate from SavedRoot.
         JToken startContent;
-        // The keys of the entries this session's scene patch editing steps changed. A step a file choice discarded no longer counts.
         readonly HashSet<string> stepKeys = new HashSet<string>(StringComparer.Ordinal);
-        // Per key, how often a file version replaced the entry: a step recorded for an older count is a no-op.
+        // Per-key generation invalidates older Undo/Redo steps after a file version replaces an entry.
         readonly Dictionary<string, int> keyGenerations = new Dictionary<string, int>(StringComparer.Ordinal);
 
         internal PatchImportCoordinator(PatchEditingSession session) { this.session = session; }
@@ -96,6 +82,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 .Concat(b?.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>())
                 .Distinct(StringComparer.Ordinal);
 
+        // Verifies shown fingerprint hasn't changed before parsing external edits into ImportOverview.
         internal Outcome OpenImport() {
             var outcome = new Outcome();
             try {
@@ -106,7 +93,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 if (vr.VersionState != FileVersionState.Changed) throw new InvalidOperationException("There is no readable file version to import");
                 var text = vr.ReadVerifiedFile(shown);
                 if (text == null) throw new InvalidOperationException("The file no longer exists");
-                // The declared format version decides how the rest is read, so it is checked before any other content.
+                // Check formatVersion before reading any other file content.
                 var format = ScenePatchFile.FormatProblem(text);
                 if (format != null) throw new InvalidOperationException(format);
                 var loaded = ScenePatchFile.Load(text);
@@ -126,6 +113,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             found.UseFile = useFile;
         }
 
+        // Groups overlapping conflicts so shared entries or targets are decided together.
         ImportOverview Classify(ScenePatchFile loaded, string text, string fingerprint) {
             var file = loaded.Modifications; var read = ModificationsOf(session.SavedRoot); var start = ModificationsOf(startContent); var editor = session.Document.Modifications;
             var changes = new List<ImportChange>();
@@ -133,21 +121,18 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var cases = new List<ImportConflictCase>();
             foreach (var key in UnionKeys(file, read)) {
                 var after = Entry(file, key); var before = Entry(read, key); var mine = Entry(editor, key);
-                // Unchanged in the file since the last read or write, or already as the file has it: nothing to bring in.
                 if (SameEntry(before, after) || SameEntry(mine, after)) continue;
                 ImportConflictCase? kind = null;
                 var involved = new List<string> { key };
                 if (before == null && Entry(start, key) == null && mine != null) kind = ImportConflictCase.NewOnBothSides;
                 else if (HasSteps(key)) kind = ImportConflictCase.EditedInBoth;
                 else {
-                    // The object the entry targets in the file and the one it targeted before: an entry that moves away from an
-                    // object the session edited changes that object too.
+                    // Check both new and previous targets so a retargeted file entry still conflicts with edits on the old object.
                     var targets = new[] { after?["target"] as JObject, before?["target"] as JObject };
                     var others = stepKeys.Where(other => other != key && targets.Any(target => SameObject(target, (Entry(editor, other) ?? Entry(start, other) ?? Entry(read, other))?["target"] as JObject))).OrderBy(k => k, StringComparer.Ordinal).ToList();
                     if (others.Count != 0) { kind = ImportConflictCase.SameObject; involved.AddRange(others); }
                 }
                 if (kind == null) { changes.Add(Change(key, before, after)); continue; }
-                // Conflicts that share an entry are decided together.
                 var joined = groups.Select((g, i) => i).Where(i => groups[i].Intersect(involved).Any()).ToList();
                 if (joined.Count == 0) { groups.Add(involved); cases.Add(kind.Value); continue; }
                 var into = joined[0];
@@ -155,10 +140,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 groups[into] = groups[into].Concat(involved).Distinct(StringComparer.Ordinal).ToList();
             }
             var conflicts = groups.Select((g, i) => Conflict(i + 1, cases[i], g, file, read, start, editor)).ToList();
-            // A change to an entry a conflict holds is decided by that conflict.
             changes.RemoveAll(c => conflicts.Any(conflict => conflict.Keys.Contains(c.Key)));
-            // Content outside the modifications comes from the file; scene patch editing never edits it.
-            // Without a text read or written, the session's own content outside the modifications is the reference.
+            // Non-modification root members come only from the file; fall back to Document.Root when SavedRoot is absent.
             var fileRoot = loaded.Root; var readRoot = session.SavedRoot as JObject ?? session.Document.Root;
             foreach (var member in UnionKeys(fileRoot, readRoot)) {
                 if (member == "modifications") continue;
@@ -170,6 +153,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return new ImportOverview(changes, conflicts, fingerprint, text);
         }
 
+        // Falls back to unique scene resolution so differing JSON keys targeting the same live object still conflict.
         bool SameObject(JObject a, JObject b) {
             if (a == null || b == null) return false;
             if (PreservingJson.SameContent(a, b)) return true;
@@ -269,6 +253,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 ("File version: discards your edits for " + (keys.Count == 1 ? "this entry" : "these entries") + ". Their steps remain in Undo and Redo but no longer change anything. " + fileSide).TrimEnd());
         }
 
+        // Captures pre-import snapshots and restores them if any target fails mid-Import.
         internal Outcome ApplyImport() {
             var outcome = new Outcome();
             var overview = Import;
@@ -287,10 +272,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var refusal = vr.Refusal(merged, text);
                 if (refusal != null) { Import = null; throw new InvalidOperationException(refusal); }
                 var editor = original.Modifications;
-                // The entries that take the file's value: every change, and the entries of each conflict decided for the file.
                 var fileKeys = new HashSet<string>(overview.Changes.Where(c => !c.OutsideModifications).Select(c => c.Key), StringComparer.Ordinal);
                 foreach (var conflict in overview.Conflicts.Where(c => c.UseFile == true)) fileKeys.UnionWith(conflict.Keys);
-                // Every other entry keeps its value in scene patch editing.
                 foreach (var key in UnionKeys(editor, merged.Modifications).ToList()) {
                     if (fileKeys.Contains(key)) continue;
                     var mine = Entry(editor, key);
@@ -301,10 +284,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var context = scene.MapIds.ToArray();
                 var targets = new List<Tuple<TargetIdentity, object>>();
                 var notApplied = new List<string>();
-                // Changed entries of the file that Import does not apply: unresolved or not executable. Their earlier
-                // refusal or failure still holds afterwards.
+                // Unapplied file entries keep their existing refusal/failure state after Import.
                 var unapplied = new HashSet<string>(StringComparer.Ordinal);
-                // An entry that names a changed entry in dependsOn may change its effect with it, so its object is applied again.
+                // Re-apply dependents of changed entries since their effective state may change.
                 var affected = new HashSet<string>(changed, StringComparer.Ordinal);
                 for (var grown = true; grown;) {
                     grown = false;
@@ -362,14 +344,12 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     session.ApplyAndVerify(target.Item2, desired, tripFault: true,
                         failureMessage: "The applied state of " + target.Item1.Path + " did not verify");
                 }
-                // The file has now been read: later changes are compared with this text.
                 session.AdoptSavedText(text);
                 var fileChoices = overview.Conflicts.Where(c => c.UseFile == true).ToList();
                 foreach (var key in fileKeys) keyGenerations[key] = KeyGeneration(key) + 1;
                 foreach (var conflict in fileChoices) stepKeys.ExceptWith(conflict.Keys);
                 vr.ClearAfterImport(); Import = null;
                 LastImport = new ImportResult(overview.Changes.Count, fileChoices.Count, overview.Conflicts.Count - fileChoices.Count, notApplied);
-                // Import applied the changed entries it could: an earlier refusal or failure of them no longer holds.
                 foreach (var key in changed) if (!unapplied.Contains(key)) session.Reapplied(key);
                 outcome.Applied = true;
             } catch (Exception e) {

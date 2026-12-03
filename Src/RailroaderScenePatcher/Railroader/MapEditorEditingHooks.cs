@@ -12,16 +12,11 @@ using UI.CarEditor;
 using UI.Common;
 
 namespace RailroaderScenePatcher.Railroader {
-    // The native map editor's Save button stays enabled with its own unsaved tint and tooltip. Its click callback writes the
-    // edited terrain before MapEditor.Save, so a Save refusal runs before that callback: it reports the patcher's reason in the
-    // scene patch editing feedback, or in a native alert while the Scene Patcher window is closed, and skips the callback,
-    // which leaves no native Save Failed alert. Without this hook the edited terrain tiles are already written when the
-    // refusal stops the map write from the Save prefix, and the refusal reaches the native Save Failed alert.
+    // MapEditor's Save click writes terrain before calling MapEditor.Save; intercept early so patcher Save refusals abort before dirtying terrain or showing Save Failed.
     internal static class NativeSaveClick {
         const string Id = "crankyant.scene-patcher.save-click";
         static HarmonyScope harmony;
         static Func<object, MapEditor> readMapEditor;
-        // Why the click hook is not installed, for the log only, or null.
         internal static string Problem { get; private set; }
         internal static void Install() {
             if (harmony != null || Problem != null) return;
@@ -50,12 +45,10 @@ namespace RailroaderScenePatcher.Railroader {
         }
     }
 
-    // Extends the native map editor's Save, dirty state, Undo/Redo and exit confirmation. Installed once per process.
     internal static class Hooks {
         const string Id = "crankyant.scene-patcher";
         static HarmonyScope harmony;
         internal static MapEditorAttachment Current;
-        // Why Save and history integration is unavailable, or null. Scene patch editing stays disabled without it.
         internal static string Error { get; private set; }
         internal static void Install() {
             if (harmony != null || Error != null) return;
@@ -80,8 +73,7 @@ namespace RailroaderScenePatcher.Railroader {
         static HarmonyMethod Method(string name) => new HarmonyMethod(typeof(Hooks), name);
         static MapEditorAttachment For(object mapEditor) { var current = Current; return current != null && ReferenceEquals(current.MapEditor, mapEditor) ? current : null; }
         static MapEditorAttachment ForManager(object manager) { var current = Current; return current != null && ReferenceEquals(current.Manager, manager) ? current : null; }
-        // Runs before the native map write. A refusal the Save click did not catch first, and a failing patcher write, abort the
-        // Save and reach the native Save Failed alert.
+        // Fallback guard before native map write for refusals/errors not caught at the Save click.
         static void BeforeSave(object __instance) {
             var current = For(__instance);
             if (current == null) return;
@@ -115,7 +107,7 @@ namespace RailroaderScenePatcher.Railroader {
             var current = ForManager(__instance);
             if (current != null) {
                 current.EndHistoryExecution(__exception);
-                // Native Undo and Redo rebuild the chrome before the history identity is settled here.
+                // Native Undo/Redo refreshes chrome before our history identity settles.
                 current.RefreshChrome();
                 if (__exception != null) current.Fault.Fail(EditingFailure.HistoryError, PatcherLog.Reason(__exception, useBaseException: true), current.FileLabel);
                 try { PatcherLog.Debug(() => "Map Editor Undo or Redo step for " + current.FileLabel + (__exception == null ? "" : " with error " + PatcherLog.Reason(__exception, useBaseException: true)) + "; still to save: " + current.Outstanding() + (current.Session.IncompleteOperation == null ? "" : "; incomplete: " + current.Session.IncompleteOperation)); }
@@ -123,7 +115,7 @@ namespace RailroaderScenePatcher.Railroader {
             }
             return __exception;
         }
-        // Replaces the native exit confirmation only while work is outstanding, with the same Cancel and Exit choices.
+        // Intercept native exit confirmation only while patcher or native work is outstanding.
         static bool BeforeConfirmExit() {
             var current = Current;
             if (current == null) return true;
@@ -140,7 +132,7 @@ namespace RailroaderScenePatcher.Railroader {
         }
     }
 
-    // Intercepts StateManager.RelaunchEditorWithMap so reload requests pass through Scene Patcher's confirmation.
+    // Intercept StateManager.RelaunchEditorWithMap so reload confirms unsaved patch work.
     internal static class MapEditorReloadHook {
         const string Id = "crankyant.scene-patcher.reload";
         static HarmonyScope harmony;

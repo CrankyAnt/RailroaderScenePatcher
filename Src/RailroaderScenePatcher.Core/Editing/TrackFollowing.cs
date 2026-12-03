@@ -7,7 +7,6 @@ using System;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // The explicitly selected track of a track-following placement: a location on one segment, or one endpoint node.
     public sealed class TrackAnchor {
         TrackAnchor(TrackLocation location, string node) { Location = location; Node = node; }
         public static TrackAnchor At(TrackLocation location) => new TrackAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
@@ -15,25 +14,18 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (String.IsNullOrWhiteSpace(node)) throw new ArgumentException("An endpoint anchor needs a node ID", nameof(node));
             return new TrackAnchor(null, node);
         }
-        // Null for an endpoint anchor.
         public TrackLocation Location { get; }
-        // Null for a segment-location anchor.
         public string Node { get; }
         internal static bool Same(TrackAnchor a, TrackAnchor b) =>
             a == null ? b == null : b != null && a.Node == b.Node && TrackLocation.Same(a.Location, b.Location);
         public override string ToString() => Node != null ? "node:" + Node : Location.ToString();
-        // The anchor as the panel, the log and the Changes tab name it: a node by its ID, a location as every binding
-        // reads, "S9728 / a / 74.436".
         public string Display => Node != null ? "node " + Node : Location.Display;
     }
-    // The native pose of a track anchor in map coordinates: the position and the track direction as a quaternion.
     public sealed class TrackPose {
         public TrackPose(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
         public double[] Position { get; }
         public double[] Rotation { get; }
     }
-    // A placement relative to an explicitly selected track or endpoint. The offset is expressed in the track's frame;
-    // the rotation is applied after the track's rotation. The absolute placement follows the anchor whenever it is evaluated.
     public sealed class TrackFollowing {
         public TrackFollowing(TrackAnchor anchor, double[] offset, double[] rotation) {
             Anchor = anchor ?? throw new ArgumentNullException(nameof(anchor)); Offset = offset; Rotation = rotation;
@@ -41,7 +33,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public TrackAnchor Anchor { get; }
         public double[] Offset { get; }
         public double[] Rotation { get; }
-        // The absolute placement for the anchor's current native pose.
         public Placement Evaluate(TrackPose track) {
             if (track?.Position == null || track.Rotation == null || track.Position.Length != 3 || track.Rotation.Length != 4
                 || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v)) || QuaternionMath.Length(track.Rotation) == 0)
@@ -51,7 +42,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             var position = new[] { track.Position[0] + turned[0], track.Position[1] + turned[1], track.Position[2] + turned[2] };
             return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(frame, Rotation))) { Following = this };
         }
-        // The relative placement that keeps an absolute placement at the anchor's current native pose.
         public static TrackFollowing Relative(TrackAnchor anchor, TrackPose track, double[] position, double[] rotation) {
             if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
             var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
@@ -61,7 +51,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool Same(TrackFollowing a, TrackFollowing b) =>
             a == null ? b == null : b != null && TrackAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
     }
-    // A scene that reports native track poses and nearest track locations from map positions.
     public interface ITrackPoseScene {
         TrackPose TrackPose(TrackAnchor anchor);
         TrackLocation TrackAt(double[] position);

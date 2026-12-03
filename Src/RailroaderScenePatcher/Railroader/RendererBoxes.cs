@@ -11,39 +11,28 @@ using RailroaderScenePatcher.World;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader {
-    // Where a renderer's own box came from, as the frame check names it.
     enum OwnBoxSource { None, MeshPoints, MeshBounds, BatchPoints, BatchNotReadable, BatchUnavailable }
 
-    // The own box of each renderer in the world: the box that follows its mesh's points (BoxAlongBuilder), so a mesh
-    // built along a curve in axes of its own, such as a crossing pad, or a static-batched part, is framed along what it
-    // shows; the box of its mesh's bounds where the points cannot be read. Points are read within the overlay's share
-    // of each frame: a mesh's points are taken in parts of PartSize, and the one bulk read of a mesh's point list only
-    // as the first read of a frame, so the first view of an area builds up over some frames instead of stuttering.
+    // Computes mesh-fitted OBBs within the per-frame ReadBudget by slicing vertex reads into PartSize chunks.
     sealed class RendererBoxes {
-        // Points per part of a read.
         const int PartSize = 4096;
-        // Points of combined static-batch meshes kept at most: the oldest are let go beyond it.
         const int KeptBatchPoints = 2000000;
         readonly ReadBudget budget;
         public RendererBoxes(ReadBudget budget) { this.budget = budget ?? throw new ArgumentNullException(nameof(budget)); }
 
-        // What a mesh's box was read for: a mesh built again, such as a crossing pad's along a changed curve, is read
-        // again when its point count or bounds differ. A rebuild that keeps both is not seen.
+        // Re-reads mesh when vertexCount or bounds change (MeshStamp).
         readonly struct MeshStamp : IEquatable<MeshStamp> {
             public MeshStamp(Mesh mesh) { Points = mesh.vertexCount; Bounds = mesh.bounds; }
             public int Points { get; }
             public Bounds Bounds { get; }
             public bool Equals(MeshStamp other) => Points == other.Points && Bounds == other.Bounds;
         }
-        // The box that follows a mesh's or a part's points, in its own space, or the read still under way; null
-        // corners where the points cannot be read.
         sealed class FittedBox {
             public MeshStamp Stamp;
             public WorldPoint[] LocalCorners;
             public OwnBoxSource Source;
             public PointsRead Pending;
         }
-        // A read of points part by part: the ranges of a point list, each point carried by a matrix, into a builder.
         sealed class PointsRead {
             public Vector3[] Points;
             public List<KeyValuePair<int, int>> Ranges;
@@ -71,12 +60,10 @@ namespace RailroaderScenePatcher.Railroader {
         }
         readonly Dictionary<Mesh, FittedBox> meshes = new Dictionary<Mesh, FittedBox>();
         readonly Dictionary<Renderer, FittedBox> parts = new Dictionary<Renderer, FittedBox>();
-        // The point list of each combined static-batch mesh, read once for all its parts, oldest first.
         readonly Dictionary<Mesh, Vector3[]> batchPoints = new Dictionary<Mesh, Vector3[]>();
         readonly List<Mesh> batchOrder = new List<Mesh>();
 
-        // The transform that places a static-batched renderer's combined mesh is internal in UnityEngine.CoreModule.
-        // Without it static-batched parts are framed by their world boxes.
+        // Renderer.staticBatchRootTransform is internal in UnityEngine.CoreModule; falls back to world bounds if missing.
         static readonly PropertyInfo batchRoot = typeof(Renderer).GetProperty("staticBatchRootTransform", HarmonyHost.AllFlags);
         static bool unavailableSaid, notReadableSaid;
         static void Unavailable(Renderer renderer, string reason) {
@@ -91,8 +78,7 @@ namespace RailroaderScenePatcher.Railroader {
         }
         static bool Expected(Exception e) => e is UnityException || e is MissingReferenceException || e is TargetInvocationException || e is ArgumentException || e is InvalidCastException;
 
-        // A renderer's own box in the world and where it came from. False while its points are still being read; the
-        // object then waits, as for a renderer whose kind is not read yet.
+        // Returns false while budgeted vertex reads are still pending.
         public bool Own(Renderer renderer, out WorldPoint[] corners, out OwnBoxSource source) {
             corners = null; source = OwnBoxSource.None;
             if (renderer is MeshRenderer meshRenderer) {
@@ -101,8 +87,7 @@ namespace RailroaderScenePatcher.Railroader {
                 if (renderer.isPartOfStaticBatch) {
                     if (mesh == null) return true;
                     if (!parts.TryGetValue(renderer, out var part)) {
-                        // The part is placed in the world by the renderer's world box, which only a renderer that
-                        // shows has: one that does not show yet is read once it shows.
+                        // Static-batched parts use Renderer.bounds for placement, so defer until the renderer is active.
                         if (!renderer.enabled || !renderer.gameObject.activeInHierarchy) return true;
                         part = StartPart(meshRenderer, mesh);
                         if (part == null) return false;
@@ -135,8 +120,6 @@ namespace RailroaderScenePatcher.Railroader {
             }
             return true;
         }
-        // A read of a mesh's points in its own space, where its own axes stand in for the object's. Null when the bulk
-        // read of the point list has to wait for the next frame.
         FittedBox StartMesh(Mesh mesh, MeshStamp stamp) {
             var entry = new FittedBox { Stamp = stamp };
             try {
@@ -148,8 +131,6 @@ namespace RailroaderScenePatcher.Railroader {
             } catch (Exception e) when (Expected(e)) { entry.Pending = null; }
             return entry;
         }
-        // A read of a static-batched renderer's own submeshes in the combined mesh, carried into the world by the
-        // batch root where there is one. Null when the bulk read of the combined mesh's points has to wait.
         FittedBox StartPart(MeshRenderer renderer, Mesh combined) {
             var part = new FittedBox();
             if (batchRoot == null) {
@@ -181,7 +162,6 @@ namespace RailroaderScenePatcher.Railroader {
             } catch (Exception e) when (Expected(e)) { part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null; }
             return part;
         }
-        // Reads the next parts of a pending read within the frame's share. True once the box is known.
         bool Finish(FittedBox entry, Renderer part) {
             var read = entry.Pending;
             if (read == null) return true;
@@ -194,8 +174,7 @@ namespace RailroaderScenePatcher.Railroader {
                 entry.Pending = null;
                 if (box == null) { entry.LocalCorners = null; return true; }
                 if (part == null) { entry.LocalCorners = box; return true; }
-                // The part's points are moved so that their world-aligned box stands where the renderer's world box
-                // stands now, and kept in its object's own space, so the box follows a patcher move.
+                // Align batched OBB to current Renderer.bounds and store in local space so it follows patcher moves.
                 var shift = read.Reach.HasValue ? part.bounds.center - read.Reach.Value.center : Vector3.zero;
                 entry.LocalCorners = ToWorld(box.Select(p => new WorldPoint(p.X + shift.x, p.Y + shift.y, p.Z + shift.z)).ToArray(), part.transform.worldToLocalMatrix);
             } catch (Exception e) when (Expected(e)) {
@@ -219,8 +198,7 @@ namespace RailroaderScenePatcher.Railroader {
             }
             return world;
         }
-        // A renderer's box in its own space and the matrix to the world. The mesh gives it whether or not the renderer
-        // shows now; a static batch has no own mesh any more. False when neither is known.
+        // Mesh bounds work while hidden; static-batched renderers have no own mesh.
         static bool LocalBox(Renderer renderer, out Bounds local, out Matrix4x4 matrix) {
             local = default; matrix = renderer.localToWorldMatrix;
             if (renderer is SkinnedMeshRenderer skinned) { local = skinned.localBounds; matrix = (skinned.rootBone != null ? skinned.rootBone : skinned.transform).localToWorldMatrix; return true; }
@@ -240,7 +218,6 @@ namespace RailroaderScenePatcher.Railroader {
                 default: return "not available";
             }
         }
-        // Lets go of what is kept for destroyed meshes and renderers.
         public void Prune() {
             foreach (var gone in meshes.Keys.Where(key => key == null).ToArray()) meshes.Remove(gone);
             foreach (var gone in parts.Keys.Where(key => key == null).ToArray()) parts.Remove(gone);

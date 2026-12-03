@@ -11,7 +11,9 @@ using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Families {
-    // Registry of all Mod family modules for NativeInventory observation and EntryPoint capability wiring.
+    /// <summary>
+    /// Central registry of all <see cref="ModFamily"/> modules for inventory observation and capability wiring.
+    /// </summary>
     internal static class ModFamilyRegistry {
         static readonly ModFamily[] Families = {
             new LocationSignFamily(),
@@ -34,11 +36,14 @@ namespace RailroaderScenePatcher.Families {
 
         static readonly Dictionary<FamilyId, ModFamily> ById = Families.ToDictionary(family => family.FamilyId);
 
+        /// <summary>Looks up a registered family descriptor by its <see cref="FamilyId"/>.</summary>
         internal static bool TryGet(FamilyId familyId, out ModFamily family) => ById.TryGetValue(familyId, out family);
 
+        /// <summary>Registers families marked <see cref="ModFamily.RegisterEarly"/> before world terrain setup.</summary>
         internal static IReadOnlyList<SceneTargetHandler> RegisterEarlyCapabilities(FamilyRegistrationContext context) =>
             Register(Families.Where(family => family.RegisterEarly), context);
 
+        /// <summary>Initializes terrain and ground-mask support and registers remaining world families.</summary>
         internal static IReadOnlyList<SceneTargetHandler> RegisterWorldCapabilities(FamilyRegistrationContext context) {
             try { context.TerrainWorld = new NativeTerrainWorld(); }
             catch { context.TerrainWorld = null; }

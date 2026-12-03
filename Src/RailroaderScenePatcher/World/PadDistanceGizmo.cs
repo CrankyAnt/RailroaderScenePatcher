@@ -10,8 +10,7 @@ using UI.Gizmos;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // The distance gizmo of a crossing pad: the native move gizmo, standing on the pad's track location, that moves along
-    // the entered segment. Only its move handles along the track and in the ground plane take a drag.
+    // Restricts the native move gizmo to track-along and ground-plane handles for crossing pad distance drags.
     [DefaultExecutionOrder(-10000)]
     public sealed class PadDistanceGizmo : SceneGizmoBase {
         const string HookId = "CrankyAnt.ScenePatcher.PadDistanceGizmo";

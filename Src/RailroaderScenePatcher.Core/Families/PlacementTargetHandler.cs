@@ -8,9 +8,11 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // Shared lifecycle base for placement-and-activity scene target families backed by ITargetWorld<TObservation>:
-    // resolves by component/structure, enforces disable refusals, applies enable-first/place/disable-last with
-    // ground-mask tracking, verifies placement/activity plus family invariants, and restores captured snapshots.
+    /// <summary>
+    /// Shared lifecycle base for placement-and-activity families backed by <see cref="ITargetWorld{TObservation}"/>.
+    /// Resolves targets by component and structure, enforces disable refusals, applies placement and activity
+    /// with ground-mask tracking, verifies post-mutation invariants, and restores captured snapshots.
+    /// </summary>
     public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler {
         protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null) : base(masks) {
             World = world ?? throw new ArgumentNullException(nameof(world));
@@ -88,7 +90,9 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
+        /// <summary>Verifies family-specific invariants after apply or restore; returns a mismatch reason or null.</summary>
         protected virtual string VerifyExtra(object target, TObservation before, TObservation after, bool restoring) => null;
+        /// <summary>Checks whether <paramref name="current"/> can still be safely restored to <paramref name="captured"/>.</summary>
         protected virtual bool CanRestore(TObservation current, TObservation captured) => true;
 
         public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, (TObservation)snapshot));

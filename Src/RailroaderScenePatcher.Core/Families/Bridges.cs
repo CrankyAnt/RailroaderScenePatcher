@@ -8,29 +8,23 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // One collider in a bridge hierarchy, observed with copied values.
     public sealed class ColliderState {
         public ColliderState(string id, string shape, bool enabled, bool chainActive, bool activeInHierarchy,
             IEnumerable<double> rootPosition, IEnumerable<double> rootRotation, bool boundsFollow) {
             Id = id ?? throw new ArgumentNullException(nameof(id)); Shape = shape ?? ""; Enabled = enabled; ChainActive = chainActive;
             ActiveInHierarchy = activeInHierarchy; RootPosition = rootPosition.ToArray(); RootRotation = rootRotation.ToArray(); BoundsFollow = boundsFollow;
         }
-        // Stable for the loaded object: hierarchy path below the bridge root, collider type and instance.
         public string Id { get; }
-        // Type and shape properties that a placement or activity change must not alter.
         public string Shape { get; }
         public bool Enabled { get; }
-        // Every object from the collider up to, but excluding, the bridge root is active.
+        // True when every object from the collider up to (excluding) the bridge root is active.
         public bool ChainActive { get; }
         public bool ActiveInHierarchy { get; }
-        // Placement relative to the bridge root.
         public IReadOnlyList<double> RootPosition { get; }
         public IReadOnlyList<double> RootRotation { get; }
-        // The physics shape agrees with the collider's transform after synchronisation.
         public bool BoundsFollow { get; }
     }
 
-    // A bridge root, its colliders and a description of the separate track-owned scenery beside it.
     public sealed class BridgeObservation {
         public BridgeObservation(ObjectState root, bool activeInHierarchy, IEnumerable<ColliderState> colliders, string separateScenery) {
             Root = root ?? throw new ArgumentNullException(nameof(root)); ActiveInHierarchy = activeInHierarchy;
@@ -42,11 +36,10 @@ namespace RailroaderScenePatcher.Core.Families {
         public string SeparateScenery { get; }
     }
 
-    // Places and enables or disables a bridge root together with its colliders. Separate track-owned
-    // scenery, such as generated trestles, is never part of the moved hierarchy and must stay unchanged.
+    // Moves/toggles bridge root and colliders while verifying separate track-owned scenery (trestles) stays untouched.
     public sealed class BridgeScene : PlacementTargetHandler<BridgeObservation> {
         public const string Structure = "bridge-colliders-v1";
-        // The collider layout first observed for each bridge in this load: the invariant every application keeps.
+        // First-observed collider layout in this load; every edit must preserve it.
         readonly Dictionary<object, BridgeObservation> reference = new Dictionary<object, BridgeObservation>();
 
         public BridgeScene(ITargetWorld<BridgeObservation> world, Capability capability, GroundMasks masks = null)
@@ -86,7 +79,6 @@ namespace RailroaderScenePatcher.Core.Families {
                 ?? (after.SeparateScenery == before.SeparateScenery ? null : "separate track-owned scenery changed");
         }
 
-        // Collider identities, shapes, enabled flags, root-relative placements and physics agreement.
         static string Layout(BridgeObservation expected, BridgeObservation current) {
             if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "collider identities changed";
             for (var i = 0; i < expected.Colliders.Count; i++) {
@@ -99,7 +91,7 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
-        // Collider activity follows the root; the activity below the root belongs to native construction control.
+        // Sub-root ChainActive belongs to native construction control and must not change.
         static string Activity(BridgeObservation before, BridgeObservation after) {
             for (var i = 0; i < after.Colliders.Count && i < before.Colliders.Count; i++) {
                 var a = before.Colliders[i]; var b = after.Colliders[i];

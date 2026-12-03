@@ -146,7 +146,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
     }
 
-    // A component in an inspected hierarchy, or an object that refers to it.
     public sealed class HierarchyReference {
         public HierarchyReference(TargetIdentity target, string before = "", string after = "", string field = null, string componentState = null) {
             Target = target; Before = before; After = after; Field = field; ComponentState = componentState;
@@ -156,7 +155,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public string Before { get; }
         public string After { get; }
         public string Field { get; }
-        // Empty for an ordinary component, null for a reference that keeps its own line.
+        // Empty for an ordinary component; null for a reference that keeps its own line.
         public string ComponentState { get; }
         internal JArray Fingerprint => new JArray(Target.Text, Before, After, Field, ComponentState);
 
@@ -189,7 +188,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
     }
 
-    // A scan captures the reference and the result of its lookup before a panel renders either.
     public sealed class ObservedReference {
         ObservedReference(string caption, ReferenceStatus status) { Caption = caption; Status = status; }
 

@@ -8,7 +8,6 @@ using RailroaderScenePatcher.World;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Shared Unity scene hierarchy lookup and component helpers across Mod families and inspection.
     internal static class SceneHierarchy {
         internal static bool Loaded(GameObject go) => go != null && go.scene.IsValid() && go.scene.isLoaded;
         internal static bool Loaded(Component c) => c != null && Loaded(c.gameObject);
@@ -18,8 +17,7 @@ namespace RailroaderScenePatcher.Session {
         internal static Component Get(GameObject go, string type) =>
             go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);
 
-        // A mod object with an object name of its own, such as a duplicated spawn point's teleport name, stands in the
-        // path under the name its target path gives it, so it and the objects below it keep their identity.
+        // Use TargetPath name for renamed mod objects (e.g. spawn points with teleport names) so hierarchy identity holds.
         internal static string PathOf(Transform t) =>
             t.parent == null ? ModObjectWorld.PathName(t) : PathOf(t.parent) + "/" + ModObjectWorld.PathName(t);
 
@@ -32,7 +30,6 @@ namespace RailroaderScenePatcher.Session {
             return (float)value;
         }
 
-        // Converts map coordinates to scene coordinates with unit-quaternion and round-trip verification, then writes the transform.
         internal static void WritePlacement(Transform transform, double[] position, double[] rotation, bool floatingOriginOnly, bool requireSharedWhenMoving = false) {
             var map = new Vector3(Checked(position[0]), Checked(position[1]), Checked(position[2]));
             var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
@@ -47,9 +44,7 @@ namespace RailroaderScenePatcher.Session {
             transform.SetPositionAndRotation(scene, q);
         }
 
-        // The loaded objects at a scene and path. The walk goes down from the roots of the scenes of that name and follows
-        // only the children whose name continues the path, so its cost follows the path and not the size of the scene.
-        // A name may hold a slash; each child is therefore matched against the rest of the path, not against a segment.
+        // Walk down from scene roots matching remaining path prefix so names containing '/' resolve in O(depth).
         internal static IReadOnlyList<GameObject> LoadedAt(string scene, string path) {
             var found = new List<GameObject>();
             var listed = false;
@@ -71,8 +66,7 @@ namespace RailroaderScenePatcher.Session {
             for (var i = 0; i < transform.childCount; i++) Descend(transform.GetChild(i), below, found);
         }
 
-        // A scene the scene manager does not list, such as the one of objects kept across loads: every loaded object is
-        // walked and its path built, so one walk serves every question asked in the same frame.
+        // Per-frame index for scenes outside SceneManager (e.g. DontDestroyOnLoad).
         static Dictionary<string, List<GameObject>> located;
         static int locatedFrame = -1;
 

@@ -20,16 +20,11 @@ namespace RailroaderScenePatcher.World {
         internal SceneObservation Observation { get; }
         internal Vector3[] Points { get; }
         internal Vector3[] ControlPoints { get; }
-        // A path of straight pieces in map coordinates that the marking draws as a ribbon, such as the track a car cut
-        // stands on; null for every other candidate.
         internal Vector3[] Path { get; }
         internal string Details { get; }
         internal Vector3 Position => Points[Points.Length / 2];
-        // The objects below the candidate's object whose renderers make up its frame, such as the crossbucks and pad of
-        // one crossing without signals where several crossings share their crossing object; null for all of them.
         internal IReadOnlyList<GameObject> Parts { get; }
-        // The parts that lie on their track, such as a crossing pad, whose boxes are framed whole and not cut off where
-        // they meet the ground; null for none.
+        // Parts lying on track (e.g. crossing pads) whose boxes are not clipped at the ground.
         internal IReadOnlyList<GameObject> UncutParts { get; }
 
         internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation observation = null, Vector3[] controlPoints = null, Vector3[] path = null, IReadOnlyList<GameObject> parts = null, IReadOnlyList<GameObject> uncutParts = null) {
@@ -45,13 +40,10 @@ namespace RailroaderScenePatcher.World {
 
     internal sealed class SpatialSelectionScene : ISelectionScene {
         readonly IInspectionScene inventory;
-        // The entries of the inventory snapshot, or null. With them the scene objects offered for a choice are the
-        // snapshot's observations and no discovery runs for a choice; confirming reads the chosen object itself.
+        // When entries are provided, choices offer the snapshot without re-discovering; confirming still reads the live object.
         readonly Func<IReadOnlyList<SceneObservation>> entries;
         internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null) { this.inventory = inventory; this.entries = entries; }
-        // Every current candidate of one identity. A scene object is resolved by its path and observed now, so two
-        // objects at one path are both returned and an object that is gone or no longer observed is not. A scene that
-        // cannot observe one object, and a track identity, read every candidate of the kind.
+        // Re-observes scene objects by path so duplicate paths are returned and destroyed/ineligible ones are dropped.
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
             if (identity.Kind != SelectionKind.SceneObject || !inventory.CanObserveSingle) return Discover(identity.Kind);
             var found = new List<SelectionCandidate>();
@@ -81,8 +73,7 @@ namespace RailroaderScenePatcher.World {
         internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind, bool inspectOnly = false) {
             if (kind == SelectionKind.SceneObject) {
                 var snapshot = entries?.Invoke();
-                // The crossing object of a crossing without signals can be inspected from its complex's choice list.
-                // It is not a replacement target picked in the world.
+                // Unprotected crossing objects are only offered via their complex choice list, not picked standalone in the world.
                 foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
                     if (inspectOnly || !NativeSceneObjects.OfferedOnlyByGroup(observation)) yield return Observe(observation);
                 yield break;
@@ -97,7 +88,6 @@ namespace RailroaderScenePatcher.World {
             }
         }
 
-        // The loaded segment or node with this ID, or null.
         internal static object Member(SelectionIdentity identity) {
             var graph = Graph.Shared;
             if (graph == null) return null;
@@ -110,7 +100,6 @@ namespace RailroaderScenePatcher.World {
             foreach (var node in graph.Nodes) if (node != null && node.id == identity.Identifier) return node;
             return null;
         }
-        // One segment or node of the track graph as a candidate with its current geometry, or null without an ID.
         internal static SpatialCandidate Of(SelectionKind kind, object member) {
             if (member == null) return null;
             if (kind == SelectionKind.TrackNode) {
@@ -166,19 +155,13 @@ namespace RailroaderScenePatcher.World {
         readonly SelectionSession session;
         SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
         SpatialCandidate source;
-        // The confirmed target, kept for its world marking. The confirmation itself knows the inventory entry it was
-        // confirmed for.
         SpatialCandidate confirmedMark;
-        // The track element the inspected object follows, and the object. Its marking is rebuilt from the element
-        // itself a few times a second, so it moves with the track; the element is looked up once.
+        // Throttled rebuild of the followed track element so its mark tracks graph edits without per-frame lookups.
         SelectionIdentity followed;
         object followedFor, followedMember;
         SpatialCandidate followedMark;
         int followedAt;
         bool followedMissing;
-        // What the inspected object is bound to now, while its Connections tab is open: the track elements of its
-        // current binding, native or set by a patch. Their markings are rebuilt from the graph elements a few times a
-        // second, as the followed track's is.
         SelectionIdentity[] bound = new SelectionIdentity[0];
         object boundFor;
         object[] boundMembers;
@@ -207,15 +190,14 @@ namespace RailroaderScenePatcher.World {
                 if (followedMember == null) followedMember = SpatialSelectionScene.Member(followed);
                 followedMark = followedMember == null ? null : SpatialSelectionScene.Of(followed.Kind, followedMember);
             } catch { followedMark = null; }
-            // An element that is not in the graph is not searched for again until the relation is read again.
+            // Avoid re-searching missing graph elements until the relation is reassigned.
             if (followedMark == null) followedMissing = true;
             followedAt = Time.frameCount;
             return followedMark;
         }
         internal PendingSelection Pending => session.Pending;
         internal WorldPickShield WorldInput => session.WorldInput;
-        // The last confirmation, until a later choice is cancelled: after Cancel nothing is chosen, so the panel shows no
-        // earlier target as confirmed beside fields that were cleared.
+        // Suppress earlier confirmation after Cancel so cleared fields do not show a stale confirmed target.
         bool withdrawn;
         internal ConfirmedSelection Confirmed => withdrawn ? null : session.Confirmed;
 
@@ -223,23 +205,18 @@ namespace RailroaderScenePatcher.World {
             Func<SceneObservation, ObjectMarkingGroupPiece> groupPlacement = null) {
             scene = new SpatialSelectionScene(inventory, entries);
             session = new SelectionSession(scene);
-            // The overlay decides the complexes from the inventory snapshot.
             overlay.Inventory = entries;
             overlay.GroupPlacementPiece = groupPlacement;
-            // The overlay asks which objects are inventory objects; the set follows the inventory snapshot.
             IReadOnlyList<SceneObservation> known = null; HashSet<object> handles = null; var counted = -1;
             overlay.IsInventory = go => {
                 var now = entries?.Invoke();
                 if (now == null) return false;
-                // The set is built again when the snapshot is another one or has another number of entries; that
-                // number is kept beside the set, because two entries of one object make the set smaller than the list.
+                // Rebuild handle set when the snapshot instance or count changes (multiple entries can share one GameObject).
                 if (!ReferenceEquals(now, known) || handles == null || counted != now.Count) { known = now; counted = now.Count; handles = new HashSet<object>(now.Select(e => e.Handle)); }
                 return handles.Contains(go);
             };
         }
 
-        // The candidates a choice shows and offers: every candidate of its kind with a usable position, less those a
-        // patch could not name when the choice is for a scene patch file (SelectionOffers).
         SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly) {
             var all = scene.Scan(kind, inspectOnly).Where(c => c.Points.Length != 0).ToArray();
             if (inspectOnly) return all;
@@ -268,15 +245,14 @@ namespace RailroaderScenePatcher.World {
             lastPointer = null;
             candidates = current;
             source = newSource;
-            // A choice for the same object keeps that object's confirmed relation in view, so the track it follows
-            // stays green beside the blue candidate. A choice for another object starts without one.
+            // Keep confirmed mark visible when opening a choice for the same object; clear it for a different object.
             if (!ConfirmedFor(origin)) confirmedMark = null;
         }
 
         internal void Pick(Vector2 pointer, IReadOnlyList<Rect> covered) {
             var pending = Pending;
             if (pending == null || pending.InspectOnly) return;
-            // A UI click never replaces the pending offers, even if input bounds changed this frame.
+            // Ignore clicks over UI even if bounds shifted this frame.
             if (covered.Any(rect => rect.Contains(pointer)) || (pending.ListOpen && overlay.OverChoiceChrome(pointer))) return;
             var camera = Camera.main;
             if (camera == null) {
@@ -284,7 +260,7 @@ namespace RailroaderScenePatcher.World {
                 return;
             }
             var pick = ResolvePick(pending, camera, pointer, covered);
-            // A click that met nothing offered may have met the slot's current binding, which the choice leaves out.
+            // A click matching nothing offered may have hit the slot's excluded current binding.
             var bound = pick.Hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
             AcceptPick(pending, pointer, pick, bound);
         }
@@ -329,10 +305,7 @@ namespace RailroaderScenePatcher.World {
             overlay.PlaceChoiceListAt(pointer);
             pending.Offer(pick.Hits, pick.IsCrossingSetup, bound);
         }
-        // The pointer of the last click that offered candidates, in GUI coordinates.
         Vector2? lastPointer;
-        // The point of a confirmed track segment nearest to the click that offered it, in map coordinates: where on the
-        // track the click was. Null for a candidate without a curve or without a click.
         internal Vector3? ClickedPoint(SpatialCandidate candidate) {
             var camera = Camera.main;
             if (candidate?.ControlPoints == null || candidate.ControlPoints.Length != 4 || lastPointer == null || camera == null) return null;
@@ -344,7 +317,7 @@ namespace RailroaderScenePatcher.World {
                 var point = s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3;
                 var screen = camera.WorldToScreenPoint(SceneCoordinates.ToScene(point, origin));
                 if (screen.z <= 0) continue;
-                // GUI coordinates run down from the top of the screen.
+                // IMGUI Y runs top-down.
                 var gui = new Vector2(screen.x, Screen.height - screen.y);
                 var distance = (gui - lastPointer.Value).sqrMagnitude;
                 if (distance < nearest) { nearest = distance; best = point; }
@@ -377,10 +350,8 @@ namespace RailroaderScenePatcher.World {
             ClearMarks();
         }
 
-        // An edit used the confirmed target: nothing is confirmed any more, and its marking goes.
         internal void Consume() { session.Consume(); confirmedMark = null; }
         internal void Inspect(SceneObservation entry) { if (session.Inspect(entry?.Handle, IdentityOf(entry))) confirmedMark = null; }
-        // Whether the confirmed choice belongs to this inventory entry, and not to another entry of the same object.
         internal bool ConfirmedFor(SceneObservation entry) => entry != null && Confirmed?.AppliesTo(entry.Handle, IdentityOf(entry)) == true;
         bool ConfirmedFor(SelectionCandidate choice) => choice != null && Confirmed?.AppliesTo(choice.Handle, choice.Identity) == true;
         static SelectionIdentity IdentityOf(SceneObservation entry) {
@@ -388,7 +359,6 @@ namespace RailroaderScenePatcher.World {
             return target == null || new[] { target.Scene, target.Path, target.Component }.Any(String.IsNullOrWhiteSpace) ? null : SelectionIdentity.SceneObject(target);
         }
 
-        // The surface under the objects may have changed; their frames are cut at it anew.
         internal void ClearSurface() { overlay.ClearSurface(); }
 
         internal void Release() {
@@ -409,21 +379,16 @@ namespace RailroaderScenePatcher.World {
             if (Pending?.ListOpen == true) overlay.DrawChoiceScrollbar();
         }
 
-        // trackPoint is the inspected starter placement marker's track point in map coordinates, or null; cut is the track
-        // its car cut stands on from that point back, in map coordinates, or null.
-        // node is the crossing node the outliner has selected while no object is inspected, framed as the inspected object is.
-        // ends is the segment the binding fields name with its two ends while a binding field is edited, or null.
         internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, Texture2D backing, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null, CoverageRoutes routes = null) {
             if (Event.current.type != EventType.Repaint || (Pending == null && inspected == null && node == null)) return;
             var camera = Camera.main;
             if (camera == null) return;
             var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
-            // The confirmed relation belongs to the object it was chosen for, and is not the inspected object itself.
+            // Only show confirmed relation for the object it was chosen for, never as the inspected object itself.
             var confirmed = Confirmed;
             var relation = confirmed?.Source != null && ConfirmedFor(inspected) && confirmedMark != null &&
                 (Pending == null || ConfirmedFor(source?.Choice)) && !ReferenceEquals(confirmedMark.Choice.Handle, inspected.Handle) ? confirmedMark : null;
-            // The track point is its own marking, apart from the object's: a car placement reads that point, not the
-            // object position. Its evidence tells it from the object's own candidate.
+            // Draw trackPoint separately from the object position (car placements read the track point).
             var point = inspected != null && trackPoint != null && trackPoint.Length == 3
                 ? new SpatialCandidate(new SelectionCandidate(inspected.Handle, SelectionIdentity.SceneObject(inspected.Identity),
                     ReferenceReadout.Target(inspected.Identity, ReferenceStatus.Observed), "track point"),
@@ -434,8 +399,6 @@ namespace RailroaderScenePatcher.World {
                 inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes,
                 quietBound: CommandBand.EditsCoverage(inspected?.Identity));
         }
-        // The marking of the segment the binding fields name, rebuilt from the graph a few times a second, as the bound
-        // track's is.
         string enteredId; SpatialCandidate enteredMark; int enteredAt = -100;
         SpatialCandidate EnteredSegment(BindingEnds ends) {
             if (ends == null) return null;
@@ -447,7 +410,6 @@ namespace RailroaderScenePatcher.World {
             } catch { enteredMark = null; }
             return enteredMark;
         }
-        // The two ends of that segment as points, each named by its end.
         SpatialCandidate[] EndMarks(BindingEnds ends) {
             if (ends == null) return null;
             var identity = SelectionIdentity.Graph(SelectionKind.TrackSegment, ends.Segment);

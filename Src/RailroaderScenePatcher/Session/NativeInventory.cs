@@ -22,24 +22,21 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Reads serialized bindings and direct references, never binding/cache getters or TryApply.
+    // Reads serialized bindings and direct references, never runtime getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
         public bool CanObserveSingle => true;
         public bool CanObserveRelated => true;
         public bool SupportsHolders => true;
-        // The scene object rule's checks, for the window's reason on a map where it lists nothing. A failed read reports
-        // no checks, so the window keeps its list.
+        // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
         public IEnumerable<string> CheckedObjects() {
             try { return NativeSceneObjects.Checks(); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<string>(); }
         }
-        // Observes one component with what the last discovery learned about the rest of the scene: who references what,
-        // the graph's segments and the setup holders. A discovery sets it when that knowledge is complete.
+        // Set when a full discovery finishes with referrer, segment, and setup-holder knowledge.
         static Func<Component, string, SceneObservation> observer;
-        // The marker reference scan of the last discovery whose walk over the fields completed, or null.
+        // Marker referrer scan from the last discovery whose field walk completed.
         internal static ReferenceScan LastReferrers { get; private set; }
-        // The object itself is read now: its components, placement, activity, bindings and problems. Without a discovery so
-        // far, or when the object or its component is gone, there is no observation.
+        // Live-reads the object now; returns null before any discovery or if the object/component is gone.
         public SceneObservation Observe(object handle, TargetIdentity identity) {
             var target = handle as GameObject;
             if (target == null || observer == null || identity == null) return null;
@@ -47,17 +44,15 @@ namespace RailroaderScenePatcher.Session {
             var family = component == null ? null : NativeSceneObjects.FamilyOf(component);
             return family == null ? null : observer(component, family);
         }
-        // The object an observed object stands in: its parent, which holds a crossing pad as its crossing object.
         public object HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
         public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
-        // The observed components of the object's hierarchy, which holds the lights, gates and bells of a crossing, and
-        // for a crossing the spans this patcher owns in its scene: a coverage edit creates and removes those.
+        // Includes child components (crossing lights/gates/bells) and patcher-owned crossing spans.
         public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
             var target = handle as GameObject;
             if (target == null || observer == null) return null;
-            // An edit of a crossing can have added or removed detection spans in this frame.
+            // Crossing edits may have added or removed detection spans this frame.
             CrossingDeviceWorld.InvalidateHolders();
-            // A part's placement can change its membership and the activity of its group and siblings.
+            // Part placement changes group/sibling membership and activity.
             var root = NativeSceneObjects.MembershipRoot(target) ?? target;
             var roots = new List<GameObject> { root };
             var found = new List<SceneObservation>();
@@ -71,17 +66,13 @@ namespace RailroaderScenePatcher.Session {
                 }
             return found;
         }
-        // Whether the game shifts the object with its moving origin: it shifts the transforms registered as origin
-        // targets, with everything below them. A holder of data outside them, such as an equipment setup with its
-        // markers, stays where it is in the scene. When no target is registered at all the registration cannot be read,
-        // and every object counts as shifted, as the game's own conversion assumes.
+        // Transforms registered as WorldTransformerTarget move with the floating origin; when none are registered, assume all move.
         internal static bool MovesWithOrigin(Transform transform) {
             var targets = Helpers.WorldTransformerTargetList.Targets;
             if (targets == null || targets.Count == 0) return true;
             for (var t = transform; t != null; t = t.parent) if (targets.Contains(t)) return true;
             return false;
         }
-        // The inventory shows the object's map position and Focus moves the camera to it.
         internal static Vector3 MapPosition(Transform transform) => MapPosition(transform.position, MovesWithOrigin(transform));
         internal static Vector3 MapPosition(Vector3 scene, bool movesWithOrigin) =>
             SceneCoordinates.ToMap(scene, movesWithOrigin);
@@ -90,7 +81,6 @@ namespace RailroaderScenePatcher.Session {
         internal static Vector3 MarkPosition(Vector3 map) => SceneCoordinates.ToScene(map);
         const string Crossing = "Track.Crossings.GradeCrossingController";
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        // Whether the location sign capability is available in this load.
         readonly Func<bool> locationSignAvailable;
         internal NativeInventory(Func<bool> locationSignAvailable = null) { this.locationSignAvailable = locationSignAvailable; }
         static bool Loaded(Component c) => SceneHierarchy.Loaded(c);
@@ -112,42 +102,29 @@ namespace RailroaderScenePatcher.Session {
             if (value is UnityEngine.Object obj) { if (obj != null) yield return obj; }
             else if (value is IList list) foreach (var item in list) if (item is UnityEngine.Object element && element != null) yield return element;
         }
-        // The discovery in one piece: the stepped walk without its pauses, so both read the scene in the same order.
+        // DiscoveryWalk pauses across frames, skipping components destroyed mid-walk.
+        // whole=true runs in one pass for snapshot/single-object baseline; stepped passes keep LastReferrers intact if the walk aborts.
         public IEnumerable<SceneObservation> Discover() => Steps(locationSignAvailable, true).Where(observation => observation != null);
         public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(locationSignAvailable, false);
-        // The order and the pauses are DiscoveryWalk's: after the search for loaded components, after each component's
-        // loaded check, after each owner's fields, after each component's classification and after the graph lookup. Every
-        // observation is one further unit. A caller that pauses reads the scene at different times; a component destroyed
-        // since the search, such as a widget of a rebuilt panel, is skipped instead of failing the walk.
-        // whole is a discovery in one piece, which a snapshot is read from: single-object observation always follows it.
-        // A stepped pass reads the fields over many frames, during which components come and go; when that leaves its
-        // reference scan incomplete, every marker would read as unsupported. Such a pass still marks the snapshot stale
-        // by its own observations, and single-object observation keeps the last complete scan, so an object observed
-        // alone meanwhile is not classified by the incomplete one.
         static IEnumerable<SceneObservation> Steps(Func<bool> locationSignAvailable, bool whole) {
-            // A whole discovery reads the top scene objects again; a stepped pass reuses them while the hierarchy above them stays.
+            // Whole discovery invalidates top-object verdicts; stepped discovery reuses them while hierarchy holds.
             if (whole) NativeSceneObjects.Invalidate();
-            // A whole discovery measures the crossing detection routes afresh; a changed track node clears them anyway.
+            // Whole discovery clears cached detection routes; track node changes clear them independently.
             if (whole) CrossingDetectionTrack.Invalidate();
             CrossingDeviceWorld.InvalidateHolders();
             var incoming = new Dictionary<UnityEngine.Object, List<HierarchyReference>>(); var scanErrors = 0;
-            // A reference in a field Unity does not serialize is working state of a running manager, such as a culling or
-            // audio list: it appears and disappears when the camera moves or an object is inspected. It is runtime state.
+            // Non-serialized fields hold transient runtime manager state (culling/audio lists).
             var working = new Dictionary<UnityEngine.Object, List<HierarchyReference>>();
-            // One walk over the fields serves the dependency strings and the marker reference scan. Every field of every
-            // owner is read once; a failed read or enumeration counts as one unreadable field for the dependencies, and
-            // the marker scan applies its own relevance and fail-closed rules to the same reads.
+            // Single field walk feeds both dependency strings and marker referrer scan.
             ReferenceScan markerReferrers = null;
             string referrerError = null;
             var culled = new Dictionary<GameObject, string>();
-            // The listed objects of cullers that hide their objects now, or whose state is not known yet.
+            // Objects listed by cullers that are currently hidden or uninitialized.
             var hidden = new HashSet<GameObject>();
             var walk = TrackMarkerWorld.ReferrerWalk((owner, field, value, error) => {
                 if (error != null) { scanErrors++; return; }
-                // What this patcher's own components hold, such as the object the panel revealed last, is working state
-                // of the patcher and says nothing about the scene.
+                // Ignore references held by this patcher's own assemblies.
                 if (owner.GetType().Assembly == typeof(NativeInventory).Assembly) return;
-                // The objects a culler switches on and off by camera distance, read from the same walk over the fields.
                 if (field.Name == "gameObjects" && owner is GameObjectCuller switcher && value is IList switched)
                 {
                     var shows = false;
@@ -156,8 +133,7 @@ namespace RailroaderScenePatcher.Session {
                 }
                 try {
                     foreach (var reference in References(value)) {
-                        // A stand-in of the shared activity holds a switch's entries for an object while an explicit
-                        // disable holds it: the switch still names that object, so its dependencies stay as they were.
+                        // Unwrap switch stand-ins back to the real target object so dependencies remain unchanged.
                         var target = (UnityEngine.Object)GroupWorld.HeldThrough(reference) ?? reference;
                         var held = field.Authored ? incoming : working;
                         if (!held.TryGetValue(target, out var refs)) held.Add(target, refs = new List<HierarchyReference>());
@@ -166,38 +142,33 @@ namespace RailroaderScenePatcher.Session {
                 } catch { scanErrors++; }
             });
             HolderIndex setups = null;
-            // The loaded marker components by id, read once per discovery at the first marker that needs them. A failed
-            // read is not repeated: it is logged once and each marker shows it as an inspection note.
+            // Marker ID index built lazily once per discovery; errors logged once.
             Func<Dictionary<string, List<Component>>> markerIds = null;
             HashSet<string> segmentIds = null;
             NativeSceneObjects.RefreshPhotoMarkers();
             string graphError = null;
-            // The components of the scene, and the transforms of the top scene objects and parts, which may carry no behaviour at all.
+            // Include ListedTransforms because top scene objects and parts may carry no MonoBehaviour.
             var steps = DiscoveryWalk.Steps<Component>(() => Resources.FindObjectsOfTypeAll<MonoBehaviour>().Cast<Component>().Concat(NativeSceneObjects.ListedTransforms()), Loaded,
                 owner => {
                     if (!(owner is MonoBehaviour)) return true;
                     try { walk.Add(owner); return true; }
                     catch (Exception e) {
-                        // The walk stopped early: the dependency strings are incomplete as well.
+                        // Incomplete field walk also makes dependency strings partial.
                         referrerError = PatcherLog.Reason(e, useBaseException: true); scanErrors++; walk = null;
                         return false;
                     }
                 },
                 () => {
                     if (walk != null) markerReferrers = walk.Finish();
-                    // An object own culling took out of a culler's list for a moved part is still one that culler
-                    // switches: the walk no longer finds it in the list, so the registry adds it.
+                    // Re-include objects moved out of GameObjectCuller lists by own culling.
                     foreach (var item in GroupWorld.HandedOver()) { culled[item.Item1] = Label(item.Item2); if (!item.Item3) hidden.Add(item.Item1); }
-                    // The setups first, so the classification below never uses those of an earlier discovery.
+                    // Refresh starter setups before classifying markers below.
                     NativeSceneObjects.ReadStarters();
                     LastReferrers = referrerError == null ? markerReferrers : null;
                     setups = TrackMarkerWorld.SetupHolders();
-                    // The index is the discovery's until the patcher writes a marker ID; an observation after that reads
-                    // it again, so the other holders of an edited marker's old and new ID are named by their IDs now.
                     Dictionary<string, List<Component>> ids = null; string idsError = null; var idsAt = -1;
                     markerIds = () => {
-                        // TrackMarkerWorld.IdWrites counts every SetMarkerId, by an edit, Undo, Redo or restoration, so
-                        // the cached index lives only until the next marker ID write.
+                        // Cached marker ID index invalidates whenever TrackMarkerWorld.IdWrites increments.
                         if (ids != null && idsAt == TrackMarkerWorld.IdWrites) return ids;
                         if (idsError == null) {
                             try { idsAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
@@ -221,32 +192,25 @@ namespace RailroaderScenePatcher.Session {
         static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<bool> locationSignAvailable,
             ReferenceScan markerReferrers, string referrerError, HolderIndex setups, Dictionary<GameObject, string> culled, HashSet<GameObject> hidden, Func<Dictionary<string, List<Component>>> markerIds) {
             var go = c.gameObject; var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
-            // The segment ids of the construction controller this entry names, for its construction segment problems.
             string[] constructionIds = null;
             ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var modFamily);
-            // The object's own active flag. What a culler switches off by camera distance is no disabling; an object
-            // that is off while its culler shows its objects was switched off by the scene or by a patch.
+            // Culler-hidden objects still count as enabled unless authored or patched off.
             var enabled = AuthoredActivity.Enabled(GroupWorld.OwnActivity(go), culled.ContainsKey(go), !hidden.Contains(go));
-            // What the game reads whatever the object's activity: listed as a problem also for a disabled object.
-            // The circuits of the inspected crossing controller itself, by place, key and spans, for its detection checks.
+            // Circuit spans read from the inspected crossing controller for detection checks.
             var detection = new List<Tuple<int, string, DetectionSpan[]>>();
-            // The game enables and disables child behaviours while it runs, for example a crossing bell's audio player
-            // by distance. Which components exist is a dependency; whether each is enabled is runtime state.
+            // Child behaviour existence is a dependency; enabled state is runtime-driven (e.g. audio distance).
             var runtime = new List<string>();
             var components = go.GetComponentsInChildren<Component>(true);
             var hierarchyDependencies = new List<HierarchyReference>();
             var runtimeReferences = new List<HierarchyReference>();
-            // A crossing pad's builder generates its mesh into a container and destroys whatever is there first. The
-            // containers of every pad at or below the object count: a crossing object or a crossing controller holds pads.
+            // Pad builders replace children inside their mesh containers.
             var containers = new List<Transform>();
             foreach (var held in go.GetComponentsInChildren<TrackCurveMeshBuilder>(true))
                 try { var filled = CrossingAccess.MeshContainer(held); if (filled != null) containers.Add(filled); } catch { }
             foreach (var child in components) {
                 if (child == null) { notes.Add("Missing script in inspected hierarchy"); continue; }
                 if (child is Transform) continue;
-                // An object the game created while running is not saved with the scene: the audio pool parents its
-                // sources under a crossing bell while it is audible and takes them back when it is not, and pad
-                // generation replaces a crossing pad's mesh objects. Such a child and everything on it is runtime state.
+                // Exclude runtime-created objects (pooled audio sources, generated pad meshes) from dependencies.
                 var below = HierarchyDependencies.BelowContainer(child.transform, containers, t => t.parent);
                 if (HierarchyDependencies.IsOutput(NativeSceneObjects.Transient(child.transform, go.transform), below)) {
                     var kind = below ? "Generated pad object" : "Runtime object";
@@ -257,8 +221,7 @@ namespace RailroaderScenePatcher.Session {
                     runtimeReferences.Add(new HierarchyReference(ReferenceIdentity(child), "Runtime component ", componentState: " (runtime component)"));
                     continue;
                 }
-                // Which components exist, and who references them from an authored field, is a dependency; whether a
-                // behaviour is enabled is runtime state, so the component carries no enabled value.
+                // Authored component refs are dependencies; behaviour enabled flags are omitted as runtime state.
                 var target = ReferenceIdentity(child);
                 hierarchyDependencies.Add(new HierarchyReference(target, "Component ", componentState: ""));
                 if (incoming.TryGetValue(child, out var refs)) hierarchyDependencies.AddRange(refs);
@@ -280,17 +243,15 @@ namespace RailroaderScenePatcher.Session {
             var dependencyReferences = new List<ObservedReference>();
             string markerIdNote = null;
             IReadOnlyList<MarkerRegistration> registrations = null;
-            // The holders of a duplicate marker ID; their lines and problem follow once the object's capability is known.
             MarkerIdHolders markerHolders = null;
             if (marker != null) Read(() => {
                 var kind = markerType = Text(marker.type);
                 markerId = marker.id;
                 bindings.Add(SceneObservation.MarkerIdBinding(markerId, kind));
-                // What the game needs from this kind's binding decides whether its state is a problem; the setups say
-                // whether a new-game car placement reads it whatever its activity, and which ones do.
                 var isPad = modFamily?.IsCrossingPad == true;
+                // Starter setups determine whether inactive markers are still read by new-game car placements.
                 var reading = NativeSceneObjects.StarterReading(marker, kind, isPad);
-                // A milepost or Generic track marker that a mod placed needs the binding it got at placement.
+                // Mod-placed mileposts and generic markers require their placement binding.
                 var need = BindingRules.NeedAt(reading.Need, SceneHierarchy.PathOf(go.transform));
                 if (reading.Note != null) notes.Add(reading.Note);
                 var follower = go.GetComponent<TrackRelativePosition>();
@@ -298,12 +259,9 @@ namespace RailroaderScenePatcher.Session {
                 var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
                 markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, isPad);
-                // Every setup and car placement that reads a starter placement marker, with its cars and wreck setting.
                 bindings.AddRange(reading.Readers);
                 registrations = TrackMarkerWorld.RegistrationsOf(marker);
-                // A duplicate marker ID: every holder with its activity, and the owner of each registration under the
-                // marker ID, with the guard's holder set. Which components hold the marker ID is the discovery's; the rest
-                // is read now. These lines lead the dependencies: the first one says why the holders are listed.
+                // Lead dependencies with duplicate marker ID holders and registration owners.
                 if (markerIds != null) {
                     markerIds().TryGetValue(markerId, out var holders);
                     markerHolders = TrackMarkerWorld.HoldersOf(markerId, (holders ?? new List<Component>()).Where(Loaded)).With(registrations);
@@ -364,13 +322,10 @@ namespace RailroaderScenePatcher.Session {
                 var sets = controller.circuitSets;
                 if (sets == null) throw new InvalidOperationException("Crossing circuit sets unavailable");
                 int index = 0;
-                // The controller itself reads the spans of its circuits, under the circuit's name on its Connections tab;
-                // they are judged below (CircuitSpanChecks), once it is known whether a repair route applies. An object
-                // below the controller lists the circuits and their missing roles as before. Without the track graph the
-                // controller has one note.
+                // Controller entries check circuit spans below via CircuitSpanChecks; child entries only list circuits.
                 var own = ReferenceEquals(controller, c);
                 if (own && segmentIds == null) notes.Add(CircuitSpanProblems.Unknown(graphError));
-                // A duplicated crossing starts without a circuit, and no train triggers it until detection is added.
+                // Duplicated crossings start without circuits and will not trigger until detection is added.
                 if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0) problems.Add(CircuitSpanProblems.NoDetectionProblem());
                 foreach (var set in sets) {
                     string circuit = null;
@@ -389,7 +344,7 @@ namespace RailroaderScenePatcher.Session {
                             ReferenceIdentity(span), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, "None"));
                         if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing circuit " + index + " " + roleName, InspectionProblemKind.CrossingDetection)); continue; }
                         if (span == null) continue;
-                        // A span that cannot be read is a note of its own, so the other spans and circuits stay listed.
+                        // Keep listing remaining spans/circuits if one span fails to read.
                         try { read[role] = new DetectionSpan(span.id, StoredLocation(TrackMarkerAccess.SpanLower(span)), StoredLocation(TrackMarkerAccess.SpanUpper(span))); }
                         catch (Exception e) { read[role] = DetectionSpan.Unreadable(null, PatcherLog.Reason(e, useBaseException: true)); }
                     }
@@ -399,12 +354,12 @@ namespace RailroaderScenePatcher.Session {
             });
             if (Get(go, CullerTypes.RendererCuller) != null) dependencies.Add("Culling registration and origin-dependent position.");
             if (Get(go, SceneObjectRules.CircleMask) != null) dependencies.Add("Terrain mask registration and generated terrain/vegetation output.");
-            // A scene ground mask shapes the terrain where its object stands: families that move ground masks name their holders.
+            // Families that move ground masks report their mask holders.
             if (modFamily != null && modFamily.MovesGroundMasks) Read(() => {
                 var holders = GroundMaskWorld.Holders(go, out var flattens);
                 if (holders.Count != 0) dependencies.Add(CommandBand.GroundMaskDependency(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, modFamily.UsesGroupEnabled, modFamily.IsTopSceneObject));
             });
-            // The listed object's key, before any edit in the window can move it: where the map placed it.
+            // Capture initial target key before window edits move the object.
             Read(() => TargetKeyCache.Of(go));
             FamilyObservationDetails details = null;
             if (modFamily != null) {
@@ -426,8 +381,7 @@ namespace RailroaderScenePatcher.Session {
                 runtimeReferences.AddRange(details.RuntimeReferences);
                 if (details.ConstructionIds != null) constructionIds = details.ConstructionIds;
             }
-            // Crossing equipment and grouped objects sit under cullers that switch them off when the camera is far away.
-            // Their activity is what the scene authored; what the cullers do now is runtime state.
+            // Culling hides objects at range; report authored/group activity rather than current activeInHierarchy.
             var active = go.activeInHierarchy;
             if (modFamily?.UsesGroupEnabled == true) enabled = GroupWorld.Enabled(go);
             if (modFamily?.UsesCulledActivity == true) {
@@ -435,7 +389,7 @@ namespace RailroaderScenePatcher.Session {
                 for (var t = go.transform; t != null; t = t.parent) {
                     var switched = culled.TryGetValue(t.gameObject, out var by);
                     if (!switched && GroupWorld.SwitchesItself(t.gameObject)) { switched = true; by = GroupWorld.SimpleCullerType; }
-                    // An object that own culling switches for a moved part counts as the scene or the modder set it.
+                    // Objects switched by own culling count as authored-active.
                     chain.Add(new KeyValuePair<bool, bool>(GroupWorld.OwnActivity(t.gameObject), switched));
                     if (switched) runtime.Add("Culled by " + by + ": " + SceneHierarchy.PathOf(t) + " active=" + t.gameObject.activeSelf);
                 }
@@ -444,9 +398,7 @@ namespace RailroaderScenePatcher.Session {
             var position = go.transform.position;
             var coordinatesAvailable = false;
             Read(() => {
-                // The map position is the scene position less the origin's offset. For an object the game does not shift
-                // with its origin that difference changes with every origin move although nothing moved the object: its
-                // position is the scene position, which is its map position at the first origin.
+                // Non-origin-shifted objects report scene position directly so origin moves do not look like displacement.
                 position = MapPosition(go.transform);
                 if (!MovesWithOrigin(go.transform)) runtime.Add("Position does not move with the world origin; it is the position in the scene.");
                 coordinatesAvailable = !Single.IsNaN(position.x) && !Single.IsNaN(position.y) && !Single.IsNaN(position.z) && !Single.IsInfinity(position.x) && !Single.IsInfinity(position.y) && !Single.IsInfinity(position.z);
@@ -479,16 +431,11 @@ namespace RailroaderScenePatcher.Session {
             var displayName = details?.DisplayName;
             var padMarkerId = details?.PadMarkerId;
             string sharedPath = null;
-            // A patch names its target by scene, path and component. Where another loaded object holds those too, the
-            // target adds a key (TargetKeys): the marker ID where the object holds a track marker, else its map position,
-            // both as the game gave them (TargetKeyCache). The outliner numbers such objects by that position. Where the
-            // key names more than one of them too, an edit would be refused as not resolving uniquely: the object says
-            // so under Supported edits and offers none.
+            // Disambiguate shared-path objects via TargetKeys (marker ID or initial map position from TargetKeyCache).
             TargetIdentity keyed = null;
             double[] gamePosition = null;
             if (details?.SkipStandardSharedPathCheck != true) Read(() => {
                 var path = SceneHierarchy.PathOf(go.transform);
-                // A crossbuck that a pad marker ID identifies counts the crossbucks at its path that hold that id.
                 if (padMarkerId != null) {
                     if (only == null && structure != null) {
                         var crossbucks = NativeSceneObjects.Crossbucks(go.scene.name, path).Count(pair => pair.Value == padMarkerId);
@@ -509,8 +456,7 @@ namespace RailroaderScenePatcher.Session {
                 var shared = CommandBand.SharedPathRefusal(named);
                 if (shared != null) { structure = null; operations = CommandBand.NotEditable(shared.Detail); observationRefusal = shared; sharedPath = shared.Detail; keyed = null; }
             });
-            // What the inspection could not read or check is a note, whatever the object's activity. Of the rest, a
-            // disabled object keeps only what the game reads anyway.
+            // Notes always appear; disabled objects keep only problems the game reads regardless of activity.
             if (markerHolders != null) {
                 var repairable = CommandBand.SupportsMarkerId(structure);
                 if (markerHolders.Duplicate) {
@@ -520,18 +466,13 @@ namespace RailroaderScenePatcher.Session {
                 }
                 if (markerHolders.Problem(go, repairable, enabled: enabled && ((Behaviour)marker).enabled) is string shared) problems.Add(new InspectionProblem(shared));
             }
-            // A missing construction segment is a problem where the patcher can repair it: on the top scene object of an
-            // editable rail bridge group and on the editable Ela controller. Elsewhere its remark on the Connections tab
-            // stays, without a problem. Like any problem it is hidden while the object is switched off itself: the game's
-            // controller (a GameBehaviour) runs only while its object is active, so a disabled construction does not fail.
+            // Missing construction segments are problems only where repairable (editable rail bridges/Ela); disabled GameBehaviours do not fail.
             if (constructionIds != null)
                 connectionReferences.AddRange(constructionIds.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, segmentIds), isBinding: true)));
             var construction = CommandBand.RepairableConstructionFindings(structure, constructionIds, segmentIds, graphError);
             problems.AddRange(construction.Problems);
             if (construction.Note != null) notes.Add(construction.Note);
-            // A crossing controller's detection findings are problems where Edit circuit or Edit detection addition can
-            // repair them: on a controller whose crossing coverage is editable. Any other controller lists them as
-            // information with the reason. The checks read the current scene only.
+            // Crossing detection findings are problems only on coverage-editable controllers; others show them as info.
             var information = new List<string>();
             if (detection.Count != 0 && CircuitSpanChecks.Judges(ReferenceEquals(controller, c), structure, details?.Refusal?.Detail ?? (onlyRefusal == null ? null : EditReasons.Short(onlyRefusal)), sharedPath, out var detectionRefusal)) Read(() => {
                 IDetectionTrack track = null;
@@ -572,8 +513,7 @@ namespace RailroaderScenePatcher.Session {
             .ThenBy(group => group.Key.Component, StringComparer.Ordinal).ThenBy(group => group.Key.Before, StringComparer.Ordinal)
             .ThenBy(group => group.Key.Field, StringComparer.Ordinal).ThenBy(group => group.Key.After, StringComparer.Ordinal)
             .Select(group => group.First());
-        // A marker's binding, judged by what the game needs from its kind. A span's two locations keep Location below.
-        // A crossing pad's line also holds the length of its bound segment, which its distance counts along.
+        // Crossing pads include bound segment length alongside distance.
         static double? MarkerLocation(SerializableLocation location, BindingNeed need, bool enabled, bool followsGroup, List<string> bindings, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError, bool pad) {
             var segment = location.segmentId ?? "";
             var resolves = String.IsNullOrWhiteSpace(segment) ? false : segmentIds == null ? (bool?)null : segmentIds.Contains(segment);
@@ -588,7 +528,6 @@ namespace RailroaderScenePatcher.Session {
             if (note != null) bindings.Add("Marker binding note: " + note);
             return length;
         }
-        // The length of the loaded track segment with the ID, or null when the graph doesn't give it.
         static double? SegmentLength(string id) {
             try {
                 var lookup = TrackGraphAccess.SegmentsLookup();
@@ -596,7 +535,6 @@ namespace RailroaderScenePatcher.Session {
                 return segment == null ? (double?)null : segment.GetLength();
             } catch (Exception e) { PatcherLog.Debug("The length of track segment " + id + " is unavailable: " + PatcherLog.Reason(e)); return null; }
         }
-        // A span end as the scene stores it: segment, end and distance, without resolving it on the graph.
         static TrackLocation StoredLocation(SerializableLocation location) =>
             new TrackLocation(location.segmentId ?? "", Text(location.end).ToLowerInvariant(), location.distance);
         static void Location(SerializableLocation location, string role, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError) {
@@ -606,7 +544,6 @@ namespace RailroaderScenePatcher.Session {
             if (problem != null) problems.Add(new InspectionProblem(problem, InspectionProblemKind.SpanBinding));
             var unavailable = BindingRules.Unknown(BindingNeed.Required, true, role, segment, resolves, graphError);
             if (unavailable != null) notes.Add(unavailable);
-            // Existence is not proof that the binding names the intended track.
         }
         static string Describe(object value) => value is Component c ? Label(c) : value is GameObject go ? Label(go.transform) : Text(value);
     }

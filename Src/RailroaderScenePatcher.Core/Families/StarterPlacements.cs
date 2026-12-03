@@ -9,8 +9,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // One new-game car placement of a loaded setup: the setup's identifier and whether it is active, the placement's
-    // place among the setup's placements, the marker it holds, the cars of its cut and its wreck setting.
     public sealed class StarterCarPlacement {
         public string Setup { get; }
         public bool SetupActive { get; }
@@ -31,7 +29,6 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public enum StarterUse { None, Used, Unused }
 
-    // The car placements of every loaded setup, as one discovery read them.
     public sealed class StarterSetups {
         readonly StarterCarPlacement[] placements;
         public StarterSetups(IEnumerable<StarterCarPlacement> placements) {
@@ -47,6 +44,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var holding = placements.Where(p => ReferenceEquals(p.Marker, marker)).ToArray();
             return holding.Length == 0 ? StarterUse.None : holding.Any(p => p.SetupActive) ? StarterUse.Used : StarterUse.Unused;
         }
+        // Markers in inactive setups or shared setup holders are hidden from conflicting families unless setups failed to read.
         public string Family(object marker, string otherwise, bool sharesSetupHolder = false) {
             switch (Use(marker)) {
                 case StarterUse.Used: return StarterPlacements.Family;
@@ -99,10 +97,10 @@ namespace RailroaderScenePatcher.Core.Families {
         public double Length { get; }
     }
 
-    // The game's placement rule for a new-game car cut (TrainController.CanPlaceAt).
     public static class StarterCutRule {
         public const double Step = 1.5, CarRadius = 0.75, CarHalfWidth = 1.0, MaxVerticalSeparation = 4.0, BodyStep = 0.5;
 
+        // Mirrors TrainController.CanPlaceAt 1.5m step sampling along the cut length.
         public static IReadOnlyList<TrackLocation> Checked(IStarterPlacementWorld track, TrackLocation front, double length) {
             var found = new List<TrackLocation>();
             var at = front;
@@ -137,6 +135,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length) => Body(track, front, length, out _);
 
+        // Checks 2D horizontal capsule overlap within MaxVerticalSeparation along the placed cut body.
         static bool Blocks(IReadOnlyList<double[]> body, double[] point) {
             for (var i = 0; i < body.Count; i++) {
                 var a = body[i];
@@ -322,6 +321,7 @@ namespace RailroaderScenePatcher.Core.Families {
             }
         }
 
+        // Validates setup ownership, track resolution, and whole-cut clearance before mutating.
         public override void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
             if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings, refusalCode: RefusalCode.Starter);

@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // Side-effect-free facts about a board candidate.
     public sealed class BoardFacts {
         public BoardFacts(string scene, string path, bool sceneLoaded, bool parentsActive, bool hasCuller, bool cullerEnabled, int masks, bool maskEnabled, bool flattensHeight, string unexpectedDependency, object parent) {
             Scene = scene; Path = path; SceneLoaded = sceneLoaded; ParentsActive = parentsActive; HasCuller = hasCuller; CullerEnabled = cullerEnabled;
@@ -20,28 +19,22 @@ namespace RailroaderScenePatcher.Core.Families {
         public bool ParentsActive { get; }
         public bool HasCuller { get; }
         public bool CullerEnabled { get; }
-        // Circle map masks on the board root.
         public int Masks { get; }
         public bool MaskEnabled { get; }
-        // The mask also sets the terrain height under it.
         public bool FlattensHeight { get; }
-        // A component in the board hierarchy whose dependent state this capability does not refresh, or null.
         public string UnexpectedDependency { get; }
         public object Parent { get; }
     }
 
-    // The registrations the board's components currently hold in the game's culling and terrain systems, in map coordinates.
     public sealed class BoardRegistration {
         public BoardRegistration(double[] cullingCenter, IEnumerable<double[]> maskCenters, int missingMaskKeys) {
             CullingCenter = cullingCenter; MaskCenters = Array.AsReadOnly(maskCenters.ToArray()); MissingMaskKeys = missingMaskKeys;
         }
         public double[] CullingCenter { get; }
         public IReadOnlyList<double[]> MaskCenters { get; }
-        // Mask keys the component holds that the terrain system no longer stores.
         public int MissingMaskKeys { get; }
     }
 
-    // A location sign as the capability reads it: its map placement and activity, structural facts, and live registrations.
     public sealed class BoardObservation {
         public BoardObservation(ObjectState root, BoardFacts facts, BoardRegistration registration) {
             Root = root ?? throw new ArgumentNullException(nameof(root));
@@ -53,14 +46,12 @@ namespace RailroaderScenePatcher.Core.Families {
         public BoardRegistration Registration { get; }
     }
 
-    // Location signs: scene objects with a renderer culler and a circle map mask and no track relationship.
-    // Placement and activity refresh the culling sphere and the mask registration; the game's terrain system
-    // then regenerates the output at the old and new positions, which this capability tracks to completion.
+    // Tracks culling sphere, circle map mask, and asynchronous terrain regeneration for location signs.
     public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, IInspectionScene, IDisposable {
         public const string Structure = "location-sign-v1";
         public const string CullerType = CullerTypes.RendererCuller;
         public const string SylvaScene = "BushnellWhittier-MapManager", SylvaPath = "World/Signs/Loc: Sylva Int";
-        // Pattern-based boards share the delivery minimum; the original Sylva target retains its legacy support.
+        // Pattern-based boards use 0.5.0; original Sylva target keeps legacy support.
         public const string PatternVersion = "0.5.0";
         public const double OutputTimeout = TerrainOutput.Timeout;
         const double RegistrationTolerance = 0.1;
@@ -92,7 +83,6 @@ namespace RailroaderScenePatcher.Core.Families {
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
             base.Resolve(identity).Where(o => World.Observe(o).Facts.Masks > 0).ToArray();
 
-        // Why the object does not conform to the location sign pattern, or null.
         public static Refusal RefusalDetail(BoardFacts facts) {
             if (!facts.SceneLoaded) return new Refusal(RefusalCode.Scene, "The board's scene is not loaded");
             if (!facts.HasCuller || !facts.CullerEnabled) return new Refusal(RefusalCode.Structure, "The board's renderer culler must be present and enabled");
@@ -116,13 +106,12 @@ namespace RailroaderScenePatcher.Core.Families {
         protected override void Write(object target, BoardObservation before, Placement placement, bool active) {
             var wasActive = before.Root.Active == true;
             var currentPosition = before.Root.Placement.Position;
-            // Enabling registers the culling sphere and mask at the current placement; placement refreshes afterwards.
+            // Enable first so mask/culler register at old position, then move, then disable last so lifecycle cleans up.
             if (active && !wasActive) {
                 output.Track(target, currentPosition);
                 World.SetActive(target, true);
             }
             if (placement != null) {
-                // An inactive board holds no culling sphere or mask; both register at the new placement when enabled.
                 if (active || wasActive) {
                     output.Track(target, currentPosition);
                     output.Track(target, placement.Position);
@@ -130,7 +119,6 @@ namespace RailroaderScenePatcher.Core.Families {
                 World.SetPlacement(target, placement);
                 currentPosition = placement.Position;
             }
-            // Disabling releases the culling sphere and the mask through the components' own lifecycle.
             if (!active && wasActive) {
                 output.Track(target, currentPosition);
                 World.SetActive(target, false);
@@ -146,12 +134,14 @@ namespace RailroaderScenePatcher.Core.Families {
             if (registrationProblem != null) throw new InvalidOperationException(registrationProblem);
         }
 
+        // Refuses restore if the board's hierarchy parent changed since capture.
         protected override bool CanRestore(BoardObservation current, BoardObservation captured) =>
             ReferenceEquals(current.Facts.Parent, captured.Facts.Parent);
 
         protected override string VerifyExtra(object target, BoardObservation before, BoardObservation after, bool restoring) =>
             VerifyRegistration(after);
 
+        // Active boards must sync both culling sphere and mask registration; inactive boards must hold neither.
         static string VerifyRegistration(BoardObservation after) {
             var registration = after.Registration;
             if (registration.MissingMaskKeys != 0)
@@ -169,13 +159,11 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
-        // Dependent terrain output.
         public void Poll() => output.Poll();
         public long TerrainRevision => output.Revision;
         public bool TerrainWorkingSince(long revision) => output.WorkingSince(revision);
         public override DependentOutput Output(object target) => output.Output(target);
         public override void RetryOutput(object target) => output.RetryOutput(target);
-        // Boards whose dependent output stopped without completing, with their reports.
         public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
         public string Status {
             get {
@@ -186,7 +174,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         public override string MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
-        // The requirement holds for the scene patch file whether or not this capability is available in the current load.
+        // Version requirement applies even when the capability is unavailable in this build.
         public static string RequiredVersion(TargetIdentity target) =>
             target != null && target.Component == CullerType && (target.Structure == null || target.Structure == Structure) && (target.Scene != SylvaScene || target.Path != SylvaPath) ? PatternVersion : null;
 

@@ -20,17 +20,12 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // The crossing-pad pattern: a track marker whose colocated Track.TrackCurveMeshBuilder generates the pad mesh from
-    // the marker location. The builder generates once, when its culling sphere first becomes visible or near, and
-    // never again on its own: a rebinding leaves the old mesh in place until Generate runs. Generate reads the marker's
-    // graph curves, replaces the mesh container's children, offsets the mesh by the pad's map position and moves the
-    // culling sphere to the new bounds. The new renderer starts enabled; queuing the culling token lets the native
-    // culling recompute its visibility on the next update.
+    // TrackCurveMeshBuilder generates once on first visibility and ignores rebinds until Generate runs again.
+    // Queuing the culling token updates native visibility after rebuilding the mesh and moving its sphere.
     internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
-        // What the adapter generated each builder from, valid while the builder still holds that geometry.
+        // Last generated geometry inputs per builder, valid while its mesh matches.
         sealed class Record { internal string Signature, Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; internal double Length; }
-        // The signature of the renderer array a builder last held. Generation always assigns a new array, so the same array
-        // holds the same meshes and the signature is not computed again.
+        // Cache renderer content signature by array reference (Generate always allocates a new array).
         sealed class Seen { internal Renderer[] Renderers; internal string Signature; }
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
@@ -70,7 +65,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
         protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
         public override string PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
         public override string PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
-        // Why the object does not conform to the supported crossing-pad pattern, or null. Shared with the inventory.
         internal static Refusal PadRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
             var markers = go.GetComponents<TrackMarker>();
@@ -84,11 +78,11 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "Only Crossing and Generic pad markers are supported; this marker is " + type);
             if (CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null)
                 return new Refusal(RefusalCode.Structure, "The pad builder has no mesh container or mesh profile; native generation cannot produce its geometry");
-            // Group-driven activity is supported for Generic markers only; a pad has no observed group-driven activity case.
+            // Group-driven activity is only supported on Generic track markers.
             var relative = go.GetComponent<TrackRelativePosition>();
             if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative))
                 return new Refusal(RefusalCode.TrackGroupActivity, "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity");
-            // The colocated relative position and the pad builder hold their marker; any other holder may cache what it read.
+            // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders.
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
                 ((c is TrackRelativePosition && field == "_marker") || (c is TrackCurveMeshBuilder && field == "_marker")), placementOnly);
         }
@@ -97,8 +91,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         TrackCurveMeshBuilder Builder(object target) => ((GameObject)target).GetComponent<TrackCurveMeshBuilder>() ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
         internal IPadBindingPreview Preview(object target) => new DragPreview(this, Builder(target));
 
-        // Generate on the pad's native builder with explicit curves and a temporary mesh container. The builder can
-        // cull the preview normally while the original mesh and graph registration remain available for Cancel.
+        // Runs native Generate on a temporary container so native culling previews while preserving original mesh/graph state for Cancel.
         sealed class DragPreview : IPadBindingPreview {
             readonly CrossingPadWorld world;
             readonly TrackCurveMeshBuilder builder;
@@ -172,7 +165,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             }
         }
 
-        // The pad's length along the track: the builder walks width / 2 to either side of the marker location.
+        // TrackCurveMeshBuilder walks width / 2 to each side of the marker location.
         public double PadLength(object target) => CrossingAccess.Width(Builder(target));
         public void SetPadLength(object target, double length) => CrossingAccess.SetWidth(Builder(target), (float)length);
         public void CheckPadLength(TrackLocation at, double length) {
@@ -180,11 +173,11 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var segment = graph.GetSegment(at.Segment);
             var end = at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
             var location = new Location(segment, (float)at.Distance, end).Clamped();
-            // The native traversal treats landing exactly at a dead end as crossing it.
+            // Native traversal treats landing on a dead end as crossing it.
             const float endTolerance = 0.001f;
             var half = Math.Max(0, (float)length / 2 - endTolerance);
             try {
-                // Use the game's bounded traversal. A clamped start can move the pad away from its marker.
+                // Clamped traversal keeps the pad from drifting off dead-end track.
                 graph.Current.LocationByMoving(location, -half);
                 graph.Current.LocationByMoving(location, half);
             } catch (EndOfTrack) {
@@ -198,8 +191,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (signature != null && records.TryGetValue(builder, out var known) && known.Signature == signature) record = known;
             return new PadGeometry(signature, record?.Source, record?.Origin, CullingAligned(builder), record?.Curves, record?.CurveToken, record?.Length);
         }
-        // A content signature of the generated renderers: vertex count, an FNV-1a hash of the local vertex positions,
-        // local bounds and the mesh's map position. Null when the builder holds no generated renderer.
+        // Content hash of generated renderers (vertex count, local vertices, bounds, position); null if ungenerated.
         string Signature(TrackCurveMeshBuilder builder) {
             var generated = CrossingAccess.Renderers(builder);
             if (generated == null || generated.Length == 0) return null;
@@ -237,8 +229,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 .Append(Millimetres(curve._up0)).Append(' ')
                 .Append(Millimetres(curve._up3)).Append(' ');
         }
-        // Native generation sets the sphere to the pad position plus the local bounds center, with the bounds radius.
-        // A pad without a live culling registration, such as a disabled pad, has nothing to align.
+        // Disabled pads hold no culling registration to align.
         bool CullingAligned(TrackCurveMeshBuilder builder) {
             var current = CrossingAccess.CullingToken(builder);
             if (current == null || current.IsRemoved) return true;
@@ -248,8 +239,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var expected = builder.transform.position + CrossingAccess.BoundsCenterLocal(builder);
             return (all[index].position - expected).magnitude <= 0.01f && Math.Abs(all[index].radius - CrossingAccess.BoundsRadius(builder)) <= 0.01f;
         }
-        // The control points and end up-vectors of every curve the builder reads, rounded to millimetres. GetCurves logs an
-        // error for a location that does not resolve, so it is read only for a resolvable one.
+        // GetCurves logs an error on unresolved locations; only call when resolvable.
         public string SourceCurves(object target) {
             var location = ResolvedLocation(target);
             if (!location.HasValue || location.Value.segment == null) return null;
@@ -260,17 +250,14 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 text.Append(';');
             }
             var result = text.ToString();
-            // Unchanged curves under a changed token: the token confirms them from now on, so they are not built again.
+            // Refresh CurveToken when curves remain unchanged under a token bump so rebuilds are skipped.
             if (records.TryGetValue(builder, out var record) && record.Curves == result) record.CurveToken = CurveToken(target);
             return result;
         }
-        // The raw curves of every segment the builder can reach within half the pad length plus one metre of the marker
-        // location, and the segments connected at each node it reaches, which decide the builder's next segment. This
-        // reads the cached segment curves and the graph's connection lists; it builds no curve and searches no scene.
+        // Hashes cached segment curves and node connections within half-pad + 1 m without building curves.
         public string CurveToken(object target) {
             var location = ResolvedLocation(target);
             if (!location.HasValue) return null;
-            // Track segments and nodes are plain graph objects, not Unity objects.
             var start = location.Value.segment;
             if (start == null) return null;
             var builder = Builder(target);
@@ -306,8 +293,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var builder = Builder(target);
             try { builder.Generate(); }
             catch (ArgumentException inner) when (inner.Message.Contains("is greater than length")) {
-                // The game's pad builder fails on a short piece of track that no check foresaw: the window gets the reason,
-                // not the game's own text.
+                // Translate native short-segment ArgumentException into an actionable window error.
                 var location = Location(target);
                 if (location == null) throw new InvalidOperationException("The game's pad builder fails at this track location. Move the pad along the track", inner);
                 var length = PadLength(target);

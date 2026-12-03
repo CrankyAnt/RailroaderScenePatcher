@@ -15,27 +15,17 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader {
-    // Defers, never suppresses, the game's restore-time callback of a scene object whose data an applicable scene patch file
-    // changes. RestoreNotifier.NotifyDidRestore runs these callbacks before the mods' OnWorldLoad, so such a callback reads
-    // the scene's data before the patcher applies its repair. While the notifier is in progress, the prefix skips a callback
-    // only when DeferredRestoreRule says it would act on data an applicable file changes. At the end of OnWorldLoad, on
-    // unload, and at the latest through DeferredRestoreRelay once the notifier is complete, every skipped callback goes back
-    // to the game through RestoreNotifier.RegisterForRestore, so the game runs its own code one frame later, after the
-    // apply: with the repair's result, or with the game's own error when the repair did not apply. Any internal failure
-    // runs the original. Each hooked type is one row of Hooks; a type is listed only where the decompiled game shows that
-    // its restore-time callback reads data a scene patch file changes.
+    // Defers GameBehaviour.OnEnableWithProperties callbacks during RestoreNotifier.NotifyDidRestore when an active patch modifies their data.
+    // Re-registers skipped callbacks via RestoreNotifier.RegisterForRestore after OnWorldLoad (or DeferredRestoreRelay) so they run after apply.
     internal static class DeferredRestores {
         const string Id = "crankyant.scene-patcher.deferred-restore";
-        // One restore-time callback the patcher can defer: the component type, its GameBehaviour.OnEnableWithProperties
-        // override, and whether its call on the component would act on data the loaded scene patch files change.
         sealed class Hook {
             internal Type Type;
             internal Func<Component, RestoreTargets, bool> Defer;
             internal MethodInfo Method;
         }
         static readonly Hook[] Hooks = {
-            // Game.Mow.TrackConstructionScenery.OnEnableWithProperties calls UpdateVisibility, which dereferences each
-            // segment that segmentIds names on the track graph; a saved id a native split removed throws there.
+            // TrackConstructionScenery.OnEnableWithProperties dereferences segmentIds immediately; stale IDs throw before patches apply.
             new Hook { Type = typeof(TrackConstructionScenery), Defer = DeferConstruction },
         };
         sealed class Skipped { internal GameBehaviour Instance; internal Hook Hook; }
@@ -43,7 +33,7 @@ namespace RailroaderScenePatcher.Railroader {
         static readonly List<Skipped> skipped = new List<Skipped>();
         static RestoreTargets targets;
         static object targetsNotifier, targetsGraph;
-        // Why the hook is not installed, or null.
+        // Non-null when hook installation failed.
         internal static string Error { get; private set; }
         internal static void Install() {
             try {
@@ -60,23 +50,23 @@ namespace RailroaderScenePatcher.Railroader {
         }
         internal static void Remove() { HandBack(); harmony?.Dispose(); harmony = null; }
         static bool InProgress(RestoreNotifier notifier) => MapEditorAccess.IsRestoreInProgress(notifier);
-        // Returns false to skip the original call; true runs it. Every failure runs it.
+        // Prefix contract: return false to defer callback, true to run original (fail-open on errors).
         static bool Before(GameBehaviour __instance) {
             try {
                 if (__instance == null) return true;
                 var notifier = RestoreNotifier.Shared;
                 if (!InProgress(notifier)) return true;
-                // A component enabled again while the notifier runs keeps its one deferred call.
+                // Deduplicate repeated enables of the same component while the notifier runs.
                 if (skipped.Any(s => ReferenceEquals(s.Instance, __instance))) return false;
                 var hook = Hooks.FirstOrDefault(h => h.Type != null && h.Type.IsInstanceOfType(__instance));
                 if (hook == null || !hook.Defer(__instance, Targets(notifier))) return true;
-                // The relay must exist before the call is skipped: without it, the call runs.
+                // Arm the relay before skipping so callbacks are never stranded.
                 DeferredRestoreRelay.Arm();
                 skipped.Add(new Skipped { Instance = __instance, Hook = hook });
                 return false;
             } catch { return true; }
         }
-        // The loaded scene patch files' modifications, read once per load attempt: per restore notifier and track graph.
+        // Cached per RestoreNotifier and Track.Graph instance.
         static RestoreTargets Targets(RestoreNotifier notifier) {
             var graph = Track.Graph.Shared;
             if (targets != null && ReferenceEquals(targetsNotifier, notifier) && ReferenceEquals(targetsGraph, graph)) return targets;
@@ -94,12 +84,7 @@ namespace RailroaderScenePatcher.Railroader {
             if (graph == null) return false;
             return DeferredRestoreRule.DeferConstruction(settings, ConstructionSegmentNative.Segments(controller), id => graph.GetSegment(id) != null);
         }
-        // Hands every skipped callback back to the game's restore notifier, which runs it in its next LateUpdate. A callback
-        // whose component was destroyed or disabled since is dropped. A disabled construction controller is not unregistered
-        // (TrackConstructionScenery.OnDisable does not call GameBehaviour.OnDisable), but enabling it again registers it
-        // through GameBehaviour.OnEnable, so the game runs its callback then. Nothing is handed back while the notifier is
-        // still in progress; the calls wait for the next hand-back, at the latest the relay's once the notifier is complete.
-        // Without a notifier, as after the map unloaded, nothing is left to run them.
+        // Hand skipped callbacks back once notifier finishes; TrackConstructionScenery.OnDisable skips GameBehaviour.OnDisable, so inactive checks drop stale entries.
         internal static bool Pending => skipped.Count > 0;
         internal static bool Complete => MapEditorAccess.IsRestoreComplete(RestoreNotifier.Shared);
         internal static void HandBack() {
@@ -121,9 +106,7 @@ namespace RailroaderScenePatcher.Railroader {
         static string Name(object instance) =>
             instance is Component component && component != null ? SceneHierarchy.PathOf(component.transform) + " (" + component.GetType().Name + ")" : instance?.ToString() ?? "A scene object";
     }
-    // Hands the skipped callbacks back once, in a frame after the skip and once the restore notifier is complete, so a restore
-    // that no OnWorldLoad follows cannot hold a skipped call until unload. After OnWorldLoad has handed them back, it finds
-    // nothing left and only removes itself.
+    // Fallback relay ensuring deferred callbacks still run if OnWorldLoad does not follow the restore.
     internal sealed class DeferredRestoreRelay : MonoBehaviour {
         static DeferredRestoreRelay armed;
         int frame;
@@ -141,7 +124,7 @@ namespace RailroaderScenePatcher.Railroader {
                 if (DeferredRestores.Pending && !DeferredRestores.Complete) return;
                 DeferredRestores.HandBack();
             } catch { }
-            // A skip later in this frame arms a new relay.
+            // Clear before Destroy so any skip later this frame arms a fresh relay.
             if (armed == this) armed = null;
             Destroy(gameObject);
         }

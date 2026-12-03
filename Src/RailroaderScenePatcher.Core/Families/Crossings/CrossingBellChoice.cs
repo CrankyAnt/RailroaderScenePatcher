@@ -37,11 +37,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     }
 
     public sealed class BellFacts {
-        // The definition's kind, such as Bell or Horn.
         public string Kind = "Bell";
-        // The game uses the definition at grade crossings: its crossing controllers load it for their own bell.
         public bool CrossingBell = true;
-        // The definition names an audio asset, and that asset resolves in the content library without loading anything.
         public bool AudioNamed = true, AudioResolves = true;
         public string Audio = "";
         public double[] Indexes = new double[0];
@@ -51,7 +48,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     public static class BellPattern {
         public const string NotACrossingBell = "the game doesn't use this bell at grade crossings";
 
-        // Why a bell from the definition beneath the destination controller would not work, or null.
         public static string Problem(BellFacts b) {
             if (b == null) throw new ArgumentNullException(nameof(b));
             if (b.DestinationKeyValueObjects != 1) return "the destination crossing controller has " + (b.DestinationKeyValueObjects == 0 ? "no" : "several") + " key-value objects, so it cannot address the bell";
@@ -65,8 +61,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "its audio indexes must be finite times greater than 0, in strictly increasing order";
             return null;
         }
-        // Why the loaded clip does not fit the definition's indexes, or null: the player splits the clip at the sample of each
-        // index, so every part between them, the first and the last included, needs at least one sample.
+        // Clip indexes must split the audio into non-empty sample segments (first and last included).
         public static string ClipProblem(int samples, int frequency, double[] indexes) {
             if (samples <= 0 || frequency <= 0) return "its loaded audio clip is empty";
             var previous = 0;

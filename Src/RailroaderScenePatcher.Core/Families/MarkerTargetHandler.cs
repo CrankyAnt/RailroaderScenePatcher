@@ -358,7 +358,9 @@ namespace RailroaderScenePatcher.Core.Families {
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.Near(a, b);
     }
 
-    // Shared lifecycle, preflight, readout, and marker-ID handler base for track-marker families.
+    /// <summary>
+    /// Shared lifecycle, preflight, verification, and marker-ID handler base for track-marker families.
+    /// </summary>
     public abstract class MarkerTargetHandler : SceneTargetHandler {
         internal readonly MarkerRelationship Relationship;
         protected readonly ITrackMarkerWorld World;

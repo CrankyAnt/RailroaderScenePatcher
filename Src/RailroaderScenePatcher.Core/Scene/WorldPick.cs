@@ -5,8 +5,6 @@ using System.Linq;
 using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // One candidate of a world choice as the pointer meets it: the centre of its "+" marker on screen, whether that
-    // marker is shown, and whether the pointer is inside its frame or on its track ribbon.
     public readonly struct PickTarget {
         public PickTarget(double x, double y, bool marked, bool area) { X = x; Y = y; Marked = marked; Area = area; }
         public double X { get; }
@@ -14,9 +12,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool Marked { get; }
         public bool Area { get; }
     }
-    // A complex that shows as one square marker, as the pointer meets it: where that marker stands and
-    // whether the pointer is inside the group's frame, the objects the group holds, as indices into the targets, and
-    // those of them that show their own marker and frame: a candidate and the inspected object.
     public sealed class PickGroup {
         public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, IReadOnlyList<int> unlisted = null, ComplexKind? kind = null, int choiceRoot = -1) {
             Target = target; Objects = objects ?? throw new ArgumentNullException(nameof(objects)); Own = own ?? Array.Empty<int>(); Unlisted = unlisted ?? Array.Empty<int>(); Kind = kind;
@@ -26,23 +21,18 @@ namespace RailroaderScenePatcher.Core.Scene {
         public PickTarget Target { get; }
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Own { get; }
-        // The candidate that represents the whole complex, or -1 when the choice does not offer it.
         public int ChoiceRoot { get; }
-        // Objects of the group that its choice list leaves out, such as the detection spans of a grade-crossing setup.
-        // They still take no part on their own unless they show on their own.
+        // Group members excluded from choice lists (e.g., crossing detection spans).
         public IReadOnlyList<int> Unlisted { get; }
     }
-    // What a click selects among objects and groups: the objects, the winner's first, and the groups it picked, as
-    // indices into the groups. The frame of a picked group is the one the pointer marks.
     public sealed class WorldPickResult {
         internal WorldPickResult(IReadOnlyList<int> objects, IReadOnlyList<int> groups, IReadOnlyList<int> hoveredObjects, bool isCrossingSetup) {
             Objects = objects; Groups = groups; HoveredObjects = hoveredObjects; IsCrossingSetup = isCrossingSetup;
         }
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Groups { get; }
-        // An offer included because it shares a spot can still be outside the pointer's own hit area.
+        // Same-spot offers can include targets outside the pointer's own hit area.
         public IReadOnlyList<int> HoveredObjects { get; }
-        // A single grade-crossing setup was picked, and every offered object is listed by that setup.
         public bool IsCrossingSetup { get; }
     }
 
@@ -63,23 +53,12 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
     }
 
-    // Which candidate a click selects, and so which one the pointer marks before the click. One rule for every world
-    // choice: Select in world, a replacement object, segment or node, and the snap and follow picks.
     public static class WorldPick {
-        // Two markers whose centres are closer than this on screen cannot be told apart by a click: half a marker.
-        // The marker is 24 pixels and opaque, and its cross is 10 pixels wide. Closer than 12 pixels the front marker
-        // hides more than half of the one behind it and the two crosses touch or overlap, so they read as one "+";
-        // from 12 pixels on, each marker shows a half of its own that a click can aim at.
+        // 12 px = half a 24 px marker; closer markers overlap crosses and cannot be aimed apart.
         public const double SameSpot = ObjectMarkingGeometry.MarkerSize / 2;
         static bool OnMarker(PickTarget target, double x, double y) => target.Marked &&
             Math.Abs(target.X - x) <= SameSpot && Math.Abs(target.Y - y) <= SameSpot;
-        // The candidates a click at the pointer selects, as indices into targets: none, one, or the candidates of
-        // one spot, the nearest first, from which the user chooses in a list.
-        //
-        // A click on a shown "+" selects the object of that "+": of the markers under the pointer, the one whose
-        // centre is nearest. A click on no "+" but inside frames or on a ribbon selects, of those candidates, the one
-        // whose "+" is nearest on screen. Distances are screen distances, not world distances. Whatever was selected,
-        // every candidate whose shown marker stands on the same spot comes with it: the click cannot tell them apart.
+        // Shown "+" markers beat frame/ribbon areas; gathers all shown markers within SameSpot by screen distance.
         public static IReadOnlyList<int> Resolve(double x, double y, IReadOnlyList<PickTarget> targets) {
             if (targets == null || targets.Count == 0) return Array.Empty<int>();
             double Distance(int i) { double dx = targets[i].X - x, dy = targets[i].Y - y; return dx * dx + dy * dy; }
@@ -103,15 +82,12 @@ namespace RailroaderScenePatcher.Core.Scene {
             spot.CopyTo(result, 1);
             return result;
         }
-        // The click rule with complexes that show as one. A group's square marker and frame take part as
-        // those of one object, in place of its objects other than those that show on their own. Where the rule picks
-        // the group, its root comes first, followed by its listed objects in their order; objects and groups that
-        // share the winner's spot come with it, and an object is listed once. Without groups this is the rule of one object each.
+        // Complex-aware pick: groups replace non-Own members; picked groups expand to ChoiceRoot then listed members.
         public static WorldPickResult Resolve(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups) {
             targets = targets ?? Array.Empty<PickTarget>(); groups = groups ?? Array.Empty<PickGroup>();
             var hidden = new HashSet<int>();
             foreach (var group in groups) foreach (var member in group.Objects) if (!group.Own.Contains(member)) hidden.Add(member);
-            // What takes part: the objects that show on their own, then the groups; a group is a negative entry.
+            // Encode groups as negative indices (-1 - g) in the shared candidate list.
             var entries = new List<int>(); var shown = new List<PickTarget>();
             for (var i = 0; i < targets.Count; i++) if (!hidden.Contains(i)) { entries.Add(i); shown.Add(targets[i]); }
             for (var g = 0; g < groups.Count; g++) { entries.Add(-1 - g); shown.Add(groups[g].Target); }
@@ -122,7 +98,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 (member == group.ChoiceRoot || group.Objects.Contains(member));
             foreach (var entry in hits) {
                 if (entry >= 0) {
-                    // An overlapping member with its own marker gets its row with the rest of the complex.
+                    // Skip own-marker members already listed through a picked complex.
                     if (!picked.Any(g => Listed(groups[g], entry)) && !objects.Contains(entry)) objects.Add(entry);
                     continue;
                 }
@@ -137,7 +113,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 objects.All(i => Listed(onlyGroup, i));
             return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
         }
-        // Use the space that can show the most of the list, with the click as the anchor when several areas fit.
+        // Prefer the available rect that shows the most list area, breaking ties nearest the click.
         public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
             IEnumerable<ScreenRect> available) {
             var total = ListHeight(heights);

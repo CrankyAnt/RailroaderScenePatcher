@@ -54,7 +54,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (emptyFileRemoval?.Choice == EmptyFileChoice.Keep) emptyFileRemoval.Cancelled = true;
         }
 
-        // These are the members left in the resulting empty document that this version does not recognize.
         internal IReadOnlyList<string> CleanupUnknownContent {
             get {
                 if (session.Document == null) return Array.Empty<string>();
@@ -96,7 +95,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             try {
                 while (ModificationCount != 0) {
                     var keys = session.Document.Modifications.Properties().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-                    // Withdraw dependents before their prerequisites. A cycle has no scene effect if all its entries failed to apply.
+                    // Withdraw dependents before prerequisites; a cycle has no scene effect if all its entries failed to apply.
                     var key = keys.FirstOrDefault(k => session.Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => session.NotAppliedOf(k) != null);
                     if (key == null) throw new InvalidOperationException("The modifications could not be removed in dependency order.");
                     var value = (JObject)session.Document.Modifications[key];
@@ -187,7 +186,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (!deletedForCleanup) {
                 try {
                     var fresh = ReadCleanupInfo();
-                    // Validate the possible metadata change before deleting the patch file.
                     if (String.Equals(session.InfoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, session.PatcherId, out _);
                     CancelIfFileChanged(session.Storage.ReadScenePatchFile());
                     if (!HasPendingEmptyFileCleanup) {
@@ -210,7 +208,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             } catch (Exception e) { throw new InvalidOperationException("The Scene Patcher dependency was not removed. " + PatcherLog.Reason(e), e); }
         }
 
-        // Deleting a dependency requires an unchanged readable Info.json. A failed read cannot grant consent to edit it.
+        // Deleting a dependency requires an unchanged, readable Info.json; a failed read withholds consent.
         string ReadCleanupInfo() {
             try { return session.Storage.ReadModInfo(); }
             catch (System.IO.IOException) { return null; }

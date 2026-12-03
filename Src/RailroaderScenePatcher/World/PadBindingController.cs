@@ -10,7 +10,6 @@ using TMPro;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // A segment and the map positions of its two ends, as the world marks them while a binding field is edited.
     internal sealed class BindingEnds {
         internal BindingEnds(string segment, double[] a, double[] b, int read) { Segment = segment; A = a; B = b; Read = read; }
         internal string Segment { get; }
@@ -19,8 +18,6 @@ namespace RailroaderScenePatcher.World {
         internal int Read { get; }
     }
 
-    // Manages a crossing pad's distance gizmo on its Connections tab, live binding field updates, segment length,
-    // end note, and world end-markers while a binding field is edited.
     internal sealed class PadBindingController {
         readonly PatcherBehaviour host;
         PadDistanceGizmo padGizmo;

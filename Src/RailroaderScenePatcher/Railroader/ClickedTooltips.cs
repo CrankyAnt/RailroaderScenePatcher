@@ -11,19 +11,13 @@ using UnityEngine.UI;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader {
-    // After a click on a control of a patcher window, panel or entry button, that control's tooltip stays hidden while
-    // the pointer stays on it (CommandBand.ClickedTooltip). The game's tooltip controller reads the tooltip of the control
-    // under the pointer every frame through UITooltipProvider.TooltipInfo; while the rule holds, a patcher control answers
-    // with no tooltip there. The controller then fades its callout out, and once the pointer has left the control and
-    // returns, it shows the tooltip again after its own delay, as for any control. Fixed and supplied tooltip texts pass
-    // the same getter, so one rule covers every control. When the hook is unavailable, tooltips behave as the game's do.
+    // Suppresses patcher control tooltips via UITooltipProvider.TooltipInfo after a click until the pointer leaves.
     internal static class ClickedTooltips {
         const string Id = "crankyant.scene-patcher.tooltips";
         static HarmonyScope harmony;
         static readonly CommandBand.ClickedTooltip rule = new CommandBand.ClickedTooltip();
         static readonly List<RaycastResult> hits = new List<RaycastResult>();
         static int frame = -1;
-        // Whether an object belongs to the patcher's windows, panels or entry button; set by the presentation while it exists.
         static Func<GameObject, bool> owner;
         internal static string Error { get; private set; }
         internal static void Install() {
@@ -44,7 +38,7 @@ namespace RailroaderScenePatcher.Railroader {
         }
         internal static void Own(Func<GameObject, bool> owns) { owner = owns; }
         internal static void Release(Func<GameObject, bool> owns) { if (owner == owns) owner = null; }
-        // Once per frame, from the patcher's update or from the first tooltip read of the frame, whichever comes first.
+        // Run once per frame from Update or the first TooltipInfo read, whichever occurs first.
         internal static void Tick() {
             var now = Time.frameCount;
             if (now == frame) return;
@@ -54,9 +48,7 @@ namespace RailroaderScenePatcher.Railroader {
             if (Input.GetMouseButtonDown(0) && Pressed(pointer, out var rect)) rule.Press(rect.x, rect.y, rect.width, rect.height);
             rule.Frame(pointer.x, pointer.y);
         }
-        // The screen rectangle of the patcher control under the pointer, found as the game finds the control whose tooltip
-        // it shows: the first object on the UI layer under the pointer. The control is the nearest object at or above it
-        // with a tooltip or a selectable, so a click on a window's background holds back no tooltip.
+        // Match the game's UI-layer raycast to find the nearest tooltip/selectable ancestor (ignores window backgrounds).
         static bool Pressed(Vector3 pointer, out Rect rect) {
             rect = default;
             var owns = owner;

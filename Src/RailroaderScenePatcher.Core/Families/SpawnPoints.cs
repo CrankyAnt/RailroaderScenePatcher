@@ -10,9 +10,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // The scene spawn points (Character.SpawnPoint), such as those under World/POIs: what the game uses them for, how
-    // the inventory lists them and the Object tab names their uses. Native spawns (Map.json) are another
-    // kind: the native map editor edits them in its Spawns category, and the inventory does not list them.
+    // Scene spawn points (World/POIs); native Map.json spawns are edited in Map Editor.
     public static class SpawnPoints {
         public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
         public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
@@ -24,18 +22,13 @@ namespace RailroaderScenePatcher.Core.Families {
         public static string SetupsUnreadBinding(string reason) => SetupsUnreadPrefix + reason;
         static IEnumerable<string> After(IEnumerable<string> lines, string prefix) =>
             (lines ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(prefix, StringComparison.Ordinal)).Select(line => line.Substring(prefix.Length));
-        // The teleport name of a duplicated spawn point: its object name in the game, from its bindings, where that
-        // differs from the name its target path gives it; null for any other object and for a copy without one.
         public static string TeleportName(SceneObservation entry) {
             if (entry == null || entry.Family != Family || !ModObjects.IsPath(entry.Identity.Path)) return null;
             var name = After(entry.Bindings, NamePrefix).FirstOrDefault();
             return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
         }
-        // The priority from the bindings, or null when they hold none.
         public static int? Priority(IEnumerable<string> bindings) =>
             Int32.TryParse(After(bindings, PriorityPrefix).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
-        // Where a spawn point stands in the game's order (SpawnPoint.All): its own activity and the other active spawn
-        // points, by path, that share or exceed its priority or whose priority could not be read.
         public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation> entries) {
             if (selected == null) throw new ArgumentNullException(nameof(selected));
             if (!selected.Active) return SpawnRank.Inactive;
@@ -46,7 +39,6 @@ namespace RailroaderScenePatcher.Core.Families {
             return new SpawnRank(true, others.Count(other => other == priority), others.Count(other => other > priority), others.Count(other => other == null));
         }
         static string Count(int count, string one) => count.ToString(CultureInfo.InvariantCulture) + " " + one + (count == 1 ? "" : "s");
-        // What the Object tab says under Use in the game, one line per use, from the spawn point's bindings.
         public static IReadOnlyList<string> Uses(IEnumerable<string> bindings, int? nativeSpawns, SpawnRank rank = null) {
             rank = rank ?? SpawnRank.Alone;
             var active = rank.Active;
@@ -83,11 +75,9 @@ namespace RailroaderScenePatcher.Core.Families {
         }
     }
 
-    // The priority of duplicated spawn points. SpawnPoint.All sorts by priority, highest first, and the default start
-    // without a setup takes the first, so a copy below every map spawn point never becomes a new game's start, and in
-    // /tp a map spawn point of the same name comes first.
+    // Duplicated spawn points take priority below all map spawns so they never override New Game start or /tp order.
     public interface ISpawnPointPriorities {
-        // The priorities of the scene's loaded map spawn points, enabled or not; mod objects are not listed.
+        // Excludes mod objects.
         IReadOnlyList<int> MapPriorities(string scene);
         int Priority(object spawnPoint);
         void SetPriority(object spawnPoint, int priority);
@@ -95,14 +85,12 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public static class SpawnPointCopies {
         public const string Unavailable = "The patcher can't build the duplicated spawn point because it can't read the priorities of the map's spawn points.";
-        // One below the lowest map priority; without map spawn points, one below the source's own.
         public static int Priority(IEnumerable<int> mapPriorities, int sourcePriority) {
             var lowest = (mapPriorities ?? Enumerable.Empty<int>()).DefaultIfEmpty(sourcePriority).Min();
             return lowest == Int32.MinValue ? Int32.MinValue : lowest - 1;
         }
     }
 
-    // A spawn point's place in the game's order of active spawn points; see SpawnPoints.Rank.
     public sealed class SpawnRank {
         public static readonly SpawnRank Alone = new SpawnRank(true, 0, 0, 0), Inactive = new SpawnRank(false, 0, 0, 0);
         public SpawnRank(bool active, int samePriority, int higherPriority, int unreadPriority) {
@@ -114,8 +102,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public int UnreadPriority { get; }
     }
 
-    // Places and enables or disables a scene spawn point. The game reads its transform each time it starts, rescues or
-    // teleports a player, so nothing else needs to follow; it has no renderer, collider or culling of its own.
+    // Game reads spawn transform on demand, so no collider or culling updates are needed.
     public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState> {
         public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks masks = null)
             : base(world, capability, masks) { }

@@ -14,8 +14,7 @@ namespace RailroaderScenePatcher.Railroader {
             }
             var end = value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
             if (segment == null) {
-                // Captured underlying state can deliberately name a missing segment. Mod values are checked
-                // before mutation; restoration must retain the serialized reference rather than detach or redirect it.
+                // Preserve unresolved segment references on restore rather than detaching them.
                 var serialized = new SerializableLocation {
                     segmentId = value.Segment,
                     distance = (float)value.Distance,

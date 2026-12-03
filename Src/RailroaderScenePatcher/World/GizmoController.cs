@@ -12,8 +12,7 @@ using UI.Gizmos;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // Shows the native gizmo on the inspected object for as long as the Gizmo mode is open, without selecting or editing
-    // native map DTOs. Its handles take input when the native tools leave the pointer free.
+    // Shows the native gizmo on the inspected object without editing native map DTOs.
     [DefaultExecutionOrder(-10000)]
     public sealed class GizmoController : SceneGizmoBase {
         const string HookId = "CrankyAnt.ScenePatcher.Gizmo";

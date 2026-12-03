@@ -28,8 +28,7 @@ namespace RailroaderScenePatcher.Families {
             return found.Distinct().ToArray();
         }
 
-        // The middle and box are measured in the root's rigid frame, with scale included in the bounds.
-        // Serialized bounds and transform positions are available even when the game culls a part.
+        // Measured in root rigid frame using serialized bounds/transforms so culled parts are still included.
         internal static ObjectMarkingGroupPiece Read(GameObject root, TargetIdentity identity, TrackPlacedObjects trackPlaced) {
             if (root == null || identity == null) return null;
             var ordinary = identity.Structure == SceneObjects.Structure;
@@ -76,7 +75,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         static WorldPoint[] MeshBounds(Renderer renderer, Func<Vector3, WorldPoint> local) {
-            // A combined mesh has the whole batch's bounds. The renderer's transform supplies its position.
+            // Batched meshes share whole-batch bounds; fall back to transform position.
             if (renderer.isPartOfStaticBatch) return null;
             var mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
             if (mesh == null) return null;

@@ -35,14 +35,12 @@ namespace RailroaderScenePatcher.Railroader {
                 && MemberCheck.Field(state, "_startedThisFrame", typeof(bool));
         }
 
-        // --- MapBuilder ---
         internal static void RequireMapLabels() => MemberCheck.Require(hasMapLabels, typeof(MapBuilder), "_mapLabels or TrackGroupIdFor");
         internal static void RequireMapIcons() => MemberCheck.Require(hasMapIcons, typeof(MapBuilder), "_mapIcons");
         [MethodImpl(MethodImplOptions.NoInlining)] internal static Dictionary<MapLabel, string> MapLabels(MapBuilder builder) => builder?._mapLabels;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static string TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
         [MethodImpl(MethodImplOptions.NoInlining)] internal static HashSet<MapIcon> MapIcons(MapBuilder builder) => builder?._mapIcons;
 
-        // --- GameInput press claim ---
         internal static void RequirePressClaimGate() {
             if (!hasPressClaim) throw new InvalidOperationException("Native popup blocker and press claim gates unavailable");
         }
@@ -53,7 +51,6 @@ namespace RailroaderScenePatcher.Railroader {
             return state._startedThisFrame && state._pressClaimed;
         }
 
-        // --- Window ---
         internal static bool HasWindowPrefabWiring(Window template) =>
             template != null && hasWindowWiring && template.contentRectTransform != null && ReadWindowWiringPresent(template);
         [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;
@@ -69,7 +66,6 @@ namespace RailroaderScenePatcher.Railroader {
             return true;
         }
 
-        // --- UITooltipController ---
         internal static CanvasGroup TooltipCalloutGroup(UITooltipController controller) => controller != null && hasTooltipCallout ? ReadTooltipCalloutGroup(controller) : null;
         internal static bool IsTooltipVisible(UITooltipController controller) => controller != null && hasTooltipVisible && ReadTooltipVisible(controller);
         internal static bool HasLastShownTooltip(UITooltipController controller) => controller != null && hasTooltipLastShown && !ReadLastShownTooltip(controller).IsEmpty;
@@ -77,7 +73,6 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadTooltipVisible(UITooltipController controller) => controller._isVisible;
         [MethodImpl(MethodImplOptions.NoInlining)] static TooltipInfo ReadLastShownTooltip(UITooltipController controller) => controller._lastShownTooltip;
 
-        // --- Preferences ---
         internal static MethodInfo PreferencesBuildTabsMethod() {
             var target = HarmonyHost.FindMethod(typeof(PreferencesBuilder), "BuildTabs", typeof(UITabbedPanelBuilder));
             if (target == null || target.ReturnType != typeof(void)) throw new MissingMethodException("PreferencesBuilder.BuildTabs");

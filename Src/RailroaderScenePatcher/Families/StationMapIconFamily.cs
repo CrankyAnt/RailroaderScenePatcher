@@ -10,9 +10,7 @@ using UI.Map;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Native operations and inventory registration for the Station map icon family.
-    // An icon registers with the map in its OnEnable and leaves it in its OnDisable;
-    // the map draws it where its object stands. The rules live in Core's StationMapIconScene.
+    // Station map icon family; registers with the map in OnEnable/OnDisable (rules in Core StationMapIconScene).
     internal sealed class StationMapIconFamily : UnityTargetWorld<MapIconObservation> {
         public override FamilyId FamilyId => FamilyId.StationMapIcon;
         public override string Structure => StationMapIconRules.Structure;
@@ -38,8 +36,7 @@ namespace RailroaderScenePatcher.Families {
                 "The station map icon has a missing script.",
                 "The station map icon has a rigidbody. Only static colliders are supported.");
             if (common != null) return common;
-            // A culler holds a sphere at the place it registered; this capability does not move such a sphere, so a moved
-            // icon could be hidden where it stands. Only the icon's own hierarchy counts.
+            // Own cullers hold fixed-place spheres that cannot move with the icon.
             var culler = FindCuller(components);
             if (culler != null) return new Refusal(RefusalCode.Structure, "The station map icon has a culler of type " + culler.GetType().FullName + ". The patcher can't move that culler with it.");
             return null;
@@ -48,7 +45,6 @@ namespace RailroaderScenePatcher.Families {
         protected override MapIconObservation ObserveObject(GameObject go) =>
             new MapIconObservation(ReadRootState(go), go.activeInHierarchy, go.transform.parent == null ? null : go.transform.parent.gameObject, Registered(go));
 
-        // Whether the map has the icon registered, or null while the game has no map.
         static bool? Registered(GameObject go) {
             var map = MapBuilder.Shared;
             if (map == null) return null;

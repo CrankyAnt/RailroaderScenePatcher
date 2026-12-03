@@ -5,14 +5,13 @@ using Newtonsoft.Json.Linq;
 using Newtonsoft.Json;
 
 namespace RailroaderScenePatcher.Core.Runtime {
-    // The patcher's settings file in its own mod folder. Read returns null while the file does not exist.
+    // Read returns null while the settings file does not exist.
     public interface ISettingsStore {
         string Read();
         void Write(string text);
     }
 
-    // Debug logging: off by default, stored in the patcher's settings file, and in effect at once. It is available only
-    // while the Preferences hook that shows its checkbox is compatible; otherwise the log stays in player mode.
+    // Off by default; unavailable when the Preferences hook is incompatible (log stays in player mode).
     public sealed class DebugOption {
         public const string FileName = "settings.json";
         public const string Key = "debugLogging";
@@ -28,13 +27,12 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         public bool Available { get; }
         bool stored;
-        // The checkbox state; an unavailable option is off whatever the settings file holds.
         public bool On => Available && stored;
         public void Set(bool on) {
             if (!Available) return;
             stored = on;
             Apply();
-            // The option takes effect for this session even when it can't be stored.
+            // Stays active for this session even when writing settings fails.
             try { store.Write(With(store.Read(), on)); }
             catch (Exception e) { PatcherLog.Error("The patcher couldn't save " + FileName + "; debug logging is " + (on ? "on" : "off") + " for this session only. " + PatcherLog.ReportToAuthor, e); }
         }
@@ -50,7 +48,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (warn) PatcherLog.Warning("The patcher couldn't read " + Key + " in " + FileName + " because the file isn't valid JSON or the value isn't true or false; debug logging is off. " + PatcherLog.ReportToAuthor);
             return false;
         }
-        // The settings file text with the debug option set, keeping its other values.
         public static string With(string text, bool on) {
             var settings = text == null ? new JObject() : JObject.Parse(text);
             settings[Key] = on;

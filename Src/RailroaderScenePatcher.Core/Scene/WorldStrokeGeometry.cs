@@ -34,8 +34,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public ScreenPoint C { get; }
     }
 
-    // Produces the actual screen-space triangles submitted by the world marking renderer.
-    // Visible zones are final UI-excluded rectangles; this module never changes hit geometry.
+    // Produces final screen-space float triangles for GL; visibleZones never alter hit geometry.
     public static class WorldStrokeGeometry {
         public static IReadOnlyList<ScreenTriangle> Triangulate(ScreenPoint a, ScreenPoint b, double radius,
             bool extend, IEnumerable<ScreenRect> visibleZones) {
@@ -68,8 +67,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 for (int i = 1; i + 1 < polygon.Count; i++) {
                     var second = Submitted(polygon[i]);
                     var third = Submitted(polygon[i + 1]);
-                    // The public output is the actual float geometry sent to GL. A collapsed edge
-                    // after conversion contributes no drawable area, including boundary-only contact.
+                    // Drop zero-area triangles after float conversion, including boundary-only contact.
                     double area = (second.X - first.X) * (third.Y - first.Y) - (second.Y - first.Y) * (third.X - first.X);
                     if (area != 0) triangles.Add(new ScreenTriangle(first, second, third));
                 }
@@ -107,7 +105,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
         static ScreenPoint Submitted(ScreenPoint point) => new ScreenPoint((float)point.X, (float)point.Y);
 
-        // Clip the convex quad before triangulation. Intersections retain the exact clipping edge.
         static List<ScreenPoint> Clip(List<ScreenPoint> polygon, bool xAxis, double edge, bool greater) {
             var result = new List<ScreenPoint>();
             if (polygon.Count == 0) return result;
@@ -131,10 +128,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return result;
         }
 
-        // The area a set of triangles covers, as horizontal spans one pixel high, each pixel once. The pieces of a
-        // track ribbon overlap one another by construction; drawn one by one with a translucent colour, the overlaps
-        // blend twice and show as darker patches that move with the camera. Drawn as these spans, the ribbon has one
-        // tint whatever the angle. A span covers a row when the row's centre line crosses a triangle.
+        // Flattens overlapping ribbon triangles into 1px spans so translucent draws keep uniform tint.
         public static IReadOnlyList<ScreenRect> Coverage(IEnumerable<ScreenTriangle> triangles) {
             var rows = new SortedDictionary<int, List<double[]>>();
             foreach (var t in triangles ?? Enumerable.Empty<ScreenTriangle>()) {

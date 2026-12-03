@@ -55,8 +55,6 @@ namespace RailroaderScenePatcher.Railroader {
         }
     }
 
-    // Shared terrain-system adapter for location signs and ground masks: owns the MapManager
-    // tile-built subscription, tile status/invalidation, and stored mask lookup without coupling families.
     internal sealed class NativeTerrainWorld : ITerrainWorld, IDisposable {
         MapManager terrain;
         readonly Action<Bounds> tileHandler;

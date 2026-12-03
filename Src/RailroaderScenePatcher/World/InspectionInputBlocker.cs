@@ -12,11 +12,8 @@ using UnityEngine.UI;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // Native input has separate EventSystem and WindowManager hit-test gates. A world click follows the native picker's
-    // gates too: a press on a popup blocker, such as the one behind an open context menu, is no world click, and neither
-    // is a press the native map editor claims for itself. The claim is made after this component's Update, so a candidate
-    // press for an edit is confirmed in LateUpdate and published as WorldClick in the next frame. Inspection owns
-    // only candidate hits, and carries the press-time result into that next frame.
+    // Mirrors native EventSystem and WindowManager hit-test gates, excluding popup blockers and editor-claimed presses.
+    // Native claim is written after Update, so candidate presses are confirmed in LateUpdate and published next frame.
     [DefaultExecutionOrder(-20000)]
     public sealed class InspectionInputBlocker : MonoBehaviour {
         GameObject canvasRoot;
@@ -24,7 +21,6 @@ namespace RailroaderScenePatcher.World {
         RectTransform nativeWindowBounds;
         RectTransform toggleRegion, panelRegion, dragRegion;
         Image dragImage;
-        // Bounds arrive from the drawn panel and toggle.
         Rect toggle, panel;
         bool panelOpen, captured, worldCaptured, worldHoverShield, navigating, worldHooks;
         internal bool WorldPicking { get; set; }
@@ -51,7 +47,6 @@ namespace RailroaderScenePatcher.World {
         internal Vector2? WorldClick { get; private set; }
         Vector2? candidate, confirmed;
         bool choiceWheelShield;
-        // The UI gate's problem, kept until the gate answers again, and the press claim's, kept until the claim reads again.
         string gateProblem, claimProblem;
         internal string WorldInputProblem => gateProblem ?? claimProblem;
         internal bool Available => isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
@@ -86,8 +81,7 @@ namespace RailroaderScenePatcher.World {
             SetRegions(panelOpen, panel, toggle);
         }
         void InitializeNativeWindow() {
-            // Strategy wheel input uses WindowManager.HitTest, separately from UI raycasts.
-            // A bare Window is invalid: Awake requires the native prefab's serialized wiring.
+            // Strategy wheel input uses WindowManager.HitTest separately from UI raycasts; Awake requires prefab wiring.
             var manager = WindowManager.Shared;
             if (manager == null)
                 throw new InvalidOperationException("Native window hit testing unavailable");
@@ -103,10 +97,7 @@ namespace RailroaderScenePatcher.World {
             foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) { graphic.raycastTarget = false; graphic.enabled = false; }
             nativeWindow.CloseWindow();
         }
-        // The native pointer boundary is a window under the WindowManager it was made in. A Map Editor reload in the same
-        // world builds a new WindowManager and leaves the boundary destroyed, or under the old manager, so the blocker
-        // is no longer Available and no Scene Patcher window or entry icon is built. Renew makes the boundary again
-        // under the current WindowManager. A failure is kept for that manager and not tried again every frame.
+        // Map Editor reloads replace WindowManager and orphan the boundary window; renew once per manager.
         WindowManager failedManager;
         internal string RenewProblem { get; private set; }
         internal void Renew() {
@@ -141,8 +132,7 @@ namespace RailroaderScenePatcher.World {
         internal void SetRegions(bool open, Rect window, Rect button) {
             panelOpen = open; panel = window; toggle = button;
             if (canvasRoot == null) return;
-            // Visible native controls now own their own raycasts and pointer capture.
-            // An overlay over them would consume the click before their callbacks receive it.
+            // Keep toggle/panel overlays disabled so native controls keep their own raycasts and pointer capture.
             Place(toggleRegion, toggle, false);
             Place(panelRegion, panel, false);
             Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || inspectShield.Captured || worldHoverShield));
@@ -154,8 +144,7 @@ namespace RailroaderScenePatcher.World {
                 else nativeWindow.CloseWindow();
             }
             if (!shown) return;
-            // HitTest transforms bottom-left screen pixels with InverseTransformPoint.
-            // Position in that same space and account for the native canvas's scale.
+            // HitTest uses InverseTransformPoint on bottom-left screen pixels; match that space and canvas scale.
             nativeWindowBounds.anchorMin = nativeWindowBounds.anchorMax = nativeWindowBounds.pivot = Vector2.zero;
             nativeWindowBounds.rotation = Quaternion.identity;
             nativeWindowBounds.localScale = Vector3.one;
@@ -203,22 +192,19 @@ namespace RailroaderScenePatcher.World {
                     var inspectClick = WorldInspecting && !navigating && primaryPressed;
                     var wheel = Input.mouseScrollDelta.y;
                     var choiceWheel = !navigating && wheel != 0 && ChoiceListBounds.Contains(point);
-                    // The list is laid out within visible world bounds. Its own native wheel shield can
-                    // still be present in the cached UI hit test when the next wheel event arrives.
+                    // Choice list overlaps the world, so its native wheel shield can linger in cached UI hit tests.
                     if (choiceWheel) {
                         ScrollChoiceList?.Invoke(wheel);
                         choiceWheelShield = true;
                     }
                     if (needsWorldShield || inspectClick) {
-                        // The native UI gate first checks the EventSystem's cached hover state.
-                        // Arm the shield before the click, and hide it while checking for native UI underneath.
+                        // Hide dragImage while probing native UI underneath; native IsMouseOverUI reads cached EventSystem hover.
                         dragImage.raycastTarget = false;
                         bool overUi = GameInput.IsMouseOverUI(out _, out _)
                             || GameInput.IsScreenPointOverUI((Vector2)position, true);
                         bool overWorld = GameInput.IsMouseOverGameWindow(null);
                         if (!overUi && overWorld) {
                             worldHoverShield = needsWorldShield;
-                            // The native editor's world picker also checks the UI gate before selecting.
                             if (inspectClick) {
                                 inspectShield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
                                 claimProblem = null;
@@ -235,13 +221,10 @@ namespace RailroaderScenePatcher.World {
             }
             WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && inspectShield.Captured;
             SetRegions(panelOpen, panel, toggle);
-            // A wheel event over the list belongs to its viewport, leaving camera input outside it.
             SetNativeWindow(captured || overButton || overPanel || choiceWheelShield,
                 captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : choiceWheelShield ? ChoiceListBounds : toggle);
         }
-        // The native map editor and picker claim the primary press during their Update, which runs after this component's. A
-        // claim counts only for a press the native input started this frame: the claim flag is reset only when a press starts,
-        // so without a started press, as while a text field has focus, the flag still holds an earlier press's claim.
+        // Native claim resets only on press start (not while e.g. a text field has focus) and runs after our Update.
         void LateUpdate() {
             if (candidate == null) return;
             var point = candidate; candidate = null;

@@ -6,8 +6,7 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Runtime {
-    // Optional checked history capability. Group actions distinguish native work from
-    // patcher callbacks without relying on menu names or the native change count.
+    // Group actions distinguish native work from patcher callbacks without relying on menu names or change counts.
     public interface INativeHistoryActions {
         IReadOnlyList<Action> GroupActions(object group);
     }
@@ -21,8 +20,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             actions = history as INativeHistoryActions ?? throw new ArgumentException("History action inspection unavailable", nameof(history));
             this.isPatcherAction = isPatcherAction;
         }
-        // Mixed groups retain their native identity; only groups containing exclusively
-        // this session's patcher actions disappear from native persistence accounting.
+        // Only groups made solely of this session's patcher actions disappear from native persistence accounting.
         IReadOnlyList<object> NativeGroups(IReadOnlyList<object> groups) => groups
             .Where(group => actions.GroupActions(group).Any(action => !isPatcherAction(action))).ToArray();
         public IReadOnlyList<object> UndoGroups => NativeGroups(history.UndoGroups);
@@ -30,7 +28,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public void Register(Action inverse, string name) => history.Register(inverse, name);
     }
 
-    // Remembers count changes that cannot be attributed to patch-only history.
     public sealed class NativeDirtyTracker {
         readonly INativeHistory history;
         object[] undo;
@@ -53,8 +50,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public bool Observe(int currentCount, bool upgraded) {
             if (executing) return initialDirty || dirty || upgraded;
             var current = history.UndoGroups.ToArray();
-            // Grouped work is tracked by the session's history identity. Any count
-            // movement beyond its stack-depth change represents ungrouped work.
+            // Count movement beyond stack-depth changes (adjusted for pruned bottom groups) marks ungrouped native work.
             var pruned = current.Length == 0 ? 0 : Array.IndexOf(undo, current[0]);
             if (pruned < 0) pruned = 0;
             if (currentCount - count != current.Length - undo.Length + pruned) dirty = true;

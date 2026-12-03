@@ -13,37 +13,28 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // The scene ground masks at and below a scene object as the game holds them: the mask components
-    // (Map.Runtime.MaskComponents.MaskComponentBase), the keys of their registrations in the terrain system, and that
-    // system's tiles via NativeTerrainWorld. The rules live in Core's GroundMasks.
+    // Bridges MaskComponentBase registrations and terrain tiles via NativeTerrainWorld (rules in Core GroundMasks).
     internal sealed class GroundMaskWorld : IGroundMaskWorld {
         readonly NativeTerrainWorld terrain;
-        // Whether a world reads and rebuilds the masks in this load: without one, a group that holds a mask is refused.
-        // The world that checked the members owns it. When the map context changes, the next host's world takes it
-        // before Unity destroys the earlier host, whose teardown then leaves it standing (WorldOwnedFlag).
+        // Shared ownership flag ensures a new load claims availability before Unity destroys the prior host.
         static readonly WorldOwnedFlag availability = new WorldOwnedFlag();
         internal static bool Available => availability.Held;
         internal GroundMaskWorld(NativeTerrainWorld terrain) {
             this.terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
-            // The members this world reads are checked here: a missing one fails the adapter with its name, not an edit.
+            // Fail adapter construction upfront if required terrain mask members are missing.
             TerrainMaskAccess.RequireGroundMaskMembers();
             availability.Take(this);
         }
         internal static void Release(GroundMaskWorld world) => availability.Release(world);
-        // Whether a scene ground mask stands at or below the object, by the scene's own objects.
         internal static bool Holds(GameObject go) => go != null && Components(go).Length != 0;
-        // The scene objects at and below the object that hold a mask the inspector names, and whether one of those
-        // masks flattens the height. A mask whose component the scene disabled, as on the Whittier Road Bridge, registers
-        // nothing wherever its object stands, so it gives no dependency line and no terrain output.
+        // Scene-disabled masks (e.g. Whittier Road Bridge) never register, so exclude them from holders and terrain output.
         internal static IReadOnlyList<GameObject> Holders(GameObject go, out bool flattens) {
             var found = go == null ? Array.Empty<MaskComponentBase>() : Components(go).Where(c => c.enabled).ToArray();
             flattens = found.Any(Flattens);
             return found.Select(c => c.gameObject).Distinct().ToArray();
         }
         static bool Flattens(MaskComponentBase mask) => mask is MapMaskBase shaped && shaped.flattenHeightmap;
-        // What the game builds while it runs does not count, as for the parts of a group. A mask follows its holder
-        // whichever edit moves it, a board's mask below the edited object included; only the edited object's own board
-        // mask stays with the board family (GroundMasks.MovedByEdit), so each mask is handled once.
+        // Exclude transient masks and the object's own board mask (owned by location sign family) so each mask moves once.
         static MaskComponentBase[] Components(GameObject go) =>
             go.GetComponentsInChildren<MaskComponentBase>(true).Where(c => c != null && !Transient(c.transform, go.transform)
                 && GroundMasks.MovedByEdit(c.gameObject == go, c.gameObject.GetComponents<Component>().Where(k => k != null).Select(k => k.GetType().FullName))).ToArray();
@@ -67,14 +58,11 @@ namespace RailroaderScenePatcher.Families {
                 registrations.Add(Registration(stored));
             }
             var enabled = mask.isActiveAndEnabled;
-            // A mask of another kind than the shaped ones makes its modifiers in its own way: it counts what it holds.
+            // Non-shaped masks count held modifier keys directly.
             var modifiers = mask is MapMaskBase shaped ? Modifiers(shaped) : held.Length;
             return new GroundMaskState(IdOf(root, mask), mask.gameObject.name, enabled, Flattens(mask), new double[] { centre.x, centre.y, centre.z }, Axis(mask), modifiers, registrations, missing, Expected(mask, centre));
         }
-        // The centre a registration of the shaped mask made now would hold, in map coordinates: the shape the mask makes
-        // at its current pose (MapMaskBase.MakeMaskDescriptor, which only builds the descriptor), read as Registration
-        // reads a stored one, moved from the scene to the map by the holder's own offset. Null for another kind of mask
-        // or a shape that can't be read.
+        // Compute expected center in map coordinates from MapMaskBase.MakeMaskDescriptor without registering.
         static double[] Expected(MaskComponentBase mask, Vector3 mapCentre) {
             if (!(mask is MapMaskBase shaped)) return null;
             try {
@@ -83,10 +71,7 @@ namespace RailroaderScenePatcher.Families {
                 return new double[] { mapCentre.x + (fresh[0] - scene.x), mapCentre.y + (fresh[1] - scene.y), mapCentre.z + (fresh[2] - scene.z) };
             } catch (Exception e) { PatcherLog.Debug("The shape of the ground mask on " + mask.gameObject.name + " can't be read: " + PatcherLog.Reason(e, useBaseException: true)); return null; }
         }
-        // The terrain modifiers a shaped mask makes when it registers. Railroader 0.6.3, Map.Runtime.dll,
-        // MapMaskBase.ApplyModifiers: one HeightmapModifier when flattenHeightmap is set, and one MaskModifier for each
-        // mask target that TryCreateModifier accepts: a Biome target with a biome code from 1 to 255, and any other
-        // target whose mask name the MaskName enum defines. MaskComponentBase.AddModifier stores one key for each.
+        // Mirrors MapMaskBase.ApplyModifiers count (heightmap + valid Biome/MaskName targets) in Railroader 0.6.3.
         static int Modifiers(MapMaskBase mask) {
             var count = mask.flattenHeightmap ? 1 : 0;
             var list = TerrainMaskAccess.MaskTargets(mask);
@@ -97,11 +82,7 @@ namespace RailroaderScenePatcher.Families {
             }
             return count;
         }
-        // The direction a rectangle mask's shape has on the ground where its object stands. Railroader 0.6.3,
-        // Map.Runtime.dll: RectangleMapMask.MakeMaskDescriptor passes Quaternion.Euler(0, degrees, 0) * transform.rotation
-        // and the size (sizeX, 0, sizeZ) to RectangleMaskDescriptor, whose constructor takes MaskRotation.YawDegrees of
-        // that rotation, swaps the sides and adds 90 degrees when sizeX is the longer one, and lays the axis along the
-        // longer side. A rectangle of size zero and every other kind of mask has no direction.
+        // Mirrors RectangleMaskDescriptor yaw/swap rule in Railroader 0.6.3 (axis runs along the longer side).
         static double[] Axis(MaskComponentBase mask) {
             if (!(mask is RectangleMapMask rect)) return null;
             float x = rect.sizeX, z = rect.sizeZ;
@@ -112,11 +93,7 @@ namespace RailroaderScenePatcher.Families {
             var yaw = Mathf.Atan2(forward.x, forward.z) + (x > z ? Mathf.PI / 2 : 0);
             return new double[] { Math.Sin(yaw), 0, Math.Cos(yaw) };
         }
-        // A stored rectangle shape (RectangleMaskDescriptor) holds the two ends of its long axis: EndpointA and EndpointB
-        // are the centre plus and minus half the axis, so their midpoint is the centre the mask was made at. Any other
-        // shape counts with the centre of its bounds. MapManager.AddModifier offsets a modifier added in world
-        // coordinates to map coordinates (OffsetBy), which moves both ends alike, and the modifiers keep their shape as
-        // given (HeightmapModifier and MaskModifier store it unchanged).
+        // RectangleMaskDescriptor stores long-axis EndpointA/B in map coordinates (midpoint = center); other shapes use bounds center.
         static GroundMaskRegistration Registration(IMaskDescriptor descriptor) {
             if (TerrainMaskAccess.TryRectangleEndpoints(descriptor, out var first, out var second)) {
                 var centre = (first + second) / 2; var along = first - second; along.y = 0;

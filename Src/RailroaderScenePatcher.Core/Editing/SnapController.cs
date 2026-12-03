@@ -12,7 +12,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind);
     }
 
-    // Copied map-coordinate geometry and the selection observation from the same scan.
     public sealed class SnapGeometry {
         public SelectionCandidate Candidate { get; }
         public IReadOnlyList<IReadOnlyList<double>> Points { get; }
@@ -35,7 +34,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Placement Placement => new Placement((double[])Desired.Position.Clone(), (double[])Desired.Rotation.Clone());
     }
 
-    // One explicit physical edit, stored through the same fixed-placement and history route as numeric edits.
     public sealed class SnapController {
         readonly PatchEditingSession session;
         readonly IScene scene;
@@ -59,7 +57,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var resolved = scene.Resolve(target);
             if (resolved == null || resolved.Count != 1) throw new InvalidOperationException(resolved == null || resolved.Count == 0 ? PatchEngine.TargetMissing : PatchEngine.TargetAmbiguous);
             inspected.Validate(scene, target, resolved[0]);
-            // The snap works in map coordinates: an object with its own placement in a frame reads it as recorded there.
+            // Snap computes in map coordinates; SceneTargetHandler converts from recorded coordinates.
             var prior = scene.Read(resolved[0]).Placement;
             if (scene is SceneTargetHandler recorded) prior = recorded.InMap(resolved[0], prior);
             PatchEngine.CheckPlacement(prior.Position, prior.Rotation);

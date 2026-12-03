@@ -44,18 +44,15 @@ namespace RailroaderScenePatcher.Railroader {
         internal static bool HasProgressionLists => hasProgressionLists;
         internal static void RequireTrestleMembers() => MemberCheck.Require(hasTrestleInternals, typeof(AutoTrestle.AutoTrestle), "_beamMatrices/_hasGenerated");
 
-        // --- TrackConstructionScenery ---
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void ResetAndRefreshConstruction(TrackConstructionScenery controller, bool refreshVisibility) {
             controller._cachedSegments = null;
             if (refreshVisibility) controller.UpdateVisibility();
         }
 
-        // --- AutoTrestle ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool HasGenerated(AutoTrestle.AutoTrestle trestle) => trestle._hasGenerated;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static List<Matrix4x4> BeamMatrices(AutoTrestle.AutoTrestle trestle) => trestle._beamMatrices;
 
-        // --- ProgressionEntityObjectController ---
         internal static List<GameObject> ActiveOnProgressionEnabled(ProgressionEntityObjectController controller) => controller != null && hasProgressionLists ? ReadActiveList(controller) : null;
         internal static List<GameObject> InactiveOnProgressionEnabled(ProgressionEntityObjectController controller) => controller != null && hasProgressionLists ? ReadInactiveList(controller) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static List<GameObject> ReadActiveList(ProgressionEntityObjectController controller) => controller.activeOnProgressionEnabled;
@@ -72,7 +69,6 @@ namespace RailroaderScenePatcher.Railroader {
             return false;
         }
 
-        // --- NightLightController ---
         internal static bool TryLightIntensityMultiplier(NightLightController controller, out float multiplier) {
             if (controller != null && hasNightLightMultiplier) { multiplier = ReadLightMultiplier(controller); return true; }
             multiplier = 0f;
@@ -80,7 +76,6 @@ namespace RailroaderScenePatcher.Railroader {
         }
         [MethodImpl(MethodImplOptions.NoInlining)] static float ReadLightMultiplier(NightLightController controller) => controller._lightIntensityMultiplier;
 
-        // --- Dynamic serialized component type & ModObjects.NotCopied field reset ---
         internal static Type ResolveComponentType(string fullName) {
             if (String.IsNullOrEmpty(fullName)) return null;
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
@@ -100,7 +95,6 @@ namespace RailroaderScenePatcher.Railroader {
             }
         }
 
-        // --- BulkIndustryStorageSynchronizer ---
         internal static bool TryStorageSync(BulkIndustryStorageSynchronizer sync, out BulkScenery[] scenery, out string industryComponentId, out string loadId) {
             if (sync != null && hasStorageSyncFields) { ReadStorageSync(sync, out scenery, out industryComponentId, out loadId); return true; }
             scenery = null; industryComponentId = null; loadId = null;
@@ -112,15 +106,12 @@ namespace RailroaderScenePatcher.Railroader {
             loadId = sync.loadId;
         }
 
-        // --- PropInstance ---
         [MethodImpl(MethodImplOptions.NoInlining)] internal static GameObject PropModel(PropInstance prop) => prop._model;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static PropDefinition PropDefinition(PropInstance prop) => prop._definition;
 
-        // --- BuilderPhotoController ---
         internal static TrackMarker PhotoRigMarker(BuilderPhotoController rig) => rig != null && hasPhotoMarker ? ReadPhotoRigMarker(rig) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static TrackMarker ReadPhotoRigMarker(BuilderPhotoController rig) => rig.marker;
 
-        // --- Dynamic driven-transform scan for NativeSceneObjects ---
         internal static void AddDrivenTransforms(Transform world, HashSet<Transform> found) {
             foreach (var type in animatorTypes)
                 foreach (var animator in world.GetComponentsInChildren(type, true))

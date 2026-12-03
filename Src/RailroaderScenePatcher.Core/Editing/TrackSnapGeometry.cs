@@ -14,8 +14,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (count == 1) return points[0].ToArray();
             if (points.Skip(1).All(p => p.SequenceEqual(points[0]))) throw new InvalidOperationException("Selected track curve has no length");
 
-            // B(t) - origin in power form. Stationary squared distances are the real roots
-            // of (B(t) - origin) dot B'(t), a polynomial of degree at most five.
+            // B(t) - origin in power form; stationary squared distances are roots of (B(t) - origin) dot B'(t) (degree <= 5).
             var coefficients = new double[3][];
             var derivative = new double[6];
             for (var axis = 0; axis < 3; axis++) {
@@ -43,8 +42,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             for (var i = p.Length - 1; i >= 0; i--) value = value * t + p[i];
             return value;
         }
-        // Derivative roots split [0,1] into monotonic intervals. Check the boundaries too,
-        // so an even-multiplicity root and an endpoint cannot disappear in a sign test.
+        // Check interval boundaries too so even-multiplicity roots and endpoints cannot vanish in sign tests.
         static IEnumerable<double> Roots(double[] polynomial) {
             var scale = polynomial.Max(Math.Abs);
             if (scale == 0) return Array.Empty<double>();

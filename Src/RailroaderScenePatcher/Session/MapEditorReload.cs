@@ -13,7 +13,7 @@ using UI.Common;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Reload is an explicit native world relaunch, separate from Save. This capability fails independently.
+    // Explicit native world relaunch separate from Save; fails independently.
     internal static class MapEditorReload {
         static bool confirming, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
@@ -22,8 +22,7 @@ namespace RailroaderScenePatcher.Session {
         internal static void Install() => MapEditorReloadHook.Install(BeforeRelaunch);
         internal static void Remove() {
             MapEditorReloadHook.Remove();
-            // The runtime owns the bounded scalar return handoff. Teardown must release our hooks and
-            // local state without deleting the request that a replacement mod instance needs.
+            // Teardown resets hooks and local flags without clearing the handoff needed by a replacement instance.
             confirming = relaunching = false;
         }
         static bool BeforeRelaunch(string mapIdentifier) {
@@ -61,19 +60,17 @@ namespace RailroaderScenePatcher.Session {
                 PresentChoices(message, choose, canSave, unsaved);
             } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true)); }
         }
-        // Without unsaved work the reload discards nothing, so its one action is Reload.
         static void PresentChoices(string message, Action<int> choose, bool canSave, bool unsaved) {
             var dismissed = false;
             void Select(int value, Action dismiss) {
                 if (dismissed) return;
-                // Like the native generic factory, a failed callback leaves the prompt open.
+                // Keep prompt open if choice callback throws, matching native generic modal behavior.
                 try { choose(value); }
                 catch (Exception e) { PatcherLog.Error("The Map Editor couldn't carry out the reload choice. " + PatcherLog.ReportToAuthor, e); return; }
                 dismissed = true;
                 dismiss();
             }
-            // The generic factory fixes the modal at 400 units, which clips these three action labels.
-            // Use its native builder overload with the same typography, buttons and Cancel ordering.
+            // Generic ModalAlertController fixes width at 400u and clips our labels; use the builder overload.
             ModalAlertController.Present((builder, dismiss) => {
                 builder.ConfigureLayout(16f);
                 builder.AddLabel("Reload Map Editor", text => { text.fontSize = 22f; text.horizontalAlignment = HorizontalAlignmentOptions.Center; });
@@ -86,7 +83,7 @@ namespace RailroaderScenePatcher.Session {
             }, escapeDismisses: false, width: 600, onCancel: dismiss => Select(0, dismiss));
         }
         static void Save(MapEditorAttachment current) {
-            // This is the native Save button's order. A terrain failure must stop the map and patch writes too.
+            // Match native Save order: terrain failure must abort map and patch writes.
             var controller = MapEditorController.Shared ?? throw new InvalidOperationException("Native Map Editor controller unavailable");
             if (!ReferenceEquals(controller.MapEditor, current.MapEditor)) throw new InvalidOperationException("The active Map Editor changed before Save");
             var terrain = controller.TerrainPaintTool;
@@ -131,8 +128,7 @@ namespace RailroaderScenePatcher.Session {
             try {
                 var state = StateManager.Shared;
                 if (state == null || !state.IsSessionReady) return;
-                // A different ready map invalidates the handoff even if scene patch editing is unavailable there.
-                // Do not inspect a transient map definition while the old session is tearing down.
+                // Cancel handoff on a non-editor map; avoid reading transient map definitions during old-session teardown.
                 if (!ModScenePatchFiles.IsMapEditor) { returns.Cancel(); relaunching = false; return; }
                 var map = ActiveMapId;
                 if (String.IsNullOrEmpty(map)) return;
@@ -142,7 +138,7 @@ namespace RailroaderScenePatcher.Session {
                 if (current == null) return;
                 var selector = CameraSelector.shared;
                 if (selector == null) return;
-                // Native camera initialization and priority terrain loading finish asynchronously.
+                // Native camera setup and priority terrain loading finish asynchronously.
                 if (MapEditorAccess.IsCameraBusy(selector)) return;
                 if (!pending.Requested) {
                     var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);

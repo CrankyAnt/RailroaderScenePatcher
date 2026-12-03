@@ -198,8 +198,7 @@ namespace RailroaderScenePatcher.Railroader {
             return true;
         }
 
-        // Let the game clear hidden hover and pointer ownership through its usual Update.
-        // The native wrapper retains its own tool, pose, and visibility between updates.
+        // Let hidden gizmos clear hover/pointer ownership through their normal Update.
         static void BeforeGizmoInput(TransformGizmo __instance, out bool __state) {
             __state = __instance.Visible && !__instance.IsDragging && !RenderGizmo(__instance);
             if (__state) __instance.Visible = false;

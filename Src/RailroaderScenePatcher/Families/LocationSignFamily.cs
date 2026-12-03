@@ -14,8 +14,7 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Native operations and inventory registration for the Location sign family.
-    // The capability rules live in Core's LocationSigns; terrain tile access lives in NativeTerrainWorld.
+    // Location sign family (rules in Core LocationSigns, terrain tiles via NativeTerrainWorld).
     internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
         readonly NativeTerrainWorld terrain;
 
@@ -88,7 +87,6 @@ namespace RailroaderScenePatcher.Families {
                 masks.Length, masks.Length != 0 && masks.All(m => m.enabled), masks.Any(m => m.flattenHeightmap), Unexpected(board, cull, masks), board.transform.parent);
         }
 
-        // Components in the hierarchy whose dependent state a move would leave stale.
         static string Unexpected(GameObject board, RendererCuller cull, CircleMapMask[] masks) {
             foreach (var component in board.GetComponentsInChildren<Component>(true)) {
                 if (component == null) return "a missing script";

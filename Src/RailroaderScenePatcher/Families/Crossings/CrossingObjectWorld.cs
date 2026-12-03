@@ -14,10 +14,7 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // The crossing objects of the loaded scene (ICrossingObjectWorld): the object that holds the crossbucks and
-    // crossing pads of a crossing without a crossing controller, such as Crossing Unprotected (1) at Alarka Jct. The
-    // game gives it no component of its own, so it is known by what stands directly in it: a crossing pad. A mod
-    // object this patcher built from one is a crossing object too.
+    // Unprotected crossing roots have no controller component; identified by directly holding a crossing pad.
     internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld {
         public override FamilyId FamilyId => FamilyId.CrossingObject;
         public override string Structure => CrossingObjectScene.Structure;
@@ -38,7 +35,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             details.Operations = CommandBand.CrossingObjectOperations;
             details.Category = SceneObjectCategories.GradeCrossing;
             details.SkipStandardSharedPathCheck = true;
-            // Crossing objects that share a path, as the three below Old River Rd do, are named by their pad's marker ID.
+            // Disambiguate shared-path crossing objects (e.g. Old River Rd) by their pad marker ID.
             context.Read(() => { if (SharesPath(go)) details.PadMarkerId = PadMarkerId(go); });
         }
 
@@ -51,13 +48,11 @@ namespace RailroaderScenePatcher.Families.Crossings {
             }
         }
         public IReadOnlyList<object> Find(string scene, string path) => SceneHierarchy.LoadedAt(scene, path).Where(NativeSceneObjects.IsCrossingObject).Cast<object>().ToArray();
-        // Whether other crossing objects stand at the object's path, as the three below Old River Rd do.
         internal static bool SharesPath(GameObject go) => SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(NativeSceneObjects.IsCrossingObject) > 1;
         internal static string OriginalMarkerId(Component marker) {
             var key = TargetKeyCache.Of(marker);
             return key == null ? (marker as TrackMarker)?.id : key.MarkerId;
         }
-        // The original marker ID of the crossing object's first pad names it where crossings share a path.
         internal static string PadMarkerId(GameObject go) => PadMarkers(go).Select(OriginalMarkerId).FirstOrDefault(id => !String.IsNullOrEmpty(id));
         internal static string[] CurrentPadMarkerIds(GameObject go) =>
             PadMarkers(go).Select(m => m.id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
@@ -72,11 +67,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public bool Active(object crossing) => ((GameObject)crossing).activeSelf;
     }
 
-    // The crossing object as the root of the whole move of its crossing without signals (WholeMove), in the group world:
-    // everything below it moves with its transform, its crossbucks with their parts included, and each track marker
-    // below it, a crossing pad, is put back where it stood (Stays). A crossing pad is generated along its marker's track
-    // location, so it does not follow a move. A crossbuck with its own placement takes its place in the moved crossing
-    // object through the own placements the groups share (PartHolds).
+    // WholeMove moves crossbucks with the crossing object while keeping crossing pads anchored to track.
     internal sealed class CrossingObjectGroupWorld : GroupWorldAdapter {
         internal CrossingObjectGroupWorld(GroupWorld groups) : base(groups) { }
         protected override GameObject RequireGroup(object group) => group as GameObject ?? throw new InvalidOperationException("The crossing object no longer exists");

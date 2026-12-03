@@ -19,12 +19,11 @@ using Track.Crossings;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // A bell definition of the content library, as the bell pattern resolves it.
     internal sealed class BellSource {
         internal string Identifier, Name;
         internal ObjectDefinition Definition;
     }
-    // A selection follows its controller when Railroader replaces the controller's bell player.
+    // Keeps the selected bell identifier attached to the controller if Railroader replaces its bell player.
     internal sealed class NativeCrossingBellSelection : MonoBehaviour {
         internal string Identifier;
         internal CancellationTokenSource Cancel;
@@ -49,15 +48,9 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
         void OnDestroy() => Release();
     }
-    // The controller-bound bell pattern of the game's crossing bell. Track.Crossings.GradeCrossingController creates a child
-    // Audio.IntegerLoopingPlayer, resolves its bell definition through TrainController.Shared.ContentLibrary, loads the
-    // definition's audio with PrefabStoreExtensions.LoadAssetAsync<AudioClip>, configures the player with the clip, indexes
-    // and volume, keeps and later disposes the loaded reference, and sets the player's play field and its key-value object's
-    // bell key from the lights state. Locomotive bells (Audio.BellController) load their definition the same way.
+    // Mirrors GradeCrossingController's ContentLibrary bell loading onto its child IntegerLoopingPlayer.
     internal sealed class CrossingBells {
-        // The bell sources: the identifiers of the bell definitions the game's crossing controllers load.
         internal IReadOnlyList<string> Sources { get; }
-        // Raises a warning with a key, a message and the originator it is about; null logs it to the Unity log.
         internal Action<string, string, string> Warn;
         internal CrossingBells() {
             CrossingAccess.RequireBellMembers();
@@ -67,14 +60,12 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var shared = TrainController.Shared ?? throw new InvalidOperationException("The train controller is not loaded, so the content library is unavailable");
             return shared.ContentLibrary ?? throw new InvalidOperationException("The content library is unavailable");
         }
-        // Every bell definition the content library holds.
         internal IReadOnlyList<BellSource> All() => All(Library());
         static IReadOnlyList<BellSource> All(IContentLibrary library) =>
             library.AllDefinitionInfosOfType<BellDefinition>().Select(Source).OrderBy(b => b.Identifier, StringComparer.Ordinal).ToList();
         static BellSource Source<T>(TypedContainerItem<T> item) where T : ObjectDefinition =>
             new BellSource { Identifier = item.Identifier, Definition = item.Definition, Name = item.Metadata?.Name };
-        // The definitions under the identifier: its bell definitions, or a definition of another kind for the pattern to
-        // reject. The content library keys definitions by identifier, so at most one is found. Nothing is loaded.
+        // Resolves ContentLibrary definitions without loading audio; returns non-bell matches too so BellPattern can reject them.
         internal IReadOnlyList<BellSource> Resolve(string identifier) {
             var bells = All().Where(b => b.Identifier == identifier).ToList();
             if (bells.Count > 0) return bells;
@@ -95,7 +86,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
                     && BellPattern.Problem(Facts(source, destination, true, library)) == null)
                 .Select(source => new CrossingBellOption(source.Identifier, source.Name)).ToArray();
         }
-        // What the bell pattern reads from the definition and the destination controller.
         internal BellFacts Facts(BellSource source, GameObject destination) => Facts(source, destination, false, Library());
         BellFacts Facts(BellSource source, GameObject destination, bool selectedSource, IContentLibrary library) {
             var facts = new BellFacts { DestinationKeyValueObjects = destination.GetComponents<KeyValueObject>().Length, Kind = source.Definition.Kind, CrossingBell = selectedSource || Sources.Contains(source.Identifier) };
@@ -115,11 +105,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var asset = ((BellDefinition)source.Definition).Audio.Audio;
             return Library().LoadAssetAsync<AudioClip>(new AssetLocator(asset, source.Identifier), token);
         }
-        // Configures a controller's own bell player again with the clip the controller loaded, its definition's indexes
-        // and volume: what GradeCrossingController.LoadBellAudio does once. A player that was disabled destroyed the
-        // clips it split and splits none when it is enabled, so an existing bell needs this before it is enabled
-        // again: called on the inactive player, Configure sets the clips and starts no loop.
-        // While the controller's audio still loads there is nothing to do: the controller configures the player itself.
+        // Reconfigures an inactive bell player (which destroyed split clips on disable) before re-enabling; skips if controller audio is still loading.
         internal void ReconfigureNative(GameObject controllerObject) {
             if (controllerObject == null || controllerObject.GetComponent<GradeCrossingController>() == null) throw new InvalidOperationException("This bell's crossing controller no longer exists");
             var native = NativeBell(controllerObject);
@@ -140,7 +126,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             native.Configure(audio, facts.Indexes.Select(i => (float)i).ToArray(), silent ? 0f : (float)facts.Volume);
         bool ConfigureSelection(NativeCrossingBellSelection selection, IntegerLoopingPlayer native, object defaultReference, AudioClip defaultAudio) {
             if (selection == null) return false;
-            // Configure stops any scheduled sound and keeps the player under the controller's normal play signal.
+            // Stops scheduled sound while keeping the player driven by the controller's play signal.
             if (selection.Identifier == CrossingBellChoice.None) ConfigureDefault(selection.gameObject, native, defaultAudio, true);
             else if (selection.Clip != null) Configure(native, selection.Clip, selection.Facts);
             else return false;
@@ -181,8 +167,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 selection.Refresh = () => RefreshSelection(selection, source);
             }
             try {
-                // A previously inactive controller can be unloaded without Unity invoking OnDestroy. Start the load only
-                // for a component that has become active, so an inactive selection holds no asset reference or pending load.
+                // Only load for active components; inactive controllers can unload without Unity calling OnDestroy.
                 if (selection != null && selection.isActiveAndEnabled && source != null) StartLoad(selection, source);
                 var native = NativeBell(destination);
                 var defaultReference = DefaultReference(destination);
@@ -240,7 +225,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 var destination = selection.gameObject;
                 var native = NativeBell(destination);
                 if (native == null) return;
-                // The game configures its default player when this reference arrives. Wait for it before applying the choice.
+                // Wait for the controller's default audio reference before applying the choice, as native configures on arrival.
                 var defaultReference = DefaultReference(destination);
                 if (native == selection.ConfiguredPlayer && ReferenceEquals(defaultReference, selection.ConfiguredDefaultReference)) return;
                 var defaultAudio = defaultReference?.Asset;

@@ -5,29 +5,23 @@ using System.Linq;
 using System;
 
 namespace RailroaderScenePatcher.Core.Runtime {
-    // The game's Log window. It is ready once the game's message collector runs; before that the game writes a row only to
-    // its file log, which is no row a player sees. The game writes every row it shows to the player log itself.
+    // Before the game's message collector runs, native rows only write to its file log and aren't shown to the player.
     public interface INativeRowOutput {
         bool Ready { get; }
         void Warning(string originator, string message, string key);
         void Notice(string originator, string message, string key);
     }
 
-    // The patcher's Log window rows of one load attempt, each delivered once. The game writes a delivered row to the player
-    // log, so the patcher writes no line beside it. A row for a patcher failure keeps the repair step of its reason, since
-    // the Scene Patcher window is not open in play mode. A row keeps the identifiers of the load it was raised in. A row that can't be delivered is written once in player mode instead:
-    // when the Log window fails, and when the load attempt or the world ends before the Log window is ready.
+    // Delivered rows are logged by the game; undeliverable rows fall back once to player-mode PatcherLog on failure or Abandon.
     public sealed class NativeRows {
         sealed class Row { internal string Key, Originator, Message, Load; internal bool Notice; }
-        // The row's load identifiers in front of a line about the row, or nothing for a row raised outside a load.
         static string In(Row row) => row.Load == null ? "" : row.Load + ": ";
         readonly INativeRowOutput output;
         readonly List<Row> pending = new List<Row>();
         readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
         public NativeRows(INativeRowOutput output) { this.output = output ?? throw new ArgumentNullException(nameof(output)); }
-        // A failure warning row; a later row with the same key in this load attempt is left out.
+        // Deduplicate warnings by key per load; notices replace an earlier pending notice with the same key.
         public void Warning(string key, string originator, string message) => Add(key, originator, message, false);
-        // An informational row, such as an overlap notice; a later notice with the same key replaces a pending one.
         public void Notice(string key, string originator, string message) {
             var waiting = pending.FirstOrDefault(r => r.Notice && r.Key == key);
             if (waiting != null) { waiting.Originator = originator; waiting.Message = message; Flush(); return; }
@@ -56,7 +50,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 pending.RemoveAt(0);
             }
         }
-        // Writes every row not yet delivered once in player mode and forgets it, as the load attempt or world ends.
         public void Abandon() {
             var rows = pending.ToArray();
             pending.Clear();

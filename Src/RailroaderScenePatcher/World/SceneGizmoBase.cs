@@ -13,8 +13,6 @@ using UnityEngine.InputSystem;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // Shared host lifecycle for scene-patch TransformGizmo controllers: editor validation, drag-cancellation hooks,
-    // world-origin shifting, input gating, and teardown on Escape, focus loss, disable, or destroy.
     [DefaultExecutionOrder(-10000)]
     public abstract class SceneGizmoBase : MonoBehaviour {
         protected TransformGizmo visual;

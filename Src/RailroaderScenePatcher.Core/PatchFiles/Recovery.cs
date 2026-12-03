@@ -11,32 +11,23 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
-    // What a failed operation did to the scene, and so what the user can do next.
     public enum FailureKind {
-        // The operation applied, or nothing was attempted.
         None,
-        // Refused before any mutation: an invalid value, a missing or ambiguous target, a failed prerequisite or a changed
-        // inspected observation. The scene and the scene patch file are as they were.
+        // Refused before mutation; scene and file remain unchanged.
         Refused,
-        // Not attempted because a modification it depends on failed. Nothing was mutated for it.
+        // Skipped because a prerequisite modification failed.
         DependencyFailed,
-        // The mutation failed and the captured prior state was restored and verified.
+        // Mutation failed; captured state was restored and verified.
         Restored,
-        // The mutation failed and the prior state was restored, but dependent output, such as regenerated terrain, has not
-        // verified yet; or a later operation was refused because that output is still outstanding. The target waits until
-        // the output completes. This is no incomplete cleanup: it needs no Recheck.
+        // Waiting on terrain regeneration, not incomplete cleanup; needs no Recheck.
         AwaitingOutput,
-        // The mutation failed and the restoration could not be verified. Outcome.Remaining names the remaining or uncertain
-        // state. The target accepts no operation until its cleanup is verified or the world reloads.
+        // Restoration could not be verified; target stays blocked until Recheck or reload.
         IncompleteCleanup,
-        // Refused because an earlier failure left this target's cleanup unverified.
+        // Refused due to an earlier unverified cleanup on this target.
         Blocked,
-        // A world-load application that already failed in this load attempt; it is not retried until the next load attempt.
+        // Failed earlier in this load attempt; skipped until next load.
         AlreadyFailed
     }
-    // How the inspector names a modification that did not apply, by its failure kind: the label of its Changes tab line
-    // and of its group in a footer message. Whether a kind shows as not applied: an incomplete cleanup keeps its own
-    // presentation, since the object may hold part of the change.
     public static class FailureLabels {
         public static string Of(FailureKind kind) {
             switch (kind) {
@@ -50,9 +41,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 default: return "Not applied";
             }
         }
+        // IncompleteCleanup keeps its own presentation because the object may still hold partial changes.
         public static bool ShowsAsNotApplied(FailureKind kind) => kind != FailureKind.None && kind != FailureKind.IncompleteCleanup;
     }
-    // A modification of the edited scene patch file that is not applied, with its failure kind and reason.
     public sealed class NotAppliedModification {
         public NotAppliedModification(FailureKind kind, string reason) : this(kind, reason, null) { }
         internal NotAppliedModification(FailureKind kind, string reason, string windowReason) {
@@ -62,7 +53,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public string Reason { get; }
         internal string WindowReason { get; }
     }
-    // A failure after a mutation started, with what it left behind.
     internal sealed class AttemptFailure : InvalidOperationException {
         internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false,
             string windowMessage = null) : base(message) {
@@ -74,7 +64,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal FailureKind Kind { get; }
         internal IReadOnlyList<string> Remaining { get; }
     }
-    // The state a failed attempt may have left behind, compared with the state before it.
     public static class RemainingState {
         sealed class Readback : List<string> {
             internal readonly List<string> WindowLines = new List<string>();
@@ -83,9 +72,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public static IReadOnlyList<string> ForWindow(IReadOnlyList<string> remaining) =>
             remaining is Readback readback ? readback.WindowLines : remaining;
 
-        // One line per setting whose current value differs from the value before the attempt, or one line that says the
-        // state could not be read. When every read setting agrees, one line says that the capability's own checks, such as
-        // registrations or generated output, did not verify, so that state is uncertain. before may be null when it could not be read.
+        // Reports per-setting diffs, or an uncertainty note when pre/post state couldn't be read or internal checks failed.
         public static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, string reason = null) {
             ObjectState now;
             try { now = readNow(); }
@@ -117,22 +104,17 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         static string Activity(bool? active) => active == null ? "group-driven" : active.Value ? "Yes" : "No";
         static string Binding(MarkerBinding binding) => binding == null ? "none" : binding.IsDetached ? "detached" : binding.Location.Display;
     }
-    // The correction guidance for one failed scene patch editing action: what went wrong, what to do, and the guide of the operation.
     public sealed class Recovery {
         readonly bool wasGuarded;
         internal Recovery(FailureKind kind, string problem, string correction, string guide, string guideTitle, IReadOnlyList<string> remaining, bool wasGuarded) {
             Kind = kind; Problem = problem; Correction = correction; Guide = guide; GuideTitle = guideTitle; Remaining = remaining; this.wasGuarded = wasGuarded;
         }
         public FailureKind Kind { get; }
-        // The reason the action reported.
         public string Problem { get; }
-        // The applicable correction, in scene patch editing terms.
         public string Correction { get; }
-        // The file name of the operation guide under docs/guides/scene-patches/, and its title.
         public string Guide { get; }
         public string GuideTitle { get; }
         public IReadOnlyList<string> Remaining { get; }
-        // A short heading that tells the three outcomes apart: nothing changed, undone, or not confirmed.
         public string Heading {
             get {
                 switch (Kind) {
@@ -144,8 +126,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 }
             }
         }
-        // One line for the message area, read as one label followed by plain sentences, as every refusal in the message
-        // area reads: the action with its heading, the problem, what remains and the correction.
+        // Strips internal "Reason: " prefix on restored/incomplete outcomes and formats Window-ready Remaining lines.
         public string Line(string action, string problem = null, bool diagnostic = false) {
             var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
             if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
@@ -168,8 +149,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
     public static class RecoveryGuidance {
         public const string EditingGuide = "editing-placement-in-the-map-editor.md";
         public const string NumericPlacementGuide = EditingGuide + "#set-a-numeric-placement";
-        // The guide of an operation: the action that ran, then the action group it ran in, and otherwise the capability of
-        // the inspected object. A detection addition runs in the Crossing coverage group but has its own guide.
         public static KeyValuePair<string, string> Guide(string place, string action, string structure) {
             if (action == DetectionAddition) return Pair("Crossing detection", "adding-crossing-detection.md");
             switch (place) {
@@ -204,15 +183,14 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return Pair("Editing in the Map Editor", EditingGuide);
         }
         static KeyValuePair<string, string> Pair(string title, string file) => new KeyValuePair<string, string>(title, file);
-        // The action name of an added or deleted detection addition.
         public const string DetectionAddition = "Detection addition";
-        // The guidance for a failed outcome, or null for one that applied.
         public static Recovery For(Outcome outcome, string place, string action, string structure) {
             if (outcome == null || outcome.Applied) return null;
             var guide = Guide(place, action, structure);
             var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "no reason was reported for the failure" : outcome.Error;
             return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), guide.Value, guide.Key, outcome.Remaining, outcome.WasGuarded);
         }
+        // Maps FailureKind and known refusal patterns to the matching WindowGuidance action.
         static string Correction(FailureKind kind, string problem) {
             switch (kind) {
                 case FailureKind.Restored: return "The scene patch file is unchanged. " + WindowGuidance.CorrectAndRetry;
@@ -222,14 +200,12 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 case FailureKind.DependencyFailed: return "The prerequisite modification failed. " + WindowGuidance.CorrectDependency;
             }
             if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. " + WindowGuidance.RefreshAndRepeat;
-            // A target refusal (PatchEngine.TargetMissing or TargetAmbiguous) already says what is wrong; the correction says
-            // only what to do.
+            // TargetMissing/TargetAmbiguous already state the problem; append only the action.
             if (Mentions(problem, PatchEngine.TargetAmbiguous)) return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
             if (Mentions(problem, "resolve uniquely", PatchEngine.TargetMissing)) return "Nothing changed. " + WindowGuidance.RefreshThenInspect;
             if (Mentions(problem, "protected from overwrite")) return "Nothing changed. This scene patch file cannot be overwritten.";
             if (Mentions(problem, "Reload before", "Reload the Map Editor before")) return "";
-            // A replacement ID refusal (ReplacementMarkerIds) already says what to enter instead, so it needs no second
-            // instruction. ReplacementMarkerIdTests pins every one of them.
+            // ReplacementMarkerIds refusals already state the fix; ReplacementMarkerIdTests pins them.
             if (Mentions(problem, "Choose an ID", "Choose another ID", "Remove the space", "Enter an ID")) return "Nothing changed.";
             return "Nothing changed. " + WindowGuidance.CorrectProblem;
         }

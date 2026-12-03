@@ -6,8 +6,7 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // What a milepost edit must leave as it is: the post's prefix, origin flag, mile value, displayed text and model, and
-    // the game's origin cache entry for the prefix.
+    // Milepost edits must preserve prefix, origin flag, mileage, display text, model, and prefix origin cache.
     public sealed class MilepostState {
         public const string NotCached = "not cached";
         public static string CachedAs(string origin) => "cached as " + (origin ?? "no origin milepost");
@@ -36,9 +35,6 @@ namespace RailroaderScenePatcher.Core.Families {
         }
     }
 
-    // Places, enables or disables a milepost and sets, replaces or detaches its track binding with the graph registration,
-    // as for a Generic track marker. Physical placement and binding stay separate settings. The post keeps its model,
-    // mile value and display, and the origin cache keeps its entry.
     public sealed class MilepostScene : MarkerTargetHandler {
         public const string Structure = "milepost-v1", RequiredVersion = VersionRequirement.Delivery, Component = "Helpers.MilePost";
         public const string ModObjectOrigin = "A copied milepost can't be the origin for its prefix.";

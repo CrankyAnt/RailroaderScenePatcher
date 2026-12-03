@@ -13,10 +13,9 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Railroader {
     internal static class ModScenePatchFiles {
         internal const string PatcherId = LoadedMod.PatcherId;
-        // Raised after the patcher wrote the edited mod's scene patch file, with the written text.
         internal static Action<string> Written;
         internal static string ReadUtf8(string path) => ModStorage.Decode(File.ReadAllBytes(path));
-        // The storage of the edited mod, the only destination the patcher writes. Mods that supply a map layer or terrain tile set are never one.
+        // Only write to the active edited mod; layer/terrain-only mods are not edit targets.
         internal static ModStorage ActiveStorage() {
             var root = ActiveRoot();
             if (root == null || !Directory.Exists(root)) throw new InvalidOperationException("The edited mod has no known writable location");
@@ -29,9 +28,7 @@ namespace RailroaderScenePatcher.Railroader {
             if (layers == null) throw new InvalidOperationException("Resolved map layers unavailable");
             return new[] { id }.Concat(layers).Distinct(StringComparer.Ordinal).ToArray();
         }
-        // The map patches in the map context: map definitions whose role is Patch. Only the native map editor's context holds
-        // them, the edited map patch and the map patches it builds on among its map layers; in a save none is there. When the
-        // game's members cannot be read, no map patch is known and the map context check works as before 0.6.3.
+        // Reads Patch-role MapDefinitions from editor context (absent in saves); falls back to pre-0.6.3 behavior if unreadable.
         internal static string[] MapPatchIds() {
             try { return ReadMapPatchIds(); }
             catch (Exception e) {
@@ -42,7 +39,6 @@ namespace RailroaderScenePatcher.Railroader {
                 return new string[0];
             }
         }
-        // Receives the one log line of the fallback above; the mod sets it to its log.
         static bool mapPatchFallbackLogged;
         static string[] ReadMapPatchIds() {
             var found = new List<string>();
@@ -66,7 +62,6 @@ namespace RailroaderScenePatcher.Railroader {
             var root = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
             return root == null ? null : Path.GetFullPath(root);
         }
-        // The identifier of the mod that owns the active map definition: the key its scene patch file is applied under.
         internal static string EditedModId() {
             var root = ActiveRoot();
             var manager = AssetPackManager.Shared;
@@ -77,8 +72,7 @@ namespace RailroaderScenePatcher.Railroader {
                 }
             throw new InvalidOperationException("Edited mod owner unavailable");
         }
-        // The mods carrying a scene patch file, in Railroader's load order (AssetPackManager.OrderedPacks). In the native map editor only the
-        // edited mod is returned, marked as edit target. Whether a mod applies is decided by LoadedMod and the engine.
+        // Returns mods with scene-patches.json in AssetPackManager.OrderedPacks order (editor restricts to the edited mod).
         internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
         internal static IReadOnlyList<LoadedMod> DiscoverMarkerClaimSources() => Discover(onlyEditedMod: false);
         static IReadOnlyList<LoadedMod> Discover(bool onlyEditedMod) {
@@ -110,7 +104,7 @@ namespace RailroaderScenePatcher.Railroader {
                     var mod = error == null ? LoadedMod.Read(identifier, info, json, editTarget) : new LoadedMod(new PatchSource(identifier, identifier, null), null, null, editTarget, error);
                     found.Add(mod);
                 } catch (Exception e) {
-                    // One unreadable mod entry does not hide the mods after it.
+                    // Keep discovering remaining mods if one entry fails to inspect.
                     found.Add(new LoadedMod(new PatchSource(identifier ?? "loaded mod " + position, identifier ?? "loaded mod " + position, null), null, null, editedModRoot != null, "Cannot inspect loaded mod: " + PatcherLog.Reason(e, useBaseException: true)));
                 }
             }

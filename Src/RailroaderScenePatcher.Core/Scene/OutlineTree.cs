@@ -6,22 +6,17 @@ using System;
 using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // One row the tree places: an object with what stands beneath it (its parts, or the members of a crossing), its
-    // category, its kind inside that category or null, and its place or null.
     internal sealed class OutlineEntry {
         internal OutlineNode Node;
         internal string Category, Kind, Place;
     }
 
-    // The outliner as one tree. By category: category, then kind, then place, then the objects. By place: place, then
-    // category, then kind, then the objects. Every folder holds either folders of one level or objects, never both,
-    // and every list is in alphabetical order.
+    // Folders hold either one child folder level or sorted object rows, never both.
     internal static class OutlineTree {
         internal const string NoPlace = "No place";
-        // Key prefixes that tell the level of a folder.
         internal const string CategoryKey = "c:", KindKey = "k:", PlaceKey = "p:";
 
-        // Alphabetical, without regard to case, with numbers by their value: T-2 before T-10.
+        // Case-insensitive natural ordering so numeric suffixes sort by value (e.g., T-2 before T-10).
         internal sealed class NaturalComparer : IComparer<string> {
             internal static readonly NaturalComparer Instance = new NaturalComparer();
             public int Compare(string a, string b) {
@@ -46,9 +41,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
 
-        // The categories that show a kind level: those with two or more kinds, where at least half of the objects
-        // share their kind with another object. A category whose objects are each a kind of their own, such as
-        // Industry building, lists them by place alone. Decided on the whole inventory, so a search changes no level.
+        // Show Kind subfolders only when >= 2 kinds exist and >= half of objects share a kind; computed on full inventory so searches keep tree shape.
         internal static HashSet<string> KindCategories(IEnumerable<OutlineEntry> all) {
             var found = new HashSet<string>(StringComparer.Ordinal);
             foreach (var category in (all ?? Enumerable.Empty<OutlineEntry>()).Where(e => e.Kind != null).GroupBy(e => e.Category)) {
@@ -69,7 +62,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         static IEnumerable<IGrouping<string, OutlineEntry>> Sorted(IEnumerable<IGrouping<string, OutlineEntry>> groups) => groups.OrderBy(g => g.Key, NaturalComparer.Instance);
         static IEnumerable<OutlineNode> Places(string key, IEnumerable<OutlineEntry> entries) =>
             Sorted(entries.GroupBy(e => e.Place ?? NoPlace, StringComparer.OrdinalIgnoreCase)).Select(place => Folder(key + "/" + PlaceKey + place.Key, place.First().Place ?? NoPlace, Rows(place)));
-        // The kind folders of a category that shows kinds, else what make gives for all its entries.
         static IEnumerable<OutlineNode> Kinds(string key, string category, IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories, Func<string, IEnumerable<OutlineEntry>, IEnumerable<OutlineNode>> make) =>
             !kindCategories.Contains(category) ? make(key, entries)
             : entries.GroupBy(e => e.Kind, StringComparer.OrdinalIgnoreCase).Select(kind => {
@@ -81,7 +73,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             Sorted(entries.GroupBy(e => e.Category, StringComparer.Ordinal))
                 .Select(category => Folder(CategoryKey + category.Key, category.Key, Kinds(CategoryKey + category.Key, category.Key, category, kindCategories, Places))).ToList();
 
-        // places are the places to show also without objects, or null to show only those with objects.
+        // Non-null places include empty place folders in unfiltered Place view.
         internal static List<OutlineNode> ByPlace(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories, IEnumerable<string> places) {
             var byPlace = entries.GroupBy(e => e.Place ?? NoPlace, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
             var names = (places ?? Enumerable.Empty<string>()).Concat(byPlace.Values.Select(g => g[0].Place ?? NoPlace)).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -93,9 +85,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }).ToList();
         }
 
-        // What breaks the rules of the tree, one line each: a folder that mixes folders and objects or folders of two
-        // levels, a list out of order, a folder that repeats the name of the folder it stands in, and a place below
-        // the top level of the place view.
+        // Diagnostic check for mixed folder levels, sort order, repeated parent labels, or nested places.
         internal static List<string> Violations(IReadOnlyList<OutlineNode> tops, bool byPlace, IEnumerable<string> placeNames) {
             var found = new List<string>();
             var places = new HashSet<string>(placeNames ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);

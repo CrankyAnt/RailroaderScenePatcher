@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return new ProjectedWorldRibbon(ribbon, centerline);
         }
 
-        // A stroke on a sampled path has a width in screen pixels and stops at the sampled ends.
+        // Screen-space stroke capped at sampled path ends.
         public static IReadOnlyList<ScreenTriangle> ProjectPathStroke(IReadOnlyList<WorldPoint> points,
             Func<WorldPoint, ClipPoint> project, ScreenRect viewport, double radius) {
             if (points == null) throw new ArgumentNullException(nameof(points));
@@ -72,8 +72,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return triangles;
         }
 
-        // A path of straight pieces as one ribbon, such as the track a car cut stands on: each piece is a straight cubic
-        // from one point to the next, projected as a curve is.
+        // Models each straight segment as a degenerate cubic to reuse curve ribbon projection.
         public static ProjectedWorldRibbon ProjectPath(IReadOnlyList<WorldPoint> points, double worldRadius,
             Func<WorldPoint, ClipPoint> project, ScreenRect viewport, double minimumRadius = 10) {
             if (points == null) throw new ArgumentNullException(nameof(points));
@@ -131,6 +130,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return false;
         }
 
+        // Subdivides until control points project within 1 px of the chord.
         static bool Flat(WorldPoint a, WorldPoint b, WorldPoint c, WorldPoint d,
             Func<WorldPoint, ClipPoint> project, ScreenRect viewport) {
             var pa = project(a); var pb = project(b); var pc = project(c); var pd = project(d);

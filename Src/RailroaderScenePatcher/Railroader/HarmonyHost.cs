@@ -6,8 +6,7 @@ using System;
 using HarmonyLib;
 
 namespace RailroaderScenePatcher.Railroader {
-    // Single owner of Harmony patch installation and unpatching across the mod.
-    // Each feature registers under its own Harmony ID so capability isolation and unload semantics stay independent.
+    // Centralizes Harmony patching by feature ID so capabilities isolate and unpatch independently.
     internal static class HarmonyHost {
         internal const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         static readonly object gate = new object();
@@ -22,8 +21,7 @@ namespace RailroaderScenePatcher.Railroader {
         internal static MethodInfo FindPropertyGetter(Type type, string name) =>
             type?.GetProperty(name, AllFlags)?.GetGetMethod(true);
 
-        // Installs all patches for a feature ID atomically. If apply throws, any partial patches under that ID are
-        // unpatched before the exception propagates.
+        // Atomic per-feature install: unpatches partial hooks if apply throws.
         internal static HarmonyScope Install(string id, Action<Harmony> apply, Action onDispose = null) {
             if (String.IsNullOrEmpty(id)) throw new ArgumentException("Harmony ID is required.", nameof(id));
             if (apply == null) throw new ArgumentNullException(nameof(apply));
@@ -38,7 +36,6 @@ namespace RailroaderScenePatcher.Railroader {
             }
         }
 
-        // Unpatches a registered feature ID if present.
         internal static void Unpatch(string id) {
             if (String.IsNullOrEmpty(id)) return;
             Harmony patcher;
@@ -50,7 +47,6 @@ namespace RailroaderScenePatcher.Railroader {
         }
     }
 
-    // Per-feature Harmony registration handle returned by HarmonyHost.Install.
     internal sealed class HarmonyScope : IDisposable {
         Harmony patcher;
         Action onDispose;

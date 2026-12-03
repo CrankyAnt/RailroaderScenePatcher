@@ -4,8 +4,6 @@ using System;
 using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // Presentation of typed refusals. Runtime checks retain their diagnostic detail; the window
-    // names the same short reason wherever it explains an unavailable edit.
     internal static class EditReasons {
         internal const string Structure = "Its structure isn't supported", State = "Its state can't be read",
             Scene = "Its scene isn't loaded", Members = "Required game support is unavailable",

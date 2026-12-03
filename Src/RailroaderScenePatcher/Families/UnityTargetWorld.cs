@@ -11,9 +11,7 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Shared Mod-side base for placement-and-activity families implementing ITargetWorld<TObservation>:
-    // owns map IDs, loaded-scene checks, resolution, inventory observation wiring, coordinate conversion with
-    // round-trip verification, root state reads, activity and disable-refusal delegation, and common component checks.
+    // Base adapter for ITargetWorld<TObservation> families (resolution, coordinates, activity, and common refusals).
     internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld<TObservation> {
         protected abstract string DependencyText { get; }
         protected abstract string OperationsText { get; }

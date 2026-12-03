@@ -20,18 +20,16 @@ using UnityEngine;
 using MarkingPoint = RailroaderScenePatcher.Core.Scene.ScreenPoint;
 
 namespace RailroaderScenePatcher.World {
-    // Screen shapes are shared by drawing and picking, including labels and the track-width ribbon.
+    // Shares projected screen shapes between Repaint and Pick, including labels and track ribbons.
     internal sealed class WorldSelectionOverlay {
         const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
         const float TrackMinimumRadius = 10f;
         sealed class Shape {
             internal SpatialCandidate Candidate;
             internal Rect Marker;
-            // The marking of a group that shows as one: its square marker carries the group symbol, not a plus.
+            // Group markings render a group symbol instead of a '+'.
             internal bool Group;
             internal readonly List<Rect> Objects = new List<Rect>();
-            // The frame as it is drawn and picked: the convex outline of the object on screen. Objects holds the
-            // rectangle around it, at whose centre the marker stands.
             internal IReadOnlyList<MarkingPoint> Outline;
             internal bool InFrame(Vector2 pointer) => Outline != null && ObjectMarkingGeometry.Contains(Outline, pointer.x, pointer.y);
             internal ProjectedWorldRibbon Track;
@@ -39,9 +37,7 @@ namespace RailroaderScenePatcher.World {
             internal string Text;
             internal Color Color;
             internal bool Detailed;
-            // A row of the list beside the click, for the candidates of one spot.
             internal bool Listed;
-            // The candidate a list row or a panel row points at: drawn last, with a heavy frame and marker.
             internal bool Strong;
             internal bool Contains(Vector2 pointer) =>
                 Marker.Contains(pointer) || InFrame(pointer) ||
@@ -52,40 +48,24 @@ namespace RailroaderScenePatcher.World {
         GUIStyle textStyle, choiceStyle;
         float trackRadius;
         Material trackMaterial;
-        // The outline kind of each renderer seen, read once: its components, shadow mode and level of detail stay.
+        // Cached per renderer because its components, shadow mode, and LOD never change at runtime.
         readonly Dictionary<Renderer, ObjectMarkingBoxKind> kinds = new Dictionary<Renderer, ObjectMarkingBoxKind>();
 
-        // The height of the surface an object stands in at a place (ObjectMarkingGeometry.Surface): the terrain, or the
-        // ballast of track that lies on it. One ray from above meets everything on the game's Terrain and Track layers
-        // there; track that is carried over the terrain, as on a bridge deck, is no such surface. Read once per half
-        // metre of the world and kept until the origin moves, the surface may have changed (ClearSurface) or the
-        // overlay is released; null where there is no terrain.
+        // Surface height (terrain or ground-level ballast, excluding elevated bridge track) sampled on a 0.5 m grid.
+        // Cleared on floating-origin shift, ClearSurface, or release.
         readonly Dictionary<long, double?> grounds = new Dictionary<long, double?>();
         Vector3 groundOrigin;
-        // The layers by number; -1 for one the game does not have, -2 before the first look.
         int terrainLayer = -2, trackLayer = -2;
-        // The share of one pass, in milliseconds, for what is read once and then kept: renderer kinds and surface
-        // heights (ReadBudget). Only those reads are timed, and each pass, a repaint or a click, starts anew, so the
-        // work on what is known already never holds the reads back and they come to an end.
+        // Per-pass time budget (ms) for one-time reads (renderer kinds, surface raycasts) so warm caches never stall.
         const double WarmBudgetMs = 4;
         static readonly System.Diagnostics.Stopwatch readClock = System.Diagnostics.Stopwatch.StartNew();
         readonly ReadBudget budget = new ReadBudget(WarmBudgetMs, () => readClock.Elapsed.TotalMilliseconds);
-        // Whether an object is an inventory object, which has a marker and a frame of its own; set by the owner.
         internal Func<GameObject, bool> IsInventory;
-        // The renderers that make up an object: those under it, and for a construction controller, which has none of
-        // its own, those of the objects whose visibility it sets (Game.Mow.TrackConstructionScenery.entries[].targets)
-        // that are no inventory objects themselves and lie under none: an inventory object, such as the bridge the
-        // controller shows, has its own frame, and a second one around it could not be told from it. A controller
-        // all of whose targets are inventory objects, and that has no renderer of its own, is an invisible object: it
-        // shows its helper marker on its own pivot, with the frame of its own colliders or the least frame about its
-        // marker (HelperMarkers). The controller's targets are read once per object.
+        // Includes TrackConstructionScenery targets that are not inventory objects (inventory targets own their own frames).
+        // Controllers with no non-inventory renderers fall back to helper markers on colliders/pivots.
         readonly Dictionary<GameObject, GameObject[]> controlled = new Dictionary<GameObject, GameObject[]>();
-        // The renderers of an object are listed once and kept for a second or two, each object on its own beat, and
-        // listed again after the scene may have changed (ClearSurface): a list per object per pass is garbage of
-        // hundreds of arrays a frame, which the game pays for in collection pauses.
-        // With each list, which of its renderers outline the object (ObjectMarkingGeometry.Outlines): a renderer the
-        // game's culling hides now still counts, so the frame and its marker do not change with camera distance.
-        // With them, whether the game moves one of them while it runs (GroupWorld.MovesWhileRunning).
+        // Staggered per-object renderer cache (90-153 frames) avoids per-frame array allocations and GC pauses.
+        // Outlines include culled renderers so frames stay stable across camera distance.
         sealed class Listed { internal Renderer[] Renderers; internal bool[] Outlines; internal bool Moves; internal int Until; }
         readonly Dictionary<GameObject, Listed> listed = new Dictionary<GameObject, Listed>();
         static int CacheUntil(GameObject go) => Time.frameCount + 90 + (go.GetInstanceID() & 63);
@@ -189,13 +169,10 @@ namespace RailroaderScenePatcher.World {
             }
             return HelperMarkers.ColliderBoxes(kept.Framing, i => kept.All[i] == null ? null : GroupWorld.Corners(kept.All[i]).Select(Point).ToArray());
         }
-        // Where a candidate stands in the world now: the transform of its scene object, which follows every placement
-        // change, gizmo preview and Undo, or its observed position for anything else.
+        // Prefer live transform position so gizmo previews and Undo update without waiting for re-observation.
         static Vector3 Live(SpatialCandidate candidate, Vector3 origin) =>
             candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null ? go.transform.position : SceneCoordinates.ToScene(candidate.Position, origin);
-        // The families of the inventory objects on each scene object, from the inventory snapshot, read again when the
-        // snapshot is another one: an object framed whole leaves out the renderers of some objects below it
-        // (ObjectMarkingGeometry.WholeCounts).
+        // Map GameObjects to inventory families per snapshot so FramesWhole objects can exclude child-family renderers.
         object familiesFrom;
         readonly Dictionary<GameObject, List<string>> families = new Dictionary<GameObject, List<string>>();
         List<string> FamiliesOf(GameObject go) {
@@ -211,7 +188,6 @@ namespace RailroaderScenePatcher.World {
             }
             return go != null && families.TryGetValue(go, out var found) ? found : null;
         }
-        // The families of the inventory objects on a renderer's scene object and above it, up to an object, nearest first.
         IEnumerable<string> FamiliesBetween(Renderer renderer, GameObject go) {
             for (var t = renderer.transform; t != null && t != go.transform; t = t.parent) {
                 var on = FamiliesOf(t.gameObject);
@@ -222,7 +198,6 @@ namespace RailroaderScenePatcher.World {
             foreach (var part in parts) if (part != null && renderer.transform.IsChildOf(part.transform)) return true;
             return false;
         }
-        // The renderers below the parts, with whether each outlines the object.
         static Renderer[] PartsOnly(Renderer[] renderers, ref bool[] outlines, IReadOnlyList<GameObject> parts) {
             var kept = new List<Renderer>(); var keptOutlines = new List<bool>();
             for (var i = 0; i < renderers.Length; i++) {
@@ -235,7 +210,7 @@ namespace RailroaderScenePatcher.World {
         }
         Renderer[] ListRenderers(GameObject go) {
             var own = go.GetComponentsInChildren<Renderer>(true);
-            // A crossing controller is framed whole, around its setup, without its whistle signs and detection spans.
+            // Crossing controllers frame their whole setup excluding whistle signs and detection spans.
             var whole = FamiliesOf(go)?.FirstOrDefault(ObjectMarkingGeometry.FramesWhole);
             if (whole != null) own = own.Where(renderer => renderer != null && ObjectMarkingGeometry.WholeCounts(whole, FamiliesBetween(renderer, go))).ToArray();
             if (!controlled.TryGetValue(go, out var targets)) {
@@ -245,8 +220,7 @@ namespace RailroaderScenePatcher.World {
                         if (scenery == null || scenery.entries == null) continue;
                         foreach (var entry in scenery.entries)
                             if (entry.targets != null)
-                                // A target under the controller itself is not dropped: its renderers are among the
-                                // controller's own, listed above, so it is only not listed twice.
+                                // Skip targets under the controller itself; their renderers were already collected above.
                                 foreach (var target in entry.targets) if (target != null && !target.transform.IsChildOf(go.transform) && !found.Contains(target)) found.Add(target);
                     }
                 } catch { }
@@ -266,16 +240,14 @@ namespace RailroaderScenePatcher.World {
         double? GroundAt(double x, double z) {
             if (terrainLayer == -2) {
                 terrainLayer = LayerMask.NameToLayer("Terrain"); trackLayer = LayerMask.NameToLayer("Track");
-                // A layer the game does not have gives no mask bit: without the terrain nothing is cut, without the
-                // track the cut is at the terrain alone. Said once.
+                // Missing Terrain/Track layers disable the corresponding clipping step; logged once.
                 if (terrainLayer < 0) PatcherLog.Debug("Object frame clipping: Terrain layer missing; no ground clipping.");
                 else if (trackLayer < 0) PatcherLog.Debug("Object frame clipping: Track layer missing; terrain clipping only.");
             }
             if (terrainLayer < 0) return null;
             long key = ((long)Math.Floor(x * 2) << 32) ^ ((long)Math.Floor(z * 2) & 0xFFFFFFFFL);
             if (grounds.TryGetValue(key, out var known)) return known;
-            // A height that is not known yet, once the frame's share is used up, is read in a later frame: until
-            // then the piece above it is not cut.
+            // Defer uncached ground reads once the frame budget is spent; pieces stay unclipped until read.
             if (budget.Exhausted) return null;
             var height = budget.Read(() => {
                 try {
@@ -293,18 +265,14 @@ namespace RailroaderScenePatcher.World {
             grounds[key] = height;
             return height;
         }
-        // Whether a collider belongs to an inventory object: the object itself or anything below one.
         bool OfInventory(Transform t) {
             if (IsInventory == null) return false;
             for (; t != null; t = t.parent) if (IsInventory(t.gameObject)) return true;
             return false;
         }
-        // The surface may have changed: an edit, a terrain output that completed, or a track change. The heights are
-        // read again.
+        // Invalidate cached ground heights, renderers, colliders, and geometry after scene/terrain edits.
         internal void ClearSurface() { grounds.Clear(); listed.Clear(); colliders.Clear(); controlled.Clear(); piles.Clear(); groupedFrom = null; ForgetGeometry(); }
-        // What was measured of the objects, and the last pass, are made anew.
         void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); reuse.Forget(); keptShapes = null; keptMeasured = null; keptGroups = null; }
-        // What is kept per object and per renderer loses the entries of objects the game destroyed, now and then.
         static void PruneNullKeys<TKey, TVal>(Dictionary<TKey, TVal> map) where TKey : UnityEngine.Object {
             foreach (var gone in map.Keys.Where(key => key == null).ToArray()) map.Remove(gone);
         }
@@ -347,7 +315,7 @@ namespace RailroaderScenePatcher.World {
             IReadOnlyList<Rect> uiBounds, SelectionCandidate chosen, out bool listRow, out bool isCrossingSetup, bool choiceListOpen = false) {
             listRow = false;
             isCrossingSetup = false;
-            // Native windows can move between the last repaint and this click.
+            // Refresh covered UI bounds because native windows can move between Repaint and Click.
             covered = uiBounds;
             budget.Begin();
             BeginPass(camera);
@@ -362,7 +330,7 @@ namespace RailroaderScenePatcher.World {
             var shapes = ProjectAll(candidates, camera, origin, chosen, out var measured);
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
             OwnFrames(candidates, shapes, measured, groups, camera, origin);
-            // A shown square marker takes precedence over an ordinary object label.
+            // Shown square markers take priority over ordinary object labels.
             if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
                 || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer)))) labelHits = new Shape[0];
             if (labelHits.Length != 0)
@@ -371,7 +339,6 @@ namespace RailroaderScenePatcher.World {
             isCrossingSetup = result.IsCrossingSetup;
             return result.Objects.Select(i => candidates[i].Choice).ToArray();
         }
-        // Where the last click fell: the list of the candidates of one spot opens beside it.
         Vector2 lastPick;
         float choiceScroll, choiceMaxScroll, choiceRowHeight;
         Rect choiceScrollbar;
@@ -392,61 +359,39 @@ namespace RailroaderScenePatcher.World {
             if (choiceMaxScroll > 0)
                 choiceScroll = GUI.VerticalScrollbar(choiceScrollbar, choiceScroll, ChoiceBounds.height, 0, choiceMaxScroll + ChoiceBounds.height);
         }
-        // The candidates a click at the pointer selects (WorldPick.Resolve): the rule of the click and of the hover.
-        // A complex that shows as one takes part with its square marker and frame as one object, and
-        // stands for its objects. A candidate that is not in view has no marker and no frame to meet the pointer.
+        // Hit-test candidates and grouped complexes using the same screen shapes as Repaint.
         WorldPickResult Resolve(SpatialCandidate[] candidates, Shape[] shapes, GroupLayout groups, Camera camera, Vector3 origin, Vector2 pointer) {
             PickTarget Target(Shape shape, bool marked) => shape == null ? new PickTarget(0, 0, false, false)
                 : new PickTarget(shape.Marker.center.x, shape.Marker.center.y, marked, shape.InFrame(pointer) || (shape.Track != null && shape.Track.Contains(new MarkingPoint(pointer.x, pointer.y))));
             var targets = new PickTarget[shapes.Length];
-            // The root of a near group with parts shows nothing of its own, so the pointer meets nothing of it.
+            // Near-group roots hide their own shape so only their parts pick.
             for (var i = 0; i < shapes.Length; i++) targets[i] = groups.Absent[i] ? Target(null, false) : Target(shapes[i], shapes[i] != null && Marked(shapes[i], candidates[i], camera, origin));
             return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Unlisted, group.Kind, group.ChoiceRoot)).ToArray());
         }
 
-        // A complex that shows as one square marker: its objects among the candidates, as indices, those
-        // of them that show on their own, those its choice list leaves out (its detection spans), what the group
-        // shows and its one marking, or null when it is not in view.
-        // Text is what its square marker says under the pointer: the group's name and that it is a group of scene objects.
         sealed class ShownGroup { internal int[] Members; internal int[] Own; internal int[] Unlisted; internal int ChoiceRoot; internal GroupShows Shows; internal Shape Shape; internal ComplexKind Kind; internal string Text; }
-        // The groups that show as one from this camera, for each candidate whether its group stands for it, the
-        // candidates that show their own frame at their group's frame distance (Complexes.OwnFrameDistance).
-        // The inspected object has its frame at any distance.
+        // Visibility layout for grouped complexes at this camera distance (inspected objects always keep own frames).
         sealed class GroupLayout {
             internal ShownGroup[] Shown = new ShownGroup[0]; internal bool[] Hidden; internal readonly List<int> OwnAtGroupDistance = new List<int>();
-            // The candidates that show nothing and that no shown group stands for: the root of a group with parts
-            // at the group distance or less, where only its parts show.
             internal bool[] Absent;
         }
-        // What one pass measured of an object. A complex without a whole placement takes its box from these frames.
         sealed class Measured { internal ObjectMarkingFrame Frame; }
-        // The inventory snapshot, set by the owner: a group holds inventory objects, whatever a choice offers, so
-        // Select in world and a choice for a scene patch file show one crossing the same way.
+        // Inventory snapshot builds groups uniformly across world-select and file-choice modes.
         internal Func<IReadOnlyList<SceneObservation>> Inventory;
         internal Func<SceneObservation, ObjectMarkingGroupPiece> GroupPlacementPiece;
-        // One group of the inventory: its objects that have a usable position, for each of them whether the group's
-        // choice list offers it and its frame surrounds it (Complex.Listed), and the scene object of the
-        // game component that anchors it, whose orientation the group's one box takes.
-        // Stands is the index among Objects of a top scene object with parts, which stands for the
-        // group (Complex.Root), or -1.
-        // ChoiceRoot is the index of the whole complex's observation, which may differ from Stands.
+        // Stands = group root candidate index (-1 if none); ChoiceRoot = complex observation index (may differ from Stands).
         sealed class InventoryGroup {
             internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root;
             internal int Stands; internal int ChoiceRoot; internal ComplexKind Kind;
             internal SceneObservation PlacementTarget; internal ObjectMarkingGroupPiece PlacementPiece;
         }
-        // The groups are decided once per inventory snapshot, and again when the snapshot is another one or has
-        // another number of entries, and after the scene may have changed (ClearSurface, on every move of the
-        // native map editor's history). Without a snapshot they are decided from the candidates of the choice.
+        // Rebuild groups when snapshot instance/count changes or after scene edits (ClearSurface).
         object groupedFrom;
         int groupedCount;
         InventoryGroup[] inventoryGroups = new InventoryGroup[0];
-        // For each group, the part of its marking that no camera changes (ObjectMarkingGroupPiece), kept while it holds:
-        // a camera move then only measures the distance to its box and, between the group and the frame distance,
-        // projects that box.
+        // Camera-invariant group geometry cached between camera moves.
         ObjectMarkingGroupPiece[] groupPieces = new ObjectMarkingGroupPiece[0];
-        // For each group, the index among the candidates of each of its objects, or -1 for one the choice does not
-        // offer; kept per list of candidates.
+        // Candidate index per group member (-1 if excluded from choice).
         SpatialCandidate[] mappedFor;
         int[][] mapped = new int[0][];
         InventoryGroup[] GroupsOf(SpatialCandidate[] candidates) {
@@ -508,10 +453,7 @@ namespace RailroaderScenePatcher.World {
         }
         static bool Same(SpatialCandidate candidate, SelectionCandidate other) =>
             other != null && ReferenceEquals(candidate.Choice.Handle, other.Handle) && candidate.Choice.Identity.Equals(other.Identity);
-        // How the groups of the inventory show from this camera (ObjectMarkingGeometry.GroupFrame). A group at 125
-        // metres or less from its bounds shows its objects and is not listed here, and neither is a group none of
-        // whose objects the choice offers. measured holds what this pass measured of each candidate. chosen is the
-        // candidate of the pending choice and inspected the inspected object: each shows its own marker and frame.
+        // Computes group visibility from camera; chosen and inspected candidates always keep their own markers/frames.
         GroupLayout Groups(SpatialCandidate[] candidates, Measured[] measured, Camera camera, Vector3 origin, SelectionCandidate chosen, SpatialCandidate inspected) {
             var layout = new GroupLayout { Hidden = new bool[candidates.Length], Absent = new bool[candidates.Length] };
             for (var i = 0; i < candidates.Length; i++)
@@ -524,7 +466,7 @@ namespace RailroaderScenePatcher.World {
             for (var g = 0; g < groups.Length; g++) {
                 var objects = groups[g].Objects; var indices = map[g];
                 var members = indices.Where(i => i >= 0).ToArray();
-                // A choice that offers none of the listed objects shows no group. Detection spans show on their own.
+                // Skip groups with no listed candidates offered (detection spans stay standalone).
                 var listed = groups[g].Listed;
                 if (!indices.Where((i, k) => i >= 0 && listed[k]).Any()) continue;
                 var root = groups[g].Root;
@@ -533,7 +475,7 @@ namespace RailroaderScenePatcher.World {
                 if (fixedPiece != null && root != null) {
                     piece = GroupPlacement.InScene(fixedPiece, root.transform, origin);
                 } else {
-                    // Complexes without a whole placement still take their box from the listed object markings.
+                    // Complexes without a whole placement derive their group box from listed part frames.
                     var parts = new Measured[objects.Length];
                     for (var k = 0; k < objects.Length; k++) {
                         if (indices[k] >= 0) parts[k] = measured[indices[k]];
@@ -548,14 +490,12 @@ namespace RailroaderScenePatcher.World {
                         groupPieces[g] = piece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, listed);
                 }
                 var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, GroundAt, passProjection, passView);
-                // Objects that stand apart, such as the signs of a container along the track, form no group: each shows
-                // on its own.
+                // Spread-out objects (e.g. trackside signs) stay ungrouped.
                 if (marking.Spread) continue;
                 bool Inspected(SpatialCandidate member) => inspected != null && Same(member, inspected.Choice);
-                // The root of a group with parts stands for the group: at the group distance or less only the
-                // parts show, and the root shows only as the candidate of a choice or as the inspected object.
+                // Within group distance, hide the group root unless it is chosen or inspected.
                 var stands = groups[g].Stands < 0 ? -1 : indices[groups[g].Stands];
-                // A choice that offers the root and none of its parts shows the root as any object.
+                // Root offered without parts behaves as a normal standalone object.
                 if (!Complexes.RootStands(stands, members)) stands = -1;
                 if (marking.Shows == GroupShows.Objects) {
                     if (stands >= 0 && !Complexes.ShowsOwn(marking.Shows, Same(candidates[stands], chosen), Inspected(candidates[stands]), true)) layout.Hidden[stands] = layout.Absent[stands] = true;
@@ -574,9 +514,6 @@ namespace RailroaderScenePatcher.World {
             layout.Shown = shown.ToArray();
             return layout;
         }
-        // Every candidate projected once, with what was measured of each.
-        // moving, when given, receives the candidates with a part the game moves while it runs; waiting those still
-        // waiting for reads.
         Shape[] ProjectAll(SpatialCandidate[] candidates, Camera camera, Vector3 origin, SelectionCandidate chosen, out Measured[] measured, List<int> moving = null, List<int> waiting = null) {
             var shapes = new Shape[candidates.Length]; measured = new Measured[candidates.Length];
             for (var i = 0; i < candidates.Length; i++) {
@@ -587,9 +524,7 @@ namespace RailroaderScenePatcher.World {
             }
             return shapes;
         }
-        // A candidate that shows on its own in a group within the group's frame distance has its own frame, although
-        // its own bounds, or without boxes its marker, may lie beyond the frame distance: it is projected again at
-        // the group's frame distance. That is the candidate of the choice and the inspected object, at most.
+        // Re-project chosen/inspected group members at infinite frame distance when their own bounds exceed FrameDistance.
         void OwnFrames(SpatialCandidate[] candidates, Shape[] shapes, Measured[] measured, GroupLayout layout, Camera camera, Vector3 origin) {
             foreach (var m in layout.OwnAtGroupDistance) {
                 var frame = measured[m]?.Frame;
@@ -598,12 +533,10 @@ namespace RailroaderScenePatcher.World {
                 if (distance > ObjectMarkingGeometry.FrameDistance) shapes[m] = Project(candidates[m], camera, origin, Double.PositiveInfinity, out _);
             }
         }
-        // The camera of the pass, a repaint or a click: its projection, its view and its position, made once per pass.
         Func<WorldPoint, ClipPoint> passProjection;
         ScreenRect passView;
         WorldPoint passEye;
         void BeginPass(Camera camera) { passProjection = Projection(camera); passView = ViewOf(camera); passEye = Point(camera.transform.position); }
-        // The camera's projection of a world point to clip coordinates, and its view in top-left screen pixels.
         static Func<WorldPoint, ClipPoint> Projection(Camera camera) {
             var toClip = camera.projectionMatrix * camera.worldToCameraMatrix;
             return p => {
@@ -615,10 +548,7 @@ namespace RailroaderScenePatcher.World {
             var view = camera.pixelRect;
             return ScreenRect.FromEdges(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin);
         }
-        // An object's own right, up and forward: the directions of the one box that frames it.
         internal static WorldBasis Basis(Transform transform) => new WorldBasis(Point(transform.right), Point(transform.up), Point(transform.forward));
-        // The one marking of a group: its square marker at the centre of its frame, or, beyond the frame distance,
-        // at the middle of its bounds. Null when neither is in view.
         static Vector3 ApplyVisibleFrame(Shape shape, ScreenRect rawFrame, IReadOnlyList<MarkingPoint> outline, Camera camera, WorldPoint? marker, bool clipOutline = true) {
             var rect = ToUnityRect(ObjectMarkingGeometry.VisibleFrame(rawFrame));
             shape.Objects.Add(rect);
@@ -643,19 +573,15 @@ namespace RailroaderScenePatcher.World {
             else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) ApplyMarkerFallback(shape, anchor);
             return FinalizeMarker(shape, anchor);
         }
-        // The inspected object of the last repaint: in a group that shows as one it keeps its own marker and frame.
+        // Preserves inspected object's own marker/frame even inside a collapsed group.
         SpatialCandidate inspectedMark;
-        // Whether a candidate carries its "+" without the pointer over it: a track only within a distance of the camera.
+        // Tracks show '+' markers only within camera range so distant views stay uncluttered.
         static bool Marked(Shape shape, SpatialCandidate candidate, Camera camera, Vector3 origin) =>
             CommandBand.ShowsMarker(shape.Track != null, shape.Track == null ? 0 : (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude, false);
 
-        // One colour table with the panel, CommandBand.WorldColor: gold frames the inspected object; a candidate is blue,
-        // more saturated under the pointer and plain blue once clicked; a current relation is green, more saturated under the
-        // pointer; red marks only a broken item. A candidate that is neither hovered nor clicked shows its neutral
-        // marker. Amber is a panel colour and never appears in the world.
+        // Shared world palette from CommandBand.WorldColor (gold=inspected, blue=candidate, green=relation, red=broken; amber is panel-only).
         static Color Tone(CommandBand.WorldMark mark) { var c = CommandBand.WorldColor(mark); return new Color(c[0], c[1], c[2]); }
         internal static readonly Color Gold = Tone(CommandBand.WorldMark.Inspected);
-        // A current relation of the inspected object: green, more saturated under the pointer.
         void Relation(List<Shape> shapes, SpatialCandidate relation, string label, Camera camera, Vector3 origin, Vector2 pointer, bool quietLabel = false) {
             if (relation == null || relation.Points.Length == 0 || shapes.Any(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(relation.Choice))) return;
             var shape = Project(relation, camera, origin);
@@ -666,18 +592,13 @@ namespace RailroaderScenePatcher.World {
             shape.Text = !quietLabel || hovered ? ObjectLabel(relation, label) : null;
             shapes.Add(shape);
         }
-        // A pass is used again while the camera stands still and nothing it was made from changed (MarkingReuse), for
-        // at most ReuseFrames frames: the pointer then changes only what it marks and the labels. A part the game moves
-        // while it runs is followed in every pass, and with it the groups it belongs to.
+        // Reuse projected shapes up to ReuseFrames when camera/inputs are unchanged; re-project moving parts each pass.
         const int ReuseFrames = 30;
-        // A pass that left reads for a later frame is used again for IncompleteFrames frames, while the objects still
-        // waiting are measured further in each of them.
+        // Cap reuse of incomplete passes so budgeted geometry reads finish promptly.
         const int IncompleteFrames = 4;
         readonly MarkingReuse reuse = new MarkingReuse(ReuseFrames, IncompleteFrames);
         readonly ObservationPace pace = new ObservationPace();
-        // The camera's position, rotation, projection and view, the screen, the world origin and the inventory count.
         readonly double[] viewKey = new double[33];
-        // The candidates, the choice's candidate, the inspected object and the inventory snapshot.
         readonly object[] passInputs = new object[4];
         Shape[] keptShapes; Measured[] keptMeasured; GroupLayout keptGroups;
         SpatialCandidate keptSource;
@@ -693,7 +614,6 @@ namespace RailroaderScenePatcher.World {
             viewKey[k++] = origin.x; viewKey[k++] = origin.y; viewKey[k++] = origin.z;
             viewKey[k] = inventoryCount;
         }
-        // What the pointer marked on a kept shape in the last repaint is marked anew.
         static void Unmark(Shape shape) { shape.Text = null; shape.Label = default; shape.Listed = false; shape.Strong = false; shape.Detailed = false; }
         internal void Draw(SpatialCandidate[] candidates, PendingSelection pending, SpatialCandidate source, bool hasSource, SpatialCandidate confirmed, SpatialCandidate followed,
             IReadOnlyList<SpatialCandidate> bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, Texture2D backing, SpatialCandidate trackPoint = null,
@@ -708,8 +628,7 @@ namespace RailroaderScenePatcher.World {
             BeginObservation(pending, source, camera, candidates);
             try {
             if (textStyle == null) {
-                // Skin labels can carry one-line height/offset constraints. Measure and draw with
-                // an unconstrained style so the opaque backing encloses every wrapped identity line.
+                // Unconstrained style avoids skin single-line height/offset clamps on wrapped labels.
                 textStyle = new GUIStyle {
                     font = NativeFont() ?? GUI.skin.label.font,
                     fontSize = 16, wordWrap = true, richText = false,
@@ -721,14 +640,11 @@ namespace RailroaderScenePatcher.World {
                 choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
             }
             var shapes = new List<Shape>();
-            // Use the same screen pixels as world clicks, regardless of the current IMGUI event.
+            // Match world-click screen coordinates regardless of the active IMGUI event.
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
-            // The pointer marks what a click there would select, by the click's own rule: one candidate, or the
-            // candidates of one spot. Over a window or a label it marks nothing by that rule; a label marks its own.
             var overUi = covered.Any(r => r.Contains(pointer));
-            // A group marker's label is no candidate's: the pointer over it keeps the hover of its group. What it says
-            // is read before the kept shapes are marked anew.
+            // Read label hits before Unmark clears kept shapes; group marker labels have no candidate and keep group hover.
             bool several = pending?.ListOpen == true;
             var overChoice = several && ChoiceBounds.Contains(pointer);
             var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)
@@ -736,23 +652,20 @@ namespace RailroaderScenePatcher.World {
             var labelHitChoice = labelHit?.Candidate.Choice;
             var labelHitListed = labelHit != null && labelHit.Listed;
             labels.Clear();
-            // The inspected object is observed anew in every repaint: the candidate kept from an earlier repaint stands
-            // for it while it is the same object, so a still camera reuses its pass.
+            // Keep previous source candidate while it matches the same object so still-camera pass reuse holds.
             if (source == null || keptSource == null || !source.Choice.Matches(keptSource.Choice)) keptSource = source;
             passInputs[0] = candidates; passInputs[1] = pending?.Candidate; passInputs[2] = keptSource; passInputs[3] = snapshot;
             Shape[] projected; Measured[] measured; GroupLayout groups;
             if (!observing && keptShapes != null && reuse.Reuses(viewKey, passInputs, Time.frameCount)) {
                 projected = keptShapes; measured = keptMeasured; groups = keptGroups;
                 var own = false;
-                // A part the game moves while it runs is followed in every pass where it shows; the frame of a group
-                // it belongs to follows with the next pass.
+                // Re-project animated parts each pass; group frames catch up on the next full pass.
                 foreach (var i in moving) {
                     if (projected[i] == null) continue;
                     projected[i] = Project(candidates[i], camera, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
                     own |= groups.OwnAtGroupDistance.Contains(i);
                 }
-                // An object still waiting for reads is measured further in every pass; once the last one is read,
-                // the next pass is made anew, with its group frames.
+                // Advance budgeted reads on waiting objects and invalidate reuse once all complete.
                 if (waiting.Count != 0) {
                     for (var w = waiting.Count - 1; w >= 0; w--) {
                         var i = waiting[w];
@@ -784,31 +697,25 @@ namespace RailroaderScenePatcher.World {
                 bool offered = inOffers && (several || chosen);
                 bool rowHovered = inOffers && (overUi && ReferenceEquals(candidate.Choice, pending.Highlight) ||
                     ReferenceEquals(candidate.Choice, labelHitChoice) && (chosen || (several && labelHitListed)));
-                // Hovering a row reveals that object's own frame, including when its group stands in for it.
+                // Hovering a choice-list row reveals that hidden member's own frame.
                 if (groups.Hidden[index]) {
                     if (!offered || !several) continue;
                     shape = rowHovered ? Project(candidate, camera, origin, Double.PositiveInfinity, out _) : null;
                 }
-                // An open list retains its offers when the camera moves their markers out of view.
+                // Keep open choice-list rows visible even when the camera pans their markers off-screen.
                 if (shape == null && offered && several) shape = new Shape { Candidate = candidate };
                 if (shape == null) continue;
-                // A candidate the panel points at, or whose label the pointer is over, is marked as one under the pointer.
                 bool hovered = under.Contains(index) || rowHovered;
-                // Blue for the candidate a click would select and after it was clicked, until Confirm.
                 shape.Color = Tone(CommandBand.CandidateMark(chosen, hovered));
                 shape.Detailed = chosen || hovered;
-                // The candidates of one spot are the rows of a list beside the click, numbered, each named by what
-                // tells it from the others.
                 shape.Listed = offered && several;
                 shape.Strong = rowHovered;
                 if (offered) shape.Text = several ? ObjectLabel(candidate, pending.Number(candidate.Choice) + "  ", offerLabels)
                     : ObjectLabel(candidate, "Candidate: ");
-                // Every candidate of the mode carries its "+" marker without the pointer over it; a track within a
-                // distance of the camera, so that a wide view is not filled with them.
+                // Scene objects always carry a marker; tracks only within range or when hovered/listed.
                 if (shape.Listed || shape.Detailed || Marked(shape, candidate, camera, origin)) shapes.Add(shape);
             }
-            // A group that shows as one: its square marker, and its frame in blue while the pointer is where a click
-            // would pick the group, and plain blue while its choice list is open.
+            // Collapsed group marker: blue on hover, plain blue while its choice list is open.
             for (var index = 0; index < groups.Shown.Length; index++) {
                 var group = groups.Shown[index];
                 if (group.Shape == null) continue;
@@ -816,19 +723,17 @@ namespace RailroaderScenePatcher.World {
                 bool open = pending != null && several && group.Members.Any(m => groups.Hidden[m] && pending.Offers.Contains(candidates[m].Choice));
                 group.Shape.Color = Tone(CommandBand.CandidateMark(open && !hovered, hovered));
                 group.Shape.Detailed = open || hovered;
-                // Under the pointer the square marker says what it stands for, as a tooltip does.
                 group.Shape.Text = hovered && !open ? group.Text : null;
                 shapes.Add(group.Shape);
             }
             if (source != null && source.Points.Length > 0) {
                 var marked = shapes.FirstOrDefault(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(source.Choice));
-                // The inspected object keeps its frame and marker at any camera distance and while culling hides it.
+                // Inspected object keeps its frame regardless of camera distance or culling.
                 var shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: true);
                 if (marked != null) {
                     if (hasSource) marked.Text = ObjectLabel(source, "Inspected: ");
                 } else if (shape != null) {
-                    // The gold frame and the marker at its center say which object is inspected; a world label would
-                    // stand in the gizmo's way, and the panel names the object.
+                    // Omit world label on inspected object so it does not obstruct the gizmo (panel shows its name).
                     shape.Color = Gold;
                     shape.Detailed = true;
                     shapes.Add(shape);
@@ -945,8 +850,7 @@ namespace RailroaderScenePatcher.World {
         void DrawChoiceTooltip(Shape row, Texture2D backing) {
             var content = new GUIContent(row.Text);
             var width = Mathf.Min(Screen.width, Mathf.Ceil(choiceStyle.CalcSize(content).x));
-            // At a screen edge, prefer another part of the visible world to covering the list.
-            // If the windows leave no space, keep the list clear even if the tooltip overlaps a window.
+            // Prefer visible world space for tooltips so they do not cover the choice list.
             var rect = Fit(VisibleWorld(covered.Concat(new[] { ChoiceBounds }).ToArray()))
                 ?? Fit(VisibleWorld(new[] { ChoiceBounds }))
                 ?? Fit(VisibleWorld(new[] { row.Label }))
@@ -974,11 +878,7 @@ namespace RailroaderScenePatcher.World {
             }
         }
 
-        // What one pass measured of an object that no camera changes: the piece of its boxes the frame outlines
-        // (ObjectMarkingGeometry.PieceOf), whether a box was still to be read (Waits) and how many mesh renderers
-        // are hidden without a known box (Unseen). It is kept on its renderers' beat while the object stands where it
-        // stood, and measured again after the scene may have changed (ClearSurface). An object with a part the game
-        // moves while it runs, such as a clock hand, is measured in every pass, and so is one still waiting for reads.
+        // Camera-invariant object geometry cached on a staggered beat; moving or incomplete objects are not cached.
         sealed class Geometry {
             internal ObjectMarkingPiece Piece; internal bool Waits, Moves; internal int Unseen, Until;
             internal Vector3 Position, Scale, Origin, Anchor; internal Quaternion Rotation;
@@ -988,16 +888,12 @@ namespace RailroaderScenePatcher.World {
                 return t.position == Position && t.rotation == Rotation && t.lossyScale == Scale;
             }
         }
-        // Kept by the object's identity (MarkingKey), not by candidate: every repaint observes the inspected object
-        // anew and every click makes new candidates, and each finds the entry of its object. Bounded by GeometryLimit.
+        // Keyed by object identity (not candidate) because repaints/clicks recreate candidate instances.
         const int GeometryLimit = 20000;
         readonly KeptGeometry<Geometry> geometry = new KeptGeometry<Geometry>(GeometryLimit);
         static MarkingKey KeyOf(SpatialCandidate candidate, GameObject go) => new MarkingKey(go, candidate.Parts, candidate.UncutParts, candidate.Observation.Family);
-        // Whether the object the last Project measured has a part the game moves while it runs.
         bool lastMoves;
-        // Whether the object the last Project measured still waits for reads.
         bool lastWaits;
-        // Whether a pass left reads for a later frame: it is not used again (MarkingReuse).
         bool passIncomplete;
         bool TryReadKind(Renderer renderer, GameObject go, ref Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, out ObjectMarkingBoxKind kind) {
             if (kinds.TryGetValue(renderer, out kind)) return true;
@@ -1068,14 +964,12 @@ namespace RailroaderScenePatcher.World {
             };
         }
         Shape Project(SpatialCandidate candidate, Camera camera, Vector3 origin) => Project(candidate, camera, origin, ObjectMarkingGeometry.FrameDistance, out _);
-        // frameDistance is the distance beyond which the object has no frame (ObjectMarkingGeometry.Frame); measured
-        // is what was measured of a scene object, also when the object is not in view and has no shape.
-        // fresh measures the object's boxes again, as for the inspected object, which the gizmo moves.
+        // fresh bypasses Geometry cache (used for the gizmo-moved inspected object).
         Shape Project(SpatialCandidate candidate, Camera camera, Vector3 origin, double frameDistance, out Measured measured, bool fresh = false) {
             measured = null;
             lastMoves = false; lastWaits = false;
             if (candidate.Points.Length == 0) return null;
-            // The surface heights are kept by world place: an origin move makes every place another one.
+            // Ground cache is keyed in scene space and invalidates on origin shift.
             if (origin != groundOrigin) { grounds.Clear(); groundOrigin = origin; }
             if (candidate.Choice.Handle is GameObject root && root != null) {
                 var groupPiece = GizmoController.GroupPieceFor(candidate.Observation) ?? GroupPlacementPiece?.Invoke(candidate.Observation);
@@ -1095,19 +989,18 @@ namespace RailroaderScenePatcher.World {
                 var skipped = observing ? new List<string>() : null;
                 Renderer[] renderers = null;
                 Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods = null;
-                // What no camera changes is measured once and kept (Geometry); the frame is taken from it for this camera.
+                // Measure camera-invariant geometry once; project from cache per camera.
                 var key = KeyOf(candidate, go);
                 if (fresh || observing || !geometry.TryGet(key, out var kept) || !kept.Holds(go, origin, candidate.Position)) {
                     kept = Measure(candidate, go, origin, decisions, skipped, out renderers, ref lods);
-                    // What is measured fresh, for the object the gizmo moves, is not kept.
+                    // Skip caching fresh gizmo-drag measurements so moving objects stay live.
                     if (!fresh) { if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key); }
                 }
                 if (kept.Waits) passIncomplete = true;
                 lastWaits = kept.Waits;
                 lastMoves = kept.Moves;
                 var view = camera.pixelRect;
-                // One frame per object, around the piece its marker belongs to. Picking uses the same rectangle.
-                // The frame around multiple boxes follows them, with the object's orientation as its fallback.
+                // Multi-box frames follow box axes with the object's orientation as fallback.
                 var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions, frameDistance);
                 measured = new Measured { Frame = result };
                 if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
@@ -1154,8 +1047,7 @@ namespace RailroaderScenePatcher.World {
             return FinalizeMarker(shape, anchor);
         }
 
-        // The font of the native compact text, when its font asset still carries the source font. IMGUI cannot draw the
-        // signed-distance-field asset itself.
+        // IMGUI cannot render TMP SDF font assets directly; extract the underlying source Font.
         static Font NativeFont() {
             try {
                 foreach (var asset in Resources.FindObjectsOfTypeAll<TMPro.TMP_FontAsset>())
@@ -1163,8 +1055,6 @@ namespace RailroaderScenePatcher.World {
             } catch { }
             return null;
         }
-        // The name a label shows: the object's own name without its family and path, so a label has one colon. The panel
-        // holds the full identity.
         static string Short(string label) {
             var text = label ?? "";
             var colon = text.IndexOf(": ", StringComparison.Ordinal);
@@ -1184,23 +1074,20 @@ namespace RailroaderScenePatcher.World {
         }
         static WorldPoint Point(Vector3 v) => new WorldPoint(v.x, v.y, v.z);
         static Vector3 Vector(WorldPoint p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
-        // The families of a crossing pad, whose frame is not cut off at the ground.
+        // Crossing pad frames are not clipped at the ground.
         static readonly HashSet<string> PadFamilies = new HashSet<string>(StringComparer.Ordinal) { "Crossing pad marker", "Crossing pad" };
-        // Where a marker with a frame stands on screen: on its world point when that lies in front of the camera,
-        // otherwise on the rectangle's center.
+        // Place marker at projected world point when in front of camera, else at rect center.
         static Vector3 MarkerOn(Camera camera, WorldPoint? marker, Rect rect) {
             var point = marker.HasValue ? ScreenPoint(camera, Vector(marker.Value), Vector3.zero) : Vector3.zero;
             var inFront = marker.HasValue && InFront(camera, point);
             var at = ObjectMarkingGeometry.MarkerScreen(inFront, point.x, point.y, ToScreenRect(rect));
             return new Vector3((float)at.X, (float)at.Y, inFront ? point.z : camera.nearClipPlane);
         }
-        // The levels of detail of each object, read once and kept with what is measured of it (ForgetGeometry).
         readonly Dictionary<GameObject, Dictionary<Renderer, KeyValuePair<LODGroup, int>>> lodsOf = new Dictionary<GameObject, Dictionary<Renderer, KeyValuePair<LODGroup, int>>>();
         Dictionary<Renderer, KeyValuePair<LODGroup, int>> LodsOf(GameObject go) {
             if (!lodsOf.TryGetValue(go, out var lods)) lodsOf[go] = lods = Lods(go);
             return lods;
         }
-        // The level of detail each renderer of an object belongs to, by its LOD group.
         static Dictionary<Renderer, KeyValuePair<LODGroup, int>> Lods(GameObject go) {
             var lods = new Dictionary<Renderer, KeyValuePair<LODGroup, int>>();
             foreach (var group in go.GetComponentsInChildren<LODGroup>(true)) {
@@ -1211,8 +1098,6 @@ namespace RailroaderScenePatcher.World {
             }
             return lods;
         }
-        // What the renderer is to the outline (ObjectMarkingGeometry.KindOf), from its type, the component types on its
-        // object with their base types, its shadow mode and its level of detail.
         ObjectMarkingBoxKind Kind(Renderer renderer, GameObject go, ref Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods) {
             if (kinds.TryGetValue(renderer, out var known)) return known;
             if (lods == null) lods = LodsOf(go);
@@ -1225,17 +1110,12 @@ namespace RailroaderScenePatcher.World {
             kinds[renderer] = kind;
             return kind;
         }
-        // Frame diagnostics, debug output: one block per candidate within range, written once per object and again only
-        // when the one box its frame outlines changes (LogOnChange, keyed by the object's path, label and instance ID).
-        // The camera line goes before the first block written from a camera position, once per position. With debug off
-        // nothing is collected or built.
+        // Debug frame diagnostics: logged once per resting camera and changed box signature within ObservationRange.
+        // Emits camera line once per camera position before the first changed object block.
         const double ObservationRange = 1500;
         bool observing;
-        // The camera line of the pass, and the last one written.
         string cameraLine, writtenCameraLine;
-        // Per object, the box signature of its last written block.
         readonly LogOnChange frameChecks = new LogOnChange();
-        // They run once per camera rest and set of candidates (ObservationPace), off the per-frame path.
         void BeginObservation(PendingSelection pending, SpatialCandidate source, Camera camera, SpatialCandidate[] candidates) {
             observing = PatcherLog.DebugEnabled && ((object)pending ?? source) != null && pace.Due(viewKey, candidates);
             if (!observing) return;
@@ -1247,9 +1127,7 @@ namespace RailroaderScenePatcher.World {
             foreach (var corner in corners) text.Append(Math.Round(corner.X, 2).ToString(CultureInfo.InvariantCulture)).Append(',').Append(Math.Round(corner.Y, 2).ToString(CultureInfo.InvariantCulture))
                 .Append(',').Append(Math.Round(corner.Z, 2).ToString(CultureInfo.InvariantCulture)).Append(';');
         }
-        // The box a block names, to a centimetre, and how many renderers it lists: a block is written again only when
-        // that changes. A part the game moves while running, such as a clock hand, changes the frame box every second: an
-        // object with such a part is compared by the boxes of its other renderers instead, and the moving ones are left out.
+        // Exclude animated child renderers from BoxSignature so clock hands etc. do not re-trigger logs every second.
         static string BoxSignature(ObjectMarkingFrame result, Renderer[] renderers) {
             var text = new System.Text.StringBuilder();
             var moving = renderers.Where(r => r != null && NativeSceneObjects.MovesWhileRunning(r.transform)).ToArray();
@@ -1264,11 +1142,10 @@ namespace RailroaderScenePatcher.World {
         }
         void Observe(SpatialCandidate candidate, Renderer[] renderers, Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, List<string> decisions,
             List<string> skipped, ObjectMarkingFrame result, Rect view, WorldBasis objectAxes) {
-            // An object that the game moves while running as a whole has no stable box: it is left out of the frame log.
+            // Skip whole-animated objects because their box changes continuously.
             var go = candidate.Choice.Handle as GameObject;
             if (go != null && NativeSceneObjects.MovesWhileRunning(go.transform)) return;
-            // Objects can share a path and a label, such as the pads of crossings that share one: the instance ID keeps each
-            // on its own entry.
+            // Include instance ID in key because sibling objects (e.g. shared-path pads) share path and label.
             var key = LogOnChange.ObjectKey(go != null ? SceneHierarchy.PathOf(go.transform) : "", candidate.Choice.Label,
                 go != null ? go.GetInstanceID() : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(candidate.Choice.Handle));
             if (!frameChecks.Changed(key, BoxSignature(result, renderers))) return;
@@ -1277,13 +1154,11 @@ namespace RailroaderScenePatcher.World {
             text.Append("Frame check for ").Append(candidate.Choice.Label).Append(". Distance: ").Append(Number(result.Distance)).Append(" m")
                 .Append(result.Frame.HasValue ? ". Frame width and height as fractions of the view: " + Number(result.Frame.Value.Width / view.width) + "x" + Number(result.Frame.Value.Height / view.height) + "." : ". Only the marker is shown.");
             var lines = decisions.Concat(skipped).ToList();
-            // How the one box stands: the object's yaw and the box's, which follows its boxes (BoxAlongBuilder).
             if (result.Box != null)
                 text.Append(" The frame combines ").Append(result.Boxes).Append(result.Boxes == 1 ? " box" : " boxes").Append(". Object rotation about the vertical axis: ").Append(ObjectMarkingGeometry.Yaw(objectAxes.X, objectAxes.Z))
                     .Append(". Frame box rotation about the vertical axis: ").Append(ObjectMarkingGeometry.Yaw(result.Box)).Append('.');
-            // One entry per line: the frame, then each renderer.
             var entries = new List<string> { text.ToString() };
-            // The renderer list can outlive a renderer rebuilt by the game. Keep the original indices for the frame decisions.
+            // Keep original renderer indices so diagnostic entries match frame decisions even if a renderer is destroyed.
             entries.AddRange(WorldMarkingDiagnostics.RendererLines(renderers, renderer => renderer != null, (renderer, index) => {
                 var name = "#" + index;
                 var decision = String.Join(" / ", lines.Where(l => l.StartsWith(name + ":", StringComparison.Ordinal)).Select(l => l.Substring(name.Length + 2)));
@@ -1320,11 +1195,7 @@ namespace RailroaderScenePatcher.World {
             return zones;
         }
 
-        // A label stands centred under its marker (ObjectMarkingGeometry.LabelUnder), in the order the markings are
-        // listed. It is drawn and clicked only where the world shows: a part under a window is cut off.
-        // A label covers no native panel and no part of another shown square marker (ObjectMarkingGeometry.LabelUnder):
-        // a covered panel would cut the label off, and a covered marker could not be clicked. Only a marker on the
-        // label's own spot, which a click cannot tell from its own, does not count.
+        // Place label centered under marker without overlapping panels or other non-coincident square markers.
         Rect PlaceLabel(Shape shape, List<Shape> shapes, IReadOnlyList<Rect> panels, List<Rect> zones) {
             if (zones.Count == 0) return default;
             var marker = shape.Marker;
@@ -1406,16 +1277,12 @@ namespace RailroaderScenePatcher.World {
             }
         }
 
-        // The square a marker covers on screen: a pointed-at candidate's marker is larger.
         static Rect MarkerReach(Shape shape) => shape.Strong ? new Rect(shape.Marker.x - 6, shape.Marker.y - 6, shape.Marker.width + 12, shape.Marker.height + 12) : shape.Marker;
         const float MarkerEdge = 2f;
         static void DrawShape(Shape shape, Vector2 origin) {
             var marker = Offset(shape.Marker, origin);
             if (marker.width == 0) return;
-            // A pointed-at candidate's marker is larger and filled with its colour, so it stands out on a spot it shares.
             if (shape.Strong) marker = new Rect(marker.x - 6, marker.y - 6, marker.width + 12, marker.height + 12);
-            // The edge colour over the whole square, then the fill inside its edge: the pixels of a filled square with
-            // four edges over it, in two draws. Both colours are opaque.
             GUI.color = shape.Strong ? Color.white : shape.Color;
             GUI.DrawTexture(marker, Texture2D.whiteTexture);
             GUI.color = shape.Strong ? shape.Color : new Color(.08f, .08f, .08f, 1f);

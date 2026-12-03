@@ -62,7 +62,6 @@ namespace RailroaderScenePatcher.Railroader {
         }
         [MethodImpl(MethodImplOptions.NoInlining)] static float ReadTrackSnapRadius() => TrackClickPicker.SnapRadius;
 
-        // --- UndoManager ---
         internal static void RequireUndoStacks(UndoManager manager) {
             if (!hasUndoStacks || manager == null) throw new MissingMemberException("Native undo history members unavailable");
             if (!HasLiveStacks(manager)) throw new MissingMemberException("Native undo history members unavailable");
@@ -85,14 +84,12 @@ namespace RailroaderScenePatcher.Railroader {
             return items;
         }
 
-        // --- MapEditor dirty tracking and chrome ---
         internal static void RequireMapEditorDirtyFields() => MemberCheck.Require(hasMapEditorDirtyFields, typeof(MapEditor), "_cleanChangeCount");
         [MethodImpl(MethodImplOptions.NoInlining)] internal static int CleanChangeCount(MapEditor editor) => editor._cleanChangeCount;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool UpgradedOnLoad(MapEditor editor) => editor._upgradedOnLoad;
         internal static MapEditorWindow WindowOf(MapEditorController controller) => controller == null ? null : ReadWindow(controller);
         [MethodImpl(MethodImplOptions.NoInlining)] static MapEditorWindow ReadWindow(MapEditorController controller) => controller._window;
 
-        // --- TransformGizmo & Picker ---
         internal static void RequireWorldInputMembers() {
             MemberCheck.Require(hasGizmoFields, typeof(MapEditorTransformGizmo), "_gizmo");
             MemberCheck.Require(hasControllerPicker, typeof(MapEditorController), "_picker");
@@ -112,7 +109,6 @@ namespace RailroaderScenePatcher.Railroader {
                 && target.Selectable?.AsNode != null;
         }
 
-        // --- BoxSelect & World Tools ---
         internal static bool BoxOwnsPointer(MapEditorController controller) {
             MemberCheck.Require(hasBoxSelect, typeof(MapEditorController), "_boxSelectTool");
             return ReadBoxOwnsPointer(controller);
@@ -154,13 +150,11 @@ namespace RailroaderScenePatcher.Railroader {
             return span != null && (span.OwnsPointer || span.EndpointAssign != null);
         }
 
-        // --- CameraSelector ---
         internal static bool HasCurrentCamera(CameraSelector selector) => selector != null && ReadCurrentCamera(selector) != null;
         internal static bool IsCameraBusy(CameraSelector selector) => selector == null || ReadCameraBusy(selector);
         [MethodImpl(MethodImplOptions.NoInlining)] static object ReadCurrentCamera(CameraSelector selector) => selector._currentCamera;
         [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadCameraBusy(CameraSelector selector) => selector._initializationScope != null || selector._pendingJump != null;
 
-        // --- RestoreNotifier & GameBehaviour ---
         internal static void RequireRestoreMembers() {
             MemberCheck.Require(hasRestoreState, typeof(RestoreNotifier), "_state");
             MemberCheck.Require(hasEnablePriority, typeof(GameBehaviour), "EnablePriority");
@@ -170,7 +164,6 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] static string ReadRestoreStateName(RestoreNotifier notifier) => notifier._state.ToString();
         [MethodImpl(MethodImplOptions.NoInlining)] internal static int EnablePriorityOf(GameBehaviour behaviour) => behaviour.EnablePriority;
 
-        // --- Harmony target lookups for Editing / Reload / WorldInput ---
         internal static Type BoxSelectToolType() => MemberCheck.FieldType<MapEditorController>("_boxSelectTool");
 
         internal static MethodInfo RelaunchEditorMethod() =>

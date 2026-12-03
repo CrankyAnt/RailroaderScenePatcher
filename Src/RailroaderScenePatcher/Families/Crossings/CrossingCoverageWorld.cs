@@ -18,23 +18,16 @@ using UnityEngine.SceneManagement;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // An existing grade crossing: a GradeCrossingController whose circuit sets each name an approach A, island and approach B
-    // track span. The controller re-reads the sets and their span references on every pass of its loop, so changing them
-    // changes detection from the next pass. A span registers in the track graph under its ID when it is enabled and removes
-    // that ID when it is disabled. The native map editor saves neither the controller's references nor runtime spans, so owned spans
-    // exist only in the load that the scene patch file builds them in. A circuit set is a plain object the controller's list
-    // refers to; a set the patcher adds for a detection addition is remembered by its own identity, so a later adapter over a
-    // retained world still tells it from the native sets.
+    // GradeCrossingController re-reads circuit sets and span references every pass; spans register in Graph on enable.
+    // Added circuit sets are tracked by object identity (ConditionalWeakTable) because the native editor does not save them.
     internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld {
         public override FamilyId FamilyId => FamilyId.CrossingController;
         public override string Structure => CrossingCoverageScene.Structure;
         public override string UnavailableLogPrefix => "The patcher couldn't prepare to change crossing detection coverage: ";
         public override bool MovesGroundMasks => false;
 
-        // A duplicated crossing: a mod object this patcher built, which starts without a circuit.
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);
         internal const string RootName = InventoryPresentationState.CoverageRoot;
-        // The addition key of every circuit set the patcher created in this process, held only while the set itself lives.
         static readonly ConditionalWeakTable<object, string> additions = new ConditionalWeakTable<object, string>();
         static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
         internal static GameObject OwnedRoot(Scene scene) => roots.TryGetValue(scene, out var root) && root != null ? root : null;
@@ -69,9 +62,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         }
         public string PatternProblem(object target) => Problem(target as GameObject);
-        // A crossing whose scene is valid but not loaded still exists while the scene loads or unloads; a destroyed one does not.
+        // Valid-but-unloaded scene indicates load/unload in progress (distinct from a destroyed object).
         public bool Unsettled(object target) => target is GameObject go && go != null && go.scene.IsValid() && !go.scene.isLoaded;
-        // Why the object does not conform to the supported crossing pattern, or null. Shared with the inventory.
         internal static Refusal ProblemRefusal(GameObject go) {
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing controller's scene isn't loaded");
             var controllers = go.GetComponents<GradeCrossingController>();
@@ -132,7 +124,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (Single.IsNaN(distance) || Single.IsInfinity(distance)) throw new InvalidOperationException("Distance exceeds native precision");
             return new SerializableLocation(value.Segment, distance, value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
         }
-        // The owned spans live under one root per map scene, so they unload with the map. The game never saves the root.
+        // Host owned spans under one root per map scene so they unload with the map without being saved.
         GameObject Root(Scene scene) {
             var root = OwnedRoot(scene);
             if (root != null) return root;
@@ -142,8 +134,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             roots[scene] = root;
             return root;
         }
-        // Builds the span disabled, as the game's track span loader does, and enables it once its ID and endpoints are set, so its own
-        // lifecycle registers it.
+        // Create disabled (matching native loader) and enable after setting ID and endpoints so OnEnable registers it.
         public object CreateSpan(object target, string id, SpanRange range) {
             var owner = (GameObject)target;
             if (IdRegistered(id)) throw new InvalidOperationException("Span ID " + id + " is already registered");
@@ -167,7 +158,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 throw;
             }
         }
-        // Disabling removes the ID from the graph; destruction follows at the end of the frame.
+        // Disabling removes the graph ID immediately; Destroy runs at end of frame.
         public void DestroySpan(object value) {
             var component = (TrackSpan)value;
             if (component == null) return;
@@ -176,7 +167,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             go.SetActive(false);
             UnityEngine.Object.Destroy(go);
         }
-        // A new set stays outside every controller until SetCircuits lists it.
         public object CreateCircuit(object target, string key) {
             ControllerOf(target);
             var set = new GradeCrossingController.CircuitSet();
@@ -184,8 +174,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return set;
         }
         public string AdditionKey(object circuit) => AdditionOf(circuit);
-        // The key of the detection addition the patcher built a circuit set for, or null for another set. Shared with
-        // the inventory, which names a circuit as the Connections tab does.
         internal static string AdditionOf(object circuit) => circuit != null && additions.TryGetValue(circuit, out var key) ? key : null;
         public void SetSpans(object circuit, object approachA, object island, object approachB) {
             var a = approachA as TrackSpan;
@@ -197,7 +185,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             set.island = mid;
             set.approachB = b;
         }
-        // The controller keeps its own list instance, which its loop indexes on every pass.
+        // Mutate the controller's existing list instance because its loop indexes it directly.
         public void SetCircuits(object target, IReadOnlyList<object> circuits) {
             var sets = Sets(target);
             sets.Clear();
@@ -211,7 +199,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public bool Active(object target) => ((GameObject)target).activeSelf;
     }
 
-    // Inspection-only Mod family for TrackSpan entries (native spans and patcher-owned crossing detection spans).
     internal sealed class TrackSpanFamily : ModFamily {
         public override FamilyId FamilyId => FamilyId.TrackSpan;
         public override string Structure => null;

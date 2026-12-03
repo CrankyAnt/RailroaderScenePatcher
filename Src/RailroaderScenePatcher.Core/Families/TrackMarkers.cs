@@ -5,9 +5,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // Repairs, replaces and detaches the location relationship of a Generic track marker together with its graph
-    // registration, and places or enables the marker object. A relationship edit never moves the object:
-    // placement stays a separate, independently set value.
+    // Edits track-marker binding/registration independently of physical object placement.
     public sealed class TrackMarkerScene : MarkerTargetHandler {
         public const string Structure = "track-marker-v1", RequiredVersion = "0.5.0";
         static readonly Placement Origin = new Placement(new double[3], new double[] { 0, 0, 0, 1 });
@@ -25,7 +23,7 @@ namespace RailroaderScenePatcher.Core.Families {
         protected override string StructureId => Structure;
         protected override string MinimumVersion => RequiredVersion;
 
-        // Groups are prepared at world load. Early marker checks can run before the group world exists.
+        // Groups are wired at world load, after early marker checks may run.
         public void UseGroups(IGroupWorld world, PartHolds partHolds) {
             groups = world;
             holds = partHolds;

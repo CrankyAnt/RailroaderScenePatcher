@@ -34,7 +34,6 @@ namespace RailroaderScenePatcher.Railroader {
         static readonly bool hasPadPreviewMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurvesFromLocation", typeof(List<BezierCurve>), typeof(Location), typeof(float))
             && MemberCheck.Method<CurveMeshBuilderBase>("Generate", null, typeof(List<BezierCurve>));
 
-        // --- GradeCrossingController ---
         internal static bool HasBellPlayer => hasBellPlayer;
 
         internal static string DefaultCrossingBellId =>
@@ -59,14 +58,12 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] static IntegerLoopingPlayer ReadBellPlayer(GradeCrossingController controller) => controller._bellPlayer;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static LoadedAssetReference<AudioClip> AudioLoadReference(GradeCrossingController controller) => controller?._audioLoadReference;
 
-        // --- CrossingMastBells Harmony targets ---
         internal static MethodInfo VirtualAudioSourceStopMethod() {
             var type = typeof(IAudioSource).Assembly.GetType("Audio.VirtualAudioSource", false)
                 ?? throw new MissingMemberException("Audio.VirtualAudioSource");
             return HarmonyHost.Method(type, nameof(IAudioSource.Stop));
         }
 
-        // --- TrackCurveMeshBuilder / CurveMeshBuilderBase ---
         internal static void RequirePadBuilderMembers() => MemberCheck.Require(hasPadMembers, typeof(TrackCurveMeshBuilder), "crossing-pad builder members");
 
         internal static void RequirePadPreviewMembers() {

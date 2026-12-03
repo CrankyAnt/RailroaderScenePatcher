@@ -17,8 +17,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public IReadOnlyList<double> Point { get; }
         public bool Requested { get; }
     }
-    // A process-lifetime handoff, independent of mod instances or loaded copies of the core assembly.
-    // Only a BCL string lives in the AppDomain. No callbacks, game objects or mod-defined types are retained.
+    // Process-lifetime AppDomain handoff using only a BCL string so no mod instances or game objects are retained across reloads.
     public sealed class ReloadReturn {
         readonly string key;
         public ReloadReturn(string key = "crankyant/scene-patcher/editor-return") { this.key = key; }

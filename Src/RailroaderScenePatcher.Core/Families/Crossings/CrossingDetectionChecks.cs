@@ -10,9 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
-    // A detection span of a circuit as the inspection reads it: its ID and its stored lower and upper ends. An end
-    // keeps the segment, end and distance the scene stores; the segment is empty when none is assigned. A span whose
-    // ends could not be read carries the reason instead (Unreadable).
     public sealed class DetectionSpan {
         public DetectionSpan(string id, TrackLocation lower, TrackLocation upper) {
             Id = id; Lower = lower ?? throw new ArgumentNullException(nameof(lower)); Upper = upper ?? throw new ArgumentNullException(nameof(upper));
@@ -20,24 +17,17 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         DetectionSpan(string id, string error) { Id = id; Error = error; }
         public static DetectionSpan Unreadable(string id, string error) => new DetectionSpan(id, error ?? "the span could not be read");
         public string Id { get; }
-        // Null when Error is set.
         public TrackLocation Lower { get; }
         public TrackLocation Upper { get; }
-        // Why the span's ends could not be read, or null.
         public string Error { get; }
     }
-    // The current track the detection checks read. Segment lengths and routes are read from the track as it is now,
-    // never from a span's own cached route, which the game keeps after a native Move Node.
+    // Read segment lengths and routes from live track, never cached span routes left stale by native Move Node.
     public interface IDetectionTrack {
-        // The length of the one segment with this ID, or null when there is none or more than one.
         double? SegmentLength(string segment);
-        // Whether the game's route search for a span finds a route between its two ends, each moved onto its segment
-        // as the game moves it. Without one the game logs that the span has no route and gives it length zero.
+        // Uses the game's endpoint-to-segment snapping; without a route the game gives the span length zero.
         bool HasRoute(TrackLocation lower, TrackLocation upper);
     }
-    // The route results of a track, kept per pair of stored span ends until Clear. The owner clears it on every
-    // discovery and whenever a track node changes, so a native Move Node during an inspection is read anew.
-    // Segment lengths are always read from the track.
+    // Cleared on discovery and track-node changes so native Move Node triggers fresh route checks.
     public sealed class DetectionRouteCache : IDetectionTrack {
         readonly IDetectionTrack track;
         readonly Dictionary<string, bool> routes = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -50,8 +40,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return found;
         }
     }
-    // What the inspection found for one circuit of a crossing controller. A problem has a repair route on the
-    // controller's Connections tab; information has none and stands on the Object tab; a note says what could not be checked.
     public sealed class DetectionFindings {
         internal DetectionFindings(IEnumerable<InspectionProblem> problems, IEnumerable<string> information, IEnumerable<string> notes) {
             ProblemDetails = problems.ToArray(); Problems = ProblemDetails.Select(problem => problem.Text).ToArray();
@@ -62,18 +50,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public IReadOnlyList<string> Information { get; }
         public IReadOnlyList<string> Notes { get; }
     }
-    // The checks of the detection spans of an inspected crossing controller's circuits, which give problems, information
-    // and inspection notes. They check only what the game itself checks or reports for a span: whether each end lies
-    // within its segment (TrackSpan.IsValid), and whether a route joins its two ends.
+    // Mirrors native TrackSpan.IsValid and route checks without mutating scene state.
     public static class CircuitSpanChecks {
-        // How far a stored distance may lie outside its segment and still be valid, as the game's Location.IsValid allows.
+        // Matches game's Location.IsValid boundary tolerance.
         const float EndTolerance = 0.0001f;
 
-        // Whether an observed component judges its crossing's detection, and with which refusal. Only the crossing
-        // controller itself does; a mast, gate, bell or span below it keeps its own lines. refusal is null for a
-        // controller with crossing coverage editing (structure), whose findings have a repair route; otherwise it is
-        // why the controller cannot be edited: its pattern check's reason, the hierarchy path it shares, or, when neither
-        // names one, NoCoverageEdit. A controller without crossing coverage editing never names a repair route.
         public static bool Judges(bool controllerItself, string structure, string coverageRefusal, string sharedPath, out string refusal) {
             refusal = null;
             if (!controllerItself) return false;
@@ -82,16 +63,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         }
         public const string NoCoverageEdit = "The patcher has no crossing coverage edit for this controller";
 
-        // The findings of one circuit: a missing role (Missing circuit index role), a span that could not be read (a
-        // note), the existing check for an end without an existing segment (CircuitSpanProblems.Unresolved), then the
-        // detection checks: (a) an end whose stored distance lies outside its existing segment, and (b) a span with no
-        // route between its two ends. index is the circuit's place in the controller's list; circuit is its key
-        // (CircuitSpanProblems.CircuitKey), or null when it could not be named, which leaves only the missing roles; spans
-        // holds its three spans in role order, a missing one as null; segments holds the IDs of the existing track
-        // segments, or is null when the track graph could not be read, which leaves only the check for an end without a
-        // segment. refusal is null when a repair route applies (Judges): then every finding is a problem with the
-        // circuit's recovery. Otherwise every finding is information with the reason. The checks read only the current
-        // scene, store nothing and change nothing.
         public static DetectionFindings Findings(int index, string circuit, IReadOnlyList<DetectionSpan> spans, ISet<string> segments, IDetectionTrack track, string refusal) {
             var missing = new List<string>();
             var existing = new List<string>();
@@ -119,8 +90,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 .Select(text => new InspectionProblem(text, InspectionProblemKind.CrossingDetection));
             return new DetectionFindings(problems, Enumerable.Empty<string>(), notes);
         }
-        // Faults (a) and (b) of one span. The game routes a span whenever both its segments exist, also when an end lies
-        // outside its segment, so both faults can stand together.
+        // Game still routes spans whose endpoints lie out of bounds, so check both out-of-range and no-route.
         static IEnumerable<string> SpanFaults(string circuit, string role, DetectionSpan span, ISet<string> segments, IDetectionTrack track) {
             var name = CircuitSpanProblems.SpanName(circuit, role, span.Id);
             var found = new List<string>();
@@ -144,8 +114,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             length = found.Value;
             return true;
         }
-        // The game's Location.IsValid, in its single precision: the distance lies from 0 to the segment's length, each
-        // within EndTolerance. A distance that is not a number is not valid.
+        // Cast to float to match Location.IsValid single-precision bounds check.
         static bool Valid(double distance, double length) {
             var at = (float)distance;
             return at >= -EndTolerance && at <= (float)length + EndTolerance;

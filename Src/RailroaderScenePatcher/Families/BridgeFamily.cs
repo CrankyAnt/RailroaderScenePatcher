@@ -17,16 +17,14 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Native operations and inventory registration for the Bridge family: a renderer-culler root
-    // whose descendants hold the bridge colliders and the construction controller's targets.
-    // Generated trestles and the separate construction controller stay in place when the bridge moves.
+    // Renderer-culler bridge roots; generated trestles and external construction controllers stay in place on move.
     internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
         const string SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
         internal const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
         const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
 
-        // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
+        // Pin initial trestle set per bridge so moves compare the same control points.
         readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
 
         public override FamilyId FamilyId => FamilyId.Bridge;
@@ -51,7 +49,7 @@ namespace RailroaderScenePatcher.Families {
         protected override Refusal CheckTarget(GameObject bridge) {
             if (bridge == null || !Loaded(bridge) || !NativeSceneObjects.IsBridge(bridge))
                 return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
-            // The root itself may be inactive through an explicit disable; its parents and root culler may not.
+            // Parents and root culler must be active even if the bridge root is explicitly disabled.
             if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy)
                 return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
             var rootCuller = bridge.GetComponent<RendererCuller>();
@@ -68,7 +66,7 @@ namespace RailroaderScenePatcher.Families {
             });
             if (owned != null) return new Refusal(RefusalCode.Structure, "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy");
             if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
-            // Native construction control may switch bridge parts, never the root that an explicit disable owns.
+            // Native construction control may switch parts, never an explicitly disabled root.
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject))) {
                 if (controller.entries == null) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
                 foreach (var entry in controller.entries) {
@@ -95,7 +93,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         protected override void AfterSetPlacement(GameObject bridge) {
-            // An inactive culler holds no culling sphere; it registers at the current placement when it is enabled.
+            // Inactive cullers hold no sphere and register on enable.
             foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
                 c.RequestUpdateCullingPosition();
         }
@@ -114,8 +112,7 @@ namespace RailroaderScenePatcher.Families {
             return shape;
         }
 
-        // After synchronisation, the world bounds of an active primitive collider are centred on its transformed centre.
-        // Mesh collider bounds are not centred on a fixed point; their agreement is left to the native contact check.
+        // Primitive collider world bounds center on transformed center; mesh colliders use native contact checks.
         internal static bool BoundsFollow(Collider c) {
             if (!c.enabled || !c.gameObject.activeInHierarchy) return true;
             Vector3 center;
@@ -129,7 +126,6 @@ namespace RailroaderScenePatcher.Families {
         string SeparateScenery(GameObject bridge) {
             if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
             var text = new StringBuilder(DescribeTrestles(selected));
-            // Construction-scenery controllers that reference the bridge: their placement and configuration.
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
                 var description = new StringBuilder(); var references = false;
                 foreach (var entry in controller.entries) {
@@ -147,7 +143,6 @@ namespace RailroaderScenePatcher.Families {
             return text.ToString();
         }
 
-        // The placement, activity, control points and generated beams of generated trestles, one line each.
         internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
             var text = new StringBuilder();
             foreach (var c in selected) {
@@ -167,11 +162,9 @@ namespace RailroaderScenePatcher.Families {
             return text.ToString();
         }
 
-        // The generated trestles within 250 m of a point, or whose control points lie there.
         internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>
             Resources.FindObjectsOfTypeAll<AutoTrestle.AutoTrestle>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
 
-        // Distances in world space equal distances in map space under the floating origin.
         static bool Near(AutoTrestle.AutoTrestle c, Vector3 center) {
             if ((c.transform.position - center).magnitude <= TrestleRadius) return true;
             if (c.controlPoints == null) return false;

@@ -6,8 +6,10 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // Shared lifecycle, own-placement, culling refresh, and verification base for part handlers
-    // (child objects of a group and existing crossing masts/bells).
+    /// <summary>
+    /// Shared lifecycle, own-placement, culling refresh, and verification base for part handlers
+    /// (child objects of a group and existing crossing masts or bells).
+    /// </summary>
     public abstract class PartTargetHandler : SceneTargetHandler {
         protected readonly IGroupWorld World;
         protected readonly PartHolds Holds;

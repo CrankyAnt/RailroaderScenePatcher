@@ -13,8 +13,6 @@ using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Shared native construction-segment access for rail bridge construction controllers (Game.Mow.TrackConstructionScenery),
-    // used by both BridgeConstructionFamily and GroupWorld.
     internal static class ConstructionSegmentNative {
         internal static Refusal RefusalDetail => !SceneryAccess.HasConstructionWrite
             ? new Refusal(RefusalCode.Members, "The game's track construction members are unavailable, so you can't set construction segments.") : null;
@@ -47,8 +45,7 @@ namespace RailroaderScenePatcher.Families {
         }
     }
 
-    // Native operations and inventory registration for a construction controller on an object of its own
-    // (such as Ela Bridge Scenery), which shares a dependency line with BridgeFamily.
+    // Handles standalone construction controllers (e.g. Ela Bridge Scenery); shares dependency line with BridgeFamily.
     internal sealed class BridgeConstructionFamily : UnityTargetWorld<ObjectState>, IConstructionSegmentWorld {
         public override FamilyId FamilyId => FamilyId.BridgeConstruction;
         public override string Structure => ConstructionSceneryScene.Structure;

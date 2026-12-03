@@ -12,19 +12,13 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World {
-    // The game side of own culling for moved child objects: the handler of a simple culler's culling
-    // group, registrations with the game's culling managers, the renderer list of a renderer culler and the object list
-    // of a game-object culler. The rules live in Core's CullingPlan and PartCullingController. Everything here stands
-    // on top of the game's own registrations and is put back when a part's own culling ends.
     internal sealed class PartCullingHost : ICullingHost {
         readonly IDisposable[] subscriptions;
         bool unloading;
-        // Raised when the map starts to unload, before anything else may touch a culling manager.
         internal Action Unloaded;
         internal PartCullingHost() {
             CullingAccess.RequirePartCullingHost();
-            // The game destroys its culling managers when the map starts to unload; reading one after that would create
-            // them again in the middle of the unload.
+            // Railroader destroys culling managers on MapWillUnloadEvent; touching them afterward recreates them mid-unload.
             subscriptions = new[] {
                 EventBus.Subscribe<MapWillUnloadEvent>(_ => { unloading = true; Unloaded?.Invoke(); }),
                 EventBus.Subscribe<MapDidUnloadEvent>(_ => unloading = false),
@@ -33,7 +27,6 @@ namespace RailroaderScenePatcher.World {
             };
         }
         internal void Dispose() { foreach (var subscription in subscriptions) { try { subscription?.Dispose(); } catch { } } }
-        // A world load started: the managers of the new map may be read.
         internal void WorldLoaded() { unloading = false; }
         public bool Available => !unloading;
         public bool Alive(object target) => target is UnityEngine.Object native && native != null;
@@ -47,8 +40,7 @@ namespace RailroaderScenePatcher.World {
         public object Hook(object simpleCuller, bool replace, Func<bool> changed) {
             var group = GroupOf(simpleCuller) ?? throw new InvalidOperationException("The simple culler has not started");
             var token = new HookToken { Before = group.onStateChanged };
-            // The game's handler runs first when own culling only listens. It runs in own culling's place once the
-            // handler is released or the controller no longer owns it, so a handler that stays only passes events on.
+            // Listener mode runs native handler first; once released, pass through to native directly.
             token.Installed = sphere => {
                 if (token.Released || !replace) token.Before?.Invoke(sphere);
                 if (!token.Released && !changed() && replace) token.Before?.Invoke(sphere);
@@ -66,7 +58,6 @@ namespace RailroaderScenePatcher.World {
             return true;
         }
 
-        // One own sphere in a culling manager of the game. The game calls it as it calls its own cullers.
         sealed class Registration : CullingManager.ICullingEventHandler {
             internal CullingManager.Token Token; internal CullingManager Manager; internal Transform Owner; internal Vector3 Local;
             internal CullerKind Kind; internal bool DistanceBandMode; internal int VisibleBand; internal Action<bool> Changed; internal bool Released;
@@ -75,7 +66,7 @@ namespace RailroaderScenePatcher.World {
                 if (!Live || Owner == null) return;
                 Changed(CullingActivity.Shows(Kind, DistanceBandMode, isVisible, distanceBand, VisibleBand));
             }
-            // The floating origin moved: the sphere stays at its part.
+            // Keep sphere aligned across floating-origin shifts.
             public void RequestUpdateCullingPosition() {
                 if (!Live || Owner == null) return;
                 try { Token.UpdatePosition(Owner.TransformPoint(Local)); } catch (ArgumentException) { }
@@ -87,7 +78,7 @@ namespace RailroaderScenePatcher.World {
             var part = ((GameObject)owner).transform;
             var registration = new Registration { Owner = part, Kind = kind, Changed = changed };
             try {
-                // A simple culler has a culling group of its own and no distance band; its stand-in lives with the scenery.
+                // SimpleCuller has no distance band; host its stand-in sphere in CullingManager.Scenery.
                 if (kind == CullerKind.Simple) registration.Manager = CullingManager.Scenery;
                 else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
                 else {
@@ -96,13 +87,13 @@ namespace RailroaderScenePatcher.World {
                     registration.VisibleBand = switcher.visibleDistanceBand;
                     registration.DistanceBandMode = CullingAccess.IsDistanceBandMode(switcher);
                 }
-                // A manager that is missing or switched off takes no sphere: asking it would throw every frame.
+                // Disabled/missing managers throw if AddSphere is called.
                 if (registration.Manager == null || !registration.Manager.isActiveAndEnabled) return null;
                 var scene = Scene(centre, part);
                 registration.Local = part.InverseTransformPoint(scene);
                 registration.Token = registration.Manager.AddSphere(scene, (float)radius, registration);
             }
-            // A manager that is not configured or enabled yet takes no sphere; the next update tries again.
+            // Manager not yet configured/enabled; retry on next update.
             catch (InvalidOperationException) { return null; }
             return registration;
         }
@@ -112,8 +103,7 @@ namespace RailroaderScenePatcher.World {
             if (!own.Live || own.Owner == null) return;
             var scene = Scene(centre, own.Owner);
             own.Local = own.Owner.InverseTransformPoint(scene);
-            // A manager that no longer holds the token refuses it: the registration is over, and the controller
-            // registers the sphere again.
+            // A stale token throws ArgumentException; mark Released so the controller re-registers.
             try { own.Token.UpdatePosition(scene, (float)radius); } catch (ArgumentException) { own.Released = true; }
         }
         public void Release(object registration) {

@@ -14,8 +14,7 @@ using RailroaderScenePatcher.World;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families {
-    // Native operations, priorities, and inventory registration for the Spawn point family (Character.SpawnPoint).
-    // The game reads a spawn point's transform when it starts, rescues or teleports a player.
+    // Spawn point family (Character.SpawnPoint read on start, rescue, and teleport).
     internal sealed class SpawnPointFamily : UnityTargetWorld<ObjectState>, ISpawnPointPriorities {
         public override FamilyId FamilyId => FamilyId.SpawnPoint;
         public override string Structure => SpawnPoints.Structure;
@@ -52,7 +51,6 @@ namespace RailroaderScenePatcher.Families {
 
         protected override ObjectState ObserveObject(GameObject go) => ReadRootState(go);
 
-        // The priorities of the scene's loaded map spawn points, enabled or not; the patcher's mod objects are left out.
         public IReadOnlyList<int> MapPriorities(string scene) =>
             Resources.FindObjectsOfTypeAll<SpawnPoint>().Where(c => c != null && Loaded(c.gameObject) && c.gameObject.scene.name == scene && !InModObject(c.transform))
                 .Select(c => c.priority).ToArray();
@@ -65,8 +63,6 @@ namespace RailroaderScenePatcher.Families {
         public int Priority(object spawnPoint) => Point(spawnPoint).priority;
         public void SetPriority(object spawnPoint, int priority) { Point(spawnPoint).priority = priority; }
 
-        // The binding lines of a spawn point for the inventory: its name, its priority and every start setup the game
-        // can use that names it.
         internal static IEnumerable<string> Bindings(Component point) {
             var spawnPoint = point as SpawnPoint;
             var lines = new List<string> {
@@ -83,7 +79,6 @@ namespace RailroaderScenePatcher.Families {
             return lines;
         }
 
-        // How many spawns the loaded map's data declares, or null when that cannot be read.
         internal static int? NativeSpawnCount() {
             try { return MapSpawns.Shared?.Count; }
             catch { return null; }

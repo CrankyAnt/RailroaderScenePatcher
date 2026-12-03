@@ -7,13 +7,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families {
-    // The whole move of a group that another capability than the scene object family edits, such as a grade-crossing
-    // setup, moved through its crossing controller, or a crossing without signals, moved through its crossing object:
-    // the root takes the placement, and every part that takes physical placement moves with it and keeps its placement
-    // relative to the others, a part with its own placement included (PartHolds). Only the objects the world names
-    // (IGroupWorld.Stays) keep their map placement. The cullers follow, a moved part outside its culler's sphere
-    // keeps a sphere of its own, and the ground masks at and below the root register again where their holders stand.
-    // The own placements are the ones the part capabilities of the same group share, so one group has one culling plan.
+    // Moves non-SceneObject groups (crossings) while keeping Staying objects fixed in map coords and sharing PartHolds culling.
     public sealed class WholeMove {
         readonly IGroupWorld world;
         readonly PartHolds holds;
@@ -27,15 +21,12 @@ namespace RailroaderScenePatcher.Core.Families {
         internal object Capture(object group) { holds.Remember(world, group); return world.Observe(group); }
         internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
         internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);
-        // Whether the group stands at the placement already.
         internal bool At(object group, Placement placement) => GroupChecks.SamePlacement(world.Observe(group).Root.Placement, placement);
-        // The objects that stay, topmost only: an object below another one that stays keeps its place in that object.
+        // Topmost staying objects only; descendants move relative to their staying ancestor.
         IReadOnlyList<object> Staying(object group) {
             var named = (world.Stays(group) ?? Array.Empty<object>()).Where(handle => handle != null).ToList();
             return named.Where(handle => !named.Any(other => !ReferenceEquals(other, handle) && world.Below(handle, other))).ToArray();
         }
-        // The root takes the placement around the objects that stay; every part with its own placement then takes its
-        // place in its frame as the frame stands now.
         void Place(object group, Placement placement, IReadOnlyList<object> staying) {
             world.SetPlacementKeeping(group, placement, staying);
             holds.Reassert(world, group);
@@ -45,7 +36,6 @@ namespace RailroaderScenePatcher.Core.Families {
             world.RefreshCulling(group, plan);
             return plan;
         }
-        // Only the objects that stay keep their map placement; every other part keeps its place relative to the root.
         static Func<object, bool> Framed(IReadOnlyList<object> staying) => handle => staying.Any(kept => ReferenceEquals(kept, handle));
         internal void Move(object group, Placement placement) {
             GroupChecks.CheckPlacement(placement);
@@ -63,9 +53,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
             });
         }
-        // Returns the group to the captured observation. A group that still stands as captured is left as it is. An
-        // object that stays and no longer stands where it was captured, as after a move that stopped halfway, is put
-        // back at its captured map placement.
+        // Restore re-places any staying object that drifted away during an interrupted move.
         internal bool Restore(object group, object snapshot) {
             var captured = (GroupObservation)snapshot;
             try {

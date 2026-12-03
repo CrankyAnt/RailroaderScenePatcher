@@ -15,14 +15,12 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
-    // JSON that survives an edit: every numeric literal keeps its source text unless that value is replaced.
     internal sealed class PreservingJson {
-        // The source text of each number read from a text, by token. A token an edit creates has none.
+        // Source numeric literal per parsed JValue; tokens added by edits have none.
         static readonly ConditionalWeakTable<JValue, string> SourceLiterals = new ConditionalWeakTable<JValue, string>();
         internal JToken Root { get; private set; }
-        // False when the numeric literals could not be matched to their values; such a text must not be rewritten.
+        // False when numeric literals couldn't be matched to parsed values; text must not be rewritten.
         internal bool Exact { get; private set; }
-        // The first number whose source text could not be matched to its value, or null when that place is unknown.
         internal JValue Inexact { get; private set; }
         internal static PreservingJson Parse(string json) {
             var result = new PreservingJson();
@@ -36,9 +34,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 : new List<JValue>();
             var texts = Literals(json);
             result.Exact = true;
-            // Walking the numbers in text order, the first one whose literal does not match is the place to correct. With
-            // as many literals as numbers and all matching, the text is exact; a missing literal, such as one for NaN,
-            // shifts the rest and shows at the first number it displaces.
+            // Walk numbers in text order; the first literal/value mismatch (e.g. NaN shift) marks Inexact.
             for (var i = 0; result.Exact && i < numbers.Count; i++) {
                 double parsed;
                 try { result.Exact = i < texts.Count && Double.TryParse(texts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && parsed.Equals((double)numbers[i]); }
@@ -72,15 +68,12 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return found;
         }
         static bool IsNumber(JToken token) { return token != null && (token.Type == JTokenType.Integer || token.Type == JTokenType.Float); }
-        // The value a JSON number denotes, converted to the nearest double.
         static double Number(JToken token) {
             var value = (JValue)token;
             if (SourceLiterals.TryGetValue(value, out var literal) && Double.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) return parsed;
             return (double)value;
         }
-        // Equal content: object members match without regard to their order, the dependsOn of a modification that is an
-        // array of strings matches as a list sorted in ordinal order with duplicates counted, every other array matches in
-        // order, strings, booleans and null match exactly, and numbers compare by the value they denote as a double.
+        // Structural equality: unordered object keys, multiset-sorted dependsOn strings, exact values/doubles.
         internal static bool SameContent(JToken a, JToken b) {
             var first = a as JObject; var second = b as JObject;
             if (first == null || second == null) return SameValue(a, b);
@@ -88,7 +81,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 ? SameMembers(xs, ys, (key, m, n) => SameModification(m, n))
                 : SameValue(x, y));
         }
-        // Equal content of two modifications; either may be absent.
+        // dependsOn compares as an ordinal multiset when all items are strings; other arrays compare in order.
         internal static bool SameModification(JToken a, JToken b) {
             return a is JObject first && b is JObject second ? SameMembers(first, second, (member, p, q) => member == "dependsOn" ? SameDependencies(p, q) : SameValue(p, q)) : SameValue(a, b);
         }
@@ -101,11 +94,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return true;
         }
         static bool Strings(JToken token) { return token is JArray array && array.All(x => x.Type == JTokenType.String); }
+        // Non-string dependsOn arrays fall back to ordered comparison so malformed entries still diff.
         static bool SameDependencies(JToken a, JToken b) {
             if (!Strings(a) || !Strings(b)) return SameValue(a, b);
             return a.Select(x => (string)x).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(b.Select(x => (string)x).OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal);
         }
-        // Equal content of two values outside the dependencies of a modification.
         internal static bool SameValue(JToken a, JToken b) {
             if (a == null || b == null) return a == b;
             if (a is JObject first) return b is JObject second && SameMembers(first, second, (name, x, y) => SameValue(x, y));
@@ -118,8 +111,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (IsNumber(a) || IsNumber(b)) return IsNumber(a) && IsNumber(b) && Number(a) == Number(b);
             return a.Type == b.Type && JToken.DeepEquals(a, b);
         }
-        // Gives every number of the new value that an old number at the same place equals by value that number's source
-        // literal, so an edit rewrites only the numbers it changes.
+        // Carry source numeric literals forward to unchanged values so edits only rewrite changed numbers.
         internal static void KeepLiterals(JToken old, JToken value) {
             if (old is JObject first && value is JObject second) {
                 foreach (var property in second.Properties()) KeepLiterals(first[property.Name], property.Value);
@@ -130,10 +122,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 SourceLiterals.Add((JValue)value, literal);
             }
         }
-        // Gives every axis of the new placement position and rotation that equals the old scene patch file's value at the single
-        // precision the game stores a transform in the old value, so KeepLiterals then keeps its source literal. A placement
-        // read back from the game differs from the scene patch file's literal below that precision; an edit of one axis would
-        // otherwise rewrite the others' text.
+        // Snap values matching at single precision back to source literals so Unity float round-trips don't dirty untouched axes.
         internal static void KeepStoredPrecision(JToken old, JToken value) {
             KeepPlacementPrecision(old?["placement"], value?["placement"]);
         }
@@ -148,21 +137,19 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 }
             }
         }
-        // The text in the member order of the source.
+        // Preserves original JSON property order for unmodified reads.
         internal string Write() { return Text(writer => Write(writer, Root, null)); }
-        // The text in canonical order. The tokens stay where they are; only the text is ordered.
+        // Serializes in canonical Shape order without mutating in-memory token positions.
         internal string WriteCanonical() { return Text(writer => Write(writer, Root, Shape.ScenePatchFile)); }
         static string Text(Action<JsonWriter> write) {
             var text = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
             using (var writer = new JsonTextWriter(text) { Formatting = Formatting.Indented }) write(writer);
             return text.ToString() + "\n";
         }
-        // The canonical order of one kind of object: its known members in their fixed order, or keys in ordinal order, and
-        // the shape of each member. Members without a place follow in ordinal name order, at every depth.
+        // Canonical Shape orders known members first and unknown keys ordinally at every depth.
         sealed class Shape {
             internal string[] Known = new string[0];
             internal Func<string, Shape> Member = name => Unknown;
-            // The values of an array of strings are written in ordinal order.
             internal bool SortedStrings;
             internal Shape ArrayItem;
             internal static readonly Shape Unknown = new Shape();
@@ -173,13 +160,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             static readonly Shape Entries = new Shape { Member = name => Entry };
             static readonly Shape Coverage = new Shape { Known = new[] { "circuits", "additions" }, Member = name => name == "circuits" || name == "additions" ? Entries : Unknown };
             static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation", Runtime.Placement.SeparatePartMember }, Member = name => name == "track" ? Location : Unknown };
-            // The construction segments are a set: their ids are written in ordinal order.
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };
             static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "constructionSegments", CrossingBellChoice.Member },
                 Member = name => name == "trackMarker" ? Location : name == "crossingCoverage" ? Coverage : name == "constructionSegments" ? ConstructionSegments : Unknown };
             static readonly Shape Target = new Shape { Known = new[] { "scene", "path", "component", "structure", TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember } };
-            // A mod object's source: the members of a target, then the model and build of the source.
             static readonly Shape ModObjectSource = new Shape { Known = Target.Known.Concat(new[] { ModObjects.BuildMember }).ToArray() };
             static readonly Shape Dependencies = new Shape { SortedStrings = true };
             static readonly Shape Starter = new Shape { Known = new[] { "setup", "track", "wreck" }, Member = name => name == "track" ? Location : Unknown };
@@ -202,7 +187,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 writer.WriteStartArray();
                 IEnumerable<JToken> items = array;
                 if (shape != null && shape.SortedStrings && Strings(array)) items = array.OrderBy(x => (string)x, StringComparer.Ordinal);
-                // A dependsOn that is not an array of strings keeps its source form, also inside its items.
+                // Non-string-array dependsOn keeps its original form and item order.
                 foreach (var item in items) Write(writer, item, shape == null || shape.SortedStrings ? null : shape.ArrayItem ?? Shape.Unknown);
                 writer.WriteEndArray();
             } else if (token is JValue value && SourceLiterals.TryGetValue(value, out var literal)) writer.WriteRawValue(literal);
@@ -210,7 +195,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
     }
     public sealed class ScenePatchFile {
-        // The format version this patcher reads and writes.
         public const int CurrentFormat = 1;
         internal readonly JObject Root;
         readonly string original;
@@ -220,11 +204,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         bool edited;
         public string Error { get; private set; }
         public bool CanWrite { get { return Root != null && Error == null; } }
-        // Set when the scene patch file is readable but an edit could not preserve all of its content.
         internal string EditError { get; private set; }
-        // What the last read found wrong in the text: why the scene patch file is protected, and each modification this
-        // patcher does not execute. Empty for a scene patch file without problems.
         public IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics => diagnostics;
+        // Non-null Inexact preserves the offending JValue path for numeric precision diagnostics.
         private ScenePatchFile(PreservingJson source, string error, string original = null) {
             this.source = source; Root = source?.Root as JObject; Error = error; this.original = original;
             if (source != null && !source.Exact) {
@@ -240,8 +222,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
         const string VersionExpected = "\"formatVersion\": 1 as the first thing the scene patch file declares; a newer scene patch file needs the patcher version that wrote it";
         public static ScenePatchFile Load(string json) {
-            // The declared format version decides how the rest of the text is read, so it is checked before anything
-            // else: a missing, unrecognized or newer version protects the scene patch file whatever the rest contains.
+            // Check formatVersion first so newer/unknown formats protect the file regardless of body content.
             var version = DeclaredVersion(json);
             if (version != null && version.Problem != null) return Protected(json, version.Problem, "formatVersion", VersionExpected, null, version.Line);
             try {
@@ -257,7 +238,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (String.IsNullOrWhiteSpace(property.Name) || !(property.Value is JObject))
                         return Protected(json, "Every modification must be an object under a key that is not empty", property.Path, "\"<modification ID>\": { \"target\": { ... }, ... } under a key that is not empty", property);
                 var loaded = new ScenePatchFile(source, null, json);
-                // A modification this patcher does not execute stays in the scene patch file unchanged; its diagnostic says why.
+                // Unrecognized modifications remain intact in the file with a diagnostic explaining why.
                 foreach (var property in modifications.Properties()) {
                     try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
                     catch (InvalidOperationException e) {
@@ -271,13 +252,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 return Protected(json, "Unreadable scene patch file", reader?.Path ?? "", null, line: reader?.LineNumber ?? 0, technicalDetail: e.Message, unreadable: true);
             }
         }
-        // Why the text's declared format version keeps any of its content from being read, or null. Before this answer
-        // is null, no other member of the text, such as its scene target map, has a meaning.
         public static string FormatProblem(string json) => DeclaredVersion(json)?.Problem;
         sealed class Declaration { internal string Problem; internal int Line; }
-        // Reads only the top-level formatVersion of the text, without the checks of the full read, so a scene patch file of
-        // another format version is recognised as such even when its content would not read as the current format.
-        // Null when the text cannot be read as far as a decision: the full read then reports it as unreadable.
+        // Scan top-level formatVersion alone so newer versions are recognized even if the body fails full parsing.
         static Declaration DeclaredVersion(string json) {
             if (json == null) return null;
             var found = new List<Declaration>();
@@ -292,17 +269,15 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         if (!Next()) return null;
                         if (name == "formatVersion") {
                             found.Add(new Declaration { Line = line });
-                            // The reader also accepts forms JSON has no integer for, such as 01 or 0x1, and normalises
-                            // them; the source literal decides, and only a JSON integer literal is a version number.
+                            // Reject non-JSON integer forms (e.g. 01, 0x1) that JsonTextReader accepts by checking the raw literal.
                             var literal = reader.TokenType == JsonToken.Integer ? SourceLiteral(json, reader.LineNumber, reader.LinePosition) : null;
-                            // Null stands for a value that is no version number at all.
                             values.Add(literal != null && JsonInteger.IsMatch(literal) ? literal : null);
                         }
                         reader.Skip();
                     }
                 }
             } catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException || e is OverflowException || e is FormatException) {
-                // The text stops being readable: a version declared before that point still decides.
+                // Any formatVersion declared before a mid-file parse error still governs.
                 var declared = values.FindIndex(v => v != "1");
                 if (declared < 0) return null;
                 return Describe(found[declared], values[declared]);
@@ -312,8 +287,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return other < 0 ? new Declaration() : Describe(found[other], values[other]);
         }
         static readonly System.Text.RegularExpressions.Regex JsonInteger = new System.Text.RegularExpressions.Regex("^-?(0|[1-9][0-9]*)$");
-        // The number literal that ends at the reader's line and position: the characters a number of any form the reader
-        // accepts can hold, read backwards from there over any delimiter the reader already passed.
+        // Walks backwards from JsonTextReader's position because JsonTextReader normalizes forms like 01 or 0x1.
         static string SourceLiteral(string json, int line, int position) {
             var start = 0;
             for (int i = 0, current = 1; current < line && i < json.Length; i++) {
@@ -327,23 +301,19 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             while (first > start && Part(json[first - 1])) first--;
             return end < first ? null : json.Substring(first, end - first + 1);
         }
-        // A message of another component as one sentence inside ours: without its own final full stop, which ours adds.
         internal static string Sentence(string message) {
             var text = (message ?? "").Trim();
             while (text.EndsWith(".", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1).TrimEnd();
             return text;
         }
         static Declaration Describe(Declaration version, string value) {
-            // A JSON integer literal without a sign is greater than the current format when it is longer or larger.
             var digits = value != null && value.All(c => c >= '0' && c <= '9');
             if (digits && (value.Length > 1 || value[0] - '0' > CurrentFormat))
                 version.Problem = "Newer format version " + value + ". This patcher reads format version " + CurrentFormat + " and applies none of this scene patch file's content";
             else version.Problem = "Unrecognized format version. The formatVersion must be the number " + CurrentFormat + "; none of this scene patch file's content is read";
             return version;
         }
-        // Whether two scene patch file texts have equal content under the Saved equality: member order, spacing, comments and the
-        // literal a number is written in do not count. A text that cannot be parsed equals only the same text; a missing
-        // text equals only a missing text.
+        // Semantic JSON comparison ignoring whitespace, key order, comments, and numeric literal formatting.
         public static bool SameContent(string first, string second) {
             if (first == null || second == null) return first == null && second == null;
             if (String.Equals(first, second, StringComparison.Ordinal)) return true;
@@ -355,37 +325,30 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             scenePatchFile.edited = true;
             return scenePatchFile;
         }
-        // The modifications by key, in the order of the source followed by the order edits added them.
         internal JObject Modifications { get { return (JObject)Root["modifications"]; } }
         internal IEnumerable<JObject> Items { get { return Modifications.PropertyValues().OfType<JObject>(); } }
-        // The key of a modification that stands in a scene patch file, or null.
         internal static string Key(JObject item) { return (item?.Parent as JProperty)?.Name; }
-        // Counts the edits, so a caller can tell whether the content changed since it last looked.
         internal int Version { get; private set; }
-        // Sets the modification under a key, or removes it when the value is null.
         internal void Replace(string key, JObject value) {
             if (String.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("A modification needs a key");
-            // The replaced value leaves its property first, so a later Undo puts back that same token, not a copy of it.
+            // Null detached property value so Undo restores the original JToken instance.
             var property = Modifications.Property(key);
             if (property == null) { if (value != null) Modifications.Add(key, value); }
             else if (value == null) { property.Remove(); property.Value = JValue.CreateNull(); }
             else property.Value = value;
             edited = true; serialized = null; Version++;
         }
-        // The canonical text: known and unknown content with their meaning in canonical order, without the source whitespace.
         internal string Serialize() { return serialized ?? (serialized = source.WriteCanonical()); }
+        // Returns original text verbatim when unedited so untouched files keep exact formatting.
         public string Write() {
             if (!CanWrite) throw new InvalidOperationException("Scene patch file cannot be safely written");
             return edited ? Serialize() : original;
         }
     }
 
-    // The patcher version that a capability's targets require.
     internal static class VersionRequirement {
-        // The minimum that the capabilities of the first usable scene patcher share.
         public const string Delivery = "0.5.0";
-        // The version when the target names the structure, or names no structure and names the component; null
-        // otherwise. Without a component, only the structure counts.
+        // Matches explicit structure, or component alone only when structure is omitted.
         public static string For(TargetIdentity target, string structure, string component, string version) =>
             target != null && (target.Structure == structure || (component != null && target.Structure == null && target.Component == component)) ? version : null;
     }

@@ -5,31 +5,21 @@ using System.Linq;
 using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // The helper marker of an invisible scene object from one camera position: its square marker at the object's pivot,
-    // and the frame of its colliders' bounds, or the least frame about the marker for an object without colliders.
-    // It is presentation only: it holds no colour, which the object's state gives from the world colour table, and it
-    // is never written into the scene or a scene patch file.
+    // Presentation-only marker at pivot plus collider frame for invisible objects (never serialized to scene/patch).
     public sealed class HelperMarking {
         internal HelperMarking(WorldPoint pivot, ScreenPoint? marker, ScreenRect? frame, IReadOnlyList<ScreenPoint> outline, double distance, bool colliderFrame) {
             Pivot = pivot; Marker = marker; Frame = frame; Outline = outline; Distance = distance; ColliderFrame = colliderFrame;
         }
-        // The object's pivot in world coordinates: its transform's position as it is now.
         public WorldPoint Pivot { get; }
-        // The centre of the square marker on screen, in top-left pixels: the pivot projected. Null when the pivot lies
-        // behind the camera or its projection is not finite.
+        // Top-left pixel center; null when behind camera or non-finite.
         public ScreenPoint? Marker { get; }
-        // The rectangle around the outline, and the outline as it is drawn and picked. Null beyond the frame distance,
-        // and when neither the colliders nor the marker are in view.
+        // Null beyond frame distance or when neither colliders nor marker are in view.
         public ScreenRect? Frame { get; }
         public IReadOnlyList<ScreenPoint> Outline { get; }
-        // Whether the frame outlines the colliders' bounds; false for the least frame about the marker.
         public bool ColliderFrame { get; }
-        // Metres from the camera to the colliders' bounds, or to the pivot without colliders.
         public double Distance { get; }
     }
 
-    // One collider of an object, as the helper marker's frame reads it: whether it is switched on, whether it is a
-    // trigger or a terrain collider, and the objects from its own up to the scene root (MarkingLink).
     public readonly struct HelperCollider {
         public HelperCollider(bool enabled, bool trigger, bool terrain, IReadOnlyList<MarkingLink> chain) {
             Enabled = enabled; Trigger = trigger; Terrain = terrain; Chain = chain;
@@ -40,24 +30,12 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<MarkingLink> Chain { get; }
     }
 
-    // Invisible scene objects, such as the light-only roots of a Lights group or a collider-only click spot, show a
-    // helper marker wherever their marking shows: a square marker with a "+" at the pivot, so the modder can place the
-    // object exactly, and a frame for the bounds of its colliders.
     public static class HelperMarkers {
-        // Whether an object shows a helper marker: no renderer would outline it. That holds for an object without
-        // renderers, one with only effects, such as a light's beam, or shadows-only renderers, and one whose renderers
-        // are all switched off. renderers is the frame of the renderers whose box is known (ObjectMarkingGeometry.Frame
-        // found no piece in it). unseen counts the mesh renderers that are switched on but hidden with no box known
-        // yet, such as a static-batched building part that has not shown since the load: it would outline its object
-        // once seen, so the object is no invisible object. While the object waits for its renderer kinds to be read,
-        // nothing is decided: it shows no helper marker yet.
+        // Show helper marker only once renderer kinds finish reading and no unseen static-batched renderer could appear.
         public static bool Shows(ObjectMarkingFrame renderers, bool waits, int unseen) =>
             !waits && unseen == 0 && (renderers == null || !renderers.Bounds.HasValue);
 
-        // The colliders that frame an invisible object, as indices: those switched on, with every object from their own
-        // up to the scene root on or off only through a culler, as a renderer counts for an outline
-        // (ObjectMarkingGeometry.Outlines). A terrain collider never frames an object. A trigger frames it only when it
-        // has no solid collider that counts: a trigger zone reaches past the object it belongs to.
+        // Exclude terrain colliders; include triggers only when no solid collider exists because trigger zones extend past the object.
         public static IReadOnlyList<int> Framing(IReadOnlyList<HelperCollider> colliders) {
             var counted = new List<int>();
             if (colliders == null) return counted;
@@ -67,9 +45,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return solid.Count != 0 ? solid : counted;
         }
 
-        // The boxes that frame an invisible object, one for each collider of framing (indices from Framing): its world
-        // bounds from the eight world corners of its own box, which corners reads for the collider at that index. A
-        // collider whose corners cannot be read, or that gives no eight corners, is left out alone.
+        // Skip individual colliders whose corners fail to read instead of failing the whole object.
         public static IReadOnlyList<ObjectMarkingBox> ColliderBoxes(IReadOnlyList<int> framing, Func<int, IReadOnlyList<WorldPoint>> corners) {
             if (corners == null) throw new ArgumentNullException(nameof(corners));
             var boxes = new List<ObjectMarkingBox>();
@@ -84,12 +60,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return boxes;
         }
 
-        // pivot is the object's transform position and camera the camera's position, both in world coordinates;
-        // colliders holds the bounds of the object's colliders that are switched on, as boxes. The projection maps a
-        // world point to clip coordinates. frameDistance is the distance beyond which the object shows only its marker.
-        // The colliders are framed as renderers are: the collider at the pivot and the colliders next to it, without one
-        // far larger than it or apart from it (ObjectMarkingGeometry.ExtentFactor, ExtentMargin, JoinFraction), as one
-        // box in the object's orientation. The frame is never cut off at the ground: it shows the colliders' bounds.
+        // Uncut by ground (null ground callback) so the helper frame shows exact collider bounds.
         public static HelperMarking Mark(WorldPoint pivot, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> colliders, Func<WorldPoint, ClipPoint> project,
             ScreenRect view, double frameDistance = ObjectMarkingGeometry.FrameDistance, WorldBasis? orientation = null) {
             if (project == null) throw new ArgumentNullException(nameof(project));

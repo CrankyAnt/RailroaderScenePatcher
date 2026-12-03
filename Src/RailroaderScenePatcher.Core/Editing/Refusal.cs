@@ -6,7 +6,6 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // Typed classification of every fixed refusal reason shown by the window and editing feedback.
     public enum RefusalCode {
         None = 0,
         Other,
@@ -55,7 +54,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         NoTrackBinding,
     }
 
-    // Immutable refusal carrying its typed code and diagnostic detail; ShortText maps strictly via EditReasons.Text.
     public sealed class Refusal {
         public static readonly Refusal None = new Refusal(RefusalCode.None, null);
 
@@ -87,7 +85,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public override string ToString() => Detail ?? ShortText ?? "";
     }
 
-    // Typed runtime refusal thrown before mutation so EditReasons resolves ShortText without parsing prose.
     public sealed class RefusalException : InvalidOperationException {
         public RefusalException(Refusal refusal, string windowMessage = null)
             : base(refusal?.Detail ?? refusal?.ShortText) {

@@ -7,20 +7,15 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // What a renderer is to the object's outline. Only meshes outline it: an effect reaches past the object, a
-    // shadows-only renderer is invisible and a lower level of detail repeats the first one.
+    // Only Mesh outlines; Effect, ShadowsOnly, and LowerLod are excluded.
     public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }
 
-    // One renderer of an object in world coordinates: its world-aligned box as centre and half extents, and, when known,
-    // the eight corners of its own oriented box, which follows its mesh, and the height of the
-    // surface it stands on, terrain or ballast, at a place.
     public sealed class ObjectMarkingBox {
         public ObjectMarkingBox(string name, WorldPoint center, WorldPoint extents, IReadOnlyList<WorldPoint> oriented = null,
             ObjectMarkingBoxKind kind = ObjectMarkingBoxKind.Mesh, Func<double, double, double?> ground = null) {
             Name = name ?? ""; Center = center; Extents = extents; Oriented = oriented; Kind = kind; Ground = ground;
         }
-        // The world height of the surface under a world x and z, terrain or ballast, or null where none is known.
-        // Null when the surface is unknown for the whole box.
+        // World ground/ballast height at (x, z), or null where unknown.
         public Func<double, double, double?> Ground { get; }
         public string Name { get; }
         public WorldPoint Center { get; }
@@ -29,22 +24,17 @@ namespace RailroaderScenePatcher.Core.Scene {
         public ObjectMarkingBoxKind Kind { get; }
     }
 
-    // One object between a renderer and the scene root, as the outline rule reads it: whether it is switched on, and
-    // whether an object that is off is off only through a culler (CullingActivity.OffThroughCuller).
     public readonly struct MarkingLink {
         public MarkingLink(bool activeSelf, bool offThroughCuller) { ActiveSelf = activeSelf; OffThroughCuller = offThroughCuller; }
         public bool ActiveSelf { get; }
         public bool OffThroughCuller { get; }
     }
-    // A world-aligned box, by its least and greatest corner.
     public readonly struct WorldBox {
         public WorldBox(WorldPoint min, WorldPoint max) { Min = min; Max = max; }
         public WorldPoint Min { get; }
         public WorldPoint Max { get; }
     }
 
-    // Three directions at right angles, such as an object's own right, up and forward: the directions of the one box
-    // that frames an object of several boxes, or a group.
     public readonly struct WorldBasis {
         public WorldBasis(WorldPoint x, WorldPoint y, WorldPoint z) { X = x; Y = y; Z = z; }
         public WorldPoint X { get; }
@@ -53,26 +43,17 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static readonly WorldBasis World = new WorldBasis(new WorldPoint(1, 0, 0), new WorldPoint(0, 1, 0), new WorldPoint(0, 0, 1));
     }
 
-    // How a complex shows from one camera position: the distance to its bounds, what it shows at that
-    // distance, the middle of its bounds, where its square marker stands without a frame, and its one object frame.
     public sealed class GroupMarking {
         internal GroupMarking(double distance, WorldPoint center, ScreenRect? frame, IReadOnlyList<ScreenPoint> outline, WorldPoint? marker = null, bool spread = false) {
             Distance = distance; Center = center; Frame = frame; Outline = outline; Shows = Complexes.Shows(distance); Marker = marker ?? center; Spread = spread;
         }
-        // Whether the group's objects stand apart (ObjectMarkingGeometry.Spread): such objects form no group, and each
-        // shows on its own.
         public bool Spread { get; }
-        // The world point the group's square marker stands at: the center of its one box, which stays where it is as
-        // the camera zooms and turns; the middle of its bounds for a group whose box is not known.
+        // Uncut box center so the group marker stays anchored as the camera zooms and turns.
         public WorldPoint Marker { get; }
-        // Metres from the camera to the bounds of the group; NaN for a group without objects.
         public double Distance { get; }
         public GroupShows Shows { get; }
         public WorldPoint Center { get; }
-        // The rectangle around the group's outline and that outline, as an object's frame has them: the outline of
-        // the one box around all the group's objects. Null unless the group shows its marker and frame, and null
-        // when that box is not in view: the group then takes the least frame about its square marker, as an object
-        // without boxes does.
+        // Null unless MarkerAndFrame and box is in view (falls back to least frame about marker).
         public ScreenRect? Frame { get; }
         public IReadOnlyList<ScreenPoint> Outline { get; }
     }
@@ -82,36 +63,21 @@ namespace RailroaderScenePatcher.Core.Scene {
             IReadOnlyList<WorldPoint> box = null, int boxes = 0) {
             Frame = frame; Distance = distance; Outline = outline; Bounds = bounds; this.piece = piece; Marker = marker; Box = box; Boxes = boxes;
         }
-        // The one box the frame outlines, uncut by the ground, and how many boxes it surrounds; null and 0 when the
-        // object has no frame at its distance or nothing stands to frame. Debug output reads them.
+        // Uncut box and source count for debug output.
         public IReadOnlyList<WorldPoint> Box { get; }
         public int Boxes { get; }
-        // The world point the square marker stands at: while the object has a frame, the center of the one box the
-        // frame outlines; beyond the frame distance, the center of that box uncut by the ground. It is a point of the
-        // object, so the marker stays on it as the camera zooms and turns; the center of the frame's rectangle on
-        // screen would wander. Null when no piece was found or no box could be projected.
+        // Anchor on the object's 3D box (uncut beyond FrameDistance) so the marker never wanders with screen clipping.
         public WorldPoint? Marker { get; }
-        // The boxes of the framed piece, whether or not the object has a frame at its distance: a group's one box
-        // surrounds them.
         readonly IReadOnlyList<ObjectMarkingBox> piece;
         internal IEnumerable<IReadOnlyList<WorldPoint>> PieceBoxes() => piece == null ? Enumerable.Empty<IReadOnlyList<WorldPoint>>() : piece.Select(ObjectMarkingGeometry.CornersOf);
-        // The boxes of the framed piece as kept: the same list for every camera while the piece is kept.
+        // Kept piece list shared across cameras while cached.
         internal IReadOnlyList<ObjectMarkingBox> Lent => piece;
-        // The world-aligned box around the framed piece, which the distance runs to; null when no piece was found.
         public WorldBox? Bounds { get; }
-        // The rectangle around the outline in top-left screen pixels, or null when the object shows only its square
-        // marker. The marker stands at its centre.
         public ScreenRect? Frame { get; }
-        // The frame as it is drawn and picked: the outline on screen of the one box around the object's boxes, with
-        // the margin around it. Null with a null Frame.
         public IReadOnlyList<ScreenPoint> Outline { get; }
-        // Metres from the camera to the bounds of the framed piece; NaN when no piece was found.
         public double Distance { get; }
     }
 
-    // The piece of an object's boxes that its frame outlines, which no camera changes (ObjectMarkingGeometry.PieceOf):
-    // the boxes that count, the piece around the box at the marker, its bounds and the directions of its one box. The
-    // notes say why a box does not count, for the decisions of a frame.
     public sealed class ObjectMarkingPiece {
         internal ObjectMarkingPiece(IReadOnlyList<KeyValuePair<ObjectMarkingBox, string>> kindNotes, IReadOnlyList<ObjectMarkingBox> counted,
             IReadOnlyList<KeyValuePair<ObjectMarkingBox, string>> pieceNotes = null, IReadOnlyList<ObjectMarkingBox> boxes = null, WorldBox? bounds = null,
@@ -121,18 +87,15 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         internal IReadOnlyList<KeyValuePair<ObjectMarkingBox, string>> KindNotes { get; }
         internal IReadOnlyList<KeyValuePair<ObjectMarkingBox, string>> PieceNotes { get; }
-        // The boxes of a kind that outlines, with valid coordinates.
         internal IReadOnlyList<ObjectMarkingBox> Counted { get; }
-        // The boxes of the piece; null when no box counts or the object's position is invalid.
         internal IReadOnlyList<ObjectMarkingBox> Boxes { get; }
         internal bool Spread { get; }
         internal WorldBasis Axes { get; }
-        // What a frame of the piece can cover in the world.
+        // Conservative world AABB for fast frustum rejection before ground sampling.
         internal WorldBox? Reach { get; }
-        // The world-aligned box around the piece, which the distance runs to; null when there is no piece.
         public WorldBox? Bounds { get; }
         bool uncutKnown; WorldPoint? uncut;
-        // The center of the box around the piece uncut by the ground, where the marker of an object without a frame stands.
+        // Cached center of the uncut box for unframed marker placement.
         internal WorldPoint? Uncut() {
             if (uncutKnown) return uncut;
             var box = Boxes.Count == 1 ? ObjectMarkingGeometry.CornersOf(Boxes[0]) : ObjectMarkingGeometry.BoxAlongPieces(Boxes.Select(ObjectMarkingGeometry.CornersOf), Axes);
@@ -142,9 +105,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
     }
 
-    // The part of a complex's marking that no camera changes (ObjectMarkingGeometry.GroupPieceOf): its one box around
-    // the boxes its objects lend and where its objects without boxes stand, the center of that box, and whether the
-    // objects stand apart.
     public sealed class ObjectMarkingGroupPiece {
         internal ObjectMarkingGroupPiece(WorldPoint[] box, WorldPoint center, bool spread, object[] sources, WorldBasis? orientation, bool[] listed) {
             Box = box; Center = center; Spread = spread; this.sources = sources; this.orientation = orientation; this.listed = listed;
@@ -156,8 +116,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public ObjectMarkingGroupPiece InWorld(Func<WorldPoint, WorldPoint> toWorld) =>
             new ObjectMarkingGroupPiece(Box?.Select(toWorld).ToArray(), toWorld(Center), Spread, sources, orientation, listed);
         readonly object[] sources; readonly WorldBasis? orientation; readonly bool[] listed;
-        // Whether the piece still stands for the group: each object lends the same kept boxes, an object without boxes
-        // stands where it stood, and the anchor's orientation and the counted objects are the same.
+        // Validates that kept member boxes, boxless anchors, anchor orientation, and listed flags still match.
         public bool Holds(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames, WorldBasis? currentOrientation, IReadOnlyList<bool> currentListed) {
             if (sources == null || anchors == null || anchors.Count != sources.Length || !SameBasis(orientation, currentOrientation)) return false;
             if ((listed == null) != (currentListed == null)) return false;
@@ -177,42 +136,23 @@ namespace RailroaderScenePatcher.Core.Scene {
             a.HasValue == b.HasValue && (!a.HasValue || (Same(a.Value.X, b.Value.X) && Same(a.Value.Y, b.Value.Y) && Same(a.Value.Z, b.Value.Z)));
     }
 
-    // The frame a world marking draws around an object, which picking uses too. The same frame serves the gold frame of
-    // the inspected object and the frames of candidates.
     public static class ObjectMarkingGeometry {
-        // Beyond this distance from the camera to an object's bounds, in metres, the object shows only its square
-        // marker: the largest distance at which every frame still surrounded only its own object in the game with the
-        // pointer over each, 550 m, less one 50 m measurement step. It equals the native map editor's default gizmo
-        // distance of 500 m.
+        // 500 m matches the native map editor's default gizmo distance (550 m limit minus one 50 m step).
         public const double FrameDistance = 500;
-        // A box far larger than the box at the object's marker, such as a culling or proxy volume, does not outline
-        // the object: larger than this factor and this margin in metres.
+        // Excludes oversized proxy/culling volumes relative to the marker's box.
         public const double ExtentFactor = 4, ExtentMargin = 10;
-        // Boxes closer than this to the growing piece join it: a fraction of the marker box's size, at least a metre.
+        // Join boxes within JoinFraction of the seed's size (at least 1 m) into the growing piece.
         public const double JoinFraction = .25, MinimumJoin = 1;
-        // Pixels around a projected box.
         public const double Margin = 4;
-        // Every box is cut off at the surface it stands in, terrain or ballast, so the frame shows only what stands
-        // above it. The surface is read under the centre of each piece of the box: a box is divided along each of
-        // its own axes into pieces of this length over the ground, in metres, and into at most this many, so a long
-        // box on a slope is cut along the slope and not at one height. Along an axis longer than the two together
-        // allow, 50 metres, the pieces are longer: a fifth of that axis each.
+        // Subdivide boxes along local axes (<= GroundPieces of GroundPiece m) to sample sloped ground per piece.
         public const double GroundPiece = 10;
         public const int GroundPieces = 5;
-        // Track that lies on the terrain has its ballast surface at most this far above it, in metres: a ballast bed
-        // is some decimetres deep, and a metre leaves room for a raised or canted one. Track that
-        // lies higher over the terrain is carried, as on a bridge, and is no surface an object stands in.
+        // Track within 1 m of terrain is ballast; higher track is carried (e.g., bridges) and not ground.
         public const double BallastDepth = 1;
-        // The surface an object stands in at a place, from the heights a ray from above meets there: the terrain,
-        // or the ballast of track that lies on that terrain. Track carried over the terrain, as on a bridge deck,
-        // and track without terrain under it do not count: a bridge carries its track and stands in the terrain at
-        // its ends. Null where there is no terrain.
-        // What a hit of the downward ray counts as: terrain on the terrain layer, ballast on the track layer, and
-        // nothing on a collider of an inventory object. The scene can put an object on the terrain layer, such as a coal
-        // heap that cars and characters stand on; it is still the object, not the ground it stands in, and taking it for
-        // the ground would raise the frame's lower face to the object's own top.
+        // Ignore colliders of inventory objects on the terrain layer (e.g., coal heaps), which would raise the frame floor to the object's top.
         public enum SurfaceHit { None, Terrain, Ballast }
         public static SurfaceHit HitKind(bool terrainLayer, bool inventoryObject) => inventoryObject ? SurfaceHit.None : terrainLayer ? SurfaceHit.Terrain : SurfaceHit.Ballast;
+        // Bridges carry track above terrain (> BallastDepth), so carried track and terrain-less track do not cut frames.
         public static double? Surface(double? terrain, IEnumerable<double> track) {
             if (!terrain.HasValue || !Finite(terrain.Value)) return null;
             var surface = terrain.Value;
@@ -221,30 +161,17 @@ namespace RailroaderScenePatcher.Core.Scene {
             return surface;
         }
 
-        // Whether a renderer outlines its object, whatever the game's distance culling does to it now. A frame stands
-        // for the object, not for what the camera shows of it this frame: a renderer culler switches the renderers it
-        // holds off and on, a simple culler or a game-object culler switches objects off and on, and none of that may
-        // grow, shrink or move the frame or its marker. A renderer counts when it is on, or off only through a culler
-        // that holds it, and when every object from the renderer's own up to the scene root is on, or off only through
-        // a culler (AuthoredActivity.Enabled). A renderer or object that the scene or a modder switched off does not
-        // count.
-        // The eight corners of the box a renderer outlines its object with. While it shows: visible, its world box.
-        // While it is hidden: own, its own box from its mesh; or, for a renderer in a static batch, which keeps no mesh
-        // of its own, kept, the box kept from when it last showed, in its object's own space, carried to the world by
-        // toWorld with the object's current placement, so a box kept before a patcher move follows the object. Null
-        // when a hidden renderer has neither: one that has not shown since the world loaded.
+        // Outlines follow authored visibility, ignoring runtime distance culling; static-batched renderers lose their mesh when culled, so transform last-shown local bounds to current world space.
         public static IReadOnlyList<WorldPoint> RendererBox(bool shows, IReadOnlyList<WorldPoint> visible, IReadOnlyList<WorldPoint> own, IReadOnlyList<WorldPoint> kept, Func<WorldPoint, WorldPoint> toWorld) {
             if (shows) return visible;
             if (own != null) return own;
             if (kept == null || toWorld == null) return null;
             return kept.Select(toWorld).ToArray();
         }
-        // chain holds the renderer's own object and every object above it up to the scene root.
+        // chain runs from the renderer's object up to the scene root.
         public static bool Outlines(bool rendererEnabled, bool heldByCuller, IEnumerable<MarkingLink> chain) =>
             (rendererEnabled || heldByCuller) && (chain == null || chain.All(link => link.ActiveSelf || link.OffThroughCuller));
-        // What a renderer is to the outline, from its type, the types of the components on its object with their base
-        // types, its shadow mode and its level of detail. Effects reach past the object they belong to: particles,
-        // visual-effect graphs such as water spray, lines, trails, billboards and the beam geometry of a volumetric light.
+        // Effects (particles, VFX, lines, trails, billboards, volumetric light beams) extend past the object and are excluded.
         public static ObjectMarkingBoxKind KindOf(string rendererType, IReadOnlyList<string> componentTypes, bool shadowsOnly, int lodLevel) {
             var type = rendererType ?? "";
             if (Array.IndexOf(EffectRenderers, type) >= 0) return ObjectMarkingBoxKind.Effect;
@@ -258,25 +185,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             "UnityEngine.ParticleSystemRenderer", "UnityEngine.VFX.VFXRenderer", "UnityEngine.LineRenderer", "UnityEngine.TrailRenderer", "UnityEngine.BillboardRenderer"
         };
 
-        // The anchor is the object's position and the camera the camera's position, both in world coordinates. The
-        // projection maps a world point to clip coordinates (-w <= x, y, z <= w is visible). Decisions, when given,
-        // receive one line per box.
         public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
             Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions) =>
             Frame(anchor, camera, boxes, project, view, decisions, FrameDistance, null);
-        // frameDistance is the distance to the object's bounds beyond which it has no frame. An object of a
-        // complex that shows as one gives its outline to the group's frame, whose frame distance counts
-        // from the group's bounds: its own frame is then asked for without a limit.
-        //
-        // An object frame uses one box. For several source boxes, the frame encloses them in a box that follows them
-        // (BoxAlong), with the object's orientation as its fallback; without an orientation, the directions of the box at
-        // the marker, or the world's.
-        //
-        // Most objects are framed by the piece their marker belongs to: the box at the marker and the boxes next to
-        // it, without a box far larger than it or apart from it, since the scene object can hold more than the
-        // object. An object that stands for everything below it, whole, is framed by all its boxes: the root of a
-        // scene object with child objects, whose marker stands at the root. The box nearest it
-        // can be a lamp beside a station building.
+        // Groups pass infinite frameDistance when within group distance; whole=true includes all boxes (e.g., root with child lamps).
         public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
             Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions, double frameDistance, WorldBasis? orientation = null, bool whole = false) {
             if (boxes == null) throw new ArgumentNullException(nameof(boxes));
@@ -284,9 +196,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return Frame(PieceOf(anchor, boxes, orientation, whole), camera, project, view, decisions, frameDistance);
         }
         const string LargerReason = "its box is much larger than the box at the marker", ApartReason = "its box is too far from the boxes at the marker";
-        // The piece of an object's boxes its frame outlines, which no camera changes (ObjectMarkingPiece): the boxes
-        // that count, the box at the marker and the boxes next to it, and the bounds around them. A caller keeps it
-        // while the boxes stay and gives it to Frame for each camera.
+        // Computes the camera-independent framed piece around the anchor box.
         public static ObjectMarkingPiece PieceOf(WorldPoint anchor, IReadOnlyList<ObjectMarkingBox> boxes, WorldBasis? orientation = null, bool whole = false) {
             if (boxes == null) throw new ArgumentNullException(nameof(boxes));
             var kindNotes = new List<KeyValuePair<ObjectMarkingBox, string>>();
@@ -301,7 +211,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             var counted = open.ToArray();
             if (open.Count == 0 || !Valid(anchor)) return new ObjectMarkingPiece(kindNotes, counted);
-            // The box the marker belongs to: under it, else the nearest; then the centre nearest it; then the smaller.
+            // Seed box under anchor, else nearest surface, nearest center, smallest size.
             var seed = open[0];
             foreach (var box in open) {
                 double d = Distance(box, anchor), best = Distance(seed, anchor);
@@ -331,16 +241,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             foreach (var box in open) pieceNotes.Add(new KeyValuePair<ObjectMarkingBox, string>(box, ApartReason));
             var bounds = new WorldBox(new WorldPoint(minX, minY, minZ), new WorldPoint(maxX, maxY, maxZ));
-            // An object framed whole whose boxes stand apart, such as a container of signs along the track, forms no
-            // one thing: one box around its boxes would cover the land between them and catch clicks on it. It gets no
-            // frame and lends no boxes to a group; its marker stands where the object stands.
+            // Whole objects with >SpreadGap between clusters get no single frame so clicks don't hit empty terrain between them.
             var spread = whole && piece.Count > 1 && Spread(piece.Select(CornersOf));
             return new ObjectMarkingPiece(kindNotes, counted, pieceNotes, piece, bounds, spread, orientation ?? BasisOf(seed), Reach(piece));
         }
-        // What a frame of the piece can cover in the world, as a world-aligned box: the corners of its boxes, oriented
-        // and world-aligned, which a frame of one box stays within. The one box around several boxes follows them
-        // along three directions at right angles, so it stays within the sphere through the corners of the box around
-        // their corners: the box around that sphere, with a slack.
+        // Conservative world AABB enclosing rotated/oriented bounds (radius * ReachSlack) for fast frustum rejection.
         static WorldBox? Reach(List<ObjectMarkingBox> piece) {
             double[] min = { Double.PositiveInfinity, Double.PositiveInfinity, Double.PositiveInfinity }, max = { Double.NegativeInfinity, Double.NegativeInfinity, Double.NegativeInfinity };
             void Add(IReadOnlyList<WorldPoint> corners) {
@@ -363,15 +268,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return new WorldBox(new WorldPoint(min[0] - .01, min[1] - .01, min[2] - .01), new WorldPoint(max[0] + .01, max[1] + .01, max[2] + .01));
         }
-        // Above the square root of three, the farthest a corner of a box at right angles around a sphere stands from its centre.
+        // > sqrt(3) so the AABB bounds any rotated box inside the circumsphere.
         const double ReachSlack = 1.75;
-        // Whether a world-aligned box lies wholly outside the camera's view volume: all its corners beyond one plane
-        // of it. A frame of what lies within such a box has no point in the view.
         static bool OutsideView(WorldBox box, Func<WorldPoint, ClipPoint> project) =>
             WorldRibbonGeometry.OutsideBox(box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z, project);
-        // The frame of a kept piece from a camera. Decisions, when given, receive one line per box, and every box is
-        // then measured; without them a piece within the frame distance that lies wholly outside the view reads no
-        // ground and is not projected: it has no frame and no marker of a frame, as a measured one would have.
+        // Skips ground rays and projection when outside view unless diagnostic decisions are requested.
         public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions,
             double frameDistance = FrameDistance) {
             if (kept == null) throw new ArgumentNullException(nameof(kept));
@@ -392,20 +293,12 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             if (!(distance <= frameDistance)) {
                 foreach (var box in piece) decisions?.Add(box.Name + ": Used for the marker, but too far away for a frame at " + ShownNumber.Text(distance) + " m.");
-                // Without a frame the marker stands on the center of the uncut box around the piece: the ground is
-                // not read for an object that shows only its marker.
+                // Skip ground reads beyond frameDistance; unframed marker uses the uncut box center.
                 return new ObjectMarkingFrame(null, distance, null, bounds, piece, kept.Uncut());
             }
+            // Clip to view only at projection so near-plane boxes still outline without spreading across the screen.
             if (decisions == null && kept.Reach.HasValue && OutsideView(kept.Reach.Value, project)) return new ObjectMarkingFrame(null, distance, null, bounds, piece);
-            // The box is clipped to the view only now, so a box that crosses the near plane or a view edge still
-            // outlines a near object, and one outside the view, however near the camera's plane, adds nothing.
-            // The frame is the outline of one box on screen. A rectangle around a box that stands at an angle to the
-            // view is larger than the box, at its corners; the outline is not. The outline is convex: one closed
-            // line per object, easy to test a point against.
-            // Burial is decided for the object, not for each box. An object that lies wholly under the surface
-            // found from above, as in a tunnel or under an overhang, is not buried: that surface is not the ground
-            // it stands in, so it is framed whole. Otherwise whatever lies wholly under the surface is buried and
-            // adds nothing: a footing, a pier, or a piece of a wide box, while other boxes stand above it.
+            // Ground burial is decided per-object: objects wholly below a surface from above (e.g., in tunnels) stay uncut; otherwise buried boxes are dropped.
             var cut = new List<KeyValuePair<ObjectMarkingBox, List<Piece>>>();
             var stands = false;
             foreach (var box in piece) {
@@ -422,15 +315,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             IReadOnlyList<WorldPoint> enclosing = null;
             WorldPoint? marker = null;
             if (standing.Count == 1) {
-                // For a single box, use its oriented bounds or fall back to its world-aligned
-                // box where the oriented one is unknown.
+                // Prefer oriented bounds for a single box; fall back to world-aligned bounds if invalid or clipped out.
                 var sourceBox = standing[0].Key;
                 enclosing = CornersOf(sourceBox);
                 var box = stands ? Standing(standing[0].Value) : Whole(standing[0].Value);
                 points = Project(box, false, project, view, out var finite);
                 marker = CenterOf(box);
-                // The world-aligned box stands in for an oriented box that gives nothing: one whose projection is
-                // not finite, or one that lies outside the view although its box does not.
+                // Fall back to world-aligned box if the oriented box fails projection or clips out.
                 if (points == null && sourceBox.Oriented != null && sourceBox.Oriented.Count == 8) {
                     var aligned = Pieces(BoxCorners(sourceBox), sourceBox.Ground);
                     box = stands ? Standing(aligned) : Whole(aligned);
@@ -439,8 +330,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 }
                 decisions?.Add(FrameDecision(sourceBox.Name, points != null, finite));
             } else if (standing.Count > 1) {
-                // Several boxes: one box around all of them that follows them, cut at the surface it
-                // stands in, as for a single box.
                 var box = BoxAlongPieces(standing.Select(entry => CornersOf(entry.Key)), kept.Axes);
                 enclosing = box;
                 var ground = standing.Select(entry => entry.Key.Ground).FirstOrDefault(g => g != null);
@@ -460,7 +349,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         static ScreenRect MarginRect(List<ScreenPoint> points) =>
             Rect(points.Min(q => q.X) - Margin, points.Min(q => q.Y) - Margin, points.Max(q => q.X) + Margin, points.Max(q => q.Y) + Margin);
-        // The center of the one box a frame outlines: the mean of its eight corners.
         internal static WorldPoint? CenterOfBox(IReadOnlyList<WorldPoint> corners) => CenterOf(corners);
         static WorldPoint? CenterOf(List<Piece> box) => CenterOf(box?.FirstOrDefault()?.Corners);
         static WorldPoint? CenterOf(IReadOnlyList<WorldPoint> corners) {
@@ -468,20 +356,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             var center = new WorldPoint(corners.Average(c => c.X), corners.Average(c => c.Y), corners.Average(c => c.Z));
             return Valid(center) ? center : (WorldPoint?)null;
         }
-        // Use the eight oriented corners when valid. Fall back to the world-aligned corners.
         internal static IReadOnlyList<WorldPoint> CornersOf(ObjectMarkingBox box) =>
             box.Oriented != null && box.Oriented.Count == 8 && box.Oriented.All(Valid) ? box.Oriented : BoxCorners(box);
-        // The directions of the oriented box, from corner 0 to the corners that differ from it in bit
-        // 0, bit 1 and bit 2. Use world directions if the oriented corners are unavailable or the box is flat.
         static WorldBasis BasisOf(ObjectMarkingBox box) {
             if (box.Oriented == null || box.Oriented.Count != 8 || !box.Oriented.All(Valid)) return WorldBasis.World;
             WorldPoint x = EdgeOf(box.Oriented, 1), y = EdgeOf(box.Oriented, 2), z = EdgeOf(box.Oriented, 4);
             return Length(x) > 0 && Length(y) > 0 && Length(z) > 0 ? new WorldBasis(x, y, z) : WorldBasis.World;
         }
         static double Length(WorldPoint v) => Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
-        // The box around points in the directions of a basis, as eight corners in the order Pieces and Project
-        // expect: bit 0 along the basis' first direction, bit 1 along its second and bit 2 along its third. A
-        // direction without length or that is not finite gives the world's directions.
+        // Corner index bits 0/1/2 map to basis X/Y/Z (order expected by Pieces and Project).
         public static WorldPoint[] Enclose(IEnumerable<WorldPoint> points, WorldBasis basis) {
             var axes = Unit(basis);
             var min = new[] { Double.PositiveInfinity, Double.PositiveInfinity, Double.PositiveInfinity };
@@ -489,7 +372,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             foreach (var p in points) if (Valid(p)) Extend(axes, p, min, max);
             return min[0] > max[0] ? null : Corners(axes, min, max);
         }
-        // The three directions of a basis at unit length; the world's when one has no length or is not finite.
+        // WorldBasis.World fallback when any basis vector is zero or non-finite.
         internal static WorldPoint[] Unit(WorldBasis basis) {
             var axes = new[] { basis.X, basis.Y, basis.Z };
             if (axes.Any(a => !Valid(a) || !(Length(a) > 0))) axes = new[] { WorldBasis.World.X, WorldBasis.World.Y, WorldBasis.World.Z };
@@ -501,7 +384,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 min[i] = Math.Min(min[i], along); max[i] = Math.Max(max[i], along);
             }
         }
-        // The eight corners of the box that runs from min to max along three directions from an origin.
         internal static WorldPoint[] Corners(WorldPoint[] axes, double[] min, double[] max) => Corners(default, axes, min, max);
         static WorldPoint[] Corners(WorldPoint origin, WorldPoint[] axes, double[] min, double[] max) {
             var corners = new WorldPoint[8];
@@ -512,20 +394,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return corners;
         }
-        // The one box around points that follows what they make up (BoxAlongBuilder): for an object that stands
-        // upright, the upright box along the points where it is clearly smaller than the box of the object's own axes;
-        // for a tilted object, the box of its own axes, which turns with it. Null without valid points.
+        // Keeps object axes for tilted objects (Stands == false); upright objects rotate to minimize ground area.
         public static WorldPoint[] BoxAlong(IEnumerable<WorldPoint> points, WorldBasis axes) {
             var builder = new BoxAlongBuilder(axes);
             if (points != null) builder.Add(points);
             return builder.Box;
         }
-        // The one box around the boxes of an object or a group that follows them, as BoxAlong gives it, but only for
-        // pieces that form a shape: a box turned away from the object's own axes stays only when it is far smaller
-        // than theirs, at most ScatterShare of their size, or when the pieces cover at least CoherentShare of its
-        // ground. Small pieces scattered over a building whose own mesh is not among them, such as the clocks and
-        // signs of a station, give an outline that follows their scatter, not the building: the box keeps the
-        // object's axes. A piece of a single point, where an object without boxes stands, covers nothing.
+        // Reject rotated box for scattered parts (e.g., clocks/signs on an unmeshed building) unless <= ScatterShare or footprint >= CoherentShare.
         public static WorldPoint[] BoxAlongPieces(IEnumerable<IReadOnlyList<WorldPoint>> pieces, WorldBasis axes) {
             var list = pieces?.Where(p => p != null).ToList() ?? new List<IReadOnlyList<WorldPoint>>();
             var builder = new BoxAlongBuilder(axes);
@@ -537,8 +412,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var covered = list.Sum(piece => piece.Count == 8 ? Footprint(piece) : 0);
             return ground > 0 && covered >= CoherentShare * ground ? alongBox : axisBox;
         }
-        // Whether boxes, or single points, stand apart: they do not all join into one piece when each joins those
-        // within SpreadGap of it. The parts of a building, a crossing, a bridge or a storage display stand closer.
+        // Connected-components check across >100 m (SpreadGap) gaps; disjoint clusters (e.g., scattered signs) get no single frame.
         public static bool Spread(IEnumerable<IReadOnlyList<WorldPoint>> pieces) {
             var boxes = new List<double[]>();
             foreach (var piece in pieces ?? Enumerable.Empty<IReadOnlyList<WorldPoint>>()) {
@@ -562,12 +436,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return count < boxes.Count;
         }
-        // Metres between boxes beyond which they stand apart.
         public const double SpreadGap = 100;
-        // Pieces that cover less than CoherentShare of the ground of the box along them turn it only from
-        // ScatterShare of the size of the box in the object's axes down.
         public const double ScatterShare = .8, CoherentShare = .25;
-        // The ground area of a box seen from above: the area of the outline of its corners.
         static double Footprint(IReadOnlyList<WorldPoint> box) {
             var outline = WorldRibbonGeometry.Hull(box.Where(Valid).Select(p => new ScreenPoint(p.X, p.Z)).ToList());
             double sum = 0;
@@ -578,34 +448,23 @@ namespace RailroaderScenePatcher.Core.Scene {
             for (int i = 0; i < 8; i++) if (a[i].X != b[i].X || a[i].Y != b[i].Y || a[i].Z != b[i].Z) return false;
             return true;
         }
-        // Whether an object with these axes stands upright: its up axis lies within StandsAngle of the world's.
         public static bool Stands(WorldBasis axes) {
             var up = Unit(axes)[1];
             return up.Y >= Math.Cos(StandsAngle * Math.PI / 180);
         }
-        // Degrees an object's up axis may lean and still stand upright.
         public const double StandsAngle = 1;
-        // The yaw of a horizontal direction in degrees, from 0 to under 180, as a box has it: the first direction, or
-        // the second where the first is upright. Debug output only.
         public static string Yaw(WorldPoint first, WorldPoint second) {
             var d = Math.Abs(first.X) + Math.Abs(first.Z) > 1e-6 * (Length(first) + 1e-12) ? first : second;
             var yaw = Math.Atan2(-d.Z, d.X) * 180 / Math.PI;
             yaw = ((yaw % 180) + 180) % 180;
             return ShownNumber.Text(yaw) + " degrees";
         }
-        // The yaw of a box's first horizontal edge, as Yaw gives it. Debug output only.
         public static string Yaw(IReadOnlyList<WorldPoint> box) => box == null || box.Count != 8 ? "none" : Yaw(EdgeOf(box, 1), EdgeOf(box, 4));
-        // The edge of a box from corner 0 to the corner that differs from it in a bit.
         internal static WorldPoint EdgeOf(IReadOnlyList<WorldPoint> box, int bit) => new WorldPoint(box[bit].X - box[0].X, box[bit].Y - box[0].Y, box[bit].Z - box[0].Z);
-        // A box along the points replaces the box in the object's own axes from this share of its size down: a 6 by
-        // 3 m pad 1.4 degrees off its object's axes gives way, one 1 degree off does not, and a nearly round model,
-        // such as a tank of 16 sides, keeps its axes. The size of a box is the product of its three edges, each
-        // with a slack in metres, so a flat or thin box still has one.
+        // 0.95 lets a 1.4-deg off-axis pad rotate while keeping 1-deg or ~round tanks axis-aligned; 0.1 m slack handles thin boxes.
         public const double FitShare = .95, FitSlack = .1;
         internal static double Measure(IReadOnlyList<WorldPoint> box) =>
             (Length(EdgeOf(box, 1)) + FitSlack) * (Length(EdgeOf(box, 2)) + FitSlack) * (Length(EdgeOf(box, 4)) + FitSlack);
-        // The distance from a point to a box: what remains of the way from corner 0 to the point once each of the
-        // box's edges has taken its part of it.
         internal static double DistanceTo(IReadOnlyList<WorldPoint> box, WorldPoint p) {
             double rx = p.X - box[0].X, ry = p.Y - box[0].Y, rz = p.Z - box[0].Z;
             foreach (var bit in new[] { 1, 2, 4 }) {
@@ -617,39 +476,25 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return Math.Sqrt(rx * rx + ry * ry + rz * rz);
         }
-        // How a complex shows. Its one box surrounds all its objects: the boxes of their pieces, and where
-        // an object without boxes of its own stands. The box follows them (BoxAlong), with the given orientation, that
-        // of the game component that anchors the group, or the world's, as its fallback. The distance runs from the
-        // camera to that box, and its center is the group's center. frames holds the frame of each object, or null for
-        // an object without one. While the group shows its marker and frame, its one frame is the outline of that box.
-        // Like the box of an object it is cut at the surface the group stands in, and framed whole when it lies wholly
-        // under the surface found from above. listed says, per
-        // object, whether it counts for the bounds and the box (Complex.Listed); without it every object does.
         public static GroupMarking GroupFrame(WorldPoint camera, IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames,
             WorldBasis? orientation, Func<double, double, double?> ground, Func<WorldPoint, ClipPoint> project, ScreenRect view, IReadOnlyList<bool> listed = null) {
             if (anchors == null) throw new ArgumentNullException(nameof(anchors));
             if (project == null) throw new ArgumentNullException(nameof(project));
             return GroupFrame(GroupPieceOf(anchors, frames, orientation, listed), camera, ground, project, view);
         }
-        // The part of a group's marking that no camera changes (ObjectMarkingGroupPiece): its one box, its center and
-        // whether its objects stand apart. A caller keeps it while it holds (ObjectMarkingGroupPiece.Holds) and gives
-        // it to GroupFrame for each camera.
         public static ObjectMarkingGroupPiece GroupPieceOf(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames, WorldBasis? orientation, IReadOnlyList<bool> listed = null) {
             if (anchors == null) throw new ArgumentNullException(nameof(anchors));
             var counted = Listed(anchors, listed); var countedFrames = frames == null ? null : Listed(frames, listed);
-            // Where an object stands counts for the box only without boxes of its own: the pivot of a top scene object can
-            // stand apart from its building, and would widen the box over ground the group does not cover.
+            // Use object anchor only when it has no boxes so an offset group pivot does not stretch the frame.
             var held = new List<IReadOnlyList<WorldPoint>>();
             for (int k = 0; k < counted.Count; k++) {
                 var boxes = countedFrames != null && k < countedFrames.Count && countedFrames[k] != null ? countedFrames[k].PieceBoxes().ToList() : null;
                 if (boxes != null && boxes.Count != 0) held.AddRange(boxes);
                 else if (Valid(counted[k])) held.Add(new[] { counted[k] });
             }
-            // Objects that stand apart form no group: no frame, and its objects show on their own.
             return GroupPiece(held, orientation, Sources(anchors, frames), listed?.ToArray());
         }
-        // The group membership already decides which parts move. Their authored bounds and positions are supplied
-        // in the group's own frame, so the box and its middle turn with the group.
+        // Authored bounds/positions are supplied in the group's own frame so the box rotates with it.
         public static ObjectMarkingGroupPiece MovingGroupPiece(IEnumerable<(WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves)> parts) {
             var held = parts.Where(part => part.Moves).Select(part => part.Bounds?.Count > 0 ? part.Bounds : new[] { part.Position }).ToArray();
             return GroupPiece(held.Length == 0 ? new[] { new[] { default(WorldPoint) } } : held, null, null, null);
@@ -660,7 +505,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             var spread = sources != null && box != null && held.Count > 1 && Spread(held);
             return new ObjectMarkingGroupPiece(box, center, spread, sources, orientation, listed);
         }
-        // What a group piece was made from, per object: the boxes its frame lends (by reference), or where it stands.
         internal static object[] Sources(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames) {
             var sources = new object[anchors.Count];
             for (var k = 0; k < anchors.Count; k++) {
@@ -669,20 +513,18 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return sources;
         }
-        // A kept group piece seen from a camera.
         public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?> ground, Func<WorldPoint, ClipPoint> project, ScreenRect view, bool showDetails = false) {
             if (kept == null) throw new ArgumentNullException(nameof(kept));
             if (project == null) throw new ArgumentNullException(nameof(project));
             var box = kept.Box;
             if (box == null || !Valid(camera)) return new GroupMarking(Double.NaN, default, null, null);
-            // The group shows its objects, its marker or its frame by the distance to that box, on whose center its
-            // marker stands, so the switch and the marker agree.
+            // Distance uses the uncut box so the mode switch and marker position agree.
             var distance = DistanceTo(box, camera);
             var center = kept.Center;
             if (kept.Spread) return new GroupMarking(distance, center, null, null, null, true);
             var shows = Complexes.Shows(distance);
             if (!showDetails && shows == GroupShows.Objects) return new GroupMarking(distance, center, null, null);
-            // Beyond the frame distance the group shows only its marker, on the center of its box uncut by the ground.
+            // Beyond FrameDistance, groups show only their marker at the uncut box center.
             if (!showDetails && shows != GroupShows.MarkerAndFrame) return new GroupMarking(distance, center, null, null, center);
             var drawn = Drawn(box, ground, stands: true);
             var marker = kept.HasFixedMiddle ? center : CenterOf(drawn);
@@ -690,13 +532,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (points == null || points.Count == 0) return new GroupMarking(distance, center, null, null, marker);
             return new GroupMarking(distance, center, MarginRect(points), Grown(points, Margin), marker);
         }
-        // The objects of a group that count for its bounds and its box: those its listed members name
-        // (Complex.Listed), by position; every object without them. The invisible detection spans of a
-        // grade-crossing setup do not count.
+        // Exclude invisible detection spans (listed == false) from group bounds and box.
         static IReadOnlyList<T> Listed<T>(IReadOnlyList<T> objects, IReadOnlyList<bool> listed) =>
             listed == null ? objects : objects.Where((item, k) => k < listed.Count && listed[k]).ToArray();
-        // The convex outline of points, with a margin on every side: the outline of a square of that half size
-        // moved over each point.
+        // Convex hull after expanding each projected point by margin on all sides.
         static IReadOnlyList<ScreenPoint> Grown(IEnumerable<ScreenPoint> points, double margin) {
             var grown = new List<ScreenPoint>();
             foreach (var q in points) {
@@ -705,8 +544,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return WorldRibbonGeometry.Hull(grown);
         }
-        // The outline as it is drawn and picked: never smaller than the marker with its margin on each side, about
-        // the centre of the outline's rectangle, where the marker stands.
+        // Enforce minimum visible size so tiny or distant objects aren't hidden behind their own marker.
         public static IReadOnlyList<ScreenPoint> VisibleOutline(IReadOnlyList<ScreenPoint> outline) {
             if (outline == null || outline.Count == 0) return outline;
             double left = outline.Min(q => q.X), right = outline.Max(q => q.X), top = outline.Min(q => q.Y), bottom = outline.Max(q => q.Y);
@@ -716,39 +554,25 @@ namespace RailroaderScenePatcher.Core.Scene {
             var all = new List<ScreenPoint>(outline) { new ScreenPoint(x - half, y - half), new ScreenPoint(x + half, y - half), new ScreenPoint(x + half, y + half), new ScreenPoint(x - half, y + half) };
             return WorldRibbonGeometry.Hull(all);
         }
-        // Whether an inventory object of a family stands for everything below it and is framed whole: the root of a
-        // scene object with child objects, which the inventory lists as one entry for the whole group, a crossing controller,
-        // which stands for the whole crossing: its scene object is the root of the grade-crossing setup it controls, and
-        // the crossing object of a crossing without signals, which its outliner node stands for: its frame encloses the
-        // crossbucks and pads of that crossing.
         public const string ControllerFamily = "Grade crossing controller";
+        // Whole-framed roots (scene-object groups, crossing controllers, controllerless crossings) aggregate descendant renderers.
         public static bool FramesWhole(string family) => SceneObjectRules.InFamilies(family) || family == ControllerFamily || family == CrossingObjectScene.Family;
-        // Whether a renderer below an object framed whole counts for its frame. families holds the families of the
-        // inventory objects on the renderer's scene object and above it, up to the framed object, nearest first. A
-        // crossing controller's frame leaves out its whistle signs, which are no part of its setup
-        // (Complexes.Of), and its detection spans, which are invisible; the masts with their gates, the bell
-        // and the pads count. Everything below another object framed whole counts.
-        // The crossing object of a crossing without signals leaves out its whistle signs as well: they stand in it, up to
-        // hundreds of metres along the track, and are no part of its complex either.
+        // Crossing controllers and crossing objects exclude TrackMarker (whistle signs) and TrackSpan (invisible spans) from whole framing.
         public static bool WholeCounts(string family, IEnumerable<string> families) {
             var id = SceneFamilies.Parse(family);
             return (id != FamilyId.CrossingController && id != FamilyId.CrossingObject) || families == null
                 || !families.Any(f => { var member = SceneFamilies.Parse(f); return member == FamilyId.TrackMarker || member == FamilyId.TrackSpan; });
         }
-        // Where a marker with a frame stands on screen, from its world point projected to x and y: on that point
-        // whenever it lies in front of the camera, also outside the frame's rectangle or the view, so it stays on its
-        // world point as the camera zooms and turns; the center of the visible part of a frame larger than the view
-        // would wander. A point behind the camera falls back to the center of the frame's rectangle.
+        // Project world anchor directly when in front of camera so large clipped frames don't drag the marker.
         public static ScreenPoint MarkerScreen(bool inFront, double x, double y, ScreenRect rect) =>
             inFront ? new ScreenPoint(x, y) : new ScreenPoint(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-        // Within the frame distance, an object with no boxes to frame gets a frame around its square marker,
-        // including the margin on each side. Distance is measured from the camera to the object in metres.
+        // Boxless objects still show a padded marker frame within FrameDistance.
         public static bool FramesMarker(double distance) => distance <= FrameDistance;
         public static IReadOnlyList<ScreenPoint> MarkerOutline(double x, double y) {
             var half = MarkerSize / 2 + MarkerMargin;
             return new[] { new ScreenPoint(x - half, y - half), new ScreenPoint(x + half, y - half), new ScreenPoint(x + half, y + half), new ScreenPoint(x - half, y + half) };
         }
-        // Whether a point lies inside a convex outline or on it.
+        // Convex winding test against screen-space outline.
         public static bool Contains(IReadOnlyList<ScreenPoint> outline, double x, double y) {
             if (outline == null || outline.Count < 3) return false;
             var sign = 0;
@@ -761,7 +585,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return true;
         }
-        // The line of an outline as triangles: along each edge a strip of the given weight, inside the outline.
+        // Generates inward-facing edge strips of given pixel weight around the outline.
         public static IReadOnlyList<ScreenTriangle> OutlineStroke(IReadOnlyList<ScreenPoint> outline, double weight) {
             var triangles = new List<ScreenTriangle>();
             if (outline == null || outline.Count < 3) return triangles;
@@ -778,13 +602,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             return triangles;
         }
 
-        // One piece of a box: its eight corners, the height of the surface under its centre when one is known, and
-        // whether anything of it stands above that surface. Whole marks the original, undivided box.
-        // Range holds where a piece lies along the whole box's three axes, as fractions: from and to for each axis.
         sealed class Piece { internal WorldPoint[] Corners; internal double? Height; internal bool Above; internal bool Whole; internal double[] Range; }
-        // The pieces of a box along its own axes, read from its corners: corner 0 and the corners that differ from it
-        // in bit 0, bit 1 and bit 2 give the three axes, whatever way the box is turned. The first piece is the whole
-        // box, for an object that is framed whole.
+        // First entry is the undivided box for unburied whole-object framing; remaining entries subdivide along local axes.
         static List<Piece> Pieces(IReadOnlyList<WorldPoint> corners, Func<double, double, double?> ground) {
             var pieces = new List<Piece> { new Piece { Corners = corners.ToArray(), Whole = true, Above = ground == null } };
             if (ground == null) return pieces;
@@ -807,6 +626,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return pieces;
         }
         static List<Piece> Whole(List<Piece> pieces) => pieces.Where(q => q.Whole).ToList();
+        // Project ground-above piece fractions back onto local axes; clamp upright lower bound to keep a sliver.
         static List<Piece> Standing(List<Piece> pieces) {
             var whole = pieces.First(q => q.Whole);
             var above = pieces.Where(q => !q.Whole && q.Above && q.Range != null).ToList();
@@ -814,7 +634,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             var corners = whole.Corners;
             WorldPoint o = corners[0];
             var axes = new[] { EdgeOf(corners, 1), EdgeOf(corners, 2), EdgeOf(corners, 4) };
-            // The range of the standing pieces along each axis, as fractions of the whole box.
             var lower = new double[3]; var upper = new double[3];
             for (int a = 0; a < 3; a++) { lower[a] = above.Min(q => q.Range[2 * a]); upper[a] = above.Max(q => q.Range[2 * a + 1]); }
             var heights = above.Where(q => q.Height.HasValue).Select(q => q.Height.Value).ToList();
@@ -825,7 +644,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (share > best) { best = share; upright = a; }
             }
             if (heights.Count != 0 && upright >= 0 && best >= UprightAxis) {
-                // The fraction along the upright axis at which the box's centre line meets the lowest surface.
                 var ground = heights.Min();
                 var rest = o.Y;
                 for (int a = 0; a < 3; a++) if (a != upright) rest += axes[a].Y * (lower[a] + upper[a]) / 2;
@@ -836,22 +654,12 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return new List<Piece> { new Piece { Corners = Corners(o, axes, lower, upper), Whole = true, Above = true } };
         }
-        // An axis counts as upright from about 60 degrees above the horizontal; the lower face rises at most this far
-        // along it, so a box keeps a sliver above a surface that reaches its top.
+        // 60 deg upright threshold; MaxRaise keeps a sliver when ground reaches the box top.
         const double UprightAxis = 0.866, MaxRaise = 0.98;
-        // The twelve edges of a box, as pairs of corners that differ in one bit.
         static readonly int[][] Edges = {
             new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 }, new[] { 6, 7 }, new[] { 0, 2 }, new[] { 1, 3 }, new[] { 4, 6 }, new[] { 5, 7 }, new[] { 0, 4 }, new[] { 1, 5 }, new[] { 2, 6 }, new[] { 3, 7 }
         };
-        // Project the pieces into the view. When cut is set, clip each piece at its surface height.
-        // Leave the original, undivided box intact. Return null when no points remain.
-        // A non-finite projection also returns null and sets finite to false.
-        //
-        // A piece is a convex box, and so is what is left of it above a level surface: its corners above the surface
-        // and the points where its edges cross it. While all of those lie inside the view volume, they are the
-        // piece's outline, and nothing else is projected. Only a piece that crosses a plane of the view volume has
-        // its six faces clipped at that volume, so that a box that crosses the near plane or a view edge still
-        // outlines a near object, and one far to the side does not spread over more than the whole view.
+        // Project corners directly when wholly inside frustum; clip faces against all 6 planes only when crossing a view boundary.
         static List<ScreenPoint> Project(List<Piece> pieces, bool cut, Func<WorldPoint, ClipPoint> project, ScreenRect view, out bool finite) {
             finite = true;
             var points = new List<ScreenPoint>();
@@ -901,7 +709,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             points.Add(screen);
             return true;
         }
-        // The part of a polygon at or above a height.
+        // Clips a box face polygon to y >= ground.
         static List<WorldPoint> AboveGround(List<WorldPoint> polygon, double ground) {
             var output = new List<WorldPoint>();
             var previous = polygon[polygon.Count - 1];
@@ -916,12 +724,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return output;
         }
-        // The six faces of a box whose corners differ in one bit along an edge, each as four corners in order.
         static readonly int[][] Faces = {
             new[] { 0, 2, 6, 4 }, new[] { 1, 3, 7, 5 }, new[] { 0, 1, 5, 4 }, new[] { 2, 3, 7, 6 }, new[] { 0, 1, 3, 2 }, new[] { 4, 5, 7, 6 }
         };
-        // The eight corners in the order Project expects: bit 0 for x, bit 1 for y, bit 2 for z, so corners that differ
-        // in one bit share an edge.
         static WorldPoint[] BoxCorners(ObjectMarkingBox box) {
             var corners = new WorldPoint[8];
             for (int i = 0; i < 8; i++)
@@ -937,39 +742,25 @@ namespace RailroaderScenePatcher.Core.Scene {
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
         static double Square(WorldPoint a, WorldPoint b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z);
-        // A box's size: its largest world dimension in metres.
         static double Size(ObjectMarkingBox box) => 2 * Math.Max(box.Extents.X, Math.Max(box.Extents.Y, box.Extents.Z));
         static ScreenRect Rect(double left, double top, double right, double bottom) =>
             ScreenRect.FromEdges((float)left, (float)top, (float)right, (float)bottom);
-        // The square "+" marker of a world marking and the room a frame keeps around it, in screen pixels.
         public const double MarkerSize = 24, MarkerMargin = 4;
-        // The symbol inside a square marker, as bars about the marker's centre: a plus for an object or a part, and
-        // a hollow square for a group, so that a group never reads as one of its parts.
-        // The bars are made once: every marker of every frame draws them.
+        // Hollow square distinguishes group markers from object "+" markers.
         public static IReadOnlyList<ScreenRect> MarkerSymbol(bool group) => group ? GroupSymbol : PlusSymbol;
         static readonly IReadOnlyList<ScreenRect> GroupSymbol = Array.AsReadOnly(new[] { new ScreenRect(-5, -5, 10, 2), new ScreenRect(-5, 3, 10, 2), new ScreenRect(-5, -5, 2, 10), new ScreenRect(3, -5, 2, 10) }),
             PlusSymbol = Array.AsReadOnly(new[] { new ScreenRect(-5, -1, 10, 2), new ScreenRect(-1, -5, 2, 10) });
-        // The frame as it is drawn and picked: never smaller than its marker with the margin on each side, about the
-        // frame's own centre, where the marker stands. A frame of a small or distant object would otherwise lie
-        // under its own marker, and the object would seem to have none.
+        // Enforce minimum visible size so tiny/distant objects aren't hidden behind their own marker.
         public static ScreenRect VisibleFrame(ScreenRect frame) {
             var least = MarkerSize + 2 * MarkerMargin;
             double width = Math.Max(frame.Width, least), height = Math.Max(frame.Height, least);
             double x = frame.X + frame.Width / 2 - width / 2, y = frame.Y + frame.Height / 2 - height / 2;
             return ScreenRect.FromEdges((float)x, (float)y, (float)(x + width), (float)(y + height));
         }
-        // The distance between a marker and its label, and between labels that stack.
         public const double LabelGap = 4, LabelStack = 2;
-        // Where the label of a marking stands: centred directly under its marker, so the two read as one thing. A
-        // label that would cover one placed before it, as the labels of markers on one spot do, goes under that
-        // label: together they form one list under the spot. Without room below the marker the label stands
-        // centred above it, and stacks upward. The label stays inside the screen.
         public static ScreenRect LabelUnder(ScreenRect marker, double width, double height, ScreenRect screen, IReadOnlyList<ScreenRect> placed) =>
             LabelUnder(marker, width, height, screen, placed, null);
-        // blocked holds what a label may not cover: native panels and the square markers of other objects. A label
-        // that would cover one of them stands at the nearest place that covers none: under its marker moved aside,
-        // above it, or above it moved aside; the nearest counts from the place centred under the marker. A label
-        // that fits nowhere keeps its place under the marker.
+        // Stack labels centered below marker, flipping upward if clipped by screen bottom; blocked holds native panels and other markers.
         public static ScreenRect LabelUnder(ScreenRect marker, double width, double height, ScreenRect screen, IReadOnlyList<ScreenRect> placed, IReadOnlyList<ScreenRect> blocked) {
             bool Overlaps(ScreenRect a, ScreenRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
             ScreenRect Box(double left, double top) => ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
@@ -994,12 +785,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var centre = Clamp(marker.X + marker.Width / 2 - width / 2);
             var first = Stack(centre);
             if (blocked == null || blocked.Count == 0) return first;
-            // Every place the label may take is tested against everything that blocks, so nothing is skipped. What
-            // keeps the cost from growing with the square of the markers in view is where the places come from: only
-            // beside what blocks a place that was tried. It starts with what blocks the two places at the marker,
-            // under it and above it, each below or above the labels placed before; a place beside one of those that
-            // is blocked in turn adds what blocks it, for a few rounds. A view holds hundreds of markers and a
-            // handful of them lie at the label.
+            // Only generate candidate offsets beside blockers found in previous rounds to avoid O(N^2) checks across many markers.
             var near = new List<ScreenRect>();
             void Blocking(ScreenRect place) { foreach (var b in blocked) if (Overlaps(place, b) && !near.Contains(b)) near.Add(b); }
             Blocking(first);
@@ -1019,12 +805,11 @@ namespace RailroaderScenePatcher.Core.Scene {
                         if (d < distance) { distance = d; best = candidate; }
                     }
                 if (best.HasValue) return best.Value;
-                // Nothing new blocks: no further place can come up.
+                // Stop early once a round discovers no new overlapping blockers.
                 if (near.Count == known) break;
             }
             return first;
         }
-        // The rounds in which places beside newly found blockers are tried.
         public const int LabelRounds = 4;
         static bool Finite(double value) => PlacementMath.IsFinite(value);
         static bool Valid(WorldPoint p) => WorldRibbonGeometry.Valid(p);

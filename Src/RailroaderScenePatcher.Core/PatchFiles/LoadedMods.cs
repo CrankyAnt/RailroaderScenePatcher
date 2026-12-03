@@ -7,7 +7,6 @@ using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
-    // One loaded mod that carries a scene patch file, with the supplying metadata of its Info.json.
     public sealed class LoadedMod {
         public const string PatcherId = "crankyant/scene-patcher";
         public LoadedMod(PatchSource source, string json, IEnumerable<string> dependencies, bool editTarget = false, string error = null) {
@@ -16,11 +15,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
         public PatchSource Source { get; }
         public string Json { get; }
-        // Identifiers the mod lists under dependencies.required, without their version constraints.
         public IReadOnlyList<string> Dependencies { get; }
-        // The native map editor's edited mod, applied before Save has declared the patcher dependency.
+        // Map editor target loads before Save adds the patcher dependency.
         public bool EditTarget { get; }
-        // Set when the scene patch file or supplying metadata cannot be read; the mod is skipped as a whole.
         public string Error { get; }
         public bool DeclaresPatcher => Dependencies.Contains(PatcherId, StringComparer.Ordinal);
         public bool Applicable => Error == null && (EditTarget || DeclaresPatcher);
@@ -38,25 +35,19 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
         static string Text(JObject obj, string name) => obj[name]?.Type == JTokenType.String ? (string)obj[name] : null;
     }
-    // What happened to one loaded mod during a load-order pass.
     public sealed class LoadedScenePatchFile {
         internal LoadedScenePatchFile(LoadedMod mod) { Mod = mod; }
         public LoadedMod Mod { get; }
-        // Null when the mod was not handed to the engine: unreadable or not applicable.
         public ScenePatchFileResult Result { get; internal set; }
         public string Skipped { get; internal set; }
-        // A failure report or overlap notice that could not be delivered; the scene patch file's applied work is unaffected.
         public string PresentationError { get; internal set; }
-        // The map this scene patch file names as its source, or null when the scene patch file cannot be read that far. A scene patch file of
-        // another format version names no map this patcher can read, so its log line reports the version, not a map.
+        // Returns null for unreadable or incompatible formatVersion so logs report the version instead of a map.
         public string MapId {
             get {
                 try { return Mod.Json == null || ScenePatchFile.FormatProblem(Mod.Json) != null ? null : (string)JObject.Parse(Mod.Json)["sourceMap"]?["mapId"]; }
                 catch { return null; }
             }
         }
-        // Writes what happened to this scene patch file in one load attempt. A file-level failure that gives no Log window row
-        // is one player-mode warning; the outcome of every file is a debug line.
         public void WriteLog(int attempt, IReadOnlyList<string> mapIds) {
             var warning = Warning(mapIds);
             if (warning != null) PatcherLog.Warning(warning);
@@ -66,8 +57,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var map = MapId;
             return map != null && maps.Count != 0 && !maps.Contains(map, StringComparer.Ordinal);
         }
-        // The player-mode warning of this file, or null. A file that applied, a skip for another map and a failure that the
-        // Log window shows get none: the Log window row is the player's line, written by the game.
+        // Skip player-mode log warning when the Log window already shows the failure or the file targets another map.
         public string Warning(IReadOnlyList<string> mapIds) {
             var maps = mapIds ?? Array.Empty<string>();
             var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
@@ -86,9 +76,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 " because the game can't apply " + (unsupported.Length == 1 ? "it" : "them") + " in play: " + Sentence(String.Join("; ", unsupported.Select(o => o.Key + ": " + (o.Value.Error ?? "").TrimEnd('.')))) + " " + PatcherLog.ReportToAuthor;
         }
         static string Sentence(string text) { text = (text ?? "").Trim(); return text.EndsWith(".", StringComparison.Ordinal) ? text : text + "."; }
-        // What happened to this scene patch file in one load attempt, as one debug line: the load attempt, the mod, the map
-        // the scene patch file is for, and the outcome. mapIds is the loaded map followed by its layers.
-        // The identifiers that start every debug line of one load attempt: its number and the loaded map.
         public static string AttemptLabel(int attempt, IReadOnlyList<string> mapIds) =>
             "load attempt " + attempt + ", map " + (mapIds == null || mapIds.Count == 0 ? "unknown" : mapIds[0]);
         public string DebugLine(int attempt, IReadOnlyList<string> mapIds) {
@@ -106,10 +93,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return named + ": " + (outcomes.Length - failed - unchanged) + " of " + outcomes.Length + " modifications applied, " + failed + " failed, " + unchanged + " unchanged";
         }
     }
-    // Receives informational notices for the structured native collector. A notice with a known Key replaces that row.
     public interface IOverlapNotices { void Notice(OverlapNotice notice); }
-    // Different supplying mods attempt to modify the same uniquely resolved existing target. It reports possible
-    // incompatibility only: it is not a failure, chooses no winner and does not stop application.
+    // Informational overlap warning only; never fails or stops load-order application.
     public sealed class OverlapNotice {
         internal OverlapNotice(string key, TargetIdentity target, IReadOnlyList<LoadedMod> mods) {
             Key = key; Target = target; Mods = mods.Select(p => p.Source).ToArray();
@@ -127,9 +112,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public string Source => "Railroader Scene Patcher";
         public string Key { get; }
         public TargetIdentity Target { get; }
-        // The supplying mods in load order.
         public IReadOnlyList<PatchSource> Mods { get; }
-        // Declared dependencies among those mods, one description each.
         public IReadOnlyList<string> Dependencies { get; }
         public string Message { get; }
     }

@@ -5,13 +5,8 @@ using System.Reflection;
 using System;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // What the Scene Patcher window tells a map modder to do after a refusal or failure: a repair step, or the fact that
-    // makes the step possible, such as a fallback control. The window shows a reason followed by its guidance; a log line
-    // records only what happened, so PatcherLog leaves every text of this class out of the lines it writes. A message
-    // composes its guidance from these constants, never from a copy, so the window and the log keep one wording.
-    // Each text is one or more whole sentences, each ending with a period, and is appended after a space.
+    // User guidance sentences stripped by PatcherLog via Without(); each constant must end with a period.
     public static class WindowGuidance {
-        // Scene objects.
         public const string EditCrossingPadSeparately = "Edit its crossing pad in the Crossing pad marker family.";
         public const string EditStationClickSpots = "Edit station click spots in the Map Editor.";
         public const string EditSpawnPointsIndividually = "Edit its spawn points individually in the Spawn point family.";
@@ -20,7 +15,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string EditHeldGroups = "Edit the groups inside it.";
         public const string EditAsGroup = "Edit it as a group.";
 
-        // Marker IDs and track bindings.
         public const string EnterUnusedId = "Enter an ID that no other scene marker or map object uses.";
         public const string GiveReplacementId = "Give one of them a replacement ID to repair it.";
         public const string RemoveSpace = "Remove the space.";
@@ -35,10 +29,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ReloadMapEditorBeforeEditing = "Reload the Map Editor before editing it.";
         public const string OmitActive = "Omit active to keep group-driven activity.";
 
-        // Captured state that no longer matches.
         public const string ReloadBeforeEditing = "Reload before editing it.";
 
-        // Crossing coverage and detection additions.
         public const string KeepOneCircuit = "Keep or select coverage for at least one circuit.";
         public const string SelectSpanTracks = "Select those tracks explicitly.";
         public const string GiveAdditionId = "Give the addition an ID.";
@@ -48,13 +40,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string OmitDetachedAddition = "Omit it to delete it.";
         public const string SelectTracksThenPreview = "Select its tracks, then click Preview.";
 
-        // Construction segments.
         public const string SelectBridgeTrackSegments = "Select the segments of the bridge's track instead, or clear this mod's value to keep the native segments.";
         public const string EnterSegmentId = "Enter at least one segment ID.";
 
         public const string SetCoverageOnController = "Set coverage on its crossing controller.";
 
-        // Incomplete cleanup.
         public const string Recheck = "Click Recheck or reload the Map Editor.";
         public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
         public const string RecheckBeforeFollowing = "Click Recheck or reload the Map Editor before following the track again.";
@@ -62,7 +52,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
         public const string ReloadMapEditor = "Reload the Map Editor.";
 
-        // Scene patch file versions, import, backups and recovery.
         public const string ChooseVersionPerConflict = "Choose the editor version or the file version for each conflict first.";
         public const string ImportOrCancel = "Click Import or Cancel first.";
         public const string ChooseVersion = "Choose a version to continue.";
@@ -83,7 +72,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string SaveReplacesWithEmpty = "Save replaces it with an empty scene patch file.";
         public const string SeeDiagnostics = "See the diagnostics for the reasons.";
 
-        // Scene patch editing and Save.
         public const string CorrectConstraint = "Correct that constraint and save again.";
         public const string CorrectThatFirst = "Correct that first.";
         public const string CombineModifications = "Combine them into one modification in the file.";
@@ -94,7 +82,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string WaitForReturn = "Wait for the return to finish or time out before reloading again.";
         public const string RequestReloadAgain = "Request reload again.";
 
-        // Targets and inspection.
         public const string CompareTargetIdentity = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
         public const string UseSpecificTarget = "Use a more specific path or component so the target matches only one object.";
         public const string UseBottomLayer = "Use the bottom map layer.";
@@ -106,7 +93,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ClickRefreshAndInspect = "Click Refresh and inspect it again.";
         public const string CheckOutlinerOrTracks = "Check scene objects in the outliner or tracks in the Map Editor.";
 
-        // Failure recovery.
         public const string CorrectAndRetry = "Correct the cause and try again.";
         public const string WaitForTerrain = "Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
         public const string CorrectDependency = "First correct the modification that this one depends on.";
@@ -115,7 +101,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ClickRefresh = "Click Refresh.";
         public const string ClickRefreshAndRetry = "Click Refresh and try again.";
 
-        // World choice, track following and snapping.
         public const string SelectOfferRow = "Select a row from the list next to the pointer.";
         public const string SelectListRow = "Select a row from that list.";
         public const string CancelAndStartAgain = "Cancel and start a new selection.";
@@ -134,7 +119,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ChooseTrackLocation = "Choose a location on the track.";
         public const string SetStarterFields = "Set track, wreck or both in starterPlacement.";
 
-        // Window controls and entered values.
         public const string ApplyPreview = "Click Apply to apply it.";
         public const string WidenWindow = "Widen the window for more.";
         public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a point for decimals.";
@@ -151,22 +135,18 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string SetSegmentsOnConnections = "Set its construction segments on the Connections tab.";
         public const string FinishGuidedTask = "Finish this task or return to Inspector before clearing the selection or selecting another object.";
 
-        // Terrain and load results.
         public const string ReloadMap = "Reload the map.";
         public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
         public const string PlacementKeptUntilReload = "The object keeps its applied placement. Reloading the map regenerates the output.";
         public const string RetryOnChanges = "Click Retry on the Changes tab.";
         public const string RetriedAtNextLoad = "The patcher retries at the next load; reload the map to clear it.";
 
-        // Every text above, longest first, so a text that contains a shorter one goes first.
+        // Longest-first order ensures compound guidance strips before shorter substrings.
         static readonly string[] all = typeof(WindowGuidance).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue())
             .OrderByDescending(t => t.Length).ToArray();
         public static System.Collections.Generic.IReadOnlyList<string> All => all;
 
-        // The text without the guidance it holds. A guidance text counts where it starts the text or follows a space, and
-        // ends the text or is followed by a period or other closing punctuation, which a caller adds when it ends a
-        // reason with it; the space before it goes with it.
         public static string Without(string text) {
             if (String.IsNullOrEmpty(text)) return text;
             foreach (var guidance in all) {

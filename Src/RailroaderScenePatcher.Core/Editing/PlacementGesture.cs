@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    // A temporary checked preview. Only Complete changes the canonical scene patch file and native history.
+    // Temporary checked preview; only Complete updates the scene patch file and native history.
     public sealed class PlacementGesture {
         readonly PatchEngine engine;
         readonly PatchEditingSession session;
@@ -20,16 +20,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly InspectedTarget original;
         InspectedTarget expected;
         readonly ObjectState before;
-        // Where the target stood in map coordinates when the gesture began. The gizmo works in map coordinates; an object
-        // with its own placement in a frame reads and takes its recorded placement (IRecordedPlacementScene).
+        // Gizmo operates in map coordinates while SceneTargetHandler targets store recorded coordinates.
         readonly Placement beforeInMap;
         readonly object snapshot;
-        // The map placement of the last preview.
         Placement desired;
         bool active = true, mutated, writingPreview;
         public bool Active => active;
-        // The failure of the restoration after a cancelled gesture, which leaves the target guarded; null while every
-        // restoration verified. A preview or completion that fails cancels the gesture and can set it too.
         public string CleanupFailure { get; private set; }
         public Placement Initial => Copy(beforeInMap);
         public Placement Current => Copy(desired ?? beforeInMap);
@@ -53,8 +49,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var item in own) PatchEngine.Parse(item);
             before = scene.Read(target);
             beforeInMap = scene is SceneTargetHandler placed ? placed.InMap(target, before.Placement) : before.Placement;
-            // A placement the scene refuses, such as the move of a lake surface drawn from a static batch, refuses the
-            // gesture before any preview mutates the target.
+            // Pre-check relationships (e.g. static-batched lakes) before any preview mutates the target.
             engine.CheckRelationships(target, new ObjectState(before.Placement, null));
             snapshot = scene.Capture(target);
             engine.Underlying(target);
@@ -69,7 +64,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
                 engine.CheckRelationships(target, previewState);
                 mutated = true; writingPreview = true;
-                // The preview sets the placement alone: activity stays as it is, including an explicit disable.
+                // Preview modifies placement only, leaving activity (including explicit disables) untouched.
                 scene.Apply(target, previewState);
                 if (!SamePlacement(scene.Read(target).Placement, previewState.Placement)) throw new InvalidOperationException("Gizmo preview did not verify");
                 expected = Observed();
@@ -80,10 +75,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
             return result;
         }
-        // The token for the target as the preview left it: the next preview, the completion and the cancellation refuse
-        // when the target is no longer what this gesture made of it. A scene that can observe one object reads the
-        // target alone, so a drag reads the scene in proportion to its target and not to the scene. A scene that
-        // cannot is discovered and compared in full.
+        // Uses single-object observation when supported so drag previews scale with target rather than scene size.
         InspectedTarget Observed() {
             if (scene is IInspectionScene inspection && inspection.CanObserveSingle) {
                 var observed = inspection.Observe(target, identity);
@@ -98,15 +90,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome Complete() {
             if (!active) return new Outcome { Error = "The gizmo gesture has ended" };
             try {
-                // Reject changed targets before restoring a preview or committing its final result.
                 engine.GuardMutation(identity, target, maps, expected);
                 var restored = mutated;
                 Restore(); active = false;
                 if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) { engine.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
-                // The guard above checked the target against what the previews made of it, and the restoration verified
-                // the captured placement within the read-back tolerance. A native transform can read that placement back a unit
-                // in the last place off, which the inspection compares exactly, so the edit binds to the target as
-                // restored rather than to the inspection from before the gesture.
+                // Re-observe after Restore because native transform read-back can differ by 1 ULP from initial inspection.
                 var result = session.Edit(identity, desired, null, restored ? Observed() : original);
                 if (!result.Applied) engine.AwaitOutput(target);
                 return result;
@@ -134,13 +122,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             mutated = false;
         }
         static Placement Copy(Placement placement) => new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
-        // Native transforms can read back a rotation slightly off the one written; allow ~0.51° (cos(theta/2) >= 0.99999).
+        // Native transforms can read back a rotation slightly off the one written; allow ~0.51 deg (cos(theta/2) >= 0.99999).
         static readonly double PreviewAngleToleranceDegrees = 2 * Math.Acos(0.99999) * 180 / Math.PI;
         static bool SamePlacement(Placement a, Placement b) =>
             PlacementMath.SamePlacement(a, b, PlacementMath.PositionTolerance, PreviewAngleToleranceDegrees);
     }
 
-    // The placement a gizmo drag asks for, from the drag's totals.
     public static class GizmoDrag {
         public static Placement Moved(Placement start, double[] translation) =>
             new Placement(new[] { start.Position[0] + translation[0], start.Position[1] + translation[1], start.Position[2] + translation[2] }, (double[])start.Rotation.Clone());

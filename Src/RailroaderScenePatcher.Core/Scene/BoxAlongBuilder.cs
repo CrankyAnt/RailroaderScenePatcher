@@ -4,23 +4,14 @@ using System.Collections.Generic;
 using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    // The one box around points that follows what they make up, built from the points part by part, so that a large
-    // mesh is read over several frames and no single read takes more than a frame's share.
-    //
-    // For an object that stands upright (ObjectMarkingGeometry.Stands), the box stands upright too and turns about
-    // the vertical to lie along the points: of the boxes with a side along an edge of the points' outline seen from
-    // above, the one with the least ground area. The box of the object's own axes stays unless that box is clearly
-    // smaller, at most ObjectMarkingGeometry.FitShare of its size, so a model that lies nearly along its object's axes
-    // or is nearly round keeps them. A top scene object that stands square to the world while its building lies along the
-    // track, and a mesh built along a curve in axes of its own, such as a crossing pad, are framed along what they show.
-    // A tilted object keeps the box of its own axes, which turns with it.
+    // Incrementally builds an upright minimum-area bounding box across frame-budgeted point reads.
+    // Keeps object axes unless the turned upright box is <= FitShare of its size, or when tilted.
     public sealed class BoxAlongBuilder {
         readonly WorldPoint[] axes;
         readonly bool stands;
         readonly double[] min = { Double.PositiveInfinity, Double.PositiveInfinity, Double.PositiveInfinity };
         readonly double[] max = { Double.NegativeInfinity, Double.NegativeInfinity, Double.NegativeInfinity };
-        // The outline seen from above of the points so far, and their lowest and highest point: all an upright box
-        // along them needs.
+        // 2D XZ hull and vertical bounds are enough to fit an upright box without keeping all points.
         List<ScreenPoint> outline = new List<ScreenPoint>();
         double low = Double.PositiveInfinity, high = Double.NegativeInfinity;
 
@@ -40,9 +31,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             if (stands) outline = WorldRibbonGeometry.Hull(flat);
         }
-        // The box of the points so far in the object's own axes; null without points.
         public WorldPoint[] AxisBox => min[0] > max[0] ? null : ObjectMarkingGeometry.Corners(axes, min, max);
-        // The box of the points so far; null without points.
         public WorldPoint[] Box {
             get {
                 if (min[0] > max[0]) return null;
