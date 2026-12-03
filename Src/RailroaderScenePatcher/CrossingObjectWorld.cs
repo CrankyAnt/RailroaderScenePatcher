@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher {
     // below it, a crossing pad, is put back where it stood (Stays). A crossing pad is generated along its marker's track
     // location, so it does not follow a move. A crossbuck with its own placement takes its place in the moved crossing
     // object through the own placements the groups share (PartHolds).
-    internal sealed class CrossingObjectGroupWorld : IWholeMoveWorld, IFrameWorld {
+    internal sealed class CrossingObjectGroupWorld : IGroupWorld {
         readonly GroupWorld groups;
         internal CrossingObjectGroupWorld(GroupWorld groups) { this.groups = groups ?? throw new ArgumentNullException(nameof(groups)); }
         static GameObject Crossing(object group) => group as GameObject ?? throw new InvalidOperationException("The crossing object no longer exists");
@@ -90,6 +90,15 @@ namespace RailroaderScenePatcher {
         public bool Alive(object handle) => groups.Alive(handle);
         public object FrameAbove(object handle) => groups.FrameAbove(handle);
         public object ModObjectOf(object handle) => groups.ModObjectOf(handle);
+        public object PartGroup(object part) => groups.PartGroup(part);
+        public bool IsSeparatePart(object part) => groups.IsSeparatePart(part);
+        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => groups.SeparateAt(part, inMap, held);
+        public bool? PartMembership(object part) => groups.PartMembership(part);
+        public void SetPartMembership(object part, bool? separate) => groups.SetPartMembership(part, separate);
+        public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) => Array.Empty<CrossbuckPadIdentity>();
+        public string GroupActivityRefusal(object group) => null;
+        public object MarkerGroup(object target) => null;
+        public Placement MarkerParentPlacement(object target) => null;
         public Placement PlacementOf(object handle) => groups.PlacementOf(handle);
     }
 }

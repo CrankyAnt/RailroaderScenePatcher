@@ -14,7 +14,16 @@ class Scene : TestSceneBase, IInspectionScene {
     public string[] MapPatches = new string[0];
     public override IEnumerable<string> MapPatchIds => MapPatches;
     public Func<IEnumerable<SceneObservation>> Observations;
-    public IEnumerable<SceneObservation> Discover() => Observations == null ? Array.Empty<SceneObservation>() : Observations();
+    public virtual IEnumerable<SceneObservation> Discover() => Observations == null ? Array.Empty<SceneObservation>() : Observations();
+    public virtual IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
+    public virtual bool CanObserveSingle => false;
+    public virtual SceneObservation Observe(object handle, TargetIdentity identity) => null;
+    public virtual bool CanObserveRelated => false;
+    public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
+    public virtual bool Present(object handle) => false;
+    public virtual IEnumerable<string> CheckedObjects() => Array.Empty<string>();
+    public virtual bool SupportsHolders => false;
+    public virtual object HolderOf(object handle) => null;
     public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };
     public new Capability Capability { get => capability; set => capability = value; }

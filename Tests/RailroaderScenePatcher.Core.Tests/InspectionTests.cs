@@ -7,18 +7,14 @@ using RailroaderScenePatcher.Core;
 
 static class InspectionTests {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
-    sealed class Fixture : IInspectionScene {
-        public IEnumerable<string> MapIds => new[] { "map", "layer" };
-        public readonly List<SceneObservation> Objects = new List<SceneObservation>();
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
+    static FakeInspectionScene Fixture() => new FakeInspectionScene { Maps = new[] { "map", "layer" } };
     // Edit results are debug lines, so these checks read them with the debug option on.
     internal static void Run() {
         var debug = PatcherLog.DebugEnabled; PatcherLog.DebugEnabled = true;
         try { RunWithDebug(); } finally { PatcherLog.DebugEnabled = debug; }
     }
     static void RunWithDebug() {
-        var fixture = new Fixture();
+        var fixture = Fixture();
         fixture.Objects.Add(new SceneObservation(new object(), new TargetIdentity("scene", "World/Board", "Culler"), "Location sign", false,
             new double[] { 12, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new[] { "Culling registration", "Terrain mask" }, new string[0], "Inspection only"));
         fixture.Objects.Add(new SceneObservation(new object(), new TargetIdentity("scene", "World/Sign", "Marker"), "Generic track marker", true,
@@ -130,14 +126,11 @@ static class InspectionTests {
     }
 
     // A scene whose discovery pauses between bounded units: one preparation unit and one observation per object.
-    sealed class Stepped : ISteppedInspectionScene {
-        public string[] Maps = { "map" };
-        public IEnumerable<string> MapIds => Maps;
-        public readonly List<SceneObservation> Objects = new List<SceneObservation>();
+    sealed class Stepped : FakeInspectionScene {
         public int Starts, Units, Ended;
         public Action<int> BeforeObservation;
-        public IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
-        public IEnumerable<SceneObservation> DiscoverInSteps() {
+        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
+        public override IEnumerable<SceneObservation> DiscoverInSteps() {
             Starts++;
             try {
                 for (var i = 0; i < Objects.Count; i++) {
@@ -157,8 +150,7 @@ static class InspectionTests {
     sealed class Part {
         public string Name, Family; public bool Gone, Active = true; public Part Refers; public readonly object Handle = new object();
     }
-    sealed class PartScene : ISteppedInspectionScene {
-        public IEnumerable<string> MapIds => new[] { "map" };
+    sealed class PartScene : FakeInspectionScene {
         public readonly List<Part> Parts = new List<Part>();
         public readonly List<string> Reads = new List<string>();
         public Part FailingRead;
@@ -166,8 +158,8 @@ static class InspectionTests {
             if (part.Gone) throw new InvalidOperationException("A component that left the scene was used: " + part.Name);
             Reads.Add(what + " " + part.Name); return part;
         }
-        public IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
-        public IEnumerable<SceneObservation> DiscoverInSteps() {
+        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
+        public override IEnumerable<SceneObservation> DiscoverInSteps() {
             var referrers = new Dictionary<Part, List<string>>();
             return DiscoveryWalk.Steps(() => Parts.ToArray(), part => !part.Gone,
                 part => {
@@ -249,22 +241,22 @@ static class InspectionTests {
             "A stopped owner walk reads no further owner and still observes the candidates: " + String.Join(", ", parts.Reads));
     }
 
-    sealed class PadInspection : ITargetedInspectionScene, ISteppedInspectionScene {
-        public IEnumerable<string> MapIds => new[] { "map" };
+    sealed class PadInspection : FakeInspectionScene {
         public SceneObservation Scanned, Current, Refreshed, Other, RetriedOther;
         public int Discoveries, WholeDiscoveries, Observations;
-        public IEnumerable<SceneObservation> Discover() {
+        public override IEnumerable<SceneObservation> Discover() {
             WholeDiscoveries++;
             return DiscoverInSteps();
         }
-        public IEnumerable<SceneObservation> DiscoverInSteps() {
+        public override IEnumerable<SceneObservation> DiscoverInSteps() {
             var retry = ++Discoveries > 2;
             Observations++;
             yield return retry && Refreshed != null ? Refreshed : Scanned;
             var other = retry ? RetriedOther : Other;
             if (other != null) { Observations++; yield return other; }
         }
-        public SceneObservation Observe(object handle, TargetIdentity identity) => Current;
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) => Current;
     }
 
     static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad", double? length = null) =>
@@ -530,7 +522,7 @@ static class InspectionTests {
             "A failed refresh also ends the unfinished pass");
 
         // A scene without pause points is compared one observation per unit.
-        var plain = new Fixture();
+        var plain = Fixture();
         plain.Objects.Add(Thing(new object(), "A")); plain.Objects.Add(Thing(new object(), "B"));
         var plainInventory = new SceneInventory(plain); plainInventory.Refresh();
         plainInventory.AdvanceFreshnessCheck(one);
@@ -540,7 +532,7 @@ static class InspectionTests {
         Check(plainInventory.IsStale, "The stepped check of a plain scene finds a change");
     }
 
-    static void RefreshPresentation(Fixture fixture, SceneInventory inventory, SceneObservation original) {
+    static void RefreshPresentation(FakeInspectionScene fixture, SceneInventory inventory, SceneObservation original) {
         var presentation = new RailroaderScenePatcher.InventoryPresentationState();
         var selected = original;
         Check(presentation.Observe(inventory, selected, "board"), "Initial inventory presentation needs rows");
@@ -584,7 +576,7 @@ static class InspectionTests {
     static void ProblemsFilterLimitsTheOutliner() {
         SceneObservation Entry(string path, string family, string displayName = null, params string[] problems) => new SceneObservation(new object(), new TargetIdentity("scene", path, "Component"), family, true,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], problems, "Inspection only", displayName: displayName);
-        var fixture = new Fixture();
+        var fixture = Fixture();
         fixture.Objects.Add(Entry("World/Board", "Location sign"));
         fixture.Objects.Add(Entry("World/Sign", "Generic track marker", "Added Alpha", "Broken binding"));
         fixture.Objects.Add(Entry("World/Post", "Generic track marker", "Added Zulu", "Segment missing"));
@@ -602,7 +594,7 @@ static class InspectionTests {
         Check(inventory.Entries.Count == 4 && !inventory.IsStale, "Filtering changes neither the inventory nor its freshness");
         Check(RailroaderScenePatcher.InventoryPresentationState.Rows(null, "", problems, changed).Count == 0, "A missing inventory has no rows");
         // The Disabled filter lists the objects whose own active flag is off: not one that is inactive through a parent.
-        var switched = new Fixture();
+        var switched = Fixture();
         SceneObservation Flagged(string path, bool active, bool? enabled) => new SceneObservation(new object(), new TargetIdentity("scene", path, "Component"), "Generic track marker", active,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Inspection only", null, enabled);
         switched.Objects.Add(Flagged("World/On", true, null));
@@ -653,7 +645,7 @@ static class InspectionTests {
         SceneObservation Bell(bool playerEnabled, string dependency = "Component Crossing Bell [Audio.IntegerLoopingPlayer]", bool active = true) => new SceneObservation(bell,
             new TargetIdentity("scene", "World/Crossing Bell", "Audio.IntegerLoopingPlayer"), "Crossing bell", active, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], new[] { dependency }, new string[0], "Inspection only", new[] { "Crossing Bell [Audio.IntegerLoopingPlayer] enabled=" + playerEnabled });
-        var fixture = new Fixture();
+        var fixture = Fixture();
         fixture.Objects.Add(Bell(true));
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         var inspected = inventory.Entries.Single();
@@ -693,7 +685,7 @@ static class InspectionTests {
         var bell = new object();
         SceneObservation Bell(params string[] runtime) => new SceneObservation(bell, new TargetIdentity("scene", "World/Bell", "Audio.Player"), "Crossing bell", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], new[] { "Referenced by Crossing [Controller].bell" }, new string[0], "Inspection only", runtime);
-        var fixture = new Fixture(); fixture.Objects.Add(Bell());
+        var fixture = Fixture(); fixture.Objects.Add(Bell());
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         fixture.Objects[0] = Bell("Referenced at runtime by Audio Manager [Audio.Culler].active");
         inventory.CheckFreshness();
@@ -771,7 +763,7 @@ static class InspectionTests {
         var post = new object();
         SceneObservation Post(double x, params string[] bindings) => new SceneObservation(post, new TargetIdentity("scene", "World/Mile Posts/T-60", "Helpers.MilePost"), "Milepost", true,
             new[] { x, 633.25, 441.5 }, new double[] { 0, 0, 0, 1 }, bindings.Length == 0 ? new[] { "Marker segment=S1; end=A; distance=10" } : bindings, new string[0], new string[0], "Inspection only");
-        var fixture = new Fixture(); fixture.Objects.Add(Post(25692.9766));
+        var fixture = Fixture(); fixture.Objects.Add(Post(25692.9766));
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         fixture.Objects[0] = Post(25692.9785);
         inventory.CheckFreshness();
@@ -788,12 +780,13 @@ static class InspectionTests {
     }
     // A scene that can observe one object lets the guard read only the target, in the frame of the mutation, and lets
     // the inventory take the edited object's new observation without discovering the scene again.
-    sealed class TargetedScene : IScene, ITargetedInspectionScene {
+    sealed class TargetedScene : FakeInspectionScene, IScene {
         public readonly Scene Inner = new Scene();
         public int Discoveries, Observations;
-        public IEnumerable<string> MapIds => Inner.MapIds;
-        public IEnumerable<SceneObservation> Discover() { Discoveries++; return Inner.Discover(); }
-        public SceneObservation Observe(object handle, TargetIdentity identity) { Observations++; return Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
+        public override IEnumerable<string> MapIds => Inner.MapIds;
+        public override IEnumerable<SceneObservation> Discover() { Discoveries++; return Inner.Discover(); }
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) { Observations++; return Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
         public Capability Capability => Inner.Capability;
         public IReadOnlyList<object> Resolve(TargetIdentity identity) => Inner.Resolve(identity);
         public void Preflight(object target) => Inner.Preflight(target);
@@ -961,15 +954,16 @@ static class InspectionTests {
     }
 
     // A scene that knows what belongs with an object: its observed parts and the objects the patcher keeps for it.
-    sealed class RelatedScene : IRelatedInspectionScene {
+    sealed class RelatedScene : FakeInspectionScene {
         public List<SceneObservation> All = new List<SceneObservation>();
         public Func<object, IEnumerable<SceneObservation>> Related;
         public int Discoveries;
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() { Discoveries++; return All.ToArray(); }
-        public SceneObservation Observe(object handle, TargetIdentity identity) => All.FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => Related(handle);
-        public bool Present(object handle) => All.Any(o => ReferenceEquals(o.Handle, handle));
+        public override IEnumerable<SceneObservation> Discover() { Discoveries++; return All.ToArray(); }
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) => All.FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
+        public override bool CanObserveRelated => true;
+        public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => Related(handle);
+        public override bool Present(object handle) => All.Any(o => ReferenceEquals(o.Handle, handle));
     }
     // An edit of a crossing's coverage changes the crossing, changes the bell that reads its circuits and adds spans the
     // patcher owns; clearing it removes those spans again. The inventory follows without discovering the scene.
@@ -1156,7 +1150,7 @@ static class InspectionTests {
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], problems, only ?? "Track binding", null, null, notes, only);
         var none = new string[0];
         const string reason = "Not yet supported: the patcher has no edit for the Milepost family yet";
-        var fixture = new Fixture();
+        var fixture = Fixture();
         fixture.Objects.Add(Entry("World/Sign", "Generic track marker", new[] { "Marker broken binding: Track segment Sgone (missing)" }));
         fixture.Objects.Add(Entry("World/Post 1", "Milepost", new[] { "Marker broken binding: missing segment S9" }, reason));
         fixture.Objects.Add(Entry("World/Board", "Location sign", none, null, true, new[] { "Direct-reference scan incomplete: 2 unreadable fields" }));
@@ -1190,7 +1184,7 @@ static class InspectionTests {
         var twin = new object();
         SceneObservation Twin(string binding) => new SceneObservation(twin, new TargetIdentity("scene", "CTC/Module/BC-E/BC-E", "Track.TrackSpan"), "Track span", true,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { binding }, none, none, reason, null, null, null, reason);
-        var twins = new Fixture(); twins.Objects.Add(Twin("Span ID=A")); twins.Objects.Add(Twin("Span ID=B"));
+        var twins = Fixture(); twins.Objects.Add(Twin("Span ID=A")); twins.Objects.Add(Twin("Span ID=B"));
         var doubled = new SceneInventory(twins); doubled.Refresh();
         var state = new RailroaderScenePatcher.InventoryPresentationState();
         var first = doubled.Entries[0]; var second = doubled.Entries[1];

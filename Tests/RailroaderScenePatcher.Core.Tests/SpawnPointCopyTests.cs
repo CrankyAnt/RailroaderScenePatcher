@@ -301,11 +301,6 @@ static class SpawnPointCopyTests {
             "The second copy is built from the map spawn point Alarka Jct, not from the first copy");
     }
 
-    sealed class Listing : IInspectionScene {
-        public IReadOnlyList<SceneObservation> Objects = new SceneObservation[0];
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
     static SceneObservation CopyRow(string name, int priority = -6) =>
         new SceneObservation(new object(), Id(Made), SpawnPoints.Family, true, AtBryson, Upright, new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority) },
             new string[0], new string[0], SpawnPoints.Operations);
@@ -344,7 +339,7 @@ static class SpawnPointCopyTests {
             var named = CopyRow("Bryson Yard"); facts[named] = source;
             all = entries.Concat(new[] { named }).ToArray();
             Assert(Label(named, all) == "Bryson Yard", "The outliner shows the teleport name: " + Label(named, all));
-            var inventory = new SceneInventory(new Listing { Objects = all }); inventory.Refresh();
+            var inventory = new SceneInventory(new FakeInspectionScene(all)); inventory.Refresh();
             Assert(OutlinerGrouping.InspectorName(named, inventory, null) == "Bryson Yard", "The inspector heading shows the teleport name: " + OutlinerGrouping.InspectorName(named, inventory, null));
             var alarka = entries.Single(e => e.Identity.Path == Alarka);
             Assert(Label(alarka, all) == "Alarka", "The map spawn point keeps its own name");

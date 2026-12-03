@@ -56,11 +56,11 @@ class GenericOnlyList<T> : IList<T> {
 }
 
 // Inspection of the marker objects with copied values, as the native inventory observes them.
-class FakeMarkerInspection : IInspectionScene {
+class FakeMarkerInspection : FakeInspectionScene {
     readonly FakeMarkerWorld world;
     public FakeMarkerInspection(FakeMarkerWorld world) { this.world = world; }
-    public IEnumerable<string> MapIds => world.MapIds;
-    public IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
+    public override IEnumerable<string> MapIds => world.MapIds;
+    public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
         var m = (FakeMarker)target;
         return new SceneObservation(m, new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", TrackMarkerScene.Structure), "Generic track marker", m.Active,
             world.Position(m), world.Rotation(m), new[] { "Marker segment=" + m.Segment + "; end=" + m.End + "; distance=" + m.Distance }, Array.Empty<string>(), Array.Empty<string>(), "binding");
@@ -74,6 +74,7 @@ class FakeSnapTracks : ISnapScene {
     public List<SnapGeometry> Items = new List<SnapGeometry>();
     public IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind) => Items.Where(g => g.Candidate.Identity.Kind == kind);
     public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => DiscoverSnapTargets(kind).Select(g => g.Candidate);
+    public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
 }
 
 // Reusable controlled marker world base implementing ITrackMarkerWorld: owns segments, named-location buckets,

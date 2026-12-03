@@ -89,7 +89,7 @@ namespace RailroaderScenePatcher.Core {
                 }
                 if (ModObjects.HasCrossingPads(identity.Structure) && parts.Count != 0) {
                     var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-                    var tracks = scene as ITrackPointLookup ?? (scene as SceneCapabilities)?.TrackLookup;
+                    var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
                     var locations = new JArray();
                     foreach (var part in parts) {
                         var location = tracks?.TrackAt(pads.PlacedPadPosition(holder, part, at));
@@ -101,7 +101,7 @@ namespace RailroaderScenePatcher.Core {
                 value["placement"] = FixedJson(at);
                 bool isPad = identity.Structure == CrossingPadScene.Structure;
                 if (isPad || ModObjects.BindsAtPlacement(identity.Structure)) {
-                    var track = (scene as ITrackPointLookup ?? (scene as SceneCapabilities)?.TrackLookup)?.TrackAt(at.Position);
+                    var track = (scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks)?.TrackAt(at.Position);
                     if (isPad) {
                         if (track == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
                         track = engine.StoredBinding(origin, MarkerBinding.At(track)).Location;

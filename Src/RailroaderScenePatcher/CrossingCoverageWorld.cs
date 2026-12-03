@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher {
     // exist only in the load that the scene patch file builds them in. A circuit set is a plain object the controller's list
     // refers to; a set the patcher adds for a detection addition is remembered by its own identity, so a later adapter over a
     // retained world still tells it from the native sets.
-    internal sealed class CrossingCoverageWorld : ICrossingCoverageWorld, IModObjectCrossings {
+    internal sealed class CrossingCoverageWorld : ICrossingCoverageWorld {
         // A duplicated crossing: a mod object this patcher built, which starts without a circuit.
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);
         internal const string RootName = InventoryPresentationState.CoverageRoot;

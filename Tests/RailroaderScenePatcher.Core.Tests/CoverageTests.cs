@@ -26,7 +26,7 @@ class FakeCrossing {
 // A train on a track location is detected by the crossing when one of its evaluated circuits holds a span covering that location.
 class FakeCrossingWorld : ICrossingCoverageWorld {
     public string[] Maps = { "map" };
-    public IEnumerable<string> MapIds => Maps;
+    public virtual IEnumerable<string> MapIds => Maps;
     public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
     public Dictionary<string, List<double>> Segments = new Dictionary<string, List<double>> {
         ["Sold"] = new List<double> { 600 }, ["Snew"] = new List<double> { 600 }, ["Sother"] = new List<double> { 400 }, ["Sspur"] = new List<double> { 600 }, ["Stwin"] = new List<double> { 100, 100 }
@@ -41,13 +41,14 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
         Graph[id] = span;
         return span;
     }
-    public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+    protected virtual FakeCrossing CrossingOf(object controller) => (FakeCrossing)controller;
+    public virtual IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != CrossingCoverageScene.ComponentType || (identity.Structure != null && identity.Structure != CrossingCoverageScene.Structure)) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found.Where(o => !(o is FakeCrossing c) || c.SceneLoaded).ToList() : new List<object>();
     }
-    public string PatternProblem(object controller) => ((FakeCrossing)controller).Pattern;
-    public bool Unsettled(object controller) => !((FakeCrossing)controller).SceneLoaded;
-    public IReadOnlyList<object> Circuits(object controller) => ((FakeCrossing)controller).Circuits.ToArray();
+    public string PatternProblem(object controller) => CrossingOf(controller).Pattern;
+    public bool Unsettled(object controller) => !CrossingOf(controller).SceneLoaded;
+    public IReadOnlyList<object> Circuits(object controller) => CrossingOf(controller).Circuits.ToArray();
     public IReadOnlyList<object> Spans(object circuit) => ((FakeCircuit)circuit).Spans;
     public string SpanId(object span) => ((FakeSpan)span).Id;
     public SpanRange Range(object span) => ((FakeSpan)span).Range;
@@ -94,12 +95,14 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
     }
     public void SetCircuits(object controller, IReadOnlyList<object> circuits) {
         Mutations++;
-        if (FailSetCircuits) { FailSetCircuits = false; ((FakeCrossing)controller).Circuits.Clear(); throw new Exception("circuit list injected"); }
-        ((FakeCrossing)controller).Circuits = circuits.Cast<FakeCircuit>().ToList();
+        if (FailSetCircuits) { FailSetCircuits = false; CrossingOf(controller).Circuits.Clear(); throw new Exception("circuit list injected"); }
+        CrossingOf(controller).Circuits = circuits.Cast<FakeCircuit>().ToList();
     }
     // A read of the crossing's placement that fails, as a native read can.
-    public double[] Position(object controller) => (double[])((FakeCrossing)controller).Position.Clone();
-    public double[] Rotation(object controller) => (double[])((FakeCrossing)controller).Rotation.Clone();
+    public readonly HashSet<object> Made = new HashSet<object>();
+    public bool IsModObject(object controller) => Made.Contains(controller);
+    public virtual double[] Position(object controller) => (double[])CrossingOf(controller).Position.Clone();
+    public virtual double[] Rotation(object controller) => (double[])CrossingOf(controller).Rotation.Clone();
     public bool Active(object controller) => true;
     // Whether a car at the location occupies a registered span of an evaluated circuit, as the controller's loop finds it.
     public bool Detects(FakeCrossing crossing, string segment, double distance) =>
@@ -110,11 +113,11 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
         r.From.Segment == segment && r.To.Segment == segment && distance >= Math.Min(r.From.Distance, r.To.Distance) && distance <= Math.Max(r.From.Distance, r.To.Distance);
 }
 // Inspection of crossing controllers with copied values, as the native inventory observes them.
-class FakeCrossingInspection : IInspectionScene {
+class FakeCrossingInspection : FakeInspectionScene {
     readonly FakeCrossingWorld world;
     public FakeCrossingInspection(FakeCrossingWorld world) { this.world = world; }
-    public IEnumerable<string> MapIds => world.MapIds;
-    public IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
+    public override IEnumerable<string> MapIds => world.MapIds;
+    public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
         var c = (FakeCrossing)target;
         var bindings = c.Circuits.Select((circuit, i) => "Circuit " + i + " " + String.Join(",", circuit.Spans.Select(s => s.Id))).ToArray();
         return new SceneObservation(c, new TargetIdentity("BushnellWhittier", o.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure), "Grade crossing controller", true,

@@ -885,27 +885,23 @@ namespace RailroaderScenePatcher.Core {
         bool Below(object part, object above);
         // Whether the object, a top scene object or a part, still exists.
         bool Alive(object handle);
-    }
-    // A group world whose objects can stand in another frame than their top scene object, or in a mod object. Without
-    // it every top scene object stands in no frame and outside every mod object, and an object's placement is read from
-    // its observation.
-    public interface IFrameWorld {
-        // The object above a top scene object that it moves with, such as the crossing object above a crossbuck, or null.
+        // Frame and mod-object placement context.
         object FrameAbove(object handle);
-        // The mod object at or above the object, or null.
         object ModObjectOf(object handle);
-        // The object's placement in map coordinates.
         Placement PlacementOf(object handle);
-    }
-    public interface IPartMembershipWorld {
-        // The group from the game's hierarchy, even if the part currently stands separate from it.
+        // Separate-part membership overrides.
         object PartGroup(object part);
         bool IsSeparatePart(object part);
-        // The result of placing the part at a proposed map placement. Null when the part is outside this capability.
         bool? SeparateAt(object part, Placement inMap, Func<object, bool> held);
-        // The recorded override. Null uses the verdict from the map's placements.
         bool? PartMembership(object part);
         void SetPartMembership(object part, bool? separate);
+        // Crossbuck shared-path lookup, group-level activity refusal, marker group framing, and whole-move stays.
+        IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path);
+        string GroupActivityRefusal(object group);
+        object MarkerGroup(object target);
+        Placement MarkerParentPlacement(object target);
+        IReadOnlyList<object> Stays(object group);
+        void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept);
     }
     // The own placements of parts, by part: a part that a modification gives a placement of its own. The rule that every
     // capability with own placements shares: the recorded placement says where the part stands while the object above it,
@@ -951,19 +947,18 @@ namespace RailroaderScenePatcher.Core {
             if (separatePart) separate.Add(part); else separate.Remove(part);
         }
         static readonly double[] Still = { 0, 0, 0, 1 };
-        static Placement Placed(IGroupWorld world, object handle) => (world as IFrameWorld)?.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
+        static Placement Placed(IGroupWorld world, object handle) => world.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
         // Captures the frame's reference placement, once, before the frame moves.
         internal void Remember(IGroupWorld world, object frame) { if (frame != null) Reference(world, frame); }
         // The placement the frame counts from: its map placement before the patcher moved it. A mod object stands at the
         // origin, and a frame in another frame or in a mod object takes its place there as it stood at its first reading.
         internal Placement Reference(IGroupWorld world, object frame) {
             if (references.TryGetValue(frame, out var known)) return known;
-            var frames = world as IFrameWorld;
-            var modObject = frames?.ModObjectOf(frame);
+            var modObject = world.ModObjectOf(frame);
             Placement reference;
             if (modObject != null && ReferenceEquals(modObject, frame)) reference = new Placement(new double[3], (double[])Still.Clone());
             else {
-                var above = frames?.FrameAbove(frame) ?? modObject;
+                var above = world.FrameAbove(frame) ?? modObject;
                 var now = Placed(world, frame);
                 reference = above == null ? now : GroupChecks.Carried(Placed(world, above), Reference(world, above), now);
             }
@@ -1018,24 +1013,24 @@ namespace RailroaderScenePatcher.Core {
             return WithMembership(world, holds, target, read, observed.Separate);
         }
         internal static Placement WithMembership(IGroupWorld world, PartHolds holds, object target, Placement read, bool separate) {
-            if (read == null || (world as IPartMembershipWorld)?.PartGroup(target) == null) return read;
+            if (read == null || world?.PartGroup(target) == null) return read;
             return new Placement(read.Position, read.Rotation) { Frame = read.Frame, SeparatePart = separate, AuthoredPart = !holds.Contains(target) };
         }
         internal static void ApplyMembership(IGroupWorld world, object target, Placement desired) {
-            if (desired == null || !(world is IPartMembershipWorld membership)) return;
+            if (desired == null || world == null) return;
             var separate = desired.AuthoredPart ? null : desired.SeparatePart;
-            if (membership.PartMembership(target) != separate) membership.SetPartMembership(target, separate);
-            if (desired.SeparatePart.HasValue && membership.IsSeparatePart(target) != desired.SeparatePart.Value)
+            if (world.PartMembership(target) != separate) world.SetPartMembership(target, separate);
+            if (desired.SeparatePart.HasValue && world.IsSeparatePart(target) != desired.SeparatePart.Value)
                 throw new InvalidOperationException("The part's group membership did not verify");
         }
         internal static void CheckMembership(IGroupWorld world, object target, Placement placement) {
-            if (placement?.SeparatePart != null && (world as IPartMembershipWorld)?.PartGroup(target) == null)
+            if (placement?.SeparatePart != null && world?.PartGroup(target) == null)
                 throw new InvalidPatchDefinitionException(MembershipUnsupported);
         }
         internal static Placement Frame(PartObservation part) => part.ParentPlacement;
         internal static Placement Recorded(IGroupWorld world, PartHolds holds, object target, object group, Placement inMap, bool separate) {
             if (inMap == null) return null;
-            var membership = (world as IPartMembershipWorld)?.SeparateAt(target, inMap, holds.Contains);
+            var membership = world.SeparateAt(target, inMap, holds.Contains);
             var recorded = (membership ?? separate) ? inMap : holds.Recorded(world, group, inMap);
             return membership.HasValue ? new Placement(recorded.Position, recorded.Rotation) { SeparatePart = membership } : recorded;
         }
@@ -1207,15 +1202,7 @@ namespace RailroaderScenePatcher.Core {
             Crossbuck = crossbuck; OriginalId = originalId; CurrentIds = currentIds;
         }
     }
-    public interface ICrossbuckWorld {
-        IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path);
-    }
-    // Why a group takes no activity at all, enabled or disabled, or null: a group that holds track markers
-    // (SceneObjectRules.MarkerActivityRefusal). Checked before any mutation.
-    public interface IGroupActivityRefusal {
-        string GroupActivityRefusal(object group);
-    }
-    // A top scene object that stands in a frame of its own, a crossbuck in its crossing object (IFrameWorld.FrameAbove),
+    // A top scene object that stands in a frame of its own, a crossbuck in its crossing object (IGroupWorld.FrameAbove),
     // follows the own-placement rule of PartHolds: with a placement of its own it moves with its crossing object and keeps
     // its placement relative to it; without one it keeps its place in the crossing object.
     public sealed class SceneObjects : SceneTargetHandler, IDisposable {
@@ -1251,7 +1238,7 @@ namespace RailroaderScenePatcher.Core {
             return original.Length != 0 ? original : crossbucks.Where(pad => pad.CurrentIds.Contains(identity.PadMarkerId, StringComparer.Ordinal)).Select(pad => pad.Crossbuck).ToArray();
         }
         IReadOnlyList<CrossbuckPadIdentity> Crossbucks(TargetIdentity identity) =>
-            (world as ICrossbuckWorld)?.CrossbucksAt(identity.Scene, identity.Path) ?? Array.Empty<CrossbuckPadIdentity>();
+            world.CrossbucksAt(identity.Scene, identity.Path) ?? Array.Empty<CrossbuckPadIdentity>();
         public override string PadMarkerRefusal(TargetIdentity identity) {
             if (identity.PadMarkerId == null) return null;
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return TargetIdentity.PadMarkerNotAccepted;
@@ -1273,19 +1260,19 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
-            var refusal = (state?.Active == null ? null : (world as IGroupActivityRefusal)?.GroupActivityRefusal(target))
+            var refusal = (state?.Active == null ? null : world.GroupActivityRefusal(target))
                 ?? (state?.Placement == null ? null : world.PlacementRefusal(target))
                 ?? (state?.Active == false ? world.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         sealed class Snapshot { internal GroupObservation Observed; internal ConstructionSegments Segments; internal Placement Held, Scene; internal bool? Membership; }
         // The frame the top scene object stands in, such as a crossbuck's crossing object, or null.
-        object FrameOf(object target) => (world as IFrameWorld)?.FrameAbove(target);
-        object PartFrameOf(object target) => (world as IPartMembershipWorld)?.PartGroup(target) ?? FrameOf(target);
-        static Placement PlacementOf(IGroupWorld world, object handle) => (world as IFrameWorld)?.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
+        object FrameOf(object target) => world.FrameAbove(target);
+        object PartFrameOf(object target) => world.PartGroup(target) ?? FrameOf(target);
+        static Placement PlacementOf(IGroupWorld world, object handle) => world.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
         public override object Capture(object target) {
             holds.Remember(world, target);
-            return new Snapshot { Observed = world.Observe(target), Segments = ConstructionSegmentRule.Read(Segments, target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
+            return new Snapshot { Observed = world.Observe(target), Segments = ConstructionSegmentRule.Read(Segments, target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = world.PartMembership(target) };
         }
         // A top scene object in a frame reads its own placement as recorded in that frame, and without one its map
         // placement in that frame, so a removal returns it to its place in the frame wherever the frame stands.
@@ -1296,7 +1283,7 @@ namespace RailroaderScenePatcher.Core {
             var placement = root.Placement;
             if (frame != null && placement != null)
                 placement = holds.Follows(target) ? placement : holds.Contains(target) ? holds.Recorded(world, frame, placement) : new Placement(placement.Position, placement.Rotation) { Frame = PlacementOf(world, frame) };
-            placement = OwnPlacement.WithMembership(world, holds, target, placement, (world as IPartMembershipWorld)?.IsSeparatePart(target) == true);
+            placement = OwnPlacement.WithMembership(world, holds, target, placement, world.IsSeparatePart(target));
             return new ObjectState(placement, root.Active).WithSegments(ConstructionSegmentRule.Read(Segments, target));
         }
         public override Placement FramePlacement(object target) { var frame = PartFrameOf(target); return frame == null ? null : PlacementOf(world, frame); }
@@ -1310,7 +1297,7 @@ namespace RailroaderScenePatcher.Core {
         }
         // A top scene object in a frame that no longer stands under its identity holds nothing any more.
         public override void Release(object target) {
-            (world as IPartMembershipWorld)?.SetPartMembership(target, null);
+            world.SetPartMembership(target, null);
             holds.Set(target, null);
         }
         public override bool Unsettled(object target) => false;
@@ -1320,7 +1307,7 @@ namespace RailroaderScenePatcher.Core {
             var frame = desired == null ? null : PartFrameOf(target);
             if (frame == null) return desired;
             if (desired.Frame != null || desired.AuthoredPart) { holds.Set(target, null); return desired; }
-            var separate = (world as IPartMembershipWorld)?.IsSeparatePart(target) == true;
+            var separate = world.IsSeparatePart(target);
             var scene = holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.Carried(PlacementOf(world, frame), Origin, PlacementOf(world, target));
             var inMap = separate ? desired : OwnPlacement.InMap(world, holds, frame, desired);
             holds.Set(target, desired, frame, scene, true, separate);
@@ -1376,10 +1363,9 @@ namespace RailroaderScenePatcher.Core {
                 if (ConstructionSegmentRule.Verify(Segments, target, taken.Segments) != null) return false;
                 var masked = masks?.Observe(target);
                 var root = captured.Root;
-                var membership = world as IPartMembershipWorld;
-                membership?.SetPartMembership(target, taken.Membership);
+                world.SetPartMembership(target, taken.Membership);
                 var frame = PartFrameOf(target);
-                if (frame != null) holds.Set(target, taken.Held, frame, taken.Scene, true, membership?.IsSeparatePart(target) == true);
+                if (frame != null) holds.Set(target, taken.Held, frame, taken.Scene, true, world.IsSeparatePart(target));
                 if (root.Active == true) world.SetActive(target, true);
                 var kept = root.Placement != null ? Place(target, root.Placement) : null;
                 if (root.Active == false) world.SetActive(target, false);
@@ -1451,7 +1437,7 @@ namespace RailroaderScenePatcher.Core {
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
-        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
+        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = world.PartMembership(target) };
         // The part's placement applies, then every held part below it takes its own placement again. scene is where
         // the part stood in the object above it before any hold.
         void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
@@ -1502,7 +1488,7 @@ namespace RailroaderScenePatcher.Core {
             try {
                 var current = world.ObservePart(target);
                 if (!ReferenceEquals(current.Parent, captured.Observed.Parent) || !ReferenceEquals(current.Group, captured.Observed.Group)) return false;
-                (world as IPartMembershipWorld)?.SetPartMembership(target, captured.Membership);
+                world.SetPartMembership(target, captured.Membership);
                 var part = captured.Observed.Part;
                 var masked = masks?.Observe(captured.Observed.Group);
                 var switched = world.ActivityRefusal(target) != null;
@@ -1520,7 +1506,7 @@ namespace RailroaderScenePatcher.Core {
         public override void Release(object target) {
             var group = holds.GroupOf(target);
             if (group != null && world.Alive(group) && world.Refusal(group) == null) Refresh(group, target);
-            (world as IPartMembershipWorld)?.SetPartMembership(target, null);
+            world.SetPartMembership(target, null);
             holds.Set(target, null);
         }
         public override bool Unsettled(object target) => false;

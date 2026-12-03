@@ -167,7 +167,7 @@ namespace RailroaderScenePatcher.Core {
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
-        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = (world as IPartMembershipWorld)?.PartMembership(target) };
+        public override object Capture(object target) => new Snapshot { Observed = world.ObservePart(target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = world.PartMembership(target) };
         void Place(object target, PartObservation observed, Placement placement, Placement held, Placement scene) {
             holds.Set(target, held, observed.Group, scene, separatePart: observed.Separate);
             world.SetPartPlacement(target, placement);
@@ -192,7 +192,7 @@ namespace RailroaderScenePatcher.Core {
             var inMap = OwnPlacement.InGroup(world, holds, before, desired);
             if (desired != null) {
                 // A separately placed mast has no authored location at this controller. Its culling must cover its placement.
-                var mastCopy = HandlesMasts && world is IFrameWorld frames && ReferenceEquals(frames.ModObjectOf(target), target);
+                var mastCopy = HandlesMasts && ReferenceEquals(world.ModObjectOf(target), target);
                 var authored = mastCopy ? null : holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.InParent(before.GroupState, target);
                 Place(target, before, inMap, desired.Frame == null && !desired.AuthoredPart ? desired : null, authored);
             }
@@ -213,7 +213,7 @@ namespace RailroaderScenePatcher.Core {
             try {
                 var current = world.ObservePart(target);
                 if (!ReferenceEquals(current.Parent, captured.Observed.Parent) || !ReferenceEquals(current.Group, captured.Observed.Group)) return false;
-                (world as IPartMembershipWorld)?.SetPartMembership(target, captured.Membership);
+                world.SetPartMembership(target, captured.Membership);
                 var part = captured.Observed.Part;
                 var switched = world.ActivityRefusal(target) != null;
                 if (!switched && part.Active == true) world.SetPartActive(target, true);
@@ -227,7 +227,7 @@ namespace RailroaderScenePatcher.Core {
         public override void Release(object target) {
             var controller = holds.GroupOf(target);
             if (controller != null && world.Alive(controller)) Refresh(controller, target);
-            (world as IPartMembershipWorld)?.SetPartMembership(target, null);
+            world.SetPartMembership(target, null);
             holds.Set(target, null);
         }
         public override bool Unsettled(object target) => false;

@@ -32,7 +32,7 @@ static class ChildObjectTests {
     // the jetty and a simple culler on the root.
     // As an inspection scene it observes what belongs with an edited top scene object or part: the object and every part
     // below it, as the native inventory does. ObjectOnly observes the object alone, as the native inventory did before.
-    internal sealed class Fixture : IRelatedInspectionScene {
+    internal sealed class Fixture : FakeInspectionScene {
         public bool ObjectOnly;
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Group = new FakeGroup();
@@ -54,8 +54,8 @@ static class ChildObjectTests {
             Scene.Add(new SceneObjects(World, holds: Holds)); Scene.Add(Parts = new ChildObjects(World, Holds));
             Engine = new PatchEngine(Scene);
         }
-        public IEnumerable<string> MapIds => World.Maps;
-        public IEnumerable<SceneObservation> Discover() {
+        public override IEnumerable<string> MapIds => World.Maps;
+        public override IEnumerable<SceneObservation> Discover() {
             yield return Of(Group);
             foreach (var pair in World.PartsAt) yield return Of(pair.Value[0]);
         }
@@ -72,13 +72,15 @@ static class ChildObjectTests {
             return new SceneObservation(part, new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure), SceneObjectRules.ChildFamily,
                 active, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "part", groupPath: Mill);
         }
-        public SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
+        public override bool CanObserveRelated => true;
+        public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
             var found = new List<SceneObservation> { Of(handle) };
             if (!ObjectOnly) found.AddRange(World.PartsAt.Select(p => p.Value[0]).Where(part => World.Below(part, handle)).Select(Of));
             return found;
         }
-        public bool Present(object handle) => true;
+        public override bool Present(object handle) => true;
         public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
     }
     static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);

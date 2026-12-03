@@ -131,9 +131,9 @@ static class CrossbuckTests {
 
     // The controlled world of the crossbucks: one FakeGroup per crossbuck, at the hierarchy path the scene gives it, with
     // its renderer culler on the root and its model and LOD levels below. The pads and whistle signs stand beside them.
-    sealed class CrossbuckWorld : FakeGroupWorld, ICrossbuckWorld {
+    sealed class CrossbuckWorld : FakeGroupWorld {
         internal readonly Dictionary<object, FakeMarker> LivePads = new Dictionary<object, FakeMarker>();
-        public new IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
+        public override IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
             base.CrossbucksAt(scene, path).Select(pad => LivePads.TryGetValue(pad.Crossbuck, out var marker)
                 ? new CrossbuckPadIdentity(pad.Crossbuck, pad.OriginalId, marker.Id) : pad).ToArray();
     }
@@ -329,11 +329,6 @@ static class CrossbuckTests {
         var other = new Fixture(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(new PatchEngine(other.Scene), strictEditor, strict); strictEditor.Session = kept;
         Check(kept.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "a stricter existing constraint is retained: " + strict.Info);
     }
-    sealed class Listing : IInspectionScene {
-        public List<SceneObservation> Objects = new List<SceneObservation>();
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
     // The Object tab names what the game uses a crossbuck for and its supported edits.
     static void ObjectTabAndOutliner() {
         Check(CommandBand.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == CommandBand.CrossbuckUse && CommandBand.CrossbuckUse.Contains("the game doesn't read it")
@@ -357,7 +352,7 @@ static class CrossbuckTests {
         SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations,
             displayName: SceneObjectRules.CrossbuckName(path, pad, shared), category: SceneObjectCategories.GradeCrossing, crossbuck: true);
-        var listed = new Listing();
+        var listed = new FakeInspectionScene();
         listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"),
             Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
         var inventory = new SceneInventory(listed); inventory.Refresh();
@@ -374,7 +369,7 @@ static class CrossbuckTests {
         const string original = "World/Large Scenery/Alarka Jct/Crossing Unprotected";
         const string sign = "/Sign-Crossing0 (1)";
         var copy = original + " " + ModObjects.Mark("author:pack", "mod-object-crossing");
-        var listed = new Listing();
+        var listed = new FakeInspectionScene();
         var position = new double[] { 1, 2, 3 };
         var rotation = new double[] { 0, 0, 0, 1 };
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),

@@ -9,35 +9,20 @@ namespace RailroaderScenePatcher.Core {
     public interface IInspectionScene {
         IEnumerable<string> MapIds { get; }
         IEnumerable<SceneObservation> Discover();
-    }
-    // A scene whose discovery can pause. The walk is the one Discover runs: it yields null wherever it can pause between
-    // bounded units of work, and each observation as it is produced. Paused over several frames it reads the scene at
-    // different times, so its result can show that the scene differs from a snapshot, never what the scene currently is.
-    // A scene that can observe one object without discovering all of them. The observation reads the object itself now
-    // and takes what other objects say about it, such as the references they hold, from the last discovery that ran.
-    // It returns null when the object is gone or is no longer observed.
-    public interface ITargetedInspectionScene : IInspectionScene {
+        // A walk that yields null between bounded units of work and each observation as produced.
+        IEnumerable<SceneObservation> DiscoverInSteps();
+        // Whether Observe can read one object without discovering the whole scene.
+        bool CanObserveSingle { get; }
         SceneObservation Observe(object handle, TargetIdentity identity);
-    }
-    // A scene that knows which observations belong with an object: the object itself, the observed parts of its
-    // hierarchy and the objects this patcher keeps for it, such as the spans it owns for a crossing. An edit of the
-    // object can change, add or remove those and no other observation.
-    // A scene that names the object an observed object stands in directly: its parent in the hierarchy. It reads the
-    // object behind the handle and nothing else; null when that object is gone.
-    public interface IHolderScene {
-        object HolderOf(object handle);
-    }
-    // A scene that checks scene objects for the inventory with a rule that can leave them out, as the scene object rule
-    // checks the objects below World. It gives one value per checked object: null for an object it lists, otherwise the
-    // reason it leaves the object out.
-    public interface ICheckedObjectsScene {
-        IEnumerable<string> CheckedObjects();
-    }
-    public interface IRelatedInspectionScene : ITargetedInspectionScene {
-        // Every current observation that belongs with the object, the object's own included; null when it is gone.
+        // Whether ObserveRelated and Present can update everything belonging to one edited object.
+        bool CanObserveRelated { get; }
         IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity);
-        // Whether the object behind a handle still exists in the loaded scene. It reads nothing else.
         bool Present(object handle);
+        // One entry per checked candidate: null when listed, otherwise the exclusion reason.
+        IEnumerable<string> CheckedObjects();
+        // Whether HolderOf resolves the parent object an observed object stands in.
+        bool SupportsHolders { get; }
+        object HolderOf(object handle);
     }
     // The game keeps its world near a moving origin: it shifts the objects it registered for that by whole tiles and
     // subtracts the shift again to get a map position. An object it did not register stays where it is in the scene,
@@ -96,9 +81,6 @@ namespace RailroaderScenePatcher.Core {
         // was switched off by someone: authored off, or disabled by a patch. Off while its culler hides them, it may be
         // off through the culler alone and counts as on. Without a culler the flag is what it says.
         public static bool Enabled(bool activeSelf, bool listedByCuller, bool cullerShows) => activeSelf || (listedByCuller && !cullerShows);
-    }
-    public interface ISteppedInspectionScene : IInspectionScene {
-        IEnumerable<SceneObservation> DiscoverInSteps();
     }
     // The order of one discovery over the components of a scene, for a provider that implements DiscoverInSteps: search,
     // loaded check per component, field reads per owner, classification per component, then one observation per candidate.
@@ -376,12 +358,8 @@ namespace RailroaderScenePatcher.Core {
         // change it cannot account for: a refresh or a completed pass since the native map editor's history last changed by another
         // hand. The snapshot must not be stale, and every validation observes the target now. A scene that cannot
         // observe one object compares the whole scene instead, as Pin does.
-        internal static bool CanObserveSingle(IInspectionScene inspection) => inspection is ITargetedInspectionScene || inspection is SceneCapabilities;
-        internal static SceneObservation ObserveSingle(IInspectionScene inspection, object handle, TargetIdentity identity) =>
-            inspection is ITargetedInspectionScene targeted ? targeted.Observe(handle, identity)
-            : inspection is SceneCapabilities capabilities ? capabilities.Observe(handle, identity) : null;
         public InspectedTarget PinCompared(SceneObservation entry) {
-            if (!CanObserveSingle(scene)) return Pin(entry);
+            if (!scene.CanObserveSingle) return Pin(entry);
             if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
             if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
             return new InspectedTarget(maps, entry);
@@ -393,7 +371,7 @@ namespace RailroaderScenePatcher.Core {
             CancelFreshnessCheck();
             var observations = Inventoried(scene.Discover()).ToArray();
             maps = scene.MapIds.ToArray(); Entries = Array.AsReadOnly(observations); IsStale = false; StaleReason = null;
-            var checks = (scene as ICheckedObjectsScene)?.CheckedObjects()?.ToArray() ?? Array.Empty<string>();
+            var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string>();
             CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.Where(reason => reason != null).ToArray());
         }
         public IEnumerable<SceneObservation> Search(string text) => Entries.Where(e => e.SearchText.IndexOf(text ?? "", StringComparison.OrdinalIgnoreCase) >= 0);
@@ -424,17 +402,17 @@ namespace RailroaderScenePatcher.Core {
             return results.AsReadOnly();
         }
         int CrossingObjects(JObject target) {
-            try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene is IHolderScene holders ? holders.HolderOf : (Func<object, object>)null); } catch (InvalidOperationException) { return 0; }
+            try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene.SupportsHolders ? scene.HolderOf : (Func<object, object>)null); } catch (InvalidOperationException) { return 0; }
         }
         // Replaces one entry by a new observation of the same object: the object an edit or a history step of this patcher
         // changed. Every other entry stays as it was compared. Returns the new entry, or null when the scene cannot
         // observe one object or the object is gone; the caller then refreshes the whole inventory.
         public SceneObservation Reobserve(SceneObservation entry) {
-            if (entry == null || !CanObserveSingle(scene)) return null;
+            if (entry == null || !scene.CanObserveSingle) return null;
             var index = -1;
             for (var i = 0; i < Entries.Count; i++) if (ReferenceEquals(Entries[i], entry)) { index = i; break; }
             if (index < 0) return null;
-            var observed = ObserveSingle(scene, entry.Handle, entry.Identity);
+            var observed = scene.Observe(entry.Handle, entry.Identity);
             if (observed == null) return null;
             // A pass belongs to the snapshot it started against.
             CancelFreshnessCheck();
@@ -448,9 +426,9 @@ namespace RailroaderScenePatcher.Core {
         // other entry stays as it was compared. A scene that does not know what belongs with an object re-observes the
         // object alone. Returns the object's new entry, or null as Reobserve does.
         public SceneObservation ReobserveRelated(SceneObservation entry) {
-            if (!(scene is IRelatedInspectionScene related)) return Reobserve(entry);
+            if (!scene.CanObserveRelated) return Reobserve(entry);
             if (entry == null || !Entries.Any(e => ReferenceEquals(e, entry))) return null;
-            var observed0 = related.ObserveRelated(entry.Handle, entry.Identity);
+            var observed0 = scene.ObserveRelated(entry.Handle, entry.Identity);
             var current = observed0 == null ? null : Inventoried(observed0).ToArray();
             var observed = current?.FirstOrDefault(o => SameObject(entry, o));
             if (observed == null) return null;
@@ -460,7 +438,7 @@ namespace RailroaderScenePatcher.Core {
             foreach (var old in Entries) {
                 var now = current.FirstOrDefault(o => SameObject(old, o));
                 if (now != null) { if (taken.Add(now)) entries.Add(now); }
-                else if (related.Present(old.Handle)) entries.Add(old);
+                else if (scene.Present(old.Handle)) entries.Add(old);
             }
             entries.AddRange(current.Where(o => !taken.Contains(o)));
             Entries = entries.AsReadOnly();
@@ -539,7 +517,7 @@ namespace RailroaderScenePatcher.Core {
                     if (check == null) {
                         if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); break; }
                         checkComparison = new FreshnessComparison(0, new int[Entries.Count], new SceneObservation[Entries.Count]);
-                        check = (scene is ISteppedInspectionScene stepped ? stepped.DiscoverInSteps() : scene.Discover()).GetEnumerator();
+                        check = scene.DiscoverInSteps().GetEnumerator();
                     }
                     if (!check.MoveNext()) {
                         var retry = Conclude(checkComparison, !checkRetried);
@@ -588,8 +566,8 @@ namespace RailroaderScenePatcher.Core {
             if (ComparedNow) { ComparedNow = false; return; }
             // A scene that can observe one object reads the target now and compares it with the inspection. The engine's
             // guard checks beside this that the identity still resolves to this one object.
-            if (SceneInventory.CanObserveSingle(inspection)) {
-                var current = SceneInventory.ObserveSingle(inspection, observed.Handle, identity);
+            if (inspection.CanObserveSingle) {
+                var current = inspection.Observe(observed.Handle, identity);
                 if (!observed.Matches(current)) throw new InvalidOperationException(Changed(observed, current));
                 return;
             }

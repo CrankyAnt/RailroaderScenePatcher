@@ -18,11 +18,6 @@ static class OutlinerGroupingTests {
     static SceneObservation Entry(string path, string family, double x, double z, string category = null, string groupPath = null, string holderPath = null, string only = null, string[] problems = null, string padMarkerId = null, string displayName = null, string subcategory = null, bool crossbuck = false) =>
         new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform", padMarkerId: padMarkerId), family, true, new[] { x, 10, z }, new double[] { 0, 0, 0, 1 },
             new string[0], new string[0], problems ?? new string[0], only ?? "Placement", inspectionOnly: only, displayName: displayName, groupPath: groupPath, category: category, subcategory: subcategory, holderPath: holderPath, crossbuck: crossbuck);
-    sealed class Inventory : IInspectionScene {
-        public List<SceneObservation> Objects = new List<SceneObservation>();
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
     // The world beside the inventory: the game's map data, and the components of the one object whose category they decide.
     sealed class World : IOutlinerScene {
         public string WorldKey => "world";
@@ -51,7 +46,7 @@ static class OutlinerGroupingTests {
     // marked inspection only, with its reason in its tooltip and on its Object tab; an object that fits no category
     // stands under Unclassified. Fictional objects: the base-map fixture has no inspection-only object.
     static void InspectionOnlyRowsStandUnderTheirCategory() {
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         string GroupReason = CommandBand.NotYetSupported("bridges with a moving span"), FamilyReason = CommandBand.InspectionOnly("Odd fixture", false);
         // A rail bridge no operation covers, beside an editable rail bridge and a road bridge: Bridge shows its kinds.
         var swing = Entry(Bryson + "Swing Bridge", Baked, 4450, 5450, "Bridge", only: GroupReason, subcategory: "Rail bridges");
@@ -122,7 +117,7 @@ static class OutlinerGroupingTests {
         };
         var theirs = new[] { Entry(foreign + "/Sign-Crossing0 (1)", Baked, 12380, 5810, "Grade crossing", crossbuck: true), Entry(foreign + "/Crossing Pad", "Crossing pad marker", 12380, 5814) };
         var own = new[] { Entry(Stenzel + "/Sign-Crossing0 (1)", Baked, 12310, 5810, "Grade crossing", crossbuck: true), Entry(Stenzel + "/Crossing Pad", "Crossing pad marker", 12310, 5814) };
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         scene.Objects.AddRange(own.Concat(copied).Concat(theirs));
         var inventory = new SceneInventory(scene); inventory.Refresh();
         OutlinerGrouping.InvalidatePlaces();
@@ -165,7 +160,7 @@ static class OutlinerGroupingTests {
     // the board: the place keeps the board's original position.
     static void AMovedObjectIsListedWhereItNowStands() {
         const string far = "World/Large Scenery/Bryson/Bryson Signs/Speed 40", near = "World/Large Scenery/Bryson/Bryson Signs/Speed 25", judson = "World/Signs/Loc: Judson", shed = "World/Rocks/Shed";
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         var world = new World();
         SceneObservation farSign = Entry(far, "Generic track marker", 4450, 5450), nearSign = Entry(near, "Generic track marker", 4500, 5500);
         scene.Objects.AddRange(new[] { farSign, nearSign, Entry(judson, "Location sign", -9000, -3000), Entry(shed, Baked, -9100, -3000, "Road scenery") });
@@ -248,7 +243,7 @@ static class OutlinerGroupingTests {
         SearchTemporarilyOpensBranchesWithMatches();
         ClearingSearchReopensTheSelectedPath();
         UpdatingRowsPreservesManualExpansionUntilTheSelectionMoves();
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         var dealer = Entry(Dealer, Baked, 4410, 5410, "Industry building");
         var yardLimit = Entry(Signs + "/Yard Limit", "Generic track marker", 4300, 5300);
         var board = Entry("World/Signs/Loc: Connelly", "Location sign", 12040, 5565, problems: new[] { "The board's mask is missing" });

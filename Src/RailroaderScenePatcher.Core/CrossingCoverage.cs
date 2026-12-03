@@ -267,6 +267,7 @@ namespace RailroaderScenePatcher.Core {
         double[] Position(object controller);
         double[] Rotation(object controller);
         bool Active(object controller);
+        bool IsModObject(object controller);
     }
     // Corrects and extends the detection coverage of an existing grade crossing. A circuit keeps the map's own detection spans, uses explicitly
     // selected tracks covered by spans the patcher owns, or is detached from the crossing. A detection addition is a further
@@ -348,7 +349,7 @@ namespace RailroaderScenePatcher.Core {
             return (spans ?? Array.Empty<object>()).Select(span => (span, span == null ? null : world.SpanId(span))).ToArray();
         }
         public const string NoCircuits = "The crossing has no circuits";
-        bool IsModObject(object target) => world is IModObjectCrossings made && made.IsModObject(target);
+        bool IsModObject(object target) => world.IsModObject(target);
         // A duplicated crossing's modification holds the placement it was built at; the capability still moves no crossing.
         bool BuiltAt(object target, Placement placement) => IsModObject(target) && placement.Following == null && Placements.Same(placement, new Placement(world.Position(target), world.Rotation(target)));
         Baseline BaselineOf(object target) {

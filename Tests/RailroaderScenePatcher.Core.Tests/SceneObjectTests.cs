@@ -123,7 +123,20 @@ class FakeRegistration { public FakeCuller Culler; public CullerKind Kind; publi
 // Controlled world: map coordinates are scene coordinates plus Origin on X. A culling refresh moves every culler of an
 // active group to where it stands; a disabled group holds no culling registration. The world runs the real own-culling
 // controller over controlled cullers, culling managers, renderers and lists.
-class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisposable, IDisableRefusal, IGroupActivityRefusal, IPartMembershipWorld {
+class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
+    public readonly HashSet<object> ModObjects = new HashSet<object>();
+    public readonly HashSet<object> Staying = new HashSet<object>();
+    public virtual object FrameAbove(object handle) => null;
+    public virtual object ModObjectOf(object handle) => ModObjects.Contains(handle) ? handle : null;
+    public virtual Placement PlacementOf(object handle) => Observe(handle).Root.Placement;
+    public virtual object MarkerGroup(object target) => null;
+    public virtual Placement MarkerParentPlacement(object target) => null;
+    public virtual IReadOnlyList<object> Stays(object group) => ((FakeGroup)group).Parts.Where(Staying.Contains).Cast<object>().ToArray();
+    public virtual void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
+        var standing = kept.Select(part => new KeyValuePair<object, Placement>(part, ObservePart(part).Part.Placement)).ToArray();
+        SetPlacement(group, placement);
+        foreach (var pair in standing) SetPartPlacement(pair.Key, pair.Value);
+    }
     public bool SupportsMembership;
     public readonly HashSet<object> MapSeparate = new HashSet<object>();
     readonly Dictionary<object, bool> membership = new Dictionary<object, bool>();
@@ -221,7 +234,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
     // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad, as GroupWorld.CrossbucksAt
     // reads them.
     public Dictionary<string, List<CrossbuckPadIdentity>> CrossbuckIds = new Dictionary<string, List<CrossbuckPadIdentity>>();
-    public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
+    public virtual IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
         CrossbuckIds.TryGetValue(path, out var found) ? found : new List<CrossbuckPadIdentity>();
     public IReadOnlyList<object> Find(string scene, string path) {
         if (GroupVerdicts != null && !SceneObjectRules.ResolvesGroup(GroupVerdict(path))) return new List<object>();
@@ -289,7 +302,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         if (group.RootCulling != null && !KeepRootCulling) group.RootCulling = active;
         foreach (var culler in group.Cullers) culler.Registered = active && group.Active && (culler.On == null || Enabled(culler.On)) ? CullerAt(group, culler) : null;
     }
-    public void SetPlacement(object target, Placement placement) {
+    public virtual void SetPlacement(object target, Placement placement) {
         Mutations++; var group = (FakeGroup)target;
         var kept = group.Parts.Where(IsSeparatePart).Select(part => (part, ObservePart(part).Part.Placement)).ToArray();
         group.Position = SceneOf(placement.Position);
@@ -365,7 +378,7 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         foreach (var culler in part.Group.Cullers.Where(c => c.On != null && (c.On == part || Below(c.On, part)))) culler.Registered = active && part.Group.Active && Enabled(culler.On) ? CullerAt(part.Group, culler) : null;
     }
     // Everything below the part keeps its place relative to it.
-    public void SetPartPlacement(object target, Placement placement) {
+    public virtual void SetPartPlacement(object target, Placement placement) {
         Mutations++; var part = (FakePart)target; var group = part.Group;
         var inverse = Turn.Inverse(group.Rotation);
         var offset = Turn.Rotate(inverse, Sub(SceneOf(placement.Position), group.Position)); var rotation = Turn.Multiply(inverse, placement.Rotation);
@@ -383,8 +396,8 @@ class FakeGroupWorld : IGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, 
         else if (ChangeColliderShape && group.Colliders.Count != 0) { shapeBefore = group.Colliders[0].Shape; group.Colliders[0].Shape = "box size=1,1,1"; ChangeColliderShape = false; }
         if (ThrowAfterPartPlacement) { ThrowAfterPartPlacement = false; throw new Exception("injected after part placement"); }
     }
-    public bool Alive(object handle) => handle is FakeGroup group ? Objects.Values.Any(list => list.Contains(group)) : handle is FakePart part && part.Group.Parts.Contains(part);
-    public bool Below(object target, object above) {
+    public virtual bool Alive(object handle) => handle is FakeGroup group ? Objects.Values.Any(list => list.Contains(group)) : handle is FakePart part && part.Group.Parts.Contains(part);
+    public virtual bool Below(object target, object above) {
         if (!(target is FakePart part) || !part.Group.Parts.Contains(part)) return false;
         if (above is FakeGroup group) return part.Group == group;
         for (var p = part.Parent; p != null; p = p.Parent) if (p == above) return true;

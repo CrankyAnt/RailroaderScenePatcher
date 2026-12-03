@@ -46,7 +46,7 @@ static class CrossingObjectMoveTests {
         public Node Top => Crossbuck ? this : Parent?.Top;
     }
     // The scene as the group world, the crossing world and the whole move see it.
-    internal sealed class Tree : IGroupWorld, IFrameWorld, ICrossbuckWorld {
+    internal sealed class Tree : IGroupWorld {
         public readonly List<Node> Roots = new List<Node>();
         public int Mutations;
         // The next whole move leaves the crossing object moved and then fails, as a game call that throws halfway.
@@ -99,41 +99,21 @@ static class CrossingObjectMoveTests {
         public object FrameAbove(object handle) => handle is Node n && n.Crossbuck && n.Parent != null && n.Parent.IsCrossing ? n.Parent : null;
         public object ModObjectOf(object handle) { for (var n = handle as Node; n != null; n = n.Parent) if (n.ModObject) return n; return null; }
         public Placement PlacementOf(object handle) => World((Node)handle);
-    }
-    // The whole move of a crossing object in the tree: its pads are put back where they stood.
-    sealed class Whole : IWholeMoveWorld, IFrameWorld {
-        readonly Tree tree;
-        public Whole(Tree tree) { this.tree = tree; }
-        public IEnumerable<string> MapIds => tree.MapIds;
-        public IReadOnlyList<object> Find(string scene, string path) => new object[0];
-        public string Refusal(object group) => null;
-        public string DisableRefusal(object target) => null;
-        public GroupObservation Observe(object group) => tree.Observe(group);
-        public void SetActive(object group, bool active) => throw new InvalidOperationException(CrossingObjectScene.NoActivity);
-        public void SetPlacement(object group, Placement placement) => tree.SetPlacement(group, placement);
+        public object PartGroup(object part) => null;
+        public bool IsSeparatePart(object part) => false;
+        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => null;
+        public bool? PartMembership(object part) => null;
+        public void SetPartMembership(object part, bool? separate) { }
+        public string GroupActivityRefusal(object group) => null;
+        public object MarkerGroup(object target) => null;
+        public Placement MarkerParentPlacement(object target) => null;
         public IReadOnlyList<object> Stays(object group) => ((Node)group).Below().Where(n => n.Pad).Cast<object>().ToList();
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
-            var standing = kept.Cast<Node>().Select(n => (n, Tree.World(n))).ToList();
-            tree.SetPlacement(group, placement);
-            if (tree.ThrowAfterMove) { tree.ThrowAfterMove = false; throw new InvalidOperationException("injected after the crossing moved"); }
-            foreach (var (node, at) in standing) Tree.SetWorld(node, at);
+            var standing = kept.Cast<Node>().Select(n => (n, World(n))).ToList();
+            SetPlacement(group, placement);
+            if (ThrowAfterMove) { ThrowAfterMove = false; throw new InvalidOperationException("injected after the crossing moved"); }
+            foreach (var (node, at) in standing) SetWorld(node, at);
         }
-        public IReadOnlyList<object> FindParts(string scene, string path) => new object[0];
-        public string PartRefusal(object part) => null;
-        public string ActivityRefusal(object part) => null;
-        public string FollowingRefusal(object target) => CrossingObjectScene.NoFollowing;
-        public string PlacementRefusal(object target) => null;
-        public PartObservation ObservePart(object part) => tree.ObservePart(part);
-        public void SetPartActive(object part, bool active) => tree.SetPartActive(part, active);
-        public void SetPartPlacement(object part, Placement placement) => tree.SetPartPlacement(part, placement);
-        public void RefreshCulling(object group, CullingPlan plan) { }
-        public IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without) => tree.Presence(part, without);
-        public IReadOnlyList<double> Anchor(object part) => tree.Anchor(part);
-        public bool Below(object part, object above) => tree.Below(part, above);
-        public bool Alive(object handle) => tree.Alive(handle);
-        public object FrameAbove(object handle) => tree.FrameAbove(handle);
-        public object ModObjectOf(object handle) => tree.ModObjectOf(handle);
-        public Placement PlacementOf(object handle) => tree.PlacementOf(handle);
     }
     sealed class Crossings : ICrossingObjectWorld {
         readonly Tree tree;
@@ -147,10 +127,11 @@ static class CrossingObjectMoveTests {
     }
     // Builds a duplicated crossing as the native world does: a copy of the crossing object with its crossbucks and pads,
     // each pad with the marker ID and track binding written when the crossing is placed.
-    sealed class Builder : ModObjectHost, ITrackPointLookup {
+    sealed class Builder : ModObjectHost, ITrackPoseScene {
         readonly Tree tree;
         public Builder(Tree tree) { this.tree = tree; }
         public override bool SupportsPads => true;
+        public TrackPose TrackPose(TrackAnchor anchor) => throw new NotSupportedException();
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
         public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
         public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
@@ -201,10 +182,10 @@ static class CrossingObjectMoveTests {
     // The inventory of the tree as the native inventory lists it: each crossing object, which its outliner node inspects,
     // each crossbuck and each pad. Where crossings share a path, the crossing object and its crossbucks carry their pad's
     // marker ID.
-    internal sealed class Inspection : ITargetedInspectionScene {
+    internal sealed class Inspection : FakeInspectionScene {
         readonly Tree tree;
         public Inspection(Tree tree) { this.tree = tree; }
-        public IEnumerable<string> MapIds => tree.MapIds;
+        public override IEnumerable<string> MapIds => tree.MapIds;
         string Shared(Node crossing) => tree.All.Count(n => n.IsCrossing && n.Path == crossing.Path) > 1 ? crossing.Kids.FirstOrDefault(k => k.Pad)?.PadId : null;
         public SceneObservation Of(Node n) {
             var at = Tree.World(n);
@@ -215,8 +196,9 @@ static class CrossingObjectMoveTests {
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
                 new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], CommandBand.PadOperations);
         }
-        public IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
-        public SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
+        public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
     }
     // Alarka Jct with its two crossbucks NW and SE of its bound pad, each with a post, and the three Old River Rd crossings.
     internal sealed class Fixture {
@@ -244,8 +226,8 @@ static class CrossingObjectMoveTests {
                 return crossing;
             }).ToArray();
             var builder = new Builder(Tree);
-            Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree)) { ModObjectWorld = builder, TrackLookup = builder };
-            Scene.Add(Crossing = new CrossingObjectScene(new Crossings(Tree), Capability.Unchecked, wholeMove ? new WholeMove(new Whole(Tree), Holds) : null));
+            Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree)) { ModObjectWorld = builder, Tracks = builder };
+            Scene.Add(Crossing = new CrossingObjectScene(new Crossings(Tree), Capability.Unchecked, wholeMove ? new WholeMove(Tree, Holds) : null));
             Scene.Add(new SceneObjects(Tree, Capability.Unchecked, Holds));
             Scene.Add(new ChildObjects(Tree, Holds));
             Scene.Add(new PadIds(Tree));

@@ -45,10 +45,11 @@ static class GizmoTests {
         internal PlacementGesture Begin() => new PlacementGesture(Engine, Session, Target, Inventory.Pin(Inventory.Entries[0]));
     }
     // A scene that can observe one object, counting what a gesture reads.
-    sealed class TargetedGizmoScene : Scene, IScene, IInspectionScene, ITargetedInspectionScene {
+    sealed class TargetedGizmoScene : Scene {
         public int Discoveries, Targeted;
-        IEnumerable<SceneObservation> IInspectionScene.Discover() { Discoveries++; return Discover(); }
-        public SceneObservation Observe(object handle, TargetIdentity identity) { Targeted++; return Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
+        public override IEnumerable<SceneObservation> Discover() { Discoveries++; return base.Discover(); }
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) { Targeted++; return base.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
     }
     // Dragging previews many placements. Each preview reads its target and never the whole scene; the gesture still refuses
     // a target that changed under it.

@@ -14,6 +14,7 @@ static class SelectionTests {
         public IEnumerable<string> MapIds => Maps;
         public readonly List<SelectionCandidate> Items = new List<SelectionCandidate>();
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Items.Where(c => c.Identity.Kind == kind);
+        public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
     }
     static void WorldPressKeepsItsOwner() {
         var shield = new WorldPickShield();
@@ -197,7 +198,7 @@ static class SelectionTests {
     }
     // A scene that can find one identity confirms without discovering every candidate, and still refuses a candidate
     // that changed, disappeared or became ambiguous.
-    sealed class FindingCandidates : ITargetedSelectionScene {
+    sealed class FindingCandidates : ISelectionScene {
         public IEnumerable<string> MapIds => new[] { "map" };
         public readonly List<SelectionCandidate> Items = new List<SelectionCandidate>();
         public int Discoveries, Finds;

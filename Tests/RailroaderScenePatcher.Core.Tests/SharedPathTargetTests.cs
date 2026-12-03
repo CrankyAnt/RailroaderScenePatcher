@@ -194,11 +194,6 @@ static class SharedPathTargetTests {
     }
     // The outliner shows the game's name with the sequence number for each object that shares its path and component;
     // the numbers follow where the game placed the objects, also after one of them moved, and the object keeps its path.
-    sealed class Listing : IInspectionScene {
-        public List<SceneObservation> Objects = new List<SceneObservation>();
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
     sealed class Places : RailroaderScenePatcher.IOutlinerScene {
         public string WorldKey => "shared paths";
         public IHierarchyNode Facts(SceneObservation entry) => null;
@@ -213,7 +208,7 @@ static class SharedPathTargetTests {
         new SceneObservation(new object(), new TargetIdentity("s", path, TargetKeys.MarkerComponent, TrackMarkerScene.Structure) { MarkerId = markerId }, "Generic track marker", true, new[] { x, 600, z }, new double[] { 0, 0, 0, 1 },
             new string[0], new string[0], new string[0], "Placement", gamePosition: game ?? new[] { x, z });
     static void OutlinerNumbersObjectsThatShareAPath() {
-        var listing = new Listing();
+        var listing = new FakeInspectionScene();
         // The Alarka end sign moved by this mod far north: its number stays where the game placed it.
         var alarkaEnd = Marker(Shared, 1800, 9000, new[] { 2286.0, -1678 }, "Mab1");
         var junction = Marker(Shared, 1859, 775, markerId: "Mab2");

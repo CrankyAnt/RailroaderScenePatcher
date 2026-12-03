@@ -38,7 +38,7 @@ namespace RailroaderScenePatcher {
         }
     }
 
-    internal sealed class SpatialSelectionScene : ITargetedSelectionScene {
+    internal sealed class SpatialSelectionScene : ISelectionScene {
         readonly IInspectionScene inventory;
         // The entries of the inventory snapshot, or null. With them the scene objects offered for a choice are the
         // snapshot's observations and no discovery runs for a choice; confirming reads the chosen object itself.
@@ -48,10 +48,10 @@ namespace RailroaderScenePatcher {
         // objects at one path are both returned and an object that is gone or no longer observed is not. A scene that
         // cannot observe one object, and a track identity, read every candidate of the kind.
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
-            if (identity.Kind != SelectionKind.SceneObject || !(inventory is ITargetedInspectionScene targeted)) return Discover(identity.Kind);
+            if (identity.Kind != SelectionKind.SceneObject || !inventory.CanObserveSingle) return Discover(identity.Kind);
             var found = new List<SelectionCandidate>();
             foreach (var target in SceneHierarchy.LoadedAt(identity.Target.Scene, identity.Target.Path)) {
-                var observation = targeted.Observe(target, identity.Target);
+                var observation = inventory.Observe(target, identity.Target);
                 if (observation != null) found.Add(Observe(observation).Choice);
             }
             return found;

@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher {
     // below it moves with its transform, and the crossing pads, the whistle signs and the detection spans are put
     // back where they stood (Stays). A detection span reads its two track locations and never its transform
     // (Track.TrackSpan), and a crossing pad is generated along its marker's track location, so neither follows a move.
-    internal sealed class CrossingDeviceWorld : IWholeMoveWorld, IFrameWorld, IPartMembershipWorld {
+    internal sealed class CrossingDeviceWorld : IGroupWorld {
         static readonly string[] keys = CrossingAccess.EquipmentKeys;
         // Why the capability cannot run on this game build, or null. Checked once: a missing member fails the adapter
         // with its name, not a scene edit.
@@ -261,6 +261,10 @@ namespace RailroaderScenePatcher {
         // A controller stands in no frame of its own; in a duplicated crossing its mod object is the frame it counts from.
         public object FrameAbove(object handle) => null;
         public object ModObjectOf(object handle) => GroupWorld.ModObjectAt(handle as GameObject);
+        public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) => Array.Empty<CrossbuckPadIdentity>();
+        public string GroupActivityRefusal(object group) => null;
+        public object MarkerGroup(object target) => null;
+        public Placement MarkerParentPlacement(object target) => null;
         public Placement PlacementOf(object handle) => GroupWorld.MapPlacement(handle as GameObject ?? throw new InvalidOperationException("The object no longer exists"));
     }
 }

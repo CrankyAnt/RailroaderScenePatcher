@@ -238,14 +238,9 @@ Wilmot | Wilmot Station | Group | Station building";
     static SceneObservation Entry(string path, string category = null, string subcategory = null, string groupPath = null, string only = null, string family = SceneObjectRules.Family, string[] dependencies = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", path, "UnityEngine.Transform"), groupPath != null && family == SceneObjectRules.Family ? SceneObjectRules.ChildFamily : family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], dependencies ?? new string[0], new string[0], only ?? "Placement", inspectionOnly: only, groupPath: groupPath, category: category, subcategory: subcategory);
-    sealed class Inventory : IInspectionScene {
-        public List<SceneObservation> Objects = new List<SceneObservation>();
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-    }
     static void OutlinerNestsGroupsAndParts() {
         const string Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer";
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         scene.Objects.AddRange(new[] {
             Entry(Dealer + "/Bent/Beams", groupPath: Dealer),
             Entry(Bryson + "Bridge 1", "Bridge", "Rail bridges", only: "not yet supported"),
@@ -327,7 +322,7 @@ Wilmot | Wilmot Station | Group | Station building";
 
     static void SelectGroupFindsTheGroup() {
         const string Dealer = "World/Large Scenery/Bryson/Bryson Coal Dealer";
-        var scene = new Inventory();
+        var scene = new FakeInspectionScene();
         var group = Entry(Dealer, "Industry building"); var part = Entry(Dealer + "/Heap", groupPath: Dealer); var sign = Entry("World/Sign", family: "Generic track marker");
         scene.Objects.AddRange(new[] { part, group, sign });
         var inventory = new SceneInventory(scene); inventory.Refresh();

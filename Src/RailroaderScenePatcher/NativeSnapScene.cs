@@ -11,6 +11,7 @@ namespace RailroaderScenePatcher {
         internal NativeSnapScene(IInspectionScene inventory) { selection = new SpatialSelectionScene(inventory); }
         public IEnumerable<string> MapIds => selection.MapIds;
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => selection.Discover(kind);
+        public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => selection.Find(identity);
         public IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind) {
             foreach (var item in selection.Scan(kind)) {
                 var points = kind == SelectionKind.TrackSegment ? item.ControlPoints : item.Points;

@@ -62,7 +62,7 @@ static class RoadBridgeTests {
         Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) == "Road bridges use fixed placement. They don't support track-following placement."
             && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
             "The road bridge refuses track following: " + SceneObjectRules.FollowingRefusal(BridgeKind.Road));
-        var f = new Span(); var scene = f.Scene(); scene.Tracks = new FixedTrack();
+        var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, new[] { 0.0, 0, 0, 1 }));
         string Follow(string id, string path, string structure) =>
             "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}," +
             "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
@@ -74,8 +74,6 @@ static class RoadBridgeTests {
             && SupportedEdits.ModeBlock(roadEdits, CommandBand.NumericMode, true) == null && SupportedEdits.ModeBlock(roadEdits, CommandBand.GizmoMode, true) == null,
             "Follow is unavailable for a road bridge with the reason; Numeric and Gizmo stay: " + SupportedEdits.ModeBlock(roadEdits, CommandBand.FollowMode, true));
     }
-    sealed class FixedTrack : ITrackPoseScene { public TrackPose TrackPose(TrackAnchor anchor) => new TrackPose(new[] { 3000.0, 530, 4300 }, new[] { 0.0, 0, 0, 1 }); }
-
     // The Object tab reads from the inventory that a group is a road bridge: the bridge's own entry, and for a part the
     // entry of its group. A bridge without a mask line, as one whose mask component is disabled, names no terrain.
     static void UseInGameReadsTheRoadBridgeSubgroup() {

@@ -33,26 +33,24 @@ static class MarkerGroupTests {
     // The group world of the base map. A track marker below a group is a transform below its root, as in the game: a
     // placement of the root carries it, and nothing else about it changes. Its serialized location and its
     // registration are the marker world's.
-    sealed class Groups : FakeGroupWorld, ITrackMarkerGroupWorld {
+    sealed class Groups : FakeGroupWorld {
         public readonly Dictionary<FakeGroup, List<FakeMarker>> MarkersBelow = new Dictionary<FakeGroup, List<FakeMarker>>();
-        public object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => pair.Value.Contains(target as FakeMarker)).Key;
-        public Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
+        public override object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => pair.Value.Contains(target as FakeMarker)).Key;
+        public override Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
         public override IReadOnlyList<double> Anchor(object target) =>
             target is FakeMarker ? PlacementOf(target).Position : base.Anchor(target);
-        public object FrameAbove(object target) => null;
-        public object ModObjectOf(object target) => null;
-        public Placement PlacementOf(object target) => target is FakeMarker marker
+        public override Placement PlacementOf(object target) => target is FakeMarker marker
             ? new Placement(new[] { marker.Position[0] + Origin, marker.Position[1], marker.Position[2] }, marker.Rotation)
             : Observe(target).Root.Placement;
-        public new void SetPartPlacement(object target, Placement placement) {
+        public override void SetPartPlacement(object target, Placement placement) {
             if (!(target is FakeMarker marker)) { base.SetPartPlacement(target, placement); return; }
             marker.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] };
             marker.Rotation = placement.Rotation;
         }
         // A marker stands below its group, as a transform below the root does.
-        public new bool Below(object target, object above) => target is FakeMarker marker ? above is FakeGroup group && MarkersBelow.TryGetValue(group, out var markers) && markers.Contains(marker) : base.Below(target, above);
-        public new bool Alive(object handle) => handle is FakeMarker marker ? MarkersBelow.Values.Any(markers => markers.Contains(marker)) : base.Alive(handle);
-        public new void SetPlacement(object target, Placement placement) {
+        public override bool Below(object target, object above) => target is FakeMarker marker ? above is FakeGroup group && MarkersBelow.TryGetValue(group, out var markers) && markers.Contains(marker) : base.Below(target, above);
+        public override bool Alive(object handle) => handle is FakeMarker marker ? MarkersBelow.Values.Any(markers => markers.Contains(marker)) : base.Alive(handle);
+        public override void SetPlacement(object target, Placement placement) {
             var group = (FakeGroup)target;
             var before = Observe(group).Root.Placement;
             base.SetPlacement(target, placement);

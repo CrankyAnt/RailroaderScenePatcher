@@ -30,9 +30,18 @@ namespace RailroaderScenePatcher.Core {
         public override Placement Recorded(object target, Placement inMap) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler recorded ? recorded.Recorded(target, inMap) : inMap;
         public override Placement InMap(object target, Placement recorded) => target != null && owners.TryGetValue(target, out var owner) && owner is SceneTargetHandler placed ? placed.InMap(target, recorded) : recorded;
         // The observation of one object, when the inspection source can make it.
-        public SceneObservation Observe(object handle, TargetIdentity identity) {
-            return inspection is ITargetedInspectionScene targeted ? targeted.Observe(handle, identity) : inspection?.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
-        }
+        public bool CanObserveSingle => true;
+        public SceneObservation Observe(object handle, TargetIdentity identity) =>
+            inspection == null ? null
+            : inspection.CanObserveSingle ? inspection.Observe(handle, identity)
+            : inspection.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
+        public IEnumerable<SceneObservation> DiscoverInSteps() => inspection == null ? Enumerable.Empty<SceneObservation>() : inspection.DiscoverInSteps();
+        public bool CanObserveRelated => inspection?.CanObserveRelated == true;
+        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => inspection?.ObserveRelated(handle, identity);
+        public bool Present(object handle) => inspection?.Present(handle) == true;
+        public IEnumerable<string> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<string>();
+        public bool SupportsHolders => inspection?.SupportsHolders == true;
+        public object HolderOf(object handle) => inspection?.HolderOf(handle);
         // Supplied by the host: whether the object still exists at the identity's scene and path.
         public Func<object, TargetIdentity, bool> Live { get; set; }
         public override bool HasLiveness => true;
@@ -60,10 +69,8 @@ namespace RailroaderScenePatcher.Core {
         public SceneCapabilities(Func<IEnumerable<string>> mapIds, IInspectionScene inspection = null) {
             this.mapIds = mapIds ?? throw new ArgumentNullException(nameof(mapIds)); this.inspection = inspection;
         }
-        // The native track graph, for track-following placement of any capability's objects. Null leaves the mode unavailable.
+        // The native track graph, for track-following placement and map-point lookup. Null leaves them unavailable.
         public ITrackPoseScene Tracks { get; set; }
-        // The game's lookup from a map position to the track; without one no track is found.
-        public ITrackPointLookup TrackLookup { get; set; }
         public void Add(IScene capability) { capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability))); }
         internal SceneTargetHandler MastCapability => capabilities.OfType<SceneTargetHandler>().FirstOrDefault(capability => capability.HandlesMasts);
         // Records a capability whose required game functions are missing. Targets naming its structure fail with the reason.

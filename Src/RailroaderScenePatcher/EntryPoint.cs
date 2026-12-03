@@ -371,7 +371,7 @@ namespace RailroaderScenePatcher {
                     capabilities.AddUnavailable(ExistingEquipmentScene.BellStructure, PatcherLog.Reason(e, useBaseException: true));
                     PatcherLog.Debug("The patcher couldn't prepare to change existing crossing equipment: " + PatcherLog.Reason(e, useBaseException: true));
                 }
-                try { capabilities.Tracks = trackPoses = new NativeTrackPoses(); capabilities.TrackLookup = trackPoses; }
+                try { capabilities.Tracks = trackPoses = new NativeTrackPoses(); }
                 catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare to place objects along tracks: " + PatcherLog.Reason(e, useBaseException: true)); }
                 PatcherLog.Debug("Finished checking which changes the patcher can make in game version " + Application.version + ".");
                 ApplyScenePatchFiles();

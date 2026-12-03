@@ -63,11 +63,7 @@ namespace RailroaderScenePatcher.Core {
     public interface ISelectionScene {
         IEnumerable<string> MapIds { get; }
         IEnumerable<SelectionCandidate> Discover(SelectionKind kind);
-    }
-    // A selection scene that can read the current candidates of one identity without discovering every candidate of
-    // its kind. Confirmation asks whether an identity still resolves to exactly the candidate that was offered; Find
-    // returns every current candidate of that identity, read now, so the answer is the one a discovery would give.
-    public interface ITargetedSelectionScene : ISelectionScene {
+        // Reads current candidates of one identity without discovering every candidate of its kind when supported.
         IEnumerable<SelectionCandidate> Find(SelectionIdentity identity);
     }
 
@@ -203,7 +199,7 @@ namespace RailroaderScenePatcher.Core {
         // the refusal.
         string Difference(SelectionCandidate candidate, out bool shared) {
             shared = false;
-            var current = (scene is ITargetedSelectionScene targeted ? targeted.Find(candidate.Identity) : scene.Discover(candidate.Identity.Kind)).ToArray();
+            var current = scene.Find(candidate.Identity).ToArray();
             var matches = current.Where(c => c.Identity.Equals(candidate.Identity)).Take(2).ToArray();
             if (matches.Length == 1 && candidate.Matches(matches[0])) return null;
             if (matches.Length > 1) { shared = true; return "several candidates share its identity"; }
@@ -212,10 +208,8 @@ namespace RailroaderScenePatcher.Core {
         }
 
         // Whether the candidate itself, by handle and observed values, is still among the objects of its identity.
-        bool StillOffered(SelectionCandidate candidate) {
-            var current = scene is ITargetedSelectionScene targeted ? targeted.Find(candidate.Identity) : scene.Discover(candidate.Identity.Kind);
-            return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle) && candidate.Matches(c));
-        }
+        bool StillOffered(SelectionCandidate candidate) =>
+            scene.Find(candidate.Identity).Any(c => ReferenceEquals(c.Handle, candidate.Handle) && candidate.Matches(c));
 
         bool Refuse(string problem) {
             Offers = Array.Empty<SelectionCandidate>();

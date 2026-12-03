@@ -13,23 +13,15 @@ static class EmptyListReasonTests {
     static void Check(bool value, string message) { if (!value) throw new Exception("Empty list reason: " + message); }
 
     const string Runtime = SceneObjectRules.RuntimeObject;
-    // A scene that supplies its listed objects and, for every scene object it checked, null when it lists it or the
-    // reason it leaves it out.
-    sealed class Scene : IInspectionScene, ICheckedObjectsScene {
-        public readonly List<SceneObservation> Objects = new List<SceneObservation>();
-        public readonly List<string> Checks = new List<string>();
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IEnumerable<SceneObservation> Discover() => Objects;
-        public IEnumerable<string> CheckedObjects() => Checks;
-    }
+    static FakeInspectionScene CheckedScene() => new FakeInspectionScene { Checks = new List<string>() };
     static SceneObservation Entry(string path) =>
         new SceneObservation(new object(), new TargetIdentity("scene", path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 },
             new string[0], new string[0], new string[0], "Placement", category: SceneObjectCategories.Unclassified);
-    static SceneInventory Inventory(Scene scene) { var inventory = new SceneInventory(scene); inventory.Refresh(); return inventory; }
+    static SceneInventory Inventory(FakeInspectionScene scene) { var inventory = new SceneInventory(scene); inventory.Refresh(); return inventory; }
 
     internal static void Run() {
         // Everett: every checked scene object is created by the game while it runs, and none is listed.
-        var everett = new Scene();
+        var everett = CheckedScene();
         everett.Checks.AddRange(Enumerable.Repeat(Runtime, 465));
         var everettInventory = Inventory(everett);
         Check(everettInventory.CheckedCount == 465 && everettInventory.UnlistedReasons.Count == 465 && everettInventory.UnlistedReasons.All(r => r == Runtime),
@@ -39,14 +31,14 @@ static class EmptyListReasonTests {
             "an inventory whose checked objects are all created by the game while it runs states the reason (got " + (reason ?? "null") + ")");
 
         // One listed object: the list is not empty, so no reason.
-        var oneListed = new Scene();
+        var oneListed = CheckedScene();
         oneListed.Objects.Add(Entry("World/Large Scenery/Town/Shed"));
         oneListed.Checks.Add(null);
         oneListed.Checks.AddRange(Enumerable.Repeat(Runtime, 20));
         Check(InventoryPresentationState.EmptyListReason(Inventory(oneListed)) == null, "an inventory with one listed object states no reason");
 
         // No listed object, and one checked object is left out for another reason: the current empty list stays.
-        var otherReason = new Scene();
+        var otherReason = CheckedScene();
         otherReason.Checks.AddRange(Enumerable.Repeat(Runtime, 20));
         otherReason.Checks.Add(SceneObjectRules.MapLabel);
         var otherInventory = Inventory(otherReason);
@@ -54,11 +46,11 @@ static class EmptyListReasonTests {
         Check(InventoryPresentationState.EmptyListReason(otherInventory) == null, "an inventory whose unlisted objects have another reason states no reason");
 
         // A scene that checked nothing, or that does not report its checks, states no reason either.
-        Check(InventoryPresentationState.EmptyListReason(Inventory(new Scene())) == null, "an inventory that checked no scene object states no reason");
+        Check(InventoryPresentationState.EmptyListReason(Inventory(CheckedScene())) == null, "an inventory that checked no scene object states no reason");
         Check(InventoryPresentationState.EmptyListReason(null) == null, "no inventory states no reason");
 
         // A search or a filter that matches nothing on a map with listed objects keeps the count line "0 of N objects".
-        var listed = new Scene();
+        var listed = CheckedScene();
         listed.Objects.Add(Entry("World/Large Scenery/Town/Shed"));
         listed.Objects.Add(Entry("World/Large Scenery/Town/Barn"));
         listed.Checks.AddRange(new string[] { null, null, Runtime });

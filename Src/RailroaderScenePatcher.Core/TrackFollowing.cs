@@ -60,13 +60,9 @@ namespace RailroaderScenePatcher.Core {
         internal static bool Same(TrackFollowing a, TrackFollowing b) =>
             a == null ? b == null : b != null && TrackAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
     }
-    // A scene that reports native track poses for track-following placement. Throws when the anchor does not resolve uniquely.
+    // A scene that reports native track poses and nearest track locations from map positions.
     public interface ITrackPoseScene {
         TrackPose TrackPose(TrackAnchor anchor);
-    }
-    // The game's own lookup from a map position to the track: the track location nearest to the position within the
-    // radius the native map editor reprojects a track-anchored object with, or null when no track lies within it.
-    public interface ITrackPointLookup {
         TrackLocation TrackAt(double[] position);
     }
     // Quaternions in x, y, z, w order, as the game stores them.

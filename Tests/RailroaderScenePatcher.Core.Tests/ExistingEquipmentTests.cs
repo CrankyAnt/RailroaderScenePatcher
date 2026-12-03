@@ -31,7 +31,7 @@ static class ExistingEquipmentTests {
     static readonly double[] Near1 = { 1090, 10, 26 }, Far = { 1400, 10, 20 }, Quarter = Turn.Yaw(90);
 
     // The crossing stands at map 1100, 10, 20. Its culler has a 30 m sphere and lists the object above each mast.
-    internal sealed class Fixture : IRelatedInspectionScene {
+    internal sealed class Fixture : FakeInspectionScene {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public FakeGroup Controller;
         public FakePart Outer1, Mast1, Gate1, Outer2, Mast2, Bell;
@@ -70,17 +70,19 @@ static class ExistingEquipmentTests {
             World.Native.Unloading = false;
             Build();
         }
-        public IEnumerable<string> MapIds => World.Maps;
-        public IEnumerable<SceneObservation> Discover() => World.PartsAt.Select(pair => Of(pair.Value[0]));
+        public override IEnumerable<string> MapIds => World.Maps;
+        public override IEnumerable<SceneObservation> Discover() => World.PartsAt.Select(pair => Of(pair.Value[0]));
         SceneObservation Of(object handle) {
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key;
             var bell = part == Bell;
             return new SceneObservation(part, new TargetIdentity(SceneName, path, bell ? ExistingEquipmentScene.BellComponent : ExistingEquipmentScene.MastComponent, bell ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure),
                 bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "equipment");
         }
-        public SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
-        public bool Present(object handle) => true;
+        public override bool CanObserveSingle => true;
+        public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
+        public override bool CanObserveRelated => true;
+        public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
+        public override bool Present(object handle) => true;
         public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
     }
     static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
@@ -314,10 +316,9 @@ static class ExistingEquipmentTests {
     }
 
     // Track-following placement does not apply to existing equipment: a file that asks for it is refused before mutation.
-    sealed class AnyTrack : ITrackPoseScene { public TrackPose TrackPose(TrackAnchor anchor) => new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }); }
     static void TrackFollowingPlacementIsRefused() {
         // The track resolves, so the refusal is the capability's and not a missing track graph.
-        var f = new Fixture(); f.Scene.Tracks = new AnyTrack();
+        var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
         string Follow(string id, string path, string component, string structure) =>
             "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + component + "\",\"structure\":\"" + structure + "\"}," +
             "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";

@@ -35,6 +35,7 @@ static class SnapTests {
             return Items.Where(g => g.Candidate.Identity.Kind == kind);
         }
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => DiscoverSnapTargets(kind).Select(g => g.Candidate);
+        public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
     }
     sealed class World {
         public readonly SnapObjects Scene = new SnapObjects();

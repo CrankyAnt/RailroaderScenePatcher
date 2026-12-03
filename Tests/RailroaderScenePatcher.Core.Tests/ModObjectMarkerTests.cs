@@ -30,9 +30,9 @@ static class ModObjectMarkerTests {
     static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedLength) % n; }
 
     // The game's lookup from a map position to a track location: the location given for a position near enough, else none.
-    sealed class TrackLookup : ITrackPointLookup {
+    sealed class TrackLookup : FakeTrackPoses {
         public readonly List<(double[] At, TrackLocation Location)> Tracks = new List<(double[], TrackLocation)>();
-        public TrackLocation TrackAt(double[] position) =>
+        public override TrackLocation TrackAt(double[] position) =>
             Tracks.Where(t => Math.Abs(t.At[0] - position[0]) < 25 && Math.Abs(t.At[2] - position[2]) < 25).Select(t => t.Location).FirstOrDefault();
     }
     // Builds a mod object from a source marker as the native world does: a copy below an inactive holder takes its
@@ -104,7 +104,7 @@ static class ModObjectMarkerTests {
             if (Markers is FakeMilepostWorld posts) foreach (var m in new[] { Source, Twin }) posts.Posts[m] = new FakeMilepostWorld.Post { Mileage = 47, Text = "47", Rendered = "47" };
             foreach (var m in (original ? new[] { Source, Other, Twin } : new[] { Other, Twin })) { Markers.Load(m); Markers.Relative(m); }
             Markers.MapObjects.Add("water-tower-1");
-            Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), TrackLookup = Lookup };
+            Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), Tracks = Lookup };
             Scene.Add(milepost ? (IScene)new MilepostScene((FakeMilepostWorld)Markers, ((FakeMilepostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
             Engine = new PatchEngine(Scene);
             if (original) { Builder.Builds[Source] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(Path, Source)); }

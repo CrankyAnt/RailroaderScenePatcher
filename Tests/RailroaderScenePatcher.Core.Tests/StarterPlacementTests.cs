@@ -75,11 +75,10 @@ static class StarterPlacementTests {
 
     // A discovery over the controlled setup: every marker with its own activity and binding, observed the way the
     // inventory observes a marker, in the family the setups give it.
-    sealed class SetupScene : IInspectionScene {
-        public IEnumerable<string> MapIds => new[] { "map" };
+    sealed class SetupScene : FakeInspectionScene {
         public readonly List<KeyValuePair<Marker, object[]>> Markers = new List<KeyValuePair<Marker, object[]>>();
         public StarterSetups Setups;
-        public IEnumerable<SceneObservation> Discover() {
+        public override IEnumerable<SceneObservation> Discover() {
             foreach (var pair in Markers) {
                 var marker = pair.Key; var enabled = (bool)pair.Value[0]; var segment = (string)pair.Value[1]; var resolves = (bool?)pair.Value[2];
                 var family = Setups.Family(marker, "Generic track marker");

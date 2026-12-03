@@ -20,7 +20,10 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher {
     // Reads serialized bindings and direct references, never binding/cache getters or TryApply.
-    internal sealed class NativeInventory : ISteppedInspectionScene, IRelatedInspectionScene, ICheckedObjectsScene, IHolderScene {
+    internal sealed class NativeInventory : IInspectionScene {
+        public bool CanObserveSingle => true;
+        public bool CanObserveRelated => true;
+        public bool SupportsHolders => true;
         // The scene object rule's checks, for the window's reason on a map where it lists nothing. A failed read reports
         // no checks, so the window keeps its list.
         public IEnumerable<string> CheckedObjects() {

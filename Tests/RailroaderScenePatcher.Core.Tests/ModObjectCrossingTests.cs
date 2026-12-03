@@ -25,22 +25,15 @@ static class ModObjectCrossingTests {
     static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedLength) % n; }
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtNewSiding = { 5200, 14, 5900 };
     static readonly BaseMapFixture Map = new BaseMapFixture();
-    sealed class TrackLookup : ITrackPointLookup {
-        public TrackLocation TrackAt(double[] position) {
-            if (position.SequenceEqual(AtNewSiding)) return new TrackLocation("S9sc", "a", 20);
-            if (position.SequenceEqual(new double[] { 5204, 14, 5900 })) return new TrackLocation("Nnew", "a", 40);
-            if (position.SequenceEqual(new double[] { 5208, 14, 5900 })) return new TrackLocation("Sother", "a", 60);
-            return null;
-        }
+    static TrackLocation TrackAt(double[] position) {
+        if (position.SequenceEqual(AtNewSiding)) return new TrackLocation("S9sc", "a", 20);
+        if (position.SequenceEqual(new double[] { 5204, 14, 5900 })) return new TrackLocation("Nnew", "a", 40);
+        if (position.SequenceEqual(new double[] { 5208, 14, 5900 })) return new TrackLocation("Sother", "a", 60);
+        return null;
     }
     static void InFixture(string path, string family) =>
         Assert(Map.Objects.Count(o => o.Listed && o.Path == path && o.Family == family) == 1, "The base map fixture lists " + path + " once as a " + family);
 
-    // The crossing world and the pad world tell their mod objects apart, as the native worlds do by the objects built.
-    sealed class Crossings : FakeCrossingWorld, IModObjectCrossings {
-        public readonly HashSet<object> Made = new HashSet<object>();
-        public bool IsModObject(object controller) => Made.Contains(controller);
-    }
     // A crossing without signals: the crossing object with the names of its crossbucks. Its pads stand in the pad world.
     sealed class FakeCrossingObject { public double[] Position = { 1620, 9, 1211 }, Rotation = { 0, 0, 0, 1 }; public List<string> Crossbucks = new List<string>(); }
     sealed class CrossingObjects : ICrossingObjectWorld {
@@ -132,7 +125,7 @@ static class ModObjectCrossingTests {
     }
     // One loaded world: the crossing with two native circuits, on segments Sold and Sother, and its three pads on Sjdl.
     sealed class World {
-        public readonly Crossings Crossings = new Crossings();
+        public readonly FakeCrossingWorld Crossings = new FakeCrossingWorld();
         public readonly FakePadWorld Pads = new FakePadWorld();
         public readonly FakeCrossing Source = new FakeCrossing { Position = new double[] { 4387, 12, 5379 } };
         public readonly Dictionary<object, List<KeyValuePair<string, FakeMarker>>> PadsOf = new Dictionary<object, List<KeyValuePair<string, FakeMarker>>>();
@@ -170,7 +163,7 @@ static class ModObjectCrossingTests {
             Unprotected = new CrossingObjects(this);
             Hold(AlarkaPath, Alarka, "Malk", 5);
             for (var i = 0; i < OldRiver.Length; i++) Hold(OldRiverPath, OldRiver[i], "Mold" + (i + 1), 20 + 10 * i);
-            var scene = new SceneCapabilities(() => Crossings.MapIds) { ModObjectWorld = Builder = new Builder(this), TrackLookup = new TrackLookup() };
+            var scene = new SceneCapabilities(() => Crossings.MapIds) { ModObjectWorld = Builder = new Builder(this), Tracks = new FakeTrackPoses(TrackAt) };
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
             scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked));
             scene.Add(new CrossingPadScene(Pads, Capability.Unchecked));
@@ -547,13 +540,7 @@ static class ModObjectCrossingTests {
 
     // The inventory as the native discovery lists it: a crossing object is no observation of its own, its crossbucks
     // and its pads are, and each pad names the object it stands in.
-    sealed class Listed : IInspectionScene, IHolderScene {
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public readonly List<SceneObservation> Objects = new List<SceneObservation>();
-        public readonly Dictionary<object, object> Holders = new Dictionary<object, object>();
-        public IEnumerable<SceneObservation> Discover() => Objects;
-        public object HolderOf(object handle) => Holders.TryGetValue(handle, out var holder) ? holder : null;
-    }
+    static FakeInspectionScene ListedScene() => new FakeInspectionScene { Holders = new Dictionary<object, object>() };
     // The loaded crossing objects as Resolve finds them: each with the marker IDs of the pads directly in it.
     sealed class Standing : ICrossingObjectWorld {
         public readonly Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
@@ -571,7 +558,7 @@ static class ModObjectCrossingTests {
         new double[] { 0, 0, 0 }, Upright, new[] { SceneObservation.MarkerIdLine + markerId + "; type=Generic" }, new string[0], new string[0], "Fixed placement");
     // Puts one crossing object at the path into the inventory and, unless inWorld is false, into the world Resolve
     // reads: its crossbucks, each with the pad marker ID the native rule gives it, and a pad in it for each marker ID.
-    static void Stand(Listed listed, Standing world, string path, string[] padIds, int crossbucks = 2, string crossbuckPadId = null, bool inWorld = true) {
+    static void Stand(FakeInspectionScene listed, Standing world, string path, string[] padIds, int crossbucks = 2, string crossbuckPadId = null, bool inWorld = true) {
         var crossing = new object();
         if (inWorld) {
             if (!world.Objects.TryGetValue(path, out var at)) world.Objects[path] = at = new List<object>();
@@ -586,7 +573,7 @@ static class ModObjectCrossingTests {
         return "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"crossing\":{\"target\":" + json.ToString(Newtonsoft.Json.Formatting.None) + ",\"dependsOn\":[]}}}";
     }
     // Session details and the engine count the same crossing objects for the target.
-    static void Agrees(Listed listed, Standing world, TargetIdentity target, int expected, string situation) {
+    static void Agrees(FakeInspectionScene listed, Standing world, TargetIdentity target, int expected, string situation) {
         var inventory = new SceneInventory(listed); inventory.Refresh();
         var status = inventory.InspectScenePatchFile(ScenePatchFile(target)).Single();
         var resolved = new CrossingObjectScene(world, Capability.Unchecked).Resolve(target).Count;
@@ -608,7 +595,7 @@ static class ModObjectCrossingTests {
         Assert(placed.Applied, "The crossing is duplicated: " + placed.Error);
         session.BeginSave(); session.CompleteNativeSave();
         var copy = placed.Target.Path;
-        var listed = new Listed(); var standing = new Standing();
+        var listed = ListedScene(); var standing = new Standing();
         Stand(listed, standing, AlarkaPath, new[] { "Malk" });
         Stand(listed, standing, copy, new[] { Draw(0) });
         var inventory = new SceneInventory(listed); inventory.Refresh();
@@ -618,28 +605,28 @@ static class ModObjectCrossingTests {
         Agrees(listed, standing, placed.Target, 1, "The copy");
         Agrees(listed, standing, CrossingObjectScene.Identity(Scene, AlarkaPath, "Malk"), 1, "A pad marker ID at a path of its own");
         Agrees(listed, standing, CrossingObjectScene.Identity(Scene, AlarkaPath, "Mgone"), 0, "A pad marker ID no pad holds");
-        var elsewhere = new Listed();
+        var elsewhere = ListedScene();
         var moved = "World/Roads Elsewhere/" + copy.Substring(copy.LastIndexOf('/') + 1);
         Stand(elsewhere, new Standing(), moved, new[] { Draw(0) });
         var built = new SceneInventory(elsewhere); built.Refresh();
         Assert(built.InspectScenePatchFile(store.Patch).Single().MatchCount == 1, "A copy that stands at another parent matches by its mark: " + Status(built));
-        var padless = new Listed(); var padlessWorld = new Standing();
+        var padless = ListedScene(); var padlessWorld = new Standing();
         Stand(padless, padlessWorld, copy, new string[0]);
         Agrees(padless, padlessWorld, placed.Target, 1, "A mod object without a pad");
         Agrees(padless, padlessWorld, CrossingObjectScene.Identity(Scene, copy, Draw(0)), 0, "A pad marker ID in a mod object without a pad");
-        var gone = new SceneInventory(new Listed()); gone.Refresh();
+        var gone = new SceneInventory(ListedScene()); gone.Refresh();
         definition = gone.InspectScenePatchFile(store.Patch).Single();
         Assert(definition.MatchCount == 0 && definition.Problems.Contains("Target is missing or has no inspection adapter"), "Without the copy's rows it matches none: " + Status(gone));
-        var noPad = new Listed(); var noPadWorld = new Standing();
+        var noPad = ListedScene(); var noPadWorld = new Standing();
         Stand(noPad, noPadWorld, AlarkaPath, new string[0], inWorld: false);
         Agrees(noPad, noPadWorld, CrossingObjectScene.Identity(Scene, AlarkaPath), 0, "Crossbucks without a pad outside a mod object");
-        var shared = new Listed(); var sharedWorld = new Standing();
+        var shared = ListedScene(); var sharedWorld = new Standing();
         Stand(shared, sharedWorld, OldRiverPath, new[] { "Mold1" }, crossbuckPadId: "Mold1");
         Stand(shared, sharedWorld, OldRiverPath, new[] { "Mold2", "Mold3" });
         Agrees(shared, sharedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath), 2, "A shared path with a crossing of two pad IDs");
         Agrees(shared, sharedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold3"), 1, "The second pad ID of a crossing");
         Agrees(shared, sharedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold1"), 1, "The pad ID of a crossing at a shared path");
-        var unnamed = new Listed(); var unnamedWorld = new Standing();
+        var unnamed = ListedScene(); var unnamedWorld = new Standing();
         Stand(unnamed, unnamedWorld, OldRiverPath, new[] { "Mold1" }, crossbucks: 1);
         Stand(unnamed, unnamedWorld, OldRiverPath, new[] { "Mold2" }, crossbucks: 0);
         Agrees(unnamed, unnamedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath), 2, "A shared path whose crossbucks carry no pad marker ID");

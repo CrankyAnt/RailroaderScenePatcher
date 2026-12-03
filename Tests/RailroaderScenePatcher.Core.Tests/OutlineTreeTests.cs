@@ -16,18 +16,11 @@ static class OutlineTreeTests {
     static IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
     static string Shape(IEnumerable<OutlineNode> nodes) => String.Join(" ", nodes.Select(n => n.Label + (n.Children.Count == 0 ? "" : "{" + Shape(n.Children) + "}")));
     static bool IsPlaceFolder(OutlineNode node) => node.Row == null && node.Key.Substring(node.Key.LastIndexOf('/') + 1).StartsWith(OutlineTree.PlaceKey, StringComparison.Ordinal);
-    sealed class FixtureInventory : IInspectionScene {
-        readonly IReadOnlyList<SceneObservation> entries;
-        internal FixtureInventory(IReadOnlyList<SceneObservation> entries) { this.entries = entries; }
-        public IEnumerable<string> MapIds => new[] { "base map" };
-        public IEnumerable<SceneObservation> Discover() => entries;
-    }
-
     public static void Run() {
         Order();
         var map = new BaseMapFixture();
         var entries = map.Observations(out var source);
-        var inventory = new SceneInventory(new FixtureInventory(entries));
+        var inventory = new SceneInventory(new FakeInspectionScene(entries, "base map"));
         inventory.Refresh();
         OutlinerGrouping.InvalidatePlaces();
         OutlinerGrouping.Scene = map.Scene(source);

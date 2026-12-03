@@ -56,11 +56,6 @@ namespace RailroaderScenePatcher.Core {
         public virtual void Name(object modObject, string name) => throw new InvalidOperationException(ModObjects.NamesUnavailable);
         public virtual string NameOf(object modObject) => null;
     }
-    // A crossing world that tells the mod objects among its controllers apart: a duplicated crossing starts without a
-    // circuit and stands where its modification places it.
-    public interface IModObjectCrossings {
-        bool IsModObject(object controller);
-    }
     // A loaded object that can stand in for a missing original, with the hierarchy path the log names it by.
     public sealed class SourceInstance {
         public SourceInstance(string path, object handle) { Path = path; Handle = handle; }

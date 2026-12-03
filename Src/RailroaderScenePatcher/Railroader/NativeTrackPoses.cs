@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher {
     // graph's position and rotation at that distance from the named end; its forward axis points away from that end
     // along the segment. An endpoint uses the node's own position and rotation. Segment and node IDs are keys of the
     // graph's lookups, so an anchor is unique or missing.
-    internal sealed class NativeTrackPoses : ITrackPoseScene, ITrackPointLookup, ISegmentGeometry {
+    internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry {
         internal static ReferenceStatus AnchorStatus(TrackAnchor anchor) {
             if (anchor == null) return ReferenceStatus.Unverified;
             try {

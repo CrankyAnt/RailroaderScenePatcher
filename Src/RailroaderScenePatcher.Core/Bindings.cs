@@ -416,8 +416,4 @@ namespace RailroaderScenePatcher.Core {
             return null;
         }
     }
-    public interface ITrackMarkerGroupWorld : IGroupWorld, IFrameWorld {
-        object MarkerGroup(object target);
-        Placement MarkerParentPlacement(object target);
-    }
 }

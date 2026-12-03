@@ -18,6 +18,7 @@ class TrackScene : Scene, ITrackPoseScene {
         if (!Poses.TryGetValue(anchor.ToString(), out var pose)) throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
         return pose;
     }
+    public TrackLocation TrackAt(double[] position) => null;
 }
 static class TrackFollowingTests {
     static void Assert(bool value, string message) { if (!value) throw new Exception(message); }

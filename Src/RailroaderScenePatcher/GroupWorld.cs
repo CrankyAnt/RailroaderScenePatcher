@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher {
     // The native operations of the scene object with child objects and part capabilities: the transform and activity of a top scene object
     // or a part, the game's cullers in the group and the physics state of its colliders. The rules live in Core's
     // SceneObjectRules, SceneObjects and ChildObjects.
-    internal sealed class GroupWorld : ITrackMarkerGroupWorld, ICrossbuckWorld, IConstructionSegmentWorld, IDisableRefusal, IGroupActivityRefusal, IPartMembershipWorld, IDisposable {
+    internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         internal const string SimpleCullerType = CullerTypes.SimpleCuller, GameObjectCullerType = CullerTypes.GameObjectCuller;
         // A storage pile (Scenery.Pile, a Scenery.BulkScenery) lays its logs out in map space from where it stands when
         // it builds them, and registers a culling sphere of its own at its transform. Read lazily: a group without a
@@ -807,6 +807,14 @@ namespace RailroaderScenePatcher {
         internal static GameObject ModObjectAt(GameObject go) {
             for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (ModObjectWorld.IsModObject(t.gameObject)) return t.gameObject;
             return null;
+        }
+        public IReadOnlyList<object> Stays(object group) => Array.Empty<object>();
+        public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
+            var root = Root(group);
+            var standing = (kept ?? Array.Empty<object>()).OfType<GameObject>().Where(go => go != null).Select(go => (go.transform, go.transform.position, go.transform.rotation)).ToArray();
+            SetPlacement(root, placement);
+            foreach (var (transform, position, rotation) in standing) transform.SetPositionAndRotation(position, rotation);
+            Physics.SyncTransforms();
         }
         public Placement PlacementOf(object handle) => MapPlacement(handle as GameObject ?? throw new InvalidOperationException("The object no longer exists"));
         internal static Placement MapPlacement(GameObject go) {

@@ -89,13 +89,13 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
 }
 // Inspection of the pads with copied values, as the native inventory observes them: marker bindings, and hierarchy
 // dependencies through the production description, where generated renderers carry their culling visibility.
-class FakePadInspection : IInspectionScene {
+class FakePadInspection : FakeInspectionScene {
     readonly FakePadWorld world;
     // False describes the pad like any other hierarchy, as a control.
     public bool DescribeAsPad = true;
     public FakePadInspection(FakePadWorld world) { this.world = world; }
-    public IEnumerable<string> MapIds => world.MapIds;
-    public IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
+    public override IEnumerable<string> MapIds => world.MapIds;
+    public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
         var m = (FakeMarker)target;
         var components = new List<RailroaderScenePatcher.HierarchyComponent> {
             new RailroaderScenePatcher.HierarchyComponent(o.Key + " [Track.TrackMarker]", true, false),
@@ -572,19 +572,13 @@ static class CrossingPadTests {
         inventory.CheckFreshness();
         Assert(inventory.IsStale, "Without the pad description, a culling toggle changes the observation");
     }
-    // Native track poses for track-following placement: the anchor's pose stays where a track edit that only reshapes the
-    // curve beyond the anchor leaves it.
-    sealed class FixedTrackPoses : ITrackPoseScene {
-        public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
-        public TrackPose TrackPose(TrackAnchor anchor) => Poses.TryGetValue(anchor.ToString(), out var pose) ? pose : throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
-    }
     // A pad that follows a track is regenerated when the curves its builder reads change while its placement does not, as after
     // a longitudinal node move or its native Undo. The same applies to a pad with a binding edit and no placement edit.
     static void EditedPadsRegenerateWhenTheirCurvesChange() {
         var (world, pad, rear, pads) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds);
         capabilities.Add(pads);
-        var tracks = new FixedTrackPoses();
+        var tracks = new FakeTrackPoses();
         tracks.Poses["Sj7c|a|185.9477"] = new TrackPose(new double[] { 1020, 1, 2 }, new double[] { 0, 0, 0, 1 });
         capabilities.Tracks = tracks;
         var mapEditor = new NativeMapEditor();
@@ -641,7 +635,7 @@ static class CrossingPadTests {
             var (world, pad, rear, pads) = Setup();
             var capabilities = new SceneCapabilities(() => world.MapIds, new FakePadInspection(world));
             if (available) capabilities.Add(pads); else capabilities.AddUnavailable(CrossingPadScene.Structure, "Object reference not set to an instance of an object");
-            var tracks = new FixedTrackPoses();
+            var tracks = new FakeTrackPoses();
             tracks.Poses["Sj7c|a|185.9477"] = new TrackPose(new double[] { 1020, 1, 2 }, new double[] { 0, 0, 0, 1 });
             capabilities.Tracks = tracks;
             var mapEditor = new NativeMapEditor();
@@ -681,7 +675,7 @@ static class CrossingPadTests {
             world.TokenUnavailable = tokenUnavailable;
             var capabilities = new SceneCapabilities(() => world.MapIds);
             capabilities.Add(pads);
-            var tracks = new FixedTrackPoses();
+            var tracks = new FakeTrackPoses();
             var anchor = "Sj7c|a|185.9477";
             tracks.Poses[anchor] = new TrackPose(new double[] { 1020, 1, 2 }, new double[] { 0, 0, 0, 1 });
             capabilities.Tracks = tracks;
@@ -722,7 +716,7 @@ static class CrossingPadTests {
         var (world, pad, rear, pads) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds);
         capabilities.Add(pads);
-        var tracks = new FixedTrackPoses();
+        var tracks = new FakeTrackPoses();
         var anchor = "Sj7c|a|185.9477";
         tracks.Poses[anchor] = new TrackPose(new double[] { 1020, 1, 2 }, new double[] { 0, 0, 0, 1 });
         capabilities.Tracks = tracks;

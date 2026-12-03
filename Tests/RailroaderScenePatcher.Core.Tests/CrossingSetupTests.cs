@@ -31,54 +31,21 @@ static class CrossingSetupTests {
         (position == null ? "" : ",\"placement\":{\"mode\":\"" + mode + "\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
 
-    // The group world of the crossings, which names what stays when a setup moves as a whole.
-    sealed class Groups : FakeGroupWorld, IWholeMoveWorld, IFrameWorld {
-        public readonly HashSet<object> ModObjects = new HashSet<object>();
-        public object FrameAbove(object handle) => null;
-        public object ModObjectOf(object handle) => ModObjects.Contains(handle) ? handle : null;
-        public Placement PlacementOf(object handle) => Observe(handle).Root.Placement;
-        public readonly HashSet<object> Staying = new HashSet<object>();
-        public IReadOnlyList<object> Stays(object group) => ((FakeGroup)group).Parts.Where(Staying.Contains).Cast<object>().ToArray();
-        public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
-            var standing = kept.Select(part => new KeyValuePair<object, Placement>(part, ObservePart(part).Part.Placement)).ToArray();
-            SetPlacement(group, placement);
-            foreach (var pair in standing) SetPartPlacement(pair.Key, pair.Value);
-        }
-    }
     // The crossing world over the same controllers: the controller's object is the group, and its circuits and spans
     // are those of the controlled crossing world.
-    sealed class Crossings : ICrossingCoverageWorld, IModObjectCrossings {
-        readonly Groups groups;
-        public readonly FakeCrossingWorld Inner = new FakeCrossingWorld();
+    sealed class Crossings : FakeCrossingWorld {
+        readonly FakeGroupWorld groups;
+        public FakeCrossingWorld Inner => this;
         public readonly Dictionary<object, FakeCrossing> Of = new Dictionary<object, FakeCrossing>();
-        public readonly HashSet<object> Made = new HashSet<object>();
-        public Crossings(Groups groups) { this.groups = groups; }
-        public bool IsModObject(object controller) => Made.Contains(controller);
-        public IEnumerable<string> MapIds => groups.Maps;
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) {
+        public Crossings(FakeGroupWorld groups) { this.groups = groups; }
+        public override IEnumerable<string> MapIds => groups.Maps;
+        protected override FakeCrossing CrossingOf(object controller) => Of[controller];
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != CrossingCoverageScene.ComponentType || (identity.Structure != null && identity.Structure != CrossingCoverageScene.Structure)) return Array.Empty<object>();
             return groups.Objects.TryGetValue(identity.Path, out var found) ? found.Where(Of.ContainsKey).ToArray() : Array.Empty<object>();
         }
-        public string PatternProblem(object controller) => Inner.PatternProblem(Of[controller]);
-        public bool Unsettled(object controller) => Inner.Unsettled(Of[controller]);
-        public IReadOnlyList<object> Circuits(object controller) => Inner.Circuits(Of[controller]);
-        public IReadOnlyList<object> Spans(object circuit) => Inner.Spans(circuit);
-        public string SpanId(object span) => Inner.SpanId(span);
-        public SpanRange Range(object span) => Inner.Range(span);
-        public IReadOnlyList<string> SegmentIds(object span) => Inner.SegmentIds(span);
-        public bool Registered(object span) => Inner.Registered(span);
-        public bool IdRegistered(string id) => Inner.IdRegistered(id);
-        public bool Covers(object span) => Inner.Covers(span);
-        public IReadOnlyList<double> SegmentLengths(string segment) => Inner.SegmentLengths(segment);
-        public object CreateSpan(object controller, string id, SpanRange range) => Inner.CreateSpan(Of[controller], id, range);
-        public void DestroySpan(object span) => Inner.DestroySpan(span);
-        public object CreateCircuit(object controller, string key) => Inner.CreateCircuit(Of[controller], key);
-        public string AdditionKey(object circuit) => Inner.AdditionKey(circuit);
-        public void SetSpans(object circuit, object approachA, object island, object approachB) => Inner.SetSpans(circuit, approachA, island, approachB);
-        public void SetCircuits(object controller, IReadOnlyList<object> circuits) => Inner.SetCircuits(Of[controller], circuits);
-        public double[] Position(object controller) => groups.Observe(controller).Root.Placement.Position;
-        public double[] Rotation(object controller) => groups.Observe(controller).Root.Placement.Rotation;
-        public bool Active(object controller) => true;
+        public override double[] Position(object controller) => groups.Observe(controller).Root.Placement.Position;
+        public override double[] Rotation(object controller) => groups.Observe(controller).Root.Placement.Rotation;
     }
     // Builds a duplicated crossing as the native world does: a copy of the controller with everything below it, at the
     // placement, with a controller that evaluates no circuit.
@@ -117,7 +84,7 @@ static class CrossingSetupTests {
     // The crossing stands at map 1100, 10, 20. Its culler has a 30 m sphere and lists the object above each mast. Its
     // one circuit covers segment Sold from 50 to 550.
     sealed class Fixture {
-        public readonly Groups World = new Groups();
+        public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly Crossings Crossings;
         public readonly FakeGroup Controller = new FakeGroup { RootCulling = null };
         public readonly FakeCrossing Crossing = new FakeCrossing();
@@ -239,7 +206,6 @@ static class CrossingSetupTests {
         var again = session.Edit(ControllerId(), new Placement(Home, Identity), null);
         Assert(again.Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "A move back keeps the added detection: " + again.Error + " " + f.Where());
     }
-    sealed class AnyTrack : ITrackPoseScene { public TrackPose TrackPose(TrackAnchor anchor) => new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }); }
     static SpanRange Range(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
 
     // A part with its own placement keeps it relative to its setup and moves with it, as a part of any group does.
@@ -280,7 +246,7 @@ static class CrossingSetupTests {
         var following = "\"follow\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Crossing + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}," +
             "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"Sold\",\"end\":\"a\",\"distance\":10},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
         // The track resolves, so the refusal is the capability's and not a missing track graph.
-        f.Scene.Tracks = new AnyTrack();
+        f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
         var followed = f.Engine.Apply(Doc(following)).Outcomes["follow"];
         Assert(!followed.Applied && followed.Error.Contains(CrossingCoverageScene.NoFollowing) && f.World.Mutations == 0 && f.Together(Home), "A track-following placement of a setup is refused before mutation: " + followed.Error);
         var disabled = f.Engine.Apply(Doc(Move("off", null, active: false))).Outcomes["off"];

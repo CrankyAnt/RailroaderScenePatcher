@@ -76,6 +76,15 @@ namespace RailroaderScenePatcher.Core {
         protected override ObjectState RootOf(BoardObservation observation) => observation.Root;
 
         public IEnumerable<SceneObservation> Discover() => discover();
+        public IEnumerable<SceneObservation> DiscoverInSteps() => discover();
+        public bool CanObserveSingle => false;
+        public SceneObservation Observe(object handle, TargetIdentity identity) => null;
+        public bool CanObserveRelated => false;
+        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
+        public bool Present(object handle) => false;
+        public IEnumerable<string> CheckedObjects() => Array.Empty<string>();
+        public bool SupportsHolders => false;
+        public object HolderOf(object handle) => null;
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
             base.Resolve(identity).Where(o => World.Observe(o).Facts.Masks > 0).ToArray();

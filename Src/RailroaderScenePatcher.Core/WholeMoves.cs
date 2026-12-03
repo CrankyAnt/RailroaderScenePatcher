@@ -5,28 +5,18 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core {
-    // A group world whose groups hold objects that stay where they are when the group moves as a whole: an object whose
-    // place a track binding sets, such as a crossing pad or a whistle sign, and a detection span.
-    public interface IWholeMoveWorld : IGroupWorld {
-        // The objects below the group that keep their map placement when the group moves, each with everything below
-        // it. Empty for a group without them.
-        IReadOnlyList<object> Stays(object group);
-        // Sets the root's placement as SetPlacement does and leaves each kept object, with everything below it, exactly
-        // where it stands in the scene: no kept object takes a placement computed from the root's.
-        void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept);
-    }
     // The whole move of a group that another capability than the scene object family edits, such as a grade-crossing
     // setup, moved through its crossing controller, or a crossing without signals, moved through its crossing object:
     // the root takes the placement, and every part that takes physical placement moves with it and keeps its placement
     // relative to the others, a part with its own placement included (PartHolds). Only the objects the world names
-    // (IWholeMoveWorld.Stays) keep their map placement. The cullers follow, a moved part outside its culler's sphere
+    // (IGroupWorld.Stays) keep their map placement. The cullers follow, a moved part outside its culler's sphere
     // keeps a sphere of its own, and the ground masks at and below the root register again where their holders stand.
     // The own placements are the ones the part capabilities of the same group share, so one group has one culling plan.
     public sealed class WholeMove {
-        readonly IWholeMoveWorld world;
+        readonly IGroupWorld world;
         readonly PartHolds holds;
         readonly MaskFollowing masks;
-        public WholeMove(IWholeMoveWorld world, PartHolds holds, GroundMasks masks = null) {
+        public WholeMove(IGroupWorld world, PartHolds holds, GroundMasks masks = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); this.masks = new MaskFollowing(masks);
         }
         internal DependentOutput Output(object group) => masks.Output(group);
