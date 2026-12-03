@@ -82,6 +82,26 @@ namespace RailroaderScenePatcher {
         // With them, whether the game moves one of them while it runs (GroupWorld.MovesWhileRunning).
         sealed class Listed { internal Renderer[] Renderers; internal bool[] Outlines; internal bool Moves; internal int Until; }
         readonly Dictionary<GameObject, Listed> listed = new Dictionary<GameObject, Listed>();
+        static int CacheUntil(GameObject go) => Time.frameCount + 90 + (go.GetInstanceID() & 63);
+        static List<MarkingLink> AncestorChain(Transform t) {
+            var chain = new List<MarkingLink>();
+            for (; t != null; t = t.parent) chain.Add(Link(t.gameObject));
+            return chain;
+        }
+        static WorldPoint[] TransformBoxCorners(Matrix4x4 matrix, Vector3 centre, Vector3 half) {
+            var corners = new WorldPoint[8];
+            for (var i = 0; i < 8; i++)
+                corners[i] = Point(matrix.MultiplyPoint3x4(centre + Vector3.Scale(half, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+            return corners;
+        }
+        static Bounds BoundsOf(WorldPoint[] corners) {
+            var bounds = new Bounds(Vector(corners[0]), Vector3.zero);
+            foreach (var corner in corners) bounds.Encapsulate(Vector(corner));
+            return bounds;
+        }
+        static ScreenRect ToScreenRect(Rect r) => ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax);
+        static Rect ToUnityRect(ScreenRect r) => Rect.MinMaxRect((float)r.X, (float)r.Y, (float)r.Right, (float)r.Bottom);
+
         Renderer[] Renderers(GameObject go, out bool[] outlines, out bool moves) {
             if (listed.TryGetValue(go, out var kept) && Time.frameCount < kept.Until) { outlines = kept.Outlines; moves = kept.Moves; return kept.Renderers; }
             var list = ListRenderers(go);
@@ -90,11 +110,9 @@ namespace RailroaderScenePatcher {
                 outlines[i] = OutlinesObject(list[i]);
                 if (!moves && list[i] != null && NativeSceneObjects.MovesWhileRunning(list[i].transform)) moves = true;
             }
-            listed[go] = new Listed { Renderers = list, Outlines = outlines, Moves = moves, Until = Time.frameCount + 90 + (go.GetInstanceID() & 63) };
+            listed[go] = new Listed { Renderers = list, Outlines = outlines, Moves = moves, Until = CacheUntil(go) };
             return list;
         }
-        // The game's components that switch renderers off by camera distance and hold the renderers they switch: a
-        // renderer culler (_cullRenderers) and the builder of a curve mesh such as a crossing pad (_renderers).
         static bool HeldByCuller(Renderer renderer) {
             for (var t = renderer.transform; t != null; t = t.parent)
                 foreach (var behaviour in t.GetComponents<MonoBehaviour>()) {
@@ -105,8 +123,6 @@ namespace RailroaderScenePatcher {
                 }
             return false;
         }
-        // Whether an object that is switched off is off only through a culler (GroupWorld.OffThroughCuller), read once
-        // per frame for each object: the renderers below one culled container share the answer.
         static readonly Dictionary<GameObject, bool> throughCuller = new Dictionary<GameObject, bool>();
         static int throughCullerFrame = -1;
         static MarkingLink Link(GameObject go) {
@@ -117,69 +133,41 @@ namespace RailroaderScenePatcher {
         }
         static bool OutlinesObject(Renderer renderer) {
             if (renderer == null) return false;
-            try {
-                var chain = new List<MarkingLink>();
-                for (var t = renderer.transform; t != null; t = t.parent) chain.Add(Link(t.gameObject));
-                return ObjectMarkingGeometry.Outlines(renderer.enabled, !renderer.enabled && HeldByCuller(renderer), chain);
-            } catch { return renderer.enabled && renderer.gameObject.activeInHierarchy; }
+            try { return ObjectMarkingGeometry.Outlines(renderer.enabled, !renderer.enabled && HeldByCuller(renderer), AncestorChain(renderer.transform)); }
+            catch { return renderer.enabled && renderer.gameObject.activeInHierarchy; }
         }
-        // The storage piles and log ponds at and below an object that outline it: listed with its renderers, and passed
-        // over while the scene or a modder switched them off, as a renderer is. Both lay out their logs through the
-        // game's instancer and have no renderer of their own.
         readonly Dictionary<GameObject, KeyValuePair<int, BulkScenery[]>> piles = new Dictionary<GameObject, KeyValuePair<int, BulkScenery[]>>();
         IEnumerable<BulkScenery> Piles(GameObject go) {
             if (!piles.TryGetValue(go, out var kept) || Time.frameCount >= kept.Key)
-                piles[go] = kept = new KeyValuePair<int, BulkScenery[]>(Time.frameCount + 90 + (go.GetInstanceID() & 63),
+                piles[go] = kept = new KeyValuePair<int, BulkScenery[]>(CacheUntil(go),
                     go.GetComponentsInChildren<Pile>(true).Cast<BulkScenery>().Concat(go.GetComponentsInChildren<LogPond>(true)).ToArray());
             return kept.Value.Where(pile => {
                 if (pile == null) return false;
-                try {
-                    var chain = new List<MarkingLink>();
-                    for (var t = pile.transform; t != null; t = t.parent) chain.Add(Link(t.gameObject));
-                    return ObjectMarkingGeometry.Outlines(pile.enabled, false, chain);
-                } catch { return pile.gameObject.activeInHierarchy; }
+                try { return ObjectMarkingGeometry.Outlines(pile.enabled, false, AncestorChain(pile.transform)); }
+                catch { return pile.gameObject.activeInHierarchy; }
             });
         }
-        // The eight corners of the box a pile lays its logs out in (Scenery.Pile's own bounds gizmo): its width across,
-        // its height up from the ground plus one log's radius, and the logs' length along it. Null when the pile has no
-        // profile or its settings cannot be read.
         internal static WorldPoint[] PileBox(Component component) {
             if (component is LogPond pond) return PondBox(pond);
             if (!(component is Pile pile)) return null;
             try {
                 var profile = CullingAccess.BulkProfile(pile);
                 if (profile == null || !CullingAccess.HasPileDimensions) return null;
-                var dimensions = CullingAccess.PileDimensions(pile);
-                float width = dimensions.Width, height = dimensions.MaxHeight;
-                float radius = profile.EffectiveRadius, length = profile.EffectiveLength;
-                var centre = new Vector3(0, height / 2 + radius, 0); var half = new Vector3(width / 2, height / 2, length / 2);
-                var matrix = pile.transform.localToWorldMatrix; var corners = new WorldPoint[8];
-                for (var i = 0; i < 8; i++) corners[i] = Point(matrix.MultiplyPoint3x4(centre + Vector3.Scale(half, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
-                return corners;
+                var d = CullingAccess.PileDimensions(pile);
+                return TransformBoxCorners(pile.transform.localToWorldMatrix, new Vector3(0, d.MaxHeight / 2 + profile.EffectiveRadius, 0), new Vector3(d.Width / 2, d.MaxHeight / 2, profile.EffectiveLength / 2));
             } catch { return null; }
         }
-        // The eight corners of the box a log pond lays its logs out in (SceneObjectRules.LogPondBox): its width across,
-        // its length plus width along, and one log's radius up and down from the water line. Null when the log pond has
-        // no profile or its settings cannot be read.
         static WorldPoint[] PondBox(LogPond pond) {
             try {
                 var profile = CullingAccess.BulkProfile(pond);
                 if (profile == null || !CullingAccess.HasLogPondDimensions) return null;
-                var dimensions = CullingAccess.LogPondDimensions(pond);
-                var box = SceneObjectRules.LogPondBox(dimensions.Width, dimensions.Length, profile.EffectiveRadius);
-                var centre = new Vector3((float)box.Item1[0], (float)box.Item1[1], (float)box.Item1[2]); var half = new Vector3((float)box.Item2[0], (float)box.Item2[1], (float)box.Item2[2]);
-                var matrix = pond.transform.localToWorldMatrix; var corners = new WorldPoint[8];
-                for (var i = 0; i < 8; i++) corners[i] = Point(matrix.MultiplyPoint3x4(centre + Vector3.Scale(half, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
-                return corners;
+                var d = CullingAccess.LogPondDimensions(pond);
+                var box = SceneObjectRules.LogPondBox(d.Width, d.Length, profile.EffectiveRadius);
+                return TransformBoxCorners(pond.transform.localToWorldMatrix,
+                    new Vector3((float)box.Item1[0], (float)box.Item1[1], (float)box.Item1[2]),
+                    new Vector3((float)box.Item2[0], (float)box.Item2[1], (float)box.Item2[2]));
             } catch { return null; }
         }
-        // The bounds of an invisible object's colliders, at and below it, as boxes for its helper marker
-        // (HelperMarkers.Mark): each collider's own box in the world, from its shape. Which colliders frame the object
-        // (HelperMarkers.Framing: on, with every object up to the scene root on or off only through a culler; no
-        // terrain collider; triggers only without a solid collider) is decided once and kept on the renderers' beat,
-        // as the renderers' outlines are; the boxes of those colliders are read anew in each pass, so the frame
-        // follows the object.
-        // The terrain's collider type, read by name: its module is not referenced.
         const string TerrainColliderType = "UnityEngine.TerrainCollider";
         sealed class Framed { internal Collider[] All; internal IReadOnlyList<int> Framing; internal int Until; }
         readonly Dictionary<GameObject, Framed> colliders = new Dictionary<GameObject, Framed>();
@@ -188,13 +176,10 @@ namespace RailroaderScenePatcher {
                 var all = go.GetComponentsInChildren<Collider>(true);
                 var facts = all.Select(collider => {
                     if (collider == null) return new HelperCollider(false, false, false, null);
-                    try {
-                        var chain = new List<MarkingLink>();
-                        for (var t = collider.transform; t != null; t = t.parent) chain.Add(Link(t.gameObject));
-                        return new HelperCollider(collider.enabled, collider.isTrigger, collider.GetType().FullName == TerrainColliderType, chain);
-                    } catch { return new HelperCollider(false, false, false, null); }
+                    try { return new HelperCollider(collider.enabled, collider.isTrigger, collider.GetType().FullName == TerrainColliderType, AncestorChain(collider.transform)); }
+                    catch { return new HelperCollider(false, false, false, null); }
                 }).ToArray();
-                colliders[go] = kept = new Framed { All = all, Framing = HelperMarkers.Framing(facts), Until = Time.frameCount + 90 + (go.GetInstanceID() & 63) };
+                colliders[go] = kept = new Framed { All = all, Framing = HelperMarkers.Framing(facts), Until = CacheUntil(go) };
             }
             return HelperMarkers.ColliderBoxes(kept.Framing, i => kept.All[i] == null ? null : GroupWorld.Corners(kept.All[i]).Select(Point).ToArray());
         }
@@ -314,33 +299,22 @@ namespace RailroaderScenePatcher {
         // What was measured of the objects, and the last pass, are made anew.
         void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); reuse.Forget(); keptShapes = null; keptMeasured = null; keptGroups = null; }
         // What is kept per object and per renderer loses the entries of objects the game destroyed, now and then.
+        static void PruneNullKeys<TKey, TVal>(Dictionary<TKey, TVal> map) where TKey : UnityEngine.Object {
+            foreach (var gone in map.Keys.Where(key => key == null).ToArray()) map.Remove(gone);
+        }
         int prunedAt;
         void Prune() {
             if (Time.frameCount - prunedAt < 600) return;
             prunedAt = Time.frameCount;
-            foreach (var gone in listed.Keys.Where(key => key == null).ToArray()) listed.Remove(gone);
-            foreach (var gone in colliders.Keys.Where(key => key == null).ToArray()) colliders.Remove(gone);
-            foreach (var gone in controlled.Keys.Where(key => key == null).ToArray()) controlled.Remove(gone);
-            foreach (var gone in piles.Keys.Where(key => key == null).ToArray()) piles.Remove(gone);
-            foreach (var gone in kinds.Keys.Where(key => key == null).ToArray()) kinds.Remove(gone);
-            foreach (var gone in keptBoxes.Keys.Where(key => key == null).ToArray()) keptBoxes.Remove(gone);
-            foreach (var gone in lodsOf.Keys.Where(key => key == null).ToArray()) lodsOf.Remove(gone);
+            PruneNullKeys(listed); PruneNullKeys(colliders); PruneNullKeys(controlled);
+            PruneNullKeys(piles); PruneNullKeys(kinds); PruneNullKeys(keptBoxes); PruneNullKeys(lodsOf);
             geometry.RemoveWhere(handle => !(handle is GameObject go) || go == null);
             rendererBoxes?.Prune();
         }
-        // The world box of each static-batched renderer from when it last showed, in its object's own space: the box it
-        // outlines with while the game's culling hides it. It is taken again whenever the renderer shows, and it
-        // follows its object when the patcher moves it. Kept until the overlay is released.
         readonly Dictionary<Renderer, WorldPoint[]> keptBoxes = new Dictionary<Renderer, WorldPoint[]>();
-        // The box that follows each renderer's mesh, read within the pass's share (RendererBoxes).
         RendererBoxes rendererBoxes;
         RendererBoxes Boxes => rendererBoxes ?? (rendererBoxes = new RendererBoxes(budget));
-        internal static WorldPoint[] BoxCorners(Bounds b) {
-            Vector3 c = b.center, e = b.extents;
-            var corners = new WorldPoint[8];
-            for (var i = 0; i < 8; i++) corners[i] = Point(c + Vector3.Scale(e, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-            return corners;
-        }
+        internal static WorldPoint[] BoxCorners(Bounds b) => TransformBoxCorners(Matrix4x4.identity, b.center, b.extents);
 
         internal void Release() {
             frameChecks.Clear(); writtenCameraLine = null;
@@ -639,26 +613,29 @@ namespace RailroaderScenePatcher {
         internal static WorldBasis Basis(Transform transform) => new WorldBasis(Point(transform.right), Point(transform.up), Point(transform.forward));
         // The one marking of a group: its square marker at the centre of its frame, or, beyond the frame distance,
         // at the middle of its bounds. Null when neither is in view.
-        Shape GroupShape(GroupMarking marking, Camera camera, bool showDetails = false) {
-            var shape = new Shape { Group = true };
-            // The group's marker stands on the center of its one box, a fixed world point.
-            var anchor = ScreenPoint(camera, Vector(marking.Marker), Vector3.zero);
-            if (marking.Frame.HasValue) {
-                var frame = ObjectMarkingGeometry.VisibleFrame(marking.Frame.Value);
-                var rect = Rect.MinMaxRect((float)frame.X, (float)frame.Y, (float)frame.Right, (float)frame.Bottom);
-                shape.Objects.Add(rect);
-                shape.Outline = ObjectMarkingGeometry.VisibleOutline(marking.Outline);
-                anchor = MarkerOn(camera, marking.Marker, rect);
-            } else if (!InFront(camera, anchor)) return null;
-            else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) {
-                // None of its objects has an outline in view: the least frame about the group's marker.
-                shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
-                var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
-                shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
-            }
+        static Vector3 ApplyVisibleFrame(Shape shape, ScreenRect rawFrame, IReadOnlyList<MarkingPoint> outline, Camera camera, WorldPoint? marker, bool clipOutline = true) {
+            var rect = ToUnityRect(ObjectMarkingGeometry.VisibleFrame(rawFrame));
+            shape.Objects.Add(rect);
+            shape.Outline = clipOutline ? ObjectMarkingGeometry.VisibleOutline(outline) : outline;
+            return MarkerOn(camera, marker, rect);
+        }
+        static void ApplyMarkerFallback(Shape shape, Vector3 anchor) {
+            shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
+            var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
+            shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
+        }
+        static Shape FinalizeMarker(Shape shape, Vector3 anchor) {
             shape.Marker = new Rect(anchor.x - MarkerSize / 2, anchor.y - MarkerSize / 2, MarkerSize, MarkerSize);
             var screen = new Rect(0, 0, Screen.width, Screen.height);
-            return screen.Overlaps(shape.Marker) || shape.Objects.Any(screen.Overlaps) ? shape : null;
+            return screen.Overlaps(shape.Marker) || shape.Objects.Any(screen.Overlaps) || (shape.Track != null && shape.Track.Ribbon.Count != 0) ? shape : null;
+        }
+        Shape GroupShape(GroupMarking marking, Camera camera, bool showDetails = false) {
+            var shape = new Shape { Group = true };
+            var anchor = ScreenPoint(camera, Vector(marking.Marker), Vector3.zero);
+            if (marking.Frame.HasValue) anchor = ApplyVisibleFrame(shape, marking.Frame.Value, marking.Outline, camera, marking.Marker);
+            else if (!InFront(camera, anchor)) return null;
+            else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) ApplyMarkerFallback(shape, anchor);
+            return FinalizeMarker(shape, anchor);
         }
         // The inspected object of the last repaint: in a group that shows as one it keeps its own marker and frame.
         SpatialCandidate inspectedMark;
@@ -851,40 +828,15 @@ namespace RailroaderScenePatcher {
                     shapes.Add(shape);
                 }
             }
-            // The inspected starter placement marker's track point: gold as the inspected object, on the track, where the
-            // start setup places the front of the marker's car cut, and the track the cut stands on from there, which shows
-            // the direction the cut extends.
-            if (trackPoint != null) {
-                var point = Project(trackPoint, camera, origin);
-                if (point != null) {
-                    point.Color = Gold;
-                    point.Detailed = true;
-                    point.Text = (trackPoint.Path == null ? "Track point: " : "Front of the car cut: ") + Short(trackPoint.Choice.Label);
-                    shapes.Add(point);
-                }
-            }
-            // While a binding field is edited, the ends of the entered segment, gold as the inspected object, each named
-            // by its end, so the End field's a and b can be told apart on the track.
-            if (ends != null) foreach (var end in ends) {
-                var mark = Project(end, camera, origin, Double.PositiveInfinity, out _);
-                if (mark == null) continue;
-                mark.Color = Gold;
-                mark.Detailed = true;
-                mark.Text = end.Choice.Label;
-                shapes.Add(mark);
-            }
-            // The current relations of the inspected object stay marked in green while it is inspected: a target
-            // confirmed in the world, the track it follows, and, while the Connections tab is open, what it is bound to.
-            // The offered marking of the same element leads.
+            if (trackPoint != null) AddGoldMark(shapes, Project(trackPoint, camera, origin), (trackPoint.Path == null ? "Track point: " : "Front of the car cut: ") + Short(trackPoint.Choice.Label));
+            if (ends != null) foreach (var end in ends) AddGoldMark(shapes, Project(end, camera, origin, Double.PositiveInfinity, out _), end.Choice.Label);
             Relation(shapes, confirmed, "Confirmed choice: ", camera, origin, pointer);
             if (CommandBand.ShowsCurrentRelations(confirmed != null)) {
                 Relation(shapes, followed, "Follows: ", camera, origin, pointer);
                 if (bound != null) foreach (var relation in bound) Relation(shapes, relation, "Bound: ", camera, origin, pointer, quietBound);
             }
-            // The segment the binding fields name while one is edited, unless it is marked already, as the bound one.
             Relation(shapes, entered, "Entered segment: ", camera, origin, pointer);
             var zones = VisibleWorld(uiBounds);
-            // The list of one spot stands beside the click; every other label under its own marker.
             var listed = shapes.Where(s => s.Listed).OrderBy(s => pending.Number(s.Candidate.Choice)).ToArray();
             foreach (var shape in shapes.Where(s => s.Text != null && !s.Listed)) {
                 shape.Label = PlaceLabel(shape, shapes, uiBounds, zones);
@@ -896,27 +848,14 @@ namespace RailroaderScenePatcher {
                 GUI.contentColor = Color.white;
                 DrawTracks(shapes, zones, routes, origin);
                 DrawOutlines(shapes, zones);
-                // A candidate that a row points at is drawn over the others on its spot.
-                // Neutral markers first, then hovered, clicked and related ones, then the one a row points at:
-                // on a spot that several share, the candidate shows in its colour, not under a neutral marker.
                 var ordered = new List<Shape>(shapes.Count);
                 for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (CommandBand.DrawRank(shape.Detailed, shape.Strong) == rank) ordered.Add(shape);
                 foreach (var zone in zones) {
                     // Repaint-only clipping must not allocate control IDs before the scrollbar.
                     GUI.BeginClip(zone);
                     try {
-                        // Each marker is drawn in the zones it reaches into, not in every zone.
                         foreach (var shape in ordered) if (shape.Marker.width > 0 && zone.Overlaps(MarkerReach(shape))) DrawShape(shape, zone.position);
-                        foreach (var label in labels) {
-                            if (!zone.Overlaps(label.Label)) continue;
-                            var rect = Offset(label.Label, zone.position);
-                            GUI.color = Color.white;
-                            GUI.DrawTexture(rect, backing);
-                            GUI.color = label.Color;
-                            GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), Texture2D.whiteTexture);
-                            GUI.color = Color.white;
-                            GUI.Label(rect, label.Text, textStyle);
-                        }
+                        foreach (var label in labels) if (zone.Overlaps(label.Label)) DrawStripedLabel(Offset(label.Label, zone.position), backing, label.Color, label.Text, textStyle);
                     } finally { GUI.EndClip(); }
                 }
                 if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
@@ -925,14 +864,26 @@ namespace RailroaderScenePatcher {
             } finally { observing = false; }
         }
 
+        static void AddGoldMark(List<Shape> shapes, Shape mark, string text) {
+            if (mark == null) return;
+            mark.Color = Gold; mark.Detailed = true; mark.Text = text;
+            shapes.Add(mark);
+        }
+        static void DrawStripedLabel(Rect rect, Texture2D backing, Color stripe, string text, GUIStyle style) {
+            if (backing != null) { GUI.color = Color.white; GUI.DrawTexture(rect, backing); }
+            GUI.color = stripe;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(rect, text, style);
+        }
+
         void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
             var contents = rows.Select(row => new GUIContent(row.Text)).ToArray();
             choiceRowHeight = Mathf.Ceil(choiceStyle.CalcSize(new GUIContent("Ag")).y);
             var widths = contents.Select(content => choiceStyle.CalcSize(content).x).ToArray();
             var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(widths.Max()));
             var heights = Enumerable.Repeat((double)choiceRowHeight, rows.Length).ToArray();
-            var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(r =>
-                ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax)));
+            var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(ToScreenRect));
             var rowWidth = Mathf.Min(width, (float)area.Width);
             var layout = WorldPick.ListBeside(lastPick.x, lastPick.y, rowWidth, heights, area, choiceScroll);
             var scrollbarWidth = 0f;
@@ -942,7 +893,7 @@ namespace RailroaderScenePatcher {
                 rowWidth = outerWidth - scrollbarWidth;
                 layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, heights, area, choiceScroll);
             }
-            ChoiceBounds = ScreenBounds(layout.Viewport);
+            ChoiceBounds = ToUnityRect(layout.Viewport);
             choiceMaxScroll = (float)layout.MaxScroll;
             choiceScroll = (float)layout.Scroll;
             choiceScrollbar = new Rect(ChoiceBounds.x + rowWidth, ChoiceBounds.y, scrollbarWidth, ChoiceBounds.height);
@@ -966,10 +917,7 @@ namespace RailroaderScenePatcher {
                         GUI.DrawTexture(rect, Texture2D.whiteTexture);
                         if (truncated) truncatedHover = row;
                     }
-                    GUI.color = row.Color;
-                    GUI.DrawTexture(new Rect(0, rect.y, 3, rect.height), Texture2D.whiteTexture);
-                    GUI.color = Color.white;
-                    GUI.Label(rect, truncated ? FitChoiceLabel(row.Text, rowWidth) : row.Text, choiceStyle);
+                    DrawStripedLabel(rect, null, row.Color, truncated ? FitChoiceLabel(row.Text, rowWidth) : row.Text, choiceStyle);
                 }
             } finally { GUI.EndClip(); }
             if (truncatedHover != null) DrawChoiceTooltip(truncatedHover, backing);
@@ -1020,9 +968,6 @@ namespace RailroaderScenePatcher {
             }
         }
 
-        static Rect ScreenBounds(ScreenRect rect) =>
-            Rect.MinMaxRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom);
-
         // What one pass measured of an object that no camera changes: the piece of its boxes the frame outlines
         // (ObjectMarkingGeometry.PieceOf), whether a box was still to be read (Waits) and how many mesh renderers
         // are hidden without a known box (Unseen). It is kept on its renderers' beat while the object stands where it
@@ -1048,36 +993,31 @@ namespace RailroaderScenePatcher {
         bool lastWaits;
         // Whether a pass left reads for a later frame: it is not used again (MarkingReuse).
         bool passIncomplete;
+        bool TryReadKind(Renderer renderer, GameObject go, ref Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, out ObjectMarkingBoxKind kind) {
+            if (kinds.TryGetValue(renderer, out kind)) return true;
+            if (budget.Exhausted) return false;
+            var known = lods;
+            kind = budget.Read(() => Kind(renderer, go, ref known));
+            lods = known;
+            return true;
+        }
         Geometry Measure(SpatialCandidate candidate, GameObject go, Vector3 origin, List<string> decisions, List<string> skipped, out Renderer[] renderers,
             ref Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods) {
             renderers = Renderers(go, out var outlines, out var moves);
             if (candidate.Parts != null) renderers = PartsOnly(renderers, ref outlines, candidate.Parts);
-            // A crossing pad lies on its track: the track's ballast and the road it crosses are not ground it
-            // stands in, so the pad is framed whole and not cut off where its ends meet the road.
-            // The crossing object of a crossing without signals holds its pads: its frame is not cut at the ground either.
             var ground = PadFamilies.Contains(candidate.Observation.Family) || NativeSceneObjects.OfferedOnlyByGroup(candidate.Observation) ? null : (Func<double, double, double?>)GroundAt;
             var boxes = new List<ObjectMarkingBox>();
-            // What is read once per renderer and per place is read within a share of the frame: a renderer whose
-            // kind is not known yet, once that share is used up, leaves its object without boxes until a
-            // later frame, so the first view after a load builds up over some frames instead of in one.
             var waits = false;
-            // The mesh renderers that are on but hidden without a known box yet.
             var unseen = 0;
             for (int index = 0; index < renderers.Length; index++) {
                 var renderer = renderers[index];
                 var name = decisions != null || skipped != null ? "#" + index : "";
                 if (renderer == null) continue;
-                // A renderer switched off by the scene or a modder is passed over; one the game's culling hides
-                // now still outlines the object, from its mesh.
                 if (index >= outlines.Length || !outlines[index]) {
                     skipped?.Add(name + ": Not used for the frame because it is switched off.");
                     continue;
                 }
                 var shows = renderer.enabled && renderer.gameObject.activeInHierarchy;
-                // A static batch moves its meshes into one combined mesh, whose bounds are not the renderer's; only
-                // the world-aligned box stays per renderer, and only while it shows. That box is kept, in the
-                // object's own space, for while the game's culling hides the renderer
-                // (ObjectMarkingGeometry.RendererBox).
                 if (!Boxes.Own(renderer, out var ownCorners, out var ownSource)) { waits = true; break; }
                 decisions?.Add(name + ": The box for this drawing component was " + RendererBoxes.Describe(ownSource) + ".");
                 var worldBounds = shows ? renderer.bounds : default;
@@ -1090,61 +1030,34 @@ namespace RailroaderScenePatcher {
                 keptBoxes.TryGetValue(renderer, out var keptBox);
                 var toWorld = renderer.transform.localToWorldMatrix;
                 var box = ObjectMarkingGeometry.RendererBox(shows, visible, ownCorners, keptBox, p => Point(toWorld.MultiplyPoint3x4(Vector(p))));
-                // A hidden renderer without a box of its own and never seen since the world loaded adds nothing.
                 if (box == null) {
                     skipped?.Add(name + ": Not used for the frame because it is hidden and its box is unknown.");
-                    // It still makes its object visible: a mesh renderer outlines the object once it shows, so the
-                    // object shows no helper marker (HelperMarkers.Shows). Its kind is read within the pass's share.
-                    if (!kinds.TryGetValue(renderer, out var hiddenKind)) {
-                        if (budget.Exhausted) { waits = true; break; }
-                        var known = lods;
-                        hiddenKind = budget.Read(() => Kind(renderer, go, ref known));
-                        lods = known;
-                    }
+                    if (!TryReadKind(renderer, go, ref lods, out var hiddenKind)) { waits = true; break; }
                     if (hiddenKind == ObjectMarkingBoxKind.Mesh) unseen++;
                     continue;
                 }
-                // A mesh renderer that shows outlines with its own oriented box; a hidden one with the box
-                // RendererBox gave.
                 var oriented = shows ? (renderer is MeshRenderer ? ownCorners : null) : box.ToArray();
-                Bounds bounds;
-                if (shows) bounds = worldBounds;
-                else {
-                    // A hidden renderer reports no world box: the one around its box stands in.
-                    bounds = new Bounds(new Vector3((float)oriented[0].X, (float)oriented[0].Y, (float)oriented[0].Z), Vector3.zero);
-                    foreach (var corner in oriented) bounds.Encapsulate(new Vector3((float)corner.X, (float)corner.Y, (float)corner.Z));
-                }
+                var bounds = shows ? worldBounds : BoundsOf(oriented);
                 if (bounds.size.sqrMagnitude < .000001f) {
                     skipped?.Add(name + ": Not used for the frame because its box is empty.");
                     continue;
                 }
-                // A renderer that is switched off was passed over above and is never read. The kind of one that
-                // shows is read once, within the pass's share; an object with a kind still to read waits whole.
-                if (!kinds.TryGetValue(renderer, out var kind)) {
-                    if (budget.Exhausted) { waits = true; break; }
-                    var known = lods;
-                    kind = budget.Read(() => Kind(renderer, go, ref known));
-                    lods = known;
-                }
-                // A part that lies on its track, such as the pad of a crossing node, is framed whole, as a pad is.
+                if (!TryReadKind(renderer, go, ref lods, out var kind)) { waits = true; break; }
                 var cut = ground != null && candidate.UncutParts != null && Under(renderer, candidate.UncutParts) ? null : ground;
                 boxes.Add(new ObjectMarkingBox("#" + index, Point(bounds.center), Point(bounds.extents), oriented, kind, cut));
             }
-            // A storage pile or log pond has no renderer of its own: the box it lays its logs out in stands in, from
-            // its layout settings, so it is framed like any other box whether or not the camera has culled it.
             if (!waits)
                 foreach (var pile in Piles(go)) {
                     var oriented = PileBox(pile);
                     if (oriented == null) continue;
-                    var bounds = new Bounds(Vector(oriented[0]), Vector3.zero);
-                    foreach (var corner in oriented) bounds.Encapsulate(Vector(corner));
+                    var bounds = BoundsOf(oriented);
                     boxes.Add(new ObjectMarkingBox("pile " + pile.name, Point(bounds.center), Point(bounds.extents), oriented, ObjectMarkingBoxKind.Mesh, ground));
                 }
             if (waits) boxes.Clear();
             var t = go.transform;
             return new Geometry {
                 Piece = ObjectMarkingGeometry.PieceOf(Point(SceneCoordinates.ToScene(candidate.Position, origin)), boxes, Basis(t), ObjectMarkingGeometry.FramesWhole(candidate.Observation.Family)),
-                Waits = waits, Moves = moves, Unseen = unseen, Until = Time.frameCount + 90 + (go.GetInstanceID() & 63),
+                Waits = waits, Moves = moves, Unseen = unseen, Until = CacheUntil(go),
                 Position = t.position, Rotation = t.rotation, Scale = t.lossyScale, Origin = origin, Anchor = candidate.Position
             };
         }
@@ -1192,74 +1105,39 @@ namespace RailroaderScenePatcher {
                 var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions, frameDistance);
                 measured = new Measured { Frame = result };
                 if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
-                    // An invisible object, without a renderer that outlines it, shows its helper marker: the square
-                    // marker on its pivot, read from its transform now, so it follows every placement change, gizmo
-                    // preview and Undo, and the frame of its colliders' bounds or the least frame about the marker.
                     var pivot = go.transform.position;
                     var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
-                    if (helper.Frame.HasValue) {
-                        var frame = ObjectMarkingGeometry.VisibleFrame(helper.Frame.Value);
-                        var rect = Rect.MinMaxRect((float)frame.X, (float)frame.Y, (float)frame.Right, (float)frame.Bottom);
-                        shape.Objects.Add(rect);
-                        shape.Outline = helper.Outline;
-                        // A pivot behind the camera with its collider frame in view: the marker stands on the frame.
-                        anchor = MarkerOn(camera, Point(pivot), rect);
-                    }
+                    if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
                 } else if (result.Frame.HasValue) {
-                    var frame = result.Frame.Value;
-                    // The frame is never smaller than the marker with its margin. The marker stands on the center of
-                    // the box the frame outlines, a point of the object, so it stays there as the camera zooms and
-                    // turns, also outside the view; only where that point lies behind the camera does it stand on the center of the frame's rectangle.
-                    frame = ObjectMarkingGeometry.VisibleFrame(frame);
-                    var rect = Rect.MinMaxRect((float)frame.X, (float)frame.Y, (float)frame.Right, (float)frame.Bottom);
-                    shape.Objects.Add(rect);
-                    shape.Outline = ObjectMarkingGeometry.VisibleOutline(result.Outline);
-                    anchor = MarkerOn(camera, result.Marker, rect);
+                    anchor = ApplyVisibleFrame(shape, result.Frame.Value, result.Outline, camera, result.Marker);
                 } else if (result.Marker.HasValue && InFront(camera, ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero))) {
-                    // Beyond the frame distance the marker stays on the middle of the object.
                     anchor = ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero);
-                    if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude)) {
-                        shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
-                        var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
-                        shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
-                    }
+                    if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))
+                        ApplyMarkerFallback(shape, anchor);
                 } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))) {
-                    // Its boxes are still being read (waits), or a hidden renderer's box is not known yet (unseen):
-                    // until then the object has a frame within the frame distance, about its marker. An object that is asked for at its group's frame distance has it
-                    // wherever its marker stands.
-                    shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
-                    var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
-                    shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
+                    ApplyMarkerFallback(shape, anchor);
                 }
                 if (observing && !(result.Distance > ObservationRange)) Observe(candidate, renderers, lods ?? LodsOf(go), decisions, skipped, result, view, Basis(go.transform));
             }
-            if (candidate.ControlPoints != null) {
-                if (trackRadius == 0) {
-                    trackRadius = MapEditorAccess.TrackClickSnapRadius();
-                    if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                        throw new InvalidOperationException("The patcher couldn't prepare track selection because TrackClickPicker.SnapRadius is invalid. Include the Player log. " + PatcherLog.ReportToAuthor);
-                }
-                // Clip the physical corridor and its end geometry before perspective division.
-                // An offscreen projected width cannot become a screen-wide stroke or hit area.
+            if (candidate.ControlPoints != null || (candidate.Path != null && candidate.Path.Length >= 2)) {
                 var matrix = camera.projectionMatrix * camera.worldToCameraMatrix;
-                var viewport = camera.pixelRect;
-                shape.Track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(p => new WorldPoint(p.x, p.y, p.z)).ToArray(),
-                    trackRadius, p => {
-                        var scene = SceneCoordinates.ToScene(p, origin);
-                        var clip = matrix * new Vector4(scene.x, scene.y, scene.z, 1);
-                        return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
-                    }, ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin), TrackMinimumRadius);
-            }
-            // A path, such as the track a car cut stands on, is a ribbon half a car wide.
-            if (candidate.Path != null && candidate.Path.Length >= 2) {
-                var matrix = camera.projectionMatrix * camera.worldToCameraMatrix;
-                var viewport = camera.pixelRect;
-                shape.Track = WorldRibbonGeometry.ProjectPath(candidate.Path.Select(p => new WorldPoint(p.x, p.y, p.z)).ToArray(), StarterCutRule.CarHalfWidth, p => {
+                var viewRect = ViewOf(camera);
+                Func<WorldPoint, ClipPoint> clipPoint = p => {
                     var scene = SceneCoordinates.ToScene(p, origin);
                     var clip = matrix * new Vector4(scene.x, scene.y, scene.z, 1);
                     return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
-                }, ScreenRect.FromEdges(viewport.xMin, Screen.height - viewport.yMax, viewport.xMax, Screen.height - viewport.yMin), 2);
+                };
+                if (candidate.ControlPoints != null) {
+                    if (trackRadius == 0) {
+                        trackRadius = MapEditorAccess.TrackClickSnapRadius();
+                        if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
+                            throw new InvalidOperationException("The patcher couldn't prepare track selection because TrackClickPicker.SnapRadius is invalid. Include the Player log. " + PatcherLog.ReportToAuthor);
+                    }
+                    shape.Track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(Point).ToArray(), trackRadius, clipPoint, viewRect, TrackMinimumRadius);
+                }
+                if (candidate.Path != null && candidate.Path.Length >= 2)
+                    shape.Track = WorldRibbonGeometry.ProjectPath(candidate.Path.Select(Point).ToArray(), StarterCutRule.CarHalfWidth, clipPoint, viewRect, 2);
             }
             if (!InFront(camera, anchor)) {
                 if (shape.Track == null || shape.Track.Ribbon.Count == 0) return null;
@@ -1267,10 +1145,7 @@ namespace RailroaderScenePatcher {
                 anchor = new Vector3((float)((triangle.A.X + triangle.B.X + triangle.C.X) / 3),
                     (float)((triangle.A.Y + triangle.B.Y + triangle.C.Y) / 3), camera.nearClipPlane);
             }
-            shape.Marker = new Rect(anchor.x - MarkerSize / 2, anchor.y - MarkerSize / 2, MarkerSize, MarkerSize);
-            var screen = new Rect(0, 0, Screen.width, Screen.height);
-            if (!screen.Overlaps(shape.Marker) && !shape.Objects.Any(screen.Overlaps) && (shape.Track == null || shape.Track.Ribbon.Count == 0)) return null;
-            return shape;
+            return FinalizeMarker(shape, anchor);
         }
 
         // The font of the native compact text, when its font asset still carries the source font. IMGUI cannot draw the
@@ -1310,7 +1185,7 @@ namespace RailroaderScenePatcher {
         static Vector3 MarkerOn(Camera camera, WorldPoint? marker, Rect rect) {
             var point = marker.HasValue ? ScreenPoint(camera, Vector(marker.Value), Vector3.zero) : Vector3.zero;
             var inFront = marker.HasValue && InFront(camera, point);
-            var at = ObjectMarkingGeometry.MarkerScreen(inFront, point.x, point.y, ScreenRect.FromEdges(rect.xMin, rect.yMin, rect.xMax, rect.yMax));
+            var at = ObjectMarkingGeometry.MarkerScreen(inFront, point.x, point.y, ToScreenRect(rect));
             return new Vector3((float)at.X, (float)at.Y, inFront ? point.z : camera.nearClipPlane);
         }
         // The levels of detail of each object, read once and kept with what is measured of it (ForgetGeometry).
@@ -1448,18 +1323,14 @@ namespace RailroaderScenePatcher {
             if (zones.Count == 0) return default;
             var marker = shape.Marker;
             var size = LabelSize(shape.Text);
-            ScreenRect Area(Rect r) => ScreenRect.FromEdges(r.xMin, r.yMin, r.xMax, r.yMax);
-            var placed = labels.Select(s => Area(s.Label)).ToArray();
-            var blocked = panels.Select(Area).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => Area(s.Marker))).ToArray();
-            var rect = ObjectMarkingGeometry.LabelUnder(Area(marker), size.x, size.y, ScreenRect.FromEdges(0, 0, Screen.width, Screen.height), placed, blocked);
-            return Rect.MinMaxRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom);
+            var placed = labels.Select(s => ToScreenRect(s.Label)).ToArray();
+            var blocked = panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker))).ToArray();
+            return ToUnityRect(ObjectMarkingGeometry.LabelUnder(ToScreenRect(marker), size.x, size.y, ScreenRect.FromEdges(0, 0, Screen.width, Screen.height), placed, blocked));
         }
 
         static float LabelMaximumWidth => Mathf.Min(480, Screen.width);
         Vector2 LabelSize(string text) {
             var content = new GUIContent(text);
-            // Use the final pixel width for both wrapping and drawing. Rounding a natural width
-            // down can introduce a line that was absent during measurement.
             float width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(textStyle.CalcSize(content).x));
             return new Vector2(width, Mathf.Ceil(textStyle.CalcHeight(content, width)));
         }
@@ -1478,58 +1349,45 @@ namespace RailroaderScenePatcher {
             }
             return trackMaterial;
         }
-        // The frames of the hovered, clicked and related objects and of the inspected one: each the line of its
-        // outline, clipped to where the world shows. A candidate a row points at is drawn last and heavier.
+        void DrawGlTriangles(List<Rect> zones, string passError, Action<ScreenRect[]> emit) {
+            var material = StrokeMaterial();
+            var visible = zones.Select(ToScreenRect).ToArray();
+            GL.PushMatrix();
+            try {
+                if (!material.SetPass(0)) throw new InvalidOperationException(passError);
+                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+                GL.Begin(GL.TRIANGLES);
+                try { emit(visible); } finally { GL.End(); }
+            } finally { GL.PopMatrix(); GL.InvalidateState(); }
+        }
         void DrawOutlines(List<Shape> shapes, List<Rect> zones) {
-            // An outline with a point that is not finite is not drawn: one such point would spoil the batch.
             var framed = shapes.Where(shape => shape.Detailed && shape.Outline != null && shape.Outline.Count >= 3 && shape.Outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X) && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)))
                 .OrderBy(shape => shape.Strong ? 1 : 0).ToArray();
             if (zones.Count == 0 || framed.Length == 0) return;
-            var material = StrokeMaterial();
-            var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
-            GL.PushMatrix();
-            try {
-                if (!material.SetPass(0)) throw new InvalidOperationException("World marking shader pass unavailable");
-                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
-                GL.Begin(GL.TRIANGLES);
-                try {
-                    foreach (var shape in framed)
-                        DrawTriangles(WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(shape.Outline, shape.Strong ? 5 : 2), visible), shape.Color);
-                } finally { GL.End(); }
-            } finally { GL.PopMatrix(); GL.InvalidateState(); }
+            DrawGlTriangles(zones, "World marking shader pass unavailable", visible => {
+                foreach (var shape in framed)
+                    DrawTriangles(WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(shape.Outline, shape.Strong ? 5 : 2), visible), shape.Color);
+            });
         }
 
         void DrawTracks(List<Shape> shapes, List<Rect> zones, CoverageRoutes routes, Vector3 origin) {
-            // A track's ribbon is drawn for a hovered or clicked candidate and for a relation; a candidate that only
-            // carries its marker has none.
             if (zones.Count == 0 || (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0))) return;
-            var material = StrokeMaterial();
-            var visible = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
-            var routeTriangles = routes == null ? null : WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
-                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
-            GL.PushMatrix();
-            try {
-                if (!material.SetPass(0)) throw new InvalidOperationException("World track marking shader pass unavailable");
-                // Geometry is already clipped in top-left screen pixels. No rotated GUI matrix or
-                // group scissor is relied upon to keep a wide stroke out of screen UI.
-                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
-                GL.Begin(GL.TRIANGLES);
-                try {
-                    foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
-                        // The pieces of a ribbon overlap one another. Drawn one by one they would blend twice where
-                        // they do, in patches that move with the camera; drawn as the area they cover, each pixel
-                        // once, the ribbon has one tint from every angle.
-                        GL.Color(new Color(shape.Color.r, shape.Color.g, shape.Color.b, CommandBand.WorldFill));
-                        foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible))) {
-                            float left = (float)span.X, right = (float)span.Right, top = (float)span.Y, bottom = (float)span.Bottom;
-                            GL.Vertex3(left, top, 0); GL.Vertex3(right, top, 0); GL.Vertex3(right, bottom, 0);
-                            GL.Vertex3(left, top, 0); GL.Vertex3(right, bottom, 0); GL.Vertex3(left, bottom, 0);
-                        }
-                        DrawTriangles(WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
+            IReadOnlyList<ScreenTriangle> routeTriangles = null;
+            DrawGlTriangles(zones, "World track marking shader pass unavailable", visible => {
+                if (routes != null)
+                    routeTriangles = WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
+                        WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
+                foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
+                    GL.Color(new Color(shape.Color.r, shape.Color.g, shape.Color.b, CommandBand.WorldFill));
+                    foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible))) {
+                        float left = (float)span.X, right = (float)span.Right, top = (float)span.Y, bottom = (float)span.Bottom;
+                        GL.Vertex3(left, top, 0); GL.Vertex3(right, top, 0); GL.Vertex3(right, bottom, 0);
+                        GL.Vertex3(left, top, 0); GL.Vertex3(right, bottom, 0); GL.Vertex3(left, bottom, 0);
                     }
-                    if (routeTriangles != null) DrawTriangles(routeTriangles, routes.Color);
-                } finally { GL.End(); }
-            } finally { GL.PopMatrix(); GL.InvalidateState(); }
+                    DrawTriangles(WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
+                }
+                if (routeTriangles != null) DrawTriangles(routeTriangles, routes.Color);
+            });
             if (routeTriangles != null) routes.LogDraw(routeTriangles.Count);
         }
 

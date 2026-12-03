@@ -1,44 +1,34 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections.Generic;
-using Game.Events;
-using Game.MapEditor;
 using RailroaderScenePatcher.Core;
 using UI.Gizmos;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace RailroaderScenePatcher {
     // Shows the native gizmo on the inspected object for as long as the Gizmo mode is open, without selecting or editing
     // native map DTOs. Its handles take input when the native tools leave the pointer free.
-    // Each completed drag is one operation; the
-    // owner then shows the gizmo again on the new placement with a new inspection.
     [DefaultExecutionOrder(-10000)]
-    public sealed class GizmoController : MonoBehaviour {
+    public sealed class GizmoController : SceneGizmoBase {
         const string HookId = "CrankyAnt.ScenePatcher.Gizmo";
         static GizmoController current;
-        TransformGizmo visual;
-        MapEditorController controller;
-        MapEditorAttachment attachment;
         PatchEngine engine;
-        TargetIdentity identity;
         InspectedTarget inspected;
         PlacementGesture gesture;
         Action<Outcome, string> finished;
-        IDisposable hooks;
-        bool stopping, holding, worldHooks;
+        bool holding;
         IScene scene;
         object target;
         ObjectMarkingGroupPiece groupPiece;
         TrackPlacedObjects trackPlaced;
         WorldPoint? turnMiddle;
-        float activated;
-        // A drag is in progress: the one state in which the gizmo owns input and blocks other edits.
-        internal bool Active => !stopping && gesture?.Active == true;
+        Placement shown, live;
+        DragFault dragFault;
+        Action beginEdit;
+        Func<bool> inputBlocked;
+
+        internal override bool Active => !stopping && gesture?.Active == true;
         internal static bool IsDragging => current?.Active == true;
-        // The gizmo stands on the object and waits for a drag.
-        internal bool Shown => !stopping && visual != null;
         internal static bool IsShown => current?.Shown == true;
         internal static bool NativeToolOwnsPointer() {
             if (!IsShown || IsDragging) return false;
@@ -49,27 +39,25 @@ namespace RailroaderScenePatcher {
         internal static ObjectMarkingGroupPiece GroupPieceFor(SceneObservation row) =>
             IsShown && row != null && ReferenceEquals(current.target, row.Handle) && TargetIdentity.SameObject(current.identity, row.Identity)
                 ? current.groupPiece : null;
-        // The controller has ended; its owner lets go of it.
-        internal bool Closed => stopping;
+
         internal const string DraggingState = "Dragging. Release to apply; Escape restores the prior placement.";
         internal string State => Active ? DraggingState : holding ? "Reading the object again; the gizmo takes a drag in a moment." : "Drag a gizmo handle in the world.";
-        // The object changed under the standing gizmo, as by a native Undo: the gizmo stays on the object, at its
-        // placement now, and takes no drag until Rebind gives it the new inspection.
         internal bool Holding => holding && Shown;
+
         internal void Hold() {
             if (!Shown || Active) return;
             holding = true;
-            try { shown = ShownPlacement(); Pose("hold"); } catch { }
+            try { shown = ShownPlacement(); Pose(); } catch { }
         }
-        // Binds the standing gizmo to a new inspection of the same object and lets it take drags again.
+
         internal void Rebind(InspectedTarget inspection) {
             if (!Shown || Active) throw new EditRefusal("The gizmo is not standing");
             target = Checked(inspection); inspected = inspection;
             shown = ShownPlacement();
-            Pose("rebind");
+            Pose();
             holding = false;
         }
-        // The placement the gizmo stands at now, in map coordinates and as a rotation: the preview placement during a drag.
+
         internal bool TryPlacement(out Vector3 map, out Quaternion rotation) {
             map = default; rotation = Quaternion.identity;
             var placement = live ?? shown;
@@ -78,10 +66,7 @@ namespace RailroaderScenePatcher {
             rotation = Rotation(placement);
             return true;
         }
-        Placement shown, live;
-        DragFault dragFault;
-        // The one target the identity resolves to, checked against the inspection and the capability: every failure of
-        // these checks refuses the gizmo.
+
         object Checked(InspectedTarget inspection) => EditRefusal.Check(() => {
             var matches = scene.Resolve(identity);
             if (matches.Count != 1) throw new InvalidOperationException(matches.Count == 0 ? PatchEngine.TargetMissing : PatchEngine.TargetAmbiguous);
@@ -89,7 +74,6 @@ namespace RailroaderScenePatcher {
             return matches[0];
         });
 
-        // Where the target stands in map coordinates: an object with its own placement in a frame reads it as recorded there.
         Placement ShownPlacement() {
             var read = scene.Read(target).Placement;
             var root = scene is SceneTargetHandler recorded ? recorded.InMap(target, read) : read;
@@ -97,48 +81,29 @@ namespace RailroaderScenePatcher {
             return DisplayPlacement(root);
         }
         Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
-        Action beginEdit;
-        Func<bool> inputBlocked;
+
         internal void Initialize(PatchEngine engine, IScene scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
             this.engine = engine; this.scene = scene; this.attachment = attachment; this.identity = identity; this.inspected = inspected; this.finished = finished;
             this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
             try {
                 if (current != null) throw new EditRefusal("Another scene-patch gizmo is shown");
-                controller = MapEditorController.Shared;
-                if (controller == null || !ReferenceEquals(controller.MapEditor, attachment.MapEditor)) throw new EditRefusal("The Map Editor changed");
+                RequireController();
                 target = Checked(inspected);
                 shown = ShownPlacement();
                 var position = MapToWorld(shown);
-                var native = MapEditorAccess.NativeVisual(controller.TransformGizmo);
-                if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
-                if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
+                RequireIdleNativeGizmo();
                 if (MapEditorAccess.CancelBoxDrag(controller)) MapEditorAccess.RefreshWindowSelection(controller);
-                // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
-                hooks = NativeGizmoInput.InstallDragCancellation(HookId, () => Active, attachment.MapEditor, attachment.Manager, Cancel);
-                WorldInputHooks.Acquire(); worldHooks = true;
-                current = this;
-                visual = gameObject.AddComponent<TransformGizmo>();
-                visual.Camera = Camera.main;
-                if (visual.Camera == null) throw new InvalidOperationException("The Map Editor camera is unavailable");
-                // Local space, as the native map editor's gizmo: the handles follow the object's own rotation.
-                visual.Space = TransformGizmoSpace.Local; visual.Mode = mode; visual.Visible = true;
-                visual.SetPose(position, Rotation(shown));
-                activated = Time.unscaledTime;
-                visual.CanStartDrag = CanDrag;
-                visual.DragStarted += Begin; visual.DragUpdated += Preview; visual.DragEnded += Complete;
-                EventBus.Subscribe<WorldDidMoveEvent>(this, OriginChanged);
+                AttachVisual(HookId, mode, position, Rotation(shown));
             } catch { Stop(false); throw; }
         }
-        // A drag starts only when no native operation holds the pointer or an edit session: the gizmo does not take
-        // input from the native map editor, it waits for it.
-        bool CanDrag() {
-            if (!Shown || holding || inputBlocked() || Time.unscaledTime - activated < 0.2f || attachment.Session.Blocked != null) return false;
-            return NativeGizmoInput.CanStartDrag(controller) && !WorldInputHooks.NativeHandleTakesPress();
-        }
-        // Switches between Move and Rotate while the gizmo stands; not during a drag.
+
+        protected override void RegisterCurrent() { current = this; }
+        protected override void UnregisterCurrent() { if (ReferenceEquals(current, this)) current = null; }
+        protected override bool CanDrag() => Shown && !holding && !inputBlocked() && CanStartDragBase();
         internal void SetMode(TransformGizmoMode mode) { if (Shown && !Active) visual.Mode = mode; }
-        void Begin() {
+
+        protected override void Begin() {
             WorldInputHooks.PlacementAction();
             dragFault.Begin();
             try {
@@ -146,12 +111,11 @@ namespace RailroaderScenePatcher {
                 gesture = new PlacementGesture(engine, attachment.Session, identity, inspected);
                 live = DisplayPlacement(gesture.Initial);
                 if (groupPiece != null) turnMiddle = new WorldPoint(live.Position[0], live.Position[1], live.Position[2]);
-            }
-            catch (Exception e) { Fail(PatcherLog.Reason(e)); }
+            } catch (Exception e) { Fail(PatcherLog.Reason(e)); }
         }
-        void Preview(TransformGizmoDelta delta) {
+
+        protected override void Preview(TransformGizmoDelta delta) {
             if (!Active) return;
-            // Scaling is no placement edit: a refusal, not a failure.
             if (delta.Kind != GizmoTransformKind.Move && delta.Kind != GizmoTransformKind.Rotate) { Fail("Scene-patch gizmos support movement and rotation only"); return; }
             try {
                 var start = gesture.Initial;
@@ -161,47 +125,34 @@ namespace RailroaderScenePatcher {
                 var result = gesture.Preview(placement);
                 if (!result.Applied) Fail(result.Error); else live = DisplayPlacement(placement);
             } catch (Exception e) {
-                // An exception outside the gesture's own checks is a patcher failure, written as a player error.
                 dragFault.Fail(EditingFailure.GizmoPreview, PatcherLog.Reason(e, useBaseException: true), identity?.Path);
                 Fail(e.Message);
             }
         }
-        void Complete() {
+
+        protected override void Complete() {
             if (stopping || gesture == null) return;
             var result = gesture.Complete();
             Stop(false);
             if (result != null) finished?.Invoke(result, null);
         }
+
         void Fail(string message) {
             var result = gesture?.Cancel();
             Stop(false);
             finished?.Invoke(null, "Gizmo refused: " + message + (result?.Error == null ? "" : "; " + result.Error));
         }
-        // Cancels a drag in progress and reports it; the prior placement is restored.
-        internal void Cancel() { Stop(true); }
-        // Takes the gizmo away without a result: the mode, the tab or the inspection ended. A drag in progress is
-        // cancelled and reported.
-        internal void Close() { Stop(Active); }
+
+        internal override void Cancel() { Stop(true); }
+        internal override void Close() { Stop(Active); }
+
         void Stop(bool notify) {
             if (stopping) return;
             var dragging = gesture?.Active == true;
             stopping = true;
             var result = dragging ? gesture.Cancel() : null;
-            var cleanup = new List<string>();
-            try { EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
-            if (visual != null) {
-                visual.DragStarted -= Begin; visual.DragUpdated -= Preview; visual.DragEnded -= Complete;
-                visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
-            }
-            if (ReferenceEquals(current, this)) current = null;
-            if (worldHooks) {
-                worldHooks = false;
-                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
-            }
-            try { hooks?.Dispose(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
-            hooks = null;
+            var cleanup = ReleaseHost();
             try {
-                // A restoration that did not verify leaves the object guarded: a patcher failure, written as a player error.
                 if (gesture?.CleanupFailure != null) dragFault?.Fail(EditingFailure.GizmoRestore, gesture.CleanupFailure, identity?.Path);
                 if (cleanup.Count != 0) {
                     var detail = String.Join("; ", cleanup);
@@ -211,26 +162,9 @@ namespace RailroaderScenePatcher {
                 } else if (notify) finished?.Invoke(result, result?.Error == null ? "Gizmo drag cancelled; the prior placement is restored." : "Gizmo cancellation failed: " + result.Error);
             } finally { if (gameObject != null) Destroy(gameObject); }
         }
-        // The gizmo stands at its object's marking (SceneCoordinates.ToScene) and shifts with every origin change, also for
-        // an object the game does not move with the origin, as the native gizmo shifts with it. Writes keep the object's
-        // own rule through its capability.
-        void OriginChanged(WorldDidMoveEvent change) {
-            if (visual == null || !Shown) return;
-            visual.ShiftOrigin(change.Offset);
-        }
-        // Sets the standing gizmo on the object's placement now. Only a drag moves the gizmo with its object. A hold
-        // follows a change of the object itself, such as a native Undo or Redo, and moves the gizmo with it.
-        void Pose(string reason) {
-            visual.SetPose(MapToWorld(shown), Rotation(shown));
-        }
-        void Update() {
-            if (!Shown) return;
-            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(controller.MapEditor, attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
-            if (Active && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Cancel();
-        }
-        void OnApplicationFocus(bool focused) { if (!focused && Active) Cancel(); }
-        void OnDisable() { if (!stopping) Close(); }
-        void OnDestroy() { if (!stopping) Stop(Active); }
+
+        void Pose() => visual.SetPose(MapToWorld(shown), Rotation(shown));
+
         static Quaternion Rotation(Placement placement) => new Quaternion((float)placement.Rotation[0], (float)placement.Rotation[1], (float)placement.Rotation[2], (float)placement.Rotation[3]);
         static Vector3 MapToWorld(Placement placement) {
             SceneCoordinates.RequireShared();
