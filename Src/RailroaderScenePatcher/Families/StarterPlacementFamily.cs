@@ -67,11 +67,8 @@ namespace RailroaderScenePatcher {
         public override string PatternProblem(object target) {
             var go = target as GameObject;
             if (!VisibleForCheck(go)) return "The starter placement marker's scene isn't loaded";
-            var markers = go.GetComponents<TrackMarker>();
-            var m = markers.Length == 1 ? markers[0] : null;
-            var refusal = MarkerPattern.Refusal(new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
-                m == null ? null : m.type.ToString()));
-            if (refusal != null) return refusal;
+            var shapeRefusal = CheckGenericMarkerShape(go, out var m);
+            if (shapeRefusal != null) return shapeRefusal.Detail;
             if (String.IsNullOrWhiteSpace(m.id)) return "The marker has no ID, so the patcher cannot find its track location";
             if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Length != 0) return "Another component consumes this marker's location changes; its dependent state is not supported";
             var relative = go.GetComponent<TrackRelativePosition>();

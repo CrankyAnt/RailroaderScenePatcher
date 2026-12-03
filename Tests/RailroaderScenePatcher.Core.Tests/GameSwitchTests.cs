@@ -286,13 +286,13 @@ static class GameSwitchTests {
     // A marker world whose markers a map feature may switch, routed as TrackMarkerWorld routes them: a marker that
     // follows no track group reads and sets the shared activity; a follower reads its own activity, and its hold also
     // holds it against the switch. DisableRefused gives the reason TrackMarkerWorld refuses a disable with.
-    sealed class SwitchedMarkerWorld : FakeMarkerWorld, ITrackMarkerWorld {
+    sealed class SwitchedMarkerWorld : FakeMarkerWorld {
         public readonly SwitchHost Switches;
         public SwitchedMarkerWorld() { Switches = new SwitchHost(node => base.Active(node), (node, value) => base.SetActive(node, value)); }
         bool Follower(object target) => GroupActivity(target) != null;
-        public new bool Active(object target) => Switches.Activity.ReadActivity(target, base.Active(target), Follower(target));
-        public new void SetActive(object target, bool active) { if (!Switches.Activity.SetActivity(target, active, Follower(target))) base.SetActive(target, active); }
-        public new void HoldDisabled(object target, bool hold) { base.HoldDisabled(target, hold); Switches.Activity.HoldFollower(target, hold); }
+        public override bool Active(object target) => Switches.Activity.ReadActivity(target, base.Active(target), Follower(target));
+        public override void SetActive(object target, bool active) { if (!Switches.Activity.SetActivity(target, active, Follower(target))) base.SetActive(target, active); }
+        public override void HoldDisabled(object target, bool hold) { base.HoldDisabled(target, hold); Switches.Activity.HoldFollower(target, hold); }
     }
     static TargetIdentity MarkerId(string path) => new TargetIdentity(SceneName, path, "Track.TrackMarker", TrackMarkerScene.Structure);
     static SwitchedMarkerWorld MarkerFixture(out FakeMarker sylva, out FakeMarker andrews, out IList signals, out PatchEngine engine, bool followers = false) {

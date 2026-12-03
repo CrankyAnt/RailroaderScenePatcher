@@ -45,9 +45,9 @@ namespace RailroaderScenePatcher {
         }
 
         public override string PatternProblem(object target) => MarkerCheckReadiness(target as GameObject) ??
-            MilepostProblem(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject));
+            MilepostRefusal(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject))?.Detail;
 
-        public override string PlacementProblem(object target) => MilepostProblem(target as GameObject, null, null, true);
+        public override string PlacementProblem(object target) => MilepostRefusal(target as GameObject, null, null, true)?.Detail;
 
         internal static Refusal MilepostRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
             if (!availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
@@ -67,9 +67,6 @@ namespace RailroaderScenePatcher {
                 (owner, field) => owner is Component c && c.gameObject == go && ((c is TrackRelativePosition && field == "_marker") || ReferenceEquals(c, milepost)),
                 placementOnly, listener => ReferenceEquals(listener.Target, milepost) && listener.Method.Name == "TrackMarkerOnOnLocationChanged");
         }
-
-        internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) =>
-            MilepostRefusal(go, references, setups, placementOnly, availableForCheck)?.Detail;
 
         MilepostState ReadMilepost(object target) {
             var go = (GameObject)target;

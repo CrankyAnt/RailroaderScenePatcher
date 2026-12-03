@@ -22,6 +22,27 @@ namespace RailroaderScenePatcher {
         internal static string Label(GameObject go) =>
             go == null ? "missing object" : go.scene.name + "/" + PathOf(go.transform);
 
+        internal static float Checked(double value) {
+            if (Double.IsNaN(value) || Double.IsInfinity(value) || Math.Abs(value) > Single.MaxValue)
+                throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
+            return (float)value;
+        }
+
+        // Converts map coordinates to scene coordinates with unit-quaternion and round-trip verification, then writes the transform.
+        internal static void WritePlacement(Transform transform, double[] position, double[] rotation, bool floatingOriginOnly, bool requireSharedWhenMoving = false) {
+            var map = new Vector3(Checked(position[0]), Checked(position[1]), Checked(position[2]));
+            var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
+            if (Math.Abs(Quaternion.Dot(q, q) - 1f) > 0.001f)
+                throw new InvalidOperationException("Rotation must be a unit quaternion.");
+            var moves = floatingOriginOnly || NativeInventory.MovesWithOrigin(transform);
+            if (!floatingOriginOnly && moves && requireSharedWhenMoving) SceneCoordinates.RequireShared();
+            var scene = floatingOriginOnly ? SceneCoordinates.CheckedScene(map) : SceneCoordinates.Finite(NativeInventory.ScenePosition(map, moves));
+            var roundTrip = floatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : NativeInventory.MapPosition(scene, moves);
+            if ((roundTrip - map).sqrMagnitude > 0.0001f)
+                throw new InvalidOperationException("Converting the position to scene coordinates and back changed the map coordinates.");
+            transform.SetPositionAndRotation(scene, q);
+        }
+
         // The loaded objects at a scene and path. The walk goes down from the roots of the scenes of that name and follows
         // only the children whose name continues the path, so its cost follows the path and not the size of the scene.
         // A name may hold a slash; each child is therefore matched against the rest of the path, not against a segment.

@@ -35,11 +35,6 @@ static class ModObjectMarkerTests {
         public TrackLocation TrackAt(double[] position) =>
             Tracks.Where(t => Math.Abs(t.At[0] - position[0]) < 25 && Math.Abs(t.At[2] - position[2]) < 25).Select(t => t.Location).FirstOrDefault();
     }
-    // A marker world that tells its mod objects apart, as the native world does by the objects it built.
-    sealed class PostWorld : FakeMilepostWorld {
-        public readonly HashSet<FakeMarker> Made = new HashSet<FakeMarker>();
-        public override bool IsModObject(object marker) => marker is FakeMarker m && Made.Contains(m);
-    }
     // Builds a mod object from a source marker as the native world does: a copy below an inactive holder takes its
     // marker ID before it starts, and starting registers it under that id at the location it copied from its source.
     // Removing it disables it, which removes every registration under its id.
@@ -66,7 +61,7 @@ static class ModObjectMarkerTests {
             var made = new FakeMarker { Id = markerId ?? from.Id, Segment = from.Segment, End = from.End, Distance = from.Distance,
                 Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone() };
             world.Objects[identity.Path] = new List<object> { made };
-            if (world is PostWorld posts) {
+            if (world is FakeMilepostWorld posts) {
                 var post = posts.Posts[from];
                 // The host resets what ModObjects.NotCopied names: the copy is never the origin of its prefix.
                 var cleared = !KeepsOrigin && ModObjects.NotCopied.Any(f => f.Key == PostComponent && f.Value == "origin");
@@ -98,7 +93,7 @@ static class ModObjectMarkerTests {
         public readonly FakeMarker Twin;
         public World(bool milepost, bool original = true) {
             Milepost = milepost;
-            Markers = milepost ? new PostWorld() : new FakeMarkerWorld();
+            Markers = milepost ? new FakeMilepostWorld() : new FakeMarkerWorld();
             var fixture = milepost ? Fixture(PostPath, "Milepost") : Fixture(SignPath, "Generic track marker");
             Source = new FakeMarker { Id = SecondDraw, Segment = "Sjdl", End = "a", Distance = 10, Position = new[] { fixture.At[0] - Markers.Origin, 0, fixture.At[1] } };
             Other = new FakeMarker { Id = FirstDraw, Segment = "Nnew", End = "a", Distance = 5, Position = new double[] { 60, 1, 2 } };
@@ -106,11 +101,11 @@ static class ModObjectMarkerTests {
             if (original) Markers.Objects[Path] = new List<object> { Source };
             Markers.Objects[TwinPath] = new List<object> { Twin };
             Markers.Objects["World/Large Scenery/Alarka Signs/Yard Limit"] = new List<object> { Other };
-            if (Markers is PostWorld posts) foreach (var m in new[] { Source, Twin }) posts.Posts[m] = new FakeMilepostWorld.Post { Mileage = 47, Text = "47", Rendered = "47" };
+            if (Markers is FakeMilepostWorld posts) foreach (var m in new[] { Source, Twin }) posts.Posts[m] = new FakeMilepostWorld.Post { Mileage = 47, Text = "47", Rendered = "47" };
             foreach (var m in (original ? new[] { Source, Other, Twin } : new[] { Other, Twin })) { Markers.Load(m); Markers.Relative(m); }
             Markers.MapObjects.Add("water-tower-1");
             Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), TrackLookup = Lookup };
-            Scene.Add(milepost ? (IScene)new MilepostScene((PostWorld)Markers, ((PostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
+            Scene.Add(milepost ? (IScene)new MilepostScene((FakeMilepostWorld)Markers, ((FakeMilepostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
             Engine = new PatchEngine(Scene);
             if (original) { Builder.Builds[Source] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(Path, Source)); }
             Builder.Builds[Twin] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(TwinPath, Twin));
@@ -339,7 +334,7 @@ static class ModObjectMarkerTests {
     static void ACopyOfAnOriginMilepostIsNoOrigin() {
         foreach (var keeps in new[] { false, true }) {
             var world = new World(true); world.LayTrack();
-            var posts = (PostWorld)world.Markers;
+            var posts = (FakeMilepostWorld)world.Markers;
             posts.Posts[world.Source].Origin = true;
             posts.OriginCache["T"] = world.Source;
             world.Builder.KeepsOrigin = keeps;

@@ -5,15 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core;
 
-// A marker world whose transform reads back a rotation that is not bit-identical to the one it was given, as a native
-// transform can: the read-back is within any placement tolerance, and each write moves it by one more unit in the last place.
-class DriftingMarkerWorld : FakeMarkerWorld, ITrackMarkerWorld {
-    public bool Drift;
-    public new void SetPlacement(object target, double[] position, double[] rotation) {
-        base.SetPlacement(target, position, rotation);
-        if (Drift) { var m = (FakeMarker)target; m.Rotation[3] = Math.BitIncrement(m.Rotation[3]); }
-    }
-}
 // Defects from the owner rerun O.01 (build c35e6b5): gizmo moves refused as a changed target after the gesture's own
 // restoration, and a changed-target refusal that does not say what changed.
 static class GizmoRefusalTests {
@@ -21,7 +12,8 @@ static class GizmoRefusalTests {
     const string StationPath = "World/Large Scenery/Hemingway/Hemingway flagstopstation";
     static readonly TargetIdentity Station = new TargetIdentity("BushnellWhittier", StationPath, "Track.TrackMarker", TrackMarkerScene.Structure);
     sealed class Marker {
-        internal readonly DriftingMarkerWorld World = new DriftingMarkerWorld();
+        internal bool Drift;
+        internal readonly FakeMarkerWorld World;
         internal readonly FakeMarker Station = new FakeMarker { Id = "Mo0j", Segment = "S9sc", End = "a", Distance = 46.52 };
         internal readonly SceneCapabilities Capabilities;
         internal readonly PatchEngine Engine;
@@ -29,6 +21,7 @@ static class GizmoRefusalTests {
         internal readonly PatchEditingSession Session;
         internal readonly SceneInventory Inventory;
         internal Marker() {
+            World = new FakeMarkerWorld { OnSetPlacement = m => { if (Drift) m.Rotation[3] = Math.BitIncrement(m.Rotation[3]); } };
             World.Objects[StationPath] = new List<object> { Station };
             World.Load(Station); World.Relative(Station);
             Capabilities = new SceneCapabilities(() => World.MapIds, new FakeMarkerInspection(World));
@@ -36,7 +29,7 @@ static class GizmoRefusalTests {
             Engine = new PatchEngine(Capabilities);
             Session = new PatchEditingSession(Engine, MapEditor, new Store()); MapEditor.Session = Session;
             Inventory = new SceneInventory(Capabilities); Inventory.Refresh();
-            World.Drift = true;
+            Drift = true;
         }
         internal SceneObservation Entry => Inventory.Entries.Single(e => ReferenceEquals(e.Handle, Station));
         // The panel's pin: the snapshot was compared, so every validation observes the target now.
@@ -81,7 +74,7 @@ static class GizmoRefusalTests {
     }
     // A target that did change is refused, and the refusal names what differs, as a stale reason does.
     static void AChangedTargetRefusalNamesTheDifference() {
-        var f = new Marker(); f.World.Drift = false;
+        var f = new Marker(); f.Drift = false;
         var pinned = f.Inventory.PinCompared(f.Entry);
         f.Station.Position[0] += 1;
         var refused = f.Session.Edit(Station, f.Moved(1040), null, pinned);

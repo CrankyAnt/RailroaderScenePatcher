@@ -61,16 +61,7 @@ namespace RailroaderScenePatcher {
 
         public virtual void SetPlacement(object target, Placement placement) {
             var go = RequireObject(target);
-            var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
-            var rotation = new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
-            if (Math.Abs(Quaternion.Dot(rotation, rotation) - 1f) > 0.001f)
-                throw new InvalidOperationException("Rotation must be a unit quaternion.");
-            var moves = FloatingOriginOnly || NativeInventory.MovesWithOrigin(go.transform);
-            var scene = FloatingOriginOnly ? SceneCoordinates.CheckedScene(map) : NativeInventory.ScenePosition(map, moves);
-            var roundTrip = FloatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : NativeInventory.MapPosition(scene, moves);
-            if ((roundTrip - map).sqrMagnitude > 0.0001f)
-                throw new InvalidOperationException("Converting the position to scene coordinates and back changed the map coordinates.");
-            go.transform.SetPositionAndRotation(scene, rotation);
+            SceneHierarchy.WritePlacement(go.transform, placement.Position, placement.Rotation, FloatingOriginOnly);
             AfterSetPlacement(go);
             if (SyncPhysics) Physics.SyncTransforms();
         }
@@ -98,12 +89,6 @@ namespace RailroaderScenePatcher {
         }
 
         protected static bool Loaded(GameObject go) => SceneHierarchy.Loaded(go);
-
-        protected static float Checked(double value) {
-            if (Double.IsNaN(value) || Double.IsInfinity(value) || Math.Abs(value) > Single.MaxValue)
-                throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
-            return (float)value;
-        }
 
         protected static Component FindCuller(Component[] components) =>
             components.FirstOrDefault(c => {

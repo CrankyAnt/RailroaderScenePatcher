@@ -22,9 +22,7 @@ namespace RailroaderScenePatcher {
     internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         readonly NativeMarkerWarnings warningHistory = new NativeMarkerWarnings();
         readonly NativeCurrentWarnings currentWarnings = new NativeCurrentWarnings();
-        internal const string MarkerType = "Track.TrackMarker";
-        internal const string Relative = "Track.TrackRelativePosition", Milepost = "Helpers.MilePost";
-        internal const string PadBuilder = "Track.TrackCurveMeshBuilder";
+        internal const string MarkerType = "Track.TrackMarker", Milepost = "Helpers.MilePost";
         readonly ConditionalWeakTable<TrackRelativePosition, Action<bool>> holds = new ConditionalWeakTable<TrackRelativePosition, Action<bool>>();
         ReferenceScan referrers;
         int referrersFrame = -1;
@@ -140,7 +138,7 @@ namespace RailroaderScenePatcher {
 
         public virtual string PatternProblem(object target) =>
             MarkerCheckReadiness(target as GameObject) ??
-            Problem(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), VisibleForCheck(target as GameObject));
+            ProblemRefusal(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), VisibleForCheck(target as GameObject))?.Detail;
 
         protected ReferenceScan CurrentReferrers() {
             var known = InMarkerCheck ? null : KnownReferrers?.Invoke();
@@ -192,21 +190,21 @@ namespace RailroaderScenePatcher {
         protected static string Describe(object owner) =>
             owner is Component c && c != null ? c.GetType().FullName + " on " + SceneHierarchy.PathOf(c.transform) : Convert.ToString(owner);
 
-        public virtual string PlacementProblem(object target) => Problem(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true);
+        public virtual string PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true)?.Detail;
+
+        protected static Refusal CheckGenericMarkerShape(GameObject go, out TrackMarker marker) {
+            var markers = go.GetComponents<TrackMarker>();
+            marker = markers.Length == 1 ? markers[0] : null;
+            return MarkerPattern.RefusalDetail(new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
+                marker == null ? null : marker.type.ToString()));
+        }
 
         internal static Refusal ProblemRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) {
             if (!Loaded(go) && !(enabling && go != null && go.scene.IsValid())) return new Refusal(RefusalCode.Scene, "The track marker's scene isn't loaded");
-            var markers = go.GetComponents<TrackMarker>();
-            var m = markers.Length == 1 ? markers[0] : null;
-            var shape = new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
-                m == null ? null : m.type.ToString());
-            var refusal = MarkerPattern.RefusalDetail(shape);
+            var refusal = CheckGenericMarkerShape(go, out var m);
             if (refusal != null) return refusal;
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", placementOnly);
         }
-
-        internal static string Problem(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) =>
-            ProblemRefusal(go, references, setups, enabling, placementOnly)?.Detail;
 
         internal static Refusal ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) {
             var m = markerComponent as TrackMarker ?? throw new InvalidOperationException("The object has no track marker");
@@ -222,9 +220,6 @@ namespace RailroaderScenePatcher {
             if (references == null) return new Refusal(RefusalCode.References, "The direct-reference scan is unavailable; other holders of this marker are unknown");
             return references.RefusalDetail(m, allowed, Describe);
         }
-
-        internal static string Consumers(GameObject go, Component m, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) =>
-            ConsumersRefusal(go, m, references, setups, allowed, placementOnly, allowedListener)?.Detail;
 
         protected Location? ResolvedLocation(object target) => MarkerOf(target).Location;
 
@@ -273,11 +268,6 @@ namespace RailroaderScenePatcher {
             new MarkerIdHolders(id, markers.OfType<TrackMarker>().Where(c => c != null && c.id == id).GroupBy(c => c.gameObject)
                 .Select(g => new MarkerIdHolder(g.Key, Name(g.Key), g.Any(c => c.isActiveAndEnabled),
                     new TargetIdentity(g.Key.scene.name, SceneHierarchy.PathOf(g.Key.transform), MarkerType))));
-
-        internal static MarkerIdHolders HolderSet(Component markerComponent, IEnumerable<Component> markers) {
-            var m = markerComponent as TrackMarker ?? throw new InvalidOperationException("The object has no track marker");
-            return HoldersOf(m.id, markers).With(RegistrationsOf(m));
-        }
 
         internal static Dictionary<string, List<Component>> MarkerIds() {
             var ids = new Dictionary<string, List<Component>>(StringComparer.Ordinal);
@@ -411,13 +401,7 @@ namespace RailroaderScenePatcher {
 
         public void SetPlacement(object target, double[] position, double[] rotation) {
             var go = (GameObject)target;
-            var p = new Vector3(Checked(position[0]), Checked(position[1]), Checked(position[2]));
-            var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
-            if (Math.Abs(Quaternion.Dot(q, q) - 1f) > 0.001f) throw new InvalidOperationException("Rotation must be a unit quaternion");
-            var moves = MovesWithOrigin(go.transform);
-            var local = SceneCoordinates.Finite(NativeInventory.ScenePosition(p, moves));
-            if ((NativeInventory.MapPosition(local, moves) - p).sqrMagnitude > 0.0001f) throw new InvalidOperationException("Map/origin conversion failed its round trip");
-            go.transform.SetPositionAndRotation(local, q);
+            SceneHierarchy.WritePlacement(go.transform, position, rotation, floatingOriginOnly: false, requireSharedWhenMoving: true);
             foreach (var c in go.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.isActiveAndEnabled))
                 CullingAccess.RefreshRenderer(c);
             Physics.SyncTransforms();
@@ -434,8 +418,6 @@ namespace RailroaderScenePatcher {
             if (moves) SceneCoordinates.RequireShared();
             return moves;
         }
-
-        static float Checked(double value) { var f = (float)value; if (Single.IsNaN(f) || Single.IsInfinity(f)) throw new InvalidOperationException("Coordinate exceeds native precision"); return f; }
 
         public string MarkerId(object target) => MarkerOf(target).id;
         internal static int IdWrites { get; private set; }

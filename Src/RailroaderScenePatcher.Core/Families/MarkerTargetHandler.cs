@@ -161,21 +161,24 @@ namespace RailroaderScenePatcher.Core {
             if (problem != null) throw new InvalidPatchDefinitionException(problem, readout);
         }
 
-        internal string Unresolved(TrackLocation location, out string readout) {
+        internal string Unresolved(TrackLocation location, out string readout, bool starterPhrasing = false) {
             readout = null;
-            if (location.End != "a" && location.End != "b") return "Relationship end must be \"a\" or \"b\"";
+            if (location.End != "a" && location.End != "b")
+                return starterPhrasing ? "The track location's end must be \"a\" or \"b\"" : "Relationship end must be \"a\" or \"b\"";
             var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
             if (lengths.Count == 0) {
                 readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
-                return "Relationship target segment " + location.Segment + " is missing";
+                return starterPhrasing ? "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used"
+                    : "Relationship target segment " + location.Segment + " is missing";
             }
             if (lengths.Count > 1) {
                 readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
-                return "Relationship target segment " + location.Segment + " is ambiguous";
+                return starterPhrasing ? "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used"
+                    : "Relationship target segment " + location.Segment + " is ambiguous";
             }
             if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
                 readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(lengths[0]) + " long";
-                return "Distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is " + ShownNumber.Text(lengths[0]) + " m long";
+                return (starterPhrasing ? "The track location's distance " : "Distance ") + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is " + ShownNumber.Text(lengths[0]) + " m long";
             }
             return null;
         }

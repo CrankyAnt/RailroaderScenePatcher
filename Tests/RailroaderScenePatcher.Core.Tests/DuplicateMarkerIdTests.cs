@@ -117,23 +117,15 @@ static class DuplicateMarkerIdTests {
         Assert(w.Whistles[0].Position[0] == 80 && w.Registrations() == before, "Undo of the placement keeps every registration");
         // A placement that fails after its mutation is restored without removing any holder's registration, in scene
         // patch editing and at load.
-        var failing = new FailingPlacementWorld();
+        var failPlacement = true;
+        var failing = new FakeMarkerWorld { OnSetPlacement = _ => { if (failPlacement) { failPlacement = false; throw new InvalidOperationException("placement injected"); } } };
         var failed = new World(failing);
         var prior = failed.Registrations();
-        failing.FailPlacement = true;
         var placed = failed.Session.Edit(Marker(WhistlePaths[1]), new Placement(new[] { 1041.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null);
         Assert(!placed.Applied && placed.Error.Contains("The object is back as it was") && failed.Whistles[1].Position[0] == 81 && failed.Registrations() == prior, "A failed placement edit of a holder is restored with every registration: " + placed.Error + " " + failed.Registrations());
-        failing.FailPlacement = true;
+        failPlacement = true;
         var load = new PatchEngine(failed.Capabilities).Apply(Doc(Item("move-yard", YardPath, "\"placement\":{\"mode\":\"fixed\",\"position\":[1041,1,2],\"rotation\":[0,0,0,1]}")));
         Assert(!load.Outcomes["move-yard"].Applied && load.Outcomes["move-yard"].Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && failed.Yard.Position[0] == 40 && failed.Registrations() == prior, "A failed placement at load is restored with every registration: " + load.Outcomes["move-yard"].Error + " " + failed.Registrations());
-    }
-    // A world whose next placement write fails after it moved the object.
-    sealed class FailingPlacementWorld : FakeMarkerWorld, ITrackMarkerWorld {
-        public bool FailPlacement;
-        public new void SetPlacement(object target, double[] position, double[] rotation) {
-            base.SetPlacement(target, position, rotation);
-            if (FailPlacement) { FailPlacement = false; throw new InvalidOperationException("placement injected"); }
-        }
     }
     static IReadOnlyList<string> Lines(World w, FakeMarker m) => w.Markers.IdHolders(m).With(w.Markers.Registrations(m)).Dependencies(m);
     static void InspectorNamesTheIdEveryHolderAndEachRegistrationOwner() {
@@ -314,28 +306,26 @@ static class DuplicateMarkerIdTests {
     // A placement that fails after it broke the holder's own registration or a dependent cache: restoring would rewrite
     // the registration by marker ID. The write refuses before it touches the graph, so cleanup is unverified and every
     // other holder keeps its registration.
-    sealed class BreakingPlacementWorld : FakeMarkerWorld, ITrackMarkerWorld {
-        public bool DropRegistration, StaleCache;
-        public new void SetPlacement(object target, double[] position, double[] rotation) {
-            base.SetPlacement(target, position, rotation);
-            var m = (FakeMarker)target;
-            if (DropRegistration) { DropRegistration = false; foreach (var bucket in Buckets.Values.Where(b => b.TryGetValue(m.Id, out var e) && ReferenceEquals(e.owner, m)).ToList()) bucket.Remove(m.Id); throw new InvalidOperationException("registration lost"); }
-            if (StaleCache) { StaleCache = false; m.CachedGroup = "stale"; throw new InvalidOperationException("cache lost"); }
-        }
-    }
     static void WriteRefusesARestoreThatWouldReRegisterAHolder() {
+        FakeMarkerWorld Breaking(bool dropReg) {
+            bool drop = dropReg, stale = !dropReg;
+            FakeMarkerWorld created = null;
+            return created = new FakeMarkerWorld {
+                OnSetPlacement = m => {
+                    if (drop) { drop = false; foreach (var bucket in created.Buckets.Values.Where(b => b.TryGetValue(m.Id, out var e) && ReferenceEquals(e.owner, m)).ToList()) bucket.Remove(m.Id); throw new InvalidOperationException("registration lost"); }
+                    if (stale) { stale = false; m.CachedGroup = "stale"; throw new InvalidOperationException("cache lost"); }
+                }
+            };
+        }
         foreach (var registration in new[] { true, false }) {
-            var world = new BreakingPlacementWorld();
-            var w = new World(world);
+            var w = new World(Breaking(registration));
             string Others() => String.Join(" ", w.Whistles.Skip(1).Select(m => String.Join(",", w.Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket))));
             var others = Others();
-            if (registration) world.DropRegistration = true; else world.StaleCache = true;
             var edit = w.Session.Edit(Marker(WhistlePaths[0]), new Placement(new[] { 1090.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null);
             Assert(!edit.Applied && edit.Error.StartsWith("The edit failed. Cleanup could not be verified. Reason:", StringComparison.Ordinal) && Others() == others,
                 (registration ? "A lost registration" : "A stale cache") + " after a failed edit is not rewritten by marker ID: " + edit.Error + " " + Others());
-            var load = new World(world = new BreakingPlacementWorld());
+            var load = new World(Breaking(registration));
             others = String.Join(" ", load.Whistles.Skip(1).Select(m => String.Join(",", load.Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket))));
-            if (registration) world.DropRegistration = true; else world.StaleCache = true;
             var result = new PatchEngine(load.Capabilities).Apply(Doc(Item("move", WhistlePaths[0], "\"placement\":{\"mode\":\"fixed\",\"position\":[1090,1,2],\"rotation\":[0,0,0,1]}")));
             var after = String.Join(" ", load.Whistles.Skip(1).Select(m => String.Join(",", load.Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket))));
             Assert(!result.Outcomes["move"].Applied && result.Outcomes["move"].Error.StartsWith("The change failed. Cleanup could not be verified. Reason:", StringComparison.Ordinal) && after == others,

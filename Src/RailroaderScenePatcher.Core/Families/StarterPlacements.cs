@@ -339,31 +339,11 @@ namespace RailroaderScenePatcher.Core {
                 return;
             }
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-            var unresolved = Unresolved(track.Location, out var readout);
+            var unresolved = Relationship.Unresolved(track.Location, out var readout, starterPhrasing: true);
             if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
             var problem = CutProblem(setups, reader, marker, track.Location, out var windowReason);
             if (problem != null) throw new InvalidPatchDefinitionException(problem, windowReason);
             Relationship.CheckRelationships(target, new ObjectState(null, null, track).WithMarkerId(state.MarkerId));
-        }
-
-        string Unresolved(TrackLocation location, out string readout) {
-            readout = null;
-            if (location.End != "a" && location.End != "b") return "The track location's end must be \"a\" or \"b\"";
-            var lengths = starterWorld.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
-                return "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used";
-            }
-            if (lengths.Count > 1) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
-                return "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used";
-            }
-            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(lengths[0]) + " long";
-                return "The track location's distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is "
-                    + ShownNumber.Text(lengths[0]) + " m long";
-            }
-            return null;
         }
 
         string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location, out string windowReason) {

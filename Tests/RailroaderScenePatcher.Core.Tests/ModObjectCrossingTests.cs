@@ -41,10 +41,6 @@ static class ModObjectCrossingTests {
         public readonly HashSet<object> Made = new HashSet<object>();
         public bool IsModObject(object controller) => Made.Contains(controller);
     }
-    sealed class Pads : FakePadWorld {
-        public readonly HashSet<object> Made = new HashSet<object>();
-        public override bool IsModObject(object marker) => Made.Contains(marker);
-    }
     // A crossing without signals: the crossing object with the names of its crossbucks. Its pads stand in the pad world.
     sealed class FakeCrossingObject { public double[] Position = { 1620, 9, 1211 }, Rotation = { 0, 0, 0, 1 }; public List<string> Crossbucks = new List<string>(); }
     sealed class CrossingObjects : ICrossingObjectWorld {
@@ -137,7 +133,7 @@ static class ModObjectCrossingTests {
     // One loaded world: the crossing with two native circuits, on segments Sold and Sother, and its three pads on Sjdl.
     sealed class World {
         public readonly Crossings Crossings = new Crossings();
-        public readonly Pads Pads = new Pads();
+        public readonly FakePadWorld Pads = new FakePadWorld();
         public readonly FakeCrossing Source = new FakeCrossing { Position = new double[] { 4387, 12, 5379 } };
         public readonly Dictionary<object, List<KeyValuePair<string, FakeMarker>>> PadsOf = new Dictionary<object, List<KeyValuePair<string, FakeMarker>>>();
         public readonly CrossingObjects Unprotected;
