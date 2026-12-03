@@ -91,13 +91,14 @@ static class CommandBandTests {
         const string family = "Scene object";
         var markers = Verdict("Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family());
         Check(CommandBand.GroupInspectionOnly(markers, family) == null, "A group that holds track markers is a listed group: " + CommandBand.GroupInspectionOnly(markers, family));
-        var settled = CommandBand.GroupInspectionOnly(Verdict("Depot Icon", new Node("Icon").With("UI.Map.MapIcon")), family);
+        var settledRefusal = CommandBand.GroupInspectionOnlyRefusal(Verdict("Depot Icon", new Node("Icon").With("UI.Map.MapIcon")), family);
+        var settled = settledRefusal.Detail;
         Check(settled == "Not editable as a group: " + SceneObjectRules.MapIconReason,
             "A group left out under a rule reads Not editable as a group with its reason: " + settled);
         Check(settled.IndexOf("yet", StringComparison.OrdinalIgnoreCase) < 0 && CommandBand.Refusal(settled) == null,
             "Its reason promises no later support and is no refusal of a supported family: " + settled);
-        Check(CommandBand.EditReason(settled) == "Edit its map icon separately" && CommandBand.InspectionOnlyLine(settled) == "Inspection only: " + SceneObjectRules.MapIconReason
-            && CommandBand.Tooltip("Does something.", CommandBand.EditReason(settled)) == "Edit its map icon separately.",
+        Check(CommandBand.EditReason(settledRefusal) == "Edit its map icon separately" && CommandBand.InspectionOnlyLine(settled) == "Inspection only: " + SceneObjectRules.MapIconReason
+            && CommandBand.Tooltip("Does something.", CommandBand.EditReason(settledRefusal)) == "Edit its map icon separately.",
             "The message, the Inspection only line and the tooltip give the reason without its label: " + CommandBand.Tooltip("Does something.", settled));
         var spawn = Verdict("Alarka Spawn", new Node("Spawn").With("Character.SpawnPoint"));
         Check(CommandBand.GroupInspectionOnly(spawn, family) == "Not editable as a group: " + SceneObjectRules.SpawnPointReason,
@@ -157,14 +158,16 @@ static class CommandBandTests {
             throw new Exception("The Inspection only line stacks labels: " + CommandBand.InspectionOnlyLine(CommandBand.NotYetSupported("groups that hold a spawn point")));
         var starter = StarterPlacements.ObjectSettings + ".";
         var blocked = CommandBand.NotEditable(StarterPlacements.ObjectSettings);
+        var blockedRefusal = new Refusal(RefusalCode.Starter, blocked);
+        var spanRefusal = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported("the Track span family"));
         foreach (var row in new[] {
             new[] { blocked, starter },
-            new[] { CommandBand.EditReason(blocked), "Has no effect on where cars start." },
-            new[] { SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked)), CommandBand.GizmoMode, false), "Has no effect on where cars start." },
+            new[] { CommandBand.EditReason(blockedRefusal), "Has no effect on where cars start." },
+            new[] { SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked, refusal: blockedRefusal)), CommandBand.GizmoMode, false), "Has no effect on where cars start." },
             new[] { StarterPlacements.NoDetach, StarterPlacements.NoDetach + "." },
             new[] { "Pad binding unavailable: the pad is part of a crossing", "The pad is part of a crossing." },
             new[] { CommandBand.NotYetSupported("the Milepost family"), "The Milepost family cannot be edited." },
-            new[] { SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Track span", null, CommandBand.NotYetSupported("the Track span family"))), CommandBand.SnapMode, false), "This family has no supported edits." },
+            new[] { SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Track span", null, spanRefusal.Detail, refusal: spanRefusal)), CommandBand.SnapMode, false), "This family has no supported edits." },
             new[] { CommandBand.NotEditable(CommandBand.SharedPath(3)), "3 objects have this hierarchy path. A scene patch file target can't single out this object." },
             new[] { StarterPlacements.NoTrackPoint, "The marker's track location does not resolve to a track point." },
             new[] { "Inspect an object first.", "Inspect an object first." },
@@ -381,9 +384,9 @@ static class CommandBandTests {
         Check(CommandBand.SharedPath(2) == "2 objects have this hierarchy path. A scene patch file target can't single out this object"
             && CommandBand.Refusal(CommandBand.NotEditable(CommandBand.SharedPath(2))) == CommandBand.SharedPath(2), "A path two objects hold reads Not editable with its reason");
         // Supported edits and the footer use the same short reason.
-        Check(CommandBand.EditReason(CommandBand.NotEditable(CommandBand.SharedPath(2))) == "This path doesn't identify one object"
-            && CommandBand.InspectorEditBlock(false, CommandBand.NotEditable(CommandBand.SharedPath(3))) == CommandBand.SharedPathBlock && !CommandBand.SharedPathBlock.Contains(CommandBand.SharedPath(2)),
-            "The footer repeats the short reason for a shared path: " + CommandBand.EditReason(CommandBand.NotEditable(CommandBand.SharedPath(2))));
+        Check(CommandBand.EditReason(CommandBand.SharedPathRefusal(2)) == "This path doesn't identify one object"
+            && CommandBand.InspectorEditBlock(false, CommandBand.SharedPathRefusal(3)) == CommandBand.SharedPathBlock && !CommandBand.SharedPathBlock.Contains(CommandBand.SharedPath(2)),
+            "The footer repeats the short reason for a shared path: " + CommandBand.EditReason(CommandBand.SharedPathRefusal(2)));
         // A file path shows from the game folder, or from the mod's own folder when the mod lies elsewhere; never from the drive.
         Check(CommandBand.ShownPath(@"D:\Games\Railroader\Mods\MyMap\Data\scene-patches.json", @"D:\Games\Railroader") == "Mods/MyMap/Data/scene-patches.json"
             && CommandBand.ShownPath(@"C:\Work\ModDev\MyMap\Data\scene-patches.json", @"D:\Games\Railroader") == "MyMap/Data/scene-patches.json"
@@ -453,12 +456,12 @@ static class CommandBandTests {
             "A single value repeats no label: " + CommandBand.RunningLine(new[] { "ID" }, new[] { "Myyi" }, null));
         // The reason an object cannot be edited is its own, wherever it is given, as one plain sentence.
         foreach (var row in new[] {
-            new[] { CommandBand.NotYetSupported("the Milepost family"), "This family has no supported edits" },
-            new[] { CommandBand.NotEditable("the marker is inside a crossing"), "Its structure isn't supported" },
-            new[] { CommandBand.NotEditable(CommandBand.SharedPath(2)) + ".", CommandBand.SharedPathBlock },
-            new[] { "Fixed placement and activity", "Uses fixed placement" }, new[] { null, "Its state can't be read" }, new[] { " ", "Its state can't be read" } })
-            Check(CommandBand.EditReason(row[0]) == row[1], "The editing message gives the object's own reason: " + row[1] + " / " + CommandBand.EditReason(row[0]));
-        Check(!CommandBand.EditReason(CommandBand.NotYetSupported("x")).Contains("Object tab"), "The editing message does not send the user to another tab");
+            (new Refusal(RefusalCode.Family, CommandBand.NotYetSupported("the Milepost family")), "This family has no supported edits"),
+            (new Refusal(RefusalCode.Structure, CommandBand.NotEditable("the marker is inside a crossing")), "Its structure isn't supported"),
+            (CommandBand.SharedPathRefusal(2), CommandBand.SharedPathBlock),
+            (new Refusal(RefusalCode.Fixed, "Fixed placement and activity"), "Uses fixed placement"), ((Refusal)null, "Its state can't be read") })
+            Check(CommandBand.EditReason(row.Item1) == row.Item2, "The editing message gives the object's own reason: " + row.Item2 + " / " + CommandBand.EditReason(row.Item1));
+        Check(!CommandBand.EditReason(new Refusal(RefusalCode.Family, CommandBand.NotYetSupported("x"))).Contains("Object tab"), "The editing message does not send the user to another tab");
         // No placement mode moves a crossing pad: each is inactive for a pad, with the one reason.
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
             Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Crossing pad marker", CrossingPadScene.Structure, CommandBand.PadOperations)), mode, false) == CommandBand.PadFollowsTrack, "Placement mode " + mode + " is inactive for a crossing pad");
@@ -566,11 +569,11 @@ static class CommandBandTests {
         foreach (var row in new[] { new[] { "approachA", "Approach A" }, new[] { "island", "Island" }, new[] { "approachB", "Approach B" }, new[] { "other", "other" } })
             Check(CommandBand.RoleCaption(row[0]) == row[1], "The role " + row[0] + " reads " + row[1]);
         // Placement modes per object: a pad has none, an object that cannot be edited keeps Numeric only.
-        var why = CommandBand.NotYetSupported("the Milepost family");
+        var why = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported("the Milepost family"));
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }) {
             Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Generic track marker", TrackMarkerScene.Structure, "Fixed placement")), mode, true) == null, "Mode " + mode + " is open for an object that can be edited");
             Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Crossing pad marker", CrossingPadScene.Structure, "x")), mode, false) == CommandBand.PadFollowsTrack, "Mode " + mode + " is inactive for a pad");
-            Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Milepost", null, why)), mode, true) == (mode == CommandBand.NumericMode ? null : "This family has no supported edits"), "Mode " + mode + " of an object that cannot be edited: only Numeric stays, the others give the object's reason");
+            Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of("Milepost", null, why.Detail, refusal: why)), mode, true) == (mode == CommandBand.NumericMode ? null : "This family has no supported edits"), "Mode " + mode + " of an object that cannot be edited: only Numeric stays, the others give the object's reason");
         }
         Check(CommandBand.ShowsCurrentRelations(false) && !CommandBand.ShowsCurrentRelations(true), "A confirmed target that is not yet used is the one green relation");
         // A candidate among several offers carries one number everywhere.

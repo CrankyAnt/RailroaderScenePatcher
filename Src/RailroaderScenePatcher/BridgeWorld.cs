@@ -45,33 +45,34 @@ namespace RailroaderScenePatcher {
             return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(IsSupported).Cast<object>().ToArray();
         }
         public void CheckPattern(object target) {
-            var problem = PatternProblem(target as GameObject);
-            if (problem != null) throw new InvalidOperationException(problem);
+            var problem = PatternRefusal(target as GameObject);
+            if (problem != null) throw new RefusalException(problem);
             SceneCoordinates.CheckedMap(((GameObject)target).transform.position);
         }
         // Why the object does not conform to the supported bridge pattern, or null. Shared with the inventory.
-        internal static string PatternProblem(GameObject bridge) {
-            if (bridge == null || !IsSupported(bridge)) return "This object has no implemented bridge-placement capability";
+        internal static Refusal PatternRefusal(GameObject bridge) {
+            if (bridge == null || !IsSupported(bridge)) return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
             var cullerType = Native.Type(BoardScene.CullerType);
             // The root itself may be inactive through an explicit disable; its parents and root culler may not.
-            if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy) return "The bridge's parents must be active";
-            if (cullerType == null || !(bridge.GetComponent(cullerType) is Behaviour rootCuller) || !rootCuller.enabled) return "The bridge root's renderer culler must be enabled";
+            if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy) return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
+            if (cullerType == null || !(bridge.GetComponent(cullerType) is Behaviour rootCuller) || !rootCuller.enabled) return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
             var components = bridge.GetComponentsInChildren<Component>(true);
-            if (components.Any(c => c == null)) return "Missing script in the bridge hierarchy";
+            if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script in the bridge hierarchy");
             var owned = components.FirstOrDefault(c => { var n = c.GetType().FullName ?? ""; return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType; });
-            if (owned != null) return "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy";
-            if (components.Any(c => c is Rigidbody)) return "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported";
-            if (!components.Any(c => c is Collider)) return "The bridge has no colliders";
+            if (owned != null) return new Refusal(RefusalCode.Structure, "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy");
+            if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported");
+            if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
             // Native construction control may switch bridge parts, never the root that an explicit disable owns.
             foreach (var controller in Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && Loaded(c.gameObject) && c.GetType().FullName == SceneryType)) {
-                if (!(Field(controller, "entries") is IEnumerable entries)) return "Construction scenery entries unavailable";
+                if (!(Field(controller, "entries") is IEnumerable entries)) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
                 foreach (var entry in entries) {
-                    if (entry == null || !(Field(entry, "targets") is GameObject[] targets)) return "Construction scenery targets unavailable";
-                    if (targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform))) return "Construction scenery controls the bridge root's activity";
+                    if (entry == null || !(Field(entry, "targets") is GameObject[] targets)) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
+                    if (targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform))) return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
                 }
             }
             return null;
         }
+        internal static string PatternProblem(GameObject bridge) => PatternRefusal(bridge)?.Detail;
         public BridgeObservation Observe(object target) {
             var bridge = (GameObject)target;
             Physics.SyncTransforms();

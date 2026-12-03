@@ -129,8 +129,8 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             // The object's own placement and activity, which a complete desired state carries, change nothing.
             var placement = state?.Placement;
-            if (placement != null && (placement.Following != null || !SameMap(placement, world.Placement(target)))) throw new InvalidPatchDefinitionException(NoPlacement);
-            if (state?.Active != null && state.Active != world.Active(target)) throw new InvalidPatchDefinitionException(NoActivity);
+            if (placement != null && (placement.Following != null || !SameMap(placement, world.Placement(target)))) throw new InvalidPatchDefinitionException(NoPlacement, refusalCode: RefusalCode.ControllerNoPlacement);
+            if (state?.Active != null && state.Active != world.Active(target)) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.ControllerNoActivity);
             ConstructionSegmentRule.Check(world, target, state?.Segments);
         }
         static bool SameMap(Placement a, Placement b) => b?.Position != null && a.Position != null && a.Rotation != null && b.Rotation != null

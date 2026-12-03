@@ -216,38 +216,42 @@ namespace RailroaderScenePatcher {
         // which supplies the reference scan and setup index of its discovery.
         // The pattern without the consumer scans, for an update that changes only the placement of a held object.
         public virtual string PlacementProblem(object target) => Problem(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true);
-        internal static string Problem(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) {
-            if (!Loaded(go) && !(enabling && go != null && go.scene.IsValid())) return "The track marker's scene isn't loaded";
+        internal static Refusal ProblemRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) {
+            if (!Loaded(go) && !(enabling && go != null && go.scene.IsValid())) return new Refusal(RefusalCode.Scene, "The track marker's scene isn't loaded");
             var markers = go.GetComponents<Component>().Where(c => c != null && c.GetType().FullName == MarkerType).ToArray();
             var m = markers.Length == 1 ? markers[0] : null;
             var shape = new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), Get(go, Milepost) != null, Get(go, PadBuilder) != null,
                 m == null ? null : System.Convert.ToString(Field(m, "type")));
-            var refusal = MarkerPattern.Refusal(shape);
+            var refusal = MarkerPattern.RefusalDetail(shape);
             if (refusal != null) return refusal;
-            return Consumers(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go && c.GetType().FullName == Relative && field == "_marker", placementOnly);
+            return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go && c.GetType().FullName == Relative && field == "_marker", placementOnly);
         }
+        internal static string Problem(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) =>
+            ProblemRefusal(go, references, setups, enabling, placementOnly)?.Detail;
         // The consumer checks shared by the Generic-marker and crossing-pad patterns: the marker's ID, location listeners,
         // group-driven activity, new-game car placements and direct holders other than the allowed colocated ones.
         // A placement-only check reads this object alone: the setup placements and the direct-reference scan concern
         // consumers of the marker's location, which a placement update does not change.
-        internal static string Consumers(GameObject go, Component m, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) {
-            if (String.IsNullOrWhiteSpace(Field(m, "id") as string)) return "The marker has no ID, so the patcher cannot find its track location";
+        internal static Refusal ConsumersRefusal(GameObject go, Component m, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) {
+            if (String.IsNullOrWhiteSpace(Field(m, "id") as string)) return new Refusal(RefusalCode.Structure, "The marker has no ID, so the patcher cannot find its track location");
             // A listener of location changes is a dependent consumer this adapter does not refresh, unless the pattern owns it.
-            if (Field(m, "OnLocationChanged") is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return "Another component consumes this marker's location changes; its dependent state is not supported";
+            if (Field(m, "OnLocationChanged") is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return new Refusal(RefusalCode.Structure, "Another component consumes this marker's location changes; its dependent state is not supported");
             var relative = Get(go, Relative);
             if (relative != null && Field(relative, "targetActiveFollowsTrackGroup") is bool follows && follows) {
                 // The adapter supports a follower whose relative position activates this object itself, through the native step or the hold.
-                if (!ReferenceEquals(Field(relative, "targetTransform"), go.transform)) return "The object's activity follows a track group through another object; only a follower that activates itself is supported";
-                if (Field(relative, "_setTargetActive") is Delegate callback && !(callback.Target is HoldTarget)) return "Another component replaced the track-group activation of this object; that consumer is not supported";
+                if (!ReferenceEquals(Field(relative, "targetTransform"), go.transform)) return new Refusal(RefusalCode.TrackGroupActivity, "The object's activity follows a track group through another object; only a follower that activates itself is supported");
+                if (Field(relative, "_setTargetActive") is Delegate callback && !(callback.Target is HoldTarget)) return new Refusal(RefusalCode.Structure, "Another component replaced the track-group activation of this object; that consumer is not supported");
             }
             // A new-game setup car placement reads its marker's location when the setup runs: the starter placement
             // workflow edits that location with the whole car cut, so this capability leaves the marker alone.
             if (placementOnly) return null;
-            if ((setups ?? SetupHolders()).Holds(m)) return StarterPlacements.MarkerCapabilityRefusal;
+            if ((setups ?? SetupHolders()).Holds(m)) return new Refusal(RefusalCode.Structure, StarterPlacements.MarkerCapabilityRefusal);
             // The colocated relative position holds its marker; any other holder of the component may cache what it read.
-            if (references == null) return "The direct-reference scan is unavailable; other holders of this marker are unknown";
-            return references.Refusal(m, allowed, Describe);
+            if (references == null) return new Refusal(RefusalCode.References, "The direct-reference scan is unavailable; other holders of this marker are unknown");
+            return references.RefusalDetail(m, allowed, Describe);
         }
+        internal static string Consumers(GameObject go, Component m, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) =>
+            ConsumersRefusal(go, m, references, setups, allowed, placementOnly, allowedListener)?.Detail;
         // The native marker location (a boxed Track.Location), or null when it does not resolve.
         protected object ResolvedLocation(object target) => markerLocation.GetValue(MarkerOf(target));
         public TrackLocation Location(object target) {

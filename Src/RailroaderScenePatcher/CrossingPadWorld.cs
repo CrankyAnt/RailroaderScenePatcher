@@ -68,27 +68,29 @@ namespace RailroaderScenePatcher {
         public override string PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
         public override string PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
         // Why the object does not conform to the supported crossing-pad pattern, or null. Shared with the inventory.
-        internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
-            if (!Loaded(go)) return "The crossing pad's scene isn't loaded";
+        internal static Refusal PadRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
             var markers = go.GetComponents<Component>().Where(c => c != null && c.GetType().FullName == MarkerType).ToArray();
-            if (markers.Length != 1) return markers.Length == 0 ? "The object has no track marker" : "The object has several track markers";
-            if (go.GetComponents<Component>().Any(c => c == null)) return "Missing script on the pad object";
+            if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The object has no track marker" : "The object has several track markers");
+            if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
             var builders = go.GetComponents<Component>().Where(c => c.GetType().FullName == PadBuilder).ToArray();
-            if (builders.Length != 1) return builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders";
-            if (Get(go, Milepost) != null) return "Use the milepost's own settings to edit it";
+            if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
+            if (Get(go, Milepost) != null) return new Refusal(RefusalCode.OnMilepost, "Use the milepost's own settings to edit it");
             var m = markers[0];
             var type = System.Convert.ToString(Field(m, "type"));
-            if (type != "Crossing" && type != "Generic") return "Only Crossing and Generic pad markers are supported; this marker is " + type;
+            if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "Only Crossing and Generic pad markers are supported; this marker is " + type);
             if (Field(builders[0], "meshContainer") as Transform == null || Field(builders[0], "meshProfile") as UnityEngine.Object == null)
-                return "The pad builder has no mesh container or mesh profile; native generation cannot produce its geometry";
+                return new Refusal(RefusalCode.Structure, "The pad builder has no mesh container or mesh profile; native generation cannot produce its geometry");
             // Group-driven activity is supported for Generic markers only; a pad has no observed group-driven activity case.
             var relative = Get(go, Relative);
             if (relative != null && Field(relative, "targetActiveFollowsTrackGroup") is bool follows && follows)
-                return "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity";
+                return new Refusal(RefusalCode.TrackGroupActivity, "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity");
             // The colocated relative position and the pad builder hold their marker; any other holder may cache what it read.
-            return Consumers(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
+            return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
                 ((c.GetType().FullName == Relative && field == "_marker") || (c.GetType().FullName == PadBuilder && field == "_marker")), placementOnly);
         }
+        internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) =>
+            PadRefusal(go, references, setups, placementOnly)?.Detail;
         Component Builder(object target) => Get((GameObject)target, PadBuilder) ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
         internal IPadBindingPreview Preview(object target) => new DragPreview(this, Builder(target));
 

@@ -19,8 +19,9 @@ namespace RailroaderScenePatcher {
         static readonly FieldInfo ids = controller?.GetField("segmentIds", Native.Flags), cache = controller?.GetField("_cachedSegments", Native.Flags);
         static readonly MethodInfo update = controller?.GetMethod("UpdateVisibility", Native.Flags, null, Type.EmptyTypes, null);
         // Why the construction segments cannot be read or set on this game build, or null.
-        internal static string Problem => controller == null ? "The game's construction controller is unavailable."
-            : ids?.FieldType != typeof(string[]) || cache == null || update == null || graph == null ? "The game's track construction members are unavailable, so you can't set construction segments." : null;
+        internal static Refusal RefusalDetail => controller == null ? new Refusal(RefusalCode.Members, "The game's construction controller is unavailable.")
+            : ids?.FieldType != typeof(string[]) || cache == null || update == null || graph == null ? new Refusal(RefusalCode.Members, "The game's track construction members are unavailable, so you can't set construction segments.") : null;
+        internal static string Problem => RefusalDetail?.Detail;
         // The segment ids each controller named when the patcher first read it in this load, by controller.
         static readonly Dictionary<Component, string[]> native = new Dictionary<Component, string[]>();
         // The construction controller on the object itself, or null.
@@ -58,7 +59,8 @@ namespace RailroaderScenePatcher {
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static bool OwnObject(GameObject g) => NativeSceneObjects.ConstructionSceneryForBridge(g);
         public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && OwnObject(g)).Cast<object>().ToArray();
-        public string Refusal(object target) => !(target is GameObject g) || !Loaded(g) ? "The controller's scene isn't loaded." : !OwnObject(g) ? "This controller doesn't turn parts of a separate bridge on or off. If it's part of the bridge, set the construction segments on its group." : null;
+        internal static Refusal RefusalDetail(object target) => !(target is GameObject g) || !Loaded(g) ? new Refusal(RefusalCode.Scene, "The controller's scene isn't loaded.") : !OwnObject(g) ? new Refusal(RefusalCode.OnGroup, "This controller doesn't turn parts of a separate bridge on or off. If it's part of the bridge, set the construction segments on its group.") : null;
+        public string Refusal(object target) => RefusalDetail(target)?.Detail;
         static Component Controller(object target) => ConstructionSegmentNative.On(target as GameObject);
         public Placement Placement(object target) {
             var t = ((GameObject)target).transform; var position = NativeInventory.MapPosition(t); var rotation = t.rotation;

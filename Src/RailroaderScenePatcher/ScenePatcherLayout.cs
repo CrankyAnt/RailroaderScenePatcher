@@ -1003,16 +1003,16 @@ namespace RailroaderScenePatcher {
                 Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), Bridge = InspectedBridge, HoldsConstructionSegments = HoldsConstructionSegments,
                 StartersError = NativeSceneObjects.StartersError,
             };
-            if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicateRule(selected);
+            if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicateRuleRefusal(selected);
             if (editable && target != null) {
-                live.ActivitySwitched = selected.GroupPath != null || SceneObjectRules.InFamilies(selected.Family) ? GroupWorld.ActivityProblem(target) : IsEquipment ? CrossingDeviceWorld.ActivityProblem(target) : null;
-                live.DisableProblem = GroupWorld.DisableProblem(target);
+                live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
+                live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
             }
             if (target != null) {
                 if (CommandBand.EditsCoverage(selected.Identity))
-                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? null : EditReasons.GameBuild;
+                    live.WholeMoveReason = crossingCoverageScene?.MovesSetup == true ? null : new Refusal(RefusalCode.GameBuild);
                 else if (selected.Identity.Structure == CrossingObjectScene.Structure)
-                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? null : EditReasons.GameBuild;
+                    live.WholeMoveReason = crossingObjectScene?.MovesCrossing == true ? null : new Refusal(RefusalCode.GameBuild);
             }
             if (CommandBand.EditsCoverage(selected.Identity) && attachment != null) {
                 ReadCrossingBell(selected.Identity, out var bellProblem);
@@ -1020,7 +1020,7 @@ namespace RailroaderScenePatcher {
             }
             if (SupportsReplacementId) {
                 var reading = ReadSharers();
-                live.MarkerIdReason = CommandBand.MarkerIdUnavailable(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
+                live.MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal(selected.Family, true, reading.Underlying, reading.Sharers.Count, HasMarkerIdValue(selected.Identity));
             }
             return SupportedEdits.Of(selected, live);
         }
@@ -1136,13 +1136,14 @@ namespace RailroaderScenePatcher {
         const string BellSound = "Bell sound";
         const string BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
 
-        string ReadCrossingBell(TargetIdentity identity, out string problem) {
+        string ReadCrossingBell(TargetIdentity identity, out Refusal problem) {
             try {
                 var sound = attachment.Session.CrossingBell(identity);
-                problem = sound == null ? EditReasons.GameBuild : null;
+                problem = sound == null ? new Refusal(RefusalCode.GameBuild) : null;
                 return sound;
             } catch (Exception e) {
-                problem = EditReasons.Matched(PatcherLog.Reason(e, useBaseException: true)) ?? EditReasons.State;
+                var code = Refusal.CodeOf(e);
+                problem = new Refusal(code != RefusalCode.None ? code : RefusalCode.State, PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
         }
@@ -1155,10 +1156,10 @@ namespace RailroaderScenePatcher {
             IReadOnlyList<CrossingBellOption> options = Array.Empty<CrossingBellOption>();
             if (attachment != null) {
                 current = ReadCrossingBell(identity, out var problem);
-                block = block ?? problem;
+                block = block ?? EditReasons.Short(problem);
                 if (current != null) {
                     try { options = attachment.Session.CrossingBellOptions(identity); }
-                    catch (Exception e) { block = block ?? EditReasons.Message(PatcherLog.Reason(e, useBaseException: true)); }
+                    catch (Exception e) { block = block ?? EditReasons.Message(Refusal.CodeOf(e), PatcherLog.Reason(e, useBaseException: true)); }
                 }
             }
             if (options.Count == 0) block = block ?? EditReasons.GameBuild;
@@ -1279,7 +1280,7 @@ namespace RailroaderScenePatcher {
             }
             var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
             // A starter placement marker gives its own reason: its track location belongs to the starter placement workflow.
-            var reason = selected.Family == StarterPlacements.Family ? CommandBand.EditReason(selected.Operations)
+            var reason = selected.FamilyId == FamilyId.StarterPlacement ? EditReasons.Text(RefusalCode.Starter)
                 : !marker ? (HoldsBinding ? BindingUnavailable() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : selection == null ? "World selection is unavailable." : ChoiceBlock;
             var acts = new List<Act> { Slot("Object", "Choose a replacement object in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.SceneObject, selected), "Replacement object") };
             acts.Add(Slot("Segment", "Choose a track segment in the world and confirm its identity.", reason, () => BeginSelection(SelectionKind.TrackSegment, selected,

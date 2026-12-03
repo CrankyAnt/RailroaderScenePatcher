@@ -99,13 +99,13 @@ namespace RailroaderScenePatcher.Core {
             if (starter == null || track != null || state?.MarkerId != null)
                 relationship.Apply(target, new ObjectState(null, null, track).WithMarkerId(state?.MarkerId));
             if (starter?.Wreck != null) {
-                var reader = world.Setups().Reader(world.Marker(target), out var refusal) ?? throw new InvalidPatchDefinitionException(refusal);
+                var reader = world.Setups().ReaderRefusal(world.Marker(target), out var refusal) ?? throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
                 if (reader.Wreck != starter.Wreck.Value) world.SetWreck(reader, starter.Wreck.Value);
             }
         }
         public void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
-            if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings);
+            if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings, refusalCode: RefusalCode.Starter);
             if (state.Marker != null || state.Coverage != null) throw new InvalidPatchDefinitionException(StarterPlacements.OtherRelationships);
             var starter = state.Starter;
             if (starter == null) {
@@ -114,8 +114,8 @@ namespace RailroaderScenePatcher.Core {
             }
             var setups = world.Setups();
             var marker = world.Marker(target);
-            var reader = setups.Reader(marker, out var refusal);
-            if (reader == null) throw new InvalidPatchDefinitionException(refusal);
+            var reader = setups.ReaderRefusal(marker, out var refusal);
+            if (reader == null) throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
             if (starter.Setup != reader.Setup)
                 throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.Place(reader));
             var track = starter.Track;

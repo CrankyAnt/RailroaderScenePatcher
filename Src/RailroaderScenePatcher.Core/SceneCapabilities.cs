@@ -172,7 +172,7 @@ namespace RailroaderScenePatcher.Core {
             // Only a capability that holds the relationship accepts construction segments.
             if (state?.Segments != null && !(owner is IConstructionSegmentScene)) throw new InvalidPatchDefinitionException(ConstructionSegmentRule.NoRelationship);
             // Only the generic track markers take a replacement ID.
-            if (state?.MarkerId != null && !(owner is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported);
+            if (state?.MarkerId != null && !(owner is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported, refusalCode: RefusalCode.Replacement);
             if (state?.PadLength != null && !(owner is CrossingPadScene)) throw new InvalidPatchDefinitionException(CrossingPadScene.LengthOnlyForPads);
             if (state?.CrossingBell != null && !(owner is ICrossingBellChoiceScene)) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
             if (owner is IRelationshipScene relationships) { relationships.CheckRelationships(target, state); return; }

@@ -154,25 +154,37 @@ namespace RailroaderScenePatcher {
         internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
         // A refusal reads as one label, the action group of the message, followed by plain sentences: what was refused,
         // then why (CommandBand.Sentence), without a second label before the reason.
+        internal void Refuse(string place, string action, Refusal refusal, string windowReason = null, string windowAction = null) {
+            var code = refusal?.Code ?? RefusalCode.None;
+            var detail = refusal?.Detail;
+            Report(place,
+                (windowAction ?? action) + " refused. " + CommandBand.Sentence(EditReasons.Message(code, windowReason ?? detail)),
+                windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(EditReasons.Message(code, detail)));
+        }
         internal void Refuse(string place, string action, string reason, string windowReason = null, string windowAction = null) => Report(place,
-            (windowAction ?? action) + " refused. " + CommandBand.Sentence(EditReasons.Message(windowReason ?? reason)),
-            windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(EditReasons.Message(reason)));
+            (windowAction ?? action) + " refused. " + CommandBand.Sentence(windowReason ?? reason),
+            windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(reason));
         // Runs one edit bound to the inspected observation. blocked is the reason the panel cannot edit now, or null.
         // Pinning compares the whole scene first, so a stale or changed inventory refuses the edit before it runs.
         // pin supplies the inspection token; without it the edit pins and compares the whole scene in this call.
         internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null, Func<ReferenceStatus, string> actionReadout = null) {
             void RefuseEdit(string reason, string windowReason = null) =>
                 Refuse(place, action, reason, windowReason, actionReadout?.Invoke(ReferenceStatus.Unverified));
+            void RefuseCaught(Exception e) {
+                var code = Refusal.CodeOf(e);
+                if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)), ReferenceReadout.WindowReason(e), actionReadout?.Invoke(ReferenceStatus.Unverified));
+                else RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e));
+            }
             if (blocked != null) { RefuseEdit(blocked); return false; }
             if (inventory == null || selected == null) { RefuseEdit("no object is inspected. " + WindowGuidance.RefreshInventoryAndInspect); return false; }
             // An object an earlier failure guards is refused for that failure before the pin compares the scene: an
             // incomplete cleanup leaves the object changed, so the comparison would call the inspection stale instead.
             Outcome guarded = null;
-            try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e)); return false; }
+            try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseCaught(e); return false; }
             if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded, actionReadout); return false; }
             Outcome outcome;
             try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
-            catch (Exception e) { RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e)); return false; }
+            catch (Exception e) { RefuseCaught(e); return false; }
             if (outcome == null) { RefuseEdit("the edit returned no outcome"); return false; }
             if (!outcome.Applied) { ReportFailure(place, action, selected, outcome, actionReadout); return false; }
             // completed is the result of an edit that applied without doing what its name says, such as the placement
@@ -185,8 +197,9 @@ namespace RailroaderScenePatcher {
         // guidance keeps the operation's guide for the footer and its failure kind for the message colour.
         void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome, Func<ReferenceStatus, string> actionReadout) {
             var recovery = RecoveryGuidance.For(outcome, place, action, selected.Identity?.Structure);
-            var reason = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused ? EditReasons.Message(outcome.Error) : null;
-            var shown = outcome.WindowError == null ? reason : EditReasons.Message(outcome.WindowError);
+            var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
+            var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
+            var shown = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.WindowError ?? outcome.Error) : null;
             Report(place, recovery.Line(actionReadout?.Invoke(ReferenceStatus.Unverified) ?? action, shown), recovery.Line(action, reason, diagnostic: true));
             messages[0].Recovery = recovery;
         }

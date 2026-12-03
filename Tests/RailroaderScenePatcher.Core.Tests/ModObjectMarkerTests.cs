@@ -276,7 +276,7 @@ static class ModObjectMarkerTests {
         SceneObservation Row(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, PostComponent, MilepostScene.Structure), SceneFamilies.Milepost, true,
             new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new[] { "Marker segment=Sjdl; end=a; distance=10" }, Array.Empty<string>(), Array.Empty<string>(), "binding");
         var made = Row(ModObjects.Path(PostPath, "author/pack", "mod-object-post"));
-        var live = new SupportedEdits.Live { Present = true, MarkerIdReason = CommandBand.MarkerIdUnavailable(SceneFamilies.Milepost, true, ThirdDraw, 0, true) };
+        var live = new SupportedEdits.Live { Present = true, MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal(SceneFamilies.Milepost, true, ThirdDraw, 0, true) };
         Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(made, live), SupportedEdits.MarkerId) == null, "A milepost mod object offers Set replacement marker ID");
         Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(Row(PostPath), live), SupportedEdits.MarkerId) == null, "A milepost of the map offers Set replacement marker ID");
         Assert(CommandBand.TakesMarkerId(made.Identity) && CommandBand.TakesMarkerId(Row(PostPath).Identity), "Both mileposts take a replacement ID");

@@ -82,8 +82,8 @@ namespace RailroaderScenePatcher {
         const string ConstructionScenery = "Game.Mow.TrackConstructionScenery", Pile = "Scenery.Pile", LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         // Why a board candidate cannot be edited, from the board capability; null when that capability is unavailable.
-        readonly Func<GameObject, string> boardRefusal;
-        internal NativeInventory(Func<GameObject, string> boardRefusal = null) { this.boardRefusal = boardRefusal; }
+        readonly Func<GameObject, Refusal> boardRefusal;
+        internal NativeInventory(Func<GameObject, Refusal> boardRefusal = null) { this.boardRefusal = boardRefusal; }
         static bool Loaded(Component c) => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded;
         static string TypeName(Component c) => c == null ? "missing component" : c.GetType().FullName;
         static Component Get(GameObject go, string type) => TrackMarkerWorld.Get(go, type);
@@ -184,7 +184,7 @@ namespace RailroaderScenePatcher {
         // reference scan incomplete, every marker would read as unsupported. Such a pass still marks the snapshot stale
         // by its own observations, and single-object observation keeps the last complete scan, so an object observed
         // alone meanwhile is not classified by the incomplete one.
-        static IEnumerable<SceneObservation> Steps(Func<GameObject, string> boardRefusal, bool whole) {
+        static IEnumerable<SceneObservation> Steps(Func<GameObject, Refusal> boardRefusal, bool whole) {
             // A whole discovery reads the top scene objects again; a stepped pass reuses them while the hierarchy above them stays.
             if (whole) NativeSceneObjects.Invalidate();
             // A whole discovery measures the crossing detection routes afresh; a changed track node clears them anyway.
@@ -279,7 +279,7 @@ namespace RailroaderScenePatcher {
                 (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds));
             foreach (var step in steps) yield return step;
         }
-        static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<GameObject, string> boardRefusal,
+        static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<GameObject, Refusal> boardRefusal,
             ReferenceScan markerReferrers, string referrerError, HolderIndex setups, Dictionary<GameObject, string> culled, HashSet<GameObject> hidden, Func<Dictionary<string, List<Component>>> markerIds) {
             var go = c.gameObject; var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
             // The segment ids of the construction controller this entry names, for its construction segment problems.
@@ -547,39 +547,39 @@ namespace RailroaderScenePatcher {
             });
             var rotation = go.transform.rotation;
             var board = familyId == FamilyId.LocationSign;
-            string refusal = board ? "Board editing is unavailable" : null;
+            Refusal refusal = board ? new Refusal(RefusalCode.State, "Board editing is unavailable") : null;
             if (board && boardRefusal != null) Read(() => refusal = boardRefusal(go));
             // Why an object of a supported family cannot be edited is no detected problem: it stands under Supported
             // edits.
             var bridge = familyId == FamilyId.Bridge;
-            string bridgeRefusal = null;
-            if (bridge) Read(() => bridgeRefusal = BridgeWorld.PatternProblem(go));
+            Refusal bridgeRefusal = null;
+            if (bridge) Read(() => bridgeRefusal = BridgeWorld.PatternRefusal(go));
             var marked = familyId == FamilyId.TrackMarker;
-            string markerRefusal = marked ? "Generic track marker editing is unavailable" : null;
-            if (marked) Read(() => markerRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
-                : TrackMarkerWorld.Problem(go, markerReferrers, setups));
+            Refusal markerRefusal = marked ? new Refusal(RefusalCode.State, "Generic track marker editing is unavailable") : null;
+            if (marked) Read(() => markerRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
+                : TrackMarkerWorld.ProblemRefusal(go, markerReferrers, setups));
             var markerEditable = marked && markerRefusal == null;
             var pad = familyId == FamilyId.CrossingPad;
-            string padRefusal = pad ? "Crossing pad editing is unavailable" : null;
-            if (pad) Read(() => padRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
-                : CrossingPadWorld.PadProblem(go, markerReferrers, setups));
+            Refusal padRefusal = pad ? new Refusal(RefusalCode.State, "Crossing pad editing is unavailable") : null;
+            if (pad) Read(() => padRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
+                : CrossingPadWorld.PadRefusal(go, markerReferrers, setups));
             var padEditable = pad && padRefusal == null;
             var milepost = familyId == FamilyId.Milepost;
-            string milepostRefusal = milepost ? "Milepost editing is unavailable" : null;
-            if (milepost) Read(() => milepostRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
-                : MilepostWorld.MilepostProblem(go, markerReferrers, setups));
+            Refusal milepostRefusal = milepost ? new Refusal(RefusalCode.State, "Milepost editing is unavailable") : null;
+            if (milepost) Read(() => milepostRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
+                : MilepostWorld.MilepostRefusal(go, markerReferrers, setups));
             var milepostEditable = milepost && milepostRefusal == null;
             var spawnPoint = familyId == FamilyId.SpawnPoint;
-            string spawnRefusal = spawnPoint ? "Scene spawn point editing is unavailable." : null;
-            if (spawnPoint) Read(() => spawnRefusal = SpawnPointWorld.Problem(go));
-            string iconRefusal = null;
-            if (icon) Read(() => iconRefusal = MapIconWorld.Problem(go));
-            string groupRefusal = null; SceneObjectVerdict verdict = null;
-            if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.Problem(go); });
-            string partRefusal = null, groupPath = null;
+            Refusal spawnRefusal = spawnPoint ? new Refusal(RefusalCode.State, "Scene spawn point editing is unavailable.") : null;
+            if (spawnPoint) Read(() => spawnRefusal = SpawnPointWorld.ProblemRefusal(go));
+            Refusal iconRefusal = null;
+            if (icon) Read(() => iconRefusal = MapIconWorld.ProblemRefusal(go));
+            Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
+            if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.ProblemRefusal(go); });
+            Refusal partRefusal = null; string groupPath = null;
             PartVerdict partVerdict = null;
             Read(() => partVerdict = NativeSceneObjects.PartVerdictOf(go));
-            if (part) Read(() => partRefusal = GroupWorld.PartProblem(go));
+            if (part) Read(() => partRefusal = GroupWorld.PartProblemRefusal(go));
             var separatePart = NativeSceneObjects.IsSeparatePart(go);
             if (!separatePart && (part || partVerdict?.Disposition == PartDisposition.ExistingFamily)) {
                 groupPath = partVerdict?.GroupPath;
@@ -588,11 +588,11 @@ namespace RailroaderScenePatcher {
             // An existing mast or bell that conforms to its pattern takes placement, rotation and Enabled; one that
             // does not stays listed with its reason under Supported edits.
             var mast = familyId == FamilyId.CrossingMast; var ownBell = familyId == FamilyId.CrossingBell;
-            string equipmentRefusal = mast || ownBell ? "Existing crossing equipment editing is unavailable" : null;
-            if (mast) Read(() => equipmentRefusal = CrossingDeviceWorld.MastProblem(go));
-            if (ownBell) Read(() => equipmentRefusal = CrossingDeviceWorld.BellProblem(go));
+            Refusal equipmentRefusal = mast || ownBell ? new Refusal(RefusalCode.State, "Existing crossing equipment editing is unavailable") : null;
+            if (mast) Read(() => equipmentRefusal = CrossingDeviceWorld.MastRefusal(go));
+            if (ownBell) Read(() => equipmentRefusal = CrossingDeviceWorld.BellRefusal(go));
             // A gate that stands on no light object is named by another component than a mast's target.
-            if (mast && equipmentRefusal == null && TypeName(c) != ExistingEquipmentScene.MastComponent) equipmentRefusal = "this gate does not stand on a light object, so it is not part of a mast";
+            if (mast && equipmentRefusal == null && TypeName(c) != ExistingEquipmentScene.MastComponent) equipmentRefusal = new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
             if (mast) Read(() => bindings.AddRange(CrossingDeviceWorld.Describe(go)));
             // Which culler shows the equipment is runtime state: it changes with the camera and with a move.
             if (mast || ownBell) Read(() => runtime.AddRange(CrossingDeviceWorld.CullingState(go)));
@@ -608,43 +608,60 @@ namespace RailroaderScenePatcher {
             GameObject spanHolder = null;
             if (familyId == FamilyId.TrackSpan) Read(() => spanHolder = CrossingDeviceWorld.HolderOf(c));
             var crossing = familyId == FamilyId.CrossingController;
-            string coverageRefusal = crossing ? "Crossing coverage editing is unavailable" : null;
-            if (crossing) Read(() => coverageRefusal = CrossingCoverageWorld.Problem(go));
+            Refusal coverageRefusal = crossing ? new Refusal(RefusalCode.State, "Crossing coverage editing is unavailable") : null;
+            if (crossing) Read(() => coverageRefusal = CrossingCoverageWorld.ProblemRefusal(go));
             var coverageEditable = crossing && coverageRefusal == null;
             // A construction controller on an object of its own: its construction segments are its only edit.
             var scenery = familyId == FamilyId.BridgeConstruction;
-            string sceneryRefusal = scenery ? ConstructionSegmentNative.Problem : null;
+            Refusal sceneryRefusal = scenery ? ConstructionSegmentNative.RefusalDetail : null;
             // A kind no supported family covers is inspection only, which is another state than an object of a supported
             // family that cannot be edited: a Generic track marker whose type could not be read, and every family without
             // an edit. A starter placement marker is a supported kind with its own workflow.
             var starter = familyId == FamilyId.StarterPlacement;
-            string only = null;
+            Refusal onlyRefusal = null;
             if (marked) Read(() => {
                 var type = NativeSceneObjects.MarkerKind(marker);
-                if (type != "Generic") only = CommandBand.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type);
+                if (type != "Generic") onlyRefusal = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type));
             });
             else if (part || crossingObject) { }
-            else if (topObject) only = CommandBand.GroupInspectionOnly(verdict, family);
-            else if (familyId == FamilyId.TrackSpan) only = CommandBand.SpanInspectionOnly(spanHolder != null);
-            else only = CommandBand.InspectionOnly(family, board || bridge || pad || crossing || starter || milepost || mast || ownBell || icon || spawnPoint);
+            else if (topObject) onlyRefusal = CommandBand.GroupInspectionOnlyRefusal(verdict, family);
+            else if (familyId == FamilyId.TrackSpan) onlyRefusal = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
+            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, board || bridge || pad || crossing || starter || milepost || mast || ownBell || icon || spawnPoint);
+            var only = onlyRefusal?.Detail;
             if (only != null) markerEditable = false;
             var structure = only != null ? null : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : board ? BoardScene.Structure : bridge ? BridgeScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : icon && iconRefusal == null ? StationMapIconRules.Structure : spawnPoint && spawnRefusal == null ? SpawnPoints.Structure : scenery && sceneryRefusal == null ? ConstructionSceneryScene.Structure : null;
-            var operations = only != null ? only : crossingObject ? CommandBand.CrossingObjectOperations : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal)) : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal)) : starter ? StarterPlacements.Operations : board ? (refusal == null ? "Move, rotate, enable, or disable this board." : CommandBand.NotEditable(refusal))
-                : bridge ? (bridgeRefusal == null ? "Move, rotate, enable, or disable the bridge. Track scenery stays in place." : CommandBand.NotEditable(bridgeRefusal))
+            var observationRefusal = onlyRefusal != null ? onlyRefusal
+                : crossingObject ? null
+                : part ? partRefusal
+                : topObject ? groupRefusal
+                : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
+                : board ? refusal
+                : bridge ? bridgeRefusal
+                : marked ? markerRefusal
+                : pad ? padRefusal
+                : milepost ? milepostRefusal
+                : mast || ownBell ? equipmentRefusal
+                : spawnPoint ? spawnRefusal
+                : icon ? iconRefusal
+                : scenery ? sceneryRefusal
+                : spanHolder != null ? new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)
+                : coverageRefusal;
+            var operations = only != null ? only : crossingObject ? CommandBand.CrossingObjectOperations : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail)) : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal.Detail)) : starter ? StarterPlacements.Operations : board ? (refusal == null ? "Move, rotate, enable, or disable this board." : CommandBand.NotEditable(refusal.Detail))
+                : bridge ? (bridgeRefusal == null ? "Move, rotate, enable, or disable the bridge. Track scenery stays in place." : CommandBand.NotEditable(bridgeRefusal.Detail))
                 : markerEditable ? CommandBand.MarkerOperations
-                : marked ? CommandBand.NotEditable(markerRefusal)
+                : marked ? CommandBand.NotEditable(markerRefusal.Detail)
                 : padEditable ? CommandBand.PadOperations
-                : pad ? CommandBand.NotEditable(padRefusal)
+                : pad ? CommandBand.NotEditable(padRefusal.Detail)
                 : milepostEditable ? CommandBand.MilepostOperations
-                : milepost ? CommandBand.NotEditable(milepostRefusal)
-                : mast ? (equipmentRefusal == null ? CommandBand.MastOperations : CommandBand.NotEditable(equipmentRefusal))
-                : ownBell ? (equipmentRefusal == null ? CommandBand.BellOperations : CommandBand.NotEditable(equipmentRefusal))
-                : spawnPoint ? (spawnRefusal == null ? SpawnPoints.Operations : CommandBand.NotEditable(spawnRefusal))
-                : icon ? (iconRefusal == null ? StationMapIconRules.Operations : CommandBand.NotEditable(iconRefusal))
-                : scenery ? (sceneryRefusal == null ? CommandBand.ConstructionSceneryOperations : CommandBand.NotEditable(sceneryRefusal))
+                : milepost ? CommandBand.NotEditable(milepostRefusal.Detail)
+                : mast ? (equipmentRefusal == null ? CommandBand.MastOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
+                : ownBell ? (equipmentRefusal == null ? CommandBand.BellOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
+                : spawnPoint ? (spawnRefusal == null ? SpawnPoints.Operations : CommandBand.NotEditable(spawnRefusal.Detail))
+                : icon ? (iconRefusal == null ? StationMapIconRules.Operations : CommandBand.NotEditable(iconRefusal.Detail))
+                : scenery ? (sceneryRefusal == null ? CommandBand.ConstructionSceneryOperations : CommandBand.NotEditable(sceneryRefusal.Detail))
                 : spanHolder != null ? CommandBand.DetectionSpanOperations
                 : coverageEditable ? CommandBand.CrossingControllerOperations
-                : CommandBand.NotEditable(coverageRefusal);
+                : CommandBand.NotEditable(coverageRefusal.Detail);
             string displayName = null;
             // A mast and a bell are named with their crossing, which tells the masts of several crossings apart.
             // A crossbuck is named with its crossing, and its place where crossings share a name, which tells the 52
@@ -673,8 +690,8 @@ namespace RailroaderScenePatcher {
                 if (padMarkerId != null) {
                     if (only == null && structure != null) {
                         var crossbucks = NativeSceneObjects.Crossbucks(go.scene.name, path).Count(pair => pair.Value == padMarkerId);
-                        var refused = CommandBand.SharedPath(crossbucks);
-                        if (refused != null) { structure = null; operations = CommandBand.NotEditable(refused); sharedPath = refused; }
+                        var refused = CommandBand.SharedPathRefusal(crossbucks);
+                        if (refused != null) { structure = null; operations = CommandBand.NotEditable(refused.Detail); observationRefusal = refused; sharedPath = refused.Detail; }
                     }
                     var own = TargetKeyCache.Of(go);
                     if (own?.MapPosition != null) gamePosition = own.MapPosition;
@@ -687,8 +704,8 @@ namespace RailroaderScenePatcher {
                 if (only != null || structure == null) return;
                 keyed = TargetKeys.For(go.scene.name, path, TypeName(c), key?.MarkerId, key?.MapPosition, holders.Length, structure);
                 var named = key == null ? holders.Length : holders.Count(held => TargetKeys.Matches(keyed, TargetKeyCache.Of(held)));
-                var shared = CommandBand.SharedPath(named);
-                if (shared != null) { structure = null; operations = CommandBand.NotEditable(shared); sharedPath = shared; keyed = null; }
+                var shared = CommandBand.SharedPathRefusal(named);
+                if (shared != null) { structure = null; operations = CommandBand.NotEditable(shared.Detail); observationRefusal = shared; sharedPath = shared.Detail; keyed = null; }
             });
             // What the inspection could not read or check is a note, whatever the object's activity. Of the rest, a
             // disabled object keeps only what the game reads anyway.
@@ -714,7 +731,7 @@ namespace RailroaderScenePatcher {
             // repair them: on a controller whose crossing coverage is editable. Any other controller lists them as
             // information with the reason. The checks read the current scene only.
             var information = new List<string>();
-            if (detection.Count != 0 && CircuitSpanChecks.Judges(ReferenceEquals(controller, c), structure, coverageRefusal ?? (only == null ? null : CommandBand.EditReason(only)), sharedPath, out var detectionRefusal)) Read(() => {
+            if (detection.Count != 0 && CircuitSpanChecks.Judges(ReferenceEquals(controller, c), structure, coverageRefusal?.Detail ?? (onlyRefusal == null ? null : EditReasons.Short(onlyRefusal)), sharedPath, out var detectionRefusal)) Read(() => {
                 IDetectionTrack track = null;
                 if (segmentIds != null) try { track = CrossingDetectionTrack.Current(); } catch (Exception e) { notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
                 foreach (var circuit in detection) {
@@ -742,7 +759,7 @@ namespace RailroaderScenePatcher {
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
                 originalPadMarkerId: familyId == FamilyId.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
                 holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: familyId == FamilyId.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true,
-                separatePart: separatePart);
+                separatePart: separatePart, refusal: observationRefusal);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

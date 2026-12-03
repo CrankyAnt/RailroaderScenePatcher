@@ -228,11 +228,12 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<KeyValuePair<object, string>> HoldersOf(object target) =>
             holders.TryGetValue(target, out var refs) ? (IReadOnlyList<KeyValuePair<object, string>>)refs : Array.Empty<KeyValuePair<object, string>>();
         // Why the target cannot be edited because of its holders, or null. An incomplete scan refuses every target.
-        public string Refusal(object target, Func<object, string, bool> allowed, Func<object, string> label) {
-            if (!Complete) return "The direct-reference scan could not read " + unreadable.Count + " field" + (unreadable.Count == 1 ? "" : "s") + ", first " + unreadable[0] + ". The patcher could not check which other objects use this marker, so its binding cannot be changed";
+        public Refusal RefusalDetail(object target, Func<object, string, bool> allowed, Func<object, string> label) {
+            if (!Complete) return new Refusal(RefusalCode.References, "The direct-reference scan could not read " + unreadable.Count + " field" + (unreadable.Count == 1 ? "" : "s") + ", first " + unreadable[0] + ". The patcher could not check which other objects use this marker, so its binding cannot be changed");
             var holder = HoldersOf(target).FirstOrDefault(h => !allowed(h.Key, h.Value));
-            return holder.Key == null ? null : label(holder.Key) + "." + holder.Value + " references this marker; that consumer is not supported";
+            return holder.Key == null ? null : new Refusal(RefusalCode.Structure, label(holder.Key) + "." + holder.Value + " references this marker; that consumer is not supported");
         }
+        public string Refusal(object target, Func<object, string, bool> allowed, Func<object, string> label) => RefusalDetail(target, allowed, label)?.Detail;
     }
     // The objects one ordered walk of placements holds, read once at the first question. A placement found before the
     // walk's first read failure holds its object; any other object receives that failure, as a walk repeated per object
@@ -719,7 +720,7 @@ namespace RailroaderScenePatcher.Core {
             // for the rest of the modification.
             var renames = false;
             if (state?.MarkerId != null) {
-                if (ids == null) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported);
+                if (ids == null) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported, refusalCode: RefusalCode.Replacement);
                 var unavailable = MarkerIdRefusal(target, state.MarkerId, out var windowReason);
                 if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable, windowReason);
                 renames = state.MarkerId != ids.MarkerId(target);
@@ -740,7 +741,7 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
             var group = world.GroupActivity(target);
             if (group != null && state?.Active == true)
-                throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. " + WindowGuidance.OmitActive);
+                throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. " + WindowGuidance.OmitActive, refusalCode: RefusalCode.GroupEnable);
             var location = state?.Marker?.Location;
             if (location == null) return;
             var problem = Unresolved(location, out var readout);

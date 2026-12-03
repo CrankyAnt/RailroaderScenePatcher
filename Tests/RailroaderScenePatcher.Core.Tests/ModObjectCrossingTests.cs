@@ -750,7 +750,7 @@ static class ModObjectCrossingTests {
         var pad = rows.Single(r => r.Identity.Path == CrossingPath + "/" + PadNames[0]);
         Assert(pad.Identity.Structure == CrossingPadScene.Structure && DuplicateState.Reason(pad, new[] { SceneFamilies.CrossingPad }) == null, "A crossing pad can be duplicated: " + DuplicateState.Reason(pad, null));
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
-        Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
+        Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared), "A pad the patcher cannot edit is not duplicated: " + DuplicateState.Reason(shared, null));
         var mast = rows.First(r => r.Family == SceneFamilies.CrossingMast);
         Assert(DuplicateState.Reason(mast, null) == null, "Duplicate is available for a crossing mast");
     }

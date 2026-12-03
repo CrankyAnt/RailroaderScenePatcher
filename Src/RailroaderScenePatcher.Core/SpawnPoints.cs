@@ -168,7 +168,7 @@ namespace RailroaderScenePatcher.Core {
         public void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
-            if (!GroupChecks.Finite(world.Observe(target).Placement)) throw new InvalidOperationException("The spawn point's map coordinates are unavailable.");
+            if (!GroupChecks.Finite(world.Observe(target).Placement)) throw new RefusalException(RefusalCode.State, "The spawn point's map coordinates are unavailable.");
         }
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("Spawn points do not support track-marker relationships.");

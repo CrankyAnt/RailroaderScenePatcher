@@ -108,18 +108,19 @@ namespace RailroaderScenePatcher.Core {
             return (world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>()).Where(o => world.Facts(o).Masks > 0).ToArray();
         }
         // Why the object does not conform to the location sign pattern, or null.
-        public string Refusal(object target) {
+        public Refusal RefusalDetail(object target) {
             var facts = world.Facts(target);
-            if (!facts.SceneLoaded) return "The board's scene is not loaded";
-            if (!facts.HasCuller || !facts.CullerEnabled) return "The board's renderer culler must be present and enabled";
-            if (facts.Masks != 1 || !facts.MaskEnabled) return "The board must carry exactly one enabled circle map mask";
-            if (!facts.ParentsActive) return "The board's parents must be active";
-            if (facts.UnexpectedDependency != null) return "Editing this board would leave one of its attached objects out of date: " + facts.UnexpectedDependency;
+            if (!facts.SceneLoaded) return new Refusal(RefusalCode.Scene, "The board's scene is not loaded");
+            if (!facts.HasCuller || !facts.CullerEnabled) return new Refusal(RefusalCode.Structure, "The board's renderer culler must be present and enabled");
+            if (facts.Masks != 1 || !facts.MaskEnabled) return new Refusal(RefusalCode.Structure, "The board must carry exactly one enabled circle map mask");
+            if (!facts.ParentsActive) return new Refusal(RefusalCode.ParentInactive, "The board's parents must be active");
+            if (facts.UnexpectedDependency != null) return new Refusal(RefusalCode.AttachedOutOfDate, "Editing this board would leave one of its attached objects out of date: " + facts.UnexpectedDependency);
             return null;
         }
+        public string Refusal(object target) => RefusalDetail(target)?.Detail;
         public void Preflight(object target) {
-            var refusal = Refusal(target);
-            if (refusal != null) throw new InvalidOperationException(refusal);
+            var refusal = RefusalDetail(target);
+            if (refusal != null) throw new RefusalException(refusal);
             Finite(world.Position(target));
         }
         public object Capture(object target) => new Snapshot { Position = world.Position(target), Rotation = world.Rotation(target), Active = world.Active(target), Parent = world.Facts(target).Parent };

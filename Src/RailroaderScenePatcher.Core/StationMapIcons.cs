@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Core {
         public void Preflight(object target) {
             var refusal = world.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
-            if (!Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The station map icon's map coordinates are unavailable.");
+            if (!Finite(world.Observe(target).Root.Placement)) throw new RefusalException(RefusalCode.State, "The station map icon's map coordinates are unavailable.");
         }
         public void CheckRelationships(object target, ObjectState state) {
             if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");

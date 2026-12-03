@@ -159,12 +159,14 @@ namespace RailroaderScenePatcher {
         // Why the Wreck checkbox of a starter placement marker cannot be used, or null: the setups could not be read, or
         // not exactly one active car placement reads the marker. readers are the marker's reader lines. The reasons are
         // the ones the engine refuses a wreck setting with.
-        internal static string WreckReason(string setupsError, IReadOnlyList<string> readers) {
-            if (setupsError != null) return EditReasons.Setups;
+        internal static Refusal WreckRefusal(string setupsError, IReadOnlyList<string> readers) {
+            if (setupsError != null) return new Refusal(RefusalCode.Setups, setupsError);
             var count = readers?.Count ?? 0;
-            return count == 1 ? null : count == 0 ? EditReasons.NoReader
-                : EditReasons.SeveralReaders;
+            return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader)
+                : new Refusal(RefusalCode.SeveralReaders);
         }
+        internal static string WreckReason(string setupsError, IReadOnlyList<string> readers) =>
+            WreckRefusal(setupsError, readers)?.ShortText;
         // Why the guided task that sets Start derailed cannot start, or null: it fits only a starter placement marker, and
         // there only where the inspector's checkbox can be used (WreckReason).
         internal static string WreckTaskReason(bool starter, string setupsError, IReadOnlyList<string> readers) =>
@@ -186,7 +188,8 @@ namespace RailroaderScenePatcher {
         // as two holders of one marker ID at one path, and for a key that cannot be read. Supported edits says this
         // about the object; the footer says what it means for an edit now (SharedPathBlock).
         const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
-        internal static string SharedPath(int holders) => holders > 1 ? holders + SharedPathTail : null;
+        internal static Refusal SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
+        internal static string SharedPath(int holders) => SharedPathRefusal(holders)?.Detail;
         internal const string SharedPathBlock = "This path doesn't identify one object";
         // The Identity fields of the key of an object whose hierarchy path and component another object shares.
         internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
@@ -200,7 +203,8 @@ namespace RailroaderScenePatcher {
             : "Activity follows the track group.";
         // Why the activity control cannot run, or null. The patcher refuses an explicit enable of an object whose activity
         // follows its track group, so Enable is inactive with that reason beforehand; Disable stays available.
-        internal static string ActivityReason(bool enable, bool followsGroup) => enable && followsGroup ? GroupEnableReason : null;
+        internal static Refusal ActivityRefusal(bool enable, bool followsGroup) => enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
+        internal static string ActivityReason(bool enable, bool followsGroup) => ActivityRefusal(enable, followsGroup)?.ShortText;
         internal const string GroupEnableReason = "Clear activity restores track group control";
         // Whether the open help closes on a tab switch: the help of a tab that is no longer the open tab. The help of
         // the outliner or of the window stays.
@@ -733,11 +737,13 @@ namespace RailroaderScenePatcher {
         internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.";
         // The tooltip of a Replacement ID field: what the ID does, beside the instruction that stands below the field.
         internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. A replacement ID repairs a duplicate marker ID. The patcher doesn't check Lua scripts or other mods that look up markers by ID.";
-        internal static string MarkerIdUnavailable(string family, bool generic, string underlying, int sharers, bool hasValue) =>
-            !generic ? EditReasons.Replacement
+        internal static Refusal MarkerIdUnavailableRefusal(string family, bool generic, string underlying, int sharers, bool hasValue) =>
+            !generic ? new Refusal(RefusalCode.Replacement)
             : hasValue ? null
-            : underlying == null ? EditReasons.CurrentId
-            : sharers == 0 ? EditReasons.UniqueId : null;
+            : underlying == null ? new Refusal(RefusalCode.CurrentId)
+            : sharers == 0 ? new Refusal(RefusalCode.UniqueId) : null;
+        internal static string MarkerIdUnavailable(string family, bool generic, string underlying, int sharers, bool hasValue) =>
+            MarkerIdUnavailableRefusal(family, generic, underlying, sharers, hasValue)?.ShortText;
         // Why Set replacement ID is unavailable: the general reason first, then an empty field, a reserved prefix, a space at either end
         // or the marker's current ID.
         internal static string MarkerIdSetReason(string block, string text, string current) {
@@ -824,16 +830,19 @@ namespace RailroaderScenePatcher {
         // Why a top scene object is inspection only, or null for a listed group. A group left out under a
         // settled rule, whose reason is a whole sentence, such as a group that holds track markers, is not editable as a
         // group and promises nothing later; a group whose reason names a kind waits for support.
-        internal static string GroupInspectionOnly(SceneObjectVerdict verdict, string family) {
+        internal static Refusal GroupInspectionOnlyRefusal(SceneObjectVerdict verdict, string family) {
             if (verdict?.Disposition == GroupDisposition.Group) return null;
-            if (verdict?.ReasonIsSentence == true) return NotEditableAsGroupPrefix + verdict.Reason;
-            return NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant());
+            if (verdict?.ReasonIsSentence == true) return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + verdict.Reason);
+            return new Refusal(RefusalCode.Family, NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant()));
         }
+        internal static string GroupInspectionOnly(SceneObjectVerdict verdict, string family) => GroupInspectionOnlyRefusal(verdict, family)?.Detail;
         // The settled reason of a group that is not editable as a group, from its inspection-only line, or null for any
         // other line: the whole sentence without the "Not editable as a group" label.
         internal static string NotEditableAsGroup(string inspectionOnly) =>
             inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
-        internal static string InspectionOnly(string family, bool supportedKind) => supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : NotYetSupported("Objects listed under " + family);
+        internal static Refusal InspectionOnlyRefusal(string family, bool supportedKind) =>
+            supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
+        internal static string InspectionOnly(string family, bool supportedKind) => InspectionOnlyRefusal(family, supportedKind)?.Detail;
         // The track element an object follows, as the world marks it: the anchor's node, or the segment of its
         // location. Null without a following placement.
         internal static SelectionIdentity Followed(TrackFollowing following) =>
@@ -855,9 +864,11 @@ namespace RailroaderScenePatcher {
         // Why the inspected object cannot be edited, as the yellow message and each disabled tooltip give it:
         // the object's own reason, which the Object tab shows under Supported edits, and not a pointer to that tab. It is
         // one short reason; the tooltip adds its final full stop.
-        internal static string EditReason(string operations) {
-            if (String.IsNullOrWhiteSpace(operations)) return EditReasons.State;
-            return EditReasons.Short(operations);
+        internal static string EditReason(Refusal refusal) => refusal == null ? EditReasons.State : EditReasons.Short(refusal);
+        internal static string EditReason(SceneObservation entry) {
+            if (entry == null) return EditReasons.State;
+            if (entry.Refusal != null) return EditReasons.Short(entry.Refusal);
+            return String.IsNullOrWhiteSpace(entry.Operations) ? EditReasons.State : EditReasons.Structure;
         }
         const string NotYetSupportedPrefix = "Not yet supported: ", NotEditableAsGroupPrefix = "Not editable as a group: ";
         // The Inspection only line of a row tooltip and of the state line: one label, and the reason as one plain sentence.
@@ -975,10 +986,12 @@ namespace RailroaderScenePatcher {
         // Why the rotation of an existing crossing bell cannot be set, or null for any other object: the bell is a
         // sound source at a point. Its position stays editable.
         internal const string BellNoRotation = "A bell's sound has no direction";
-        internal static string RotationBlock(string structure) => structure == ExistingEquipmentScene.BellStructure ? BellNoRotation : null;
+        internal static Refusal RotationRefusal(string structure) => structure == ExistingEquipmentScene.BellStructure ? new Refusal(RefusalCode.BellNoRotation, BellNoRotation) : null;
+        internal static string RotationBlock(string structure) => RotationRefusal(structure)?.ShortText;
         // Why a track span is inspection only, or null: a detection span, which a crossing controller holds in a
         // circuit, is a supported kind whose edit is crossing coverage on its controller; any other span has no edit.
-        internal static string SpanInspectionOnly(bool controllerHolds) => InspectionOnly(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
+        internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) => InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
+        internal static string SpanInspectionOnly(bool controllerHolds) => SpanInspectionOnlyRefusal(controllerHolds)?.Detail;
         // What an existing crossing mast's Supported edits says: the light and its gate as one, and what stays unchanged.
         internal const string MastOperations = "Move, rotate, enable, or disable this mast. Its light and gate move, rotate, and are enabled or disabled together. They keep the same connection to the crossing controller, which continues to control them.";
         // What an existing crossing bell's Supported edits says.
@@ -1008,7 +1021,8 @@ namespace RailroaderScenePatcher {
         internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);
         // Why the inspector cannot edit the inspected object at all, or null: the object's own reason when no capability
         // edits it. The placement fields, the rotation fields and Enabled are then disabled with that reason.
-        internal static string InspectorEditBlock(bool editable, string operations) => editable ? null : EditReason(operations);
+        internal static string InspectorEditBlock(bool editable, SceneObservation entry) => editable ? null : EditReason(entry);
+        internal static string InspectorEditBlock(bool editable, Refusal refusal) => editable ? null : EditReason(refusal);
         // Why Enabled cannot be set for equipment that a culler of the game switches itself.
         internal const string EquipmentSwitched = EditReasons.Camera;
         // Why Follow is inactive for a milepost: the milepost capability covers fixed placement, activity and the binding.

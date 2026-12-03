@@ -153,7 +153,7 @@ static class DuplicateTests {
         var pad = Map.Observations(out _).First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == CrossingPadScene.Structure);
         Assert(DuplicateState.Reason(pad, null) == null, "A crossing pad can be duplicated: " + DuplicateState.Reason(pad, null));
         var shared = Map.Observations(out _).FirstOrDefault(r => r.Family == SceneFamilies.TrackMarker && r.Identity.Structure == null && r.GroupPath == null);
-        Assert(shared == null || DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared.Operations), "A marker the patcher cannot edit is not duplicated: " + (shared == null ? "" : DuplicateState.Reason(shared, null)));
+        Assert(shared == null || DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared), "A marker the patcher cannot edit is not duplicated: " + (shared == null ? "" : DuplicateState.Reason(shared, null)));
         Assert(DuplicateState.Reason(station, new[] { SceneFamilies.SceneObject, SceneFamilies.TrackMarker }) == DuplicateState.HoldsOtherFamily, "A group that holds a track marker is not copied");
         // A location sign, a road bridge and a rail bridge scene object can be duplicated; the controller beside the
         // Ela bridge is no bridge and stays with its bridge.

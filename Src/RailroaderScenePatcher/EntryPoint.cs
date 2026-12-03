@@ -408,7 +408,7 @@ namespace RailroaderScenePatcher {
         internal void PrepareRuntime(IModContext value) {
             if (engine != null) return;
             context = value; inMapEditor = ModScenePatchFiles.IsMapEditor;
-            native = new NativeInventory(g => scene == null ? "Location sign editing is unavailable" : scene.Refusal(g));
+            native = new NativeInventory(g => scene == null ? new Refusal(RefusalCode.State, "Location sign editing is unavailable") : scene.RefusalDetail(g));
             OutlinerGrouping.Scene = new OutlinerScene();
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
             try { markerWorld = new TrackMarkerWorld(); markerWorld.KnownReferrers = KnownReferrers; capabilities.Add(markerScene = new TrackMarkerScene(markerWorld, Capability.Unchecked, groundMasks, trackPlaced)); }
@@ -1493,8 +1493,8 @@ namespace RailroaderScenePatcher {
             : FileLockReason != null ? FileLockReason
             : attachment.Session.Blocked != null ? attachment.Session.Blocked + " The recovery choices are in the session details."
             : selection?.Pending != null ? "Confirm or cancel the world selection to edit."
-            : IsStarter ? StarterBlock() ?? (inspectorTab.Value == ConnectionsTab ? null : CommandBand.EditReason(CommandBand.NotEditable(StarterPlacements.ObjectSettings)))
-            : CommandBand.InspectorEditBlock(Editable, selected?.Operations)
+            : IsStarter ? StarterBlock() ?? (inspectorTab.Value == ConnectionsTab ? null : EditReasons.Text(RefusalCode.Starter))
+            : CommandBand.InspectorEditBlock(Editable, selected)
             ?? (gizmo?.Active == true || PadGizmoDragging ? "Complete or cancel the gizmo to edit."
             : (GameObject)selected.Handle == null ? "The inspected object no longer exists. Refresh the inventory." : null);
         // Why the inspected starter placement marker's modification cannot be changed now, whatever the tab, or null: what

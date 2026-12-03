@@ -75,14 +75,20 @@ namespace RailroaderScenePatcher.Core {
             placements.Where(p => p.SetupActive && p.Setup == setup).OrderBy(p => p.Index).ToArray();
         // The one car placement that reads the marker, or why there is not exactly one. A starter placement changes one
         // car placement, so a marker that no car placement or several read takes no starter placement.
-        public StarterCarPlacement Reader(object marker, out string refusal) {
+        public StarterCarPlacement ReaderRefusal(object marker, out Refusal refusal) {
             refusal = null;
-            if (Error != null) { refusal = StarterPlacements.Unreadable(Error); return null; }
+            if (Error != null) { refusal = new Refusal(RefusalCode.Setups, StarterPlacements.Unreadable(Error)); return null; }
             var readers = Reading(marker);
             if (readers.Count == 1) return readers[0];
-            refusal = readers.Count == 0 ? StarterPlacements.NoReader
-                : StarterPlacements.SeveralReaders(readers.Select(StarterPlacements.Place).ToArray());
+            refusal = readers.Count == 0
+                ? new Refusal(RefusalCode.NoReader, StarterPlacements.NoReader)
+                : new Refusal(RefusalCode.SeveralReaders, StarterPlacements.SeveralReaders(readers.Select(StarterPlacements.Place).ToArray()));
             return null;
+        }
+        public StarterCarPlacement Reader(object marker, out string refusal) {
+            var found = ReaderRefusal(marker, out var detail);
+            refusal = detail?.Detail;
+            return found;
         }
     }
     // A starter placement of a starter placement marker: the setup whose new-game car placement reads the marker, the

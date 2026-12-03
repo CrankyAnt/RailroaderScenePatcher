@@ -129,7 +129,7 @@ namespace RailroaderScenePatcher.Core {
         // A marker ID for a mod object made from the source: one that the source, every other scene marker, registration
         // and map object, and the replacement IDs of the scene patch file leave free.
         string NewMarkerId(object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
-            if (!(scene is IMarkerIdScene markers)) throw new InvalidOperationException(ReplacementMarkerIds.NotSupported);
+            if (!(scene is IMarkerIdScene markers)) throw new RefusalException(RefusalCode.Replacement, ReplacementMarkerIds.NotSupported);
             // An ID drawn earlier for the same mod object is taken too.
             var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate)
                 : MarkerIdClaims.Refusal(candidate, file, other, out _) ?? markers.NewMarkerIdRefusal(source, candidate), out var reason);

@@ -403,7 +403,7 @@ static class ConstructionSegmentTests {
             "The binding tasks do not deny the construction segments: " + GuidedTaskState.TargetBlock(GuidedTaskKind.Binding, ela));
         Assert(GuidedTaskState.Tasks.Count == 8, "The task list keeps every task visible");
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null, "A rail bridge group keeps its guided move");
-        Assert(CommandBand.EditReason(CommandBand.ConstructionSceneryOperations) == "Its structure isn't supported", "The fallback reason applies to unrecognized operations");
+        Assert(CommandBand.EditReason(Refusal.Custom(CommandBand.ConstructionSceneryOperations)) == "Its structure isn't supported", "The fallback reason applies to unrecognized operations");
         Assert(CommandBand.ConstructionSceneryOperations == "Set this controller's construction segments. Its position has no effect in the game. It stays enabled because it controls which parts of the bridge the game shows.",
             "The Ela controller's Supported edits: " + CommandBand.ConstructionSceneryOperations);
         Assert(CommandBand.InspectionOnly(CommandBand.ConstructionSceneryFamily, false) == null, "No bridge construction controller is inspection only");

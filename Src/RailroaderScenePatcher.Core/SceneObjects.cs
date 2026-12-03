@@ -58,11 +58,12 @@ namespace RailroaderScenePatcher.Core {
     // What the rule decided for one candidate: a top scene object of the Scene object family, a top scene object that is
     // listed for inspection only, an object an existing family lists, or an object a coverage rule keeps out.
     public sealed class SceneObjectVerdict {
-        internal SceneObjectVerdict(IHierarchyNode node, string path, GroupDisposition disposition, string reason, bool sentence = false) {
-            Node = node; Path = path; Disposition = disposition; Reason = reason; ReasonIsSentence = sentence;
+        internal SceneObjectVerdict(IHierarchyNode node, string path, GroupDisposition disposition, string reason, bool sentence = false, RefusalCode refusalCode = RefusalCode.None) {
+            Node = node; Path = path; Disposition = disposition; Reason = reason; ReasonIsSentence = sentence; RefusalCode = refusalCode;
         }
         // The reason of an inspection-only group is a whole clause, not the kind of group the patcher has no edit for.
         public bool ReasonIsSentence { get; }
+        public RefusalCode RefusalCode { get; }
         public IHierarchyNode Node { get; }
         public string Path { get; }
         public GroupDisposition Disposition { get; }
@@ -361,8 +362,9 @@ namespace RailroaderScenePatcher.Core {
         // A component anywhere in a group that keeps the group from being edited as a whole, with the kind it stands for
         // and the whole reason the group is listed for inspection only.
         public sealed class Exclusion {
-            internal Exclusion(string component, string kind, string reason, bool prefix = false) { Component = component; Kind = kind; Reason = reason; Prefix = prefix; }
+            internal Exclusion(string component, string kind, string reason, RefusalCode refusalCode, bool prefix = false) { Component = component; Kind = kind; Reason = reason; RefusalCode = refusalCode; Prefix = prefix; }
             public string Reason { get; }
+            public RefusalCode RefusalCode { get; }
             public string Component { get; }
             public string Kind { get; }
             // The component names every type whose full name starts with it.
@@ -370,11 +372,11 @@ namespace RailroaderScenePatcher.Core {
             internal bool Matches(string type) => Prefix ? type.StartsWith(Component, StringComparison.Ordinal) : type == Component;
         }
         public static readonly IReadOnlyList<Exclusion> Exclusions = Array.AsReadOnly(new[] {
-            new Exclusion(PadBuilder, "crossing pad", CrossingPadReason),
-            new Exclusion("Model.StationAgent", "station click spot", StationAgentReason),
-            new Exclusion(ConstructionController, "construction controller", ConstructionOutsideBridge),
-            new Exclusion(SpawnPoints.Component, "spawn point", SpawnPointReason),
-            new Exclusion("UI.Map.MapIcon", "map icon", MapIconReason),
+            new Exclusion(PadBuilder, "crossing pad", CrossingPadReason, RefusalCode.CrossingPad),
+            new Exclusion("Model.StationAgent", "station click spot", StationAgentReason, RefusalCode.StationClickSpots),
+            new Exclusion(ConstructionController, "construction controller", ConstructionOutsideBridge, RefusalCode.ConstructionController),
+            new Exclusion(SpawnPoints.Component, "spawn point", SpawnPointReason, RefusalCode.SpawnPoints),
+            new Exclusion("UI.Map.MapIcon", "map icon", MapIconReason, RefusalCode.MapIcon),
         });
         // Why a group with a map icon is left out. Station map icons, in the Station Icons holder, have their own family;
         // a map icon elsewhere is in no family and has no edit.
@@ -494,7 +496,7 @@ namespace RailroaderScenePatcher.Core {
             // A holder, such as Bryson Yard, is no group: its children are. It keeps a verdict of its own, so
             // a modification that names it fails with its reason.
             var container = GroupHolder(node);
-            if (container) verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.GroupHolder, GroupHolderRule));
+            if (container) verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.GroupHolder, GroupHolderRule, refusalCode: RefusalCode.Groups));
             if (container || CrossingGroupHolder(node)) { foreach (var child in node.Children) Candidate(child, path + "/" + child.Name, verdicts); return; }
             if (Unprotected(node)) {
                 var pad = PadMarkerId(node);
@@ -516,8 +518,9 @@ namespace RailroaderScenePatcher.Core {
             var bridge = BridgeOf(node);
             var excluded = FirstExclusion(node, bridge == BridgeKind.Rail ? ConstructionController : null);
             var reason = excluded?.Reason ?? (HasNativeDescendant(node) ? GroupContainsNativeData : null);
+            var code = excluded != null ? excluded.RefusalCode : reason != null ? RefusalCode.Structure : RefusalCode.None;
             var verdict = reason == null ? new SceneObjectVerdict(node, path, GroupDisposition.Group, null)
-                : new SceneObjectVerdict(node, path, GroupDisposition.InspectionOnly, reason, true);
+                : new SceneObjectVerdict(node, path, GroupDisposition.InspectionOnly, reason, true, code);
             verdict.HoldsTrackMarkers = HoldsTrackMarker(node);
             verdict.Bridge = bridge;
             verdicts.Add(verdict);
@@ -580,21 +583,25 @@ namespace RailroaderScenePatcher.Core {
         public static bool Resolves(PartVerdict verdict) => verdict?.Disposition == PartDisposition.Part || PartRefusal(verdict) != null;
         public const string BridgePartIsGrouped = "This path names a part of a rail bridge. Edit the bridge or select the part under it in the outliner.";
         public const string BridgeModelRefusal = "This path names a model of a rail bridge part. Edit the part that holds it.";
-        public static string PartRefusal(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? CullerOnlyRefusal
-            : verdict?.Reason == BridgeModelRefusal ? BridgeModelRefusal : null;
+        public static Refusal PartRefusalDetail(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? new Refusal(RefusalCode.Parts, CullerOnlyRefusal)
+            : verdict?.Reason == BridgeModelRefusal ? new Refusal(RefusalCode.Structure, BridgeModelRefusal) : null;
+        public static string PartRefusal(PartVerdict verdict) => PartRefusalDetail(verdict)?.Detail;
         // Why a modification cannot edit, as a group, the object the group rule did not list, or null: the object is
         // a holder, such as Bryson Yard.
         public const string GroupHolderRefusal = "This path names an object that only contains other groups, which isn't a group itself. " + WindowGuidance.EditHeldGroups;
-        public static string GroupRefusal(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? GroupHolderRefusal : null;
-        public static string GroupRefusal(SceneObjectVerdict verdict, PartVerdict part) => part?.FormerBridgeGroup == true ? BridgePartIsGrouped : GroupRefusal(verdict);
+        public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
+        public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict, PartVerdict part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.Structure, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
+        public static string GroupRefusal(SceneObjectVerdict verdict) => GroupRefusalDetail(verdict)?.Detail;
+        public static string GroupRefusal(SceneObjectVerdict verdict, PartVerdict part) => GroupRefusalDetail(verdict, part)?.Detail;
         // Whether an object resolves as a group target: a listed top scene object and a holder, so that a
         // holder's modification fails with its reason instead of finding nothing.
         public static bool ResolvesGroup(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusal(verdict) != null;
         // Why a modification cannot edit, as a part, the object at a path: a listed top scene object, such as a yard lamp
         // post of Bryson Yard, is edited as a group; otherwise the part rule's own reason, or null for a listed part.
         public const string TopObjectRefusal = "This path names a group, not a part. " + WindowGuidance.EditAsGroup;
-        public static string PartRefusal(PartVerdict verdict, SceneObjectVerdict group) =>
-            group?.Disposition == GroupDisposition.Group ? TopObjectRefusal : PartRefusal(verdict);
+        public static Refusal PartRefusalDetail(PartVerdict verdict, SceneObjectVerdict group) =>
+            group?.Disposition == GroupDisposition.Group ? new Refusal(RefusalCode.WholeGroup, TopObjectRefusal) : PartRefusalDetail(verdict);
+        public static string PartRefusal(PartVerdict verdict, SceneObjectVerdict group) => PartRefusalDetail(verdict, group)?.Detail;
         public static bool Resolves(PartVerdict verdict, SceneObjectVerdict group) => verdict?.Disposition == PartDisposition.Part || PartRefusal(verdict, group) != null;
         // Every scene object below the roots of the listed groups, at any depth, with what the part rule decided for it.
         // A part is one scene object, not a renderer or a component. An inspection-only group has no part entries.

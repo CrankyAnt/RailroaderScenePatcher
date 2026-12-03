@@ -69,25 +69,26 @@ namespace RailroaderScenePatcher {
         // A crossing whose scene is valid but not loaded still exists while the scene loads or unloads; a destroyed one does not.
         public bool Unsettled(object target) => target is GameObject go && go != null && go.scene.IsValid() && !go.scene.isLoaded;
         // Why the object does not conform to the supported crossing pattern, or null. Shared with the inventory.
-        internal static string Problem(GameObject go) {
-            if (!Loaded(go)) return "The crossing controller's scene isn't loaded";
+        internal static Refusal ProblemRefusal(GameObject go) {
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing controller's scene isn't loaded");
             var type = Native.Type(CrossingCoverageScene.ComponentType);
-            if (type == null) return "The crossing controller type is unavailable";
+            if (type == null) return new Refusal(RefusalCode.Members, "The crossing controller type is unavailable");
             var controllers = go.GetComponents(type);
-            if (controllers.Length != 1) return controllers.Length == 0 ? "The object has no crossing controller" : "The object has several crossing controllers";
-            if (go.GetComponents<Component>().Any(c => c == null)) return "Missing script on the crossing object";
-            if (!(type.GetField("circuitSets", Native.Flags)?.GetValue(controllers[0]) is IList sets)) return "The crossing controller has no circuit list";
-            if (sets.Count == 0 && !ModObjectWorld.IsModObject(go)) return CrossingCoverageScene.NoCircuits;
+            if (controllers.Length != 1) return new Refusal(RefusalCode.Structure, controllers.Length == 0 ? "The object has no crossing controller" : "The object has several crossing controllers");
+            if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the crossing object");
+            if (!(type.GetField("circuitSets", Native.Flags)?.GetValue(controllers[0]) is IList sets)) return new Refusal(RefusalCode.Structure, "The crossing controller has no circuit list");
+            if (sets.Count == 0 && !ModObjectWorld.IsModObject(go)) return new Refusal(RefusalCode.Structure, CrossingCoverageScene.NoCircuits);
             foreach (var set in sets) {
-                if (set == null) return "The crossing has an empty circuit entry";
+                if (set == null) return new Refusal(RefusalCode.Structure, "The crossing has an empty circuit entry");
                 foreach (var role in CircuitCoverage.Roles) {
                     var value = set.GetType().GetField(role, Native.Flags)?.GetValue(set) as Component;
-                    if (value == null) return "A circuit lacks its " + role + " span";
-                    if (String.IsNullOrWhiteSpace(value.GetType().GetField("id", Native.Flags)?.GetValue(value) as string)) return "The " + role + " span of a circuit has no ID";
+                    if (value == null) return new Refusal(RefusalCode.Structure, "A circuit lacks its " + role + " span");
+                    if (String.IsNullOrWhiteSpace(value.GetType().GetField("id", Native.Flags)?.GetValue(value) as string)) return new Refusal(RefusalCode.Structure, "The " + role + " span of a circuit has no ID");
                 }
             }
             return null;
         }
+        internal static string Problem(GameObject go) => ProblemRefusal(go)?.Detail;
         IList Sets(object target) => circuitSets.GetValue(ControllerOf(target)) as IList ?? throw new InvalidOperationException("The crossing controller has no circuit list");
         public IReadOnlyList<object> Circuits(object target) => Sets(target).Cast<object>().ToArray();
         public IReadOnlyList<object> Spans(object circuit) => roles.Select(r => { var value = r.GetValue(circuit) as Component; return value == null ? null : (object)value; }).ToArray();

@@ -208,5 +208,8 @@ namespace RailroaderScenePatcher.Core {
         public const string UnsharedRefusal = "The patcher can't share control of this object's activity with the game's progression or map feature during this load. Disabling it wouldn't keep it off, so it can't be disabled.";
         public const string ProgressionMembersRefusal = "The required members of the game's progression controller are unavailable. Disabling this object wouldn't keep it off against progression, so it can't be disabled.";
         public const string MapFeatureMembersRefusal = "The required members of the game's map feature are unavailable. Disabling this object wouldn't keep it off against its map feature, so it can't be disabled.";
+        public static readonly Refusal UnsharedRefusalDetail = new Refusal(RefusalCode.SharedActivity, UnsharedRefusal);
+        public static readonly Refusal ProgressionMembersRefusalDetail = new Refusal(RefusalCode.ProgressionUnread, ProgressionMembersRefusal);
+        public static readonly Refusal MapFeatureMembersRefusalDetail = new Refusal(RefusalCode.MapFeatureUnread, MapFeatureMembersRefusal);
     }
 }

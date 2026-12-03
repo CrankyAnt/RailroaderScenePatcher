@@ -55,6 +55,10 @@ namespace RailroaderScenePatcher {
             // The source's own existence counts, not the inspected row's: a crossing node has none (CrossingNodeSource).
             return DuplicateState.Inactive(DuplicateRule(subject), attachment?.Session.Blocked, EditingBlock(), Alive(subject), Requests.Pending);
         }
+        static Refusal DuplicateRuleRefusal(SceneObservation subject) {
+            try { return DuplicateState.ReasonRefusal(subject, FamiliesBelow(subject)); }
+            catch (Exception e) { return new Refusal(RefusalCode.State, "The object couldn't be read: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + "."); }
+        }
         static string DuplicateRule(SceneObservation subject) {
             try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
             catch (Exception e) { return "The object couldn't be read: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + "."; }

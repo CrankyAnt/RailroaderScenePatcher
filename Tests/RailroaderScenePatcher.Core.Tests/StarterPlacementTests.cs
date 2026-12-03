@@ -121,8 +121,8 @@ static class StarterPlacementTests {
     static void EditsOutsideTheWorkflowSayWhy() {
         Check(RailroaderScenePatcher.CommandBand.Refusal(StarterPlacements.Operations) == null && StarterPlacements.Operations.StartsWith("Track location:", StringComparison.Ordinal)
             && StarterPlacements.Operations.IndexOf("not supported", StringComparison.OrdinalIgnoreCase) < 0, "Supported edits names the track location as the edit: " + StarterPlacements.Operations);
-        var blocked = RailroaderScenePatcher.CommandBand.NotEditable(StarterPlacements.ObjectSettings);
-        Check(RailroaderScenePatcher.SupportedEdits.ModeBlock(RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked)), RailroaderScenePatcher.CommandBand.GizmoMode, false) == RailroaderScenePatcher.CommandBand.EditReason(blocked)
+        var blocked = new Refusal(RefusalCode.Starter, RailroaderScenePatcher.CommandBand.NotEditable(StarterPlacements.ObjectSettings));
+        Check(RailroaderScenePatcher.SupportedEdits.ModeBlock(RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), RailroaderScenePatcher.CommandBand.GizmoMode, false) == RailroaderScenePatcher.CommandBand.EditReason(blocked)
             && RailroaderScenePatcher.CommandBand.EditReason(blocked) == "Has no effect on where cars start", "A disabled placement mode gives that reason: " + RailroaderScenePatcher.CommandBand.EditReason(blocked));
         Check(StarterPlacements.MarkerCapabilityRefusal.IndexOf("not supported", StringComparison.OrdinalIgnoreCase) < 0 && StarterPlacements.MarkerCapabilityRefusal.Contains("starter placement"),
             "The marker capability names the starter placement workflow, not an unsupported consumer: " + StarterPlacements.MarkerCapabilityRefusal);

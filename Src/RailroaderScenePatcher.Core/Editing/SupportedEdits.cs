@@ -16,11 +16,17 @@ namespace RailroaderScenePatcher {
             PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", BellSound = "Set crossing bell sound",
             Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set Start derailed";
         internal sealed class Edit {
-            internal Edit(string key, string name, string reason) { Key = key; Name = name; Reason = EditReasons.Short(reason); }
+            internal Edit(string key, string name, Refusal refusal) {
+                Key = key; Name = name;
+                Code = refusal?.Code ?? RefusalCode.None;
+                Reason = EditReasons.Short(refusal);
+            }
+            internal Edit(string key, string name, RefusalCode code) : this(key, name, Refusal.Of(code)) { }
             // The edit's constant above.
             internal string Key { get; }
             // The edit as Supported edits names it.
             internal string Name { get; }
+            internal RefusalCode Code { get; }
             // Why the edit is not available, or null: the short reason its control's tooltip gives as a sentence.
             internal string Reason { get; }
         }
@@ -32,16 +38,16 @@ namespace RailroaderScenePatcher {
             // The object's own active flag, which decides between Disable and Enable.
             internal bool? Enabled { get; set; }
             // Why the game switches the object's activity itself, such as a culler or a rail bridge's construction controller.
-            internal string ActivitySwitched { get; set; }
+            internal Refusal ActivitySwitched { get; set; }
             // Why the game would not keep the object disabled, such as a progression that cannot be read.
-            internal string DisableProblem { get; set; }
+            internal Refusal DisableProblem { get; set; }
             // Why the crossing's bell sound is unavailable.
-            internal string BellSoundReason { get; set; }
-            internal string DuplicateReason { get; set; }
+            internal Refusal BellSoundReason { get; set; }
+            internal Refusal DuplicateReason { get; set; }
             // Why the group, crossing object or crossing controller cannot move its parts as a whole.
-            internal string WholeMoveReason { get; set; }
+            internal Refusal WholeMoveReason { get; set; }
             // Why a generic track marker takes no replacement ID now, as its Replacement marker ID section reads it.
-            internal string MarkerIdReason { get; set; }
+            internal Refusal MarkerIdReason { get; set; }
             // Why the setups that read a starter placement marker could not be read.
             internal string StartersError { get; set; }
             // Whether the object holds the construction-segment relationship, read from its controller.
@@ -82,41 +88,48 @@ namespace RailroaderScenePatcher {
             var equipment = structure == ExistingEquipmentScene.MastStructure || structure == ExistingEquipmentScene.BellStructure;
             var bridge = live?.Bridge ?? entry.Bridge;
             // The object's own reason, which every placement and activity edit meets.
-            var own = live?.Present == false ? EditReasons.Scene : starter ? CommandBand.EditReason(CommandBand.NotEditable(StarterPlacements.ObjectSettings)) : !editable ? CommandBand.EditReason(entry.Operations) : null;
-            var move = own ?? live?.WholeMoveReason ?? (structure == CrossingPadScene.Structure ? CommandBand.PadFollowsTrack : controller ? CommandBand.ControllerNoPlacement : null);
+            var own = live?.Present == false ? new Refusal(RefusalCode.Scene)
+                : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
+                : !editable ? (entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations)))
+                : null;
+            var move = own ?? live?.WholeMoveReason
+                ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack)
+                    : controller ? new Refusal(RefusalCode.ControllerNoPlacement) : null);
             var edits = new List<Edit> {
                 new Edit(Move, Move, move),
-                new Edit(Rotate, Rotate, move ?? CommandBand.RotationBlock(structure)),
-                new Edit(Follow, Follow, move ?? (structure == MilepostScene.Structure ? CommandBand.MilepostNoFollow : equipment ? CommandBand.EquipmentNoFollow : whole ? CommandBand.SetupNoFollow
-                    : SceneObjectRules.FollowingRefusal(bridge) != null ? EditReasons.Fixed : null)),
+                new Edit(Rotate, Rotate, move ?? CommandBand.RotationRefusal(structure)),
+                new Edit(Follow, Follow, move ?? (structure == MilepostScene.Structure || equipment || whole || SceneObjectRules.FollowingRefusal(bridge) != null
+                    ? new Refusal(RefusalCode.Fixed) : null)),
             };
             var enabled = live?.Enabled ?? entry.Enabled;
-            edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable", own ?? (controller ? CommandBand.ControllerNoActivity : whole ? CrossingNoActivity : null) ?? live?.ActivitySwitched
-                ?? (enabled ? live?.DisableProblem : null) ?? CommandBand.ActivityReason(!enabled, FollowsGroup(entry))));
+            edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable",
+                own ?? (controller ? new Refusal(RefusalCode.ControllerNoActivity) : whole ? new Refusal(RefusalCode.CrossingNoActivity) : null)
+                ?? live?.ActivitySwitched ?? (enabled ? live?.DisableProblem : null)
+                ?? CommandBand.ActivityRefusal(!enabled, FollowsGroup(entry))));
             if (starter) {
-                edits.Add(new Edit(TrackLocation, TrackLocation, null));
+                edits.Add(new Edit(TrackLocation, TrackLocation, (Refusal)null));
                 edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
-                edits.Add(new Edit(Wreck, Wreck, CommandBand.WreckReason(live?.StartersError, entry.Bindings.Where(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).ToArray())));
+                edits.Add(new Edit(Wreck, Wreck, CommandBand.WreckRefusal(live?.StartersError, entry.Bindings.Where(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).ToArray())));
                 return InScene(edits, live);
             }
-            if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, null)); return InScene(edits, live); }
+            if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, (Refusal)null)); return InScene(edits, live); }
             if (coverage) {
-                edits.Add(new Edit(Coverage, Coverage, null));
+                edits.Add(new Edit(Coverage, Coverage, (Refusal)null));
                 edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
             }
             // An object that holds a track binding: its own reason when the patcher does not edit it, as for every other edit.
-            if (HoldsBinding(entry.FamilyId)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? CommandBand.EditReason(entry.Operations)));
+            if (HoldsBinding(entry.FamilyId)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? entry.Refusal ?? new Refusal(RefusalCode.Structure, entry.Operations)));
             if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
             if (EditsBinding(structure))
-                edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : EditReasons.Replacement)));
+                edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : new Refusal(RefusalCode.Replacement))));
             if (ListsDuplicate(entry))
-                edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.Reason(entry, null)));
+                edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)));
             return InScene(edits, live);
         }
         internal static bool ListsDuplicate(SceneObservation entry) =>
             entry.FamilyId == FamilyId.CrossingMast || entry.FamilyId == FamilyId.CrossingController;
         static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live live) => live?.Present == false
-            ? edits.Select(edit => new Edit(edit.Key, edit.Name, EditReasons.Scene)).ToArray() : edits;
+            ? edits.Select(edit => new Edit(edit.Key, edit.Name, RefusalCode.Scene)).ToArray() : edits;
         // The reason of one edit, or null when it is available or not offered.
         internal static string ReasonOf(IEnumerable<Edit> edits, string key) => edits?.FirstOrDefault(edit => edit.Key == key)?.Reason;
         // Why a placement mode is not available: Numeric, Gizmo and Snap move and rotate, Follow follows a track.

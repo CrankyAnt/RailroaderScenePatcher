@@ -65,39 +65,41 @@ namespace RailroaderScenePatcher.Core {
         }
 
         // Why the light object does not conform, or null. keys are the lights and gates keys the controller publishes.
-        public static string MastProblem(MastFacts m, IReadOnlyList<string> keys) {
+        public static Refusal MastRefusal(MastFacts m, IReadOnlyList<string> keys) {
             if (m == null) throw new ArgumentNullException(nameof(m));
             if (keys == null || keys.Count == 0) throw new ArgumentException("The controller's keys are required", nameof(keys));
-            if (m.SharedPath > 1) return m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one";
-            if (m.MissingScript) return "a script in its hierarchy is missing";
-            if (!m.BelowController) return "its nearest key-value object does not belong to a crossing controller, so no crossing controller drives it";
-            if (m.Lamps.Count == 0) return "this gate does not stand on a light object, so it is not part of a mast";
-            if (m.LampsBelow > 0) return "there's another light object below it; the mast pattern covers one light object with its gates";
-            if (m.GatesBeside > 0) return "a gate stands beside this light object rather than on or below it; moving the light object would leave the gate behind";
-            if (m.Controllers > 0) return "it contains a crossing controller";
-            if (m.KeyValueObjects > 0) return "it has its own key-value object, which intercepts the crossing controller's keys";
-            if (m.Spans > 0) return "it contains a detection span";
-            if (m.Cullers > 0) return "it has its own culler";
-            if (m.Bells > 0) return "it contains a bell player";
-            if (m.Rigidbodies > 0) return "it contains a rigidbody; only static colliders are supported";
-            if (m.FollowsTrackGroup) return "a track-relative component switches it with a track group, which the mast pattern does not cover";
+            if (m.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
+            if (m.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
+            if (!m.BelowController) return new Refusal(RefusalCode.Structure, "its nearest key-value object does not belong to a crossing controller, so no crossing controller drives it");
+            if (m.Lamps.Count == 0) return new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
+            if (m.LampsBelow > 0) return new Refusal(RefusalCode.Structure, "there's another light object below it; the mast pattern covers one light object with its gates");
+            if (m.GatesBeside > 0) return new Refusal(RefusalCode.Structure, "a gate stands beside this light object rather than on or below it; moving the light object would leave the gate behind");
+            if (m.Controllers > 0) return new Refusal(RefusalCode.Structure, "it contains a crossing controller");
+            if (m.KeyValueObjects > 0) return new Refusal(RefusalCode.Structure, "it has its own key-value object, which intercepts the crossing controller's keys");
+            if (m.Spans > 0) return new Refusal(RefusalCode.Structure, "it contains a detection span");
+            if (m.Cullers > 0) return new Refusal(RefusalCode.Structure, "it has its own culler");
+            if (m.Bells > 0) return new Refusal(RefusalCode.Structure, "it contains a bell player");
+            if (m.Rigidbodies > 0) return new Refusal(RefusalCode.Structure, "it contains a rigidbody; only static colliders are supported");
+            if (m.FollowsTrackGroup) return new Refusal(RefusalCode.Structure, "a track-relative component switches it with a track group, which the mast pattern does not cover");
             foreach (var l in m.Lamps) {
-                if (!keys.Contains(l.Key)) return "lamp " + l.Name + " observes key '" + l.Key + "', which the crossing controller does not publish";
-                if (l.OutsideTargets > 0) return "lamp " + l.Name + " targets an object outside the mast, which would not move with it";
+                if (!keys.Contains(l.Key)) return new Refusal(RefusalCode.Structure, "lamp " + l.Name + " observes key '" + l.Key + "', which the crossing controller does not publish");
+                if (l.OutsideTargets > 0) return new Refusal(RefusalCode.Structure, "lamp " + l.Name + " targets an object outside the mast, which would not move with it");
             }
             foreach (var g in m.Gates)
-                if (!keys.Contains(g.Key)) return "gate " + g.Name + " observes key '" + g.Key + "', which the crossing controller does not publish";
+                if (!keys.Contains(g.Key)) return new Refusal(RefusalCode.Structure, "gate " + g.Name + " observes key '" + g.Key + "', which the crossing controller does not publish");
             return null;
         }
+        public static string MastProblem(MastFacts m, IReadOnlyList<string> keys) => MastRefusal(m, keys)?.Detail;
         // Why the bell player does not conform, or null.
-        public static string BellProblem(ExistingBellFacts b) {
+        public static Refusal BellRefusal(ExistingBellFacts b) {
             if (b == null) throw new ArgumentNullException(nameof(b));
-            if (b.SharedPath > 1) return b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one";
-            if (b.MissingScript) return "a script in its hierarchy is missing";
-            if (!b.ControllersOwn) return "this bell player is not the one its crossing controller created, so the controller does not drive it";
-            if (!b.ControllerActive) return "its crossing controller is disabled, so its bell cannot work";
+            if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
+            if (b.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
+            if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "this bell player is not the one its crossing controller created, so the controller does not drive it");
+            if (!b.ControllerActive) return new Refusal(RefusalCode.ControllerDisabled, "its crossing controller is disabled, so its bell cannot work");
             return null;
         }
+        public static string BellProblem(ExistingBellFacts b) => BellRefusal(b)?.Detail;
     }
 
     // Existing crossing masts and bells: places and enables or disables the light object of a mast, with the gate on its
@@ -158,7 +160,7 @@ namespace RailroaderScenePatcher.Core {
             if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. " + WindowGuidance.SetCoverageOnController);
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             // The capability covers fixed placement: nothing here re-evaluates a placement when its track changes.
-            if (state?.Placement?.Following != null) throw new InvalidOperationException(NoFollowing);
+            if (state?.Placement?.Following != null) throw new RefusalException(RefusalCode.Fixed, NoFollowing);
             // A disable that could not hold against the game's progression or map feature is refused before any change.
             var refusal = (state?.Active == null ? null : world.ActivityRefusal(target)) ?? (state?.Active == false ? world.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);

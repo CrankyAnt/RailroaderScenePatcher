@@ -33,13 +33,14 @@ namespace RailroaderScenePatcher {
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && g.GetComponent(spawn) != null && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         public string Refusal(object target) => Problem(target as GameObject);
         // Why a spawn point cannot be edited now, or null. Shared with the inventory.
-        internal static string Problem(GameObject go) {
+        internal static Refusal ProblemRefusal(GameObject go) {
             var type = Native.Type(SpawnPoints.Component);
-            if (type == null) return "The game's scene spawn point type is unavailable.";
-            if (!Loaded(go)) return "The scene spawn point's scene isn't loaded.";
-            if (go.GetComponent(type) == null) return "This object has no scene spawn point.";
+            if (type == null) return new Refusal(RefusalCode.Members, "The game's scene spawn point type is unavailable.");
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The scene spawn point's scene isn't loaded.");
+            if (go.GetComponent(type) == null) return new Refusal(RefusalCode.Structure, "This object has no scene spawn point.");
             return null;
         }
+        internal static string Problem(GameObject go) => ProblemRefusal(go)?.Detail;
         public ObjectState Observe(object target) {
             var go = (GameObject)target;
             var position = NativeInventory.MapPosition(go.transform); var rotation = go.transform.rotation;

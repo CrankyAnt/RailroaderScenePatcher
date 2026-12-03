@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.Core {
         public static string WindowReason(Exception exception) {
             for (var cause = exception; cause != null; cause = cause.InnerException) {
                 var message = (cause as ReferenceCheckException)?.WindowMessage ?? (cause as InvalidPatchDefinitionException)?.WindowMessage
-                    ?? (cause as AttemptFailure)?.WindowMessage;
+                    ?? (cause as RefusalException)?.WindowMessage ?? (cause as AttemptFailure)?.WindowMessage;
                 if (message != null) return message;
             }
             return null;

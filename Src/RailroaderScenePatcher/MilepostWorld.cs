@@ -66,25 +66,27 @@ namespace RailroaderScenePatcher {
             MilepostProblem(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject));
         public override string PlacementProblem(object target) => MilepostProblem(target as GameObject, null, null, true);
         // Why the object does not conform to the supported milepost pattern, or null. Shared with the inventory.
-        internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
-            if (!availableForCheck && !Loaded(go)) return "This object is not loaded, so you can't edit its milepost";
+        internal static Refusal MilepostRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
+            if (!availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
             var components = go.GetComponents<Component>();
-            if (components.Any(c => c == null)) return "Missing script on the milepost object";
+            if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");
             var posts = components.Where(c => c.GetType().FullName == Milepost).ToArray();
-            if (posts.Length != 1) return posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component";
+            if (posts.Length != 1) return new Refusal(RefusalCode.Structure, posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component");
             var markers = components.Where(c => c.GetType().FullName == MarkerType).ToArray();
-            if (markers.Length != 1) return markers.Length == 0 ? "The milepost has no track marker" : "The milepost has more than one track marker";
-            if (Get(go, PadBuilder) != null) return "The milepost also has a crossing-pad builder. This combination is not supported";
-            if (Get(go, SynchronizerType) == null) return "The milepost has no text synchronizer";
+            if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The milepost has no track marker" : "The milepost has more than one track marker");
+            if (Get(go, PadBuilder) != null) return new Refusal(RefusalCode.Structure, "The milepost also has a crossing-pad builder. This combination is not supported");
+            if (Get(go, SynchronizerType) == null) return new Refusal(RefusalCode.Structure, "The milepost has no text synchronizer");
             var m = markers[0];
             var type = System.Convert.ToString(Field(m, "type"));
-            if (type != "Generic") return "A milepost needs a Generic track marker for editing. This marker is " + type;
+            if (type != "Generic") return new Refusal(RefusalCode.Structure, "A milepost needs a Generic track marker for editing. This marker is " + type);
             var milepost = posts[0];
             // The milepost's own listener and property belong to the pattern, as the colocated relative position's reference does.
-            return Consumers(go, m, references, setups,
+            return ConsumersRefusal(go, m, references, setups,
                 (owner, field) => owner is Component c && c.gameObject == go && ((c.GetType().FullName == Relative && field == "_marker") || ReferenceEquals(c, milepost)),
                 placementOnly, listener => ReferenceEquals(listener.Target, milepost) && listener.Method.Name == "TrackMarkerOnOnLocationChanged");
         }
+        internal static string MilepostProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) =>
+            MilepostRefusal(go, references, setups, placementOnly, availableForCheck)?.Detail;
         MilepostState IMilepostWorld.Milepost(object target) {
             var go = (GameObject)target;
             var component = go.GetComponent(post) ?? throw new InvalidOperationException("The object no longer has a milepost component");

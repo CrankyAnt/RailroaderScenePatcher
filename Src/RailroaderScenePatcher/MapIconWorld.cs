@@ -30,19 +30,20 @@ namespace RailroaderScenePatcher {
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.StationIcon(g)).Cast<object>().ToArray();
         public string Refusal(object target) => Problem(target as GameObject);
         // Why a station map icon cannot be edited, or null. Shared with the inventory.
-        internal static string Problem(GameObject go) {
-            if (!Loaded(go)) return "The station map icon's scene isn't loaded.";
-            if (icon == null || !NativeSceneObjects.StationIcon(go)) return "This object isn't a station map icon.";
+        internal static Refusal ProblemRefusal(GameObject go) {
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The station map icon's scene isn't loaded.");
+            if (icon == null || !NativeSceneObjects.StationIcon(go)) return new Refusal(RefusalCode.Structure, "This object isn't a station map icon.");
             var components = go.GetComponentsInChildren<Component>(true);
-            if (components.Any(c => c == null)) return "The station map icon has a missing script.";
-            if (components.Any(c => c is Rigidbody)) return "The station map icon has a rigidbody. Only static colliders are supported.";
+            if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "The station map icon has a missing script.");
+            if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The station map icon has a rigidbody. Only static colliders are supported.");
             // A culler holds a sphere at the place it registered; this capability does not move such a sphere, so a moved
             // icon could be hidden where it stands. Only the icon's own hierarchy counts: an icon without a culler stays
             // editable when another icon carries one.
             var culler = components.FirstOrDefault(c => { var n = c.GetType().FullName ?? ""; return n.StartsWith("Helpers.Culling.", StringComparison.Ordinal) || n == GroupWorld.SimpleCullerType; });
-            if (culler != null) return "The station map icon has a culler of type " + culler.GetType().FullName + ". The patcher can't move that culler with it.";
+            if (culler != null) return new Refusal(RefusalCode.Structure, "The station map icon has a culler of type " + culler.GetType().FullName + ". The patcher can't move that culler with it.");
             return null;
         }
+        internal static string Problem(GameObject go) => ProblemRefusal(go)?.Detail;
         public MapIconObservation Observe(object target) {
             var go = Icon(target);
             var t = go.transform;

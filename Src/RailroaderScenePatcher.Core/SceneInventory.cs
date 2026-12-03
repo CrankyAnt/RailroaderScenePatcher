@@ -168,6 +168,7 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<string> Problems { get; }
         public IReadOnlyList<InspectionProblem> ProblemDetails { get; }
         public string Operations { get; }
+        public Refusal Refusal { get; }
         // State the game switches while it runs, such as the enabled flag of a culled child behaviour. It is shown, and
         // it is no part of what an inspection pins: a change here alone does not mark a snapshot stale.
         public IReadOnlyList<string> RuntimeState { get; }
@@ -235,7 +236,7 @@ namespace RailroaderScenePatcher.Core {
             IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
             IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
             IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null,
-            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false, bool crossbuck = false, bool separatePart = false) {
+            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false, bool crossbuck = false, bool separatePart = false, Refusal refusal = null) {
             MarkerLocation = markerLocation;
             PadLength = padLength;
             OriginalPadMarkerId = originalPadMarkerId;
@@ -273,7 +274,7 @@ namespace RailroaderScenePatcher.Core {
             Position = Array.AsReadOnly(position.ToArray()); Rotation = Array.AsReadOnly(rotation.ToArray());
             Bindings = Array.AsReadOnly(bindings.ToArray()); Dependencies = Array.AsReadOnly(dependencies.ToArray());
             ProblemDetails = Array.AsReadOnly(findings);
-            Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray()); Operations = operations;
+            Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray()); Operations = operations; Refusal = refusal;
             RuntimeState = Array.AsReadOnly((runtimeState ?? Array.Empty<string>()).ToArray());
         }
         // The game keeps positions relative to a moving origin in single precision, so the same map position reads a few

@@ -90,8 +90,8 @@ namespace RailroaderScenePatcher.Core {
                 if (state.Placement != null && (state.Placement.Following != null || !Placements.Same(state.Placement, Placed(target)))) throw new InvalidPatchDefinitionException(NoEdits);
                 return;
             }
-            if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity);
-            if (state.Placement?.Following != null) throw new InvalidPatchDefinitionException(NoFollowing);
+            if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.CrossingNoActivity);
+            if (state.Placement?.Following != null) throw new InvalidPatchDefinitionException(NoFollowing, refusalCode: RefusalCode.Fixed);
             var refusal = state.Placement == null ? null : crossing.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }

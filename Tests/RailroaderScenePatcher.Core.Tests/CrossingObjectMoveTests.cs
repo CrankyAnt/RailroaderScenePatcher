@@ -522,11 +522,11 @@ static class CrossingObjectMoveTests {
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null, "Move and Rotate are available");
         Assert(new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, true) == null), "Numeric, Gizmo and Snap are open");
-        Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == EditReasons.Short(EditReasons.Fixed), "Follow says the crossing uses fixed placement: " + SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true));
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(SupportedEdits.CrossingNoActivity), "Its activity can't be edited");
+        Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == EditReasons.Short(RefusalCode.Fixed), "Follow says the crossing uses fixed placement: " + SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true));
+        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity), "Its activity can't be edited");
         Assert(SupportedEdits.Lines(edits).First() == "Available: Move, Rotate", "Supported edits: " + String.Join(" | ", SupportedEdits.Lines(edits)));
-        var unsupported = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = EditReasons.GameBuild });
-        Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(EditReasons.GameBuild) && SupportedEdits.ModeBlock(unsupported, CommandBand.GizmoMode, true) != null,
+        var unsupported = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
+        Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(RefusalCode.GameBuild) && SupportedEdits.ModeBlock(unsupported, CommandBand.GizmoMode, true) != null,
             "Without the whole move on this game build the modes say so");
         Assert(entry.Operations.StartsWith("Move or rotate the whole crossing", StringComparison.Ordinal), "The Object tab names the whole move: " + entry.Operations);
     }

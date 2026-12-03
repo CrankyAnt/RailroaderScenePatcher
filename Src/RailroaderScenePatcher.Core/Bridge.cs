@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Core {
         public void Preflight(object target) {
             world.CheckPattern(target);
             var current = world.Observe(target);
-            if (current.Colliders.Count == 0) throw new InvalidOperationException("The bridge has no colliders; this is not the supported bridge pattern");
+            if (current.Colliders.Count == 0) throw new RefusalException(RefusalCode.Structure, "The bridge has no colliders; this is not the supported bridge pattern");
             var difference = Layout(Reference(target), current);
             if (difference != null) throw new InvalidOperationException("The bridge's collider state differs from its first observation in this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
         }

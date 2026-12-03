@@ -9,8 +9,9 @@ using System.Runtime.CompilerServices;
 namespace RailroaderScenePatcher.Core {
     // A checked supplied value/reference is invalid. Native or unexpected exceptions retain an unknown cause.
     public sealed class InvalidPatchDefinitionException : InvalidOperationException {
-        public InvalidPatchDefinitionException(string message, string windowMessage = null) : base(message) { WindowMessage = windowMessage; }
+        public InvalidPatchDefinitionException(string message, string windowMessage = null, RefusalCode refusalCode = RefusalCode.None) : base(message) { WindowMessage = windowMessage; RefusalCode = refusalCode; }
         public string WindowMessage { get; }
+        public RefusalCode RefusalCode { get; }
     }
     public enum Capability { Checked, Unchecked, Incompatible }
     public sealed class TargetIdentity {
@@ -259,6 +260,7 @@ namespace RailroaderScenePatcher.Core {
         public bool Reverted { get; internal set; }
         // What a failure did to the scene: refused before mutation, restored, or left with incomplete cleanup.
         public FailureKind Failure { get; internal set; }
+        public RefusalCode RefusalCode { get; internal set; }
         internal bool WasGuarded { get; set; }
         internal bool ExternalMarkerIdConflict { get; set; }
         internal bool GroupedMarkerIdConflict { get; set; }
@@ -752,6 +754,7 @@ namespace RailroaderScenePatcher.Core {
                 }
                 outcome.Error = PatcherLog.Reason(failure);
                 outcome.WindowError = ReferenceReadout.WindowReason(failure);
+                outcome.RefusalCode = Refusal.CodeOf(failure);
                 if (failure is InvalidPatchDefinitionException) outcome.Cause = FailureCause.InvalidDefinition;
                 if (outcome.Failure == FailureKind.None) {
                     var attempt = failure as AttemptFailure;
@@ -991,7 +994,7 @@ namespace RailroaderScenePatcher.Core {
         internal void CheckRelationships(object target, ObjectState state) {
             state = RecordedState(target, state);
             if (state?.Segments != null && !(scene is IConstructionSegmentScene)) throw new InvalidPatchDefinitionException(ConstructionSegmentRule.NoRelationship);
-            if (state?.MarkerId != null && !(scene is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported);
+            if (state?.MarkerId != null && !(scene is IMarkerIdScene)) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported, refusalCode: RefusalCode.Replacement);
             if (state?.PadLength != null && !(scene is CrossingPadScene) && !(scene is SceneCapabilities)) throw new InvalidPatchDefinitionException(CrossingPadScene.LengthOnlyForPads);
             if (state?.CrossingBell != null && !(scene is ICrossingBellChoiceScene)) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
             if (scene is IRelationshipScene relationships) { relationships.CheckRelationships(target, state); return; }

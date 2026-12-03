@@ -432,9 +432,9 @@ namespace RailroaderScenePatcher.Core {
             if (setup == null) {
                 if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
             } else {
-                if (state.Active != null) throw new InvalidOperationException(NoActivity);
+                if (state.Active != null) throw new RefusalException(RefusalCode.CrossingNoActivity, NoActivity);
                 var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target);
-                if (refusal != null) throw new InvalidOperationException(refusal);
+                if (refusal != null) throw state.Placement?.Following != null ? new RefusalException(RefusalCode.Fixed, refusal) : new InvalidOperationException(refusal);
             }
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);

@@ -117,23 +117,29 @@ namespace RailroaderScenePatcher {
             rule ?? (sessionBlocked != null ? sessionBlocked + " " + WindowGuidance.OpenSessionDetailsForRecovery : null) ?? editBlock
             ?? (!sourceExists ? Gone : null) ?? (checkPending ? "Wait for the scene check to finish." : null);
         // familiesBelow: the families of the listed objects at or below the object.
-        internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
+        internal static Refusal ReasonRefusal(SceneObservation selected, IEnumerable<string> familiesBelow) {
             if (selected == null) return null;
-            if (selected.Family == SceneFamilies.StarterPlacement) return StarterMarker;
-            if (selected.InspectionOnly != null) return InspectionOnly;
-            if (selected.Family == SceneFamilies.CrossingMast)
-                return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : CommandBand.EditReason(selected.Operations) ?? OtherFamily;
+            if (selected.FamilyId == FamilyId.StarterPlacement) return Refusal.Custom(StarterMarker);
+            if (selected.InspectionOnly != null) return Refusal.Custom(InspectionOnly);
+            if (selected.FamilyId == FamilyId.CrossingMast)
+                return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
             // A crossing without signals is duplicated from its crossing object, which the outliner's crossing node stands for.
-            var crossingObject = selected.Family == CrossingObjectScene.Family;
-            if (selected.Family == SceneFamilies.CrossingController || crossingObject) {
+            var crossingObject = selected.FamilyId == FamilyId.CrossingObject;
+            if (selected.FamilyId == FamilyId.CrossingController || crossingObject) {
                 // A crossing the patcher cannot edit could not get its detection either.
-                if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure)) return CommandBand.EditReason(selected.Operations);
-                return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)) ? HoldsOtherFamily : null;
+                if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure))
+                    return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
+                return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)) ? Refusal.Custom(HoldsOtherFamily) : null;
             }
-            if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return OtherFamily;
+            if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return Refusal.Custom(OtherFamily);
             // A marker the patcher cannot edit takes no marker ID of its own, so it is not duplicated either.
-            if (Marked.Contains(selected.Family, StringComparer.Ordinal) && !CommandBand.EditableStructure(selected.Identity.Structure)) return CommandBand.EditReason(selected.Operations);
-            return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)) ? HoldsOtherFamily : null;
+            if (Marked.Contains(selected.Family, StringComparer.Ordinal) && !CommandBand.EditableStructure(selected.Identity.Structure))
+                return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
+            return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)) ? Refusal.Custom(HoldsOtherFamily) : null;
+        }
+        internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
+            var refusal = ReasonRefusal(selected, familiesBelow);
+            return refusal == null ? null : refusal.Code == RefusalCode.Other ? refusal.Detail : EditReasons.Short(refusal);
         }
         // The question that a selection in the outliner asks while the mod object is unplaced, with its title and choices.
         internal const string SelectTitle = "Cancel Duplicate?", KeepChoice = "Keep duplicating", CancelChoice = "Cancel Duplicate";

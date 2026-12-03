@@ -368,7 +368,7 @@ static class CrossingSetupTests {
         var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], CommandBand.CrossingControllerOperations);
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null, "Move and Rotate are available for a crossing controller");
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == EditReasons.Short(CommandBand.SetupNoFollow) && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(SupportedEdits.CrossingNoActivity),
+        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == EditReasons.Short(RefusalCode.Fixed) && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity),
             "Follow a track and the activity give their reasons: " + SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) + " / " + SupportedEdits.ReasonOf(edits, SupportedEdits.Activity));
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
             Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, "Placement mode " + mode + " is open for a crossing controller");
@@ -379,7 +379,7 @@ static class CrossingSetupTests {
         // The window reads from the capability whether it holds the whole move, and gives the reason where it does not.
         var f = new Fixture();
         Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "The capability says whether it moves a setup");
-        var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = EditReasons.GameBuild });
+        var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
         Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Without the whole move, Move and Rotate give the game build reason");
         Assert(CommandBand.CrossingControllerOperations.StartsWith("Move or rotate the whole grade-crossing setup.", StringComparison.Ordinal), "The controller's supported operations start with the whole move: " + CommandBand.CrossingControllerOperations);
     }

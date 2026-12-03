@@ -29,12 +29,12 @@ namespace RailroaderScenePatcher {
         static readonly FieldInfo bulkVisible = bulk?.GetField("_cullingVisible", Native.Flags), bulkToken = bulk?.GetField("_cullingToken", Native.Flags);
         static readonly MethodInfo bulkRebuild = bulk?.GetMethod("Rebuild", Native.Flags, null, Type.EmptyTypes, null), bulkRefresh = bulk?.GetMethod("RequestUpdateCullingPosition", Native.Flags, null, Type.EmptyTypes, null),
             bulkRadius = bulk?.GetMethod("GetCullingRadius", Native.Flags, null, Type.EmptyTypes, null);
-        static string PileProblem(GameObject root) {
+        static Refusal PileRefusal(GameObject root) {
             var found = bulk == null ? new Component[0] : root.GetComponentsInChildren(bulk, true);
             if (found.Length == 0) return null;
             if (bulkVisible?.FieldType == typeof(bool) && bulkToken != null && bulkRebuild != null && bulkRefresh != null && bulkRadius != null) return null;
             var ponds = found.Any(c => c != null && c.GetType().FullName == SceneObjectRules.LogPond);
-            return SceneObjectRules.BulkMembersRefusal(found.Any(c => c != null && c.GetType().FullName != SceneObjectRules.LogPond), ponds);
+            return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(found.Any(c => c != null && c.GetType().FullName != SceneObjectRules.LogPond), ponds));
         }
         // The lake surface (LakePolygon) at or below an object whose water mesh renderer is part of a static batch, by
         // its name, or null. The game draws a batched mesh where the scene had it, whatever its transform says, so such
@@ -182,13 +182,14 @@ namespace RailroaderScenePatcher {
         // the shared activity of this load is unavailable for an object they switch, or the members of a progression
         // controller or a map feature that names the object cannot be read. The capability refuses the disable before
         // changing anything, as a rail bridge is refused while the construction members are unavailable.
-        internal static string DisableProblem(GameObject go) {
+        internal static Refusal DisableProblemRefusal(GameObject go) {
             if (go == null) return null;
-            if ((SwitchKinds(go) & GameSwitchActivity.Progressions) != 0 && switches == null) return GameSwitchActivity.UnsharedRefusal;
-            if (progression != null && !ProgressionReadable && NamedBy(progression, go)) return GameSwitchActivity.ProgressionMembersRefusal;
-            if (mapFeature != null && !FeatureReadable && NamedBy(mapFeature, go)) return GameSwitchActivity.MapFeatureMembersRefusal;
+            if ((SwitchKinds(go) & GameSwitchActivity.Progressions) != 0 && switches == null) return GameSwitchActivity.UnsharedRefusalDetail;
+            if (progression != null && !ProgressionReadable && NamedBy(progression, go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
+            if (mapFeature != null && !FeatureReadable && NamedBy(mapFeature, go)) return GameSwitchActivity.MapFeatureMembersRefusalDetail;
             return null;
         }
+        internal static string DisableProblem(GameObject go) => DisableProblemRefusal(go)?.Detail;
         // Whether a loaded component of the type names the object in any list field, read without knowing the field: the
         // case when its known members are missing.
         static bool NamedBy(Type type, GameObject go) {
@@ -249,53 +250,58 @@ namespace RailroaderScenePatcher {
         public int SegmentMatches(string id) => ConstructionSegmentNative.Matches(id);
         public void SetConstructionSegments(object group, IReadOnlyList<string> ids) => ConstructionSegmentNative.Write(OwnController(group), ids);
         // Why a top scene object cannot be edited, or null. Shared with the inventory.
-        internal static string Problem(GameObject root) {
-            if (!Loaded(root)) return "The group's scene is not loaded";
+        internal static Refusal ProblemRefusal(GameObject root) {
+            if (!Loaded(root)) return new Refusal(RefusalCode.Scene, "The group's scene is not loaded");
             // A holder, such as Bryson Yard, resolves so that it fails with this reason.
-            var refusal = SceneObjectRules.GroupRefusal(NativeSceneObjects.VerdictOf(root), NativeSceneObjects.PartVerdictOf(root));
+            var refusal = SceneObjectRules.GroupRefusalDetail(NativeSceneObjects.VerdictOf(root), NativeSceneObjects.PartVerdictOf(root));
             if (refusal != null) return refusal;
-            if (NativeSceneObjects.VerdictOf(root)?.Disposition != GroupDisposition.Group) return "This object is not a listed group";
+            if (NativeSceneObjects.VerdictOf(root)?.Disposition != GroupDisposition.Group) return new Refusal(RefusalCode.Structure, "This object is not a listed group");
             var components = root.GetComponentsInChildren<Component>(true);
-            if (components.Any(c => c == null)) return "Missing script in the group hierarchy";
-            if (components.Any(c => c is Rigidbody)) return "The group contains a rigidbody; only static colliders are supported";
+            if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script in the group hierarchy");
+            if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody; only static colliders are supported");
             // The track and what the game builds for it are native map data, which a rail bridge move must leave in place.
-            if (RailBridgeRoot(root)) { var owned = SceneObjectRules.TrackOwnedRefusal(components.Where(c => c != null).Select(c => c.GetType().FullName)); if (owned != null) return owned; }
-            return ConstructionProblem(root) ?? PileProblem(root) ?? MaskProblem(root);
+            if (RailBridgeRoot(root)) { var owned = SceneObjectRules.TrackOwnedRefusal(components.Where(c => c != null).Select(c => c.GetType().FullName)); if (owned != null) return new Refusal(RefusalCode.Structure, owned); }
+            return ConstructionRefusal(root) ?? PileRefusal(root) ?? MaskRefusal(root);
         }
+        internal static string Problem(GameObject root) => ProblemRefusal(root)?.Detail;
         // A group that holds a scene ground mask is not edited while the mask cannot be read and rebuilt: a move would
         // leave the terrain shaping behind.
-        internal static string MaskProblem(GameObject root) =>
-            root != null && !GroundMaskWorld.Available && GroundMaskWorld.Holds(root) ? "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts." : null;
+        internal static Refusal MaskRefusal(GameObject root) =>
+            root != null && !GroundMaskWorld.Available && GroundMaskWorld.Holds(root) ? new Refusal(RefusalCode.Members, "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.") : null;
+        internal static string MaskProblem(GameObject root) => MaskRefusal(root)?.Detail;
         // A child object that only carries a simple culler and a top scene object resolve too, so their modification fails with the reason
         // (SceneObjectRules.PartRefusal).
         public IReadOnlyList<object> FindParts(string scene, string path) =>
             BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesPart(g)).Cast<object>().ToArray();
         public string PartRefusal(object part) => PartProblem(part as GameObject);
         // Why a part cannot be edited, or null: what refuses its group refuses the part. Shared with the inventory.
-        internal static string PartProblem(GameObject part) {
-            if (!Loaded(part)) return "The part's scene is not loaded";
-            var rule = SceneObjectRules.PartRefusal(NativeSceneObjects.PartVerdictOf(part), NativeSceneObjects.VerdictOf(part));
+        internal static Refusal PartProblemRefusal(GameObject part) {
+            if (!Loaded(part)) return new Refusal(RefusalCode.Scene, "The part's scene is not loaded");
+            var rule = SceneObjectRules.PartRefusalDetail(NativeSceneObjects.PartVerdictOf(part), NativeSceneObjects.VerdictOf(part));
             if (rule != null) return rule;
-            if (!NativeSceneObjects.IsPart(part)) return "This object is not listed as a part";
+            if (!NativeSceneObjects.IsPart(part)) return new Refusal(RefusalCode.Structure, "This object is not listed as a part");
             var root = NativeSceneObjects.TopObjectOf(part);
-            return root == null ? "The group of this part is no longer listed" : Problem(root);
+            return root == null ? new Refusal(RefusalCode.Structure, "The group of this part is no longer listed") : ProblemRefusal(root);
         }
+        internal static string PartProblem(GameObject part) => PartProblemRefusal(part)?.Detail;
         public string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
         // Why the Enabled setting of a top scene object or part cannot be set, or null: a game-object culler switches the part by
         // camera distance, or a track marker stands at or below it. An object a construction controller switches takes an
         // explicit disable, which holds.
-        internal static string ActivityProblem(GameObject go) => go == null ? null : SwitchedPart(go) ?? MarkerActivityProblem(go);
+        internal static Refusal ActivityProblemRefusal(GameObject go) => go == null ? null : SwitchedPartRefusal(go) ?? MarkerActivityRefusal(go);
+        internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
         public string GroupActivityRefusal(object group) => MarkerActivityProblem(group as GameObject);
         static readonly Type trackMarker = Native.Type(SceneObjectRules.Marker);
         // Why a group or part that holds track markers takes no activity, or null: disabling it would take its markers off
         // the track. A group reads it from its verdict, a part from the scene-saved markers below it.
-        static string MarkerActivityProblem(GameObject go) {
+        static Refusal MarkerActivityRefusal(GameObject go) {
             if (go == null) return null;
             var verdict = NativeSceneObjects.VerdictOf(go);
-            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? SceneObjectRules.MarkerActivityRefusal : null;
+            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
             if (!NativeSceneObjects.IsPart(go) || trackMarker == null) return null;
-            return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? SceneObjectRules.MarkerActivityRefusal : null;
+            return go.GetComponentsInChildren(trackMarker, true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
         }
+        static string MarkerActivityProblem(GameObject go) => MarkerActivityRefusal(go)?.Detail;
         public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
         internal static string FollowingProblem(GameObject go) => SceneObjectRules.FollowingRefusal(BridgeKindOf(go));
         // Use the top scene object's bridge kind for the group and its parts.
@@ -314,11 +320,11 @@ namespace RailroaderScenePatcher {
         static readonly FieldInfo constructionEntries = construction?.GetField("entries", Native.Flags), constructionSegments = construction?.GetField("segmentIds", Native.Flags);
         static readonly FieldInfo entryTargets = constructionEntries?.FieldType.GetElementType()?.GetField("targets", Native.Flags);
         static bool ConstructionReadable => constructionEntries != null && constructionSegments?.FieldType == typeof(string[]) && entryTargets?.FieldType == typeof(GameObject[]);
-        static string ConstructionProblem(GameObject root) {
+        static Refusal ConstructionRefusal(GameObject root) {
             if (construction == null || ConstructionReadable) return null;
             var held = root.GetComponentsInChildren(construction, true).Length != 0;
             for (var t = root.transform.parent; t != null && !held; t = t.parent) held = t.GetComponent(construction) != null;
-            return held ? "The game's track construction members are unavailable, so you can't move, enable, or disable this rail bridge." : null;
+            return held ? new Refusal(RefusalCode.Members, "The game's track construction members are unavailable, so you can't move, enable, or disable this rail bridge.") : null;
         }
         // A progression controller (Game.Progression.ProgressionEntityObjectController) sets the objects of its two lists
         // from its industry's or station's progression state, at Awake and on every IndustriesDidChange; a map feature
@@ -444,10 +450,11 @@ namespace RailroaderScenePatcher {
         }
         // Why the part's Enabled setting cannot be set, or null: a game-object culler switches the part on and off by
         // camera distance and would override a stored setting, so the patcher cannot hold it.
-        internal static string SwitchedPart(GameObject part) {
+        internal static Refusal SwitchedPartRefusal(GameObject part) {
             var root = NativeSceneObjects.TopObjectOf(part);
-            return root != null && ListingCuller(part, root) != null ? "The game's culler enables and disables this part based on camera distance. It would override a saved Enabled setting, so the patcher cannot keep that setting applied" : null;
+            return root != null && ListingCuller(part, root) != null ? new Refusal(RefusalCode.Camera, "The game's culler enables and disables this part based on camera distance. It would override a saved Enabled setting, so the patcher cannot keep that setting applied") : null;
         }
+        internal static string SwitchedPart(GameObject part) => SwitchedPartRefusal(part)?.Detail;
         // The game-object culler in the part's group that lists the object, or null.
         static Component ListingCuller(GameObject go, GameObject root) {
             if (switcher == null || switchedObjects == null || root == null) return null;
@@ -816,7 +823,7 @@ namespace RailroaderScenePatcher {
         // pile's new place in map coordinates with the radius the pile gives it; otherwise the edit fails and is
         // restored, so a moved pile never stays culled at its old place.
         static void RefreshPiles(GameObject root) {
-            if (bulk == null || PileProblem(root) != null) return;
+            if (bulk == null || PileRefusal(root) != null) return;
             foreach (var pile in root.GetComponentsInChildren(bulk, true)) {
                 var now = PileAt(pile);
                 if (laidOut.TryGetValue(pile, out var was) && SamePile(was, now)) continue;

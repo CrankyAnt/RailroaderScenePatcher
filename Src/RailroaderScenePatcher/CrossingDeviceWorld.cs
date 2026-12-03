@@ -59,12 +59,12 @@ namespace RailroaderScenePatcher {
         readonly Action<GameObject> reconfigure;
         readonly string reconfigureUnavailable;
         internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject> reconfigure = null, string reconfigureUnavailable = null) {
-            if (Unavailable != null) throw new InvalidOperationException("Existing crossing equipment is unavailable: " + Unavailable);
+            if (Unavailable != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + Unavailable);
             this.groups = groups ?? throw new ArgumentNullException(nameof(groups)); this.bells = bells; this.reconfigure = reconfigure; this.reconfigureUnavailable = reconfigureUnavailable;
-            if (bells) bellEnable = reconfigure == null ? "This game build cannot reconfigure the bell when it is enabled again: " + (reconfigureUnavailable ?? "crossing bells are unavailable") : null;
+            if (bells) bellEnable = reconfigure == null ? new Refusal(RefusalCode.GameBuild, "This game build cannot reconfigure the bell when it is enabled again: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
         }
         // Why a disabled bell could not be enabled again on this build, or null; shared with the inspector.
-        static string bellEnable = "Existing crossing bells are unavailable";
+        static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static Component[] All(GameObject root, Type type) => root.GetComponentsInChildren(type, true).Where(c => c != null).ToArray();
@@ -114,35 +114,38 @@ namespace RailroaderScenePatcher {
             return facts;
         }
         // Why the light object, or the gate that stands on none, cannot be edited, or null. Shared with the inventory.
-        internal static string MastProblem(GameObject go) {
-            if (Unavailable != null) return "existing crossing equipment cannot be edited on this game build: " + Unavailable;
-            if (!Loaded(go)) return "its scene is not loaded";
-            return ExistingEquipmentPattern.MastProblem(Facts(go), keys);
+        internal static Refusal MastRefusal(GameObject go) {
+            if (Unavailable != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + Unavailable);
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "its scene is not loaded");
+            return ExistingEquipmentPattern.MastRefusal(Facts(go), keys);
         }
+        internal static string MastProblem(GameObject go) => MastRefusal(go)?.Detail;
         // Why the bell player cannot be edited, or null. Shared with the inventory.
-        internal static string BellProblem(GameObject go) {
-            if (Unavailable != null) return "existing crossing equipment cannot be edited on this game build: " + Unavailable;
-            if (!Loaded(go)) return "its scene is not loaded";
+        internal static Refusal BellRefusal(GameObject go) {
+            if (Unavailable != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + Unavailable);
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "its scene is not loaded");
             var owner = ControllerOf(go);
             var component = owner == null ? null : owner.GetComponent(controller) as Behaviour;
             var player = go.GetComponent(bell);
-            return ExistingEquipmentPattern.BellProblem(new ExistingBellFacts {
+            return ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts {
                 ControllersOwn = component != null && player != null && ReferenceEquals(bellPlayer.GetValue(component), player),
                 ControllerActive = component != null && component.isActiveAndEnabled,
                 MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
                 SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && held.GetComponent(bell) != null)
             });
         }
+        internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
         // Why Enabled cannot be set for the equipment, or null: a game-object culler on an object above it lists the
         // equipment itself and would override a stored setting; or a bell could not be configured again once enabled.
-        internal static string ActivityProblem(GameObject go) {
+        internal static Refusal ActivityProblemRefusal(GameObject go) {
             if (go == null || switcher == null) return null;
             for (var t = go.transform.parent; t != null; t = t.parent) {
-                if (GroupWorld.ListedOn(go, t.gameObject)) return CommandBand.EquipmentSwitched;
+                if (GroupWorld.ListedOn(go, t.gameObject)) return new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched);
                 if (controller != null && t.GetComponent(controller) != null) break;
             }
             return bell != null && go.GetComponent(bell) != null ? bellEnable : null;
         }
+        internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
         // What an inspection shows of a mast: each lamp and gate with the key it observes, and the controller that drives them.
         internal static IEnumerable<string> Describe(GameObject go) {
             var lines = new List<string>();
@@ -261,7 +264,7 @@ namespace RailroaderScenePatcher {
             // loaded clip configures the player while the bell is still off, and only then is the bell switched on:
             // Configure starts no loop on an inactive player, and OnEnable starts it with the new clips.
             if (bells && active && !part.activeSelf) {
-                if (reconfigure == null) throw new InvalidOperationException(bellEnable);
+                if (reconfigure == null) throw new RefusalException(bellEnable ?? new Refusal(RefusalCode.GameBuild, "Existing crossing bells are unavailable"));
                 reconfigure(ControllerOf(part));
             }
             groups.SetPartActive(part, active);
