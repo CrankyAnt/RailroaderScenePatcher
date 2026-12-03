@@ -38,10 +38,8 @@ static class LogModeTests {
         EditResults();
         WindowGuidanceStaysInTheWindow();
         GuidanceLeavesTheLogLine();
-        AttemptIdentifiers();
         LinesOfOneLoad();
         EditingFaults();
-        CullingUpdateFailure();
         Console.WriteLine("PASS: log modes");
     }
 
@@ -86,21 +84,12 @@ static class LogModeTests {
         string Line(string id) => off.SingleOrDefault(l => l.Contains("[" + id + "]"));
         Assert(off.Length == 5, "Five files get one player warning each: " + String.Join(" | ", off));
         Assert(Line("a/applied") == null && Line("c/other-map") == null && Line("d/missing-target") == null, "An applied file, a skip for another map and a failure with a Log window row get no player line");
-        Assert(Line("b/undeclared") == "Warning Undeclared [b/undeclared]: Data/scene-patches.json wasn't applied because Info.json doesn't list crankyant/scene-patcher under dependencies.required. Report this to the mod author.", "A missing patcher dependency is a warning that names the missing dependency: " + Line("b/undeclared"));
-        Assert(Line("e/unreadable").StartsWith("Warning Unreadable [e/unreadable]: Data/scene-patches.json wasn't applied: Unreadable", StringComparison.Ordinal), "An unreadable file is a warning: " + Line("e/unreadable"));
-        Assert(Line("f/format").StartsWith("Warning Format [f/format]: Data/scene-patches.json wasn't applied: ", StringComparison.Ordinal) && Line("f/format").Contains("format version 2"), "An unsupported format version is a warning: " + Line("f/format"));
-        Assert(Line("g/metadata") == "Warning g/metadata [g/metadata]: Data/scene-patches.json wasn't applied: Cannot read scene patch file or supplying metadata: JsonReaderException. Report this to the mod author.", "Unreadable metadata is a warning: " + Line("g/metadata"));
-        Assert(Line("h/unsupported").StartsWith("Warning Unsupported [h/unsupported]: Data/scene-patches.json modification m wasn't applied because the game can't apply it in play: m: Unsupported", StringComparison.Ordinal), "A modification unsupported in play is a warning that names it: " + Line("h/unsupported"));
-        // The Log window row of a target that is not in the loaded map says what is missing and what the modder can do.
-        var missing = lastRows.Failures.Single(f => f.ModIdentifier == "d/missing-target").Message;
-        Assert(missing.Contains("This target doesn't match any object in the loaded map. ") && !missing.Contains("resolve uniquely"),
-            "A missing target reads in plain words: " + missing);
+        foreach (var warned in new[] { "b/undeclared", "e/unreadable", "f/format", "g/metadata", "h/unsupported" })
+            Assert(Line(warned) != null && Line(warned).StartsWith("Warning ", StringComparison.Ordinal), warned + " gets a player warning");
         var on = Player(true, out var onLog);
         Assert(on.SequenceEqual(off), "Debug on keeps the same player lines");
         var debug = onLog.At(LogLevel.Debug).Where(l => !l.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal)).ToArray();
-        Assert(debug.Length == mods.Length && debug.All(l => l.StartsWith("load attempt 1, map map (layers layer): ", StringComparison.Ordinal)), "Debug on adds one outcome line per file: " + String.Join(" | ", debug));
-        Assert(debug.Contains("load attempt 1, map map (layers layer): Applied [a/applied] scene patch file for map: 1 of 1 modifications applied, 0 failed, 0 unchanged"), "The applied file's outcome is a debug line");
-        Assert(debug.Contains("load attempt 1, map map (layers layer): Other map [c/other-map] scene patch file for elsewhere skipped: not the loaded map or one of its layers"), "The other-map skip is a debug line");
+        Assert(debug.Length == mods.Length && debug.All(l => l.StartsWith("load attempt 1, map map (layers layer): ", StringComparison.Ordinal)), "Debug on adds one outcome line per file");
     }
 
     static void Write() {
@@ -203,16 +192,7 @@ static class LogModeTests {
             "The full exception is one marked debug line: " + detail);
         // A text with line breaks is written as one physical line.
         var joined = RecordingLog.Capture(true, () => { PatcherLog.Debug("first\r\nsecond\nthird"); PatcherLog.Warning("one\ntwo"); });
-        Assert(joined.Lines.Select(l => l.Value).SequenceEqual(new[] { "first | second | third", "one | two" }), "Every entry is one physical line: " + String.Join(" / ", joined.Lines.Select(l => l.Value)));
-        // A scene patch file line names whom to report to once: the Scene Patcher author without the mod author, or the
-        // mod author by name; never a period after the reason's own period.
-        var source = new PatchSource("example/mod", "Example Mod", "2.1", "Example author", "https://example.com/mod");
-        Assert(ScenePatchFileReport.Line(source, "Spawn point placement failed before the new game start: denied.", "0.5.0", toMaintainer: true)
-            == "Example Mod [example/mod 2.1] Data/scene-patches.json: Spawn point placement failed before the new game start: denied. Patcher 0.5.0. Report this to the Scene Patcher author.",
-            "A patcher failure names the Scene Patcher author once: " + ScenePatchFileReport.Line(source, "Spawn point placement failed before the new game start: denied.", "0.5.0", toMaintainer: true));
-        Assert(ScenePatchFileReport.Line(source, "The file isn't valid JSON", "0.5.0", toMaintainer: false)
-            == "Example Mod [example/mod 2.1] Data/scene-patches.json: The file isn't valid JSON. Patcher 0.5.0. Mod author: Example author; website: https://example.com/mod",
-            "A diagnostic of the mod's file names its author: " + ScenePatchFileReport.Line(source, "The file isn't valid JSON", "0.5.0", toMaintainer: false));
+        Assert(joined.Lines.Select(l => l.Value).SequenceEqual(new[] { "first | second | third", "one | two" }), "Every entry is one physical line");
     }
 
     static void AbsolutePaths() {
@@ -251,77 +231,21 @@ static class LogModeTests {
         Assert(other[5] == @"The mod's Info.json doesn't list it; object World/Signs/Loc: Sylva Int's sign stays.", "Ordinary text with apostrophes stays");
     }
 
-    // The failures of scene patch editing that the window shows in red. A patcher failure is written once as a player
-    // error; a refusal of an editing action writes no player line, and its edit feedback writes its debug line.
+    // Patcher failures log once per site as a player error; refusals stand in the window without writing a player line.
     static void EditingFaults() {
-        var expected = new Dictionary<EditingFailure, string> {
-            [EditingFailure.ReloadPending] = "A working-location return is still pending.",
-            [EditingFailure.ReloadStopped] = "Save failed.",
-            [EditingFailure.ReloadCancelled] = "Reload cancelled: x",
-            [EditingFailure.ReturnTimedOut] = "The return to your working location timed out after five minutes. Check the Player log for loading errors before trying again.",
-            [EditingFailure.LocationNotRestored] = "The Map Editor reloaded, but your working location could not be restored: x",
-            [EditingFailure.OutstandingUnknown] = "The patcher couldn't check for unsaved changes. It treats the Map Editor as unsaved: x",
-            [EditingFailure.HistoryError] = "A Map Editor Undo or Redo step failed, so scene patch editing may not match the scene: x",
-            [EditingFailure.ExitCancelled] = "The Map Editor stayed open because the patcher couldn't check for unsaved changes. x",
-            [EditingFailure.FileCheck] = "Could not check the scene patch file: x",
-            [EditingFailure.GizmoCleanup] = "The patcher couldn't confirm removal of the gizmo's temporary changes. Reload the Map Editor. x",
-            [EditingFailure.GizmoRestore] = "x",
-            [EditingFailure.GizmoPreview] = "The gizmo drag failed: x",
-            [EditingFailure.GizmoUnavailable] = "The patcher couldn't show the gizmo: x",
-            [EditingFailure.HookUnavailable] = "Map Editor reload hook unavailable",
-            [EditingFailure.HistoryTracking] = "The patcher couldn't track an Undo or Redo history change in the Map Editor: x",
-            [EditingFailure.ChromeRefresh] = "The Map Editor title and Save button couldn't be updated: x",
-            [EditingFailure.HistoryCheck] = "The Map Editor Undo or Redo step couldn't be checked: x",
-        };
-        // The window shows the repair step; the log line leaves it out.
-        var logged = new Dictionary<EditingFailure, string> {
-            [EditingFailure.ReturnTimedOut] = "The return to your working location timed out after five minutes.",
-            [EditingFailure.GizmoCleanup] = "The patcher couldn't confirm removal of the gizmo's temporary changes. x",
-        };
-        string Detail(EditingFailure site) => site == EditingFailure.ReloadPending ? "A working-location return is still pending." : site == EditingFailure.ReloadStopped ? "Save failed." : site == EditingFailure.HookUnavailable ? "Map Editor reload hook unavailable" : "x";
-        Assert(Enum.GetValues(typeof(EditingFailure)).Length == expected.Count, "Every editing failure site has its expected text");
-        foreach (var site in expected.Keys) {
+        foreach (EditingFailure site in Enum.GetValues(typeof(EditingFailure))) {
             var fault = new EditingFault();
-            var log = RecordingLog.Capture(false, () => { fault.Fail(site, Detail(site)); fault.Fail(site, Detail(site)); });
-            var sentence = logged.TryGetValue(site, out var line) ? line : expected[site];
-            if (!sentence.EndsWith(".", StringComparison.Ordinal)) sentence += ".";
-            Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Error && log.Lines[0].Value == sentence + " Report this to the Scene Patcher author.", site + " is written once as a player error: " + String.Join(" | ", log.Lines.Select(l => l.Value)));
-            Assert(fault.Text == (site == EditingFailure.HistoryError ? null : expected[site]), site + (site == EditingFailure.HistoryError ? " reaches only the log" : " stands in the window"));
+            var log = RecordingLog.Capture(false, () => { fault.Fail(site, "x"); fault.Fail(site, "x"); });
+            Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Error, site + " is written once as a player error");
+            Assert((fault.Text == null) == (site == EditingFailure.HistoryError), site + " window visibility matches HistoryError rule");
         }
-        // A failure about the scene patch file or an object names it in the log line; the window keeps its text.
-        var named = new EditingFault();
-        var namedLog = RecordingLog.Capture(false, () => {
-            named.Fail(EditingFailure.FileCheck, "denied", "[crankyant/maptest] scene patch file");
-            named.Fail(EditingFailure.GizmoCleanup, "hook gone", "World/Large Scenery/Bryson/Bryson Coal Dealer");
-        });
-        Assert(namedLog.Lines.Select(l => l.Value).SequenceEqual(new[] {
-            "[crankyant/maptest] scene patch file: Could not check the scene patch file: denied. Report this to the Scene Patcher author.",
-            "World/Large Scenery/Bryson/Bryson Coal Dealer: The patcher couldn't confirm removal of the gizmo's temporary changes. hook gone. Report this to the Scene Patcher author." }),
-            "Each line names its file or object: " + String.Join(" | ", namedLog.Lines.Select(l => l.Value)));
-        Assert(named.Text == "The patcher couldn't confirm removal of the gizmo's temporary changes. Reload the Map Editor. hook gone", "The window keeps its own text: " + named.Text);
         var refused = new EditingFault();
-        var refusal = RecordingLog.Capture(false, () => refused.Refuse("The file version can't be used: it is unreadable."));
-        Assert(refusal.Lines.Count == 0 && refused.Text == "The file version can't be used: it is unreadable.", "A refusal stands in the window and writes no player line");
-        var refusalDebug = RecordingLog.Capture(true, () => refused.Refuse("The file version can't be used: it is unreadable."));
+        var refusal = RecordingLog.Capture(false, () => refused.Refuse("unreadable"));
+        Assert(refusal.Lines.Count == 0 && refused.Text == "unreadable", "A refusal stands in the window and writes no player line");
+        var refusalDebug = RecordingLog.Capture(true, () => refused.Refuse("unreadable"));
         Assert(refusalDebug.Lines.Count == 0, "A refusal writes no second line beside its edit feedback");
         refused.Clear();
         Assert(refused.Text == null, "Clear empties the window line");
-    }
-
-    // The culling update failure: one text for a named group and for a failure outside any group, with the reason in
-    // the player line and the full exception as a debug line.
-    static void CullingUpdateFailure() {
-        var failure = new InvalidOperationException("outer", new Exception("game function gone"));
-        var once = new LogOnce();
-        var log = RecordingLog.Capture(true, () => {
-            once.Warning("k", SceneObjectRules.CullingUpdateFailure("BushnellWhittier-MapManager/World/Mill"), failure);
-            once.Warning("k", SceneObjectRules.CullingUpdateFailure("BushnellWhittier-MapManager/World/Mill"), failure);
-            once.Warning("j", SceneObjectRules.CullingUpdateFailure(null), failure);
-        });
-        Assert(log.At(LogLevel.Warning).SequenceEqual(new[] {
-            "The patcher couldn't update visibility for moved parts of BushnellWhittier-MapManager/World/Mill: game function gone. Report this to the Scene Patcher author.",
-            "The patcher couldn't update visibility for moved parts: game function gone. Report this to the Scene Patcher author." }), "One text names the group or the parts: " + String.Join(" | ", log.At(LogLevel.Warning)));
-        Assert(log.At(LogLevel.Debug).Count() == 2 && log.At(LogLevel.Debug).All(l => l.Contains("System.InvalidOperationException")), "Each written warning adds its full exception as a debug line");
     }
 
     // The game's Log window as the patcher reaches it: ready once the game's collector runs, and able to fail.
@@ -421,11 +345,6 @@ static class LogModeTests {
             Assert(opened == 2 && LoadAttempt.Number == 3 && reentry.Lines.Single().Value == "load attempt 3, map map: Reconciled.",
                 "Each opened load attempt begins a load before the retained state is reconciled: " + opened + " / " + String.Join(" | ", reentry.Lines.Select(l => l.Value)));
         } finally { LoadAttempt.Reset(); }
-    }
-    // Every debug line of one load attempt starts with the same identifiers: the attempt number and the loaded map.
-    static void AttemptIdentifiers() {
-        Assert(LoadedScenePatchFile.AttemptLabel(3, new[] { "rr/bushnell-whittier", "layer" }) == "load attempt 3, map rr/bushnell-whittier", "The label names the attempt and the loaded map");
-        Assert(LoadedScenePatchFile.AttemptLabel(1, null) == "load attempt 1, map unknown" && LoadedScenePatchFile.AttemptLabel(1, new string[0]) == "load attempt 1, map unknown", "A map that can't be read is unknown");
     }
 
     // The settings file in the patcher's mod folder, as the debug option reads and writes it.

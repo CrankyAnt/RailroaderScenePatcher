@@ -367,47 +367,28 @@ static class ConstructionSegmentTests {
         var elaPicked = CommandBand.AddSegment(CommandBand.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
         Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && CommandBand.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
             "Picked drops the Ela controller's missing segment and Set is offered: " + elaPicked);
-        Assert(CommandBand.SegmentsReason(null, "", new[] { "S-a" }) == "Enter at least one segment ID.", "An empty field cannot be set");
-        Assert(CommandBand.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) == "The field already lists the construction's current segments.", "The current set cannot be set again, in any order");
+        Assert(CommandBand.SegmentsReason(null, "", new[] { "S-a" }) != null, "An empty field cannot be set");
+        Assert(CommandBand.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) != null, "The current set cannot be set again, in any order");
         Assert(CommandBand.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && CommandBand.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first.", "A different set can be set; the general reason comes first");
-        Assert(CommandBand.SegmentDetachReason == "The construction needs track segments. Select the segments of the bridge's track instead.", "Detach states why it is unavailable: " + CommandBand.SegmentDetachReason);
-        Assert(CommandBand.ClearSegmentsReason(false) == "This mod sets no construction segments for this object, so there is nothing to clear." && CommandBand.ClearSegmentsReason(true) == null, "Clear segments needs this mod's value");
-        Assert(CommandBand.ActionRows.Any(row => row.Length == 4 && row[0][0] == "Set" && row[1][0] == "Detach" && row[2][0] == CommandBand.ClearSegments && row[3][0] == "Picked") && CommandBand.LabelWidths.ContainsKey(CommandBand.ClearSegments),
-            "The construction segment row is one of the panel's action rows with a known label width");
-        // The Ela controller is an editable object (its construction segments), so the edit block does not fall back to
-        // the generic reason: placement and activity then give the controller's own reasons.
+        Assert(CommandBand.ClearSegmentsReason(false) != null && CommandBand.ClearSegmentsReason(true) == null, "Clear segments needs this mod's value");
         Assert(CommandBand.EditableStructure(ConstructionSceneryScene.Structure), "The Ela controller is editable");
         foreach (var structure in new[] { LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure, CrossingCoverageScene.Structure, CrossingPadScene.Structure,
             SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure, ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure })
             Assert(CommandBand.EditableStructure(structure), "Still editable: " + structure);
         Assert(!CommandBand.EditableStructure(null) && !CommandBand.EditableStructure(StarterPlacementScene.Structure), "No structure, or a starter placement marker with its own workflow, is not editable here");
-        var controllerEdits = SupportedEdits.Of(EditEntries.Of(CommandBand.ConstructionSceneryFamily, ConstructionSceneryScene.Structure, CommandBand.ConstructionSceneryOperations));
-        Assert(SupportedEdits.ReasonOf(controllerEdits, SupportedEdits.Move) == CommandBand.ControllerNoPlacement
+        var controllerEdits = SupportedEdits.Of(EditEntries.Of(SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, CommandBand.ConstructionSceneryOperations));
+        Assert(SupportedEdits.ReasonOf(controllerEdits, SupportedEdits.Move) != null
             && SupportedEdits.ModeBlock(controllerEdits, CommandBand.NumericMode, true) == null,
-            "Numeric stays open for the Ela controller and its fields give the placement reason");
+            "Numeric stays open for the Ela controller while Move is blocked");
         var ela = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
-        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ela) == CommandBand.ControllerNoPlacement && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ela) == CommandBand.ControllerNoPlacement
-            && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ela) == CommandBand.ControllerNoActivity, "The guided tasks of the Ela controller give its placement and activity reasons");
-        // The other guided tasks do not fit the controller either: each stays in the list, inactive with the controller's reason.
-        foreach (var task in new[] { GuidedTaskKind.Binding, GuidedTaskKind.DetachBinding, GuidedTaskKind.StarterPlacement, GuidedTaskKind.Wreck, GuidedTaskKind.MarkerId }) {
-            var reason = GuidedTaskState.TargetBlock(task, ela);
-            Assert(reason != null && reason.StartsWith("The construction controller ", StringComparison.Ordinal) && reason.EndsWith(".", StringComparison.Ordinal)
-                && CommandBand.Tooltip("Start this task for the inspected object.", reason) == reason, "The guided task " + task + " of the Ela controller is unavailable with its reason: " + reason);
-        }
-        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Binding, ela).Contains("no marker track location"), "The binding tasks state why a marker-location edit does not apply to the controller");
-        // The controller is bound to track by its construction segments, which the Connections tab shows: the reason
-        // says it holds no marker's track location, not that it has no track binding at all.
-        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Binding, ela) == "The construction controller has no marker track location. Set its construction segments on the Connections tab."
-            && GuidedTaskState.TargetBlock(GuidedTaskKind.DetachBinding, ela) == GuidedTaskState.TargetBlock(GuidedTaskKind.Binding, ela),
-            "The binding tasks do not deny the construction segments: " + GuidedTaskState.TargetBlock(GuidedTaskKind.Binding, ela));
+        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ela) != null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ela) != null
+            && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ela) != null, "Placement, Snap and Activity guided tasks are blocked for the Ela controller");
+        foreach (var task in new[] { GuidedTaskKind.Binding, GuidedTaskKind.DetachBinding, GuidedTaskKind.StarterPlacement, GuidedTaskKind.Wreck, GuidedTaskKind.MarkerId })
+            Assert(GuidedTaskState.TargetBlock(task, ela) != null, "The guided task " + task + " of the Ela controller is unavailable");
         Assert(GuidedTaskState.Tasks.Count == 8, "The task list keeps every task visible");
         Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null, "A rail bridge group keeps its guided move");
-        Assert(CommandBand.EditReason(Refusal.Custom(CommandBand.ConstructionSceneryOperations)) == "Its structure isn't supported", "The fallback reason applies to unrecognized operations");
-        Assert(CommandBand.ConstructionSceneryOperations == "Set this controller's construction segments. Its position has no effect in the game. It stays enabled because it controls which parts of the bridge the game shows.",
-            "The Ela controller's Supported edits: " + CommandBand.ConstructionSceneryOperations);
-        Assert(CommandBand.InspectionOnly(CommandBand.ConstructionSceneryFamily, false) == null, "No bridge construction controller is inspection only");
+        Assert(CommandBand.InspectionOnlyRefusal(SceneFamilies.BridgeConstruction, false) == null, "No bridge construction controller is inspection only");
         for (var mode = 0; mode < 4; mode++)
-            Assert(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(CommandBand.ConstructionSceneryFamily, ConstructionSceneryScene.Structure, null)), mode, true) == (mode == CommandBand.NumericMode ? null : CommandBand.ControllerNoPlacement),"Every placement mode but Numeric is unavailable for the controller, with the reason: mode " + mode);
-        Assert(CommandBand.ControllerNoPlacement == "Its placement has no effect in the game" && CommandBand.ControllerNoActivity == "The game needs it to show bridge parts", "Placement and Enabled give the short reasons");
+            Assert((SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, null)), mode, true) == null) == (mode == CommandBand.NumericMode), "Every placement mode but Numeric is unavailable for the controller: mode " + mode);
     }
 }

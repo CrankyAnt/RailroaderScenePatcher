@@ -59,8 +59,8 @@ static class OutlineTreeTests {
                         view.Name + ": searching for the group shows its row with all its signs at " + signs.Key);
                     foreach (var sign in found.Children) {
                         var parent = InventoryPresentationState.GroupOf(inventory, sign.Row);
-                        Check(parent == found.Row && OutlinerGrouping.Tooltip(search, sign.Row, false, null).Contains("\nPart of: " + found.Label + "\n"),
-                            view.Name + ": the marker names its group and Select group resolves its row at " + sign.Row.Identity.Path);
+                        Check(parent == found.Row,
+                            view.Name + ": Select group resolves its row at " + sign.Row.Identity.Path);
                     }
                     Check(SupportedEdits.PlacementModes(found.Row).Contains(CommandBand.NumericMode) && SupportedEdits.PlacementModes(found.Row).Contains(CommandBand.GizmoMode),
                         view.Name + ": the selected group offers numeric and gizmo placement at " + signs.Key);

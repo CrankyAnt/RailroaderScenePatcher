@@ -115,13 +115,6 @@ namespace RailroaderScenePatcher {
             var text = (block ?? "").Trim();
             return text.Length == 0 ? text : FullStop(text);
         }
-        // The footer report of a completed preview: the preview's own lines, as the form shows them, then the click that
-        // applies it. A removal or correction that builds nothing says so here too, wherever the form stands in the tab.
-        // A preview whose edit changes nothing says so, as the unchanged result of Apply does, and asks for no click.
-        internal static string PreviewReport(string kind, IEnumerable<string> lines, bool unchanged = false) {
-            var shown = (lines ?? Enumerable.Empty<string>()).Where(line => !String.IsNullOrWhiteSpace(line)).Select(Sentence).ToArray();
-            return kind + " preview completed." + (shown.Length == 0 ? "" : " " + String.Join(" ", shown)) + " " + (unchanged ? UnchangedResult : WindowGuidance.ApplyPreview);
-        }
         const string UnchangedResult = "The object already has this value.";
         internal const string CloseCircuitEditor = "Close editor";
         internal static string DetectionPreviewMessage(string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes, bool retainsOtherCircuits = false) {
@@ -187,7 +180,6 @@ namespace RailroaderScenePatcher {
         // about the object; the footer says what it means for an edit now (SharedPathBlock).
         const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
         internal static Refusal SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
-        internal static string SharedPath(int holders) => SharedPathRefusal(holders)?.Detail;
         internal const string SharedPathBlock = "This path doesn't identify one object";
         // The Identity fields of the key of an object whose hierarchy path and component another object shares.
         internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
@@ -202,7 +194,6 @@ namespace RailroaderScenePatcher {
         // Why the activity control cannot run, or null. The patcher refuses an explicit enable of an object whose activity
         // follows its track group, so Enable is inactive with that reason beforehand; Disable stays available.
         internal static Refusal ActivityRefusal(bool enable, bool followsGroup) => enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
-        internal static string ActivityReason(bool enable, bool followsGroup) => ActivityRefusal(enable, followsGroup)?.ShortText;
         internal const string GroupEnableReason = "Clear activity restores track group control";
         // Whether the open help closes on a tab switch: the help of a tab that is no longer the open tab. The help of
         // the outliner or of the window stays.
@@ -250,48 +241,6 @@ namespace RailroaderScenePatcher {
         }
         // The shorter label a button takes when its row would not fit with the full ones, or the label itself.
         internal static string ShortLabel(string label) => label == RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
-        // The pinned rows of the file panel that must fit the inspector's minimum, with full or short labels: Repair and Import.
-        internal static readonly string[][] FilePanelRows = {
-            new[] { "Keep editor version", "Details", "Copy to clipboard" },
-            new[] { "Import", "Cancel" },
-        };
-        // Every action row of the panel, for the table test of the rule: each row a list of buttons, each button its
-        // label or the labels it changes between.
-        internal static readonly string[][][] ActionRows = {
-            new[] { new[] { RemoveModification }, new[] { "Recheck" }, new[] { "Guide" } },
-            new[] { new[] { "Confirm" }, new[] { "Cancel" }, new[] { "Focus" }, new[] { "Details" } },
-            new[] { new[] { "Cancel" } },
-            new[] { new[] { "Disable", "Enable" }, new[] { ClearActivity }, new[] { DuplicateState.Label } },
-            new[] { new[] { DuplicateState.PlaceLabel, DuplicateState.ReleaseLabel }, new[] { DuplicateState.CancelLabel } },
-            new[] { new[] { "Apply" }, new[] { "Read" } },
-            new[] { new[] { "Track" }, new[] { "Node" }, new[] { "Apply" }, new[] { DiscardPrepared } },
-            new[] { new[] { "Track" }, new[] { "Node" }, new[] { "Start" }, new[] { "Stop" } },
-            new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearBinding }, new[] { "Picked" } },
-            new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearLocation }, new[] { "Picked" } },
-            new[] { new[] { "Set" }, new[] { "Detach" }, new[] { ClearSegments }, new[] { "Picked" } },
-            new[] { new[] { "Preview" }, new[] { "Apply" }, new[] { "Delete" }, new[] { CloseCircuitEditor } },
-            new[] { new[] { "Retry" } },
-            new[] { new[] { "Select in world" }, new[] { "Focus" }, new[] { "Clear" }, new[] { "Copy ID" } },
-            new[] { new[] { "Refresh" } },
-            new[] { new[] { "?", "x" } },
-            new[] { new[] { "Fit" } },
-        };
-        // The widths of those labels in the native compact button's text, Montserrat-Medium 16, as the UI probe measured
-        // them in the game; Discard, Start, Guide and Clear location from the glyph advances fitted to the measured labels. The panel
-        // measures its labels itself; this table lets the rule be checked without the game.
-        internal static readonly Dictionary<string, float> LabelWidths = new Dictionary<string, float>(StringComparer.Ordinal) {
-            { "Remove modification", 174.47f }, { "Remove", 66.76f }, { "Recheck", 70.02f }, { "Confirm", 65.75f }, { "Cancel", 55.19f }, { "Focus", 48.04f }, { "Details", 56.15f },
-            { "Disable", 60.44f }, { "Enable", 56.36f }, { "Clear activity", 104.74f }, { "Apply", 46.95f }, { "Read", 41.67f }, { "Track", 43.46f }, { "Node", 43.86f },
-            { "Discard", 61.5f }, { "Start", 39f }, { "Stop", 37.35f }, { "Set", 26.36f }, { "Detach", 59.13f }, { "Clear binding", 109.6f }, { "Clear location", 112.5f }, { "Picked", 55.25f },
-            { "Preview", 64.68f }, { "Delete", 53.4f }, { CloseCircuitEditor, 92f }, { "Retry", 43.8f }, { "Refresh", 62.15f }, { "Select in world", 119.96f }, { "Clear", 41.71f },
-            { "Copy ID", 63.48f }, { "Fit", 21.26f }, { "?", 9.17f }, { "x", 8.84f }, { "Guide", 47f },
-            // Estimated from the game capture of the Repair row (Copy to clipboard 143 units wide with its padding) and
-            // the glyph advances of the measured labels.
-            { "Keep editor version", 152f }, { "Copy to clipboard", 131f }, { "Copy", 41f }, { "Import", 52f },
-            // Estimated from the glyph advances of Clear location and Clear circuit.
-            { ClearSegments, 119f },
-            // Estimated from the glyph advances of Discard, Copy ID and Picked; Release from Recheck and Delete.
-            { DuplicateState.Label, 78f }, { DuplicateState.PlaceLabel, 43f }, { DuplicateState.ReleaseLabel, 64f } };
         // One colour table for every world marking. Gold frames the inspected object. A candidate of a pick mode is
         // blue: more saturated while the pointer is over it, plain blue once it was clicked and until Confirm. A current
         // relation of the inspected object, native or set by a patch, is green, and more saturated under the pointer.
@@ -350,17 +299,9 @@ namespace RailroaderScenePatcher {
             prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
         internal static string StarterAction(string segment, string end, double distance) => TrackAction("Track location to ", segment, end, distance);
         internal static string BindingAction(string segment, string end, double distance) => TrackAction("Track binding to ", segment, end, distance);
-        // Not "Inspection only": that marks an object no supported family covers.
         const string NotEditablePrefix = "Not editable: ";
-        // The reason of such a text, or null for an object that can be edited.
-        internal static string Refusal(string operations) => operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal) ? operations.Substring(NotEditablePrefix.Length) : null;
-        // The outliner's four filters, All first and the rest by name. A native segment is as wide as its word plus 12
-        // units of padding, and the segments stand side by side without spacing. In Montserrat-Medium 16 the words
-        // measure 20.64 (All), 74.67 (Changed) and 77.88 (Problems) in the game; Disabled is 71.2 by the glyph advances
-        // fitted to 168 measured labels, which agree with every measurement within 0.6. The four segments so need
-        // 292.4 units. The outliner column is never narrower than that, so no word is cut.
+        static string Refusal(string operations) => operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal) ? operations.Substring(NotEditablePrefix.Length) : null;
         internal const string AllFilter = "All", ChangedFilter = "Changed", DisabledFilter = "Disabled", ProblemsFilter = "Problems";
-        internal static readonly float[] FilterSegments = { 20.64f + 12, 74.67f + 12, 71.2f + 12, 77.88f + 12 };
         internal const float OutlinerWidth = 296;
         // The outliner rows' least height in the full window. The compact rail gives them whole rows of its own (CompactRail).
         internal const float OutlinerLeastHeight = 120;
@@ -757,7 +698,6 @@ namespace RailroaderScenePatcher {
             current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
                 : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
         // A construction controller on an object of its own, Ela Bridge Scenery: its construction segments are its only edit.
-        internal const string ConstructionSceneryFamily = SceneFamilies.BridgeConstruction;
         internal const string ConstructionSceneryOperations = "Set this controller's construction segments. Its position has no effect in the game. It stays enabled because it controls which parts of the bridge the game shows.";
         internal const string ControllerNoPlacement = "Its placement has no effect in the game", ControllerNoActivity = "The game needs it to show bridge parts";
         // The amber warning for an object that an explicit disable holds off against its construction controller, on the
@@ -831,14 +771,12 @@ namespace RailroaderScenePatcher {
             if (verdict?.ReasonIsSentence == true) return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + verdict.Reason);
             return new Refusal(RefusalCode.Family, NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant()));
         }
-        internal static string GroupInspectionOnly(SceneObjectVerdict verdict, string family) => GroupInspectionOnlyRefusal(verdict, family)?.Detail;
         // The settled reason of a group that is not editable as a group, from its inspection-only line, or null for any
         // other line: the whole sentence without the "Not editable as a group" label.
         internal static string NotEditableAsGroup(string inspectionOnly) =>
             inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
         internal static Refusal InspectionOnlyRefusal(string family, bool supportedKind) =>
             supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
-        internal static string InspectionOnly(string family, bool supportedKind) => InspectionOnlyRefusal(family, supportedKind)?.Detail;
         // The track element an object follows, as the world marks it: the anchor's node, or the segment of its
         // location. Null without a following placement.
         internal static SelectionIdentity Followed(TrackFollowing following) =>
@@ -860,7 +798,6 @@ namespace RailroaderScenePatcher {
         // Why the inspected object cannot be edited, as the yellow message and each disabled tooltip give it:
         // the object's own reason, which the Object tab shows under Supported edits, and not a pointer to that tab. It is
         // one short reason; the tooltip adds its final full stop.
-        internal static string EditReason(Refusal refusal) => refusal == null ? EditReasons.State : EditReasons.Short(refusal);
         internal static string EditReason(SceneObservation entry) {
             if (entry == null) return EditReasons.State;
             if (entry.Refusal != null) return EditReasons.Short(entry.Refusal);
@@ -971,13 +908,6 @@ namespace RailroaderScenePatcher {
             return (moved ? "Scrolled the opened form into view: from " + Number(distances[0]) + " to " + Number(distances[1]) : "The opened form is in view already at " + Number(distances[0]))
                 + ". Form " + Number(distances[2]) + " to " + Number(distances[3]) + ", view " + Number(distances[4]) + " of " + Number(distances[5]) + ".";
         }
-        // The caption of a coverage role, in words: the scene patch file's "approachA" reads "Approach A".
-        internal static string RoleCaption(string role) => CircuitCoverage.RoleCaption(role);
-        // A road bridge does not follow track: move the road natively, then the bridge onto it.
-        // Why Follow is inactive for an existing crossing mast or bell: the capability covers fixed placement and activity.
-        internal const string EquipmentNoFollow = EditReasons.Fixed;
-        // A grade-crossing setup moves as a whole through its crossing controller, at a fixed placement.
-        internal const string SetupNoFollow = EditReasons.Fixed;
         // Supported edits of a crossing controller: the whole move of its setup, its coverage and its bell sound.
         internal const string CrossingControllerOperations = "Move or rotate the whole grade-crossing setup. Its masts, lights, gates, and bell move together, and its crossing pads and detection spans stay in place. Set which tracks each circuit detects or detach the circuit. Add detection for extra tracks. Choose a bell sound for the crossing.";
         // Why the rotation of an existing crossing bell cannot be set, or null for any other object: the bell is a
@@ -988,7 +918,6 @@ namespace RailroaderScenePatcher {
         // Why a track span is inspection only, or null: a detection span, which a crossing controller holds in a
         // circuit, is a supported kind whose edit is crossing coverage on its controller; any other span has no edit.
         internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) => InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
-        internal static string SpanInspectionOnly(bool controllerHolds) => SpanInspectionOnlyRefusal(controllerHolds)?.Detail;
         // What an existing crossing mast's Supported edits says: the light and its gate as one, and what stays unchanged.
         internal const string MastOperations = "Move, rotate, enable, or disable this mast. Its light and gate move, rotate, and are enabled or disabled together. They keep the same connection to the crossing controller, which continues to control them.";
         // What an existing crossing bell's Supported edits says.
@@ -996,11 +925,6 @@ namespace RailroaderScenePatcher {
         // What the Supported edits of a detection span says: no placement of its own, and where its one supported
         // edit, crossing coverage, is made.
         internal const string DetectionSpanOperations = NotEditablePrefix + "A span's track locations determine its position, so you cannot set its placement. To change which tracks the crossing detects, use its controller's Connections tab.";
-        // The families whose objects hold a track marker, and so a track binding, whether or not the adapter accepts
-        // the object: a refused one keeps its binding fields, disabled with its own reason.
-        internal static bool HoldsMarker(FamilyId family) =>
-            family == FamilyId.StarterPlacement || family == FamilyId.TrackMarker || family == FamilyId.CrossingPad || family == FamilyId.Milepost;
-        internal static bool HoldsMarker(string family) => HoldsMarker(SceneFamilies.Parse(family));
         // Why an object that holds no marker has no editable track binding, for the guided task list, which keeps every
         // task; the inspector shows such an object no Track binding section. A detection span, the one object a crossing
         // controller holds (its inventory entry names that holder), takes its tracks from the controller's crossing
@@ -1019,11 +943,8 @@ namespace RailroaderScenePatcher {
         // Why the inspector cannot edit the inspected object at all, or null: the object's own reason when no capability
         // edits it. The placement fields, the rotation fields and Enabled are then disabled with that reason.
         internal static string InspectorEditBlock(bool editable, SceneObservation entry) => editable ? null : EditReason(entry);
-        internal static string InspectorEditBlock(bool editable, Refusal refusal) => editable ? null : EditReason(refusal);
         // Why Enabled cannot be set for equipment that a culler of the game switches itself.
         internal const string EquipmentSwitched = EditReasons.Camera;
-        // Why Follow is inactive for a milepost: the milepost capability covers fixed placement, activity and the binding.
-        internal const string MilepostNoFollow = EditReasons.Fixed;
         // A target confirmed in the world and not yet used is the one green relation: the relations it would replace,
         // the followed and the bound track, are not drawn beside it, and return once it is used or withdrawn.
         internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
@@ -1191,11 +1112,6 @@ namespace RailroaderScenePatcher {
         internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
         // The row tooltip's line for an object whose modification in this mod is refused or otherwise not applied.
         internal static string FailureTooltipLine(FailureKind failure) => "This mod's modification of this object is " + (failure == FailureKind.Refused ? "refused" : "not applied") + ". The Changes tab gives the reason.";
-        // The label of the Changes tab line, and whether a failure kind shows as not applied.
-        internal static string FailureLabel(FailureKind failure) => FailureLabels.Of(failure);
-        internal static bool ShowsAsNotApplied(FailureKind failure) => FailureLabels.ShowsAsNotApplied(failure);
-        // The row's text without colours: the markers, one space, the name. A row without a marker starts with its name.
-        internal static string RowText(string markers, string name) => String.IsNullOrEmpty(markers) ? name : markers + " " + name;
         // A state-line badge as the native map editor's inspector writes it.
         internal sealed class Badge {
             internal Badge(string text, string color) { Text = text; Color = color; }

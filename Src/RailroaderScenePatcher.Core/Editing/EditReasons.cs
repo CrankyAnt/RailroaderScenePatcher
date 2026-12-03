@@ -86,20 +86,5 @@ namespace RailroaderScenePatcher {
 
         internal static string Message(Refusal refusal) =>
             refusal == null || refusal.Code == RefusalCode.None ? null : Text(refusal.Code) ?? refusal.Detail;
-
-        // Every fixed reason in the ticket. No reason contains a runtime identifier or a family placeholder.
-        internal static readonly string[] Known = {
-            SupportedEdits.CrossingNoActivity, CommandBand.PadFollowsTrack, CommandBand.ControllerNoPlacement, CommandBand.ControllerNoActivity,
-            Fixed, CommandBand.BellNoRotation, Starter, CommandBand.GroupEnableReason, Camera,
-            SharedActivity, ProgressionUnread, MapFeatureUnread,
-            Replacement, CommandBand.SharedPathBlock, CurrentId, UniqueId, Crossing, Scene, State,
-            CrossingPad, NoReader, SeveralReaders, Setups,
-            CommandBand.NoTrackBinding, References, Members, Structure,
-            SpawnPoints, MapIcon, StationClickSpots, ConstructionController, Family,
-            WholeGroup, Parts, Groups,
-            GameBuild, ParentInactive, AttachedOutOfDate,
-            ControllerDisabled, OnMilepost, OnCrossingPad,
-            TrackGroupActivity, OnGroup
-        };
     }
 }

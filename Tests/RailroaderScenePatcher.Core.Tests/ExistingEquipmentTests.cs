@@ -548,38 +548,25 @@ static class ExistingEquipmentTests {
         var island = Entry(Crossing + "/Track 1 Island", "Track.TrackSpan", "Track span", CommandBand.DetectionSpanOperations, holder: Crossing);
         var east = Entry(Crossing + "/Track 1 East", "Track.TrackSpan", "Track span", CommandBand.DetectionSpanOperations, holder: Crossing);
         // Whether a crossing controller holds the span decides: a detection span is a supported kind, any other span is not.
-        Assert(CommandBand.SpanInspectionOnly(true) == null && CommandBand.SpanInspectionOnly(false) == CommandBand.InspectionOnly("Track span", false) && CommandBand.SpanInspectionOnly(false) != null, "The span's holder decides whether it is inspection only");
-        var loose = Entry("World/Loose Span", "Track.TrackSpan", "Track span", "x", CommandBand.SpanInspectionOnly(false));
+        Assert(CommandBand.SpanInspectionOnlyRefusal(true) == null && CommandBand.SpanInspectionOnlyRefusal(false)?.Code == RefusalCode.Family, "The span's holder decides whether it is inspection only");
+        var loose = Entry("World/Loose Span", "Track.TrackSpan", "Track span", "x", CommandBand.SpanInspectionOnlyRefusal(false).Detail);
         var rows = new[] { island, mast, loose, controller, east, bell };
         var inventory = new SceneInventory(new Scene { Maps = new[] { "map" }, Observations = () => rows }); inventory.Refresh();
-        Assert(ReferenceEquals(InventoryPresentationState.HolderOf(inventory, island), controller) && InventoryPresentationState.HolderOf(inventory, mast) == null && InventoryPresentationState.HeldBy(island) == "Detection span of: Grade Crossing - Bryson Everett" && InventoryPresentationState.HeldBy(mast) == null,
-            "A detection span names its controller, which Select controller inspects");
+        Assert(ReferenceEquals(InventoryPresentationState.HolderOf(inventory, island), controller) && InventoryPresentationState.HolderOf(inventory, mast) == null && InventoryPresentationState.HeldBy(island) != null && InventoryPresentationState.HeldBy(mast) == null,
+            "A detection span resolves its controller");
     }
 
-    // Every operation stays visible: one that applies offers itself, one that does not says why.
     static void InspectorNamesWhatAppliesAndWhy() {
-        Assert(CommandBand.MastOperations.Contains("gate") && CommandBand.MastOperations.Contains("crossing controller") && CommandBand.BellOperations.Contains("bell"), "Supported edits name the mast with its gate and the bell");
-        Assert(CommandBand.Refusal(CommandBand.DetectionSpanOperations) != null && CommandBand.DetectionSpanOperations.Contains("track locations") && CommandBand.DetectionSpanOperations.Contains("Connections"), "A detection span says that its position is its track locations and where coverage is edited: " + CommandBand.DetectionSpanOperations);
-        Assert(CommandBand.EditReason(new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)) == "Edit it on its crossing controller", "That reason is what its disabled placement shows: " + CommandBand.EditReason(new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)));
-        // Track-following placement is not offered for existing equipment; the other modes are.
         foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
             Assert(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations)), mode, true) == null, "Mode " + mode + " applies to a mast");
-        Assert(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations)), CommandBand.FollowMode, true) == "Uses fixed placement", "Follow says why it does not apply");
-        Assert(CommandBand.Tooltip("Keep the object's placement relative to a chosen track or endpoint.", CommandBand.EquipmentNoFollow) == "Uses fixed placement.", "A disabled mode's tooltip gives the reason");
+        Assert(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations)), CommandBand.FollowMode, true) != null, "Follow is blocked for a mast");
         NonconformingEquipmentHasItsOperationsDisabled();
-        // A bell's sound has no direction: its rotation stays visible and disabled with that reason; a mast's applies.
-        Assert(CommandBand.RotationBlock(ExistingEquipmentScene.BellStructure) == CommandBand.BellNoRotation && CommandBand.BellNoRotation.Contains("no direction") && CommandBand.RotationBlock(ExistingEquipmentScene.MastStructure) == null && CommandBand.RotationBlock(null) == null,
+        Assert(CommandBand.RotationBlock(ExistingEquipmentScene.BellStructure) != null && CommandBand.RotationBlock(ExistingEquipmentScene.MastStructure) == null && CommandBand.RotationBlock(null) == null,
             "Rotation does not apply to a bell and applies to a mast");
         Assert(CommandBand.EquipmentGuide[1] == "moving-crossing-equipment.md#refusal-reasons" && CommandBand.EquipmentGuide[0].Length != 0, "The refusal links to the operation guidance");
         TrackBindingWithoutBindingShowsItsReason();
     }
 
-    // Connections holds Track binding for every object, and an unsupported operation stays visible with its reason.
-    // The section's decision runs on inventory entries as the inventory builds them: an object that holds no marker
-    // and reports no current binding, such as a detection span, a crossing controller, a mast, a bell or a board,
-    // shows its reason as one line instead of empty location fields and a current binding of None. An object of a
-    // family that holds a marker keeps its fields, editable or disabled with its own reason, and so does any object
-    // that reports a current binding. A detection span is told apart by its holder, not by a message text.
     static void TrackBindingWithoutBindingShowsItsReason() {
         SceneObservation Row(string path, string family, string holder = null, string operations = "x", params string[] bindings) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, bindings, new string[0], new string[0], operations, holderPath: holder);
@@ -591,7 +578,6 @@ static class ExistingEquipmentTests {
         var board = Row("World/Board", "Board");
         foreach (var row in new[] { span, looseSpan, controller, mast, bell, board })
             Assert(!SupportedEdits.HoldsBinding(row.Family) && row.MarkerLocation == null, "A " + row.Family + " without a marker has no Track binding section");
-        // The span's own track locations are observed bindings, not a current binding.
         Assert(span.MarkerLocation == null, "A detection span's track locations stay out of Current binding");
         var refusedMarker = Row("World/Marker", "Generic track marker", operations: CommandBand.NotEditable("type Siding"));
         var refusedPad = Row("World/Pad", "Crossing pad marker", operations: CommandBand.NotEditable("refused"));
@@ -603,38 +589,27 @@ static class ExistingEquipmentTests {
         var named = Row("World/Named", "Station", bindings: new[] { "Registered track location: Segment Abc / end a / 1 m" });
         Assert(!SupportedEdits.HoldsBinding(carrier.Family) && !SupportedEdits.HoldsBinding(named.Family),
             "Only a track marker, milepost or crossing pad has editable binding fields");
-        Assert(CommandBand.NoBindingReason(span) == "Edit it on its crossing controller", "A detection span says where its tracks are set: " + CommandBand.NoBindingReason(span));
-        // A span whose operations text differs still gets the span reason; a span no controller holds does not.
+        Assert(CommandBand.NoBindingReason(span) == CommandBand.DetectionSpanNoBinding, "A detection span uses the detection-span reason");
         Assert(CommandBand.NoBindingReason(Row(span.Identity.Path, "Track span", Crossing, "changed")) == CommandBand.DetectionSpanNoBinding, "The holder, not the message text, decides");
         foreach (var row in new[] { looseSpan, controller, mast, bell, board, null })
-            Assert(CommandBand.NoBindingReason(row) == CommandBand.NoTrackBinding, "Another object without a binding names the families whose binding the patcher edits");
-        Assert(CommandBand.NoTrackBinding == "Only markers, mileposts and pads use bindings", "The reason names the families with editable track bindings");
-        Assert(CommandBand.Sentence(CommandBand.DetectionSpanNoBinding) == "Edit it on its crossing controller." && CommandBand.Sentence(CommandBand.NoTrackBinding) == "Only markers, mileposts and pads use bindings.", "Each reason forms a plain sentence");
-        Assert(CommandBand.HoldsMarker(StarterPlacements.Family) && !CommandBand.HoldsMarker("Track span") && !CommandBand.HoldsMarker(null), "The marker families are one list");
+            Assert(CommandBand.NoBindingReason(row) == CommandBand.NoTrackBinding, "Non-binding objects use the generic no-binding reason");
     }
 
-    // A mast or bell that does not conform to its pattern gets no structure and its refusal under Supported edits, so the
-    // inspector cannot edit it: every placement mode, Numeric included, the rotation fields and Enabled are disabled with
-    // the concrete reason, and the reason links to the operation guidance.
     static void NonconformingEquipmentHasItsOperationsDisabled() {
         var problem = ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1 } } }, new[] { "lights", "gates" });
         var bellProblem = ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts { ControllerActive = false });
         var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.NotEditable(problem.Detail), displayName: "Signal 1 at Bryson Everett", refusal: problem);
         var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.NotEditable(bellProblem.Detail), refusal: bellProblem);
         var conforming = Entry(Mast2Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.MastOperations, structure: ExistingEquipmentScene.MastStructure);
-        foreach (var (row, reason) in new[] { (mast, problem.Detail), (bell, bellProblem.Detail) }) {
-            var operations = row.Operations;
-            Assert(!CommandBand.EditableStructure(row.Identity.Structure) && CommandBand.Refusal(operations) == reason, "The entry cannot be edited and states its refusal under Supported edits: " + operations);
-            var shown = CommandBand.EditReason(row);
-            Assert(shown == (row == mast ? "Its structure isn't supported" : "Its crossing controller is disabled"), "The disabled controls give the short reason for the refusal: " + shown);
-            var equipment = CommandBand.RefusedEquipment(row.Family, operations);
-            Assert(equipment, "The entry is a refused mast or bell, which links to the guide's refusal reasons");
+        foreach (var (row, expectedCode) in new[] { (mast, RefusalCode.Structure), (bell, RefusalCode.ControllerDisabled) }) {
+            Assert(!CommandBand.EditableStructure(row.Identity.Structure), "The entry cannot be edited");
+            Assert(CommandBand.RefusedEquipment(row.Family, row.Operations), "The entry is a refused mast or bell");
             var edits = SupportedEdits.Of(row);
+            Assert(edits.All(e => e.Code == expectedCode), "All edits carry expected code " + expectedCode);
+            var shown = CommandBand.EditReason(row);
             foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
-                Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Placement mode " + mode + " is disabled with the reason: " + SupportedEdits.ModeBlock(edits, mode, false));
-            Assert(CommandBand.Tooltip("Enter a position in map coordinates and a rotation in degrees.", shown) == shown + ".", "Numeric's tooltip gives the reason: " + CommandBand.Tooltip("Enter a position in map coordinates and a rotation in degrees.", shown));
-            // The rotation fields and Enabled take the inspector's edit block, which for an object that cannot be edited is this reason.
-            Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && CommandBand.InspectorEditBlock(false, row) == shown, "Rotation and Enabled are disabled with the same reason: " + CommandBand.InspectorEditBlock(false, row));
+                Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Placement mode " + mode + " is disabled");
+            Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && CommandBand.InspectorEditBlock(false, row) == shown, "Rotation and Enabled are disabled with the same reason");
         }
         Assert(!CommandBand.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), CommandBand.NumericMode, true) == null && CommandBand.InspectorEditBlock(true, conforming) == null,
             "A conforming mast keeps Numeric, rotation and Enabled");

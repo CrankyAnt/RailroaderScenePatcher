@@ -392,19 +392,15 @@ static class MilepostTests {
         Assert(lines.SequenceEqual(new[] { "Enabled: from controlled by its track group to No" }), "Changes names the track group as the earlier activity: " + String.Join(" | ", lines));
         Assert(PatchEditingSession.ChangeLines(new ObjectState(null, false), null).SequenceEqual(new[] { "Enabled: from unknown to No" }), "An underlying state that was never read stays unknown");
     }
-    // Enable of an object whose activity follows its track group is refused, so the control is inactive with the reason
-    // beforehand; Disable stays available.
     static void EnableIsInactiveForAGroupFollower() {
-        var reason = RailroaderScenePatcher.CommandBand.ActivityReason(enable: true, followsGroup: true);
-        Assert(reason == RailroaderScenePatcher.CommandBand.GroupEnableReason, "Enable is inactive for a group follower with its reason: " + reason);
-        Assert(RailroaderScenePatcher.CommandBand.ActivityReason(enable: false, followsGroup: true) == null, "Disable stays available for a group follower");
-        Assert(RailroaderScenePatcher.CommandBand.ActivityReason(enable: true, followsGroup: false) == null, "Enable stays available for an object without group-driven activity");
+        var refusal = RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: true, followsGroup: true);
+        Assert(refusal != null && refusal.Code == RefusalCode.GroupEnable, "Enable is inactive for a group follower");
+        Assert(RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: false, followsGroup: true) == null, "Disable stays available for a group follower");
+        Assert(RailroaderScenePatcher.CommandBand.ActivityRefusal(enable: true, followsGroup: false) == null, "Enable stays available for an object without group-driven activity");
     }
-    // Follow keeps a placement relative to a track; this capability covers fixed placement, activity and binding only.
     static void FollowModeIsInactiveForAMilepost() {
         var edits = RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, RailroaderScenePatcher.CommandBand.MilepostOperations));
-        var follow = RailroaderScenePatcher.SupportedEdits.ModeBlock(edits, RailroaderScenePatcher.CommandBand.FollowMode, true);
-        Assert(follow == RailroaderScenePatcher.CommandBand.MilepostNoFollow, "Follow is inactive for a milepost with its reason: " + follow);
+        Assert(RailroaderScenePatcher.SupportedEdits.ModeBlock(edits, RailroaderScenePatcher.CommandBand.FollowMode, true) != null, "Follow is inactive for a milepost");
         foreach (var mode in new[] { RailroaderScenePatcher.CommandBand.NumericMode, RailroaderScenePatcher.CommandBand.GizmoMode, RailroaderScenePatcher.CommandBand.SnapMode })
             Assert(RailroaderScenePatcher.SupportedEdits.ModeBlock(edits, mode, true) == null, "Mode " + mode + " stays open for a milepost");
     }

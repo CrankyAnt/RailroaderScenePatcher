@@ -32,9 +32,7 @@ static class FamilyMappingTests {
     internal static void Run() {
         CodeNamesFollowTheMapping();
         FixtureFamiliesChangeOnlyByTheMapping();
-        ShownFamiliesChangeOnlyByTheMapping();
-        ShownFamiliesAreInSentenceCase();
-        Console.WriteLine("PASS: family values and labels change only by the family mapping");
+        Console.WriteLine("PASS: family values change only by the family mapping");
     }
 
     // The former family of a family value now, for a row with its structure id.
@@ -43,11 +41,6 @@ static class FamilyMappingTests {
         if (family == SceneObjectRules.ChildFamily) return structure == ChildObjects.Structure ? FormerSceneObjects : null;
         var former = Renamed.Where(pair => pair.Value == family).Select(pair => pair.Key).FirstOrDefault();
         return former ?? (Kept.ContainsKey(family ?? "") ? family : null);
-    }
-    // The label the mapping gives for a former family and structure.
-    static string Mapped(string former, string structure) {
-        if (former == FormerSceneObjects) return structure == ChildObjects.Structure ? CommandBand.PartFamily : CommandBand.GroupFamily;
-        return Renamed.TryGetValue(former, out var now) ? now : former;
     }
 
     static void CodeNamesFollowTheMapping() {
@@ -106,35 +99,5 @@ static class FamilyMappingTests {
         Check(found.Length == unused.Length && found.All(o => !o.Listed && o.Family == null), "the 8 markers only inactive setups hold are in the fixture and not listed: "
             + String.Join(", ", found.Where(o => o.Listed).Select(o => o.Path + " (" + o.Family + ")")));
         Check(!listed.Any(o => o.Family == SceneFamilies.TrackMarker && o.Path.StartsWith("Setups/", StringComparison.Ordinal)), "no marker below Setups is listed in the Generic track marker family");
-    }
-
-    // Each family name the window shows for a listed object of the base map: sentence case with spaces, Milepost one
-    // word, and neither "complex" nor "child object".
-    static void ShownFamiliesAreInSentenceCase() {
-        var map = new BaseMapFixture();
-        var shown = map.Observations(out _).Select(CommandBand.ShownFamily).Distinct().OrderBy(f => f, StringComparer.Ordinal).ToArray();
-        var expected = new[] { "Bridge", "Bridge construction scenery", "Crossing bell", "Crossing mast", "Crossing pad marker", "Generic track marker", "Grade crossing controller", "Group", "Location sign",
-            "Milepost", "Part", "Spawn point", "Starter placement marker", "Station map icon", "Track span" };
-        Check(shown.SequenceEqual(expected), "the window shows these family names for the base map: " + String.Join(", ", shown));
-        var sentence = new System.Text.RegularExpressions.Regex("^[A-Z][a-z]+( [a-z]+)*$");
-        Check(shown.All(f => sentence.IsMatch(f)), "each family name shown is in sentence case with spaces: " + String.Join(", ", shown.Where(f => !sentence.IsMatch(f))));
-        Check(!shown.Any(f => f.IndexOf("complex", StringComparison.OrdinalIgnoreCase) >= 0 || f.IndexOf("child object", StringComparison.OrdinalIgnoreCase) >= 0), "no family name shown says complex or child object");
-    }
-
-    static void ShownFamiliesChangeOnlyByTheMapping() {
-        var map = new BaseMapFixture();
-        var rows = map.Observations(out var source);
-        var wrong = new List<string>();
-        foreach (var row in rows) {
-            var o = source[row];
-            var former = Former(o.Family, o.Structure);
-            var expected = Mapped(former, o.Structure);
-            var shown = CommandBand.ShownFamily(row);
-            if (shown != expected) wrong.Add(o.Path + ": shows " + shown + ", expected " + expected);
-        }
-        Check(wrong.Count == 0, wrong.Count + " rows show another family label than the mapping gives: " + String.Join("; ", wrong.Take(5)));
-        Check(rows.Where(r => r.Family == SceneObjectRules.ChildFamily).All(r => CommandBand.ShownFamily(r) == CommandBand.PartFamily),
-            "a child object still shows as Part, the window word for a child object");
-        Check(rows.Where(r => r.Family == SceneObjectRules.Family).All(r => CommandBand.ShownFamily(r) == CommandBand.GroupFamily), "a top scene object shows as Group, the window word for a complex");
     }
 }

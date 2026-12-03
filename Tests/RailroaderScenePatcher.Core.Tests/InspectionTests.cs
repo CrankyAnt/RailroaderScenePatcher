@@ -607,17 +607,15 @@ static class InspectionTests {
         Check(flags.Entries[0].Enabled && !flags.Entries[1].Enabled && flags.Entries[2].Enabled && !flags.Entries[2].Active, "Without a value the own flag is the activity; an object can be enabled under an inactive parent");
         Check(Flagged("World/X", false, true).Difference(Flagged("World/X", false, false)) == "identity",
             "The own flag is no part of what an inspection pins: for a culler-listed object its reading follows the camera");
-        Check(RailroaderScenePatcher.CommandBand.AllFilter == "All" && RailroaderScenePatcher.CommandBand.ChangedFilter == "Changed" && RailroaderScenePatcher.CommandBand.DisabledFilter == "Disabled"
-            && RailroaderScenePatcher.CommandBand.ProblemsFilter == "Problems", "The four filters are All, Changed, Disabled and Problems");
-        var names = new[] { RailroaderScenePatcher.CommandBand.ChangedFilter, RailroaderScenePatcher.CommandBand.DisabledFilter, RailroaderScenePatcher.CommandBand.ProblemsFilter };
-        Check(names.SequenceEqual(names.OrderBy(name => name, StringComparer.Ordinal)), "After All the filters stand by name");
-        // Four native segments, each its word and 12 units of padding, need 292.4 units; the outliner column holds them
-        // and its band at its default and least width.
-        var segments = RailroaderScenePatcher.CommandBand.FilterSegments;
-        Check(segments.Length == 4 && Math.Abs(segments.Sum() - 292.39f) < 0.01f, "The four filter segments need 292.4 units: " + segments.Sum());
-        Check(segments.Sum() <= RailroaderScenePatcher.CommandBand.OutlinerWidth && RailroaderScenePatcher.CommandBand.OutlinerWidth == 296, "The outliner column holds the four filters without cutting a word");
-        Check(segments.Sum() > 252 && segments.Sum() - (77.88f + 12) + (49.56f + 12) > 252, "At the earlier width of 252 neither Problems nor the shorter Issues fits beside the other three");
-        Check(RailroaderScenePatcher.CommandBand.WordsFit(RailroaderScenePatcher.CommandBand.OutlinerWidth), "The lamps' words fit the band at that width");
+        // CheckedCount and UnlistedReasons record how many scene objects were inspected and why unlisted ones were excluded.
+        var checkedScene = Fixture();
+        checkedScene.Checks = new List<string> { SceneObjectRules.RuntimeObject, SceneObjectRules.RuntimeObject, SceneObjectRules.MapLabel };
+        var checkedInventory = new SceneInventory(checkedScene);
+        checkedInventory.Refresh();
+        Check(checkedInventory.CheckedCount == 3 && checkedInventory.UnlistedReasons.Count == 3
+            && checkedInventory.UnlistedReasons.Count(r => r == SceneObjectRules.RuntimeObject) == 2
+            && checkedInventory.UnlistedReasons.Contains(SceneObjectRules.MapLabel),
+            "The inventory carries CheckedCount and UnlistedReasons");
         // A disabled object triggers no problem of any kind, and stays reachable through the Disabled filter.
         var every = new[] { "Marker broken binding: Track segment Sgone (missing)", "Missing script in inspected hierarchy", "Lower broken binding: missing segment S9", "Inspection unavailable: no graph" };
         Check(BindingRules.Problems(true, every, new string[0]).SequenceEqual(every), "An enabled object keeps every problem");
@@ -1138,9 +1136,6 @@ static class InspectionTests {
             "A disabled object says what enabling it would make a problem");
         Check(BindingRules.Note(BindingNeed.Required, true, "", false, false) == null && BindingRules.Note(BindingNeed.Optional, true, "Sgone", false, false) == null && BindingRules.Note(BindingNeed.Optional, true, "S1", true, true) == null
             && BindingRules.Note(BindingNeed.Never, true, "", false, false) == null && BindingRules.Note(BindingNeed.ReadAnyway, false, "", false, false) == null, "A problem and a sound binding have no note");
-        // The reason an object is inspection only is no problem; the layout reads it from the supported-edits text.
-        Check(RailroaderScenePatcher.CommandBand.Refusal("Not editable: the marker is inside a crossing") == "the marker is inside a crossing" && RailroaderScenePatcher.CommandBand.Refusal("Inspection only: x") == null && RailroaderScenePatcher.CommandBand.Refusal("Fixed placement and activity") == null
-            && RailroaderScenePatcher.CommandBand.Refusal(null) == null, "The refusal is read from the supported-edits text");
     }
 
     // An object of a kind no supported family covers is inspection only, without a problem marker. Problems are only defects

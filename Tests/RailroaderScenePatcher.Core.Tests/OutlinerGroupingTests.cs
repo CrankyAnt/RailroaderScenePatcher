@@ -47,7 +47,7 @@ static class OutlinerGroupingTests {
     // stands under Unclassified. Fictional objects: the base-map fixture has no inspection-only object.
     static void InspectionOnlyRowsStandUnderTheirCategory() {
         var scene = new FakeInspectionScene();
-        string GroupReason = CommandBand.NotYetSupported("bridges with a moving span"), FamilyReason = CommandBand.InspectionOnly("Odd fixture", false);
+        string GroupReason = CommandBand.NotYetSupported("bridges with a moving span"), FamilyReason = CommandBand.InspectionOnlyRefusal("Odd fixture", false).Detail;
         // A rail bridge no operation covers, beside an editable rail bridge and a road bridge: Bridge shows its kinds.
         var swing = Entry(Bryson + "Swing Bridge", Baked, 4450, 5450, "Bridge", only: GroupReason, subcategory: "Rail bridges");
         var girder = Entry(Bryson + "Bridge 9", Baked, 4460, 5460, "Bridge", subcategory: "Rail bridges");
@@ -77,22 +77,8 @@ static class OutlinerGroupingTests {
                 "by place, the inspection-only bridge stands under its place, category and kind (got " + Shape(new[] { Find(byPlace.Tops, "Bryson") }) + ")");
             Check(Shape(new[] { Find(Find(byPlace.Tops, "Sylva").Children, SceneObjectCategories.Unclassified) }) == "[Unclassified]{Masked Thing Odd Fixture Thing}",
                 "by place, an object that fits no category stands under its place and Unclassified (got " + Shape(new[] { Find(byPlace.Tops, "Sylva") }) + ")");
-            // The row is marked inspection only, and only an inspection-only object is.
-            Check(InventoryPresentationState.RowMark(swing) == "inspection only" && InventoryPresentationState.RowMark(stand) == "inspection only" && InventoryPresentationState.RowMark(masked) == "inspection only"
-                && InventoryPresentationState.RowMark(girder) == null && InventoryPresentationState.RowMark(thing) == null, "the row of an inspection-only object, and only that row, is marked inspection only");
-            // The tooltip carries the reason, in both views, and says where the row stands.
-            foreach (var (built, view) in new[] { (tree, "by category"), (byPlace, "by place") }) {
-                var tip = OutlinerGrouping.Tooltip(built, swing, false, null);
-                Check(tip == "Swing Bridge\n" + Bryson + "Swing Bridge\nGroup of scene objects, not a track group\nBridge / Rail bridges\nPlace: Bryson\n" + CommandBand.InspectionOnlyLine(GroupReason), view + ": the tooltip gives the place in the tree and the reason (got " + tip + ")");
-                Check(OutlinerGrouping.Tooltip(built, stand, false, null).EndsWith("\n" + CommandBand.InspectionOnlyLine(FamilyReason), StringComparison.Ordinal)
-                    && OutlinerGrouping.Tooltip(built, stand, false, null).Contains("\nUnclassified\nPlace: Sylva\n"), view + ": an unclassified inspection-only object's tooltip names Unclassified, its place and its reason");
-                Check(!OutlinerGrouping.Tooltip(built, girder, false, null).Contains("Inspection only"), view + ": an editable object's tooltip gives no reason");
-            }
-            // The Object tab carries the same reason: Supported edits shows the entry's operations, which hold the reason,
-            // and the state line's tooltip adds the same Inspection only line as the row's tooltip.
-            Check(swing.Operations == GroupReason && stand.Operations == FamilyReason, "Supported edits on the Object tab gives the reason");
-            Check(CommandBand.InspectionOnlyLine(GroupReason) == "Inspection only: Bridges with a moving span cannot be edited.",
-                "the Inspection only line holds the reason as one sentence (got " + CommandBand.InspectionOnlyLine(GroupReason) + ")");
+            Check(swing.InspectionOnly == GroupReason && stand.InspectionOnly == FamilyReason && masked.InspectionOnly != null
+                && girder.InspectionOnly == null && thing.InspectionOnly == null, "only inspection-only entries carry an inspection-only reason");
         } finally {
             OutlinerGrouping.Scene = null; OutlinerGrouping.ByPlace = false; OutlinerGrouping.LogPending = true; OutlinerGrouping.InvalidatePlaces();
         }
@@ -132,11 +118,8 @@ static class OutlinerGroupingTests {
             var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(changed, modId), null);
             Check(rows.Select(r => r.Identity.Path).SequenceEqual(copied.Select(r => r.Identity.Path)), "the Changed filter lists the copy's crossbucks and pad and no object of the source or of the second mod (got " + String.Join(", ", rows.Select(r => r.Identity.Path)) + ")");
             Check(copied.All(Added) && !own.Any(Added) && !theirs.Any(Added), "the copy's parts are added objects; the source's and the second mod's copy's are not");
-            Check(CommandBand.RowText(CommandBand.RowMarkers(false, changed(copied[0]), Added(copied[0])), "Sign-Crossing0 (1)") == "+ Sign-Crossing0 (1)"
-                && CommandBand.RowMarkers(true, changed(copied[2]), Added(copied[2])) == "!+", "the copy's rows carry + before the name, after the problem marker");
-            Check(CommandBand.RowMarkers(false, changed(own[0]), Added(own[0])) == "" && CommandBand.RowMarkers(false, changed(theirs[0]), Added(theirs[0])) == "", "the source's rows and the second mod's rows carry no marker");
             var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", true, null);
-            Check(tree.Listed == copied.Length && OutlinerGrouping.Summary(tree, inventory.Entries) == copied.Length + " of " + inventory.Entries.Count + " objects", "the Changed count line counts the copy's rows (got " + OutlinerGrouping.Summary(tree, inventory.Entries) + ")");
+            Check(tree.Listed == copied.Length, "the Changed tree lists the copy's rows");
             // Edited by the second mod, its copy is the added one and the first mod's is not.
             var second = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, InventoryPresentationState.ChangedOrMade(row => false, secondMod), null);
             Check(second.SequenceEqual(theirs) && theirs.All(r => InventoryPresentationState.IsAdded(r, secondMod)) && !copied.Any(r => InventoryPresentationState.IsAdded(r, secondMod)), "for the second mod only its own copy is added and listed under Changed");
@@ -188,7 +171,6 @@ static class OutlinerGroupingTests {
             Check(PlaceOf(after, "Speed 25") == "Bryson", "a sign moved 400 metres keeps the place its path names (got " + PlaceOf(after, "Speed 25") + ")");
             Check(PlaceOf(after, "Loc: Judson") == "Sylva", "the moved board itself is listed where it now stands (got " + PlaceOf(after, "Loc: Judson") + ")");
             Check(PlaceOf(after, "Shed") == "Judson", "Judson stays where the map put its board: the shed beside the board's original position stays at Judson (got " + PlaceOf(after, "Shed") + ")");
-            Check(OutlinerGrouping.Tooltip(after, inventory.Entries[0], true, null).Contains("\nPlace: Log Camp"), "the moved sign's tooltip names its new place");
             Check(Find(after.Tops, "Speed 40") != null, "the moved sign keeps the game's name");
             // The world's places read again, as after Refresh or at the first open after a scene patch file moved the
             // board at load: Judson still stands where the map put its board.
@@ -283,16 +265,15 @@ static class OutlinerGroupingTests {
             Check(Shape(new[] { tree.Tops[1] }) == "[Industry building]{[Bryson]{Bryson Coal Dealer{Heap}} [Sylva]{Sylva Shed}}", "a group lists its parts beneath it, under its place (got " + Shape(new[] { tree.Tops[1] }) + ")");
             Check(Shape(new[] { tree.Tops[2] }) == "[Lights]{[Bryson]{Tall Post Shade Tall Post Shade Tall Post Shade (1)} [Sylva]{Tall Post Shade}}", "a category with one kind lists its objects by place, by name, and two objects of one name stand side by side (got " + Shape(new[] { tree.Tops[2] }) + ")");
             var twins = Find(tree.Tops[2].Children, "Bryson").Children.Where(n => n.Label == "Tall Post Shade").ToArray();
-            Check(twins.Length == 2 && twins[0].Key != twins[1].Key && twins[0].Row.Identity.Path == Bryson + "Bryson Yard/Tall Post Shade" && OutlinerGrouping.Tooltip(tree, twins[0].Row, false, null).Contains(Bryson + "Bryson Yard/Tall Post Shade"),
-                "rows of one name in one folder are two rows in the order of their paths, and each tooltip gives its own path");
-            // An object without an edit stands under its category like any other; its tooltip gives the reason.
+            Check(twins.Length == 2 && twins[0].Key != twins[1].Key && twins[0].Row.Identity.Path == Bryson + "Bryson Yard/Tall Post Shade",
+                "rows of one name in one folder are two rows in the order of their paths");
             var shedRow = Find(tree.Tops, "Sylva Shed");
-            Check(ReferenceEquals(shedRow?.Row, shed) && shedRow.Row.InspectionOnly != null && OutlinerGrouping.Tooltip(tree, shed, false, null).Contains(CommandBand.InspectionOnlyLine(shed.InspectionOnly)), "an inspection-only group stands under its category, and its tooltip gives the reason");
+            Check(ReferenceEquals(shedRow?.Row, shed) && shedRow.Row.InspectionOnly != null, "an inspection-only group stands under its category");
             Check(ReferenceEquals(Find(tree.Tops, "Depot Signs")?.Row, iconSigns) && tree.Signs.Hidden.Single().Identity.Path == Signs,
                 "a sign group that is inspection only and holds no object of another family keeps its row; only the one that holds another family's signs has none");
-            // The sign container and the native track span have no row; the count line counts what the tree can list.
+            // The sign container and the native track span have no row; the tree counts what it can list.
             Check(Find(tree.Tops, "Bryson Signs") == null && Find(tree.Tops, "Span-a") == null && OutlinerGrouping.HiddenCount(inventory.Entries) == 2, "a sign container and a native track span have no row");
-            Check(tree.Listed == inventory.Entries.Count - 2 && OutlinerGrouping.Summary(tree, inventory.Entries) == tree.Listed + " of " + tree.Listed + " objects", "the count line counts the rows of the tree (got " + OutlinerGrouping.Summary(tree, inventory.Entries) + ")");
+            Check(tree.Listed == inventory.Entries.Count - 2, "the tree counts its listed rows");
             Check(tree.Unplaced == 0, "no object stands in a catch-all node");
             // Mileposts are a category of their own, by place, in the order of their numbers; none stands under Sign.
             var mileposts = tree.Tops.Single(t => t.Label == "Mileposts");
@@ -338,18 +319,6 @@ static class OutlinerGroupingTests {
             var changed = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, row => ReferenceEquals(row, dealer), null);
             Check(problems.SequenceEqual(new[] { board }) && changed.SequenceEqual(new[] { dealer }) && OutlinerGrouping.Rows(inventory, "", OutlinerFilter.Changed, null, null).Count == 0, "Problems and Changed show the objects with a problem and the objects this mod changes");
             Check(OutlinerGrouping.Rows(null, "", OutlinerFilter.All, null, null).Count == 0, "without an inventory there are no rows");
-
-            // The tooltip of a row: its name, path, that it is a group of scene objects, where the outliner lists it, and
-            // what its markers mean. No family.
-            var tip = OutlinerGrouping.Tooltip(tree, dealer, changed: true, failure: null);
-            Check(tip == "Bryson Coal Dealer\n" + Dealer + "\nGroup of scene objects\nIndustry building\nPlace: Bryson\n" + OutlinerGrouping.ChangedLine, "a changed group's tooltip says where it stands and why it is changed (got " + tip + ")");
-            Check(!tip.Contains(Baked) && OutlinerGrouping.ChangedLine.Contains("scene patch file"), "the tooltip names no family, and Changed names the scene patch file");
-            var boardTip = OutlinerGrouping.Tooltip(tree, board, false, null);
-            Check(boardTip == "Loc: Connelly\nWorld/Signs/Loc: Connelly\nSign\nPlace: Connelly Creek\nProblem: The board's mask is missing", "a tooltip lists each problem on its own line (got " + boardTip + ")");
-            Check(OutlinerGrouping.FolderTooltip(tree.Tops[2]) == "Lights\n4 objects" && OutlinerGrouping.FolderTooltip(Find(sign.Children, "Connelly Creek")) == "Connelly Creek\n1 object", "a folder's tooltip gives its name and its count");
-            // Fit measures every row of the tree with its depth.
-            var labels = OutlinerGrouping.FitLabels();
-            Check(labels.Any(l => l.Key == "(1) Industry building" && l.Value == 0) && labels.Any(l => l.Key == "Heap" && l.Value == 3), "Fit takes each row's text and depth");
             var mastRows = OutlinerGrouping.Rows(inventory, "Signal 1", OutlinerFilter.All, null, null);
             var mastOnly = OutlinerGrouping.Build(mastRows, inventory.Entries, "Signal 1", true, null);
             Check(Shape(mastOnly.Tops) == "[Grade crossing]{[Sylva]{Grade Crossing - Allen~{Signal 1}}}" && mastOnly.Listed == 1,

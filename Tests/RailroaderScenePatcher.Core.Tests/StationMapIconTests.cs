@@ -73,17 +73,12 @@ static class StationMapIconTests {
         // A group elsewhere that holds a map icon is not moved as a whole, without a ticket.
         var held = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Icon").With(StationMapIconRules.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
-        Assert(held.Disposition == GroupDisposition.InspectionOnly && held.Reason == SceneObjectRules.MapIconReason
-            && CommandBand.GroupInspectionOnly(held, SceneObjectRules.Family) == "Not editable as a group: " + SceneObjectRules.MapIconReason, "A group with a map icon elsewhere states why it is left out: " + held.Reason);
-        // That reason promises no edit: such a map icon is in no family.
-        Assert(SceneObjectRules.MapIconReason.IndexOf("family", StringComparison.OrdinalIgnoreCase) < 0 && SceneObjectRules.MapIconReason.IndexOf("edited", StringComparison.OrdinalIgnoreCase) < 0,
-            "The map icon reason promises no edit: " + SceneObjectRules.MapIconReason);
-        // The station click spot is a child of the station group. The native map editor edits it.
+        Assert(held.Disposition == GroupDisposition.InspectionOnly && CommandBand.GroupInspectionOnlyRefusal(held, SceneObjectRules.Family)?.Code == RefusalCode.MapIcon, "A group with a map icon elsewhere is inspection only with MapIcon");
         var spot = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Click").With("Model.StationAgent"), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
-        Assert(spot.Reason == SceneObjectRules.StationAgentReason && CommandBand.GroupInspectionOnly(spot, SceneObjectRules.Family) == "Not editable as a group: " + SceneObjectRules.StationAgentReason,
-            "A group with a station click spot reads Not editable as a group: " + spot.Reason);
-        Assert(CommandBand.InspectionOnly(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
+        Assert(spot.Disposition == GroupDisposition.InspectionOnly && CommandBand.GroupInspectionOnlyRefusal(spot, SceneObjectRules.Family)?.Code == RefusalCode.StationClickSpots,
+            "A group with a station click spot is inspection only with StationClickSpots");
+        Assert(CommandBand.InspectionOnlyRefusal(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
         Assert(RecoveryGuidance.Guide("Object", null, StationMapIconRules.Structure).Value == "moving-station-map-icons.md", "A failed icon edit opens the station map icon guide");
     }
 

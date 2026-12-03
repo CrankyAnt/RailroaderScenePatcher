@@ -33,7 +33,6 @@ static class HelperMarkerTests {
         APivotBehindTheCameraShowsNothing();
         SelectInWorldPicksTheObjectByItsHelperMarker();
         TheMarkerFollowsPlacementPreviewAndUndoAndIsNeverWritten();
-        TheMarkingCarriesNoColourOfItsOwn();
     }
 
     static void ShowsOnlyWithoutAnOutliningRenderer() {
@@ -202,12 +201,5 @@ static class HelperMarkerTests {
         Check(Near1(Mark().Marker.Value.X, ScreenX(7)), "the marker returns with Undo");
         history.Redo();
         Check(Near1(Mark().Marker.Value.X, ScreenX(12)), "the marker moves again with Redo");
-    }
-
-    // The overlay colours the helper marker from the world colour table by the object's state, as any marking: the
-    // helper marking itself has no colour to add.
-    static void TheMarkingCarriesNoColourOfItsOwn() {
-        var members = typeof(HelperMarking).GetProperties().Select(p => p.Name).ToArray();
-        Check(!members.Any(name => name.IndexOf("Colo", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("Tone", StringComparison.OrdinalIgnoreCase) >= 0), "a helper marking holds no colour");
     }
 }

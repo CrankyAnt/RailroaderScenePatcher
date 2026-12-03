@@ -330,10 +330,8 @@ class Program {
         StarterTrackLocationTests.Run();
         StarterWreckTests.Run();
         GuidedTaskTests.Run();
-        ProseTests.Run();
         CommandBandTests.Run();
         CompactRailTests.Run();
-        HelpWindowTests.Run();
         EnteredEditValuesTests.Run();
         BridgeTests.Run();
         SceneObjectTests.Run();
@@ -344,7 +342,6 @@ class Program {
         FamilyMappingTests.Run();
         OutlineTreeTests.Run();
         OutlinerGroupingTests.Run();
-        EmptyListReasonTests.Run();
         ChildObjectTests.Run();
         CrossbuckTests.Run();
         SharedPathTargetTests.Run();

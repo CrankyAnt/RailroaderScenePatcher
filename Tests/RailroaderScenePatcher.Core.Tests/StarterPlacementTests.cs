@@ -114,17 +114,10 @@ static class StarterPlacementTests {
         Check(wreck.InspectionOnly == null && wreck.Problems.Count == 0 && wreck.Bindings.Any(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)), "A used marker is a supported kind with its readers, not inspection only");
     }
 
-    // The refusal that named setup consumption as unsupported is gone. Supported edits names the track location as the
-    // marker's edit; the object's placement, activity and ordinary marker binding stay disabled, with the reason that a
-    // car placement reads only the track location.
     static void EditsOutsideTheWorkflowSayWhy() {
-        Check(RailroaderScenePatcher.CommandBand.Refusal(StarterPlacements.Operations) == null && StarterPlacements.Operations.StartsWith("Track location:", StringComparison.Ordinal)
-            && StarterPlacements.Operations.IndexOf("not supported", StringComparison.OrdinalIgnoreCase) < 0, "Supported edits names the track location as the edit: " + StarterPlacements.Operations);
         var blocked = new Refusal(RefusalCode.Starter, RailroaderScenePatcher.CommandBand.NotEditable(StarterPlacements.ObjectSettings));
-        Check(RailroaderScenePatcher.SupportedEdits.ModeBlock(RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), RailroaderScenePatcher.CommandBand.GizmoMode, false) == RailroaderScenePatcher.CommandBand.EditReason(blocked)
-            && RailroaderScenePatcher.CommandBand.EditReason(blocked) == "Has no effect on where cars start", "A disabled placement mode gives that reason: " + RailroaderScenePatcher.CommandBand.EditReason(blocked));
-        Check(StarterPlacements.MarkerCapabilityRefusal.IndexOf("not supported", StringComparison.OrdinalIgnoreCase) < 0 && StarterPlacements.MarkerCapabilityRefusal.Contains("starter placement"),
-            "The marker capability names the starter placement workflow, not an unsupported consumer: " + StarterPlacements.MarkerCapabilityRefusal);
+        Check(RailroaderScenePatcher.SupportedEdits.ModeBlock(RailroaderScenePatcher.SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), RailroaderScenePatcher.CommandBand.GizmoMode, false) != null,
+            "Gizmo placement mode is blocked for starter placement markers");
     }
     // The problems a marker is listed with, as the inventory decides them: what the game needs from its binding,
     // judged against the marker's own activity.

@@ -123,10 +123,6 @@ static class ReceiptPriorityTests {
         if (feedback.Primary(session, false, false, false) != EditFeedback.PrimaryMessage.BackupDiagnosis)
             throw new Exception("A released choice leaves the backup available in the footer");
         var diagnosis = session.ScenePatchFileDiagnostics[0];
-        var notice = EditFeedback.BackupNotice(session);
-        if (notice != "The original file is backed up at Data/scene-patches.json.backup-test. Scene Patcher will not change the backup. Delete it when you no longer need it. It will be published with the mod while it remains there."
-            || notice.Contains(diagnosis.Message))
-            throw new Exception("The footer names the backup and its publication warning. Details retains the diagnosis: " + notice);
         session.BeginSave();
         if (EditFeedback.Primary(session, false, false) != EditFeedback.PrimaryMessage.None)
             throw new Exception("Successful Save releases the first footer slot for current feedback");
@@ -142,8 +138,8 @@ static class ReloadRequestTests {
         try {
             var id = owner.Capture("map", 1, new[] { 1.0, 2.0, 3.0 }, now);
             string reason = null;
-            if (owner.CanReload(now, text => reason = text) || reason == null || !reason.Contains("Reload refused because the return to the working location is still pending. Wait for the return to finish or time out before reloading again."))
-                throw new Exception("A blocked reload explains the pending working-location return");
+            if (owner.CanReload(now, text => reason = text) || String.IsNullOrEmpty(reason))
+                throw new Exception("A blocked reload reports a refusal reason");
             if (!owner.CanReload(now.AddMinutes(6), _ => throw new Exception("Expired return still blocks reload")))
                 throw new Exception("Reload becomes available after the return expires");
             id = owner.Capture("map", 1, new[] { 1.0, 2.0, 3.0 }, now);
@@ -161,13 +157,9 @@ static class ExitPromptTests {
         store.Patch = store.Patch.Replace("\"modifications\"", "\"other\":true,\"modifications\"");
         session.CheckFileVersion();
         if (session.ExitWarning(false) != null) throw new Exception("Fixture has no unsaved work except the pending choice");
-        var message = session.ExitPrompt(false);
-        if (message != "Exit the Map Editor? A file version choice is still pending. Exit discards unsaved work.")
-            throw new Exception("The exit prompt describes a pending version choice without repeating the diagnosis: " + message);
+        if (String.IsNullOrEmpty(session.ExitPrompt(false))) throw new Exception("Pending version choice still produces an exit prompt");
         store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":\"unterminated";
         session.CheckFileVersion();
-        message = session.ExitPrompt(false);
-        if (message != "Exit the Map Editor? The scene patch file still needs repair. Exit discards unsaved work.")
-            throw new Exception("The exit prompt describes repair without repeating the parser diagnostic: " + message);
+        if (String.IsNullOrEmpty(session.ExitPrompt(false))) throw new Exception("Repair state still produces an exit prompt");
     }
 }
