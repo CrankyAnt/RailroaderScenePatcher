@@ -76,8 +76,8 @@ namespace RailroaderScenePatcher {
                 hooks = HarmonyHost.Install(HookId, patcher => {
                     if (!CrossingAccess.HasBellPlayer) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
                     var player = typeof(IntegerLoopingPlayer);
-                    patcher.Patch(HarmonyHost.Method(player, "PlayNow", typeof(double)), transpiler: Hook(nameof(RouteSchedule)));
-                    patcher.Patch(HarmonyHost.Method(player, "PlayNext", typeof(double)), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(HarmonyHost.Method(player, "PlayNow", typeof(AudioClip)), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(HarmonyHost.Method(player, "PlayNext", typeof(AudioClip)), transpiler: Hook(nameof(RouteSchedule)));
                     patcher.Patch(HarmonyHost.Method(player, "ClearSources"), prefix: Hook(nameof(BeforeClearSources)));
                     patcher.Patch(CrossingAccess.VirtualAudioSourceStopMethod(), postfix: Hook(nameof(AfterStop)));
                 });
