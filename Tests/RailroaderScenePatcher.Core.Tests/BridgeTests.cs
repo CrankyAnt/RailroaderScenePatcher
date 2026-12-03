@@ -21,14 +21,11 @@ class FakeBridge {
 // Controlled world: map coordinates are world coordinates plus Origin on X.
 class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
     public double[] TrestlePosition = { 60, 4, 7 };
-    public string PatternError { get => Refused; set => Refused = value; }
     // Failure injections.
-    public bool ThrowAfterPlacement, DesyncOnPlacement, MoveTrestleOnPlacement, StaleBoundsOnPlacement, KeepDesync;
+    public bool DesyncOnPlacement, MoveTrestleOnPlacement, StaleBoundsOnPlacement, KeepDesync;
     FakeCollider desynced; double[] desyncOffset;
     bool staleBounds;
-    public FakeBridgeWorld() {
-        Origin = 1000;
-    }
+    public FakeBridgeWorld() { Origin = 1000; }
     public override BridgeObservation Observe(object target) {
         var bridge = (FakeBridge)target;
         var colliders = bridge.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, c.ChainActive,
@@ -36,9 +33,8 @@ class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
         return new BridgeObservation(new ObjectState(new Placement(ToMap(bridge.Position), (double[])bridge.Rotation.Clone()), bridge.Active),
             bridge.ParentActive && bridge.Active, colliders, "trestle " + String.Join(",", TrestlePosition));
     }
-    public override void SetActive(object target, bool active) { Mutations++; ((FakeBridge)target).Active = active; }
-    public override void SetPlacement(object target, Placement placement) {
-        Mutations++;
+    protected override void ApplyActive(object target, bool active) => ((FakeBridge)target).Active = active;
+    protected override void ApplyPlacement(object target, Placement placement) {
         var bridge = (FakeBridge)target;
         bridge.Position = ToScene(placement.Position);
         bridge.Rotation = (double[])placement.Rotation.Clone();
@@ -48,7 +44,6 @@ class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
         staleBounds = StaleBoundsOnPlacement; StaleBoundsOnPlacement = false;
         if (DesyncOnPlacement && desynced == null) { desynced = bridge.Colliders[0]; desyncOffset = desynced.Offset; desynced.Offset = new[] { 3.0, 3.0, 3.0 }; DesyncOnPlacement = false; }
         if (MoveTrestleOnPlacement) TrestlePosition = new[] { TrestlePosition[0] + 5, TrestlePosition[1], TrestlePosition[2] };
-        if (ThrowAfterPlacement) { ThrowAfterPlacement = false; throw new Exception("injected after placement"); }
     }
 }
 static class BridgeTests {
@@ -60,7 +55,7 @@ static class BridgeTests {
     static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakeBridgeWorld world, FakeBridge bridge, BridgeScene scene) Setup() {
         var world = new FakeBridgeWorld(); var bridge = new FakeBridge();
-        world.Objects[BridgePath] = new List<object> { bridge };
+        world.Add(BridgePath, bridge);
         return (world, bridge, new BridgeScene(world, Capability.Unchecked));
     }
     static double[] Offsets(FakeBridge bridge) => bridge.Colliders.SelectMany(c => c.Offset).ToArray();
@@ -130,11 +125,11 @@ static class BridgeTests {
     }
     static void PreflightRefusalLeavesStateUnchanged() {
         var (world, bridge, scene) = Setup();
-        world.PatternError = "Unexpected track-owned component in the bridge hierarchy";
+        world.Refused = "Unexpected track-owned component in the bridge hierarchy";
         var result = new PatchEngine(scene).Apply(Doc(Bridge("place-ela-bridge")));
         Assert(!result.Outcomes["place-ela-bridge"].Applied && result.Outcomes["place-ela-bridge"].Error.Contains("track-owned"), "Preflight reports the pattern refusal");
         Assert(world.Mutations == 0 && bridge.Position[0] == 50 && bridge.Active, "A refused bridge is not touched");
-        world.PatternError = null; bridge.Colliders.RemoveAt(1);
+        world.Refused = null; bridge.Colliders.RemoveAt(1);
         var scene2 = new BridgeScene(world, Capability.Unchecked);
         scene2.Capture(bridge); bridge.Colliders.Add(new FakeCollider { Id = "Added#9", Offset = new[] { 0.0, 0, 0 } });
         result = new PatchEngine(scene2).Apply(Doc(Bridge("place-ela-bridge")));

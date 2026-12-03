@@ -120,25 +120,20 @@ static class StationMapIconTests {
     // The game's side: the origin offset between scene and map coordinates, the map's icon registry, and injected faults.
     sealed class IconWorld : FakeTargetWorld<MapIconObservation> {
         public readonly HashSet<object> Registered = new HashSet<object>();
-        public bool MapPresent = true, ThrowAfterPlacement, DropRegistration;
-        public IconWorld() {
-            RequiredScene = SceneName;
-        }
+        public bool MapPresent = true, DropRegistration;
+        public IconWorld() { RequiredScene = SceneName; }
         public override MapIconObservation Observe(object target) {
             var icon = (FakeIcon)target;
             return new MapIconObservation(new ObjectState(new Placement(ToMap(icon.Position), (double[])icon.Rotation.Clone()), icon.Active),
                 icon.Active && icon.ParentActive, icon.Parent, MapPresent ? Registered.Contains(icon) : (bool?)null);
         }
-        public override void SetPlacement(object target, Placement placement) {
-            Mutations++;
-            if (InterceptSetPlacement != null && InterceptSetPlacement(target, placement)) return;
+        protected override void ApplyPlacement(object target, Placement placement) {
             var icon = (FakeIcon)target;
             icon.Position = ToScene(placement.Position); icon.Rotation = (double[])placement.Rotation.Clone();
-            if (ThrowAfterPlacement) { ThrowAfterPlacement = false; throw new InvalidOperationException("injected failure after the move"); }
         }
         // The icon registers with the map when it becomes active with its parents and leaves it when it is disabled.
-        public override void SetActive(object target, bool active) {
-            Mutations++; var icon = (FakeIcon)target; icon.Active = active;
+        protected override void ApplyActive(object target, bool active) {
+            var icon = (FakeIcon)target; icon.Active = active;
             if (!MapPresent) return;
             if (active && icon.ParentActive && !DropRegistration) Registered.Add(icon); else Registered.Remove(icon);
         }
@@ -150,8 +145,8 @@ static class StationMapIconTests {
         public IconBuilder(IconWorld world) { this.world = world; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (world.Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
-            var made = new FakeIcon { Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(), Parent = ((FakeIcon)source).Parent };
-            world.Objects[identity.Path] = new List<object> { made }; world.Registered.Add(made);
+            var made = new FakeIcon { Position = world.ToScene(placement.Position), Rotation = (double[])placement.Rotation.Clone(), Parent = ((FakeIcon)source).Parent };
+            world.Add(identity.Path, made); world.Registered.Add(made);
             return made;
         }
         public void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); world.Registered.Remove(modObject); }
@@ -248,7 +243,7 @@ static class StationMapIconTests {
         public readonly SceneCapabilities Capabilities;
         public readonly PatchEngine Engine;
         public Icons() {
-            World.Objects[Bryson] = new List<object> { BrysonIcon }; World.Objects[Cochran] = new List<object> { CochranIcon };
+            World.Add(Bryson, BrysonIcon); World.Add(Cochran, CochranIcon);
             World.Registered.Add(BrysonIcon); World.Registered.Add(CochranIcon);
             var scene = Capabilities = new SceneCapabilities(() => World.MapIds, null);
             scene.Add(Scene = new StationMapIconScene(World));

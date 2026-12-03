@@ -235,8 +235,8 @@ static class GameSwitchTests {
             var icon = (SwitchedIcon)target;
             return new MapIconObservation(new ObjectState(new Placement((double[])icon.Position.Clone(), new double[] { 0, 0, 0, 1 }), Switches.Activity.ReadActivity(icon, icon.Active, false)), icon.Active, "Station Icons", Registered.Contains(icon));
         }
-        public override void SetPlacement(object target, Placement placement) { Mutations++; ((SwitchedIcon)target).Position = (double[])placement.Position.Clone(); }
-        public override void SetActive(object target, bool active) { Mutations++; if (!Switches.Activity.SetActivity(target, active, false)) Own(target, active); }
+        protected override void ApplyPlacement(object target, Placement placement) => ((SwitchedIcon)target).Position = (double[])placement.Position.Clone();
+        protected override void ApplyActive(object target, bool active) { if (!Switches.Activity.SetActivity(target, active, false)) Own(target, active); }
     }
     static TargetIdentity IconId(string path) => new TargetIdentity(SceneName, path, StationMapIconRules.Component, StationMapIconRules.Structure);
     static IconWorld IconFixture(out SwitchedIcon cochran, out SwitchedIcon alarka, out PatchEngine engine) {
