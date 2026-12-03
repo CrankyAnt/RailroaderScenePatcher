@@ -75,8 +75,7 @@ namespace RailroaderScenePatcher {
         internal static Vector3 MarkPosition(Vector3 map) => SceneCoordinates.ToScene(map);
         const string GameObjectCuller = CullerTypes.GameObjectCuller;
         // The equipment of a crossing whose activity the game switches by camera distance through a culler.
-        static readonly HashSet<string> CulledFamilies = new HashSet<string>(StringComparer.Ordinal) { MastFamily, BellFamily };
-        const string MastFamily = ExistingEquipmentScene.MastFamily, BellFamily = ExistingEquipmentScene.BellFamily;
+        static readonly HashSet<FamilyId> CulledFamilies = new HashSet<FamilyId> { FamilyId.CrossingMast, FamilyId.CrossingBell };
         const string Marker = "Track.TrackMarker", Span = "Track.TrackSpan", Relative = "Track.TrackRelativePosition";
         const string Crossing = "Track.Crossings.GradeCrossingController", Milepost = "Helpers.MilePost";
         const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
@@ -171,8 +170,8 @@ namespace RailroaderScenePatcher {
         }
         // The families other than the scene object with child objects family whose capability moves the scene ground masks at and
         // below its object.
-        static bool MovesGroundMasks(string family) => family == SceneFamilies.TrackMarker || family == "Bridge" || family == "Milepost" || family == "Crossing pad marker"
-            || family == StationMapIconRules.Family || family == SpawnPoints.Family;
+        static bool MovesGroundMasks(FamilyId family) => family == FamilyId.TrackMarker || family == FamilyId.Bridge || family == FamilyId.Milepost || family == FamilyId.CrossingPad
+            || family == FamilyId.StationMapIcon || family == FamilyId.SpawnPoint;
         // The discovery in one piece: the stepped walk without its pauses, so both read the scene in the same order.
         public IEnumerable<SceneObservation> Discover() => Steps(boardRefusal, true).Where(observation => observation != null);
         public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(boardRefusal, false);
@@ -285,9 +284,10 @@ namespace RailroaderScenePatcher {
             var go = c.gameObject; var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
             // The segment ids of the construction controller this entry names, for its construction segment problems.
             string[] constructionIds = null;
+            var familyId = SceneFamilies.Parse(family);
             // A transform stands for a top scene object or a part of a listed group, or for the crossing object of a crossing
             // without signals.
-            var crossingObject = c is Transform && family == CrossingObjectScene.Family;
+            var crossingObject = c is Transform && familyId == FamilyId.CrossingObject;
             var part = c is Transform && !crossingObject && NativeSceneObjects.IsPart(go);
             var topObject = c is Transform && !part && !crossingObject;
             // The object's own active flag. What a culler switches off by camera distance is no disabling; an object
@@ -336,7 +336,7 @@ namespace RailroaderScenePatcher {
                 }
                 if (working.TryGetValue(child, out var held)) runtimeReferences.AddRange(held);
             }
-            if (family == "Crossing pad marker") dependencies.Add(HierarchyDependencies.GeneratedPad);
+            if (familyId == FamilyId.CrossingPad) dependencies.Add(HierarchyDependencies.GeneratedPad);
             if (incoming.TryGetValue(go, out var rootRefs)) hierarchyDependencies.AddRange(rootRefs);
             if (working.TryGetValue(go, out var rootHeld)) runtimeReferences.AddRange(rootHeld);
             if (scanErrors != 0) notes.Add("Direct-reference scan incomplete: " + scanErrors + " unreadable fields");
@@ -357,7 +357,7 @@ namespace RailroaderScenePatcher {
                 bindings.Add(SceneObservation.MarkerIdBinding(markerId, kind));
                 // What the game needs from this kind's binding decides whether its state is a problem; the setups say
                 // whether a new-game car placement reads it whatever its activity, and which ones do.
-                var reading = NativeSceneObjects.StarterReading(marker, kind, family == "Crossing pad marker");
+                var reading = NativeSceneObjects.StarterReading(marker, kind, familyId == FamilyId.CrossingPad);
                 // A milepost or Generic track marker that a mod placed needs the binding it got at placement.
                 var need = BindingRules.NeedAt(reading.Need, BoardScene.PathOf(go.transform));
                 if (reading.Note != null) notes.Add(reading.Note);
@@ -365,7 +365,7 @@ namespace RailroaderScenePatcher {
                 var follows = follower != null && Field(follower, "targetActiveFollowsTrackGroup") is bool flag && flag;
                 var storedLocation = Field(marker, "_location");
                 markerLocation = StoredLocation(storedLocation);
-                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, family == "Crossing pad marker");
+                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, familyId == FamilyId.CrossingPad);
                 // Every setup and car placement that reads a starter placement marker, with its cars and wreck setting.
                 bindings.AddRange(reading.Readers);
                 registrations = TrackMarkerWorld.RegistrationsOf(marker);
@@ -505,7 +505,7 @@ namespace RailroaderScenePatcher {
             // A scene ground mask shapes the terrain where its object stands: the part that holds it says so, and the
             // top scene object, a part above it and a marker object above it name that part. A bridge, milepost, crossing pad,
             // station map icon or spawn point moves its masks too.
-            if (topObject || part || MovesGroundMasks(family)) Read(() => {
+            if (topObject || part || MovesGroundMasks(familyId)) Read(() => {
                 var holders = GroundMaskWorld.Holders(go, out var flattens);
                 if (holders.Count != 0) dependencies.Add(CommandBand.GroundMaskDependency(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, topObject || part, topObject));
             });
@@ -513,8 +513,8 @@ namespace RailroaderScenePatcher {
             // owns, its own object and those below it outside its parts, and counts the toggles in its parts. Other
             // groups read none of this, so their bindings stay as they were.
             if (topObject || part) Read(() => InteractiveBindings(go, topObject ? go : NativeSceneObjects.TopObjectOf(go), bindings, dependencies));
-            if (family.StartsWith("Bridge", StringComparison.Ordinal)) dependencies.Add("Colliders and culling. Separate construction scenery has its own placement.");
-            var icon = family == StationMapIconRules.Family;
+            if (familyId == FamilyId.Bridge || familyId == FamilyId.BridgeConstruction) dependencies.Add("Colliders and culling. Separate construction scenery has its own placement.");
+            var icon = familyId == FamilyId.StationMapIcon;
             if (icon) dependencies.Add(StationMapIconRules.Dependency);
             // Crossing equipment sits under objects that a culler switches off when the camera is far away, so whether it
             // is active in the game changes with every camera jump. Its activity is what the scene authored: every
@@ -523,7 +523,7 @@ namespace RailroaderScenePatcher {
             // A simple culler on a top scene object switches the root itself by camera distance: what it switches is runtime
             // state, as for the cullers of crossing equipment.
             if (topObject || part) enabled = GroupWorld.Enabled(go);
-            if (CulledFamilies.Contains(family) || topObject || part) {
+            if (CulledFamilies.Contains(familyId) || topObject || part) {
                 var chain = new List<KeyValuePair<bool, bool>>();
                 for (var t = go.transform; t != null; t = t.parent) {
                     var switched = culled.TryGetValue(t.gameObject, out var by);
@@ -546,30 +546,30 @@ namespace RailroaderScenePatcher {
                 if (!coordinatesAvailable) throw new InvalidOperationException("Map coordinates unavailable");
             });
             var rotation = go.transform.rotation;
-            var board = family == "Location sign";
+            var board = familyId == FamilyId.LocationSign;
             string refusal = board ? "Board editing is unavailable" : null;
             if (board && boardRefusal != null) Read(() => refusal = boardRefusal(go));
             // Why an object of a supported family cannot be edited is no detected problem: it stands under Supported
             // edits.
-            var bridge = family == "Bridge";
+            var bridge = familyId == FamilyId.Bridge;
             string bridgeRefusal = null;
             if (bridge) Read(() => bridgeRefusal = BridgeWorld.PatternProblem(go));
-            var marked = family == SceneFamilies.TrackMarker;
+            var marked = familyId == FamilyId.TrackMarker;
             string markerRefusal = marked ? "Generic track marker editing is unavailable" : null;
             if (marked) Read(() => markerRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
                 : TrackMarkerWorld.Problem(go, markerReferrers, setups));
             var markerEditable = marked && markerRefusal == null;
-            var pad = family == "Crossing pad marker";
+            var pad = familyId == FamilyId.CrossingPad;
             string padRefusal = pad ? "Crossing pad editing is unavailable" : null;
             if (pad) Read(() => padRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
                 : CrossingPadWorld.PadProblem(go, markerReferrers, setups));
             var padEditable = pad && padRefusal == null;
-            var milepost = family == "Milepost";
+            var milepost = familyId == FamilyId.Milepost;
             string milepostRefusal = milepost ? "Milepost editing is unavailable" : null;
             if (milepost) Read(() => milepostRefusal = referrerError != null ? "the marker reference scan failed: " + referrerError
                 : MilepostWorld.MilepostProblem(go, markerReferrers, setups));
             var milepostEditable = milepost && milepostRefusal == null;
-            var spawnPoint = family == SpawnPoints.Family;
+            var spawnPoint = familyId == FamilyId.SpawnPoint;
             string spawnRefusal = spawnPoint ? "Scene spawn point editing is unavailable." : null;
             if (spawnPoint) Read(() => spawnRefusal = SpawnPointWorld.Problem(go));
             string iconRefusal = null;
@@ -587,7 +587,7 @@ namespace RailroaderScenePatcher {
             }
             // An existing mast or bell that conforms to its pattern takes placement, rotation and Enabled; one that
             // does not stays listed with its reason under Supported edits.
-            var mast = family == MastFamily; var ownBell = family == BellFamily;
+            var mast = familyId == FamilyId.CrossingMast; var ownBell = familyId == FamilyId.CrossingBell;
             string equipmentRefusal = mast || ownBell ? "Existing crossing equipment editing is unavailable" : null;
             if (mast) Read(() => equipmentRefusal = CrossingDeviceWorld.MastProblem(go));
             if (ownBell) Read(() => equipmentRefusal = CrossingDeviceWorld.BellProblem(go));
@@ -606,18 +606,18 @@ namespace RailroaderScenePatcher {
             // A detection span, which a crossing controller holds in a circuit, belongs to that controller: crossing
             // coverage, on the controller's Connections tab, is its supported edit, and it has no placement of its own.
             GameObject spanHolder = null;
-            if (family == "Track span") Read(() => spanHolder = CrossingDeviceWorld.HolderOf(c));
-            var crossing = family == "Grade crossing controller";
+            if (familyId == FamilyId.TrackSpan) Read(() => spanHolder = CrossingDeviceWorld.HolderOf(c));
+            var crossing = familyId == FamilyId.CrossingController;
             string coverageRefusal = crossing ? "Crossing coverage editing is unavailable" : null;
             if (crossing) Read(() => coverageRefusal = CrossingCoverageWorld.Problem(go));
             var coverageEditable = crossing && coverageRefusal == null;
             // A construction controller on an object of its own: its construction segments are its only edit.
-            var scenery = family == CommandBand.ConstructionSceneryFamily;
+            var scenery = familyId == FamilyId.BridgeConstruction;
             string sceneryRefusal = scenery ? ConstructionSegmentNative.Problem : null;
             // A kind no supported family covers is inspection only, which is another state than an object of a supported
             // family that cannot be edited: a Generic track marker whose type could not be read, and every family without
             // an edit. A starter placement marker is a supported kind with its own workflow.
-            var starter = family == StarterPlacements.Family;
+            var starter = familyId == FamilyId.StarterPlacement;
             string only = null;
             if (marked) Read(() => {
                 var type = NativeSceneObjects.MarkerKind(marker);
@@ -625,7 +625,7 @@ namespace RailroaderScenePatcher {
             });
             else if (part || crossingObject) { }
             else if (topObject) only = CommandBand.GroupInspectionOnly(verdict, family);
-            else if (family == "Track span") only = CommandBand.SpanInspectionOnly(spanHolder != null);
+            else if (familyId == FamilyId.TrackSpan) only = CommandBand.SpanInspectionOnly(spanHolder != null);
             else only = CommandBand.InspectionOnly(family, board || bridge || pad || crossing || starter || milepost || mast || ownBell || icon || spawnPoint);
             if (only != null) markerEditable = false;
             var structure = only != null ? null : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : board ? BoardScene.Structure : bridge ? BridgeScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : icon && iconRefusal == null ? StationMapIconRules.Structure : spawnPoint && spawnRefusal == null ? SpawnPoints.Structure : scenery && sceneryRefusal == null ? ConstructionSceneryScene.Structure : null;
@@ -740,8 +740,8 @@ namespace RailroaderScenePatcher {
                 coverageReferences: CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds), markerIdNote: markerIdNote,
                 markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                 problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: padLength,
-                originalPadMarkerId: family == SceneFamilies.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
-                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: family == SceneFamilies.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true,
+                originalPadMarkerId: familyId == FamilyId.CrossingPad ? TargetKeyCache.Known(go)?.MarkerId : null,
+                holdsTrackMarkers: verdict?.HoldsTrackMarkers == true, patcherOwnedSpan: familyId == FamilyId.TrackSpan && CrossingCoverageWorld.Owns(c), crossbuck: verdict?.Crossbuck == true,
                 separatePart: separatePart);
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {

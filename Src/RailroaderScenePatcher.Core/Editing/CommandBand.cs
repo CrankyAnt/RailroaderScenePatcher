@@ -755,7 +755,7 @@ namespace RailroaderScenePatcher {
             current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
                 : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
         // A construction controller on an object of its own, Ela Bridge Scenery: its construction segments are its only edit.
-        internal const string ConstructionSceneryFamily = "Bridge construction scenery";
+        internal const string ConstructionSceneryFamily = SceneFamilies.BridgeConstruction;
         internal const string ConstructionSceneryOperations = "Set this controller's construction segments. Its position has no effect in the game. It stays enabled because it controls which parts of the bridge the game shows.";
         internal const string ControllerNoPlacement = "Its placement has no effect in the game", ControllerNoActivity = "The game needs it to show bridge parts";
         // The amber warning for an object that an explicit disable holds off against its construction controller, on the
@@ -833,7 +833,7 @@ namespace RailroaderScenePatcher {
         // other line: the whole sentence without the "Not editable as a group" label.
         internal static string NotEditableAsGroup(string inspectionOnly) =>
             inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
-        internal static string InspectionOnly(string family, bool supportedKind) => supportedKind || family == ConstructionSceneryFamily ? null : NotYetSupported("Objects listed under " + family);
+        internal static string InspectionOnly(string family, bool supportedKind) => supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : NotYetSupported("Objects listed under " + family);
         // The track element an object follows, as the world marks it: the anchor's node, or the segment of its
         // location. Null without a following placement.
         internal static SelectionIdentity Followed(TrackFollowing following) =>
@@ -902,10 +902,11 @@ namespace RailroaderScenePatcher {
         // A top scene object, the top of a complex, is a Group: the window's word for a complex.
         internal const string GroupFamily = "Group";
         internal static string ShownFamily(SceneObservation entry) {
-            switch (entry?.Family) {
-                case SceneObjectRules.ChildFamily: return PartFamily;
-                case SceneObjectRules.Family: return GroupFamily;
-                default: return entry?.Family;
+            if (entry == null) return null;
+            switch (entry.FamilyId) {
+                case FamilyId.ChildObject: return PartFamily;
+                case FamilyId.SceneObject: return GroupFamily;
+                default: return entry.Family;
             }
         }
         // Whether a modder could take a group for a track group of the native map editor: a group at a crossing, at a
@@ -977,7 +978,7 @@ namespace RailroaderScenePatcher {
         internal static string RotationBlock(string structure) => structure == ExistingEquipmentScene.BellStructure ? BellNoRotation : null;
         // Why a track span is inspection only, or null: a detection span, which a crossing controller holds in a
         // circuit, is a supported kind whose edit is crossing coverage on its controller; any other span has no edit.
-        internal static string SpanInspectionOnly(bool controllerHolds) => InspectionOnly("Track span", controllerHolds);
+        internal static string SpanInspectionOnly(bool controllerHolds) => InspectionOnly(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
         // What an existing crossing mast's Supported edits says: the light and its gate as one, and what stays unchanged.
         internal const string MastOperations = "Move, rotate, enable, or disable this mast. Its light and gate move, rotate, and are enabled or disabled together. They keep the same connection to the crossing controller, which continues to control them.";
         // What an existing crossing bell's Supported edits says.
@@ -987,8 +988,9 @@ namespace RailroaderScenePatcher {
         internal const string DetectionSpanOperations = NotEditablePrefix + "A span's track locations determine its position, so you cannot set its placement. To change which tracks the crossing detects, use its controller's Connections tab.";
         // The families whose objects hold a track marker, and so a track binding, whether or not the adapter accepts
         // the object: a refused one keeps its binding fields, disabled with its own reason.
-        internal static bool HoldsMarker(string family) =>
-            family == StarterPlacements.Family || family == SceneFamilies.TrackMarker || family == "Crossing pad marker" || family == "Milepost";
+        internal static bool HoldsMarker(FamilyId family) =>
+            family == FamilyId.StarterPlacement || family == FamilyId.TrackMarker || family == FamilyId.CrossingPad || family == FamilyId.Milepost;
+        internal static bool HoldsMarker(string family) => HoldsMarker(SceneFamilies.Parse(family));
         // Why an object that holds no marker has no editable track binding, for the guided task list, which keeps every
         // task; the inspector shows such an object no Track binding section. A detection span, the one object a crossing
         // controller holds (its inventory entry names that holder), takes its tracks from the controller's crossing
@@ -1001,8 +1003,9 @@ namespace RailroaderScenePatcher {
         internal static readonly string[] EquipmentGuide = { "Why this equipment cannot be edited", "moving-crossing-equipment.md#refusal-reasons" };
         // Whether an inventory entry is an existing crossing mast or bell that does not conform to its pattern: it is
         // listed in its family with its refusal under Supported edits.
-        internal static bool RefusedEquipment(string family, string operations) =>
-            (family == ExistingEquipmentScene.MastFamily || family == ExistingEquipmentScene.BellFamily) && Refusal(operations) != null;
+        internal static bool RefusedEquipment(FamilyId family, string operations) =>
+            (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
+        internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);
         // Why the inspector cannot edit the inspected object at all, or null: the object's own reason when no capability
         // edits it. The placement fields, the rotation fields and Enabled are then disabled with that reason.
         internal static string InspectorEditBlock(bool editable, string operations) => editable ? null : EditReason(operations);

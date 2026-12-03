@@ -186,8 +186,8 @@ namespace RailroaderScenePatcher {
         static SignGroups SignGroupsFor(IReadOnlyList<SceneObservation> entries) {
             if (ReferenceEquals(signsFrom, entries)) return signs;
             var groups = new SignGroups();
-            var markers = entries.Where(e => e.Family == SceneFamilies.TrackMarker).ToArray();
-            foreach (var group in entries.Where(e => e.Family == SceneObjectRules.Family && e.GroupPath == null)) {
+            var markers = entries.Where(e => e.FamilyId == FamilyId.TrackMarker).ToArray();
+            foreach (var group in entries.Where(e => e.FamilyId == FamilyId.SceneObject && e.GroupPath == null)) {
                 var below = group.Identity.Path + "/";
                 if (!markers.Any(e => e.Identity.Scene == group.Identity.Scene && e.Identity.Path.StartsWith(below, StringComparison.Ordinal))) continue;
                 if (group.Identity.Structure == SceneObjects.Structure) {
@@ -203,9 +203,9 @@ namespace RailroaderScenePatcher {
         }
         // Markers keep their own family and editing rules. For navigation they belong to the nearest movable sign group above them.
         internal static string GroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
-            GroupPathOf(entries == null || row?.Family != SceneFamilies.TrackMarker || row.GroupPath != null ? null : SignGroupsFor(entries), row);
+            GroupPathOf(entries == null || row?.FamilyId != FamilyId.TrackMarker || row.GroupPath != null ? null : SignGroupsFor(entries), row);
         static string GroupPathOf(SignGroups groups, SceneObservation row) {
-            if (groups == null || row?.Family != SceneFamilies.TrackMarker || row.GroupPath != null || row.SeparatePart) return row?.GroupPath;
+            if (groups == null || row?.FamilyId != FamilyId.TrackMarker || row.GroupPath != null || row.SeparatePart) return row?.GroupPath;
             for (var path = Parent(row.Identity.Path); path != null; path = Parent(path))
                 if (groups.Movable.Contains(new ScenePath(row.Identity.Scene, path))) return path;
             return null;
@@ -239,14 +239,14 @@ namespace RailroaderScenePatcher {
         static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
         // A starter placement marker and a track span stand at their resolved track point; their scene object's own
         // position is not where they act (SceneInventory: FocusTarget).
-        static bool UsesTrackPoint(string family) => family == StarterPlacements.Family || family == FocusTarget.Span;
+        static bool UsesTrackPoint(FamilyId family) => family == FamilyId.StarterPlacement || family == FamilyId.TrackSpan;
         // Where an object stands, as map x/z: its track point when it uses one, else where the world shows it (a
         // group with its parts), else its observed position.
         static double[] Measure(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
             if (measured.TryGetValue(e, out var known)) return known;
             double[] result = null;
-            if (trackPoint != null && UsesTrackPoint(e.Family)) {
+            if (trackPoint != null && UsesTrackPoint(e.FamilyId)) {
                 try {
                     var point = trackPoint(e);
                     if (point != null && point.Length >= 2 && Finite(point[0], point[1])) result = new[] { point[0], point[1] };
@@ -446,7 +446,7 @@ namespace RailroaderScenePatcher {
             }
             foreach (var u in b.Units) {
                 // A group that holds matching parts but does not match itself is shown dimmed, only to hold them.
-                if (!u.Node.Context && u.Row != null && u.Node.Children.Count != 0 && u.Row.GroupPath == null && u.Row.HolderPath == null && SceneObjectRules.InFamilies(u.Row.Family)
+                if (!u.Node.Context && u.Row != null && u.Node.Children.Count != 0 && u.Row.GroupPath == null && u.Row.HolderPath == null && u.Row.FamilyId.IsSceneObjectGroup()
                     && !u.Row.MatchesItself(b.Search) && !MatchesGrouping(u.Row, b.Search, b.TrackPoint)) { u.Node.Context = true; u.Node.Count--; }
                 u.Node.Children.Sort((x, y) => { var by = OutlineTree.NaturalComparer.Instance.Compare(x.Label, y.Label); return by != 0 ? by : StringComparer.Ordinal.Compare(x.Row.Identity.Path, y.Row.Identity.Path); });
             }
@@ -493,7 +493,7 @@ namespace RailroaderScenePatcher {
             // A group says that it is a group of scene objects, and a part names its group: the same in both views.
             var groupPath = GroupPathOf(result?.Signs, item);
             if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
-            else if (item.Family == SceneObjectRules.Family) {
+            else if (item.FamilyId == FamilyId.SceneObject) {
                 // A group the outliner lists under Rail bridges stands at a rail bridge, as one the edits treat as a rail bridge does.
                 var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Subcategory) == SceneObjectCategories.RailBridges;
                 lines.Add(CommandBand.GroupLine(CommandBand.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));

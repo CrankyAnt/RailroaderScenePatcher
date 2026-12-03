@@ -135,6 +135,7 @@ namespace RailroaderScenePatcher.Core {
         // Presentation metadata only. The identity path remains unchanged and searchable.
         public string DisplayName { get; }
         public string Family { get; }
+        public FamilyId FamilyId { get; }
         public bool Active { get; }
         public IReadOnlyList<double> Position { get; }
         public IReadOnlyList<double> Rotation { get; }
@@ -267,7 +268,7 @@ namespace RailroaderScenePatcher.Core {
             }
             Notes = Array.AsReadOnly(noted);
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
-            Identity = identity ?? throw new ArgumentNullException(nameof(identity)); Family = family; Active = active;
+            Identity = identity ?? throw new ArgumentNullException(nameof(identity)); Family = family; FamilyId = SceneFamilies.Parse(family); Active = active;
             DisplayName = displayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
             Position = Array.AsReadOnly(position.ToArray()); Rotation = Array.AsReadOnly(rotation.ToArray());
             Bindings = Array.AsReadOnly(bindings.ToArray()); Dependencies = Array.AsReadOnly(dependencies.ToArray());

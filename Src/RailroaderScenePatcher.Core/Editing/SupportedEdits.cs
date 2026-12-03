@@ -59,7 +59,8 @@ namespace RailroaderScenePatcher {
         // Whether the object holds a track binding: a track marker or a milepost, whose binding is optional, or a crossing
         // pad, whose binding is required. Only these have the track binding edit and the Track binding section, also
         // when the patcher refuses them; every other object has neither.
-        internal static bool HoldsBinding(string family) => family == SceneFamilies.TrackMarker || family == "Milepost" || family == "Crossing pad marker";
+        internal static bool HoldsBinding(FamilyId family) => family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad;
+        internal static bool HoldsBinding(string family) => HoldsBinding(SceneFamilies.Parse(family));
         // Whether the object's activity follows its track group, by its binding lines.
         internal static bool FollowsGroup(SceneObservation entry) => entry != null && entry.Bindings.Any(b => b.IndexOf("follows track group", StringComparison.OrdinalIgnoreCase) >= 0 || b.IndexOf("targetActiveFollowsTrackGroup=True", StringComparison.OrdinalIgnoreCase) >= 0);
         // Whether the object holds the construction-segment relationship: the Ela construction controller, or a rail
@@ -104,7 +105,7 @@ namespace RailroaderScenePatcher {
                 edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
             }
             // An object that holds a track binding: its own reason when the patcher does not edit it, as for every other edit.
-            if (HoldsBinding(entry.Family)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? CommandBand.EditReason(entry.Operations)));
+            if (HoldsBinding(entry.FamilyId)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? CommandBand.EditReason(entry.Operations)));
             if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
             if (EditsBinding(structure))
                 edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : EditReasons.Replacement)));
@@ -113,7 +114,7 @@ namespace RailroaderScenePatcher {
             return InScene(edits, live);
         }
         internal static bool ListsDuplicate(SceneObservation entry) =>
-            entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingController;
+            entry.FamilyId == FamilyId.CrossingMast || entry.FamilyId == FamilyId.CrossingController;
         static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live live) => live?.Present == false
             ? edits.Select(edit => new Edit(edit.Key, edit.Name, EditReasons.Scene)).ToArray() : edits;
         // The reason of one edit, or null when it is available or not offered.
