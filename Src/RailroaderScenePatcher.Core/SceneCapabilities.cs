@@ -9,35 +9,14 @@ namespace RailroaderScenePatcher.Core {
     // The scene of one load, assembled from independent capabilities. Each resolved object is operated on by
     // the capability that resolved it. A capability that is incompatible with the running game build fails
     // only the modifications that name its structure; unrelated supported work stays available.
-    // A scene that can tell, without searching, whether an object resolved earlier is still the object of its identity.
-    public interface ITargetLiveness {
-        bool IsLive(object target, TargetIdentity identity);
-    }
-    public sealed class SceneCapabilities : SceneTargetHandler, IModObjectPartScene, ITargetKeyScene, IInspectionScene, ITrackPoseScene, ITrackPointLookup, ITargetLiveness, ITargetedInspectionScene, IMapPatchContext, IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities, IDisposable {
+    public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, IDisposable {
         // Supplied by the host: what builds and removes mod objects. Without it no mod object is built.
         public IModObjectScene ModObjectWorld { get; set; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) =>
-            (ModObjectWorld ?? throw new InvalidOperationException(ModObjects.Unavailable)).Build(identity, source, placement, markerId);
-        // The scene markers below a source and the build that gives each its own marker ID, from what builds mod objects.
-        public IReadOnlyList<object> PartMarkers(object source) => (ModObjectWorld as IModObjectPartScene)?.PartMarkers(source) ?? Array.Empty<object>();
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
-            (ModObjectWorld as IModObjectPartScene ?? throw new InvalidOperationException(ModObjects.Unavailable)).Build(identity, source, placement, markerId, partMarkerIds);
-        // The model and build of objects, from what builds mod objects; without it no mod object has a fallback source.
-        public string BuildOf(object source) => (ModObjectWorld as IModObjectSources)?.BuildOf(source);
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
-            (ModObjectWorld as IModObjectSources)?.Identical(source, build) ?? Array.Empty<SourceInstance>();
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) =>
-            (ModObjectWorld as IModObjectSources)?.Instances(source) ?? Array.Empty<SourceInstance>();
-        public void Name(object modObject, string name) => (ModObjectWorld as IModObjectNames ?? throw new InvalidOperationException(ModObjects.NamesUnavailable)).Name(modObject, name);
-        public string NameOf(object modObject) => (ModObjectWorld as IModObjectNames)?.NameOf(modObject);
+        internal override IModObjectScene ModObjectBuilder => ModObjectWorld;
         // Supplied by the host: the priorities of spawn points. Without it no spawn point is duplicated.
         public ISpawnPointPriorities SpawnPriorities { get; set; }
-        ISpawnPointPriorities Priorities => SpawnPriorities ?? throw new InvalidOperationException(SpawnPointCopies.Unavailable);
-        public IReadOnlyList<int> MapPriorities(string scene) => Priorities.MapPriorities(scene);
-        public int Priority(object spawnPoint) => Priorities.Priority(spawnPoint);
-        public void SetPriority(object spawnPoint, int priority) => Priorities.SetPriority(spawnPoint, priority);
         // The capability that resolved the object lets go of it first, so it keeps nothing for an object that is gone.
-        public void Remove(object modObject) {
+        internal void RemoveModObject(object modObject) {
             Release(modObject);
             ModObjectWorld?.Remove(modObject);
         }
@@ -58,7 +37,7 @@ namespace RailroaderScenePatcher.Core {
         public Func<object, TargetIdentity, bool> Live { get; set; }
         public override bool HasLiveness => true;
         public override bool IsLive(object target, TargetIdentity identity) { return Live != null && target != null && Live(target, identity); }
-        // Supplied by the host: an object's key as the game gave it (ITargetKeyScene). Without it no keyed target matches.
+        // Supplied by the host: an object's key as the game gave it. Without it no keyed target matches.
         public Func<object, TargetKey> Keys { get; set; }
         public override bool SupportsTargetKeys => true;
         // The placeholder of a capability whose game functions are missing matches any key, so a keyed target of it
@@ -85,8 +64,6 @@ namespace RailroaderScenePatcher.Core {
         public ITrackPoseScene Tracks { get; set; }
         // The game's lookup from a map position to the track; without one no track is found.
         public ITrackPointLookup TrackLookup { get; set; }
-        public TrackLocation TrackAt(double[] position) => TrackLookup?.TrackAt(position);
-        public TrackPose TrackPose(TrackAnchor anchor) => (Tracks ?? throw new InvalidOperationException("Track-following placement is unavailable: the track graph is not available")).TrackPose(anchor);
         public void Add(IScene capability) { capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability))); }
         internal SceneTargetHandler MastCapability => capabilities.OfType<SceneTargetHandler>().FirstOrDefault(capability => capability.HandlesMasts);
         // Records a capability whose required game functions are missing. Targets naming its structure fail with the reason.

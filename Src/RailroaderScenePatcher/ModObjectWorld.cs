@@ -24,8 +24,12 @@ namespace RailroaderScenePatcher {
     // or beside the identical instance that stands in for a missing original. The inventory and the capability of its
     // family then find it at that path like any object of the map. The scene asset is never
     // changed: the copy lives until its scene unloads or its modification leaves, and each load builds it again.
-    internal sealed class ModObjectWorld : IModObjectScene, IModObjectSources, IModObjectNames, IModObjectPartScene, IModObjectPadScene, IModObjectMastScene {
+    internal sealed class ModObjectWorld : ModObjectHost {
         internal CrossingPadWorld PadWorld { get; set; }
+        public override bool SupportsSources => true;
+        public override bool SupportsPads => true;
+        public override bool SupportsMasts => true;
+        public override bool SupportsNames => true;
         // The mod objects that stand now. Unity reports a destroyed object as null, so an unloaded world leaves none.
         static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
         static readonly HashSet<GameObject> bridgeCopies = new HashSet<GameObject>();
@@ -45,7 +49,7 @@ namespace RailroaderScenePatcher {
         internal static string PathName(Transform t) => pathNames.Count != 0 && pathNames.TryGetValue(t.gameObject, out var name) ? name : t.name;
         // Gives a mod object this patcher built its object name in the game, or with null its path name again. The game's
         // teleport command reads the object name; the patcher keeps finding the object by its path.
-        public void Name(object modObject, string name) {
+        public override void Name(object modObject, string name) {
             var made = modObject as GameObject;
             if (made == null || !standing.Contains(made)) throw new InvalidOperationException("This object is not a mod object of this patcher.");
             pathNames.Keys.Where(go => go == null).ToList().ForEach(go => pathNames.Remove(go));
@@ -54,7 +58,7 @@ namespace RailroaderScenePatcher {
             else { pathNames[made] = pathName; made.name = name; }
             NativeSceneObjects.Invalidate();
         }
-        public string NameOf(object modObject) => (modObject as GameObject)?.name;
+        public override string NameOf(object modObject) => (modObject as GameObject)?.name;
         // A copy is made below an inactive holder, so none of its components starts before the copy has its name and
         // stands at its placement.
         static GameObject holder;
@@ -68,7 +72,7 @@ namespace RailroaderScenePatcher {
         }
         static float Checked(double value) => Math.Abs(value) <= Single.MaxValue && !Double.IsNaN(value) ? (float)value : throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
 
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
         // The crossing pads below a crossing, in hierarchy order: the scene markers a copy of the crossing holds. A pad
         // in something a mod added to the crossing is not among them, as the copy does not hold it. The crossing is a
         // crossing controller's object or the crossing object of a crossing without signals; no other source that can
@@ -76,8 +80,8 @@ namespace RailroaderScenePatcher {
         static List<TrackMarker> Pads(GameObject crossing) =>
             crossing.GetComponentsInChildren<TrackMarker>(true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
         static bool IsPad(TrackMarker marker) => marker.GetComponent<TrackCurveMeshBuilder>() != null;
-        public IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
-        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
+        public override IReadOnlyList<object> PartMarkers(object source) => source is GameObject go && go != null ? Pads(go).Select(m => (object)m.gameObject).ToArray() : Array.Empty<object>();
+        public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
             var root = ((GameObject)crossing).transform;
             var relative = Quaternion.Inverse(root.rotation) * (((GameObject)pad).transform.position - root.position);
             var rotation = CopyRotation(placement);
@@ -86,11 +90,11 @@ namespace RailroaderScenePatcher {
         }
         static Quaternion CopyRotation(Placement placement) =>
             new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
-        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+        public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
             Build(identity, source, placement, id, null, null, location);
-        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
+        public override object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
-        public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() {
+        public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() {
             var controllers = Resources.FindObjectsOfTypeAll<GradeCrossingController>()
                 .Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded)
                 .Select(c => c.gameObject).Distinct()
@@ -105,7 +109,7 @@ namespace RailroaderScenePatcher {
                 }
             }
         }
-        public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+        public override object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
             var from = source as GameObject;
             var controller = destination as GameObject;
             if (controller == null || controller.GetComponents<GradeCrossingController>().Length != 1)
@@ -146,7 +150,7 @@ namespace RailroaderScenePatcher {
                 throw;
             }
         }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
             Build(identity, source, placement, markerId, partMarkerIds, null);
         object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations, TrackLocation padLocation = null) {
             var from = source as GameObject;
@@ -235,7 +239,7 @@ namespace RailroaderScenePatcher {
         // names of their places. Below a prop instance nothing is read: the game loads that model itself, named by the
         // prop instance's identifier. The signature starts with its version and the number of objects it read, so
         // Identical passes over every object of another size without reading it.
-        public string BuildOf(object source) {
+        public override string BuildOf(object source) {
             var from = source as GameObject;
             if (from == null) return null;
             try {
@@ -299,14 +303,14 @@ namespace RailroaderScenePatcher {
         }
         // The loaded objects of the source's scene with its component and the build, in the fixed order: by hierarchy
         // path in ordinal order, then by sibling index. Mod objects and what stands below them are not listed.
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) {
+        public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) {
             if (source == null || build == null || !build.StartsWith(BuildVersion, StringComparison.Ordinal)) return Array.Empty<SourceInstance>();
             var sizeText = build.Substring(BuildVersion.Length).Split(':')[0];
             if (!Int32.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var size)) return Array.Empty<SourceInstance>();
             return Loaded(source, (go, objects) => objects == size && BuildOf(go) == build);
         }
         // Every loaded object of the source's scene with its component, whatever its build, in the same fixed order.
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => source == null ? Array.Empty<SourceInstance>() : Loaded(source, (go, objects) => true);
+        public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => source == null ? Array.Empty<SourceInstance>() : Loaded(source, (go, objects) => true);
         IReadOnlyList<SourceInstance> Loaded(TargetIdentity source, Func<GameObject, int, bool> keep) {
             var found = new List<KeyValuePair<Transform, string>>();
             var component = SceneryAccess.ResolveComponentType(source.Component);
@@ -533,7 +537,7 @@ namespace RailroaderScenePatcher {
             if (!made.activeSelf) made.SetActive(true);
         }
 
-        public void Remove(object modObject) {
+        public override void Remove(object modObject) {
             var made = modObject as GameObject;
             standing.Remove(made);
             bridgeCopies.Remove(made);

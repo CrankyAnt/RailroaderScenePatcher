@@ -45,7 +45,7 @@ static class ModObjectMarkerTests {
     // Removing it disables it, which removes every registration under its id.
     // It knows the model and build of the markers, so a mod object whose original is missing is built from the first
     // identical one, in the order of Loaded.
-    sealed class Builder : IModObjectScene, IModObjectSources {
+    sealed class Builder : ModObjectHost {
         readonly FakeMarkerWorld world;
         public readonly List<string> BuiltWith = new List<string>();
         public readonly List<object> BuiltFrom = new List<object>();
@@ -53,12 +53,13 @@ static class ModObjectMarkerTests {
         public readonly List<KeyValuePair<string, FakeMarker>> Loaded = new List<KeyValuePair<string, FakeMarker>>();
         // A host that copies the origin flag, which ModObjects.NotCopied forbids.
         public bool KeepsOrigin;
-        public string BuildOf(object source) => source is FakeMarker m && Builds.TryGetValue(m, out var build) ? build : null;
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
+        public override bool SupportsSources => true;
+        public override string BuildOf(object source) => source is FakeMarker m && Builds.TryGetValue(m, out var build) ? build : null;
+        public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
             Loaded.Where(p => BuildOf(p.Value) == build).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
+        public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
         public Builder(FakeMarkerWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeMarker)source;
             BuiltWith.Add(markerId); BuiltFrom.Add(source);
@@ -76,7 +77,7 @@ static class ModObjectMarkerTests {
             world.Relative(made);
             return made;
         }
-        public void Remove(object modObject) {
+        public override void Remove(object modObject) {
             var made = (FakeMarker)modObject;
             world.SetActive(made, false);
             foreach (var pair in world.Objects.Where(p => p.Value.Contains(made)).ToArray()) world.Objects.Remove(pair.Key);

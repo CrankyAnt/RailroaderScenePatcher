@@ -147,22 +147,23 @@ static class CrossingObjectMoveTests {
     }
     // Builds a duplicated crossing as the native world does: a copy of the crossing object with its crossbucks and pads,
     // each pad with the marker ID and track binding written when the crossing is placed.
-    sealed class Builder : IModObjectScene, IModObjectPartScene, IModObjectPadScene, ITrackPointLookup {
+    sealed class Builder : ModObjectHost, ITrackPointLookup {
         readonly Tree tree;
         public Builder(Tree tree) { this.tree = tree; }
+        public override bool SupportsPads => true;
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
-        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
-        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+        public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
+        public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
             throw new NotSupportedException();
-        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) {
+        public override object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) {
             var copy = (Node)Build(identity, source, placement, null, ids);
             var pads = copy.Kids.Where(k => k.Pad).ToList();
             for (var i = 0; i < pads.Count; i++) pads[i].Binding = locations[i].Segment + "/" + locations[i].End + "/" + locations[i].Distance;
             return copy;
         }
-        public IReadOnlyList<object> PartMarkers(object source) => source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, new string[0]);
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
+        public override IReadOnlyList<object> PartMarkers(object source) => source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, new string[0]);
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
             var from = (Node)source;
             if (tree.All.Any(n => n.Path == identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             Node Copy(Node n) {
@@ -176,7 +177,7 @@ static class CrossingObjectMoveTests {
             tree.Roots.Add(copy);
             return copy;
         }
-        public void Remove(object modObject) => tree.Roots.Remove((Node)modObject);
+        public override void Remove(object modObject) => tree.Roots.Remove((Node)modObject);
     }
     // The marker IDs a duplicated crossing's pads take: any ID the pads of the tree leave free.
     sealed class PadIds : SceneTargetHandler {

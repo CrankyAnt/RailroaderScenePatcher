@@ -82,12 +82,6 @@ namespace RailroaderScenePatcher.Core {
         public string MarkerId { get; }
         public double[] MapPosition { get; }
     }
-    // A scene that supplies the key of a resolved object. A scene without it matches no keyed target.
-    public interface ITargetKeyScene {
-        // The object's marker ID and map x/z as the game gave them, unchanged by any modification since; null when
-        // they cannot be read.
-        TargetKey KeyOf(object target);
-    }
     // The key of a target whose hierarchy path and component another loaded object shares.
     public enum TargetKeyKind { MarkerId, PadMarkerId, MapPosition }
     public static class TargetKeys {
@@ -185,11 +179,6 @@ namespace RailroaderScenePatcher.Core {
         public bool LeavesActivity { get; private set; }
         public ObjectState LeavingActivity() => new ObjectState(Placement, Active, Marker, Coverage, Starter, CrossingBell) { LeavesActivity = true, Segments = Segments, MarkerId = MarkerId, PadLength = PadLength };
     }
-    // A map context that holds map patches, as the native map editor's does while it edits a map patch. In a save a map
-    // patch is never in the map context.
-    public interface IMapPatchContext {
-        IEnumerable<string> MapPatchIds { get; }
-    }
     // Whether a scene patch file's scene target map lets it apply in the map context, shared by the engine and scene patch
     // editing.
     public static class SceneTargetMapCheck {
@@ -199,7 +188,7 @@ namespace RailroaderScenePatcher.Core {
         public const string EditorDefaultMap = "rr/editor-default-map";
         // The maps a scene patch file can name in the scene's map context: its map IDs without the map patches.
         public static string[] Valid(IScene scene) {
-            var patches = scene is IMapPatchContext context ? (context.MapPatchIds ?? Enumerable.Empty<string>()).ToArray() : new string[0];
+            var patches = scene is SceneTargetHandler context ? (context.MapPatchIds ?? Enumerable.Empty<string>()).ToArray() : new string[0];
             return scene.MapIds.Where(id => !patches.Contains(id, StringComparer.Ordinal)).ToArray();
         }
         // Why a scene patch file naming mapId does not apply in the scene's map context, or null. A map patch in the native
@@ -207,7 +196,7 @@ namespace RailroaderScenePatcher.Core {
         public static string Problem(IScene scene, string mapId) {
             var maps = scene.MapIds.ToArray();
             if (!maps.Contains(mapId, StringComparer.Ordinal)) return Mismatch;
-            if (scene is IMapPatchContext context && (context.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
+            if (scene is SceneTargetHandler context && (context.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
                 return mapId + " is a map patch. The scene patch file wasn't applied; bottom map layer: "
                     + PatchEditingSession.SceneTargetMapFor(maps) + ". " + WindowGuidance.UseBottomLayer;
             return null;
@@ -749,7 +738,9 @@ namespace RailroaderScenePatcher.Core {
         }
         // Builds the mod object of a modification from its source. The source resolves exactly, as a target does.
         internal object Build(Modification parsed, string scenePatchFileKey) {
-            if (!(scene is IModObjectScene builder)) throw new InvalidOperationException(ModObjects.Unavailable);
+            var builder = ModObjects.Scene(scene);
+            if (builder == null) throw new InvalidOperationException(ModObjects.Unavailable);
+            var host = builder as ModObjectHost;
             var sources = Matches(parsed.Source);
             var unresolved = UnresolvedTarget(sources);
             var source = unresolved == null ? sources[0] : null;
@@ -758,9 +749,9 @@ namespace RailroaderScenePatcher.Core {
             // instance with the same model and build, in the scene's fixed order. An ambiguous original does not.
             // A duplicated spawn point takes the first loaded map spawn point in that order, whatever its build and
             // with or without the source's build in the file. No mod object stands in for another one's original.
-            if (unresolved == TargetMissing && scene is IModObjectSources identical) {
-                var candidates = parsed.Identity.Structure == SpawnPoints.Structure ? identical.Instances(parsed.Source)
-                    : parsed.SourceBuild != null ? identical.Identical(parsed.Source, parsed.SourceBuild) : null;
+            if (unresolved == TargetMissing && host != null && host.SupportsSources) {
+                var candidates = parsed.Identity.Structure == SpawnPoints.Structure ? host.Instances(parsed.Source)
+                    : parsed.SourceBuild != null ? host.Identical(parsed.Source, parsed.SourceBuild) : null;
                 instead = candidates?.FirstOrDefault(i => i?.Handle != null && !ModObjects.Within(i.Path) && !IsBuilt(i.Handle));
             }
             if (source == null && instead == null) throw new InvalidOperationException(unresolved == TargetMissing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous);
@@ -776,8 +767,7 @@ namespace RailroaderScenePatcher.Core {
             // original, or beside the identical instance in that instance's parent; a part's copy beside the group of
             // that part. No parent is created.
             // Each scene marker below the mod object, a pad of a duplicated crossing, takes a marker ID of its own too.
-            var partScene = scene as IModObjectPartScene;
-            var partSources = partScene?.PartMarkers(source ?? instead.Handle) ?? Array.Empty<object>();
+            var partSources = host?.PartMarkers(source ?? instead.Handle) ?? Array.Empty<object>();
             if (partSources.Count != parsed.PartMarkerIds.Length) throw new InvalidPatchDefinitionException(ModObjects.PartMarkerIdCount(partSources.Count, parsed.PartMarkerIds.Length));
             for (var i = 0; i < partSources.Count; i++) {
                 var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, partSources[i], parsed.PartMarkerIds[i], out var windowReason);
@@ -804,7 +794,7 @@ namespace RailroaderScenePatcher.Core {
                 var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
                 built = pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations);
             } else if (partSources.Count != 0) {
-                built = partScene.Build(target, template, placement, markerId, parsed.PartMarkerIds);
+                built = host.Build(target, template, placement, markerId, parsed.PartMarkerIds);
             } else {
                 built = builder.Build(target, template, placement, markerId);
             }
@@ -846,7 +836,8 @@ namespace RailroaderScenePatcher.Core {
         // point, and its teleport name as its object name. Its radius stays its source's.
         void Prepare(Modification parsed, object built, object source) {
             if (parsed.Identity.Structure != SpawnPoints.Structure) return;
-            if (!(scene is ISpawnPointPriorities priorities)) throw new InvalidOperationException(SpawnPointCopies.Unavailable);
+            var priorities = scene as ISpawnPointPriorities ?? (scene as SceneCapabilities)?.SpawnPriorities;
+            if (priorities == null) throw new InvalidOperationException(SpawnPointCopies.Unavailable);
             var priority = SpawnPointCopies.Priority(priorities.MapPriorities(parsed.Identity.Scene), priorities.Priority(source));
             priorities.SetPriority(built, priority);
             if (priorities.Priority(built) != priority) throw new InvalidOperationException("The priority of the duplicated spawn point did not verify.");
@@ -854,7 +845,8 @@ namespace RailroaderScenePatcher.Core {
         }
         // Gives a mod object its object name in the game, or with null its mark name, and checks it.
         internal void Name(object modObject, string name) {
-            if (!(scene is IModObjectNames names)) throw new InvalidOperationException(ModObjects.NamesUnavailable);
+            var names = ModObjects.Host(scene);
+            if (names == null || !names.SupportsNames) throw new InvalidOperationException(ModObjects.NamesUnavailable);
             names.Name(modObject, name);
             if (name != null && names.NameOf(modObject) != name) throw new InvalidOperationException("The object name of the mod object did not verify.");
         }
@@ -870,7 +862,8 @@ namespace RailroaderScenePatcher.Core {
         // Removes a mod object and everything this engine keeps for it and for the objects resolved below it.
         internal void RemoveModObject(string scenePatchFileKey, string id, object modObject) {
             var path = identities.TryGetValue(modObject, out var known) ? ModObjects.Canonical(known.Path) : null;
-            (scene as IModObjectScene)?.Remove(modObject);
+            if (scene is SceneCapabilities capabilities) capabilities.RemoveModObject(modObject);
+            else ModObjects.Scene(scene)?.Remove(modObject);
             awaitingRemoval.Remove(modObject);
             BuiltFor(scenePatchFileKey).Remove(id);
             mastCopies.Remove(modObject);
@@ -916,7 +909,7 @@ namespace RailroaderScenePatcher.Core {
             }
             if (!identity.Keyed) return scene.Resolve(identity);
             // A key picks among the objects at the path and component: exactly, never the nearest.
-            var keys = scene as ITargetKeyScene;
+            var keys = scene is SceneTargetHandler keyed && keyed.SupportsTargetKeys ? keyed : null;
             return (scene.Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && keys != null && TargetKeys.Matches(identity, keys.KeyOf(o))).ToArray();
         }
         // The refusals of a target that does not match exactly one object of the loaded scene.
@@ -1085,7 +1078,8 @@ namespace RailroaderScenePatcher.Core {
         internal ObjectState Evaluate(ObjectState state) {
             var following = state?.Placement?.Following;
             if (following == null) return state;
-            if (!(scene is ITrackPoseScene tracks)) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
+            var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+            if (tracks == null) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
             var evaluated = new ObjectState(following.Evaluate(tracks.TrackPose(following.Anchor)), state.Active, state.Marker, state.Coverage, state.Starter, state.CrossingBell).WithSegments(state.Segments).WithMarkerId(state.MarkerId).WithPadLength(state.PadLength);
             return state.LeavesActivity ? evaluated.LeavingActivity() : evaluated;
         }

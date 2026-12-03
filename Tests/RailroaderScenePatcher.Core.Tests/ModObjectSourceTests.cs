@@ -29,24 +29,25 @@ static class ModObjectSourceTests {
 
     // What builds mod objects in the controlled group world and knows the model and build of its objects. The identical
     // instances come in the order of the list, which is the scene's fixed order.
-    sealed class Builder : IModObjectScene, IModObjectSources {
+    sealed class Builder : ModObjectHost {
         readonly FakeGroupWorld world;
         public readonly List<KeyValuePair<string, FakeGroup>> Loaded = new List<KeyValuePair<string, FakeGroup>>();
         public readonly Dictionary<FakeGroup, string> Builds = new Dictionary<FakeGroup, string>();
         public readonly List<object> BuiltFrom = new List<object>();
         public Builder(FakeGroupWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override bool SupportsSources => true;
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var made = new FakeGroup { Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone() };
             world.Objects[identity.Path] = new List<object> { made };
             BuiltFrom.Add(source);
             return made;
         }
-        public void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); }
-        public string BuildOf(object source) => source is FakeGroup group && Builds.TryGetValue(group, out var build) ? build : null;
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
+        public override void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); }
+        public override string BuildOf(object source) => source is FakeGroup group && Builds.TryGetValue(group, out var build) ? build : null;
+        public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
             Loaded.Where(p => p.Value != null && BuildOf(p.Value) == build).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Where(p => p.Value != null).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
+        public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Where(p => p.Value != null).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
     }
     sealed class World {
         public readonly FakeGroupWorld Groups = new FakeGroupWorld();
@@ -211,10 +212,23 @@ static class ModObjectSourceTests {
 
     // The plain scene of the engine tests with objects below a station: a build copies the source and what stands below
     // it to the path the engine gives. Each station has a build; the identical instances come in the order of the list.
-    sealed class PartScene : Scene, IModObjectScene, IModObjectSources {
+    sealed class PartScene : Scene {
         public readonly List<string> Order = new List<string>();
         public readonly Dictionary<string, string> Builds = new Dictionary<string, string>(StringComparer.Ordinal);
         public int Made, Removes;
+        sealed class Host : ModObjectHost {
+            readonly PartScene owner;
+            public Host(PartScene owner) { this.owner = owner; }
+            public override bool SupportsSources => true;
+            public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => owner.Build(identity, source, placement, markerId);
+            public override void Remove(object modObject) => owner.Remove(modObject);
+            public override string BuildOf(object source) => owner.BuildOf(source);
+            public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => owner.Identical(source, build);
+            public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => owner.Instances(source);
+        }
+        readonly Host host;
+        public PartScene() { host = new Host(this); }
+        internal override IModObjectScene ModObjectBuilder => host;
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var from = Objects.Single(p => p.Value.Contains(source)).Key;

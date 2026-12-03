@@ -27,7 +27,7 @@ static class SharedPathTargetTests {
 
     // A scene whose adapter fake supplies each object's key as the game gave it: its marker ID, or null, and its map
     // x/z.
-    sealed class KeyedScene : Scene, ITargetKeyScene {
+    sealed class KeyedScene : Scene {
         public readonly Dictionary<object, TargetKey> Keys = new Dictionary<object, TargetKey>();
         public override bool SupportsTargetKeys => true;
         public override TargetKey KeyOf(object target) => Keys.TryGetValue(target, out var key) ? key : null;

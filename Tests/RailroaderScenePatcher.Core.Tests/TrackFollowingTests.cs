@@ -6,7 +6,7 @@ using System.Linq;
 using RailroaderScenePatcher.Core;
 
 // A controlled scene whose track segment locations and endpoints have native poses in map coordinates.
-class TrackScene : Scene, ITrackPoseScene, ITargetLiveness {
+class TrackScene : Scene, ITrackPoseScene {
     // Whether a target resolved earlier is still the object of its identity, answered without searching the scene.
     public Func<object, TargetIdentity, bool> Live;
     public override bool HasLiveness => true;

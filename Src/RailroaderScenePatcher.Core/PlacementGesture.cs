@@ -81,8 +81,8 @@ namespace RailroaderScenePatcher.Core {
         // target alone, so a drag reads the scene in proportion to its target and not to the scene. A scene that
         // cannot is discovered and compared in full.
         InspectedTarget Observed() {
-            if (scene is ITargetedInspectionScene targeted) {
-                var observed = targeted.Observe(target, identity);
+            if (scene is ITargetedInspectionScene || scene is SceneCapabilities) {
+                var observed = scene is ITargetedInspectionScene targeted ? targeted.Observe(target, identity) : ((SceneCapabilities)scene).Observe(target, identity);
                 if (observed == null || !ReferenceEquals(observed.Handle, target) || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path || observed.Identity.Component != identity.Component)
                     throw new InvalidOperationException("The gizmo target is no longer observed");
                 return new InspectedTarget(maps, observed);

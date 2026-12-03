@@ -18,55 +18,48 @@ namespace RailroaderScenePatcher.Core {
         // Removes a mod object this scene built, with everything below it.
         void Remove(object modObject);
     }
-    // A scene that knows the model and build of its objects, so a mod object whose original is missing can be built from
-    // an identical instance (ADR 0008).
-    public interface IModObjectSources {
-        // The signature of the object's model and build, or null when the scene cannot compute it for this object.
-        string BuildOf(object source);
-        // The loaded objects in the source's scene with the source's component whose model and build equal the build, in
-        // the scene's fixed order: by hierarchy path in ordinal order, then by sibling index. Never ordered by distance.
-        // Mod objects are not listed.
-        IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build);
-        // Every loaded object in the source's scene with the source's component, whatever its build, in the same fixed
-        // order. Mod objects are not listed. A duplicated spawn point whose original is missing takes the first of them.
-        IReadOnlyList<SourceInstance> Instances(TargetIdentity source);
-    }
-    // A scene whose mod objects hold scene markers below them: the pads of a duplicated crossing. Each takes a marker
-    // ID of its own before it starts, as a mod object that is a scene marker does, so no pad of the source loses its
-    // registration.
-    public interface IModObjectPartScene {
-        // The scene markers below the source that a mod object made from it holds, in hierarchy order; never the
-        // source itself. Empty for a source without such markers.
-        IReadOnlyList<object> PartMarkers(object source);
-        // As IModObjectScene.Build. partMarkerIds gives each scene marker below the mod object its marker ID, in the
-        // order of PartMarkers; each starts without a track location.
-        object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds);
-    }
-    public interface IModObjectPadScene {
-        // The standalone copy starts with its own marker ID and binding before it registers.
-        object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location);
-        // The source pad's map position after placing the crossing at the proposed pose.
-        double[] PlacedPadPosition(object crossing, object pad, Placement placement);
-        // Locations and IDs correspond to the source pads in hierarchy order.
-        object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations);
-    }
-    public interface IModObjectMastScene {
-        IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers();
-        object BuildMast(TargetIdentity identity, object source, Placement placement, object destination);
+    // Deep base class for a host that builds and manages mod objects, providing virtual defaults for optional
+    // source-fallback, part-marker, crossing-pad, mast-controller, and teleport-name capabilities.
+    public abstract class ModObjectHost : IModObjectScene {
+        public abstract object Build(TargetIdentity identity, object source, Placement placement, string markerId);
+        public abstract void Remove(object modObject);
+
+        // Source model/build signatures and identical-instance lookup for missing originals (ADR 0008).
+        public virtual bool SupportsSources => false;
+        public virtual string BuildOf(object source) => null;
+        public virtual IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => Array.Empty<SourceInstance>();
+        public virtual IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Array.Empty<SourceInstance>();
+
+        // Scene markers below a source (such as crossing pads below a crossing) that receive their own marker IDs.
+        public virtual IReadOnlyList<object> PartMarkers(object source) => Array.Empty<object>();
+        public virtual object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+            throw new InvalidOperationException(ModObjects.Unavailable);
+
+        // Crossing pads and crossing copies built with bound track locations.
+        public virtual bool SupportsPads => false;
+        public virtual object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+            throw new InvalidOperationException(ModObjects.Unavailable);
+        public virtual double[] PlacedPadPosition(object crossing, object pad, Placement placement) =>
+            throw new InvalidOperationException(ModObjects.Unavailable);
+        public virtual object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
+            throw new InvalidOperationException(ModObjects.Unavailable);
+
+        // Crossing masts duplicated onto a destination crossing controller.
+        public virtual bool SupportsMasts => false;
+        public virtual IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
+            Array.Empty<(TargetIdentity, double[])>();
+        public virtual object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) =>
+            throw new InvalidOperationException(ModObjects.Unavailable);
+
+        // Custom object names in the game (such as a duplicated spawn point's teleport name).
+        public virtual bool SupportsNames => false;
+        public virtual void Name(object modObject, string name) => throw new InvalidOperationException(ModObjects.NamesUnavailable);
+        public virtual string NameOf(object modObject) => null;
     }
     // A crossing world that tells the mod objects among its controllers apart: a duplicated crossing starts without a
     // circuit and stands where its modification places it.
     public interface IModObjectCrossings {
         bool IsModObject(object controller);
-    }
-    // A scene that gives a mod object an object name of its own in the game: a duplicated spawn point's teleport name,
-    // by which the game's teleport command finds it. The identity of the mod object stays its target
-    // path, which ends with its mark: the scene keeps resolving the object, and the objects below it, by that path.
-    public interface IModObjectNames {
-        // Gives the mod object the object name, or with null the name its target path gives it.
-        void Name(object modObject, string name);
-        // The object name the mod object has in the game now.
-        string NameOf(object modObject);
     }
     // A loaded object that can stand in for a missing original, with the hierarchy path the log names it by.
     public sealed class SourceInstance {
@@ -113,11 +106,16 @@ namespace RailroaderScenePatcher.Core {
         internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
         internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
         internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
-        internal static IModObjectMastScene MastScene(IScene scene) =>
-            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectMastScene : scene as IModObjectMastScene;
+        internal static IModObjectScene Scene(IScene scene) =>
+            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld : scene as IModObjectScene ?? (scene as SceneTargetHandler)?.ModObjectBuilder;
+        internal static ModObjectHost Host(IScene scene) => Scene(scene) as ModObjectHost;
+        internal static ModObjectHost MastScene(IScene scene) {
+            var host = Host(scene);
+            return host != null && host.SupportsMasts ? host : null;
+        }
         // The inclusive range is exact. A centimetre for ties absorbs the measured 2.9 mm distance difference
         // from repeated float-based terrain hits while keeping visibly different distances distinct.
-        internal static IReadOnlyList<TargetIdentity> NearestMastControllers(IModObjectMastScene world, double[] at) {
+        internal static IReadOnlyList<TargetIdentity> NearestMastControllers(ModObjectHost world, double[] at) {
             const double limit = 100, tieTolerance = 0.01;
             var nearby = world.MastControllers()
                 .Select(candidate => (candidate.Identity, Distance: Math.Sqrt(candidate.Position.Zip(at, (x, y) => (x - y) * (x - y)).Sum())))
@@ -131,8 +129,10 @@ namespace RailroaderScenePatcher.Core {
         public const string PartTrackLocationsMember = "partTrackLocations";
         public const string PartTrackLocationsShape = "A crossing copy needs one track location for each of its pad marker IDs.";
         internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
-        internal static IModObjectPadScene PadScene(IScene scene) =>
-            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld as IModObjectPadScene : scene as IModObjectPadScene;
+        internal static ModObjectHost PadScene(IScene scene) {
+            var host = Host(scene);
+            return host != null && host.SupportsPads ? host : null;
+        }
         public const string PartMarkerIdsShape = "Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.";
         public const string PartMarkerIdsOnlyModObject = "Invalid modification: only a mod object can have partMarkerIds.";
         public static string PartMarkerIdCount(int pads, int ids) =>

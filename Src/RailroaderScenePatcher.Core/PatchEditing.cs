@@ -563,7 +563,8 @@ namespace RailroaderScenePatcher.Core {
             return value;
         }
         TrackPose TrackPose(TrackAnchor anchor) {
-            if (!(scene is ITrackPoseScene tracks)) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
+            var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+            if (tracks == null) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
             return tracks.TrackPose(anchor);
         }
         static JObject FixedJson(Placement placement) {
@@ -592,7 +593,7 @@ namespace RailroaderScenePatcher.Core {
         int reconciliations;
         object ReconcileTarget(TargetIdentity identity) {
             var key = identity.Text;
-            if (scene is ITargetLiveness liveness && reconciled.TryGetValue(key, out var known) && reconciliations - known.Value < ReconcileResolveInterval && liveness.IsLive(known.Key, identity)) return known.Key;
+            if (scene is SceneTargetHandler liveness && liveness.HasLiveness && reconciled.TryGetValue(key, out var known) && reconciliations - known.Value < ReconcileResolveInterval && liveness.IsLive(known.Key, identity)) return known.Key;
             reconciled.Remove(key);
             var resolved = engine.ResolveFresh(identity);
             reconciled[key] = new KeyValuePair<object, int>(resolved, reconciliations);

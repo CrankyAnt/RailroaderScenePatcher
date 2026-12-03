@@ -198,11 +198,12 @@ static class ExistingEquipmentTests {
             "The edited scene patch file still records the original destination controller");
     }
 
-    sealed class MastCopyWorld : IModObjectScene, IModObjectMastScene {
+    sealed class MastCopyWorld : ModObjectHost {
         internal const string OtherPath = "World/Large Scenery/Bryson/Other crossing";
         readonly Fixture fixture;
         internal readonly FakeGroup Other = new FakeGroup { Position = new double[] { 400, 10, 20 } };
         internal readonly Dictionary<string, FakePart> Copies = new Dictionary<string, FakePart>();
+        public override bool SupportsMasts => true;
         internal MastCopyWorld(Fixture fixture) {
             this.fixture = fixture;
             Other.Parts.Clear();
@@ -216,10 +217,10 @@ static class ExistingEquipmentTests {
             fixture.Scene.Add(new CrossingCoverageScene(crossings, Capability.Unchecked));
             fixture.Scene.ModObjectWorld = this;
         }
-        public IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
+        public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
             fixture.World.Objects.Select(pair => (new TargetIdentity(SceneName, pair.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure),
                 fixture.World.Observe(pair.Value[0]).Root.Placement.Position));
-        public object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+        public override object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
             var controller = (FakeGroup)destination;
             var origin = fixture.World.Observe(controller).Root.Placement.Position;
             var mast = controller.Add(new FakePart { Id = ModObjects.NameOf(identity.Path), Offset = placement.Position.Zip(origin, (x, y) => x - y).ToArray() });
@@ -227,8 +228,8 @@ static class ExistingEquipmentTests {
             Copies.Add(identity.Path, mast);
             return mast;
         }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("Expected a mast copy.");
-        public void Remove(object modObject) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("Expected a mast copy.");
+        public override void Remove(object modObject) {
             var mast = (FakePart)modObject;
             var path = Copies.Single(pair => pair.Value == mast).Key;
             mast.Group.Parts.Remove(mast);

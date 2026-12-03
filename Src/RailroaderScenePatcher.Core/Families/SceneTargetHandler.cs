@@ -27,6 +27,9 @@ namespace RailroaderScenePatcher.Core {
         public abstract void Apply(object target, ObjectState state);
         public abstract bool Restore(object target, object snapshot);
 
+        // Optional mod object builder hosted by a composite or test scene.
+        internal virtual IModObjectScene ModObjectBuilder => this as IModObjectScene;
+
         // Map patch context, liveness, and target keys (used by composite and test scenes).
         public virtual IEnumerable<string> MapPatchIds => Enumerable.Empty<string>();
         public virtual bool HasLiveness => false;

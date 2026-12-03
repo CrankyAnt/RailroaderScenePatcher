@@ -61,22 +61,23 @@ static class ModObjectCrossingTests {
     // Builds mod objects as the native world does. A crossing's copy holds a controller without circuits, so no span
     // of the source is evaluated or registered twice, and a copy of each pad of the source under the copy's own path,
     // with the marker ID given for it and the location written at Place when one applies.
-    sealed class Builder : IModObjectScene, IModObjectPartScene, IModObjectPadScene {
+    sealed class Builder : ModObjectHost {
         readonly World world;
         public readonly List<object> BuiltFrom = new List<object>();
         public readonly List<string> PartIds = new List<string>();
         public readonly List<string> StandaloneRegistrationsAtActivation = new List<string>();
         public Builder(World world) { this.world = world; }
-        public IReadOnlyList<object> PartMarkers(object source) =>
+        public override bool SupportsPads => true;
+        public override IReadOnlyList<object> PartMarkers(object source) =>
             !(source is FakeMarker) && world.PadsOf.TryGetValue(source, out var pads) ? pads.Select(p => (object)p.Value).ToArray() : Array.Empty<object>();
-        public double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
+        public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) {
             var index = world.PadsOf[crossing].FindIndex(p => ReferenceEquals(p.Value, pad));
             return new[] { placement.Position[0] + 4 * index, placement.Position[1], placement.Position[2] };
         }
-        public object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
+        public override object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
-        public object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
+        public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
             BuildStandalonePad(identity, source, placement, id, location);
         FakeMarker Pad(string path, string id, double[] position, TrackLocation location = null) {
             var pad = new FakeMarker { Id = id, Segment = location?.Segment, End = location?.End, Distance = location?.Distance ?? 0,
@@ -93,7 +94,7 @@ static class ModObjectCrossingTests {
             StandaloneRegistrationsAtActivation.Add(pad.Id + "|" + world.Own(pad));
             return pad;
         }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
             Build(identity, source, placement, markerId, partMarkerIds, null);
         object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations) {
             if (source is FakeMarker) return BuildStandalonePad(identity, source, placement, markerId, null);
@@ -122,7 +123,7 @@ static class ModObjectCrossingTests {
             world.PadsOf[made] = pads;
             return made;
         }
-        public void Remove(object modObject) {
+        public override void Remove(object modObject) {
             var pads = !(modObject is FakeMarker) && world.PadsOf.TryGetValue(modObject, out var held) ? held.Select(p => p.Value).ToList() : new List<FakeMarker>();
             if (modObject is FakeMarker pad) pads.Add(pad);
             foreach (var gone in pads) {

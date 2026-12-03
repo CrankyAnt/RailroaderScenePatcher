@@ -29,7 +29,7 @@ static class SpawnPointCopyTests {
     // The loaded map with its spawn points, and the host that builds copies as the native world does: a copy keeps the
     // source's fields, as Object.Instantiate copies them, and stands under its target path, by which the scene finds it
     // whatever its object name.
-    sealed class World : IModObjectScene, IModObjectSources, IModObjectNames, ISpawnPointPriorities {
+    sealed class World : ModObjectHost, ISpawnPointPriorities {
         public readonly FakeSpawnWorld Spawns = new FakeSpawnWorld();
         public readonly List<KeyValuePair<string, Spawn>> Loaded = new List<KeyValuePair<string, Spawn>>();
         public readonly Dictionary<Spawn, string> Marks = new Dictionary<Spawn, string>();
@@ -38,6 +38,8 @@ static class SpawnPointCopyTests {
         // A host that wrongly lists the copies it built first among the identical spawn points, under their object names.
         public bool ListsCopies;
         public bool RejectPriority, RejectRemoval;
+        public override bool SupportsSources => true;
+        public override bool SupportsNames => true;
         public World(IEnumerable<string> missing = null) {
             foreach (var path in MapSpawns.Except(missing ?? Enumerable.Empty<string>())) {
                 var spawn = new Spawn { Priority = PriorityOf(path), Radius = path == Alarka ? 7.5 : 3, Name = ModObjects.NameOf(path) };
@@ -50,7 +52,7 @@ static class SpawnPointCopyTests {
         }
         public Spawn At(string path) => Spawns.Objects.TryGetValue(path, out var found) && found.Count == 1 ? (Spawn)found[0] : null;
         public Spawn Copy => Marks.Keys.SingleOrDefault();
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (At(identity.Path) != null) throw new InvalidOperationException(ModObjects.Taken);
             var from = (Spawn)source;
             var made = new Spawn { Position = new[] { placement.Position[0] - Spawns.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(),
@@ -60,20 +62,20 @@ static class SpawnPointCopyTests {
             BuiltFrom.Add(source);
             return made;
         }
-        public void Remove(object modObject) {
+        public override void Remove(object modObject) {
             if (RejectRemoval) throw new InvalidOperationException("The mod object could not be removed");
             foreach (var pair in Spawns.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) Spawns.Objects.Remove(pair.Key);
             Marks.Remove((Spawn)modObject);
         }
         // Each map spawn point has a build of its own, as spawn points with different models or radii do.
-        public string BuildOf(object source) => source is Spawn spawn ? "v1:1:spawn-point-" + spawn.Name : null;
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => Instances().Where(i => BuildOf(i.Handle) == build).ToArray();
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Instances().ToArray();
+        public override string BuildOf(object source) => source is Spawn spawn ? "v1:1:spawn-point-" + spawn.Name : null;
+        public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => Instances().Where(i => BuildOf(i.Handle) == build).ToArray();
+        public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Instances().ToArray();
         IEnumerable<SourceInstance> Instances() =>
             (ListsCopies ? Marks.Keys.Select(c => new SourceInstance("World/POIs/" + c.Name, c)) : Enumerable.Empty<SourceInstance>())
                 .Concat(Loaded.Where(p => At(p.Key) != null).Select(p => new SourceInstance(p.Key, p.Value)));
-        public void Name(object modObject, string name) { var copy = (Spawn)modObject; copy.Name = name ?? Marks[copy]; }
-        public string NameOf(object modObject) => ((Spawn)modObject).Name;
+        public override void Name(object modObject, string name) { var copy = (Spawn)modObject; copy.Name = name ?? Marks[copy]; }
+        public override string NameOf(object modObject) => ((Spawn)modObject).Name;
         public IReadOnlyList<int> MapPriorities(string scene) => Loaded.Where(p => At(p.Key) != null).Select(p => p.Value.Priority).ToArray();
         public int Priority(object spawnPoint) => ((Spawn)spawnPoint).Priority;
         public void SetPriority(object spawnPoint, int priority) {

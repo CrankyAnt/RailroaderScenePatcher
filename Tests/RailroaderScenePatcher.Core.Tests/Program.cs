@@ -9,7 +9,7 @@ abstract class TestSceneBase : SceneTargetHandler {
     protected Capability capability = Capability.Unchecked;
     public override Capability Capability => capability;
 }
-class Scene : TestSceneBase, IInspectionScene, IMapPatchContext {
+class Scene : TestSceneBase, IInspectionScene {
     // The map patches in the map context, as while the native map editor edits a map patch.
     public string[] MapPatches = new string[0];
     public override IEnumerable<string> MapPatchIds => MapPatches;
