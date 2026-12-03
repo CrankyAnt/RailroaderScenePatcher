@@ -14,7 +14,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher {
     // A renderer-culler root whose descendants hold the bridge colliders and the construction controller's targets.
     // Generated trestles and the separate construction controller stay in place when the bridge moves.
-    internal sealed class BridgeWorld : IBridgeWorld {
+    internal sealed class BridgeWorld : ITargetWorld<BridgeObservation> {
         internal const string TrestleType = "AutoTrestle.AutoTrestle", SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
@@ -31,11 +31,12 @@ namespace RailroaderScenePatcher {
             if (identity.Component != BoardScene.CullerType) return Array.Empty<object>();
             return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(IsSupported).Cast<object>().ToArray();
         }
-        public void CheckPattern(object target) {
+        public void Preflight(object target) {
             var problem = PatternRefusal(target as GameObject);
             if (problem != null) throw new RefusalException(problem);
             SceneCoordinates.CheckedMap(((GameObject)target).transform.position);
         }
+        public string DisableRefusal(object target) => null;
         // Why the object does not conform to the supported bridge pattern, or null. Shared with the inventory.
         internal static Refusal PatternRefusal(GameObject bridge) {
             if (bridge == null || !IsSupported(bridge)) return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");

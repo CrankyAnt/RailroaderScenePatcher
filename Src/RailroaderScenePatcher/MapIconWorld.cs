@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher {
     // An icon registers with the map
     // in its OnEnable and leaves it in its OnDisable; the map draws it where its object stands. The rules live in Core's
     // StationMapIconScene.
-    internal sealed class MapIconWorld : IMapIconWorld, IDisableRefusal {
+    internal sealed class MapIconWorld : ITargetWorld<MapIconObservation> {
         internal MapIconWorld() {
             UiAccess.RequireMapIcons();
             if (!SceneCoordinates.Available) throw new InvalidOperationException("The floating origin is unavailable.");
@@ -20,9 +20,12 @@ namespace RailroaderScenePatcher {
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         static GameObject Icon(object target) => target as GameObject ?? throw new InvalidOperationException("The station map icon no longer exists.");
-        public IReadOnlyList<object> Find(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.StationIcon(g)).Cast<object>().ToArray();
-        public string Refusal(object target) => Problem(target as GameObject);
+        public IReadOnlyList<object> Resolve(TargetIdentity identity) =>
+            BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && NativeSceneObjects.StationIcon(g)).Cast<object>().ToArray();
+        public void Preflight(object target) {
+            var refusal = Problem(target as GameObject);
+            if (refusal != null) throw new InvalidOperationException(refusal);
+        }
         // Why a station map icon cannot be edited, or null. Shared with the inventory.
         internal static Refusal ProblemRefusal(GameObject go) {
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The station map icon's scene isn't loaded.");

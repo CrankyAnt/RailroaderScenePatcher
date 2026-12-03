@@ -118,29 +118,26 @@ static class StationMapIconTests {
     // stands in and whether that object is active.
     sealed class FakeIcon { public double[] Position = { 0, 0, 0 }, Rotation = { 0, 0, 0, 1 }; public bool Active = true, ParentActive = true; public object Parent = "Station Icons"; }
     // The game's side: the origin offset between scene and map coordinates, the map's icon registry, and injected faults.
-    sealed class IconWorld : IMapIconWorld {
-        public double Origin = 100;
-        public readonly Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
+    sealed class IconWorld : FakeTargetWorld<MapIconObservation> {
         public readonly HashSet<object> Registered = new HashSet<object>();
         public bool MapPresent = true, ThrowAfterPlacement, DropRegistration;
-        public string Refused;
-        public int Mutations;
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IReadOnlyList<object> Find(string scene, string path) => scene == SceneName && Objects.TryGetValue(path, out var found) ? found : new List<object>();
-        public string Refusal(object icon) => Refused;
-        public string DisableRefusal(object icon) => null;
-        public MapIconObservation Observe(object target) {
+        public IconWorld() {
+            RequiredScene = SceneName;
+        }
+        public override MapIconObservation Observe(object target) {
             var icon = (FakeIcon)target;
-            return new MapIconObservation(new ObjectState(new Placement(new[] { icon.Position[0] + Origin, icon.Position[1], icon.Position[2] }, (double[])icon.Rotation.Clone()), icon.Active),
+            return new MapIconObservation(new ObjectState(new Placement(ToMap(icon.Position), (double[])icon.Rotation.Clone()), icon.Active),
                 icon.Active && icon.ParentActive, icon.Parent, MapPresent ? Registered.Contains(icon) : (bool?)null);
         }
-        public void SetPlacement(object target, Placement placement) {
-            Mutations++; var icon = (FakeIcon)target;
-            icon.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }; icon.Rotation = (double[])placement.Rotation.Clone();
+        public override void SetPlacement(object target, Placement placement) {
+            Mutations++;
+            if (InterceptSetPlacement != null && InterceptSetPlacement(target, placement)) return;
+            var icon = (FakeIcon)target;
+            icon.Position = ToScene(placement.Position); icon.Rotation = (double[])placement.Rotation.Clone();
             if (ThrowAfterPlacement) { ThrowAfterPlacement = false; throw new InvalidOperationException("injected failure after the move"); }
         }
         // The icon registers with the map when it becomes active with its parents and leaves it when it is disabled.
-        public void SetActive(object target, bool active) {
+        public override void SetActive(object target, bool active) {
             Mutations++; var icon = (FakeIcon)target; icon.Active = active;
             if (!MapPresent) return;
             if (active && icon.ParentActive && !DropRegistration) Registered.Add(icon); else Registered.Remove(icon);
@@ -306,9 +303,17 @@ static class StationMapIconTests {
             "An unregistered enabled icon fails and is restored: " + outcome.Error + " " + dropped.Where());
 
         // The move lands and fails; the restoration then cannot move the icon back.
-        var stuckWorld = new Icons().World;
-        var stuckScene = new SceneCapabilities(() => stuckWorld.MapIds, null); stuckScene.Add(new StationMapIconScene(new StuckAfterMove(stuckWorld)));
-        var stuckEngine = new PatchEngine(stuckScene);
+        var stuck = new Icons();
+        var stuckWorld = stuck.World;
+        var movedOnce = false;
+        stuckWorld.InterceptSetPlacement = (target, placement) => {
+            if (!ReferenceEquals(target, stuck.BrysonIcon)) return false;
+            if (movedOnce) return true;
+            movedOnce = true;
+            stuckWorld.ThrowAfterPlacement = true;
+            return false;
+        };
+        var stuckEngine = stuck.Engine;
         outcome = stuckEngine.Apply(Doc(Mod("move-bryson", Bryson, BrysonTarget))).Outcomes["move-bryson"];
         Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
         var mutations = stuckWorld.Mutations;
@@ -316,22 +321,6 @@ static class StationMapIconTests {
         Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuckWorld.Mutations == mutations, "The retry on the affected icon is blocked: " + retry.Error);
         // Another icon is not affected by the blocked one.
         Assert(stuckEngine.Apply(Doc(Mod("move-cochran", Cochran, CochranTarget))).Outcomes["move-cochran"].Applied, "Another icon still applies");
-    }
-    // The first move lands and then fails; every later move of that icon does nothing, so the restoration cannot verify.
-    sealed class StuckAfterMove : IMapIconWorld {
-        readonly IconWorld world; bool moved;
-        public StuckAfterMove(IconWorld world) { this.world = world; }
-        public IEnumerable<string> MapIds => world.MapIds;
-        public IReadOnlyList<object> Find(string scene, string path) => world.Find(scene, path);
-        public string Refusal(object icon) => world.Refusal(icon);
-        public string DisableRefusal(object icon) => null;
-        public MapIconObservation Observe(object icon) => world.Observe(icon);
-        public void SetActive(object icon, bool active) => world.SetActive(icon, active);
-        public void SetPlacement(object icon, Placement placement) {
-            if (moved && ReferenceEquals(icon, world.Objects[Bryson][0])) { world.Mutations++; return; }
-            world.SetPlacement(icon, placement);
-            if (ReferenceEquals(icon, world.Objects[Bryson][0])) { moved = true; throw new InvalidOperationException("injected failure after the move"); }
-        }
     }
 
     // In scene patch editing: Undo and Redo of icon edits with matching dirty state and Save availability, Remove

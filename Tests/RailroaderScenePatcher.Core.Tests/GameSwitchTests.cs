@@ -226,24 +226,17 @@ static class GameSwitchTests {
     // lists it, routed as MapIconWorld routes it: the icon registers with the map while it is active and leaves it while
     // it is not. DisableRefused gives the reason MapIconWorld refuses a disable with.
     sealed class SwitchedIcon { public double[] Position = { 0, 0, 0 }; public bool Active = true; }
-    sealed class IconWorld : IMapIconWorld, IDisableRefusal {
-        public readonly Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
+    sealed class IconWorld : FakeTargetWorld<MapIconObservation> {
         public readonly HashSet<object> Registered = new HashSet<object>();
         public readonly SwitchHost Switches;
-        public string DisableRefused;
-        public int Mutations;
         public IconWorld() { Switches = new SwitchHost(node => ((SwitchedIcon)node).Active, Own); }
         void Own(object node, bool active) { var icon = (SwitchedIcon)node; icon.Active = active; if (active) Registered.Add(icon); else Registered.Remove(icon); }
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IReadOnlyList<object> Find(string scene, string path) => Objects.TryGetValue(path, out var found) ? found : new List<object>();
-        public string Refusal(object icon) => null;
-        public string DisableRefusal(object icon) => DisableRefused;
-        public MapIconObservation Observe(object target) {
+        public override MapIconObservation Observe(object target) {
             var icon = (SwitchedIcon)target;
             return new MapIconObservation(new ObjectState(new Placement((double[])icon.Position.Clone(), new double[] { 0, 0, 0, 1 }), Switches.Activity.ReadActivity(icon, icon.Active, false)), icon.Active, "Station Icons", Registered.Contains(icon));
         }
-        public void SetPlacement(object target, Placement placement) { Mutations++; ((SwitchedIcon)target).Position = (double[])placement.Position.Clone(); }
-        public void SetActive(object target, bool active) { Mutations++; if (!Switches.Activity.SetActivity(target, active, false)) Own(target, active); }
+        public override void SetPlacement(object target, Placement placement) { Mutations++; ((SwitchedIcon)target).Position = (double[])placement.Position.Clone(); }
+        public override void SetActive(object target, bool active) { Mutations++; if (!Switches.Activity.SetActivity(target, active, false)) Own(target, active); }
     }
     static TargetIdentity IconId(string path) => new TargetIdentity(SceneName, path, StationMapIconRules.Component, StationMapIconRules.Structure);
     static IconWorld IconFixture(out SwitchedIcon cochran, out SwitchedIcon alarka, out PatchEngine engine) {
@@ -380,7 +373,7 @@ static class GameSwitchTests {
     // adapters (TrackMarkerWorld and its milepost, crossing pad and starter subclasses, MapIconWorld, GroupWorld) must
     // implement it: these conversions compile only while the world interfaces extend IDisableRefusal.
     static IDisableRefusal Refusing(ITrackMarkerWorld world) => world;
-    static IDisableRefusal Refusing(IMapIconWorld world) => world;
+    static IDisableRefusal Refusing(ITargetWorld<MapIconObservation> world) => world;
     static IDisableRefusal Refusing(IGroupWorld world) => world;
 
     // A disable that cannot hold is refused with the world's reason before anything changes; Enable stays possible. A

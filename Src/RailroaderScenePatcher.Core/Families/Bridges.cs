@@ -26,6 +26,7 @@ namespace RailroaderScenePatcher.Core {
         // The physics shape agrees with the collider's transform after synchronisation.
         public bool BoundsFollow { get; }
     }
+
     // A bridge root, its colliders and a description of the separate track-owned scenery beside it.
     public sealed class BridgeObservation {
         public BridgeObservation(ObjectState root, bool activeInHierarchy, IEnumerable<ColliderState> colliders, string separateScenery) {
@@ -37,30 +38,21 @@ namespace RailroaderScenePatcher.Core {
         public IReadOnlyList<ColliderState> Colliders { get; }
         public string SeparateScenery { get; }
     }
-    // The game-facing operations of the bridge capability. Positions are map coordinates.
-    public interface IBridgeWorld {
-        IEnumerable<string> MapIds { get; }
-        IReadOnlyList<object> Resolve(TargetIdentity identity);
-        // Throws when the object does not conform to the supported bridge pattern.
-        void CheckPattern(object bridge);
-        BridgeObservation Observe(object bridge);
-        void SetActive(object bridge, bool active);
-        // Sets the root placement and refreshes the dependent culling and physics state.
-        void SetPlacement(object bridge, Placement placement);
-    }
+
     // Places and enables or disables a bridge root together with its colliders. Separate track-owned
     // scenery, such as generated trestles, is never part of the moved hierarchy and must stay unchanged.
     public sealed class BridgeScene : SceneTargetHandler {
         public const string Structure = "bridge-colliders-v1";
-        const double PositionTolerance = 0.01, AngleToleranceDegrees = 0.01;
-        readonly IBridgeWorld world;
+        readonly ITargetWorld<BridgeObservation> world;
         // The collider layout first observed for each bridge in this load: the invariant every application keeps.
         readonly Dictionary<object, BridgeObservation> reference = new Dictionary<object, BridgeObservation>();
-        public BridgeScene(IBridgeWorld world, Capability capability, GroundMasks masks = null) : base(masks) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; }
+        public BridgeScene(ITargetWorld<BridgeObservation> world, Capability capability, GroundMasks masks = null) : base(masks) {
+            this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability;
+        }
         public override IEnumerable<string> MapIds => world.MapIds;
         public override Capability Capability { get; }
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity.Structure != null && identity.Structure != Structure) return Array.Empty<object>();
+            if (identity == null || identity.Component != CullerTypes.RendererCuller || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             return world.Resolve(identity) ?? Array.Empty<object>();
         }
         BridgeObservation Reference(object bridge) {
@@ -68,7 +60,7 @@ namespace RailroaderScenePatcher.Core {
             return value;
         }
         public override void Preflight(object target) {
-            world.CheckPattern(target);
+            world.Preflight(target);
             var current = world.Observe(target);
             if (current.Colliders.Count == 0) throw new RefusalException(RefusalCode.Structure, "The bridge has no colliders; this is not the supported bridge pattern");
             var difference = Layout(Reference(target), current);
@@ -86,7 +78,7 @@ namespace RailroaderScenePatcher.Core {
             if (!active && before.Root.Active != false) world.SetActive(target, false);
             var after = world.Observe(target);
             var desired = new ObjectState(state.Placement ?? before.Root.Placement, active);
-            if (!SamePlacement(after.Root, desired) || after.Root.Active != active) throw new InvalidOperationException("Applied bridge placement or activity did not verify");
+            if (!PlacementMath.SamePlacement(after.Root, desired) || after.Root.Active != active) throw new InvalidOperationException("Applied bridge placement or activity did not verify");
             var difference = Layout(expected, after) ?? Activity(before, after) ?? (after.SeparateScenery == before.SeparateScenery ? null : "separate track-owned scenery changed");
             if (difference != null) throw new InvalidOperationException("Bridge collider state did not verify: " + difference);
         }
@@ -100,7 +92,7 @@ namespace RailroaderScenePatcher.Core {
                 if (root.Placement != null) world.SetPlacement(target, root.Placement);
                 if (root.Active == false) world.SetActive(target, false);
                 var current = world.Observe(target);
-                return SamePlacement(current.Root, root) && current.Root.Active == root.Active && current.ActiveInHierarchy == captured.ActiveInHierarchy
+                return PlacementMath.SamePlacement(current.Root, root) && current.Root.Active == root.Active && current.ActiveInHierarchy == captured.ActiveInHierarchy
                     && Layout(expected, current) == null && Activity(captured, current) == null && current.SeparateScenery == captured.SeparateScenery;
             } catch { return false; }
         }
@@ -111,7 +103,7 @@ namespace RailroaderScenePatcher.Core {
                 var a = expected.Colliders[i]; var b = current.Colliders[i];
                 if (a.Shape != b.Shape) return "shape of " + b.Id + " changed";
                 if (a.Enabled != b.Enabled) return "enabled state of " + b.Id + " changed";
-                if (!Near(a.RootPosition, b.RootPosition) || !SameRotation(a.RootRotation, b.RootRotation)) return b.Id + " no longer follows the bridge root";
+                if (!PlacementMath.Near(a.RootPosition, b.RootPosition) || !PlacementMath.SameRotation(a.RootRotation, b.RootRotation)) return b.Id + " no longer follows the bridge root";
                 if (!b.BoundsFollow) return "physics shape of " + b.Id + " does not follow its transform";
             }
             return null;
@@ -125,20 +117,5 @@ namespace RailroaderScenePatcher.Core {
             }
             return null;
         }
-        static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) {
-            if (a == null || b == null || a.Count != b.Count) return false;
-            for (var i = 0; i < a.Count; i++) if (Math.Abs(a[i] - b[i]) > PositionTolerance) return false;
-            return true;
-        }
-        static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) {
-            if (a == null || b == null || a.Count != 4 || b.Count != 4) return false;
-            double dot = 0, la = 0, lb = 0;
-            for (var i = 0; i < 4; i++) { dot += a[i] * b[i]; la += a[i] * a[i]; lb += b[i] * b[i]; }
-            if (la <= 0 || lb <= 0) return false;
-            var angle = 2 * Math.Acos(Math.Min(1, Math.Abs(dot) / Math.Sqrt(la * lb))) * 180 / Math.PI;
-            return angle <= AngleToleranceDegrees;
-        }
-        static bool SamePlacement(ObjectState a, ObjectState b) =>
-            a.Placement != null && b.Placement != null && Near(a.Placement.Position, b.Placement.Position) && SameRotation(a.Placement.Rotation, b.Placement.Rotation);
     }
 }

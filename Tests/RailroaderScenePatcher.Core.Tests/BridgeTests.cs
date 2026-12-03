@@ -19,35 +19,28 @@ class FakeBridge {
     };
 }
 // Controlled world: map coordinates are world coordinates plus Origin on X.
-class FakeBridgeWorld : IBridgeWorld {
-    public string[] Maps = { "map" };
-    public IEnumerable<string> MapIds => Maps;
-    public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
-    public double Origin = 1000;
+class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
     public double[] TrestlePosition = { 60, 4, 7 };
-    public string PatternError;
-    public int Mutations;
+    public string PatternError { get => Refused; set => Refused = value; }
     // Failure injections.
     public bool ThrowAfterPlacement, DesyncOnPlacement, MoveTrestleOnPlacement, StaleBoundsOnPlacement, KeepDesync;
     FakeCollider desynced; double[] desyncOffset;
     bool staleBounds;
-    public IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        if (identity.Component != "Helpers.Culling.RendererCuller" || (identity.Structure != null && identity.Structure != BridgeScene.Structure)) return Array.Empty<object>();
-        return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
+    public FakeBridgeWorld() {
+        Origin = 1000;
     }
-    public void CheckPattern(object bridge) { if (PatternError != null) throw new InvalidOperationException(PatternError); }
-    public BridgeObservation Observe(object target) {
+    public override BridgeObservation Observe(object target) {
         var bridge = (FakeBridge)target;
         var colliders = bridge.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, c.ChainActive,
             bridge.ParentActive && bridge.Active && c.ChainActive, c.Offset, new double[] { 0, 0, 0, 1 }, !staleBounds));
-        return new BridgeObservation(new ObjectState(new Placement(new[] { bridge.Position[0] + Origin, bridge.Position[1], bridge.Position[2] }, (double[])bridge.Rotation.Clone()), bridge.Active),
+        return new BridgeObservation(new ObjectState(new Placement(ToMap(bridge.Position), (double[])bridge.Rotation.Clone()), bridge.Active),
             bridge.ParentActive && bridge.Active, colliders, "trestle " + String.Join(",", TrestlePosition));
     }
-    public void SetActive(object target, bool active) { Mutations++; ((FakeBridge)target).Active = active; }
-    public void SetPlacement(object target, Placement placement) {
+    public override void SetActive(object target, bool active) { Mutations++; ((FakeBridge)target).Active = active; }
+    public override void SetPlacement(object target, Placement placement) {
         Mutations++;
         var bridge = (FakeBridge)target;
-        bridge.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] };
+        bridge.Position = ToScene(placement.Position);
         bridge.Rotation = (double[])placement.Rotation.Clone();
         // A placement change always resynchronises an earlier desync unless the injection keeps it.
         if (desynced != null && !KeepDesync) { desynced.Offset = desyncOffset; desynced = null; }
