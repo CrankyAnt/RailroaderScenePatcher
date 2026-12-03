@@ -23,7 +23,7 @@ Research, delivery paths including direct-main, publication rules and CI: see `d
 Documentation goes to one of three places:
 
 - `docs/guides/`: for the people who use the product.
-- `docs/development/`: for whoever develops or extends the product, agents included: how a part works, how a developer uses it, how to extend it.
+- `docs/development/`: short developer notes on external game behavior and extension contracts that clear code cannot show; follow `docs/development/README.md`.
 - `docs/sources/`: for the same readers, material from outside the repository, kept as `docs/agents/research.md` says.
 
 The product's own technical reference, such as its APIs, commands, configuration or data model, lives with its audience in `docs/guides/` or `docs/development/`.
@@ -105,16 +105,14 @@ A bug that returns after a fix moves up one tier. Do not prune existing tests pr
 
 - Verify UI, layout, tooltips, and in-game behaviour with the in-game test agent or manual play, not in `RailroaderScenePatcher.Core.Tests`.
 
-## Code design
-
-- Prefer deep, general modules over per-family copies or single-method satellite interfaces. Extend `PlacementTargetHandler<TObservation>`, `MarkerTargetHandler`, `PartTargetHandler`, and `ModFamily` / `ModFamilyRegistry` when adding or updating families.
-- Keep all reflection, Harmony patches, and publicized private game-member access inside `Src/RailroaderScenePatcher/Railroader/`. Isolate game-version checks at the capability boundary with `MemberCheck` and `[MethodImpl(MethodImplOptions.NoInlining)]` instead of per-field defensive boilerplate.
-- Keep `EntryPoint.cs` thin, avoid handwritten `partial` types in `Src/`, and keep every C# namespace aligned with its folder (`RailroaderScenePatcher.EntryPoint` stays in `RailroaderScenePatcher`).
-- Write comments only for non-obvious "why" invariants and Railroader or Unity quirks, not to narrate what the code already states.
-
 ## Code style
 
 Keep `README.md` user-facing. Describe the product, its audience and its availability; keep development plans, implementation decisions and unresolved development choices at their appropriate owners. Add usage instructions only when they describe established behavior.
+
+- Prefer shared, general abstractions over per-family copies and narrow single-use interfaces.
+- Keep all game-internal access (reflection, Harmony, publicized members) in `Src/RailroaderScenePatcher/Railroader/`, checked per capability.
+- Keep namespaces aligned with folders, keep entry points thin, and avoid handwritten `partial` types.
+- Write comments only to explain why code exists or to note game and Unity quirks; let clear code speak for itself.
 
 ## Writing style
 
