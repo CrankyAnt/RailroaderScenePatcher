@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher {
             var relative = go.GetComponent<TrackRelativePosition>();
             if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative)) return "The object's activity follows a track group; a starter placement marker with group-driven activity is not supported";
             if (Setups().Use(m) != StarterUse.Used) return StarterPlacements.NoReader;
-            return CurrentReferrers().Refusal(m, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", o => o is Component c && c != null ? c.GetType().FullName + " on " + BoardScene.PathOf(c.transform) : Convert.ToString(o));
+            return CurrentReferrers().Refusal(m, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", o => o is Component c && c != null ? c.GetType().FullName + " on " + SceneHierarchy.PathOf(c.transform) : Convert.ToString(o));
         }
         // The cut the game builds: StateManager.DescriptorsForIdentifiers adds each steam locomotive's tender, and
         // ConsistLength.OfDescriptors adds the drawbar gaps.

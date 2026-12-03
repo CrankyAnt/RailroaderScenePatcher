@@ -18,10 +18,10 @@ namespace RailroaderScenePatcher {
         protected override string MissingTargetMessage => "The station map icon no longer exists.";
         protected override bool UsesGroupActivity => true;
 
-        public override SceneTargetHandler CreateHandler(GroundMasks groundMasks) {
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             UiAccess.RequireMapIcons();
             if (!SceneCoordinates.Available) throw new InvalidOperationException("The floating origin is unavailable.");
-            return new StationMapIconScene(this, Capability.Unchecked, groundMasks);
+            return new StationMapIconScene(this, Capability.Unchecked, context.GroundMasks);
         }
 
         protected override bool MatchesTarget(GameObject go) => NativeSceneObjects.StationIcon(go);

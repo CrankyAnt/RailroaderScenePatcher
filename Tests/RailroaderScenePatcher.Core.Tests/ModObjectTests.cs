@@ -338,7 +338,7 @@ static class ModObjectTests {
         readonly FakeBoardWorld world;
         public BoardBuilder(FakeBoardWorld world) { this.world = world; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
-            if (world.Find(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
+            if (world.Resolve(identity).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeBoard)source;
             return world.Add(new FakeBoard { Scene = identity.Scene, Path = identity.Path, Position = (double[])placement.Position.Clone(), Rotation = (double[])placement.Rotation.Clone(), Masks = from.Masks, Flattens = from.Flattens, Parent = from.Parent });
         }

@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher {
     internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
         const string SceneryType = "Game.Mow.TrackConstructionScenery";
         const float TrestleRadius = 250f;
-        const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
+        internal const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
         const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
 
         // Trestles selected at the first observation of each bridge, so a moved bridge keeps comparing the same controls.
@@ -30,14 +30,14 @@ namespace RailroaderScenePatcher {
         protected override string DependencyText => BridgeDependency;
         protected override string OperationsText => BridgeOperations;
         protected override bool KeepStructureWhenRefused => true;
-        protected override string ExpectedComponent => BoardScene.CullerType;
+        protected override string ExpectedComponent => CullerTypes.RendererCuller;
         protected override bool FloatingOriginOnly => true;
 
-        public override SceneTargetHandler CreateHandler(GroundMasks groundMasks) {
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
             SceneCoordinates.CheckHooks();
             SceneryAccess.RequireTrestleMembers();
-            return new BridgeScene(new BridgeFamily(), Capability.Unchecked, groundMasks);
+            return new BridgeScene(new BridgeFamily(), Capability.Unchecked, context.GroundMasks);
         }
 
         protected override bool MatchesTarget(GameObject go) => NativeSceneObjects.IsBridge(go);
@@ -135,7 +135,7 @@ namespace RailroaderScenePatcher {
                 }
                 if (!references) continue;
                 var t = controller.transform;
-                text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(BoardScene.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
+                text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
                     .Append(" active=").Append(controller.gameObject.activeSelf).Append(" enabled=").Append(controller.enabled)
                     .Append(" segments=").Append(String.Join(",", controller.segmentIds ?? Array.Empty<string>())).Append(description).AppendLine();
             }
@@ -148,7 +148,7 @@ namespace RailroaderScenePatcher {
             foreach (var c in selected) {
                 if (c == null) { text.AppendLine("trestle destroyed"); continue; }
                 var t = c.transform;
-                text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(BoardScene.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
+                text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
                     .Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation)).Append(' ').Append(V(t.localScale))
                     .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(c.enabled)
                     .Append(" generated=").Append(SceneryAccess.HasGenerated(c));

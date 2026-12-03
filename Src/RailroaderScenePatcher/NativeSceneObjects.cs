@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher {
         internal static bool ConstructionSceneryForBridge(GameObject go) => go != null && SeparateConstruction().ContainsKey(go);
         internal static bool IsBridge(GameObject go) {
             if (go == null || ScopeExclusion(go) != null) return false;
-            return ModObjectWorld.IsBridgeCopy(go) || (Get(go, BoardScene.CullerType) != null && SeparateConstruction().Values.Contains(go));
+            return ModObjectWorld.IsBridgeCopy(go) || (Get(go, CullerTypes.RendererCuller) != null && SeparateConstruction().Values.Contains(go));
         }
 
         internal static string MarkerKind(Component marker) => marker is TrackMarker tm ? Convert.ToString(tm.type, CultureInfo.InvariantCulture) : null;
@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher {
             var type = c.GetType().FullName; var go = c.gameObject;
             if (!(c is Transform) && type != Milepost && type != SpawnPoints.Component && type != Marker && type != Span
                 && type != Crossing && type != ExistingEquipmentScene.MastComponent && type != ExistingEquipmentScene.GateComponent
-                && type != ExistingEquipmentScene.BellComponent && type != BoardScene.CullerType
+                && type != ExistingEquipmentScene.BellComponent && type != CullerTypes.RendererCuller
                 && type != ConstructionScenery && type != StationMapIconRules.Component) return null;
             var starter = type == Marker && starters.Use(c) == StarterUse.Used;
             if (SceneObjectRules.ScopeExclusion(Facts(go), starter) != null) return null;
@@ -105,8 +105,8 @@ namespace RailroaderScenePatcher {
                 if (type == ExistingEquipmentScene.BellComponent) return BellFamily;
                 return type == ExistingEquipmentScene.GateComponent && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
             }
-            if (type == BoardScene.CullerType && IsBridge(go)) return SceneFamilies.Bridge;
-            if (type == BoardScene.CullerType && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
+            if (type == CullerTypes.RendererCuller && IsBridge(go)) return SceneFamilies.Bridge;
+            if (type == CullerTypes.RendererCuller && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
             if (type == ConstructionScenery && ConstructionSceneryForBridge(go)) return SceneFamilies.BridgeConstruction;
             if (type == StationMapIconRules.Component && StationIcon(go)) return SceneFamilies.StationMapIcon;
             return null;
@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher {
         }
 
         static readonly GroupSkips groupSkips = new GroupSkips(PatcherLog.Debug);
-        static string GroupPath(GameObject root) => root == null ? null : root.scene.name + "/" + BoardScene.PathOf(root.transform);
+        static string GroupPath(GameObject root) => root == null ? null : root.scene.name + "/" + SceneHierarchy.PathOf(root.transform);
         internal static void SkipGroup(GameObject root, string reason) => groupSkips.Skip(GroupPath(root), reason);
         internal static T ReadGroup<T>(GameObject root, Func<T> read) where T : class => groupSkips.Read(() => GroupPath(root), read);
 
@@ -448,13 +448,13 @@ namespace RailroaderScenePatcher {
         // The listed crossbucks at a hierarchy path, each with the marker ID of its crossing's pad. Several stand at one
         // path where crossings share it, as the three crossings below World/Roads Bryson/Old River Rd do.
         internal static IReadOnlyList<KeyValuePair<object, string>> Crossbucks(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => TrackMarkerWorld.Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
+            SceneHierarchy.LoadedAt(scene, path).Where(g => TrackMarkerWorld.Loaded(g) && VerdictOf(g) is SceneObjectVerdict v && v.Disposition == GroupDisposition.Group && v.Crossbuck)
                 .Select(g => new KeyValuePair<object, string>(g, VerdictOf(g).PadMarkerId)).ToArray();
         // The pad marker ID a crossbuck's target carries: only where other crossbucks share its path, so its path alone
         // does not name it. Null for every other object.
         internal static string TargetPadMarkerId(GameObject go) {
             var verdict = VerdictOf(go);
-            return verdict == null || !verdict.Crossbuck || Crossbucks(go.scene.name, BoardScene.PathOf(go.transform)).Count < 2 ? null : verdict.PadMarkerId;
+            return verdict == null || !verdict.Crossbuck || Crossbucks(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count < 2 ? null : verdict.PadMarkerId;
         }
         // The rule's view of one loaded object; components and children are read once.
         sealed class HierarchyNode : IHierarchyNode {

@@ -21,9 +21,9 @@ namespace RailroaderScenePatcher {
                 if (held != null && child.GetComponent<TrackCurveMeshBuilder>() != null) yield return held;
             }
         }
-        public IReadOnlyList<object> Find(string scene, string path) => BoardScene.LoadedAt(scene, path).Where(NativeSceneObjects.IsCrossingObject).Cast<object>().ToArray();
+        public IReadOnlyList<object> Find(string scene, string path) => SceneHierarchy.LoadedAt(scene, path).Where(NativeSceneObjects.IsCrossingObject).Cast<object>().ToArray();
         // Whether other crossing objects stand at the object's path, as the three below Old River Rd do.
-        internal static bool SharesPath(GameObject go) => BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(NativeSceneObjects.IsCrossingObject) > 1;
+        internal static bool SharesPath(GameObject go) => SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(NativeSceneObjects.IsCrossingObject) > 1;
         internal static string OriginalMarkerId(Component marker) {
             var key = TargetKeyCache.Of(marker);
             return key == null ? (marker as TrackMarker)?.id : key.MarkerId;

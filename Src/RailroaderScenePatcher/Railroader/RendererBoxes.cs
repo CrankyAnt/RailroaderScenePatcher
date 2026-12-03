@@ -79,12 +79,12 @@ namespace RailroaderScenePatcher {
         static void Unavailable(Renderer renderer, string reason) {
             if (unavailableSaid) return;
             unavailableSaid = true;
-            PatcherLog.Debug("Combined scenery frame uses world-aligned bounds; part locations unavailable for " + BoardScene.PathOf(renderer.transform) + ": " + reason + ".");
+            PatcherLog.Debug("Combined scenery frame uses world-aligned bounds; part locations unavailable for " + SceneHierarchy.PathOf(renderer.transform) + ": " + reason + ".");
         }
         static void NotReadable(Renderer renderer, Mesh mesh) {
             if (notReadableSaid) return;
             notReadableSaid = true;
-            PatcherLog.Debug("Combined scenery frame uses world-aligned bounds; unreadable mesh " + mesh.name + " of " + BoardScene.PathOf(renderer.transform) + ".");
+            PatcherLog.Debug("Combined scenery frame uses world-aligned bounds; unreadable mesh " + mesh.name + " of " + SceneHierarchy.PathOf(renderer.transform) + ".");
         }
         static bool Expected(Exception e) => e is UnityException || e is MissingReferenceException || e is TargetInvocationException || e is ArgumentException || e is InvalidCastException;
 

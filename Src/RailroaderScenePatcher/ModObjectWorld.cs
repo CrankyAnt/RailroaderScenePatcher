@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher {
             var controllers = Resources.FindObjectsOfTypeAll<GradeCrossingController>()
                 .Where(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded)
                 .Select(c => c.gameObject).Distinct()
-                .GroupBy(go => (Scene: go.scene.name, Path: BoardScene.PathOf(go.transform)));
+                .GroupBy(go => (Scene: go.scene.name, Path: SceneHierarchy.PathOf(go.transform)));
             foreach (var group in controllers) {
                 var count = group.Count();
                 foreach (var go in group) {
@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher {
                 throw new InvalidOperationException("The recorded crossing controller is unavailable.");
             var problem = CrossingDeviceWorld.MastProblem(from);
             if (problem != null) throw new InvalidOperationException(problem);
-            if (BoardScene.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
+            if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
             var at = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(controller.transform));
             var made = UnityEngine.Object.Instantiate(from, Holder(), true);
@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher {
                 }
                 made.transform.SetParent(controller.transform, true);
                 made.transform.SetPositionAndRotation(at, CopyRotation(placement));
-                if (made.scene.name != identity.Scene || BoardScene.PathOf(made.transform) != identity.Path
+                if (made.scene.name != identity.Scene || SceneHierarchy.PathOf(made.transform) != identity.Path
                     || CrossingDeviceWorld.ControllerOf(made) != controller)
                     throw new InvalidOperationException("The mod object didn't join the recorded crossing controller.");
                 problem = CrossingDeviceWorld.MastProblem(made);
@@ -156,14 +156,14 @@ namespace RailroaderScenePatcher {
             var from = source as GameObject;
             if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
             if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4) throw new InvalidOperationException(ModObjects.NeedsPlacement);
-            if (BoardScene.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
+            if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             // The mod object stands in the parent its path names, which the engine gives: its source's parent, or for a
             // part's copy the parent of the part's group, an object above the source, also when the source is an
             // identical instance in another parent than the original's. Its path is that parent's path and its own name.
             var within = ModObjects.ParentOf(identity.Path);
             var parent = from.transform.parent;
-            while (parent != null && BoardScene.PathOf(parent) != within) parent = parent.parent;
-            var above = parent == null ? null : BoardScene.PathOf(parent);
+            while (parent != null && SceneHierarchy.PathOf(parent) != within) parent = parent.parent;
+            var above = parent == null ? null : SceneHierarchy.PathOf(parent);
             if (from.scene.name != identity.Scene || above != within)
                 throw new InvalidOperationException("The target of this mod object doesn't stand beside its source. " + ModObjects.TargetShape);
             var name = above == null ? identity.Path : identity.Path.Substring(above.Length + 1);
@@ -209,7 +209,7 @@ namespace RailroaderScenePatcher {
                         throw new InvalidOperationException("The game couldn't build a crossing pad at its track location.");
                 }
                 Physics.SyncTransforms();
-                if (BoardScene.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
+                if (SceneHierarchy.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
                 if (bridge) {
@@ -323,7 +323,7 @@ namespace RailroaderScenePatcher {
                 foreach (var pair in sizes) {
                     var go = pair.Key.gameObject;
                     if (go.GetComponent(component) == null || IsModObject(go)) continue;
-                    var path = BoardScene.PathOf(pair.Key);
+                    var path = SceneHierarchy.PathOf(pair.Key);
                     if (ModObjects.Within(path) || NativeSceneObjects.ScopeExclusion(go) != null || !keep(go, pair.Value)) continue;
                     found.Add(new KeyValuePair<Transform, string>(pair.Key, path));
                 }

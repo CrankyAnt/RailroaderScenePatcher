@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher {
                     var component = span.Handle as Component;
                     var entry = component == null ? null : inventory?.Entries.FirstOrDefault(e =>
                         ReferenceEquals(e.Handle, component.gameObject) && e.Family == SceneFamilies.TrackSpan);
-                    var path = component == null ? null : component.gameObject.scene.name + "/" + BoardScene.PathOf(component.transform);
+                    var path = component == null ? null : component.gameObject.scene.name + "/" + SceneHierarchy.PathOf(component.transform);
                     return (entry, entry == null ? component?.name : InventoryPresentationState.Name(entry), path, span.Id);
                 }).ToArray();
             } catch (Exception) { return Array.Empty<(SceneObservation, string, string, string)>(); }

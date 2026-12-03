@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher {
         GradeCrossingController ControllerOf(object target) => ((GameObject)target).GetComponent<GradeCrossingController>() ?? throw new InvalidOperationException("The object no longer has a crossing controller");
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != CrossingCoverageScene.ComponentType) return Array.Empty<object>();
-            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent<GradeCrossingController>() != null
+            return SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent<GradeCrossingController>() != null
                 && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         }
         public string PatternProblem(object target) => Problem(target as GameObject);

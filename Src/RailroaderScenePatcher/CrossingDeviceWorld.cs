@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher {
                 BelowController = owner != null && nearest != null && nearest.gameObject == owner,
                 Controllers = All<GradeCrossingController>(go).Length, KeyValueObjects = All<KeyValueObject>(go).Length, Spans = All<TrackSpan>(go).Length, Cullers = All<GameObjectCuller>(go).Length,
                 Bells = All<IntegerLoopingPlayer>(go).Length, Rigidbodies = go.GetComponentsInChildren<Rigidbody>(true).Length,
-                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && (held.GetComponent<KeyValueLampMaterialController>() != null || held.GetComponent<KeyValueBoolAnimator>() != null))
+                SharedPath = SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(held => held != null && (held.GetComponent<KeyValueLampMaterialController>() != null || held.GetComponent<KeyValueBoolAnimator>() != null))
             };
             var own = go.GetComponents<KeyValueLampMaterialController>().Where(c => c != null).ToArray();
             foreach (var l in own) {
@@ -111,7 +111,7 @@ namespace RailroaderScenePatcher {
                 ControllersOwn = component != null && player != null && ReferenceEquals(CrossingAccess.BellPlayer(component), player),
                 ControllerActive = component != null && component.isActiveAndEnabled,
                 MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
-                SharedPath = BoardScene.LoadedAt(go.scene.name, BoardScene.PathOf(go.transform)).Count(held => held != null && held.GetComponent<IntegerLoopingPlayer>() != null)
+                SharedPath = SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(held => held != null && held.GetComponent<IntegerLoopingPlayer>() != null)
             });
         }
         internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
@@ -133,7 +133,7 @@ namespace RailroaderScenePatcher {
             foreach (var l in All<KeyValueLampMaterialController>(go)) lines.Add("Mast light " + l.name + " observes key '" + l.key + "'");
             foreach (var g in All<KeyValueBoolAnimator>(go)) lines.Add("Mast gate " + g.name + " observes key '" + g.key + "'");
             var owner = ControllerOf(go);
-            if (owner != null) lines.Add("Driven by crossing controller " + BoardScene.PathOf(owner.transform));
+            if (owner != null) lines.Add("Driven by crossing controller " + SceneHierarchy.PathOf(owner.transform));
             return lines;
         }
         // The culling membership of a mast or bell, for the inspection's runtime state: which object at or above it
@@ -145,13 +145,13 @@ namespace RailroaderScenePatcher {
             if (owner == null) return lines;
             var handed = GroupWorld.HandedOver().ToList();
             for (var t = go.transform; t != null && t.gameObject != owner; t = t.parent) {
-                if (handed.Any(item => item.Item1 == t.gameObject)) lines.Add("Culling membership: " + BoardScene.PathOf(t) + " was removed from the crossing culler's list and uses separate culling");
-                else if (GroupWorld.ListedOn(t.gameObject, owner)) lines.Add("Culling membership: " + BoardScene.PathOf(t) + " is in the crossing culler's list");
+                if (handed.Any(item => item.Item1 == t.gameObject)) lines.Add("Culling membership: " + SceneHierarchy.PathOf(t) + " was removed from the crossing culler's list and uses separate culling");
+                else if (GroupWorld.ListedOn(t.gameObject, owner)) lines.Add("Culling membership: " + SceneHierarchy.PathOf(t) + " is in the crossing culler's list");
             }
             foreach (var region in GroupWorld.OwnSpheres(owner)) {
                 var holder = region.Owner as GameObject;
                 if (holder == null || !go.transform.IsChildOf(holder.transform)) continue;
-                lines.Add("Own culling sphere at " + BoardScene.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(CommandBand.Number)) + "; radius " + CommandBand.Number(region.Radius)) + "; shows object: " + region.Shows);
+                lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(CommandBand.Number)) + "; radius " + CommandBand.Number(region.Radius)) + "; shows object: " + region.Shows);
             }
             if (lines.Count == 0) lines.Add("Culling membership: no game culler enables or disables this object or an object above it");
             return lines;
@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher {
             return groups.Observe(root, root, part => AnimatedPart(part, root.transform));
         }
         public IReadOnlyList<object> FindParts(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();
+            SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();
         public string PartRefusal(object part) {
             var go = part as GameObject;
             var problem = go == null ? "it no longer exists" : bells ? BellProblem(go) : MastProblem(go);

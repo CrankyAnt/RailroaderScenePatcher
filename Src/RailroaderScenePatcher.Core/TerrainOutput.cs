@@ -6,6 +6,19 @@ using System.Globalization;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core {
+    // Native writes that follow a mutation asynchronously, such as generated terrain output.
+    // Completed and Outstanding name individual writes; Error is set when they stopped without completing.
+    public sealed class DependentOutput {
+        public static readonly DependentOutput None = new DependentOutput(Array.Empty<string>(), Array.Empty<string>(), null);
+        public DependentOutput(IEnumerable<string> completed, IEnumerable<string> outstanding, string error) {
+            Completed = Array.AsReadOnly(completed.ToArray()); Outstanding = Array.AsReadOnly(outstanding.ToArray()); Error = error;
+        }
+        public IReadOnlyList<string> Completed { get; }
+        public IReadOnlyList<string> Outstanding { get; }
+        public string Error { get; }
+        public bool Settled => Outstanding.Count == 0 && Error == null;
+    }
+
     // The game's terrain system as a mask change reaches it. Positions are map coordinates.
     public interface ITerrainWorld {
         // Whether the terrain tile containing the position is built; an unbuilt tile later builds from the current masks.

@@ -141,8 +141,9 @@ namespace RailroaderScenePatcher {
     }
     public sealed partial class PatcherBehaviour : MonoBehaviour {
         IModContext context;
-        BoardScene world;
+        LocationSignFamily world;
         LocationSigns scene;
+        readonly List<SceneTargetHandler> maskHandlers = new List<SceneTargetHandler>();
         // The scene ground masks of scene objects with child objects and of marker objects, with their terrain output.
         GroundMasks groundMasks;
         // The markers whose track sets their place, which the marker capability records and the group capability leaves in
@@ -162,7 +163,6 @@ namespace RailroaderScenePatcher {
         MilepostScene milepostScene;
         bool markerChecksFinished;
         TrackMarkerScene markerScene;
-        SpawnPointScene spawnScene;
         internal bool Initialized { get; private set; }
         SceneInventory inventory;
         InspectionInputBlocker inputBlocker;
@@ -272,29 +272,7 @@ namespace RailroaderScenePatcher {
             };
             try {
                 inMapEditor = ModScenePatchFiles.IsMapEditor;
-                try {
-                    world = new BoardScene();
-                    scene = new LocationSigns(world, () => native.Discover());
-                } catch (Exception e) {
-                    world?.Dispose(); world = null;
-                    status = "The patcher couldn't prepare to change location signs: " + PatcherLog.Reason(e, useBaseException: true);
-                    Report("capability", status + ". " + PatcherLog.ReportToAuthor);
-                }
-                // Ground masks register in the terrain system the board world reaches; without it, a group that holds
-                // a mask is refused.
-                try {
-                    if (world == null) throw new InvalidOperationException("the terrain system is unavailable");
-                    groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(world));
-                } catch (Exception e) {
-                    groundMasks = null; groundMaskWorld = null;
-                    PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
-                }
                 PrepareRuntime(value);
-                // A runtime prepared before the world load, for a new game's start or a marker check, built the marker and
-                // spawn point capabilities without them.
-                markerScene?.UseMasks(groundMasks);
-                milepostScene?.UseMasks(groundMasks);
-                spawnScene?.UseMasks(groundMasks);
                 if (inMapEditor) {
                     inventory = new SceneInventory(native);
                     selection = new SpatialSelection(native, () => inventory?.Entries, row =>
@@ -317,10 +295,28 @@ namespace RailroaderScenePatcher {
                 }
                 // Each capability checks its own game functions; an incompatible one fails only the modifications naming its structure.
                 capabilities.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
-                    live.scene.name == identity.Scene && BoardScene.PathOf(live.transform) == identity.Path;
-                if (scene != null) capabilities.Add(scene);
-                else capabilities.AddUnavailable(LocationSigns.Structure, status);
-                ModFamilyRegistry.RegisterCapabilities(capabilities, groundMasks);
+                    live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
+                var registration = new FamilyRegistrationContext {
+                    Capabilities = capabilities,
+                    Discover = () => native.Discover(),
+                    Report = (key, message) => Report(key, message),
+                    SetStatus = message => status = message,
+                };
+                maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));
+                world = registration.LocationSignWorld;
+                scene = registration.LocationSigns;
+                // Ground masks register in the terrain system the location sign world reaches; without it, a group that holds
+                // a mask is refused.
+                try {
+                    if (world == null) throw new InvalidOperationException("the terrain system is unavailable");
+                    groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(world));
+                } catch (Exception e) {
+                    groundMasks = null; groundMaskWorld = null;
+                    PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
+                }
+                ModFamilyRegistry.AttachMasks(maskHandlers, groundMasks);
+                markerScene?.UseMasks(groundMasks);
+                milepostScene?.UseMasks(groundMasks);
                 // Groups and their parts share one world and the own placements of parts, which move with their group. The
                 // whole move of a crossing without signals shares them too: its crossbucks are groups.
                 GroupWorld groupWorld = null;
@@ -334,10 +330,6 @@ namespace RailroaderScenePatcher {
                     capabilities.AddUnavailable(SceneObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
                     capabilities.AddUnavailable(ChildObjects.Structure, PatcherLog.Reason(e, useBaseException: true));
                     PatcherLog.Debug("The patcher couldn't prepare to change groups and parts: " + PatcherLog.Reason(e, useBaseException: true));
-                }
-                try { capabilities.Add(new ConstructionSceneryScene(new ConstructionSceneryWorld())); }
-                catch (Exception e) {
-                    capabilities.AddUnavailable(ConstructionSceneryScene.Structure, PatcherLog.Reason(e, useBaseException: true));
                 }
                 try {
                     var pads = new CrossingPadWorld { KnownReferrers = KnownReferrers };
@@ -394,7 +386,7 @@ namespace RailroaderScenePatcher {
         internal void PrepareRuntime(IModContext value) {
             if (engine != null) return;
             context = value; inMapEditor = ModScenePatchFiles.IsMapEditor;
-            native = new NativeInventory(g => scene == null ? new Refusal(RefusalCode.State, "Location sign editing is unavailable") : scene.RefusalDetail(g));
+            native = new NativeInventory(() => scene != null);
             OutlinerGrouping.Scene = new OutlinerScene();
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
             try { markerWorld = new TrackMarkerWorld(); markerWorld.KnownReferrers = KnownReferrers; capabilities.Add(markerScene = new TrackMarkerScene(markerWorld, Capability.Unchecked, groundMasks, trackPlaced)); }
@@ -403,12 +395,13 @@ namespace RailroaderScenePatcher {
             catch (Exception e) { capabilities.AddUnavailable(MilepostScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
             try { capabilities.Add(new StarterPlacementScene(new StarterPlacementWorld { KnownReferrers = KnownReferrers }, Capability.Unchecked)); }
             catch (Exception e) { capabilities.AddUnavailable(StarterPlacementScene.Structure, PatcherLog.Reason(e, useBaseException: true)); }
-            // A new game reads its start spawn point before the world load, so the spawn point capability is ready with the runtime.
-            try { var spawnWorld = new SpawnPointWorld(); capabilities.Add(spawnScene = new SpawnPointScene(spawnWorld, Capability.Unchecked, groundMasks)); capabilities.SpawnPriorities = spawnWorld; }
-            catch (Exception e) {
-                capabilities.AddUnavailable(SpawnPoints.Structure, PatcherLog.Reason(e, useBaseException: true));
-                PatcherLog.Debug("The patcher couldn't prepare to change spawn points: " + PatcherLog.Reason(e, useBaseException: true));
-            }
+            // A new game reads its start spawn point before the world load, so early families are ready with the runtime.
+            maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(new FamilyRegistrationContext {
+                Capabilities = capabilities,
+                GroundMasks = groundMasks,
+                KnownReferrers = KnownReferrers,
+                TrackPlaced = trackPlaced,
+            }));
             engine = new PatchEngine(capabilities);
             if (inMapEditor) engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
             nativeDiagnostics = new NativePatchDiagnostics(Report);
@@ -418,8 +411,8 @@ namespace RailroaderScenePatcher {
             PrepareRuntime(value);
             if (markerChecksFinished) return null;
             if (markerWorld == null) return "The patcher couldn't prepare track marker changes before the game's marker check";
-            var component = TrackMarkerWorld.Get(marker.gameObject, TrackMarkerWorld.Milepost) == null ? TrackMarkerWorld.MarkerType : MilepostScene.Component;
-            var identity = new TargetIdentity(marker.gameObject.scene.name, BoardScene.PathOf(marker.transform), component);
+            var component = SceneHierarchy.Get(marker.gameObject, TrackMarkerWorld.Milepost) == null ? TrackMarkerWorld.MarkerType : MilepostScene.Component;
+            var identity = new TargetIdentity(marker.gameObject.scene.name, SceneHierarchy.PathOf(marker.transform), component);
             return markerWorld.DuringEnable(marker.gameObject, () => {
                 var result = runtime.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject);
                 if (result?.EarlyRouteUnavailable != null)
@@ -989,7 +982,7 @@ namespace RailroaderScenePatcher {
             if (scene != null) try {
                 scene.Poll();
                 foreach (var failure in scene.Failures)
-                    Report("terrain/" + world.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + world.Label(failure.Key) + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
+                    Report("terrain/" + LocationSignFamily.Label(failure.Key) + "/" + failure.Value.Error, "Terrain output for " + LocationSignFamily.Label(failure.Key) + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
             } catch (Exception e) {
                 terrainReadFailed = true;
                 Report("terrain", "The patcher couldn't check the terrain affected by the changes. " + WindowGuidance.ReloadMapBeforeRetrying + " " + CommandBand.Sentence(PatcherLog.Reason(e, useBaseException: true)) + " " + PatcherLog.ReportToAuthor);
@@ -997,7 +990,7 @@ namespace RailroaderScenePatcher {
             if (groundMasks != null) try {
                 groundMasks.Poll();
                 foreach (var failure in groundMasks.Failures) {
-                    var label = failure.Key is GameObject moved && moved != null ? BoardScene.PathOf(moved.transform) : "an unloaded object";
+                    var label = failure.Key is GameObject moved && moved != null ? SceneHierarchy.PathOf(moved.transform) : "an unloaded object";
                     Report("terrain/" + label + "/" + failure.Value.Error, "Terrain output for " + label + " didn't complete: " + failure.Value.Error + ". Completed: " + Join(failure.Value.Completed) + ". Outstanding: " + Join(failure.Value.Outstanding) + ". " + WindowGuidance.PlacementKeptUntilReload + " " + PatcherLog.ReportToAuthor);
                 }
             } catch (Exception e) {
@@ -1164,8 +1157,8 @@ namespace RailroaderScenePatcher {
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
-            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
-            runtime = null; markerWorld = null; markerScene = null; milepostScene = null; spawnScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
+            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
+            runtime = null; markerWorld = null; markerScene = null; milepostScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);
         void OnDestroy() { Release(); }

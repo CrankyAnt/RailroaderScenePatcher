@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher {
         static bool DeferConstruction(Component controller, RestoreTargets loaded) {
             var go = controller.gameObject;
             if (!go.scene.IsValid()) return false;
-            var settings = loaded.ConstructionSegments(go.scene.name, BoardScene.PathOf(go.transform), new[] { SceneObjects.ComponentType, ConstructionSceneryScene.ComponentType });
+            var settings = loaded.ConstructionSegments(go.scene.name, SceneHierarchy.PathOf(go.transform), new[] { SceneObjects.ComponentType, ConstructionSceneryScene.ComponentType });
             if (settings.Count == 0) return false;
             var graph = Track.Graph.Shared;
             if (graph == null) return false;
@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher {
             } catch (Exception e) { skipped.Clear(); PatcherLog.Warning("Some scene objects may not match their saved state because the patcher couldn't hand their restore steps back to the game. " + PatcherLog.ReportToAuthor, e); }
         }
         static string Name(object instance) =>
-            instance is Component component && component != null ? BoardScene.PathOf(component.transform) + " (" + component.GetType().Name + ")" : instance?.ToString() ?? "A scene object";
+            instance is Component component && component != null ? SceneHierarchy.PathOf(component.transform) + " (" + component.GetType().Name + ")" : instance?.ToString() ?? "A scene object";
     }
     // Hands the skipped callbacks back once, in a frame after the skip and once the restore notifier is complete, so a restore
     // that no OnWorldLoad follows cannot hold a skipped call until unload. After OnWorldLoad has handed them back, it finds

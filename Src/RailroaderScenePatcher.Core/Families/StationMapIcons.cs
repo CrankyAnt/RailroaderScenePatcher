@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core {
 
         protected override string ComponentType => StationMapIconRules.Component;
         protected override string StructureId => StationMapIconRules.Structure;
-        protected override string RequiredVersion => StationMapIconRules.RequiredVersion;
+        protected override string MinimumVersion => StationMapIconRules.RequiredVersion;
         protected override string VerifyFailurePrefix => "The station map icon did not verify: ";
         protected override ObjectState RootOf(MapIconObservation observation) => observation.Root;
 

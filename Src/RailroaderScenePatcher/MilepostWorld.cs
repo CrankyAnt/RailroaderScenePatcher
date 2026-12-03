@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher {
         public override bool StillIdentifies(object target, TargetIdentity identity) {
             var g = target as GameObject;
             return g != null && identity.Component == MilepostScene.Component && Loaded(g) && g.scene.name == identity.Scene && g.GetComponent<MilePost>() != null
-                && BoardScene.PathOf(g.transform) == identity.Path;
+                && SceneHierarchy.PathOf(g.transform) == identity.Path;
         }
         public override string PatternProblem(object target) => MarkerCheckReadiness(target as GameObject) ??
             MilepostProblem(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject));
@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher {
             var cache = MilepostAccess.OriginMilePosts();
             string cached;
             if (cache == null || name == null || !cache.Contains(name)) cached = MilepostState.NotCached;
-            else cached = MilepostState.CachedAs(cache[name] is Component held && held != null ? held.gameObject.scene.name + "/" + BoardScene.PathOf(held.transform) : null);
+            else cached = MilepostState.CachedAs(cache[name] is Component held && held != null ? held.gameObject.scene.name + "/" + SceneHierarchy.PathOf(held.transform) : null);
             var synchronizer = go.GetComponent<TextSynchronizer>();
             return new MilepostState(name, component.origin, component.mileage, synchronizer == null ? null : synchronizer.text,
                 Rendered(go), Model(go), cached, go.activeInHierarchy);
@@ -77,9 +77,9 @@ namespace RailroaderScenePatcher {
         static string Model(GameObject go) {
             var text = new StringBuilder();
             foreach (var filter in go.GetComponentsInChildren<MeshFilter>(true).Where(f => !IsText(f.gameObject)))
-                text.Append(BoardScene.PathOf(filter.transform)).Append('=').Append(filter.sharedMesh == null ? "none" : filter.sharedMesh.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append(';');
+                text.Append(SceneHierarchy.PathOf(filter.transform)).Append('=').Append(filter.sharedMesh == null ? "none" : filter.sharedMesh.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append(';');
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true).Where(r => !IsText(r.gameObject)))
-                text.Append(BoardScene.PathOf(renderer.transform)).Append(':').Append(String.Join(",", renderer.sharedMaterials.Select(m => m == null ? "none" : m.GetInstanceID().ToString(CultureInfo.InvariantCulture)))).Append(';');
+                text.Append(SceneHierarchy.PathOf(renderer.transform)).Append(':').Append(String.Join(",", renderer.sharedMaterials.Select(m => m == null ? "none" : m.GetInstanceID().ToString(CultureInfo.InvariantCulture)))).Append(';');
             return text.ToString();
         }
         static bool IsText(GameObject g) => g.GetComponent<TMPro.TMP_Text>() != null || g.GetComponent<TMPro.TMP_SubMesh>() != null;

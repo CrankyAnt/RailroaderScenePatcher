@@ -896,7 +896,7 @@ namespace RailroaderScenePatcher {
             if (selected.Family == SpawnPoints.Family) {
                 Section(builder, "Use in the game");
                 // The game's order of active spawn points comes from the inventory.
-                foreach (var use in SpawnPoints.Uses(selected.Bindings, SpawnPointWorld.NativeSpawnCount(), SpawnPoints.Rank(selected, inventory?.Entries))) PlainLabel(builder, use);
+                foreach (var use in SpawnPoints.Uses(selected.Bindings, SpawnPointFamily.NativeSpawnCount(), SpawnPoints.Rank(selected, inventory?.Entries))) PlainLabel(builder, use);
             }
             Section(builder, "State");
             if (HoldWarning is string warning) builder.AddLabel(Tint(Amber, warning));

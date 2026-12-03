@@ -173,7 +173,7 @@ namespace RailroaderScenePatcher {
                 Release();
                 if (failureLogged) return;
                 failureLogged = true;
-                var path = Mast == null ? "a removed crossing mast" : BoardScene.PathOf(Mast.transform);
+                var path = Mast == null ? "a removed crossing mast" : SceneHierarchy.PathOf(Mast.transform);
                 PatcherLog.Warning("The patcher couldn't play the crossing bell at " + path + ".", error);
             }
         }

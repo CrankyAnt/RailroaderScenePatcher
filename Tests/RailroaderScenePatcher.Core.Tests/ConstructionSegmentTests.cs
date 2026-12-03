@@ -124,17 +124,16 @@ static class ConstructionSegmentTests {
     // The separate construction controller at Ela, Ela Bridge Scenery: an object of its own whose only supported edit is its
     // construction segments. Its position has no effect and its activity runs the construction's visibility control, so
     // a placement or Enabled setting is refused before mutation with the reason.
-    sealed class Scenery : IConstructionSceneryWorld {
+    sealed class Scenery : FakeTargetWorld<ObjectState>, IConstructionSegmentWorld {
         public string[] Ids = { "S-ela" };
         public readonly object Controller = new object();
         public readonly Dictionary<string, int> Graph = new Dictionary<string, int>(StringComparer.Ordinal) { ["S-ela"] = 1, ["S-ela-a"] = 1, ["S-ela-b"] = 1 };
-        public int Writes; public string Refused;
+        public int Writes;
         string[] native;
-        public IEnumerable<string> MapIds => new[] { "map" };
-        public IReadOnlyList<object> Find(string scene, string path) => scene == SceneName && path == Ela ? new[] { Controller } : new object[0];
-        public string Refusal(object controller) => Refused;
-        public Placement Placement(object controller) => new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 });
-        public bool Active(object controller) => true;
+        public Scenery() { RequiredScene = SceneName; Add(Ela, Controller); }
+        public override ObjectState Observe(object controller) => new ObjectState(new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 }), true);
+        protected override void ApplyActive(object target, bool active) => throw new NotSupportedException();
+        protected override void ApplyPlacement(object target, Placement placement) => throw new NotSupportedException();
         public IReadOnlyList<string> ConstructionSegments(object target) => ReferenceEquals(target, Controller) ? Ids.ToArray() : null;
         public IReadOnlyList<string> NativeConstructionSegments(object target) => native ?? (native = Ids.ToArray());
         public int SegmentMatches(string id) => Graph.TryGetValue(id, out var count) ? count : 0;

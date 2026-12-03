@@ -14,13 +14,13 @@ namespace RailroaderScenePatcher {
     // (Map.Runtime.MaskComponents.MaskComponentBase), the keys of their registrations in the terrain system, and that
     // system's tiles, which the location sign world already reaches. The rules live in Core's GroundMasks.
     internal sealed class GroundMaskWorld : IGroundMaskWorld {
-        readonly BoardScene terrain;
+        readonly LocationSignFamily terrain;
         // Whether a world reads and rebuilds the masks in this load: without one, a group that holds a mask is refused.
         // The world that checked the members owns it. When the map context changes, the next host's world takes it
         // before Unity destroys the earlier host, whose teardown then leaves it standing (WorldOwnedFlag).
         static readonly WorldOwnedFlag availability = new WorldOwnedFlag();
         internal static bool Available => availability.Held;
-        internal GroundMaskWorld(BoardScene terrain) {
+        internal GroundMaskWorld(LocationSignFamily terrain) {
             this.terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
             // The members this world reads are checked here: a missing one fails the adapter with its name, not an edit.
             TerrainMaskAccess.RequireGroundMaskMembers();
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher {
             for (var t = child; t != null && t != root; t = t.parent) if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0) return true;
             return false;
         }
-        static string IdOf(Transform root, MaskComponentBase mask) => (mask.transform == root ? "." : BoardScene.PathOf(mask.transform).Substring(BoardScene.PathOf(root).Length)) + "|" + mask.GetType().FullName + "#" + mask.GetInstanceID();
+        static string IdOf(Transform root, MaskComponentBase mask) => (mask.transform == root ? "." : SceneHierarchy.PathOf(mask.transform).Substring(SceneHierarchy.PathOf(root).Length)) + "|" + mask.GetType().FullName + "#" + mask.GetInstanceID();
         static GameObject Object(object target) => target as GameObject ?? throw new InvalidOperationException("The object no longer exists.");
         public IReadOnlyList<GroundMaskState> Masks(object target) {
             var go = Object(target);

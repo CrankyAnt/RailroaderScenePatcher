@@ -13,29 +13,20 @@ class FakeSpawn {
     public bool Active = true;
 }
 // Controlled world: map coordinates are scene coordinates plus Origin on X, as the moving origin has them.
-class FakeSpawnWorld : ISpawnPointWorld {
-    public string[] Maps = { "map" };
-    public IEnumerable<string> MapIds => Maps;
-    public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
-    public double Origin = 1000;
-    public string Refused;
-    public int Mutations;
-    // Failure injections: a throw after the placement is written, and a placement that does not stick, once or always.
-    public bool ThrowAfterPlacement, DriftOnPlacement, KeepDrift;
-    public IReadOnlyList<object> Find(string scene, string path) => scene == "level4" && Objects.TryGetValue(path, out var found) ? found : new List<object>();
-    public string Refusal(object spawn) => Refused;
-    public ObjectState Observe(object target) {
+class FakeSpawnWorld : FakeTargetWorld<ObjectState> {
+    // Failure injections: a placement that does not stick, once or always.
+    public bool DriftOnPlacement, KeepDrift;
+    public FakeSpawnWorld() { Origin = 1000; RequiredScene = "level4"; }
+    public override ObjectState Observe(object target) {
         var spawn = (FakeSpawn)target;
-        return new ObjectState(new Placement(new[] { spawn.Position[0] + Origin, spawn.Position[1], spawn.Position[2] }, (double[])spawn.Rotation.Clone()), spawn.Active);
+        return new ObjectState(new Placement(ToMap(spawn.Position), (double[])spawn.Rotation.Clone()), spawn.Active);
     }
-    public void SetActive(object target, bool active) { Mutations++; ((FakeSpawn)target).Active = active; }
-    public void SetPlacement(object target, Placement placement) {
-        Mutations++;
+    protected override void ApplyActive(object target, bool active) => ((FakeSpawn)target).Active = active;
+    protected override void ApplyPlacement(object target, Placement placement) {
         var spawn = (FakeSpawn)target;
-        spawn.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] };
+        spawn.Position = ToScene(placement.Position);
         spawn.Rotation = (double[])placement.Rotation.Clone();
         if (DriftOnPlacement) { spawn.Position[1] += 3; DriftOnPlacement = KeepDrift; }
-        if (ThrowAfterPlacement) { ThrowAfterPlacement = false; throw new Exception("injected after placement"); }
     }
 }
 static class SpawnPointTests {

@@ -7,36 +7,37 @@ using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // Shared Mod-side base for placement-and-activity families implementing ITargetWorld<TObservation> and IModFamily:
+    // Shared Mod-side base for placement-and-activity families implementing ITargetWorld<TObservation>:
     // owns map IDs, loaded-scene checks, resolution, inventory observation wiring, coordinate conversion with
     // round-trip verification, root state reads, activity and disable-refusal delegation, and common component checks.
-    internal abstract class UnityTargetWorld<TObservation> : ITargetWorld<TObservation>, IModFamily {
-        public abstract FamilyId FamilyId { get; }
-        public abstract string Structure { get; }
-        public abstract string UnavailableLogPrefix { get; }
-        public virtual bool MovesGroundMasks => true;
-
+    internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld<TObservation> {
         protected abstract string DependencyText { get; }
         protected abstract string OperationsText { get; }
         protected virtual bool KeepStructureWhenRefused => false;
+        protected virtual string UnavailableRefusalText => null;
         protected virtual string ExpectedComponent => null;
         protected virtual string MissingTargetMessage => "The target object no longer exists.";
         protected virtual bool FloatingOriginOnly => false;
         protected virtual bool UsesGroupActivity => false;
         protected virtual bool SyncPhysics => true;
 
-        public abstract SceneTargetHandler CreateHandler(GroundMasks groundMasks);
         protected abstract bool MatchesTarget(GameObject go);
         protected abstract Refusal CheckTarget(GameObject go);
         protected abstract TObservation ObserveObject(GameObject go);
 
         protected virtual void AfterPreflight(GameObject go) { }
         protected virtual void AfterSetPlacement(GameObject go) { }
+        protected virtual void ObserveExtra(Component target, FamilyObservationContext context, FamilyObservationDetails details) { }
+        protected virtual Refusal ObserveRefusal(GameObject target, FamilyObservationContext context) {
+            Refusal refusal = UnavailableRefusalText == null ? null : new Refusal(RefusalCode.State, UnavailableRefusalText);
+            context.Read(() => refusal = CheckTarget(target));
+            return refusal;
+        }
 
-        public void Observe(GameObject target, Action<Action> read, FamilyObservationDetails details) {
+        public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
             if (DependencyText != null) details.Dependencies.Add(DependencyText);
-            Refusal refusal = null;
-            read(() => refusal = CheckTarget(target));
+            ObserveExtra(target, context, details);
+            var refusal = ObserveRefusal(target.gameObject, context);
             details.Refusal = refusal;
             details.Structure = refusal == null || KeepStructureWhenRefused ? Structure : null;
             details.Operations = refusal == null ? OperationsText : CommandBand.NotEditable(refusal.Detail);
@@ -46,7 +47,7 @@ namespace RailroaderScenePatcher {
 
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (ExpectedComponent != null && identity.Component != ExpectedComponent) return Array.Empty<object>();
-            return BoardScene.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && MatchesTarget(g)).Cast<object>().ToArray();
+            return SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && MatchesTarget(g)).Cast<object>().ToArray();
         }
 
         public void Preflight(object target) {
@@ -96,7 +97,7 @@ namespace RailroaderScenePatcher {
                 active);
         }
 
-        protected static bool Loaded(GameObject go) => go != null && go.scene.IsValid() && go.scene.isLoaded;
+        protected static bool Loaded(GameObject go) => SceneHierarchy.Loaded(go);
 
         protected static float Checked(double value) {
             if (Double.IsNaN(value) || Double.IsInfinity(value) || Math.Abs(value) > Single.MaxValue)

@@ -83,17 +83,17 @@ namespace RailroaderScenePatcher {
         public virtual bool StillIdentifies(object target, TargetIdentity identity) {
             var g = target as GameObject;
             return g != null && identity.Component == MarkerType && Loaded(g) && g.scene.name == identity.Scene && g.GetComponent<TrackMarker>() != null && Belongs(g)
-                && BoardScene.PathOf(g.transform) == identity.Path;
+                && SceneHierarchy.PathOf(g.transform) == identity.Path;
         }
         protected IReadOnlyList<object> Markers(TargetIdentity identity, Func<GameObject, bool> belongs, string component = MarkerType) {
             if (identity.Component != component) return Array.Empty<object>();
             // The walk goes down the identity's path. While a marker is being enabled its scene is not loaded yet and the
             // scene manager does not list it: then every marker component is searched.
             bool InScope(GameObject go) => NativeSceneObjects.ScopeExclusion(go, this is StarterPlacementWorld) == null;
-            if (enablingTarget == null) return BoardScene.LoadedAt(identity.Scene, identity.Path)
+            if (enablingTarget == null) return SceneHierarchy.LoadedAt(identity.Scene, identity.Path)
                 .Where(g => Loaded(g) && g.GetComponent<TrackMarker>() != null && InScope(g) && belongs(g)).Cast<object>().ToArray();
             return Resources.FindObjectsOfTypeAll<TrackMarker>().Where(c => c != null).Select(c => c.gameObject).Distinct()
-                .Where(g => VisibleForCheck(g) && g.scene.name == identity.Scene && BoardScene.PathOf(g.transform) == identity.Path
+                .Where(g => VisibleForCheck(g) && g.scene.name == identity.Scene && SceneHierarchy.PathOf(g.transform) == identity.Path
                     && InScope(g) && belongs(g)).Cast<object>().ToArray();
         }
         // The reference scan of a discovery the owner vouches for, or null. The check of a marker reads every field of
@@ -154,7 +154,7 @@ namespace RailroaderScenePatcher {
             }
             return new StarterSetups(found);
         }
-        static string Describe(object owner) => owner is Component c && c != null ? c.GetType().FullName + " on " + BoardScene.PathOf(c.transform) : Convert.ToString(owner);
+        static string Describe(object owner) => owner is Component c && c != null ? c.GetType().FullName + " on " + SceneHierarchy.PathOf(c.transform) : Convert.ToString(owner);
         // Why the object does not conform to the supported Generic-marker pattern, or null. Shared with the inventory,
         // which supplies the reference scan and setup index of its discovery.
         // The pattern without the consumer scans, for an update that changes only the placement of a held object.
@@ -229,7 +229,7 @@ namespace RailroaderScenePatcher {
                 var ownerObject = holder != null && holder.id == id ? holder.gameObject : null;
                 result.Add(new MarkerRegistration(bucket.Key, new TrackLocation(seg == null ? null : seg.id, End(at.end), at.distance), ReferenceEquals(owner, m),
                     ownerObject, ownerObject == null ? null : Name(ownerObject),
-                    ownerObject == null ? null : new TargetIdentity(ownerObject.scene.name, BoardScene.PathOf(ownerObject.transform), MarkerType)));
+                    ownerObject == null ? null : new TargetIdentity(ownerObject.scene.name, SceneHierarchy.PathOf(ownerObject.transform), MarkerType)));
             }
             return result;
         }
@@ -238,13 +238,13 @@ namespace RailroaderScenePatcher {
         // sees them. The relationship completes the set with the owners of the registrations under the ID.
         public MarkerIdHolders IdHolders(object target) =>
             HoldersOf(MarkerOf(target).id, Resources.FindObjectsOfTypeAll<TrackMarker>().Where(c => c != null && VisibleForCheck(c.gameObject)));
-        static string Name(GameObject g) => g.scene.name + "/" + BoardScene.PathOf(g.transform);
+        static string Name(GameObject g) => g.scene.name + "/" + SceneHierarchy.PathOf(g.transform);
         // The holders of an ID among these marker components: one holder per object, however many of its markers hold
         // the ID, each named by its scene and path.
         internal static MarkerIdHolders HoldersOf(string id, IEnumerable<Component> markers) =>
             new MarkerIdHolders(id, markers.OfType<TrackMarker>().Where(c => c != null && c.id == id).GroupBy(c => c.gameObject)
                 .Select(g => new MarkerIdHolder(g.Key, Name(g.Key), g.Any(c => c.isActiveAndEnabled),
-                    new TargetIdentity(g.Key.scene.name, BoardScene.PathOf(g.Key.transform), MarkerType))));
+                    new TargetIdentity(g.Key.scene.name, SceneHierarchy.PathOf(g.Key.transform), MarkerType))));
         // The holder set of the guard for the inventory: the holders of the marker's ID among the discovery's loaded
         // markers, completed by the owners of its registrations, as the relationship completes IdHolders.
         internal static MarkerIdHolders HolderSet(Component markerComponent, IEnumerable<Component> markers) {
@@ -324,7 +324,7 @@ namespace RailroaderScenePatcher {
                 if (cached != current) {
                     var details = " is dimmed by track group " + (cached ?? "none") + " instead of " + (current ?? "none");
                     windowReason = "the map label " + ReferenceReadout.TargetPath(Name(label.gameObject), "UI.Map.MapLabel", ReferenceStatus.Observed) + details;
-                    return "the map label " + BoardScene.PathOf(label.transform) + details;
+                    return "the map label " + SceneHierarchy.PathOf(label.transform) + details;
                 }
             }
             return null;

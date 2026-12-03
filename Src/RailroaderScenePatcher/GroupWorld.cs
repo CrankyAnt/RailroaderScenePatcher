@@ -89,7 +89,7 @@ namespace RailroaderScenePatcher {
             var current = culling; var shared = switches; var stands = switchHost;
             host.Unloaded = () => { current.Unload(); shared.Unload(); stands.Unload(); trestles.Clear(); };
             culling.Fault = PatcherLog.Warning;
-            culling.GroupName = group => group is GameObject root && root != null ? root.scene.name + "/" + BoardScene.PathOf(root.transform) : null;
+            culling.GroupName = group => group is GameObject root && root != null ? root.scene.name + "/" + SceneHierarchy.PathOf(root.transform) : null;
             // Without the members of a progression controller or a map feature, the patcher cannot see what they switch:
             // their switches then set the objects as without the patcher, and an explicit disable holds only until then.
             if (SwitchMembersProblem != null) PatcherLog.Warning(SwitchMembersProblem);
@@ -214,7 +214,7 @@ namespace RailroaderScenePatcher {
         }
         static bool Loaded(GameObject g) => g != null && g.scene.IsValid() && g.scene.isLoaded;
         public IReadOnlyList<object> Find(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
+            SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
         public string Refusal(object group) => Problem(group as GameObject);
         // The construction segments of the controller on the top scene object itself, such as on Bryson Bridge 1 and the
         // Almond Bridge top scene object; a group without one has no construction-segment relationship.
@@ -246,7 +246,7 @@ namespace RailroaderScenePatcher {
         // A child object that only carries a simple culler and a top scene object resolve too, so their modification fails with the reason
         // (SceneObjectRules.PartRefusal).
         public IReadOnlyList<object> FindParts(string scene, string path) =>
-            BoardScene.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesPart(g)).Cast<object>().ToArray();
+            SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesPart(g)).Cast<object>().ToArray();
         public string PartRefusal(object part) => PartProblem(part as GameObject);
         // Why a part cannot be edited, or null: what refuses its group refuses the part. Shared with the inventory.
         internal static Refusal PartProblemRefusal(GameObject part) {
@@ -368,7 +368,7 @@ namespace RailroaderScenePatcher {
                 var standIn = new GameObject("Scene Patcher switch stand-in") { hideFlags = HideFlags.HideAndDontSave };
                 try {
                     standIn.SetActive(choice);
-                    var forward = standIn.AddComponent<SwitchStandIn>(); forward.Changed = changed; forward.Path = BoardScene.PathOf(go.transform);
+                    var forward = standIn.AddComponent<SwitchStandIn>(); forward.Changed = changed; forward.Path = SceneHierarchy.PathOf(go.transform);
                     // A failure part way puts the entries back (SwitchSlots.Divert); the diversion counts only once every
                     // entry names the stand-in.
                     var slots = SwitchSlots.Divert(SwitchLists(), go, standIn, out var kinds);

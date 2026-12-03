@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher {
                         if (!label && !t.name.StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal)) continue;
                         var scope = NativeSceneObjects.ScopeExclusion(t.gameObject);
                         if (scope != null && scope != SceneObjectRules.MapLabel) continue;
-                        var path = BoardScene.PathOf(t);
+                        var path = SceneHierarchy.PathOf(t);
                         if (!listed.Contains(path)) sources.AddRange(ScenePlaces.SourcesOf(path, Placed(t.gameObject)));
                     }
             }

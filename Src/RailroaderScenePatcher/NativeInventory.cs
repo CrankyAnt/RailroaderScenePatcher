@@ -90,12 +90,12 @@ namespace RailroaderScenePatcher {
         const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer";
         const string ConstructionScenery = "Game.Mow.TrackConstructionScenery", Pile = "Scenery.Pile", LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
-        // Why a board candidate cannot be edited, from the board capability; null when that capability is unavailable.
-        readonly Func<GameObject, Refusal> boardRefusal;
-        internal NativeInventory(Func<GameObject, Refusal> boardRefusal = null) { this.boardRefusal = boardRefusal; }
-        static bool Loaded(Component c) => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded;
+        // Whether the location sign capability is available in this load.
+        readonly Func<bool> locationSignAvailable;
+        internal NativeInventory(Func<bool> locationSignAvailable = null) { this.locationSignAvailable = locationSignAvailable; }
+        static bool Loaded(Component c) => SceneHierarchy.Loaded(c);
         static string TypeName(Component c) => c == null ? "missing component" : c.GetType().FullName;
-        static Component Get(GameObject go, string type) => TrackMarkerWorld.Get(go, type);
+        static Component Get(GameObject go, string type) => SceneHierarchy.Get(go, type);
         internal static Component Parent(Component c, string type) {
             for (var t = c.transform; t != null; t = t.parent) { var found = Get(t.gameObject, type); if (found != null) return found; }
             return null;
@@ -105,7 +105,7 @@ namespace RailroaderScenePatcher {
             return null;
         }
         static TargetIdentity ReferenceIdentity(Component c) =>
-            c == null ? null : new TargetIdentity(c.gameObject.scene.name, BoardScene.PathOf(c.transform), TypeName(c));
+            c == null ? null : new TargetIdentity(c.gameObject.scene.name, SceneHierarchy.PathOf(c.transform), TypeName(c));
         static string Label(Component c) => c == null ? "missing" : ReferenceReadout.Target(ReferenceIdentity(c), ReferenceStatus.Observed);
         static string Text(object value) => Convert.ToString(value, CultureInfo.InvariantCulture);
         // The game logic a top scene object or part of a building with pickable toggles owns, as bindings in the order the
@@ -172,10 +172,10 @@ namespace RailroaderScenePatcher {
         // The families other than the scene object with child objects family whose capability moves the scene ground masks at and
         // below its object.
         static bool MovesGroundMasks(FamilyId family) => ModFamilyRegistry.MovesGroundMasks(family)
-            || family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad || family == FamilyId.SpawnPoint;
+            || family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad;
         // The discovery in one piece: the stepped walk without its pauses, so both read the scene in the same order.
-        public IEnumerable<SceneObservation> Discover() => Steps(boardRefusal, true).Where(observation => observation != null);
-        public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(boardRefusal, false);
+        public IEnumerable<SceneObservation> Discover() => Steps(locationSignAvailable, true).Where(observation => observation != null);
+        public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(locationSignAvailable, false);
         // The order and the pauses are DiscoveryWalk's: after the search for loaded components, after each component's
         // loaded check, after each owner's fields, after each component's classification and after the graph lookup. Every
         // observation is one further unit. A caller that pauses reads the scene at different times; a component destroyed
@@ -185,7 +185,7 @@ namespace RailroaderScenePatcher {
         // reference scan incomplete, every marker would read as unsupported. Such a pass still marks the snapshot stale
         // by its own observations, and single-object observation keeps the last complete scan, so an object observed
         // alone meanwhile is not classified by the incomplete one.
-        static IEnumerable<SceneObservation> Steps(Func<GameObject, Refusal> boardRefusal, bool whole) {
+        static IEnumerable<SceneObservation> Steps(Func<bool> locationSignAvailable, bool whole) {
             // A whole discovery reads the top scene objects again; a stepped pass reuses them while the hierarchy above them stays.
             if (whole) NativeSceneObjects.Invalidate();
             // A whole discovery measures the crossing detection routes afresh; a changed track node clears them anyway.
@@ -274,12 +274,12 @@ namespace RailroaderScenePatcher {
                         if (lookup == null) throw new InvalidOperationException("Track segment lookup unavailable");
                         segmentIds = new HashSet<string>(lookup.Keys.Cast<object>().Select(Text), StringComparer.Ordinal);
                     } catch (Exception e) { graphError = PatcherLog.Reason(e, useBaseException: true); }
-                    if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds);
+                    if (whole || observer == null || (referrerError == null && scanErrors == 0)) observer = (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, locationSignAvailable, markerReferrers, referrerError, setups, culled, hidden, markerIds);
                 },
-                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, boardRefusal, markerReferrers, referrerError, setups, culled, hidden, markerIds));
+                (component, family) => Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, locationSignAvailable, markerReferrers, referrerError, setups, culled, hidden, markerIds));
             foreach (var step in steps) yield return step;
         }
-        static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<GameObject, Refusal> boardRefusal,
+        static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<bool> locationSignAvailable,
             ReferenceScan markerReferrers, string referrerError, HolderIndex setups, Dictionary<GameObject, string> culled, HashSet<GameObject> hidden, Func<Dictionary<string, List<Component>>> markerIds) {
             var go = c.gameObject; var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
             // The segment ids of the construction controller this entry names, for its construction segment problems.
@@ -357,7 +357,7 @@ namespace RailroaderScenePatcher {
                 // whether a new-game car placement reads it whatever its activity, and which ones do.
                 var reading = NativeSceneObjects.StarterReading(marker, kind, familyId == FamilyId.CrossingPad);
                 // A milepost or Generic track marker that a mod placed needs the binding it got at placement.
-                var need = BindingRules.NeedAt(reading.Need, BoardScene.PathOf(go.transform));
+                var need = BindingRules.NeedAt(reading.Need, SceneHierarchy.PathOf(go.transform));
                 if (reading.Note != null) notes.Add(reading.Note);
                 var follower = go.GetComponent<TrackRelativePosition>();
                 var follows = follower != null && TrackMarkerAccess.FollowsTrackGroup(follower);
@@ -406,11 +406,6 @@ namespace RailroaderScenePatcher {
                 bindings.Add("Milepost origin=" + Describe(milepostComponent.origin));
                 bindings.Add("Milepost mileage=" + Describe(milepostComponent.mileage));
                 dependencies.Add("Milepost origin cache and rendered display.");
-            });
-            // A spawn point names what teleport offers, its priority and the start setups that name it.
-            if (TypeName(c) == SpawnPoints.Component) Read(() => {
-                bindings.AddRange(SpawnPointWorld.Bindings(c));
-                dependencies.Add(SpawnPoints.Dependency);
             });
             if (c is TrackConstructionScenery constructionComponent) Read(() => {
                 var ids = constructionComponent.segmentIds;
@@ -468,8 +463,8 @@ namespace RailroaderScenePatcher {
                     index++;
                 }
             });
-            if (Get(go, BoardScene.CullerType) != null) dependencies.Add("Culling registration and origin-dependent position.");
-            if (Get(go, BoardScene.MaskType) != null) dependencies.Add("Terrain mask registration and generated terrain/vegetation output.");
+            if (Get(go, CullerTypes.RendererCuller) != null) dependencies.Add("Culling registration and origin-dependent position.");
+            if (Get(go, SceneObjectRules.CircleMask) != null) dependencies.Add("Terrain mask registration and generated terrain/vegetation output.");
             if (topObject) dependencies.Add("Culling and colliders of every part follow the group.");
             if (part) dependencies.Add(SceneObjectRules.PartCullingDependency);
             // A storage pile shows its industry's storage by the ids its synchronizer reads, wherever the pile stands. The
@@ -523,11 +518,17 @@ namespace RailroaderScenePatcher {
             FamilyObservationDetails registeredFamily = null;
             if (ModFamilyRegistry.TryGet(familyId, out var modFamily)) {
                 registeredFamily = new FamilyObservationDetails();
-                modFamily.Observe(go, Read, registeredFamily);
+                modFamily.Observe(c, new FamilyObservationContext {
+                    Read = Read,
+                    MarkerReferrers = markerReferrers,
+                    ReferrerError = referrerError,
+                    Setups = setups,
+                    LocationSignAvailable = locationSignAvailable,
+                }, registeredFamily);
+                bindings.AddRange(registeredFamily.Bindings);
                 dependencies.AddRange(registeredFamily.Dependencies);
                 runtime.AddRange(registeredFamily.RuntimeNotes);
             }
-            if (familyId == FamilyId.BridgeConstruction) dependencies.Add("Colliders and culling. Separate construction scenery has its own placement.");
             // Crossing equipment sits under objects that a culler switches off when the camera is far away, so whether it
             // is active in the game changes with every camera jump. Its activity is what the scene authored: every
             // object from it upward that no culler switches is switched on. What the cullers do now is runtime state.
@@ -542,7 +543,7 @@ namespace RailroaderScenePatcher {
                     if (!switched && GroupWorld.SwitchesItself(t.gameObject)) { switched = true; by = GroupWorld.SimpleCullerType; }
                     // An object that own culling switches for a moved part counts as the scene or the modder set it.
                     chain.Add(new KeyValuePair<bool, bool>(GroupWorld.OwnActivity(t.gameObject), switched));
-                    if (switched) runtime.Add("Culled by " + by + ": " + BoardScene.PathOf(t) + " active=" + t.gameObject.activeSelf);
+                    if (switched) runtime.Add("Culled by " + by + ": " + SceneHierarchy.PathOf(t) + " active=" + t.gameObject.activeSelf);
                 }
                 active = AuthoredActivity.Of(chain);
             }
@@ -558,9 +559,6 @@ namespace RailroaderScenePatcher {
                 if (!coordinatesAvailable) throw new InvalidOperationException("Map coordinates unavailable");
             });
             var rotation = go.transform.rotation;
-            var board = familyId == FamilyId.LocationSign;
-            Refusal refusal = board ? new Refusal(RefusalCode.State, "Board editing is unavailable") : null;
-            if (board && boardRefusal != null) Read(() => refusal = boardRefusal(go));
             // Why an object of a supported family cannot be edited is no detected problem: it stands under Supported
             // edits.
             var marked = familyId == FamilyId.TrackMarker;
@@ -578,9 +576,6 @@ namespace RailroaderScenePatcher {
             if (milepost) Read(() => milepostRefusal = referrerError != null ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + referrerError)
                 : MilepostWorld.MilepostRefusal(go, markerReferrers, setups));
             var milepostEditable = milepost && milepostRefusal == null;
-            var spawnPoint = familyId == FamilyId.SpawnPoint;
-            Refusal spawnRefusal = spawnPoint ? new Refusal(RefusalCode.State, "Scene spawn point editing is unavailable.") : null;
-            if (spawnPoint) Read(() => spawnRefusal = SpawnPointWorld.ProblemRefusal(go));
             Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
             if (topObject) Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.ProblemRefusal(go); });
             Refusal partRefusal = null; string groupPath = null;
@@ -590,7 +585,7 @@ namespace RailroaderScenePatcher {
             var separatePart = NativeSceneObjects.IsSeparatePart(go);
             if (!separatePart && (part || partVerdict?.Disposition == PartDisposition.ExistingFamily)) {
                 groupPath = partVerdict?.GroupPath;
-                if (groupPath == null && NativeSceneObjects.MembershipRoot(go) is GameObject root) groupPath = BoardScene.PathOf(root.transform);
+                if (groupPath == null && NativeSceneObjects.MembershipRoot(go) is GameObject root) groupPath = SceneHierarchy.PathOf(root.transform);
             }
             // An existing mast or bell that conforms to its pattern takes placement, rotation and Enabled; one that
             // does not stays listed with its reason under Supported edits.
@@ -618,38 +613,33 @@ namespace RailroaderScenePatcher {
             Refusal coverageRefusal = crossing ? new Refusal(RefusalCode.State, "Crossing coverage editing is unavailable") : null;
             if (crossing) Read(() => coverageRefusal = CrossingCoverageWorld.ProblemRefusal(go));
             var coverageEditable = crossing && coverageRefusal == null;
-            // A construction controller on an object of its own: its construction segments are its only edit.
-            var scenery = familyId == FamilyId.BridgeConstruction;
-            Refusal sceneryRefusal = scenery ? ConstructionSegmentNative.RefusalDetail : null;
             // A kind no supported family covers is inspection only, which is another state than an object of a supported
             // family that cannot be edited: a Generic track marker whose type could not be read, and every family without
             // an edit. A starter placement marker is a supported kind with its own workflow.
             var starter = familyId == FamilyId.StarterPlacement;
-            Refusal onlyRefusal = null;
-            if (marked) Read(() => {
+            Refusal onlyRefusal = registeredFamily?.InspectionOnly;
+            if (onlyRefusal != null) { }
+            else if (marked) Read(() => {
                 var type = NativeSceneObjects.MarkerKind(marker);
                 if (type != "Generic") onlyRefusal = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type));
             });
             else if (part || crossingObject) { }
             else if (topObject) onlyRefusal = CommandBand.GroupInspectionOnlyRefusal(verdict, family);
             else if (familyId == FamilyId.TrackSpan) onlyRefusal = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
-            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, registeredFamily != null || board || pad || crossing || starter || milepost || mast || ownBell || spawnPoint);
+            else onlyRefusal = CommandBand.InspectionOnlyRefusal(family, registeredFamily != null || pad || crossing || starter || milepost || mast || ownBell);
             var only = onlyRefusal?.Detail;
             if (only != null) markerEditable = false;
-            var structure = only != null ? null : registeredFamily != null ? registeredFamily.Structure : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : board ? BoardScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : spawnPoint && spawnRefusal == null ? SpawnPoints.Structure : scenery && sceneryRefusal == null ? ConstructionSceneryScene.Structure : null;
+            var structure = only != null ? null : registeredFamily != null ? registeredFamily.Structure : crossingObject ? CrossingObjectScene.Structure : part ? (partRefusal == null ? ChildObjects.Structure : null) : topObject ? (groupRefusal == null ? SceneObjects.Structure : null) : starter ? StarterPlacementScene.Structure : markerEditable ? TrackMarkerScene.Structure : padEditable ? CrossingPadScene.Structure : milepostEditable ? MilepostScene.Structure : coverageEditable ? CrossingCoverageScene.Structure : mast && equipmentRefusal == null ? ExistingEquipmentScene.MastStructure : ownBell && equipmentRefusal == null ? ExistingEquipmentScene.BellStructure : null;
             var observationRefusal = onlyRefusal != null ? onlyRefusal
                 : registeredFamily != null ? registeredFamily.Refusal
                 : crossingObject ? null
                 : part ? partRefusal
                 : topObject ? groupRefusal
                 : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
-                : board ? refusal
                 : marked ? markerRefusal
                 : pad ? padRefusal
                 : milepost ? milepostRefusal
                 : mast || ownBell ? equipmentRefusal
-                : spawnPoint ? spawnRefusal
-                : scenery ? sceneryRefusal
                 : spanHolder != null ? new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations)
                 : coverageRefusal;
             var operations = only != null ? only
@@ -658,7 +648,6 @@ namespace RailroaderScenePatcher {
                 : part ? (partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail))
                 : topObject ? (groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations) : CommandBand.NotEditable(groupRefusal.Detail))
                 : starter ? StarterPlacements.Operations
-                : board ? (refusal == null ? "Move, rotate, enable, or disable this board." : CommandBand.NotEditable(refusal.Detail))
                 : markerEditable ? CommandBand.MarkerOperations
                 : marked ? CommandBand.NotEditable(markerRefusal.Detail)
                 : padEditable ? CommandBand.PadOperations
@@ -667,8 +656,6 @@ namespace RailroaderScenePatcher {
                 : milepost ? CommandBand.NotEditable(milepostRefusal.Detail)
                 : mast ? (equipmentRefusal == null ? CommandBand.MastOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
                 : ownBell ? (equipmentRefusal == null ? CommandBand.BellOperations : CommandBand.NotEditable(equipmentRefusal.Detail))
-                : spawnPoint ? (spawnRefusal == null ? SpawnPoints.Operations : CommandBand.NotEditable(spawnRefusal.Detail))
-                : scenery ? (sceneryRefusal == null ? CommandBand.ConstructionSceneryOperations : CommandBand.NotEditable(sceneryRefusal.Detail))
                 : spanHolder != null ? CommandBand.DetectionSpanOperations
                 : coverageEditable ? CommandBand.CrossingControllerOperations
                 : CommandBand.NotEditable(coverageRefusal.Detail);
@@ -690,7 +677,7 @@ namespace RailroaderScenePatcher {
             // The listed object's key, before any edit in the window can move it: where the map placed it.
             Read(() => TargetKeyCache.Of(go));
             Read(() => {
-                var path = BoardScene.PathOf(go.transform);
+                var path = SceneHierarchy.PathOf(go.transform);
                 // Crossing objects that share a path, as the three below Old River Rd do, are named by their pad's marker ID.
                 if (crossingObject) {
                     if (CrossingObjectWorld.SharesPath(go)) padMarkerId = CrossingObjectWorld.PadMarkerId(go);
@@ -707,7 +694,7 @@ namespace RailroaderScenePatcher {
                     if (own?.MapPosition != null) gamePosition = own.MapPosition;
                     return;
                 }
-                var holders = BoardScene.LoadedAt(go.scene.name, path).Where(held => held != null && Get(held, TypeName(c)) != null).ToArray();
+                var holders = SceneHierarchy.LoadedAt(go.scene.name, path).Where(held => held != null && Get(held, TypeName(c)) != null).ToArray();
                 if (holders.Length < 2) return;
                 var key = TargetKeyCache.Of(go);
                 if (key?.MapPosition != null) gamePosition = key.MapPosition;
@@ -759,11 +746,11 @@ namespace RailroaderScenePatcher {
                     if (length > 0 && !Single.IsInfinity(length)) padLength = length;
                 }
             });
-            return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, BoardScene.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
+            return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, SceneHierarchy.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
                 active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
                 bindings, dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal), Array.Empty<string>(), operations, runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal), enabled, notes, only, displayName: displayName, groupPath: groupPath,
                 category: topObject ? verdict?.Category : crossingObject ? SceneObjectCategories.GradeCrossing : null, subcategory: topObject ? verdict?.Subcategory : null, bridge: topObject && verdict != null ? verdict.Bridge : BridgeKind.None,
-                holderPath: spanHolder == null ? null : BoardScene.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation,
+                holderPath: spanHolder == null ? null : SceneHierarchy.PathOf(spanHolder.transform), storage: storageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation,
                 markerId: markerId, markerType: markerType, markerLocationStatus: markerStatus, connectionReferences: connectionReferences, dependencyReferences: dependencyReferences,
                 duplicateMarkerId: markerHolders?.Duplicate == true,
                 hierarchyDependencies: OrderedReferences(hierarchyDependencies), runtimeReferences: OrderedReferences(runtimeReferences),

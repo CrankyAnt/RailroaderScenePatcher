@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher {
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
             if (identity.Kind != SelectionKind.SceneObject || !(inventory is ITargetedInspectionScene targeted)) return Discover(identity.Kind);
             var found = new List<SelectionCandidate>();
-            foreach (var target in BoardScene.LoadedAt(identity.Target.Scene, identity.Target.Path)) {
+            foreach (var target in SceneHierarchy.LoadedAt(identity.Target.Scene, identity.Target.Path)) {
                 var observation = targeted.Observe(target, identity.Target);
                 if (observation != null) found.Add(Observe(observation).Choice);
             }

@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Core {
         protected ITargetWorld<TObservation> World { get; }
         protected abstract string ComponentType { get; }
         protected abstract string StructureId { get; }
-        protected virtual string RequiredVersion => null;
+        protected virtual string MinimumVersion => null;
         protected virtual string VerifyFailurePrefix => "Target did not verify: ";
 
         protected abstract ObjectState RootOf(TObservation observation);
@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Core {
             if (state.Placement != null) PlacementMath.Check(state.Placement);
             var beforeRoot = RootOf(before);
             var active = state.Active ?? beforeRoot.Active ?? true;
-            Write(target, beforeRoot.Active, state.Placement, active);
+            Write(target, before, state.Placement, active);
             var after = World.Observe(target);
             var expectedPlacement = state.Placement ?? beforeRoot.Placement;
             VerifyAfterApply(target, before, expectedPlacement, active, after);
@@ -63,7 +63,8 @@ namespace RailroaderScenePatcher.Core {
 
         // Enabling comes first and disabling last so active-only side effects (such as map registration or culling)
         // never register at a stale placement.
-        protected void Write(object target, bool? wasActive, Placement placement, bool active) {
+        protected virtual void Write(object target, TObservation before, Placement placement, bool active) {
+            var wasActive = RootOf(before).Active;
             if (active && wasActive != true) World.SetActive(target, true);
             if (placement != null) World.SetPlacement(target, placement);
             if (!active && wasActive != false) World.SetActive(target, false);
@@ -94,7 +95,7 @@ namespace RailroaderScenePatcher.Core {
                 if (!CanRestore(current, captured)) return false;
                 var root = RootOf(captured);
                 var active = root.Active != false;
-                Write(target, RootOf(current).Active, root.Placement, active);
+                Write(target, current, root.Placement, active);
                 var after = World.Observe(target);
                 return VerifyRoot(RootOf(after), root.Placement, active) == null
                     && VerifyExtra(target, captured, after, restoring: true) == null;
@@ -102,6 +103,6 @@ namespace RailroaderScenePatcher.Core {
         }
 
         public override string MinimumPatcherVersion(TargetIdentity target) =>
-            RequiredVersion == null ? null : VersionRequirement.For(target, StructureId, ComponentType, RequiredVersion);
+            MinimumVersion == null ? null : VersionRequirement.For(target, StructureId, ComponentType, MinimumVersion);
     }
 }
