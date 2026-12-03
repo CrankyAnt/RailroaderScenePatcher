@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher {
         InspectedTarget inspected;
         PlacementGesture gesture;
         Action<Outcome, string> finished;
-        Harmony hooks;
+        HarmonyScope hooks;
         bool stopping, holding, worldHooks;
         IScene scene;
         object target;
@@ -119,9 +119,9 @@ namespace RailroaderScenePatcher {
                     Native.Call(box, "Cancel");
                     Native.Call(controller, "RefreshWindowSelection");
                 }
-                hooks = new Harmony(HookId);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
-                NativeGizmoInput.PatchDragCancellation(hooks, controller, attachment, typeof(GizmoController), nameof(BeforeEscape), nameof(BeforeSaveOrHistory));
+                hooks = HarmonyHost.Install(HookId, patcher =>
+                    NativeGizmoInput.PatchDragCancellation(patcher, controller, attachment, typeof(GizmoController), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
                 WorldInputHooks.Acquire(); worldHooks = true;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
@@ -213,7 +213,7 @@ namespace RailroaderScenePatcher {
                 worldHooks = false;
                 try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             }
-            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
+            try { hooks?.Dispose(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             hooks = null;
             try {
                 // A restoration that did not verify leaves the object guarded: a patcher failure, written as a player error.

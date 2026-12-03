@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher {
         MapEditorAttachment attachment;
         NativeTrackPoses track;
         TargetIdentity identity;
-        Harmony hooks;
+        HarmonyScope hooks;
         bool stopping, worldHooks, dragging;
         float activated;
         Vector3 anchor;
@@ -66,9 +66,9 @@ namespace RailroaderScenePatcher {
                 if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
                 if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. " + WindowGuidance.ReleaseNativeGizmo);
                 var pose = Pose(start);
-                hooks = new Harmony(HookId);
                 // These hooks act only while a drag is in progress: Escape, Save, Undo and Redo then cancel the drag.
-                NativeGizmoInput.PatchDragCancellation(hooks, controller, attachment, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory));
+                hooks = HarmonyHost.Install(HookId, patcher =>
+                    NativeGizmoInput.PatchDragCancellation(patcher, controller, attachment, typeof(PadDistanceGizmo), nameof(BeforeEscape), nameof(BeforeSaveOrHistory)));
                 WorldInputHooks.Acquire(); worldHooks = true;
                 current = this;
                 visual = gameObject.AddComponent<TransformGizmo>();
@@ -179,7 +179,7 @@ namespace RailroaderScenePatcher {
                 worldHooks = false;
                 try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             }
-            try { hooks?.UnpatchAll(HookId); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
+            try { hooks?.Dispose(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
             hooks = null;
             if (cleanup.Count != 0) attachment?.Fault.Fail(EditingFailure.GizmoCleanup, String.Join("; ", cleanup), null);
             if (gameObject != null) Destroy(gameObject);

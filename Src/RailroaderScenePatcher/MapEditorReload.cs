@@ -13,31 +13,30 @@ namespace RailroaderScenePatcher {
     // Reload is an explicit native world relaunch, separate from Save. This capability fails independently.
     internal static class MapEditorReload {
         const string Id = "crankyant.scene-patcher.reload";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static bool confirming, allowed, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
         internal static string ActiveMapId => Native.Read(Native.Type("Game.ActiveMapDefinition"), "Identifier")?.ToString();
         internal static string Error { get; private set; }
         internal static void Install() {
             if (harmony != null || Error != null) return;
-            var patcher = new Harmony(Id);
             try {
-                var state = Native.Type("Game.State.StateManager");
-                var relaunch = state?.GetMethod("RelaunchEditorWithMap", Native.Flags, null, new[] { typeof(string) }, null);
-                if (relaunch == null || state.GetProperty("Shared", Native.Flags) == null) throw new MissingMethodException("Native Map Editor relaunch unavailable");
-                Hooks.PresentMethod();
-                if (typeof(ModalAlertController).GetMethod("Present", BindingFlags.Public | BindingFlags.Static, null,
-                    new[] { typeof(Action<UIPanelBuilder, Action>), typeof(bool), typeof(int), typeof(Action<Action>) }, null) == null)
-                    throw new MissingMethodException("Native reload confirmation layout unavailable");
-                patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReload).GetMethod(nameof(BeforeRelaunch), Native.Flags)));
-                harmony = patcher;
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var state = Native.Type("Game.State.StateManager");
+                    var relaunch = state?.GetMethod("RelaunchEditorWithMap", Native.Flags, null, new[] { typeof(string) }, null);
+                    if (relaunch == null || state.GetProperty("Shared", Native.Flags) == null) throw new MissingMethodException("Native Map Editor relaunch unavailable");
+                    Hooks.PresentMethod();
+                    if (typeof(ModalAlertController).GetMethod("Present", BindingFlags.Public | BindingFlags.Static, null,
+                        new[] { typeof(Action<UIPanelBuilder, Action>), typeof(bool), typeof(int), typeof(Action<Action>) }, null) == null)
+                        throw new MissingMethodException("Native reload confirmation layout unavailable");
+                    patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReload).GetMethod(nameof(BeforeRelaunch), Native.Flags)));
+                });
             } catch (Exception e) {
-                patcher.UnpatchAll(Id);
                 Error = "The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         internal static void Remove() {
-            harmony?.UnpatchAll(Id); harmony = null;
+            harmony?.Dispose(); harmony = null;
             // The runtime owns the bounded scalar return handoff. Teardown must release our hooks and
             // local state without deleting the request that a replacement mod instance needs.
             confirming = allowed = relaunching = false;

@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 namespace RailroaderScenePatcher {
     internal static class WorldInputHooks {
         const string HookId = "CrankyAnt.ScenePatcher.WorldInput";
-        static Harmony hooks;
+        static HarmonyScope hooks;
         static int owners;
         static bool editOpen;
         static FieldInfo nativeVisualField, gizmoControllerField, pickerField;
@@ -44,8 +44,7 @@ namespace RailroaderScenePatcher {
 
         internal static void Acquire() {
             if (owners != 0) { owners++; return; }
-            var patcher = new Harmony(HookId);
-            try {
+            hooks = HarmonyHost.Install(HookId, patcher => {
                 var editor = typeof(MapEditorController);
                 var wrapper = typeof(MapEditorTransformGizmo);
                 nativeVisualField = Field(wrapper, "_gizmo");
@@ -72,14 +71,13 @@ namespace RailroaderScenePatcher {
                 if (uiGate == null) throw new MissingMethodException("UI.GameInput", "IsMouseOverUI");
                 // IMGUI is absent from EventSystem's cached hover state, including on the first frame over a row.
                 patcher.Patch(uiGate, postfix: new HarmonyMethod(typeof(WorldInputHooks), nameof(IncludeOverlay)));
-                hooks = patcher;
-                owners = 1;
-            } catch { patcher.UnpatchAll(HookId); throw; }
+            });
+            owners = 1;
         }
 
         internal static void Release() {
             if (--owners != 0) return;
-            hooks.UnpatchAll(HookId);
+            hooks.Dispose();
             hooks = null;
             trackedEditor = null;
             visibility = new GizmoVisibility();

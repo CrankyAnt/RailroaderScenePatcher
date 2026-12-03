@@ -20,7 +20,7 @@ namespace RailroaderScenePatcher {
         const string Id = "crankyant.scene-patcher.preferences";
         const string Slot = "ashenmare.preferences-mods.v1";
         const string TabId = "ashenmare.mods";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static Action<UIPanelBuilder> section;
         static DebugOption option;
         static readonly UIState<bool> expanded = new UIState<bool>(true);
@@ -31,22 +31,21 @@ namespace RailroaderScenePatcher {
         internal static DebugOption Install(string modDirectory) {
             var available = false;
             string settings = null;
-            var patcher = new Harmony(Id);
             try {
                 if (String.IsNullOrEmpty(modDirectory)) throw new InvalidOperationException("the patcher's mod folder is unknown");
                 settings = Path.Combine(modDirectory, DebugOption.FileName);
                 // Another mod's registry under the shared key, of another type, is left as it is.
                 if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
-                var target = AccessTools.Method(typeof(UI.PreferencesWindow.PreferencesBuilder), "BuildTabs", new[] { typeof(UITabbedPanelBuilder) });
-                if (target == null || target.ReturnType != typeof(void)) throw new MissingMethodException("PreferencesBuilder.BuildTabs");
-                patcher.Patch(target, postfix: new HarmonyMethod(typeof(PreferencesModsTab), nameof(AfterBuildTabs)));
-                section = DrawSection;
-                var list = Sections(true) ?? throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
-                lock (list) list.Add(section);
-                harmony = patcher;
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var target = AccessTools.Method(typeof(UI.PreferencesWindow.PreferencesBuilder), "BuildTabs", new[] { typeof(UITabbedPanelBuilder) });
+                    if (target == null || target.ReturnType != typeof(void)) throw new MissingMethodException("PreferencesBuilder.BuildTabs");
+                    patcher.Patch(target, postfix: new HarmonyMethod(typeof(PreferencesModsTab), nameof(AfterBuildTabs)));
+                    section = DrawSection;
+                    var list = Sections(true) ?? throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
+                    lock (list) list.Add(section);
+                });
                 available = true;
             } catch (Exception e) {
-                try { patcher.UnpatchAll(Id); } catch { }
                 section = null;
                 PatcherLog.Warning("The patcher couldn't add the Scene Patcher section to Preferences > Mods. " + PatcherLog.ReportToAuthor, e);
             }
@@ -57,7 +56,7 @@ namespace RailroaderScenePatcher {
                 var list = Sections(false);
                 if (list != null && section != null) lock (list) list.Remove(section);
             } catch { }
-            try { harmony?.UnpatchAll(Id); } catch { }
+            try { harmony?.Dispose(); } catch { }
             harmony = null; section = null; option = null;
         }
         static List<Action<UIPanelBuilder>> Sections(bool create) {

@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher {
             new Hook { TypeName = SceneObjectRules.ConstructionController, Defer = DeferConstruction },
         };
         sealed class Skipped { internal Component Instance; internal Hook Hook; }
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static readonly List<Skipped> skipped = new List<Skipped>();
         static RestoreTargets targets;
         static object targetsNotifier, targetsGraph;
@@ -47,16 +47,17 @@ namespace RailroaderScenePatcher {
             try {
                 notifierState = typeof(RestoreNotifier).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingFieldException("RestoreNotifier._state");
                 enablePriority = typeof(Game.GameBehaviour).GetProperty("EnablePriority", BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingMemberException("GameBehaviour.EnablePriority");
-                harmony = new Harmony(Id);
-                foreach (var hook in Hooks) {
-                    hook.Type = Native.Type(hook.TypeName) ?? throw new TypeLoadException(hook.TypeName + " is unavailable");
-                    hook.Method = hook.Type.GetMethod("OnEnableWithProperties", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
-                    if (hook.Method == null || hook.Method.ReturnType != typeof(void) || !typeof(Game.GameBehaviour).IsAssignableFrom(hook.Type)) throw new MissingMethodException(hook.TypeName + ".OnEnableWithProperties");
-                    harmony.Patch(hook.Method, prefix: new HarmonyMethod(typeof(DeferredRestores), nameof(Before)));
-                }
-            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true); }
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    foreach (var hook in Hooks) {
+                        hook.Type = Native.Type(hook.TypeName) ?? throw new TypeLoadException(hook.TypeName + " is unavailable");
+                        hook.Method = hook.Type.GetMethod("OnEnableWithProperties", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
+                        if (hook.Method == null || hook.Method.ReturnType != typeof(void) || !typeof(Game.GameBehaviour).IsAssignableFrom(hook.Type)) throw new MissingMethodException(hook.TypeName + ".OnEnableWithProperties");
+                        patcher.Patch(hook.Method, prefix: new HarmonyMethod(typeof(DeferredRestores), nameof(Before)));
+                    }
+                });
+            } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true); }
         }
-        internal static void Remove() { HandBack(); harmony?.UnpatchAll(Id); harmony = null; }
+        internal static void Remove() { HandBack(); harmony?.Dispose(); harmony = null; }
         static bool InProgress(RestoreNotifier notifier) => notifier != null && notifierState != null && notifierState.GetValue(notifier)?.ToString() == "InProgress";
         // Returns false to skip the original call; true runs it. Every failure runs it.
         static bool Before(Component __instance) {

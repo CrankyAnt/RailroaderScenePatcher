@@ -106,20 +106,21 @@ namespace RailroaderScenePatcher {
     // modification again. It never skips the original, and any internal failure leaves the game's own start.
     internal static class NewGameStartHook {
         const string Id = "crankyant.scene-patcher.new-game-start";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static EntryPoint owner;
         // Why the hook is not installed, or null.
         internal static string Error { get; private set; }
         internal static void Install(EntryPoint value) {
             owner = value;
             try {
-                var method = typeof(Game.State.StateManager).GetMethod("ApplyNewGameSetup", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(Game.State.NewGameSetup) }, null);
-                if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("StateManager.ApplyNewGameSetup");
-                harmony = new Harmony(Id);
-                harmony.Patch(method, prefix: new HarmonyMethod(typeof(NewGameStartHook), nameof(Before)));
-            } catch (Exception e) { harmony?.UnpatchAll(Id); harmony = null; Error = "The patcher couldn't prepare to apply spawn point changes before a new game starts: " + PatcherLog.Reason(e, useBaseException: true); }
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var method = typeof(Game.State.StateManager).GetMethod("ApplyNewGameSetup", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(Game.State.NewGameSetup) }, null);
+                    if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("StateManager.ApplyNewGameSetup");
+                    patcher.Patch(method, prefix: new HarmonyMethod(typeof(NewGameStartHook), nameof(Before)));
+                });
+            } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to apply spawn point changes before a new game starts: " + PatcherLog.Reason(e, useBaseException: true); }
         }
-        internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; owner = null; }
+        internal static void Remove() { harmony?.Dispose(); harmony = null; owner = null; }
         static void Before() {
             try { owner?.BeforeNewGameStart(); } catch { /* The game's own start stays. */ }
         }

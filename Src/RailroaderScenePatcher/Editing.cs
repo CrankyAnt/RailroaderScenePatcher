@@ -19,7 +19,7 @@ namespace RailroaderScenePatcher {
     // refusal stops the map write from the Save prefix, and the refusal reaches the native Save Failed alert.
     internal static class NativeSaveClick {
         const string Id = "crankyant.scene-patcher.save-click";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static FieldInfo mapEditorField;
         // Why the click hook is not installed, for the log only, or null.
         internal static string Problem { get; private set; }
@@ -35,26 +35,25 @@ namespace RailroaderScenePatcher {
         }
         internal static void Install() {
             if (harmony != null || Problem != null) return;
-            var patcher = new Harmony(Id);
             try {
-                var window = Native.Type("Game.MapEditor.MapEditorWindow") ?? throw new MissingMemberException("Native map editor window unavailable");
-                var mapEditor = Native.Type("Game.MapEditor.MapEditor") ?? throw new MissingMemberException("Native map editor unavailable");
-                var save = mapEditor.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null) ?? throw new MissingMethodException("Native map editor Save unavailable");
-                var candidates = Nested(window).SelectMany(t => t.GetMethods(Native.Flags | BindingFlags.DeclaredOnly))
-                    .Where(m => !m.IsStatic && m.GetParameters().Length == 0 && m.GetMethodBody() != null && CallsSave(m, save)).ToArray();
-                if (candidates.Length != 1) throw new MissingMethodException("Native Save click could not be identified uniquely");
-                var fields = candidates[0].DeclaringType.GetFields(Native.Flags).Where(f => !f.IsStatic && f.FieldType == mapEditor).ToArray();
-                if (fields.Length != 1) throw new MissingMemberException("Native Save click Map Editor identity unavailable");
-                mapEditorField = fields[0];
-                patcher.Patch(candidates[0], prefix: new HarmonyMethod(typeof(NativeSaveClick).GetMethod(nameof(BeforeClick), Native.Flags)));
-                harmony = patcher;
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var window = Native.Type("Game.MapEditor.MapEditorWindow") ?? throw new MissingMemberException("Native map editor window unavailable");
+                    var mapEditor = Native.Type("Game.MapEditor.MapEditor") ?? throw new MissingMemberException("Native map editor unavailable");
+                    var save = mapEditor.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null) ?? throw new MissingMethodException("Native map editor Save unavailable");
+                    var candidates = Nested(window).SelectMany(t => t.GetMethods(Native.Flags | BindingFlags.DeclaredOnly))
+                        .Where(m => !m.IsStatic && m.GetParameters().Length == 0 && m.GetMethodBody() != null && CallsSave(m, save)).ToArray();
+                    if (candidates.Length != 1) throw new MissingMethodException("Native Save click could not be identified uniquely");
+                    var fields = candidates[0].DeclaringType.GetFields(Native.Flags).Where(f => !f.IsStatic && f.FieldType == mapEditor).ToArray();
+                    if (fields.Length != 1) throw new MissingMemberException("Native Save click Map Editor identity unavailable");
+                    mapEditorField = fields[0];
+                    patcher.Patch(candidates[0], prefix: new HarmonyMethod(typeof(NativeSaveClick).GetMethod(nameof(BeforeClick), Native.Flags)));
+                });
             } catch (Exception e) {
-                try { patcher.UnpatchAll(Id); } catch { }
                 mapEditorField = null;
                 Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             }
         }
-        internal static void Remove() { harmony?.UnpatchAll(Id); harmony = null; mapEditorField = null; }
+        internal static void Remove() { harmony?.Dispose(); harmony = null; mapEditorField = null; }
         static bool BeforeClick(object __instance) {
             var current = Hooks.Current;
             if (current == null || !ReferenceEquals(mapEditorField?.GetValue(__instance), current.MapEditor)) return true;
@@ -163,36 +162,35 @@ namespace RailroaderScenePatcher {
     // Extends the native map editor's Save, dirty state, Undo/Redo and exit confirmation. Installed once per process.
     internal static class Hooks {
         const string Id = "crankyant.scene-patcher";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         internal static MapEditorAttachment Current;
         // Why Save and history integration is unavailable, or null. Scene patch editing stays disabled without it.
         internal static string Error { get; private set; }
         internal static void Install() {
             if (harmony != null || Error != null) return;
-            var patcher = new Harmony(Id);
             try {
-                var mapEditor = Native.Type("Game.MapEditor.MapEditor"); var undo = Native.Type("Core.UndoManager"); var window = Native.Type("Game.MapEditor.MapEditorWindow");
-                var save = mapEditor?.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null);
-                var dirty = mapEditor?.GetProperty("IsDirty", Native.Flags)?.GetGetMethod(true);
-                var undoMethod = undo?.GetMethod("Undo", Native.Flags, null, Type.EmptyTypes, null);
-                var redoMethod = undo?.GetMethod("Redo", Native.Flags, null, Type.EmptyTypes, null);
-                var exit = window?.GetMethod("ConfirmExitEditor", Native.Flags, null, Type.EmptyTypes, null);
-                if (save == null || dirty == null || undoMethod == null || redoMethod == null || exit == null || window.GetMethod("RefreshChrome", Native.Flags) == null) throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
-                PresentMethod();
-                patcher.Patch(save, prefix: Method(nameof(BeforeSave)), postfix: Method(nameof(AfterSave)), finalizer: Method(nameof(SaveFinalizer)));
-                patcher.Patch(dirty, postfix: Method(nameof(AfterIsDirty)));
-                patcher.Patch(undoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
-                patcher.Patch(redoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
-                patcher.Patch(exit, prefix: Method(nameof(BeforeConfirmExit)));
-                harmony = patcher;
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var mapEditor = Native.Type("Game.MapEditor.MapEditor"); var undo = Native.Type("Core.UndoManager"); var window = Native.Type("Game.MapEditor.MapEditorWindow");
+                    var save = mapEditor?.GetMethod("Save", Native.Flags, null, Type.EmptyTypes, null);
+                    var dirty = mapEditor?.GetProperty("IsDirty", Native.Flags)?.GetGetMethod(true);
+                    var undoMethod = undo?.GetMethod("Undo", Native.Flags, null, Type.EmptyTypes, null);
+                    var redoMethod = undo?.GetMethod("Redo", Native.Flags, null, Type.EmptyTypes, null);
+                    var exit = window?.GetMethod("ConfirmExitEditor", Native.Flags, null, Type.EmptyTypes, null);
+                    if (save == null || dirty == null || undoMethod == null || redoMethod == null || exit == null || window.GetMethod("RefreshChrome", Native.Flags) == null) throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
+                    PresentMethod();
+                    patcher.Patch(save, prefix: Method(nameof(BeforeSave)), postfix: Method(nameof(AfterSave)), finalizer: Method(nameof(SaveFinalizer)));
+                    patcher.Patch(dirty, postfix: Method(nameof(AfterIsDirty)));
+                    patcher.Patch(undoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
+                    patcher.Patch(redoMethod, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
+                    patcher.Patch(exit, prefix: Method(nameof(BeforeConfirmExit)));
+                });
             } catch (Exception e) {
-                try { patcher.UnpatchAll(Id); } catch { }
                 Error = "The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + PatcherLog.Reason(e, useBaseException: true);
             }
         }
         internal static void Remove() {
             Current = null;
-            if (harmony != null) harmony.UnpatchAll(Id);
+            harmony?.Dispose();
             harmony = null;
         }
         static HarmonyMethod Method(string name) => new HarmonyMethod(typeof(Hooks).GetMethod(name, Native.Flags));

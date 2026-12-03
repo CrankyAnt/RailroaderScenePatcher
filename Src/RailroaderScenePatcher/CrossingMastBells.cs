@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher {
         static readonly Dictionary<Transform, List<Location>> locations = new Dictionary<Transform, List<Location>>();
         static readonly Dictionary<IAudioSource, List<Mirror>> mirrors = new Dictionary<IAudioSource, List<Mirror>>();
         static readonly FieldInfo bellPlayer = AccessTools.Field(typeof(GradeCrossingController), "_bellPlayer");
-        static Harmony hooks;
+        static HarmonyScope hooks;
         static bool active;
 
         internal static void Register(GameObject mast, GameObject controllerObject) {
@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher {
         internal static void Remove() {
             Suspend();
             locations.Clear();
-            hooks?.UnpatchAll(HookId);
+            hooks?.Dispose();
             hooks = null;
         }
 
@@ -73,18 +73,17 @@ namespace RailroaderScenePatcher {
 
         internal static void Install() {
             if (hooks != null) return;
-            var patcher = new Harmony(HookId);
             HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(CrossingMastBells), name);
             try {
-                if (bellPlayer == null) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
-                var player = typeof(IntegerLoopingPlayer);
-                patcher.Patch(AccessTools.Method(player, "PlayNow"), transpiler: Hook(nameof(RouteSchedule)));
-                patcher.Patch(AccessTools.Method(player, "PlayNext"), transpiler: Hook(nameof(RouteSchedule)));
-                patcher.Patch(AccessTools.Method(player, "ClearSources"), prefix: Hook(nameof(BeforeClearSources)));
-                patcher.Patch(AccessTools.Method(AccessTools.TypeByName("Audio.VirtualAudioSource"), nameof(IAudioSource.Stop)), postfix: Hook(nameof(AfterStop)));
-                hooks = patcher;
+                hooks = HarmonyHost.Install(HookId, patcher => {
+                    if (bellPlayer == null) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
+                    var player = typeof(IntegerLoopingPlayer);
+                    patcher.Patch(AccessTools.Method(player, "PlayNow"), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(AccessTools.Method(player, "PlayNext"), transpiler: Hook(nameof(RouteSchedule)));
+                    patcher.Patch(AccessTools.Method(player, "ClearSources"), prefix: Hook(nameof(BeforeClearSources)));
+                    patcher.Patch(AccessTools.Method(AccessTools.TypeByName("Audio.VirtualAudioSource"), nameof(IAudioSource.Stop)), postfix: Hook(nameof(AfterStop)));
+                });
             } catch (Exception e) {
-                patcher.UnpatchAll(HookId);
                 PatcherLog.Warning("The patcher couldn't set up bell playback at crossing masts.", e);
             }
         }

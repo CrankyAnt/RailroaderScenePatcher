@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher {
     // the same getter, so one rule covers every control. When the hook is unavailable, tooltips behave as the game's do.
     internal static class ClickedTooltips {
         const string Id = "crankyant.scene-patcher.tooltips";
-        static Harmony harmony;
+        static HarmonyScope harmony;
         static readonly CommandBand.ClickedTooltip rule = new CommandBand.ClickedTooltip();
         static readonly List<RaycastResult> hits = new List<RaycastResult>();
         static int frame = -1;
@@ -27,19 +27,18 @@ namespace RailroaderScenePatcher {
         internal static string Error { get; private set; }
         internal static void Install() {
             if (harmony != null || Error != null) return;
-            var patcher = new Harmony(Id);
             try {
-                var getter = AccessTools.PropertyGetter(typeof(UITooltipProvider), nameof(UITooltipProvider.TooltipInfo));
-                if (getter == null || getter.ReturnType != typeof(TooltipInfo)) throw new MissingMethodException("UITooltipProvider.TooltipInfo");
-                patcher.Patch(getter, postfix: new HarmonyMethod(typeof(ClickedTooltips).GetMethod(nameof(AfterTooltipInfo), Native.Flags)));
-                harmony = patcher;
+                harmony = HarmonyHost.Install(Id, patcher => {
+                    var getter = AccessTools.PropertyGetter(typeof(UITooltipProvider), nameof(UITooltipProvider.TooltipInfo));
+                    if (getter == null || getter.ReturnType != typeof(TooltipInfo)) throw new MissingMethodException("UITooltipProvider.TooltipInfo");
+                    patcher.Patch(getter, postfix: new HarmonyMethod(typeof(ClickedTooltips).GetMethod(nameof(AfterTooltipInfo), Native.Flags)));
+                });
             } catch (Exception e) {
-                try { patcher.UnpatchAll(Id); } catch { }
                 Error = "The patcher can't hide a control's tooltip after you click it (" + PatcherLog.Reason(e, useBaseException: true) + ")";
             }
         }
         internal static void Remove() {
-            try { harmony?.UnpatchAll(Id); } catch { }
+            try { harmony?.Dispose(); } catch { }
             harmony = null; Error = null; owner = null;
         }
         internal static void Own(Func<GameObject, bool> owns) { owner = owns; }
