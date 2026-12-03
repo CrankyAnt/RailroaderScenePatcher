@@ -90,8 +90,11 @@ namespace RailroaderScenePatcher {
         static LoadedAssetReference<AudioClip> ReadAudioLoadReference(GradeCrossingController controller) => controller._audioLoadReference;
 
         // --- CrossingMastBells Harmony targets ---
-        internal static MethodInfo VirtualAudioSourceStopMethod() =>
-            HarmonyHost.Method(typeof(VirtualAudioSource), nameof(IAudioSource.Stop));
+        internal static MethodInfo VirtualAudioSourceStopMethod() {
+            var type = typeof(IAudioSource).Assembly.GetType("Audio.VirtualAudioSource", false)
+                ?? throw new MissingMemberException("Audio.VirtualAudioSource");
+            return HarmonyHost.Method(type, nameof(IAudioSource.Stop));
+        }
 
         // --- TrackCurveMeshBuilder / CurveMeshBuilderBase ---
         internal static void RequirePadBuilderMembers() {

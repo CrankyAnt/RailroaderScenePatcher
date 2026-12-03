@@ -64,7 +64,6 @@
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinPlacementTool" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinAnchorTool" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController._spanEndpointTool" />
-    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.BoxSelect" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickHandle" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickSegment" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController.RefreshWindowSelection" />
@@ -90,12 +89,8 @@
     <Publicize Include="Railroader:Game.GameBehaviour.EnablePriority" />
     <Publicize Include="Railroader:Track.Crossings.GradeCrossingController._bellPlayer" />
     <Publicize Include="Railroader:Track.Crossings.GradeCrossingController._audioLoadReference" />
-    <Publicize Include="Railroader:Track.Crossings.GradeCrossingController.DefaultCrossingBellIdentifier" />
-    <Publicize Include="Railroader:Track.Crossings.GradeCrossingController.KeyLights" />
-    <Publicize Include="Railroader:Track.Crossings.GradeCrossingController.KeyGates" />
     <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.GetCurves" />
     <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.width" />
-    <Publicize Include="Railroader:Track.TrackCurveMeshBuilder._marker" />
     <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.GetCurvesFromLocation" />
     <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase.Generate" />
     <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase._renderers" />
@@ -135,7 +130,6 @@
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.activeOnProgressionEnabled" />
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.inactiveOnProgressionEnabled" />
     <Publicize Include="Railroader:Effects.NightLightController._lightIntensityMultiplier" />
-    <Publicize Include="Railroader:Audio.VirtualAudioSource" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._maskModifiers" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._heightmapModifiers" />
     <Publicize Include="Map.Runtime:Map.Runtime.ModifierStorage`1" />
