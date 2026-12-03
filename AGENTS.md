@@ -79,7 +79,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates the test-home tool's ownership rules in a synthetic home
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the attempt summary tool's attribution of evidence to the active world
 - `pwsh -NoProfile -File Tests/DocumentationChecks/Test-Documentation.ps1`: checks the code's guide links and the documented family name
-- `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging entry-point usage, issue-named compile constants, and native button text safety
+- `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, reflection/Harmony boundaries, partial types, and source-scraping tests
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write
 - `release` (shared, `v1`): runs the configured release part
@@ -104,6 +104,13 @@ A bug that returns after a fix moves up one tier. Do not prune existing tests pr
 ### Repository specifics
 
 - Verify UI, layout, tooltips, and in-game behaviour with the in-game test agent or manual play, not in `RailroaderScenePatcher.Core.Tests`.
+
+## Code design
+
+- Prefer deep, general modules over per-family copies or single-method satellite interfaces. Extend `PlacementTargetHandler<TObservation>`, `MarkerTargetHandler`, `PartTargetHandler`, and `ModFamily` / `ModFamilyRegistry` when adding or updating families.
+- Keep all reflection, Harmony patches, and publicized private game-member access inside `Src/RailroaderScenePatcher/Railroader/`. Isolate game-version checks at the capability boundary with `MemberCheck` and `[MethodImpl(MethodImplOptions.NoInlining)]` instead of per-field defensive boilerplate.
+- Keep `EntryPoint.cs` thin, avoid handwritten `partial` types in `Src/`, and keep every C# namespace aligned with its folder (`RailroaderScenePatcher.EntryPoint` stays in `RailroaderScenePatcher`).
+- Write comments only for non-obvious "why" invariants and Railroader or Unity quirks, not to narrate what the code already states.
 
 ## Code style
 

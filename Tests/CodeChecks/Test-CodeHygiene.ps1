@@ -3,7 +3,10 @@
 # Checks code hygiene rules over the C# sources without building the mod:
 # - every patcher log write goes through PatcherLog (except LogOutputs.cs);
 # - no issue-named compile constant (ISSUE<N>_*) remains in compiled folders or Directory.Build.props;
-# - no TextMesh Pro / label text GameObject is switched off via SetActive(false), which crashes RailroaderButton.Awake.
+# - no TextMesh Pro / label text GameObject is switched off via SetActive(false), which crashes RailroaderButton.Awake;
+# - no C# test scans Src/ source files via File.ReadAllText / File.ReadAllLines / File.ReadLines;
+# - no reflection or Harmony usage appears in Src/RailroaderScenePatcher/ outside Railroader/;
+# - no handwritten partial class, struct, or interface exists in Src/.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath $Root).ProviderPath)
 $ErrorActionPreference = 'Stop'
@@ -107,8 +110,88 @@ foreach ($file in $modFiles) {
     }
 }
 
+# 4. No source-scraping C# tests: forbid File.ReadAllText/ReadAllLines/ReadLines scanning Src/ inside Tests/**/*.cs.
+$fileReadPattern = [regex]::new('\bFile\s*\.\s*(ReadAllText|ReadAllLines|ReadLines)\s*\(', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$srcScanPattern = [regex]::new('["''][^"'']*(\bSrc[/\\]|^Src$|\*\.cs)["'']|Path\s*\.\s*Combine\s*\([^;]*["'']Src["'']', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$selfPositiveScrape = 'var root = Path.Combine(baseDir, "Src"); var text = File.ReadAllText(Path.Combine(root, "Foo.cs"));'
+$selfNegativeScrape = 'var text = File.ReadAllText(Path.Combine(tempDir, "scene-patches.json"));'
+if (-not ($fileReadPattern.IsMatch($selfPositiveScrape) -and $srcScanPattern.IsMatch($selfPositiveScrape))) {
+    Fail 'The source-scraping test check failed its positive self-test'
+}
+if ($fileReadPattern.IsMatch($selfNegativeScrape) -and $srcScanPattern.IsMatch($selfNegativeScrape)) {
+    Fail 'The source-scraping test check failed its negative self-test'
+}
+
+$testFiles = Get-ChildItem -LiteralPath (Join-Path $Root 'Tests') -Recurse -File -Filter '*.cs' |
+    Where-Object { -not (Is-BuildArtifact (Get-RelativePath $_.FullName)) }
+if ($testFiles.Count -le 20) {
+    Fail "The test-source scan read $($testFiles.Count) C# test files; expected >20"
+}
+foreach ($file in $testFiles) {
+    $relative = Get-RelativePath $file.FullName
+    $codeLines = [IO.File]::ReadAllLines($file.FullName) | Where-Object { -not $_.TrimStart().StartsWith('//', [StringComparison]::Ordinal) }
+    $codeText = [string]::Join("`n", $codeLines)
+    if ($fileReadPattern.IsMatch($codeText) -and $srcScanPattern.IsMatch($codeText)) {
+        Fail "${relative}: C# test scrapes Src/ source files with File.ReadAllText/ReadAllLines/ReadLines"
+    }
+}
+
+# 5. Reflection and Harmony boundary: forbidden in Src/RailroaderScenePatcher/ outside Src/RailroaderScenePatcher/Railroader/.
+$reflectionOrHarmony = [regex]::new(
+    '\b(BindingFlags|GetField|GetProperty|GetMethod|AccessTools|HarmonyLib|HarmonyHost|HarmonyMethod)\b|\bnew\s+Harmony\s*\(',
+    [Text.RegularExpressions.RegexOptions]::CultureInvariant
+)
+if (-not $reflectionOrHarmony.IsMatch('var f = typeof(Foo).GetField("x", BindingFlags.NonPublic);') -or
+    -not $reflectionOrHarmony.IsMatch('var h = new Harmony("id");')) {
+    Fail 'The reflection/Harmony boundary check failed its positive self-test'
+}
+if ($reflectionOrHarmony.IsMatch('var x = list.GetValueOrDefault("k");')) {
+    Fail 'The reflection/Harmony boundary check failed its negative self-test'
+}
+
+$foundRailroaderFolder = $false
+foreach ($file in $modFiles) {
+    $relative = Get-RelativePath $file.FullName
+    if ($relative -match '^Src/RailroaderScenePatcher/Railroader/') {
+        $foundRailroaderFolder = $true
+        continue
+    }
+    $lines = [IO.File]::ReadAllLines($file.FullName)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line.TrimStart().StartsWith('//', [StringComparison]::Ordinal)) { continue }
+        if ($reflectionOrHarmony.IsMatch($line)) {
+            Fail "${relative}:$($i + 1): reflection or Harmony usage outside Src/RailroaderScenePatcher/Railroader/: $($line.Trim())"
+        }
+    }
+}
+if (-not $foundRailroaderFolder) {
+    Fail 'The reflection/Harmony boundary scan found no files under Src/RailroaderScenePatcher/Railroader/'
+}
+
+# 6. No handwritten partial types in Src/.
+$partialType = [regex]::new('\bpartial\s+(class|struct|interface)\s+', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+if (-not $partialType.IsMatch('internal sealed partial class PatcherBehaviour : MonoBehaviour {')) {
+    Fail 'The partial-type check failed its positive self-test'
+}
+if ($partialType.IsMatch([regex]::Replace('const string PartialSave = "partial class";', '@"(?:[^"]|"")*"|"(?:[^"\\]|\\.)*"', '""'))) {
+    Fail 'The partial-type check failed its negative self-test'
+}
+foreach ($file in $srcFiles) {
+    $relative = Get-RelativePath $file.FullName
+    $lines = [IO.File]::ReadAllLines($file.FullName)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line.TrimStart().StartsWith('//', [StringComparison]::Ordinal)) { continue }
+        $withoutStrings = [regex]::Replace($line, '@"(?:[^"]|"")*"|"(?:[^"\\]|\\.)*"', '""')
+        if ($partialType.IsMatch($withoutStrings)) {
+            Fail "${relative}:$($i + 1): handwritten partial type is forbidden in Src/: $($line.Trim())"
+        }
+    }
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "FAIL: $_" }
     exit 1
 }
-Write-Host "PASS: every patcher log write goes through PatcherLog, no issue-named compile constant remains, and no native control text object is switched off ($($srcFiles.Count) C# files checked)"
+Write-Host "PASS: code hygiene checks passed across $($srcFiles.Count) Src files and $($testFiles.Count) test files (logging, constants, native button text, no source-scraping tests, reflection and Harmony boundary, no partial types)"
