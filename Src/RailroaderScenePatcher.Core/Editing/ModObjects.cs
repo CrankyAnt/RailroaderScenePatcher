@@ -264,4 +264,16 @@ namespace RailroaderScenePatcher.Core {
         public static string NameOf(string path) => path.Substring(path.LastIndexOf('/') + 1);
         public static string ParentOf(string path) { var slash = path.LastIndexOf('/'); return slash < 0 ? null : path.Substring(0, slash); }
     }
+
+    // What the placing ghost of a mod object shows of its source: what the placed object will show.
+    public static class PlacingGhostRules {
+        public static bool ShownWhenPlaced<T>(T node, T source, Func<T, T> parent, Func<T, bool> active, ICollection<T> culled) where T : class {
+            if (node == null || source == null || parent == null || active == null) return false;
+            for (var at = node; at != null; at = parent(at)) {
+                if (ReferenceEquals(at, source)) return true;
+                if (!active(at) && (culled == null || !culled.Contains(at))) return false;
+            }
+            return false;
+        }
+    }
 }

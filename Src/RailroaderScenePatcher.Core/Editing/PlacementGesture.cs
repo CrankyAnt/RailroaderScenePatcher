@@ -135,4 +135,41 @@ namespace RailroaderScenePatcher.Core {
         static bool SamePlacement(Placement a, Placement b) =>
             PlacementMath.SamePlacement(a, b, PlacementMath.PositionTolerance, PreviewAngleToleranceDegrees);
     }
+
+    // The placement a gizmo drag asks for, from the drag's totals.
+    public static class GizmoDrag {
+        public static Placement Moved(Placement start, double[] translation) =>
+            new Placement(new[] { start.Position[0] + translation[0], start.Position[1] + translation[1], start.Position[2] + translation[2] }, (double[])start.Rotation.Clone());
+        public static Placement Turned(Placement start, double[] rotation, WorldPoint? middle = null) {
+            var turn = QuaternionMath.Normalize(rotation);
+            var position = (double[])start.Position.Clone();
+            if (middle is WorldPoint c) {
+                var offset = QuaternionMath.Rotate(turn, new[] { position[0] - c.X, position[1] - c.Y, position[2] - c.Z });
+                position = new[] { c.X + offset[0], c.Y + offset[1], c.Z + offset[2] };
+            }
+            return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(turn, start.Rotation)));
+        }
+
+        public static Placement AtMiddle(Placement root, WorldPoint middle) => Offset(root, middle, 1);
+        public static Placement AtRoot(Placement placement, WorldPoint middle) => Offset(placement, middle, -1);
+        static Placement Offset(Placement placement, WorldPoint middle, int direction) {
+            var offset = QuaternionMath.Rotate(QuaternionMath.Normalize(placement.Rotation), new[] { middle.X, middle.Y, middle.Z });
+            return new Placement(new[] { placement.Position[0] + direction * offset[0], placement.Position[1] + direction * offset[1], placement.Position[2] + direction * offset[2] },
+                placement.Rotation);
+        }
+    }
+
+    [Flags]
+    public enum GizmoPair { None = 0, Native = 1, Placement = 2, Both = Native | Placement }
+
+    public sealed class GizmoVisibility {
+        GizmoPair lastAction = GizmoPair.Placement;
+
+        public void PlacementAction() => lastAction = GizmoPair.Placement;
+        public void NativeAction(bool cleared = false) => lastAction = cleared ? GizmoPair.Placement : GizmoPair.Native;
+        public GizmoPair Shown(GizmoPair available, bool editing, double distance, double handleLength) {
+            if (editing) return available & GizmoPair.Placement;
+            return available == GizmoPair.Both && distance <= 3 * handleLength ? lastAction : available;
+        }
+    }
 }
