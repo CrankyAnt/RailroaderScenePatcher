@@ -12,15 +12,15 @@ using UnityEngine;
 namespace RailroaderScenePatcher {
     // The scene ground masks at and below a scene object as the game holds them: the mask components
     // (Map.Runtime.MaskComponents.MaskComponentBase), the keys of their registrations in the terrain system, and that
-    // system's tiles, which the location sign world already reaches. The rules live in Core's GroundMasks.
+    // system's tiles via NativeTerrainWorld. The rules live in Core's GroundMasks.
     internal sealed class GroundMaskWorld : IGroundMaskWorld {
-        readonly LocationSignFamily terrain;
+        readonly NativeTerrainWorld terrain;
         // Whether a world reads and rebuilds the masks in this load: without one, a group that holds a mask is refused.
         // The world that checked the members owns it. When the map context changes, the next host's world takes it
         // before Unity destroys the earlier host, whose teardown then leaves it standing (WorldOwnedFlag).
         static readonly WorldOwnedFlag availability = new WorldOwnedFlag();
         internal static bool Available => availability.Held;
-        internal GroundMaskWorld(LocationSignFamily terrain) {
+        internal GroundMaskWorld(NativeTerrainWorld terrain) {
             this.terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
             // The members this world reads are checked here: a missing one fails the adapter with its name, not an edit.
             TerrainMaskAccess.RequireGroundMaskMembers();

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Map.Runtime;
 using Map.Runtime.MaskComponents;
+using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
@@ -51,5 +52,43 @@ namespace RailroaderScenePatcher {
             a = descriptor.EndpointA;
             b = descriptor.EndpointB;
         }
+    }
+
+    // Shared terrain-system adapter for location signs and ground masks: owns the MapManager
+    // tile-built subscription, tile status/invalidation, and stored mask lookup without coupling families.
+    internal sealed class NativeTerrainWorld : ITerrainWorld, IDisposable {
+        MapManager terrain;
+        readonly Action<Bounds> tileHandler;
+        readonly InstanceSubscription tiles;
+
+        public event Action<double[], double[]> TileBuilt;
+
+        internal NativeTerrainWorld() {
+            terrain = MapManager.Instance ?? throw new InvalidOperationException("the terrain system is unavailable");
+            TerrainMaskAccess.RequireBoardTerrainMembers();
+            _ = terrain.PendingInvalidationCount;
+            _ = terrain.IsTerrainWorkIdle();
+            tileHandler = OnTileBuilt;
+            tiles = new InstanceSubscription(t => ((MapManager)t).OnTileBuilt += tileHandler, t => ((MapManager)t).OnTileBuilt -= tileHandler);
+            tiles.Bind(terrain);
+        }
+
+        internal IMaskDescriptor StoredMask(string key) => TerrainMaskAccess.StoredMask(terrain, key);
+        Vector2Int Tile(double[] position) => terrain.TilePositionFromPoint(new Vector3((float)position[0], (float)position[1], (float)position[2]));
+        public bool TileLoaded(double[] position) => terrain.IsTileHeld(Tile(position));
+        public void InvalidateTile(double[] position) => terrain.Invalidate(Tile(position));
+        public bool TerrainIdle => terrain.IsTerrainWorkIdle() && terrain.PendingInvalidationCount == 0;
+        public double Now => Time.realtimeSinceStartup;
+        void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(new double[] { bounds.min.x, bounds.min.y, bounds.min.z }, new double[] { bounds.max.x, bounds.max.y, bounds.max.z });
+
+        // A load attempt over a retained world can find a replaced map manager.
+        internal void Rebind() {
+            var current = MapManager.Instance;
+            if (current == null || ReferenceEquals(current, terrain)) return;
+            tiles.Bind(current);
+            terrain = current;
+        }
+
+        public void Dispose() { tiles?.Dispose(); }
     }
 }

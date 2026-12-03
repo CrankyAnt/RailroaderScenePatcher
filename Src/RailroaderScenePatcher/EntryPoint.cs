@@ -141,7 +141,7 @@ namespace RailroaderScenePatcher {
     }
     public sealed partial class PatcherBehaviour : MonoBehaviour {
         IModContext context;
-        LocationSignFamily world;
+        NativeTerrainWorld terrainWorld;
         LocationSigns scene;
         readonly List<SceneTargetHandler> maskHandlers = new List<SceneTargetHandler>();
         // The scene ground masks of scene objects with child objects and of marker objects, with their terrain output.
@@ -295,20 +295,21 @@ namespace RailroaderScenePatcher {
                 // Each capability checks its own game functions; an incompatible one fails only the modifications naming its structure.
                 capabilities.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
                     live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
+                try { terrainWorld = new NativeTerrainWorld(); }
+                catch { terrainWorld = null; }
                 var registration = new FamilyRegistrationContext {
                     Capabilities = capabilities,
+                    TerrainWorld = terrainWorld,
                     Discover = () => native.Discover(),
                     Report = (key, message) => Report(key, message),
                     SetStatus = message => status = message,
                 };
                 maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));
-                world = registration.LocationSignWorld;
                 scene = registration.LocationSigns;
-                // Ground masks register in the terrain system the location sign world reaches; without it, a group that holds
-                // a mask is refused.
+                // Ground masks register in the terrain system; without it, a group that holds a mask is refused.
                 try {
-                    if (world == null) throw new InvalidOperationException("the terrain system is unavailable");
-                    groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(world));
+                    if (terrainWorld == null) throw new InvalidOperationException("the terrain system is unavailable");
+                    groundMasks = new GroundMasks(groundMaskWorld = new GroundMaskWorld(terrainWorld));
                 } catch (Exception e) {
                     groundMasks = null; groundMaskWorld = null;
                     PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
@@ -430,8 +431,8 @@ namespace RailroaderScenePatcher {
         internal void ApplyScenePatchFiles() {
             if (engine == null) return;
             markerChecksFinished = true;
-            if (world != null) {
-                try { world.Rebind(); }
+            if (terrainWorld != null) {
+                try { terrainWorld.Rebind(); }
                 catch (Exception e) { Report("terrain-rebind", "Terrain rebinding failed for location signs during this load: " + PatcherLog.Reason(e, useBaseException: true) + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
             }
             IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
@@ -1151,7 +1152,7 @@ namespace RailroaderScenePatcher {
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             // Ending the capabilities returns patched crossings to their native coverage when the scene stays.
             capabilities?.Dispose();
-            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; world?.Dispose(); world = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
+            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; selected = null;
             runtime = null; markerWorld = null; markerScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
         static string Join(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);

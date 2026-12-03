@@ -4,20 +4,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Helpers.Culling;
-using Map.Runtime;
 using Map.Runtime.MaskComponents;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
 namespace RailroaderScenePatcher {
-    // Native operations, terrain tile subscription, and inventory registration for the Location sign family.
-    // The capability rules live in Core's LocationSigns.
-    internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>, ITerrainWorld, IDisposable {
-        MapManager terrain;
-        Action<Bounds> tileHandler;
-        InstanceSubscription tiles;
-
-        public event Action<double[], double[]> TileBuilt;
+    // Native operations and inventory registration for the Location sign family.
+    // The capability rules live in Core's LocationSigns; terrain tile access lives in NativeTerrainWorld.
+    internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
+        readonly NativeTerrainWorld terrain;
 
         public override FamilyId FamilyId => FamilyId.LocationSign;
         public override string Structure => LocationSigns.Structure;
@@ -34,33 +29,22 @@ namespace RailroaderScenePatcher {
 
         internal LocationSignFamily() { }
 
-        LocationSignFamily(bool bindTerrain) {
-            if (!bindTerrain) return;
+        LocationSignFamily(NativeTerrainWorld terrain) {
+            this.terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
+        }
+
+        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             _ = ModScenePatchFiles.MapIds();
-            terrain = MapManager.Instance;
-            if (!SceneCoordinates.Available || terrain == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
+            if (!SceneCoordinates.Available) throw new InvalidOperationException("Location sign prerequisites unavailable");
             SceneCoordinates.CheckHooks();
             CullingAccess.RequireRendererCuller();
             CullingAccess.RequireManagerSpheres();
             TerrainMaskAccess.RequireBoardTerrainMembers();
-            _ = terrain.PendingInvalidationCount;
-            _ = terrain.IsTerrainWorkIdle();
-            tileHandler = OnTileBuilt;
-            tiles = new InstanceSubscription(t => ((MapManager)t).OnTileBuilt += tileHandler, t => ((MapManager)t).OnTileBuilt -= tileHandler);
-            tiles.Bind(terrain);
-        }
-
-        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-            var world = new LocationSignFamily(bindTerrain: true);
-            try {
-                var handler = new LocationSigns(world, context.Discover);
-                context.LocationSignWorld = world;
-                context.LocationSigns = handler;
-                return handler;
-            } catch {
-                world.Dispose();
-                throw;
-            }
+            if (context.TerrainWorld == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
+            var world = new LocationSignFamily(context.TerrainWorld);
+            var handler = new LocationSigns(world, context.Discover, context.TerrainWorld);
+            context.LocationSigns = handler;
+            return handler;
         }
 
         public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
@@ -125,7 +109,7 @@ namespace RailroaderScenePatcher {
             var missing = 0;
             foreach (var component in board.GetComponents<CircleMapMask>()) {
                 foreach (var key in TerrainMaskAccess.ModifierKeys(component).ToArray()) {
-                    var found = StoredMask(key);
+                    var found = terrain.StoredMask(key);
                     if (found == null) { missing++; continue; }
                     var bounds = found.Bounds;
                     centers.Add(new double[] { bounds.center.x, bounds.center.y, bounds.center.z });
@@ -136,23 +120,5 @@ namespace RailroaderScenePatcher {
 
         internal static string Label(object board) =>
             board is GameObject go && go != null ? SceneHierarchy.Label(go) : "missing board";
-
-        internal IMaskDescriptor StoredMask(string key) => TerrainMaskAccess.StoredMask(terrain, key);
-        Vector2Int Tile(double[] position) => terrain.TilePositionFromPoint(new Vector3((float)position[0], (float)position[1], (float)position[2]));
-        public bool TileLoaded(double[] position) => terrain.IsTileHeld(Tile(position));
-        public void InvalidateTile(double[] position) => terrain.Invalidate(Tile(position));
-        public bool TerrainIdle => terrain.IsTerrainWorkIdle() && terrain.PendingInvalidationCount == 0;
-        public double Now => Time.realtimeSinceStartup;
-        void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(new double[] { bounds.min.x, bounds.min.y, bounds.min.z }, new double[] { bounds.max.x, bounds.max.y, bounds.max.z });
-
-        // A load attempt over a retained world can find a replaced map manager.
-        internal void Rebind() {
-            var current = MapManager.Instance;
-            if (current == null || ReferenceEquals(current, terrain)) return;
-            tiles.Bind(current);
-            terrain = current;
-        }
-
-        public void Dispose() { tiles?.Dispose(); }
     }
 }

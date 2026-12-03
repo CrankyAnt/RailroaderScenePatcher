@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher {
         internal Func<IEnumerable<SceneObservation>> Discover { get; set; }
         internal Action<string, string> Report { get; set; }
         internal Action<string> SetStatus { get; set; }
-        internal LocationSignFamily LocationSignWorld { get; set; }
+        internal NativeTerrainWorld TerrainWorld { get; set; }
         internal LocationSigns LocationSigns { get; set; }
         internal TrackMarkerWorld MarkerWorld { get; set; }
         internal TrackMarkerScene MarkerScene { get; set; }

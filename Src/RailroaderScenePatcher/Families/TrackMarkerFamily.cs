@@ -206,17 +206,21 @@ namespace RailroaderScenePatcher {
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", placementOnly);
         }
 
-        internal static Refusal ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null) {
+        internal static Refusal ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null, string groupActivityRefusal = null, Func<TrackMarker, Refusal> setupCheck = null) {
             var m = markerComponent as TrackMarker ?? throw new InvalidOperationException("The object has no track marker");
             if (String.IsNullOrWhiteSpace(m.id)) return new Refusal(RefusalCode.Structure, "The marker has no ID, so the patcher cannot find its track location");
             if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return new Refusal(RefusalCode.Structure, "Another component consumes this marker's location changes; its dependent state is not supported");
             var relative = go.GetComponent<TrackRelativePosition>();
             if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative)) {
+                if (groupActivityRefusal != null) return new Refusal(RefusalCode.TrackGroupActivity, groupActivityRefusal);
                 if (!ReferenceEquals(TrackMarkerAccess.TargetTransform(relative), go.transform)) return new Refusal(RefusalCode.TrackGroupActivity, "The object's activity follows a track group through another object; only a follower that activates itself is supported");
                 if (TrackMarkerAccess.SetTargetActiveCallback(relative) is Delegate callback && !(callback.Target is HoldTarget)) return new Refusal(RefusalCode.Structure, "Another component replaced the track-group activation of this object; that consumer is not supported");
             }
             if (placementOnly) return null;
-            if ((setups ?? SetupHolders()).Holds(m)) return new Refusal(RefusalCode.Structure, StarterPlacements.MarkerCapabilityRefusal);
+            if (setupCheck != null) {
+                var setupRefusal = setupCheck(m);
+                if (setupRefusal != null) return setupRefusal;
+            } else if ((setups ?? SetupHolders()).Holds(m)) return new Refusal(RefusalCode.Structure, StarterPlacements.MarkerCapabilityRefusal);
             if (references == null) return new Refusal(RefusalCode.References, "The direct-reference scan is unavailable; other holders of this marker are unknown");
             return references.RefusalDetail(m, allowed, Describe);
         }

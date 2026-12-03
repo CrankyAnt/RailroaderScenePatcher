@@ -69,12 +69,10 @@ namespace RailroaderScenePatcher {
             if (!VisibleForCheck(go)) return "The starter placement marker's scene isn't loaded";
             var shapeRefusal = CheckGenericMarkerShape(go, out var m);
             if (shapeRefusal != null) return shapeRefusal.Detail;
-            if (String.IsNullOrWhiteSpace(m.id)) return "The marker has no ID, so the patcher cannot find its track location";
-            if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Length != 0) return "Another component consumes this marker's location changes; its dependent state is not supported";
-            var relative = go.GetComponent<TrackRelativePosition>();
-            if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative)) return "The object's activity follows a track group; a starter placement marker with group-driven activity is not supported";
-            if (Setups().Use(m) != StarterUse.Used) return StarterPlacements.NoReader;
-            return CurrentReferrers().Refusal(m, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", Describe);
+            return ConsumersRefusal(go, m, CurrentReferrers(), null,
+                (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker",
+                groupActivityRefusal: "The object's activity follows a track group; a starter placement marker with group-driven activity is not supported",
+                setupCheck: marker => Setups().Use(marker) != StarterUse.Used ? new Refusal(RefusalCode.Structure, StarterPlacements.NoReader) : null)?.Detail;
         }
 
         public double CutLength(IReadOnlyList<string> cars) {

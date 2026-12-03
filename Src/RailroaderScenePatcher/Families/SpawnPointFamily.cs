@@ -6,7 +6,6 @@ using System.Linq;
 using Character;
 using Game;
 using Game.Progression;
-using HarmonyLib;
 using RailroaderScenePatcher.Core;
 using UnityEngine;
 
@@ -84,33 +83,6 @@ namespace RailroaderScenePatcher {
         internal static int? NativeSpawnCount() {
             try { return MapSpawns.Shared?.Count; }
             catch { return null; }
-        }
-    }
-
-    // Places the spawn points a new game reads before the mods' OnWorldLoad.
-    internal static class NewGameStartHook {
-        const string Id = "crankyant.scene-patcher.new-game-start";
-        static HarmonyScope harmony;
-        static EntryPoint owner;
-        internal static string Error { get; private set; }
-
-        internal static void Install(EntryPoint value) {
-            owner = value;
-            try {
-                harmony = HarmonyHost.Install(Id, patcher => {
-                    var method = TrackMarkerAccess.ApplyNewGameSetupMethod();
-                    patcher.Patch(method, prefix: new HarmonyMethod(typeof(NewGameStartHook), nameof(Before)));
-                });
-            } catch (Exception e) {
-                harmony = null;
-                Error = "The patcher couldn't prepare to apply spawn point changes before a new game starts: " + PatcherLog.Reason(e, useBaseException: true);
-            }
-        }
-
-        internal static void Remove() { harmony?.Dispose(); harmony = null; owner = null; }
-
-        static void Before() {
-            try { owner?.BeforeNewGameStart(); } catch { /* The game's own start stays. */ }
         }
     }
 }
