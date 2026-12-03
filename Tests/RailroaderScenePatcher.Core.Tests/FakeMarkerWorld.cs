@@ -101,8 +101,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     public Dictionary<string, string> Groups = new Dictionary<string, string> { ["Sjdl"] = "alarka", ["S9sc"] = "ela", ["Nnew"] = "extension" };
     string GroupOf(FakeMarker m) => m.Segment != null && Groups.TryGetValue(m.Segment, out var g) ? g : null;
     public void RefreshDependents(object target) { Mutations++; if (SkipDependentRefresh) { SkipDependentRefresh = false; return; } var m = (FakeMarker)target; m.CachedGroup = GroupOf(m); }
-    public string DependentProblem(object target) => DependentProblem(target, out _);
-    public virtual string DependentProblem(object target, out string windowReason) { windowReason = null; var m = (FakeMarker)target; return m.CachedGroup == GroupOf(m) ? null : "the map label caches track group " + m.CachedGroup; }
+    public virtual string DependentProblem(object target) { var m = (FakeMarker)target; return m.CachedGroup == GroupOf(m) ? null : "the map label caches track group " + m.CachedGroup; }
     public virtual void AfterVerifiedState(object target) { }
     public virtual bool StillIdentifies(object target, TargetIdentity identity) => false;
     public virtual string PlacementProblem(object target) => PatternProblem(target);

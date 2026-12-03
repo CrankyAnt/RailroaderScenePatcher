@@ -337,9 +337,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             new Exclusion("UI.Map.MapIcon", "map icon", MapIconReason, RefusalCode.MapIcon),
         });
         public const string MapIconReason = "This group contains a map icon, which the patcher can't move with the group.";
-        public const string StationAgentReason = "This group can't be moved as a whole because it contains a station click spot. " + WindowGuidance.EditStationClickSpots;
-        public const string CrossingPadReason = "This group can't be moved as a whole because it contains a crossing pad, which its track binding places. " + WindowGuidance.EditCrossingPadSeparately;
-        public const string SpawnPointReason = "This group can't be moved as a whole because it contains spawn points. " + WindowGuidance.EditSpawnPointsIndividually;
+        public const string StationAgentReason = "This group can't be moved as a whole because it contains a station click spot. Edit station click spots in the Map Editor.";
+        public const string CrossingPadReason = "This group can't be moved as a whole because it contains a crossing pad, which its track binding places. Edit its crossing pad in the Crossing pad marker family.";
+        public const string SpawnPointReason = "This group can't be moved as a whole because it contains spawn points. Edit its spawn points individually in the Spawn point family.";
         // Disabling a group with track markers would deactivate the markers and drop their track registrations.
         public const string MarkerActivityRefusal = "This object contains track markers, so you can't enable or disable it. Disabling it would take its markers off the track.";
         public static bool HoldsTrackMarker(IHierarchyNode node) {
@@ -478,20 +478,20 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Hides culler-only wrappers inside a group while preserving top-level SimpleCuller roots (e.g., Sylva Culled).
         public static bool CullerOnlyChild(IHierarchyNode node) =>
             node != null && !Present(node) && node.Children.Count != 0 && node.Components.Contains(SimpleCuller);
-        public const string CullerOnlyRefusal = "This path names an object that only carries a simple culler, which isn't an editable part. " + WindowGuidance.EditCulledParts;
+        public const string CullerOnlyRefusal = "This path names an object that only carries a simple culler, which isn't an editable part. Edit its parts directly.";
         public static bool Resolves(PartVerdict verdict) => verdict?.Disposition == PartDisposition.Part || PartRefusal(verdict) != null;
         public const string BridgePartIsGrouped = "This path names a part of a rail bridge. Edit the bridge or select the part under it in the outliner.";
         public const string BridgeModelRefusal = "This path names a model of a rail bridge part. Edit the part that holds it.";
         public static Refusal PartRefusalDetail(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? new Refusal(RefusalCode.Parts, CullerOnlyRefusal)
             : verdict?.Reason == BridgeModelRefusal ? new Refusal(RefusalCode.Structure, BridgeModelRefusal) : null;
         public static string PartRefusal(PartVerdict verdict) => PartRefusalDetail(verdict)?.Detail;
-        public const string GroupHolderRefusal = "This path names an object that only contains other groups, which isn't a group itself. " + WindowGuidance.EditHeldGroups;
+        public const string GroupHolderRefusal = "This path names an object that only contains other groups, which isn't a group itself. Edit the groups inside it.";
         public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
         public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict, PartVerdict part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.Structure, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
         public static string GroupRefusal(SceneObjectVerdict verdict) => GroupRefusalDetail(verdict)?.Detail;
         public static string GroupRefusal(SceneObjectVerdict verdict, PartVerdict part) => GroupRefusalDetail(verdict, part)?.Detail;
         public static bool ResolvesGroup(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusal(verdict) != null;
-        public const string TopObjectRefusal = "This path names a group, not a part. " + WindowGuidance.EditAsGroup;
+        public const string TopObjectRefusal = "This path names a group, not a part. Edit it as a group.";
         public static Refusal PartRefusalDetail(PartVerdict verdict, SceneObjectVerdict group) =>
             group?.Disposition == GroupDisposition.Group ? new Refusal(RefusalCode.WholeGroup, TopObjectRefusal) : PartRefusalDetail(verdict);
         public static string PartRefusal(PartVerdict verdict, SceneObjectVerdict group) => PartRefusalDetail(verdict, group)?.Detail;

@@ -45,60 +45,41 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public static bool ShowsAsNotApplied(FailureKind kind) => kind != FailureKind.None && kind != FailureKind.IncompleteCleanup;
     }
     public sealed class NotAppliedModification {
-        public NotAppliedModification(FailureKind kind, string reason) : this(kind, reason, null) { }
-        internal NotAppliedModification(FailureKind kind, string reason, string windowReason) {
-            Kind = kind; Reason = reason; WindowReason = windowReason ?? reason;
+        public NotAppliedModification(FailureKind kind, string reason) {
+            Kind = kind; Reason = reason;
         }
         public FailureKind Kind { get; }
         public string Reason { get; }
-        internal string WindowReason { get; }
     }
     internal sealed class AttemptFailure : InvalidOperationException {
-        internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false,
-            string windowMessage = null) : base(message) {
+        internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string> remaining = null, bool wasGuarded = false) : base(message) {
             Kind = kind; Remaining = remaining ?? Array.Empty<string>(); WasGuarded = wasGuarded;
-            WindowMessage = windowMessage;
         }
-        internal string WindowMessage { get; }
         internal bool WasGuarded { get; }
         internal FailureKind Kind { get; }
         internal IReadOnlyList<string> Remaining { get; }
     }
     public static class RemainingState {
-        sealed class Readback : List<string> {
-            internal readonly List<string> WindowLines = new List<string>();
-            internal void Add(string diagnostic, string window) { base.Add(diagnostic); WindowLines.Add(window); }
-        }
-        public static IReadOnlyList<string> ForWindow(IReadOnlyList<string> remaining) =>
-            remaining is Readback readback ? readback.WindowLines : remaining;
-
         // Reports per-setting diffs, or an uncertainty note when pre/post state couldn't be read or internal checks failed.
         public static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, string reason = null) {
             ObjectState now;
             try { now = readNow(); }
             catch (Exception e) { return new[] { "The object's current state could not be read. Every setting is uncertain. Reason: " + PatcherLog.Reason(e) }; }
             if (before == null) return new[] { "The state before the attempt could not be read. No comparison is possible, so every setting is uncertain" };
-            var lines = new Readback();
-            const ReferenceStatus stored = ReferenceStatus.Unverified;
-            void Text(string line) => lines.Add(line, line);
+            var lines = new List<string>();
             string Numbers(IReadOnlyList<double> values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
             var was = before.Placement; var placement = now?.Placement;
-            if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) Text("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
-            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) Text("Rotation: does not match its value before the attempt");
-            if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) Text("Group membership: does not match its value before the attempt");
-            if (before.Active != now?.Active) Text("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
-            if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker),
-                "Track binding: now " + ReferenceReadout.Binding(now?.Marker, stored) + ", before " + ReferenceReadout.Binding(before.Marker, stored));
-            if (before.PadLength != now?.PadLength) Text("Pad length: now " + CrossingPadScene.DisplayLength(now?.PadLength) + ", before " + CrossingPadScene.DisplayLength(before.PadLength) + " m");
-            if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId,
-                "Marker ID: now " + (now?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, now.MarkerId, stored, captionNamesKind: true))
-                + ", before " + ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true));
-            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) Text("Crossing coverage: does not match its value before the attempt");
-            if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display,
-                "Construction segments: now " + ReferenceReadout.Segments(now?.Segments, stored) + ", before " + ReferenceReadout.Segments(before.Segments, stored));
-            if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue),
-                "Owned spans still registered: " + String.Join(", ", now.Coverage.Residue.Select(id => ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Observed, captionNamesKind: true))));
-            if (lines.Count == 0) Text("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+            if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
+            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation: does not match its value before the attempt");
+            if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) lines.Add("Group membership: does not match its value before the attempt");
+            if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active) + ", before " + Activity(before.Active));
+            if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker));
+            if (before.PadLength != now?.PadLength) lines.Add("Pad length: now " + CrossingPadScene.DisplayLength(now?.PadLength) + ", before " + CrossingPadScene.DisplayLength(before.PadLength) + " m");
+            if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId);
+            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) lines.Add("Crossing coverage: does not match its value before the attempt");
+            if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display);
+            if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue));
+            if (lines.Count == 0) lines.Add("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
             return lines;
         }
         static string Activity(bool? active) => active == null ? "group-driven" : active.Value ? "Yes" : "No";
@@ -126,17 +107,16 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 }
             }
         }
-        // Strips internal "Reason: " prefix on restored/incomplete outcomes and formats Window-ready Remaining lines.
-        public string Line(string action, string problem = null, bool diagnostic = false) {
+        // Strips internal "Reason: " prefix on restored/incomplete outcomes and formats Remaining lines.
+        public string Line(string action, string problem = null) {
             var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
             if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
                 const string reason = " Reason: ";
                 var start = detail.IndexOf(reason, StringComparison.Ordinal);
                 if (start >= 0) detail = detail.Substring(start + reason.Length);
             }
-            var remaining = diagnostic ? Remaining : RemainingState.ForWindow(Remaining);
             return action + " " + Heading + "." + (String.IsNullOrEmpty(detail) ? "" : " " + Sentence(detail)) +
-                (remaining.Count == 0 ? "" : " What remains: " + String.Join("; ", remaining.Select(line => line.TrimEnd('.'))) + ".") +
+                (Remaining.Count == 0 ? "" : " What remains: " + String.Join("; ", Remaining.Select(line => line.TrimEnd('.'))) + ".") +
                 (String.IsNullOrEmpty(Correction) ? "" : " " + Correction);
         }
         static string Sentence(string text) {
@@ -193,21 +173,21 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         // Maps FailureKind and known refusal patterns to the matching WindowGuidance action.
         static string Correction(FailureKind kind, string problem) {
             switch (kind) {
-                case FailureKind.Restored: return "The scene patch file is unchanged. " + WindowGuidance.CorrectAndRetry;
-                case FailureKind.AwaitingOutput: return "Terrain output is still pending. " + WindowGuidance.WaitForTerrain;
+                case FailureKind.Restored: return "The scene patch file is unchanged. Correct the cause and try again.";
+                case FailureKind.AwaitingOutput: return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
                 case FailureKind.IncompleteCleanup:
                 case FailureKind.Blocked: return "Cleanup remains unverified. " + WindowGuidance.Recheck;
-                case FailureKind.DependencyFailed: return "The prerequisite modification failed. " + WindowGuidance.CorrectDependency;
+                case FailureKind.DependencyFailed: return "The prerequisite modification failed. First correct the modification that this one depends on.";
             }
-            if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. " + WindowGuidance.RefreshAndRepeat;
+            if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
             // TargetMissing/TargetAmbiguous already state the problem; append only the action.
             if (Mentions(problem, PatchEngine.TargetAmbiguous)) return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
-            if (Mentions(problem, "resolve uniquely", PatchEngine.TargetMissing)) return "Nothing changed. " + WindowGuidance.RefreshThenInspect;
+            if (Mentions(problem, "resolve uniquely", PatchEngine.TargetMissing)) return "Nothing changed. Click Refresh, then inspect the object again.";
             if (Mentions(problem, "protected from overwrite")) return "Nothing changed. This scene patch file cannot be overwritten.";
             if (Mentions(problem, "Reload before", "Reload the Map Editor before")) return "";
             // ReplacementMarkerIds refusals already state the fix; ReplacementMarkerIdTests pins them.
             if (Mentions(problem, "Choose an ID", "Choose another ID", "Remove the space", "Enter an ID")) return "Nothing changed.";
-            return "Nothing changed. " + WindowGuidance.CorrectProblem;
+            return "Nothing changed. Correct the problem and try again.";
         }
         static bool Mentions(string text, params string[] words) => words.Any(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
     }

@@ -358,7 +358,7 @@ static class CommandBandTests {
             feedback.Refuse("Track binding", "Set distance to 20", "the track segment is unavailable");
             queue.WaitForTerrain();
         });
-        Check(queue.RefuseBusyInput("Track binding", "diag", "Track binding to S377"), "A second submission cannot enter the queue");
+        Check(queue.RefuseBusyInput("Track binding", "Track binding to S377"), "A second submission cannot enter the queue");
         queue.Run();
         queue.ObserveTerrain(true);
         queue.ShowBusyRefusals();

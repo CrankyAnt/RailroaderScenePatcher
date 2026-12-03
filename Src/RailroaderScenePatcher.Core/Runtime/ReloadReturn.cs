@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         public bool CanReload(DateTime now, Action<string> feedback) {
             if (!Active(now)) return true;
-            feedback?.Invoke("Reload refused because the return to the working location is still pending. " + WindowGuidance.WaitForReturn);
+            feedback?.Invoke("Reload refused because the return to the working location is still pending. Wait for the return to finish or time out before reloading again.");
             return false;
         }
         public bool MarkRequested(string requestId, string mapId, int controller, DateTime now) {

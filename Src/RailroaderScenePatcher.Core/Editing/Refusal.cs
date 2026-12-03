@@ -86,17 +86,15 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
 
     public sealed class RefusalException : InvalidOperationException {
-        public RefusalException(Refusal refusal, string windowMessage = null)
+        public RefusalException(Refusal refusal)
             : base(refusal?.Detail ?? refusal?.ShortText) {
             Refusal = refusal ?? Refusal.None;
-            WindowMessage = windowMessage;
         }
 
-        public RefusalException(RefusalCode code, string message, string windowMessage = null)
-            : this(new Refusal(code, message), windowMessage) { }
+        public RefusalException(RefusalCode code, string message)
+            : this(new Refusal(code, message)) { }
 
         public Refusal Refusal { get; }
         public RefusalCode Code => Refusal.Code;
-        public string WindowMessage { get; }
     }
 }

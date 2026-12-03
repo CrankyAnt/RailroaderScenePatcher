@@ -135,8 +135,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                     foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = true;
                     world.QueueCulling(builder);
                 } catch (ArgumentException inner) when (inner.Message.Contains("is greater than length")) {
-                    throw new ReferenceCheckException(PadDistance.CannotBuild(location, length),
-                        PadDistance.CannotBuild(location, length, ReferenceStatus.Observed), inner);
+                    throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
                 } finally {
                     if (previousMesh != null) UnityEngine.Object.Destroy(previousMesh);
                 }
@@ -297,8 +296,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 var location = Location(target);
                 if (location == null) throw new InvalidOperationException("The game's pad builder fails at this track location. Move the pad along the track", inner);
                 var length = PadLength(target);
-                throw new ReferenceCheckException(PadDistance.CannotBuild(location, length),
-                    PadDistance.CannotBuild(location, length, ReferenceStatus.Observed), inner);
+                throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
             }
             var signature = Signature(builder);
             records.Remove(builder);

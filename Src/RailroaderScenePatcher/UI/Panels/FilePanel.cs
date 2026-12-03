@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void CancelImport() {
             host.Attachment.Session.CancelImport();
-            host.Feedback.Report(ImportPlace, "Import canceled. Nothing changed. " + WindowGuidance.ChooseVersion);
+            host.Feedback.Report(ImportPlace, "Import canceled. Nothing changed. Choose a version to continue.");
             host.VersionChanged();
         }
 

@@ -123,7 +123,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.Presentation?.ClearFocusForEdit();
             host.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
                 if (host.Inventory.IsStale) {
-                    host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". " + WindowGuidance.ClickRefreshAndRetry);
+                    host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". Click Refresh and try again.");
                     return;
                 }
                 try {

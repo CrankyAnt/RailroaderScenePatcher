@@ -32,48 +32,34 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         // Why a new scene marker made from the source cannot hold the id, or null.
-        internal string NewMarkerIdRefusal(object source, string id, out string windowReason) {
-            windowReason = null;
+        internal string NewMarkerIdRefusal(object source, string id) {
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
-            if (id != world.MarkerId(source)) return Unavailable(source, id, out windowReason);
+            if (id != world.MarkerId(source)) return Unavailable(source, id);
             var user = world.IdHolders(source)?.Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, source))?.Name ?? ReplacementMarkerIds.ForeignOwner;
-            windowReason = ReplacementMarkerIds.WindowUsedBy(id, user);
             return ReplacementMarkerIds.UsedBy(id, user);
         }
 
         static string Refused(MarkerIdHolders holders, object target) => holders.Refusal(target) + " " + ReplacementMarkerIds.Offer;
 
-        static ReferenceCheckException Mismatched(MarkerIdHolders holders, object target, string difference, string windowDifference) {
-            var diagnostic = holders.Mismatch(target, difference) + " " + ReplacementMarkerIds.Offer;
-            var window = "The marker's state does not match its location and activity (" + windowDifference + "). " + holders.WindowRefusal(target, offer: true);
-            return new ReferenceCheckException(diagnostic, window);
-        }
+        static InvalidOperationException Mismatched(MarkerIdHolders holders, object target, string difference) =>
+            new InvalidOperationException(holders.Mismatch(target, difference) + " " + ReplacementMarkerIds.Offer);
 
         internal IReadOnlyList<string> IdUsers(object target, string id) => world.IdUsers(id, target) ?? Array.Empty<string>();
 
         internal bool RewritesRegistration(object target, ObjectState state) =>
-            state != null && (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null || DependentProblem(target) != null);
+            state != null && (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null || world.DependentProblem(target) != null);
 
-        internal string MarkerIdRefusal(object target, string id, out string windowReason) => Unavailable(target, id, out windowReason);
+        internal string MarkerIdRefusal(object target, string id) => Unavailable(target, id);
 
-        string Unavailable(object target, string id, out string windowReason) {
-            windowReason = null;
+        string Unavailable(object target, string id) {
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
             var user = world.IdUsers(id, target).FirstOrDefault();
-            if (user != null) {
-                windowReason = ReplacementMarkerIds.WindowUsedBy(id, user);
-                return ReplacementMarkerIds.UsedBy(id, user);
-            }
+            if (user != null) return ReplacementMarkerIds.UsedBy(id, user);
             var mapObjects = world.MapObjectIds;
-            if (mapObjects == null) {
-                windowReason = ReplacementMarkerIds.WindowMapObjectsUnknown(id);
-                return ReplacementMarkerIds.MapObjectsUnknown(id);
-            }
-            if (!mapObjects.Contains(id, StringComparer.Ordinal)) return null;
-            windowReason = ReplacementMarkerIds.WindowUsedByMapObject(id);
-            return ReplacementMarkerIds.UsedByMapObject(id);
+            if (mapObjects == null) return ReplacementMarkerIds.MapObjectsUnknown(id);
+            return mapObjects.Contains(id, StringComparer.Ordinal) ? ReplacementMarkerIds.UsedByMapObject(id) : null;
         }
 
         void Rename(object target, string id) {
@@ -112,82 +98,53 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         void CheckCoherence(object target) {
-            var difference = Coherence(target, true, out var mismatched);
+            var difference = Coherence(target, true);
             if (difference == null) return;
-            var windowDifference = RegistrationReadout(difference, mismatched);
             var holders = Holders(target);
-            if (holders?.Duplicate == true) throw Mismatched(holders, target, difference, windowDifference);
-            const string prefix = "The game's track information for this marker is out of sync. ";
-            throw new ReferenceCheckException(prefix + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing,
-                prefix + windowDifference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing);
+            if (holders?.Duplicate == true) throw Mismatched(holders, target, difference);
+            throw new InvalidOperationException("The game's track information for this marker is out of sync. " + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing);
         }
-
-        string LocationReadout(TrackLocation location) {
-            int? count = null;
-            try { if (!String.IsNullOrEmpty(location?.Segment)) count = world.SegmentLengths(location.Segment)?.Count; } catch { }
-            var status = !count.HasValue ? ReferenceStatus.Unverified : count == 0 ? ReferenceStatus.Missing : count > 1 ? ReferenceStatus.Ambiguous : ReferenceStatus.Observed;
-            return ReferenceReadout.Location(location, status);
-        }
-
-        string RegistrationReadout(string difference, (TrackLocation Listed, TrackLocation Expected)? registration) =>
-            registration.HasValue ? RegistrationDifference(
-                LocationReadout(registration.Value.Listed), ReferenceReadout.Location(registration.Value.Expected, ReferenceStatus.Observed)) : difference;
-
-        string DependentProblem(object target) => world.DependentProblem(target, out _);
 
         internal void CheckRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames = null) {
             if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             var renames = false;
             if (state?.MarkerId != null) {
-                var unavailable = MarkerIdRefusal(target, state.MarkerId, out var windowReason);
-                if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable, windowReason);
+                var unavailable = MarkerIdRefusal(target, state.MarkerId);
+                if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable);
                 renames = state.MarkerId != world.MarkerId(target);
             }
-            string dependentReadout = null;
-            var dependent = renames || Changes(target, state) ? null : world.DependentProblem(target, out dependentReadout);
+            var dependent = renames || Changes(target, state) ? null : world.DependentProblem(target);
             if (!renames && (Changes(target, state) || dependent != null)) {
                 var holders = Holders(target);
                 if (holders != null && holders.Duplicate && (priorRenames == null ||
                     holders.Holders.Any(holder => !ReferenceEquals(holder.Handle, target) &&
                         (!priorRenames.TryGetValue(holder.Handle, out var newId) || newId == holders.Id)))) {
-                    if (dependent != null) throw Mismatched(holders, target, dependent, dependentReadout ?? dependent);
-                    throw new InvalidPatchDefinitionException(Refused(holders, target), holders.WindowRefusal(target, offer: true));
+                    if (dependent != null) throw Mismatched(holders, target, dependent);
+                    throw new InvalidPatchDefinitionException(Refused(holders, target));
                 }
             }
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
             var group = world.GroupActivity(target);
             if (group != null && state?.Active == true)
-                throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. " + WindowGuidance.OmitActive, refusalCode: RefusalCode.GroupEnable);
+                throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. Omit active to keep group-driven activity.", refusalCode: RefusalCode.GroupEnable);
             var location = state?.Marker?.Location;
             if (location == null) return;
-            var problem = Unresolved(location, out var readout);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem, readout);
+            var problem = Unresolved(location);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem);
         }
 
-        internal string Unresolved(TrackLocation location, out string readout, bool starterPhrasing = false) {
-            readout = null;
-            if (location.End != "a" && location.End != "b")
-                return starterPhrasing ? "The track location's end must be \"a\" or \"b\"" : "Relationship end must be \"a\" or \"b\"";
+        internal string Unresolved(TrackLocation location) {
+            if (location.End != "a" && location.End != "b") return "Track location end must be \"a\" or \"b\"";
             var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
-                return starterPhrasing ? "The track location's segment " + location.Segment + " is missing from the loaded track; no other segment is used"
-                    : "Relationship target segment " + location.Segment + " is missing";
-            }
-            if (lengths.Count > 1) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
-                return starterPhrasing ? "The track location's segment " + location.Segment + " is ambiguous on the loaded track; no other segment is used"
-                    : "Relationship target segment " + location.Segment + " is ambiguous";
-            }
-            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
-                readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(lengths[0]) + " long";
-                return (starterPhrasing ? "The track location's distance " : "Distance ") + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + ", which is " + ShownNumber.Text(lengths[0]) + " m long";
-            }
+            if (lengths.Count == 0) return "Track segment " + location.Segment + " is missing";
+            if (lengths.Count > 1) return "Track segment " + location.Segment + " is ambiguous";
+            if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
+                return "Distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + " (" + ShownNumber.Text(lengths[0]) + " m)";
             return null;
         }
 
-        bool Resolvable(TrackLocation location) => location != null && Unresolved(location, out _) == null;
+        bool Resolvable(TrackLocation location) => location != null && Unresolved(location) == null;
 
         MarkerIdHolders Holders(object target) => world.IdHolders(target)?.With(world.Registrations(target));
 
@@ -231,9 +188,8 @@ namespace RailroaderScenePatcher.Core.Families {
             var heldBefore = world.GroupActivity(target)?.Held;
             var idBefore = world.MarkerId(target);
             var relationshipWritten = Write(target, location, state.Placement?.Position, state.Placement?.Rotation, active, !TrackLocation.Same(before, location), following, true, state.MarkerId);
-            var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId, out var windowReason);
-            if (difference != null) throw new ReferenceCheckException("Applied marker state did not verify: " + difference,
-                "Applied marker state did not verify: " + (windowReason ?? difference));
+            var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId);
+            if (difference != null) throw new InvalidOperationException("Applied marker state did not verify: " + difference);
             var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore);
             if (!unchangedBrokenBinding && (!followUpdate || relationshipWritten || world.Active(target) != activeBefore)) world.AfterVerifiedState(target);
         }
@@ -254,7 +210,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 var heldBefore = world.GroupActivity(target)?.Held;
                 var active = !heldBefore.HasValue ? captured.Active : (captured.Held ? false : (bool?)null);
                 Write(target, captured.Location, captured.Position, captured.Rotation, active, !TrackLocation.Same(before, captured.Location), false, false, captured.Id);
-                var verified = Verify(target, captured.Location, new Placement(captured.Position, captured.Rotation), active, false, false, captured.Id, out _) == null
+                var verified = Verify(target, captured.Location, new Placement(captured.Position, captured.Rotation), active, false, false, captured.Id) == null
                     && (consumer == null || consumer.Restored(target, captured.Consumer) == null);
                 if (verified && !SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore)) world.AfterVerifiedState(target);
                 return verified;
@@ -266,15 +222,15 @@ namespace RailroaderScenePatcher.Core.Families {
             var renamed = false;
             if (renaming && IdUsers(target, world.MarkerId(target)).Count != 0) { Rename(target, markerId); renaming = false; renamed = true; }
             var group = world.GroupActivity(target);
-            if (rebind || ActivityChanges(target, active, group) || Coherence(target) != null || DependentProblem(target) != null) {
+            if (rebind || ActivityChanges(target, active, group) || Coherence(target) != null || world.DependentProblem(target) != null) {
                 var holders = Holders(target);
-                if (holders?.Duplicate == true) throw new ReferenceCheckException(Refused(holders, target), holders.WindowRefusal(target, offer: true));
+                if (holders?.Duplicate == true) throw new InvalidOperationException(Refused(holders, target));
             }
             if (group != null && active == false) {
                 if (!group.Held) world.HoldDisabled(target, true);
                 if (world.Active(target)) world.SetActive(target, false);
             }
-            var written = rebind || Coherence(target) != null || DependentProblem(target) != null;
+            var written = rebind || Coherence(target) != null || world.DependentProblem(target) != null;
             if (written) {
                 world.Unregister(target);
                 world.SetLocation(target, location);
@@ -293,65 +249,45 @@ namespace RailroaderScenePatcher.Core.Families {
             return written || renamed;
         }
 
-        string Verify(object target, TrackLocation location, Placement placement, bool? active, bool following, bool explicitApply, string markerId, out string windowReason) {
-            windowReason = null;
+        string Verify(object target, TrackLocation location, Placement placement, bool? active, bool following, bool explicitApply, string markerId) {
             if (markerId != null) {
                 var currentId = world.MarkerId(target);
-                if (currentId != markerId) {
-                    windowReason = "The object has " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed)
-                        + ". It should have " + ReferenceReadout.Id(ReferenceKind.Marker, markerId, ReferenceStatus.Unverified) + ".";
-                    return "the marker ID is " + currentId + ", expected " + markerId;
-                }
+                if (currentId != markerId) return "marker ID is " + currentId + ", expected " + markerId;
             }
             var current = world.Location(target);
-            if (!TrackLocation.Same(current, location)) {
-                windowReason = "The stored track binding is " + (current == null ? ReferenceReadout.Binding(MarkerBinding.Detached, ReferenceStatus.Observed) : LocationReadout(current))
-                    + ". It should be " + (location == null ? ReferenceReadout.Binding(MarkerBinding.Detached, ReferenceStatus.Observed) : LocationReadout(location)) + ".";
-                return "the serialized location is " + (current?.ToString() ?? "detached") + ", expected " + (location?.ToString() ?? "detached");
-            }
+            if (!TrackLocation.Same(current, location))
+                return "stored binding is " + (current?.Display ?? "detached") + ", expected " + (location?.Display ?? "detached");
             var group = world.GroupActivity(target);
             if (group == null ? world.Active(target) != active : group.Held != (active == false)) return "activity differs";
             if (placement != null && (!PlacementMath.Near(world.Position(target), placement.Position) || !PlacementMath.SameRotation(world.Rotation(target), placement.Rotation))) return "placement differs";
-            var difference = Coherence(target, false, out var registration, acceptPeerBucket: markerId != null);
-            if (difference != null) {
-                windowReason = RegistrationReadout(difference, registration);
-                return difference;
-            }
-            return world.DependentProblem(target, out windowReason) ?? GroupProblem(target) ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
+            return Coherence(target, false, acceptPeerBucket: markerId != null)
+                ?? world.DependentProblem(target) ?? GroupProblem(target) ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
         }
 
         string GroupProblem(object target) {
             var group = world.GroupActivity(target);
             if (group == null) return null;
-            if (!group.LocationResolves) return group.Observing || group.Subscriptions != 0 ? "the track-group subscription remains for a location that does not resolve" : null;
+            if (!group.LocationResolves) return group.Observing || group.Subscriptions != 0 ? "track-group subscription remains for unresolved location" : null;
             var expected = String.IsNullOrEmpty(group.LocationGroup) ? 0 : 1;
             if (!group.Observing || (group.ObservedGroup ?? "") != (group.LocationGroup ?? "") || group.Subscriptions != expected)
-                return "the object observes track group " + (group.Observing ? group.ObservedGroup ?? "none" : "none") + " with " + group.Subscriptions + " subscriptions instead of " + (group.LocationGroup ?? "none") + " with " + expected;
+                return "observes track group " + (group.Observing ? group.ObservedGroup ?? "none" : "none") + " (" + group.Subscriptions + " subscriptions) instead of " + (group.LocationGroup ?? "none") + " (" + expected + ")";
             if (group.Held ? world.Active(target) : world.Active(target) != group.GroupEnabled)
-                return group.Held ? "the explicitly disabled object is active" : "the object's activity differs from its track group " + group.LocationGroup;
+                return group.Held ? "explicitly disabled object is active" : "activity differs from track group " + group.LocationGroup;
             return null;
         }
 
-        static string RegistrationDifference(string listed, string expected) =>
-            "The game lists " + listed + " as the track location for this marker. The marker uses " + expected + ".";
-
-        string Coherence(object target) => Coherence(target, false, out _);
-
-        string Coherence(object target, bool leftBehind, out (TrackLocation Listed, TrackLocation Expected)? mismatched, bool acceptPeerBucket = false) {
-            mismatched = null;
+        string Coherence(object target, bool leftBehind = false, bool acceptPeerBucket = false) {
             var location = world.Location(target);
             var entries = (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Where(e => e.Owner == null || ReferenceEquals(e.Owner, target))
                 .Where(e => !(leftBehind && e.HoldsMarker && (world.SegmentLengths(e.Bucket) ?? Array.Empty<double>()).Count == 0)).ToList();
             var expected = world.Registers(target) && Resolvable(location);
-            if (!expected) return entries.Count == 0 ? null : entries.Count == 1 ? "The game still lists a track location for this marker." : "The game still lists " + entries.Count + " track locations for this marker.";
+            if (!expected) return entries.Count == 0 ? null : "game still lists " + entries.Count + " track location(s) for this marker";
             if (acceptPeerBucket && entries.Count == 0 && PeerOwnsBucket(target, location)) return null;
-            if (entries.Count != 1) return "The game lists " + entries.Count + " track locations for this marker. It should list one.";
+            if (entries.Count != 1) return "game lists " + entries.Count + " track location(s) for this marker (expected 1)";
             var entry = entries[0];
-            if (!entry.HoldsMarker) return "This marker ID points to another object.";
-            if (entry.Bucket != location.Segment || !TrackLocation.Same(entry.Location, location)) {
-                mismatched = (entry.Location, location);
-                return RegistrationDifference(entry.Location?.ToString(), location.ToString());
-            }
+            if (!entry.HoldsMarker) return "marker ID points to another object";
+            if (entry.Bucket != location.Segment || !TrackLocation.Same(entry.Location, location))
+                return "game lists " + (entry.Location?.Display ?? entry.Bucket) + ", expected " + location.Display;
             return null;
         }
 
@@ -383,11 +319,9 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Relationship.IdUsers(target, id);
         public override bool RewritesRegistration(object target, ObjectState state) => Relationship.RewritesRegistration(target, state);
-        public override string MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id, out _);
-        public override string NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id, out _);
+        public override string MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id);
+        public override string NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id);
         internal override void PreflightMarkerId(object target, string id) => Relationship.Preflight(target, id);
-        internal override string MarkerIdRefusal(object target, string id, out string windowReason) => Relationship.MarkerIdRefusal(target, id, out windowReason);
-        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) => Relationship.NewMarkerIdRefusal(source, id, out windowReason);
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
             ComponentType != null && identity.Component != ComponentType ? Array.Empty<object>() : Relationship.Resolve(identity);

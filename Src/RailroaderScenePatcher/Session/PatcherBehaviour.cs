@@ -318,7 +318,7 @@ namespace RailroaderScenePatcher.Session {
                     if (result.Error != null) { if (result.MapEditorOnly) EditedScenePatchFileDiagnostic(mod, Describe(mod, result.Error)); continue; }
                     foreach (var item in result.Outcomes) {
                         if (!item.Value.Applied) {
-                            var error = Describe(mod, item.Key + ": " + (item.Value.WindowError ?? item.Value.Error));
+                            var error = Describe(mod, item.Key + ": " + item.Value.Error);
                             if (item.Value.MapEditorOnly) EditedScenePatchFileDiagnostic(mod, error);
                         } else ReconcileMarkerWarning(mod, item.Key, item.Value);
                     }
@@ -777,7 +777,7 @@ namespace RailroaderScenePatcher.Session {
                         if (item.Value.ResolvedTarget != null && !moved.Any(known => ReferenceEquals(known, item.Value.ResolvedTarget))) moved.Add(item.Value.ResolvedTarget);
                         selection?.ClearSurface();
                     } else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error)) {
-                        diagnostics.Add(item.Key + (item.Value.UpdatesPadGeometry ? " could not update its crossing pad geometry: " : " could not follow its track: ") + (item.Value.WindowError ?? item.Value.Error));
+                        diagnostics.Add(item.Key + (item.Value.UpdatesPadGeometry ? " could not update its crossing pad geometry: " : " could not follow its track: ") + item.Value.Error);
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     }
             } catch (Exception e) { if (reported.Add("follow/" + PatcherLog.Reason(e))) PatcherLog.Warning("Track updates failed for scene objects: " + PatcherLog.Reason(e) + ". " + PatcherLog.ReportToAuthor); }
@@ -850,7 +850,7 @@ namespace RailroaderScenePatcher.Session {
             status = "Load attempt over the retained world";
             PatcherLog.Debug("Reconciled scene patch targets for the retained world: " + reentry.Retained + " retained, " + reentry.Released + " released, " + reentry.Failures.Count + " cleanup failures.");
             foreach (var failure in reentry.Failures)
-                Report("reentry/" + failure, "The patcher couldn't undo its changes from the previous load of this map: " + failure + ". " + WindowGuidance.RetriedAtNextLoad + " " + PatcherLog.ReportToAuthor);
+                Report("reentry/" + failure, "The patcher couldn't undo its changes from the previous load of this map: " + failure + ". The patcher retries at the next load; reload the map to clear it." + " " + PatcherLog.ReportToAuthor);
         }
 
         internal void EndAttempt() {
@@ -1019,7 +1019,7 @@ namespace RailroaderScenePatcher.Session {
                     choosingSnap = false;
                     Queue(SnapPlace, "Snap target", pin => {
                         try { preparedSnap = snap.Prepare(identity, pin(Selected), confirmed, choice); }
-                        catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e)); }
+                        catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", PatcherLog.Reason(e, useBaseException: true)); }
                     }, EndWorldEditAction);
                 }
                 if (inspectOnly && candidate.Observation != null) InspectObservation(candidate.Observation);
@@ -1054,11 +1054,8 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
         }
 
-        internal void RefuseClickLocation(string place, string action, Exception exception) {
-            var reason = ReferenceReadout.WindowReason(exception);
-            feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand,
-                reason == null ? null : reason.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
-        }
+        internal void RefuseClickLocation(string place, string action, Exception exception) =>
+            feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
 
         internal string EditBlock() => ObjectEditBlock() ?? severalModifications;
         internal string FooterEditBlock() => EditingBlock()
@@ -1170,8 +1167,7 @@ namespace RailroaderScenePatcher.Session {
             return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, CommandBand.Number(at.Distance) };
         }
 
-        internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null,
-            Func<ReferenceStatus, string> actionReadout = null) {
+        internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null) {
             EndWorldEditAction();
             presentation?.ClearFocusForEdit();
             Queue(place, action, pin => {
@@ -1180,20 +1176,20 @@ namespace RailroaderScenePatcher.Session {
                 var target = Selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
-                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful, guard, actionReadout);
+                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful, guard);
                 if (applied) {
                     if (consumes) selection?.Consume();
                     OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
                 }
                 completed?.Invoke(applied);
-            }, () => completed?.Invoke(false), actionReadout?.Invoke(ReferenceStatus.Unverified));
+            }, () => completed?.Invoke(false));
         }
 
-        internal void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, string windowAction = null, bool retryOnHistoryChange = false) {
-            void Refuse(string reason) { feedback.Refuse(place, action, reason, windowAction: windowAction); refused?.Invoke(); }
-            if (Requests.RefuseBusyInput(place, action, windowAction)) { refused?.Invoke(); return; }
-            var blocked = selection?.Pending != null ? "a world selection is pending. " + WindowGuidance.ConfirmOrCancelChoice
-                : gizmo?.Active == true || PadBinding.Dragging ? "the gizmo is active. " + WindowGuidance.CompleteOrCancelGizmo
+        internal void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, bool retryOnHistoryChange = false) {
+            void Refuse(string reason) { feedback.Refuse(place, action, reason); refused?.Invoke(); }
+            if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
+            var blocked = selection?.Pending != null ? "a world selection is pending. Confirm or cancel it first."
+                : gizmo?.Active == true || PadBinding.Dragging ? "the gizmo is active. Complete or cancel it first."
                 : attachment == null ? "editing is unavailable" : null;
             if (blocked != null) { Refuse(blocked); return; }
             ResetSnapState();
@@ -1213,7 +1209,7 @@ namespace RailroaderScenePatcher.Session {
                 if (inventory == null) { Refuse("Inspection is unavailable"); return; }
                 var passes = queuedPasses; var compared = queuedCompared;
                 run(entry => compared ? inventory.PinCompared(entry) : inventory.PinAfterPass(entry, passes, true));
-            }, windowAction);
+            });
             ShowEditBusy();
         }
 
@@ -1250,7 +1246,7 @@ namespace RailroaderScenePatcher.Session {
 
         void StartGizmo(global::UI.Gizmos.TransformGizmoMode mode, Func<SceneObservation, InspectedTarget> pin) {
             try {
-                if (!Editable || selection?.Pending != null || attachment == null) throw new EditRefusal("Gizmo placement requires an editable target, an editing session, and no pending world choice. " + WindowGuidance.InspectAndFinishChoice);
+                if (!Editable || selection?.Pending != null || attachment == null) throw new EditRefusal("Gizmo placement requires an editable target, an editing session, and no pending world choice. Inspect a supported target and finish world selection first.");
                 var inspection = EditRefusal.Check(() => pin(Selected));
                 var root = new GameObject("CrankyAnt Scene Patcher transform gizmo");
                 root.transform.SetParent(transform, false);
@@ -1263,8 +1259,7 @@ namespace RailroaderScenePatcher.Session {
                     gizmo = null; gizmoEnded = Time.frameCount; gizmoArmKey = null;
                     if (outcome?.Applied == true && !outcome.Unchanged) CrossingConnections.ResetPreview();
                     const string refusal = "Gizmo placement refused: ";
-                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without moving. Nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + (outcome?.WindowError ?? outcome?.Error)),
-                        message == null && outcome?.Applied == false && outcome.WindowError != null ? refusal + outcome.Error : null);
+                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Gizmo released without moving. Nothing changed." : IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Gizmo placement completed.") : refusal + outcome?.Error));
                     OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
@@ -1274,9 +1269,8 @@ namespace RailroaderScenePatcher.Session {
 
         internal void GizmoUnavailable(Exception e) {
             var reason = e is EditRefusal ? e.Message : PatcherLog.Reason(e, useBaseException: true);
-            var windowReason = ReferenceReadout.WindowReason(e);
-            if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path, windowReason);
-            feedback.Report(GizmoPlace, "Gizmo unavailable: " + (windowReason ?? reason), windowReason == null ? null : "Gizmo unavailable: " + reason);
+            if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
+            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason);
         }
 
         void LogGroupVerdicts() {

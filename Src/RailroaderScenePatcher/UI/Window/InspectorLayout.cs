@@ -155,8 +155,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (host.Selected == null) return;
             try {
                 GUIUtility.systemCopyBuffer = host.CopyIdText(host.Selected);
-                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".",
-                    "Copied the ID for " + host.Selected.DisplayName + ".");
+                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".");
             } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
@@ -650,7 +649,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void ApplySegments() {
             var identity = host.Selected.Identity;
             var ids = CommandBand.SegmentIds(host.SegmentFields[0]);
-            if (ids.Count == 0) { host.Feedback.Refuse(PatcherBehaviour.SegmentsPlace, "Construction segments", "the segment ID list is empty. " + WindowGuidance.EnterSegmentId); return; }
+            if (ids.Count == 0) { host.Feedback.Refuse(PatcherBehaviour.SegmentsPlace, "Construction segments", "the segment ID list is empty. Enter at least one segment ID."); return; }
             host.Edit(PatcherBehaviour.SegmentsPlace, "Construction segments", (current, inspection) => current.SetConstructionSegments(identity, ids, inspection), true, submitted: host.SegmentFields);
         }
 
@@ -868,7 +867,7 @@ namespace RailroaderScenePatcher.UI.Window {
         string CleanupState() {
             var session = host.Attachment?.Session;
             if (session == null || host.Selected == null || !session.CleanupUnverified(host.Selected.Identity)) return null;
-            var left = RemainingState.ForWindow(session.RemainingState(host.Selected.Identity));
+            var left = session.RemainingState(host.Selected.Identity);
             var guidance = session.CleanupNeedsReload(host.Selected.Identity) ? WindowGuidance.ReloadMapEditor : WindowGuidance.Recheck;
             return "Cleanup after a failed edit is incomplete. " + (left.Count == 0 ? "" : "What remains: " + String.Join("; ", left) + ". ") + guidance;
         }
@@ -917,7 +916,7 @@ namespace RailroaderScenePatcher.UI.Window {
                             ScenePatcherUi.Slot("Start", "Start following: keep the current placement relative to the picked track or endpoint.", unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null), () => {
                                 var maps = picked.MapIds.ToArray();
                                 host.Edit(PatcherBehaviour.FollowPlace, "Track following", (current, inspection) => {
-                                    if (!maps.SequenceEqual(host.Capabilities.MapIds)) throw new InvalidOperationException("The map context changed after the track was selected. " + WindowGuidance.SelectTrackAgain);
+                                    if (!maps.SequenceEqual(host.Capabilities.MapIds)) throw new InvalidOperationException("The map context changed after the track was selected. Select the track again.");
                                     var anchor = picked.Identity.Kind == SelectionKind.TrackNode ? TrackAnchor.Endpoint(picked.Identity.Identifier)
                                         : TrackAnchor.At(host.TrackPoses.Nearest(picked.Identity.Identifier, ((GameObject)selected.Handle).transform.position));
                                     return current.Follow(identity, anchor, inspection);
@@ -1021,8 +1020,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var identity = host.Selected.Identity;
             var location = EnteredEditValues.TrackLocation(host.BindingFields);
             if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track location", "the segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
-            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.StarterAction(location.Segment, location.End, location.Distance), (current, inspection) => current.PlaceStarter(identity, location, inspection), true, submitted: host.BindingFields,
-                actionReadout: status => "Track location to " + ReferenceReadout.Location(location, status));
+            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.StarterAction(location.Segment, location.End, location.Distance), (current, inspection) => current.PlaceStarter(identity, location, inspection), true, submitted: host.BindingFields);
         }
 
         void ApplyPlacement() {
@@ -1038,8 +1036,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", "the segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
             location = host.PadBinding.StoredBinding(location);
             var value = MarkerBinding.At(location);
-            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.BindingAction(location.Segment, location.End, location.Distance), (current, inspection) => current.Bind(identity, value, inspection), true, submitted: host.BindingFields,
-                actionReadout: status => "Track binding to " + ReferenceReadout.Location(location, status));
+            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.BindingAction(location.Segment, location.End, location.Distance), (current, inspection) => current.Bind(identity, value, inspection), true, submitted: host.BindingFields);
         }
 
         void DrawChoice(UIPanelBuilder builder) {

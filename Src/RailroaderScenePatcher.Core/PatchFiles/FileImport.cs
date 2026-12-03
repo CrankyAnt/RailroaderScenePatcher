@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal string Fingerprint { get; }
         internal string Text { get; }
         public bool Ready => Conflicts.All(c => c.UseFile.HasValue);
-        public string ApplyRefusal => Ready ? null : "The import has unresolved file/editor version conflicts. " + WindowGuidance.ChooseVersionPerConflict;
+        public string ApplyRefusal => Ready ? null : "The import has unresolved file/editor version conflicts. Choose the editor version or the file version for each conflict first.";
     }
     public sealed class ImportResult {
         public ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string> notApplied = null) { Changes = changes; FileChoices = fileChoices; EditorChoices = editorChoices; NotApplied = notApplied ?? Array.Empty<string>(); }
@@ -310,7 +310,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                             continue;
                         }
                         if (targets.Any(t => ReferenceEquals(t.Item2, resolved))) continue;
-                        if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for the object of modification " + key + " could not be verified. " + WindowGuidance.RecheckBeforeImporting);
+                        if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for the object of modification " + key + " could not be verified. Click Recheck or reload the Map Editor before importing.");
                         scene.Preflight(resolved);
                         targets.Add(Tuple.Create(identity, resolved));
                     }

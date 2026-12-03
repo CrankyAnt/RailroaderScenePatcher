@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public static class ConstructionSegmentRule {
         public const string RequiredVersion = "0.5.0";
-        public const string NoDetach = "The rail bridge's construction segments can't be detached because the bridge needs them. " + WindowGuidance.SelectBridgeTrackSegments;
+        public const string NoDetach = "The rail bridge's construction segments can't be detached because the bridge needs them. Select the segments of the bridge's track instead, or clear this mod's value to keep the native segments.";
         public const string NoRelationship = "This object has no supported construction-segment relationship.";
         // Game shows construction parts when all track is complete under these condition/state pairs.
         public static bool ShownWhenComplete(string condition, int state) => condition == "NoOverlap" || (condition == "Equal" && state == 0);
@@ -50,8 +50,8 @@ namespace RailroaderScenePatcher.Core.Families {
             if (native != null && ConstructionSegments.Same(desired, ConstructionSegments.Of(native))) return;
             foreach (var id in desired.Sorted) {
                 var matches = world.SegmentMatches(id);
-                if (matches == 0) throw new InvalidPatchDefinitionException(Missing(id), ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing));
-                if (matches > 1) throw new InvalidPatchDefinitionException(Ambiguous(id), ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Ambiguous));
+                if (matches == 0) throw new InvalidPatchDefinitionException(Missing(id));
+                if (matches > 1) throw new InvalidPatchDefinitionException(Ambiguous(id));
             }
         }
 

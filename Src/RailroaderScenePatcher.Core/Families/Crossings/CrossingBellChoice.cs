@@ -12,10 +12,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal const string Unavailable = "The bell sound can't be changed on this object.";
         internal const string MissingGuidance = "Install the mod that provides it, or report this to the mod author.";
 
-        public static InvalidPatchDefinitionException Missing(string identifier) {
-            var message = "Bell definition " + identifier + " is missing. " + MissingGuidance;
-            return new InvalidPatchDefinitionException(message, message);
-        }
+        public static InvalidPatchDefinitionException Missing(string identifier) =>
+            new InvalidPatchDefinitionException("Bell definition " + identifier + " is missing. " + MissingGuidance);
 
         internal static string Label(string choice) => choice == None ? "None" : choice == Default ? "Default" : choice;
     }

@@ -234,7 +234,7 @@ namespace RailroaderScenePatcher.Session {
             if (incoming.TryGetValue(go, out var rootRefs)) hierarchyDependencies.AddRange(rootRefs);
             if (working.TryGetValue(go, out var rootHeld)) runtimeReferences.AddRange(rootHeld);
             if (scanErrors != 0) notes.Add("Direct-reference scan incomplete: " + scanErrors + " unreadable fields");
-            void Read(Action action) { try { action(); } catch (Exception e) { notes.Add("Inspection unavailable: " + (ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true))); } }
+            void Read(Action action) { try { action(); } catch (Exception e) { notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true)); } }
             var marker = c as TrackMarker ?? go.GetComponent<TrackMarker>();
             TrackLocation markerLocation = null;
             double? markerSegmentLength = null;

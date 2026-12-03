@@ -1,170 +1,36 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Linq;
-using System.Reflection;
-using System;
-
 namespace RailroaderScenePatcher.Core.Editing {
-    // User guidance sentences stripped by PatcherLog via Without(); each constant must end with a period.
+    // Shared repair-action hints appended to refusal and recovery messages.
     public static class WindowGuidance {
-        public const string EditCrossingPadSeparately = "Edit its crossing pad in the Crossing pad marker family.";
-        public const string EditStationClickSpots = "Edit station click spots in the Map Editor.";
-        public const string EditSpawnPointsIndividually = "Edit its spawn points individually in the Spawn point family.";
         public const string RemovePadMarkerId = "Remove padMarkerId from this target.";
-        public const string EditCulledParts = "Edit its parts directly.";
-        public const string EditHeldGroups = "Edit the groups inside it.";
-        public const string EditAsGroup = "Edit it as a group.";
-
-        public const string EnterUnusedId = "Enter an ID that no other scene marker or map object uses.";
-        public const string GiveReplacementId = "Give one of them a replacement ID to repair it.";
-        public const string RemoveSpace = "Remove the space.";
-        public const string ChooseIdWithoutPrefix = "Choose an ID without that prefix.";
-        public const string ChooseIdNoMarkerUses = "Choose an ID that no other scene marker uses.";
         public const string ChooseAnotherId = "Choose another ID.";
         public const string TryAfterMapLoaded = "Try again after the map has loaded.";
-        public const string GenerateAgain = "Click Generate again, or enter an ID.";
         public const string ChangeDependentFirst = "Change or remove that modification first.";
         public const string ChangeDependentsFirst = "Change or remove those modifications first.";
-        public const string ClearSettingsFirst = "Clear those settings first, or click Remove modification.";
         public const string ReloadMapEditorBeforeEditing = "Reload the Map Editor before editing it.";
-        public const string OmitActive = "Omit active to keep group-driven activity.";
-
         public const string ReloadBeforeEditing = "Reload before editing it.";
-
-        public const string KeepOneCircuit = "Keep or select coverage for at least one circuit.";
         public const string SelectSpanTracks = "Select those tracks explicitly.";
-        public const string GiveAdditionId = "Give the addition an ID.";
-        public const string ChooseCircuit = "Choose a circuit of the crossing.";
-        public const string ClearCoverageForNative = "Clear the coverage set by this mod for the circuit to return it to the map's own detection spans.";
-        public const string AddDetectionAsAddition = "Add detection for extra tracks as an addition.";
-        public const string OmitDetachedAddition = "Omit it to delete it.";
-        public const string SelectTracksThenPreview = "Select its tracks, then click Preview.";
-
-        public const string SelectBridgeTrackSegments = "Select the segments of the bridge's track instead, or clear this mod's value to keep the native segments.";
-        public const string EnterSegmentId = "Enter at least one segment ID.";
-
-        public const string SetCoverageOnController = "Set coverage on its crossing controller.";
-
         public const string Recheck = "Click Recheck or reload the Map Editor.";
         public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
-        public const string RecheckBeforeFollowing = "Click Recheck or reload the Map Editor before following the track again.";
-        public const string RecheckBeforeImporting = "Click Recheck or reload the Map Editor before importing.";
         public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
         public const string ReloadMapEditor = "Reload the Map Editor.";
-
-        public const string ChooseVersionPerConflict = "Choose the editor version or the file version for each conflict first.";
-        public const string ImportOrCancel = "Click Import or Cancel first.";
-        public const string ChooseVersion = "Choose a version to continue.";
         public const string ReviewUpdatedChoice = "Review the updated choice before continuing.";
-        public const string ReviewUpdatedDiagnosis = "Review the updated diagnosis before continuing.";
-        public const string RefreshToCheck = "Refresh to check it again.";
         public const string DeleteBackup = "Delete it when you no longer need it.";
-        public const string CorrectProtectedFile = "Correct it outside scene patch editing and read it again, or start fresh behind a backup of the original.";
-        public const string CorrectInfoJson = "Correct Info.json outside scene patch editing and read it again.";
-        public const string SaveAndReopen = "Save your map edits and reopen the Map Editor before trying to recover the scene patch file.";
-        public const string ConfirmOutsideCorrection = "Confirm the outside correction before reading the scene patch file again.";
-        public const string RestoreOrReopen = "Restore the file and read it again, or reopen the Map Editor to start a new one.";
-        public const string ConfirmFreshStart = "Confirm that fresh start removes all content of the scene patch file.";
-        public const string CorrectInfoJsonAndRead = "Correct Info.json and read it again.";
-        public const string ReopenToStartNew = "Reopen the Map Editor to start a new one.";
-        public const string ReviewBeforeSaving = "Review the new file version before saving.";
-        public const string ReopenToRead = "Reopen the Map Editor to read the scene patch file again.";
-        public const string SaveReplacesWithEmpty = "Save replaces it with an empty scene patch file.";
-        public const string SeeDiagnostics = "See the diagnostics for the reasons.";
-
-        public const string CorrectConstraint = "Correct that constraint and save again.";
-        public const string CorrectThatFirst = "Correct that first.";
-        public const string CombineModifications = "Combine them into one modification in the file.";
         public const string SaveStillAvailable = "Save is still available.";
-        public const string SaveAfterHistoryError = "Save still writes the current changes. Reload the Map Editor to clear its unsaved status.";
-        public const string CorrectAndSave = "Correct the cause and Save again.";
-        public const string CheckPlayerLog = "Check the Player log for loading errors before trying again.";
-        public const string WaitForReturn = "Wait for the return to finish or time out before reloading again.";
-        public const string RequestReloadAgain = "Request reload again.";
-
-        public const string CompareTargetIdentity = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
         public const string UseSpecificTarget = "Use a more specific path or component so the target matches only one object.";
-        public const string UseBottomLayer = "Use the bottom map layer.";
-        public const string RemoveIdMember = "Remove the id member: the key of a modification is its ID.";
         public const string RefreshAndInspect = "Refresh and inspect again.";
-        public const string RefreshInventoryAndInspect = "Refresh the inventory and inspect the object first.";
-        public const string RefreshAndRepeat = "Click Refresh, inspect the object again, then repeat the action.";
-        public const string RefreshThenInspect = "Click Refresh, then inspect the object again.";
         public const string ClickRefreshAndInspect = "Click Refresh and inspect it again.";
-        public const string CheckOutlinerOrTracks = "Check scene objects in the outliner or tracks in the Map Editor.";
-
-        public const string CorrectAndRetry = "Correct the cause and try again.";
-        public const string WaitForTerrain = "Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
-        public const string CorrectDependency = "First correct the modification that this one depends on.";
-        public const string CorrectProblem = "Correct the problem and try again.";
-        public const string OpenSessionDetailsForRecovery = "Open Session details for recovery options.";
         public const string ClickRefresh = "Click Refresh.";
-        public const string ClickRefreshAndRetry = "Click Refresh and try again.";
-
-        public const string SelectOfferRow = "Select a row from the list next to the pointer.";
-        public const string SelectListRow = "Select a row from that list.";
         public const string CancelAndStartAgain = "Cancel and start a new selection.";
-        public const string CancelChoice = "Cancel; a choice for this object can't be confirmed.";
-        public const string CancelAndInspect = "Cancel and inspect it again.";
-        public const string PickUniquePath = "Pick an object whose path is unique.";
-        public const string PickAgain = "Pick again.";
-        public const string SelectFollowAnchor = "Select a track or endpoint to follow.";
-        public const string SelectSnapTrack = "Select a track segment or endpoint first.";
-        public const string InspectBeforeSnapping = "Inspect the object before snapping.";
         public const string SelectAgain = "Select it again.";
-        public const string SelectUniqueIdentity = "Select a unique identity.";
-        public const string PrepareSnap = "Prepare a snap for this scene patch editing session first.";
-        public const string SelectTargetAgain = "Select the target again.";
-        public const string SelectTrackAgain = "Select the track again.";
-        public const string ChooseTrackLocation = "Choose a location on the track.";
-        public const string SetStarterFields = "Set track, wreck or both in starterPlacement.";
-
-        public const string ApplyPreview = "Click Apply to apply it.";
-        public const string WidenWindow = "Widen the window for more.";
         public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a point for decimals.";
         public const string EnterPlacement = "Enter a number in each of the six fields. Use a point for decimals.";
         public const string EnterByHand = "Enter end and distance by hand.";
-        public const string ConfirmOrCancelChoice = "Confirm or cancel it first.";
-        public const string CompleteOrCancelGizmo = "Complete or cancel it first.";
         public const string SelectActionAgain = "Select the action again.";
-        public const string InspectAndFinishChoice = "Inspect a supported target and finish world selection first.";
-        public const string ReleaseNativeGizmo = "Release the Map Editor gizmo first.";
-        public const string InspectFirst = "Inspect an object first.";
-        public const string DisablePad = "Disable it instead.";
-        public const string ConfirmTrack = "Choose and confirm a track or endpoint first.";
-        public const string SetSegmentsOnConnections = "Set its construction segments on the Connections tab.";
-        public const string FinishGuidedTask = "Finish this task or return to Inspector before clearing the selection or selecting another object.";
-
         public const string ReloadMap = "Reload the map.";
         public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
         public const string PlacementKeptUntilReload = "The object keeps its applied placement. Reloading the map regenerates the output.";
         public const string RetryOnChanges = "Click Retry on the Changes tab.";
-        public const string RetriedAtNextLoad = "The patcher retries at the next load; reload the map to clear it.";
-
-        // Longest-first order ensures compound guidance strips before shorter substrings.
-        static readonly string[] all = typeof(WindowGuidance).GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue())
-            .OrderByDescending(t => t.Length).ToArray();
-        public static System.Collections.Generic.IReadOnlyList<string> All => all;
-
-        public static string Without(string text) {
-            if (String.IsNullOrEmpty(text)) return text;
-            foreach (var guidance in all) {
-                var core = guidance.TrimEnd('.');
-                for (var at = text.IndexOf(core, StringComparison.Ordinal); at >= 0; at = text.IndexOf(core, at, StringComparison.Ordinal)) {
-                    var end = at + core.Length;
-                    var before = at == 0 || text[at - 1] == ' ';
-                    var after = end == text.Length || ".;:,)".IndexOf(text[end]) >= 0;
-                    if (!before || !after) { at = end; continue; }
-                    if (end < text.Length && text[end] == '.') end++;
-                    var start = at;
-                    if (start > 0) start--;
-                    else if (end < text.Length && text[end] == ' ') end++;
-                    text = text.Remove(start, end - start);
-                    at = start;
-                }
-            }
-            return text;
-        }
     }
 }

@@ -27,9 +27,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             var length = Length(geometry, segment) ?? throw new InvalidOperationException(Missing(geometry, segment));
             return Along(segment.Trim(), geometry.DistanceFromA(segment.Trim(), position), length);
         }
-        public static string CannotBuild(TrackLocation location, double? padLength, ReferenceStatus? status = null) =>
-            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at "
-            + (status.HasValue ? ReferenceReadout.Location(location, status.Value) : location.Display)
+        public static string CannotBuild(TrackLocation location, double? padLength) =>
+            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at " + location.Display
             + ": its pad builder fails there, as where the pad runs into a short neighbouring segment. Move the pad along the track";
         public static TrackLocation Start(ISegmentGeometry geometry, string segment, TrackLocation entered) {
             var length = Length(geometry, segment);

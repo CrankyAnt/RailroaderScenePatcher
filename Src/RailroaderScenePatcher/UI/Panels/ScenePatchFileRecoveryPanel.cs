@@ -49,8 +49,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Attachment.Fault.Clear();
                 if (useFile) { ReplaceDiagnostics(session.LastVersionApplication); host.Inspect(); }
                 host.ReadPlacement();
-                if (useFile) host.Feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(session.LastVersionApplication),
-                    FilePanelState.FileVersionApplied(session.LastVersionApplication, diagnostic: true));
+                if (useFile) host.Feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(session.LastVersionApplication));
                 else host.Feedback.Report(RecoveryPlace, "Editor version kept.");
             }
             host.VersionChanged();
@@ -76,7 +75,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             string mod;
             try { mod = ModScenePatchFiles.EditedModId(); } catch { mod = "Edited mod"; }
             var messages = applied.Error != null ? new[] { mod + " scene patch file not applied. " + CommandBand.Sentence(applied.Error) }
-                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + CommandBand.Sentence(o.Value.WindowError ?? o.Value.Error));
+                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + CommandBand.Sentence(o.Value.Error));
             foreach (var message in messages) { host.AddMapEditorDiagnostic(message); editedDiagnostics.Add(message); }
         }
 
@@ -143,17 +142,17 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void Recover(string action, Outcome outcome) {
             recoveryStep = RecoveryStep.None;
-            if (!outcome.Applied) { host.Feedback.Refuse(RecoveryPlace, action, outcome.Error, windowReason: outcome.WindowError); return; }
+            if (!outcome.Applied) { host.Feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
             var session = host.Attachment.Session;
             host.EditingStatus = "Editing ready for " + CommandBand.ShownPath(host.Attachment.PatchPath, PatcherBehaviour.GameFolder);
             if (session.FreshStartPending) {
-                freshStartMessage = "Start fresh completed. The original is backed up at " + session.LastBackup + ". " + WindowGuidance.SaveReplacesWithEmpty;
+                freshStartMessage = "Start fresh completed. The original is backed up at " + session.LastBackup + ". Save replaces it with an empty scene patch file.";
                 host.Feedback.Report(RecoveryPlace, freshStartMessage);
             } else {
                 var outcomes = session.LastReread?.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
                 var failed = session.LastReread?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
                 host.Feedback.Report(RecoveryPlace, "Read again completed. " + (session.LastReread?.Error != null ? "The modifications were not applied. " + CommandBand.Sentence(session.LastReread.Error)
-                    : (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied" + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". " + WindowGuidance.SeeDiagnostics)));
+                    : (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied" + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons.")));
                 ReplaceDiagnostics(session.LastReread);
                 host.Inspect();
             }

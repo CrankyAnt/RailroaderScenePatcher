@@ -148,10 +148,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var problem = BellPattern.Problem(facts);
             if (problem == null && (identifier == Sources[0] || !FromModPack(StoreManager(library), identifier)))
                 problem = "the game supplies it";
-            if (problem != null) {
-                var message = "Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.";
-                throw new InvalidPatchDefinitionException(message, message);
-            }
+            if (problem != null)
+                throw new InvalidPatchDefinitionException("Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.");
             return source;
         }
         internal void Select(GameObject destination, string identifier) {

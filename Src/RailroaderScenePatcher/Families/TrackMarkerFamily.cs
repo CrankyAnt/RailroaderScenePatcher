@@ -336,21 +336,15 @@ namespace RailroaderScenePatcher.Families {
             foreach (var label in Labels(target).ToArray()) { builder.Remove(label); builder.Add(label); }
         }
 
-        internal string DependentProblem(object target) => DependentProblem(target, out _);
-
-        public string DependentProblem(object target, out string windowReason) {
-            windowReason = null;
+        public string DependentProblem(object target) {
             var builder = MapBuilder.Shared;
             if (builder == null) return null;
             var registered = UiAccess.MapLabels(builder);
             foreach (var label in Labels(target)) {
                 registered.TryGetValue(label, out var cached);
                 var current = UiAccess.TrackGroupIdFor(label);
-                if (cached != current) {
-                    var details = " is dimmed by track group " + (cached ?? "none") + " instead of " + (current ?? "none");
-                    windowReason = "the map label " + ReferenceReadout.TargetPath(Name(label.gameObject), "UI.Map.MapLabel", ReferenceStatus.Observed) + details;
-                    return "the map label " + SceneHierarchy.PathOf(label.transform) + details;
-                }
+                if (cached != current)
+                    return "the map label " + SceneHierarchy.PathOf(label.transform) + " is dimmed by track group " + (cached ?? "none") + " instead of " + (current ?? "none");
             }
             return null;
         }

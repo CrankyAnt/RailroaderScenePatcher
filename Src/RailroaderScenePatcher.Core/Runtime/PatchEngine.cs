@@ -14,8 +14,7 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Runtime {
     // Checked definition errors become InvalidDefinition; unexpected exceptions stay Unknown.
     public sealed class InvalidPatchDefinitionException : InvalidOperationException {
-        public InvalidPatchDefinitionException(string message, string windowMessage = null, RefusalCode refusalCode = RefusalCode.None) : base(message) { WindowMessage = windowMessage; RefusalCode = refusalCode; }
-        public string WindowMessage { get; }
+        public InvalidPatchDefinitionException(string message, RefusalCode refusalCode = RefusalCode.None) : base(message) { RefusalCode = refusalCode; }
         public RefusalCode RefusalCode { get; }
     }
     public enum Capability { Checked, Unchecked, Incompatible }
@@ -157,7 +156,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (!maps.Contains(mapId, StringComparer.Ordinal)) return Mismatch;
             if (scene is SceneTargetHandler context && (context.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
                 return mapId + " is a map patch. The scene patch file wasn't applied; bottom map layer: "
-                    + PatchEditingSession.SceneTargetMapFor(maps) + ". " + WindowGuidance.UseBottomLayer;
+                    + PatchEditingSession.SceneTargetMapFor(maps) + ". Use the bottom map layer.";
             return null;
         }
     }
@@ -175,7 +174,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
     public sealed class Outcome {
         public bool Applied { get; internal set; }
         public string Error { get; internal set; }
-        public string WindowError { get; internal set; }
         public object ResolvedTarget { get; internal set; }
         public FailureCause Cause { get; internal set; }
         public bool MapEditorOnly { get; internal set; }
@@ -502,7 +500,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     outcome.ExternalMarkerIdConflict = true;
                     outcome.GroupedMarkerIdConflict = groupedMarkerConflicts;
                     outcome.Target = TryParseTarget(item["target"] as JObject);
-                    throw new InvalidPatchDefinitionException(markerConflicts[conflict], markerConflicts[conflict]);
+                    throw new InvalidPatchDefinitionException(markerConflicts[conflict]);
                 }
                 if (failed.ContainsKey(key)) {
                     var priorFailure = failed[key];
@@ -520,7 +518,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var unsupported = UnsupportedContent(id, item);
                 if (unsupported != null) { outcome.MapEditorOnly = true; throw new InvalidOperationException(unsupported); }
                 var shared = AdditionIds(item).FirstOrDefault(sharedAdditions.Contains);
-                if (shared != null) throw new InvalidPatchDefinitionException(SharedAddition(shared), SharedAdditionWindow(shared));
+                if (shared != null) throw new InvalidPatchDefinitionException(SharedAddition(shared));
                 outcome.Target = TryParseTarget(item["target"] as JObject);
                 string[] dependencies;
                 try { dependencies = Dependencies(item); }
@@ -625,7 +623,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     outcome.ResolvedTarget = remaining;
                 }
                 outcome.Error = PatcherLog.Reason(failure);
-                outcome.WindowError = ReferenceReadout.WindowReason(failure);
                 outcome.RefusalCode = Refusal.CodeOf(failure);
                 if (failure is InvalidPatchDefinitionException) outcome.Cause = FailureCause.InvalidDefinition;
                 if (outcome.Failure == FailureKind.None) {
@@ -670,14 +667,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var markerId = parsed.State.MarkerId;
             if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) {
                 if (markerId == null) throw new InvalidPatchDefinitionException(ModObjects.NeedsMarkerId);
-                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, template, markerId, out var windowReason);
-                if (refused != null) throw new InvalidPatchDefinitionException(refused, windowReason);
+                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, template, markerId);
+                if (refused != null) throw new InvalidPatchDefinitionException(refused);
             }
             var partSources = host?.PartMarkers(template) ?? Array.Empty<object>();
             if (partSources.Count != parsed.PartMarkerIds.Length) throw new InvalidPatchDefinitionException(ModObjects.PartMarkerIdCount(partSources.Count, parsed.PartMarkerIds.Length));
             for (var i = 0; i < partSources.Count; i++) {
-                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, partSources[i], parsed.PartMarkerIds[i], out var windowReason);
-                if (refused != null) throw new InvalidPatchDefinitionException(refused, windowReason);
+                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, partSources[i], parsed.PartMarkerIds[i]);
+                if (refused != null) throw new InvalidPatchDefinitionException(refused);
             }
             var from = source != null ? parsed.Source.Path : instead.Path;
             var parent = parsed.DestinationController != null ? Standing(parsed.DestinationController).Path
@@ -716,11 +713,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (parsed.DestinationController != null) mastCopies.Add(built, parsed);
             return built;
         }
-        static AttemptFailure AttemptFailureWithReason(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string> remaining = null) {
-            var windowReason = ReferenceReadout.WindowReason(cause);
-            return new AttemptFailure(kind, prefix + PatcherLog.Reason(cause), remaining,
-                windowMessage: windowReason == null ? null : prefix + windowReason);
-        }
+        static AttemptFailure AttemptFailureWithReason(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string> remaining = null) =>
+            new AttemptFailure(kind, prefix + PatcherLog.Reason(cause), remaining);
         static string FailedKey(string scenePatchFileKey, string id) {
             var scope = scenePatchFileKey ?? "";
             return scope.Length + ":" + scope + id;
@@ -820,7 +814,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return (scene.Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && keys != null && TargetKeys.Matches(identity, keys.KeyOf(o))).ToArray();
         }
         public const string TargetMissing = "This target doesn't match any object in the loaded map.";
-        public const string TargetMissingAction = WindowGuidance.CompareTargetIdentity;
+        public const string TargetMissingAction = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
         public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
         public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
         static bool StillApplied(ObjectState desired, ObjectState actual) =>
@@ -933,7 +927,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         const string MarkerIdKey = "marker ID ";
         internal static string SharedAddition(string id) => id.StartsWith(MarkerIdKey, StringComparison.Ordinal) ? ReplacementMarkerIds.Shared(id.Substring(MarkerIdKey.Length))
             : "Addition ID " + id + " is used by more than one modification; an addition ID names one addition in its scene patch file";
-        internal static string SharedAdditionWindow(string id) => id.StartsWith(MarkerIdKey, StringComparison.Ordinal) ? ReplacementMarkerIds.WindowShared(id.Substring(MarkerIdKey.Length)) : null;
         // Applies only parseable entries with non-shared addition IDs whose dependencies succeeded.
         internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "") {
             var entries = Entries(modifications);
@@ -990,15 +983,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return result;
         }
         // Shares EffectiveFor's dependency/cycle/addition rules so diagnostics match execution.
-        internal string IneffectiveReason(JObject modifications, string key, string owner, out string windowReason) {
-            windowReason = null;
+        internal string IneffectiveReason(JObject modifications, string key, string owner) {
             var entries = Entries(modifications);
             if (!entries.ContainsKey(key)) return null;
-            return DependencyProblem(key, entries, SharedAdditionIds(entries.Values), owner, new List<string>(), out windowReason);
+            return DependencyProblem(key, entries, SharedAdditionIds(entries.Values), owner, new List<string>());
         }
         // Walks dependsOn recursively to catch missing keys, cycles, and failing prerequisites.
-        string DependencyProblem(string id, SortedDictionary<string, JObject> entries, HashSet<string> shared, string owner, List<string> chain, out string windowReason) {
-            windowReason = null;
+        string DependencyProblem(string id, SortedDictionary<string, JObject> entries, HashSet<string> shared, string owner, List<string> chain) {
             chain.Add(id);
             try {
                 string[] dependencies;
@@ -1007,31 +998,22 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     var loop = chain.IndexOf(dependency);
                     if (loop >= 0) return "its dependencies form the cycle " + String.Join(" -> ", chain.Skip(loop).Concat(new[] { dependency }));
                     if (!entries.ContainsKey(dependency)) return "dependency " + dependency + " is missing from the scene patch file";
-                    var failure = DependencyFailure(dependency, entries, shared, owner, out var windowFailure);
-                    if (failure != null) {
-                        var prefix = "dependency " + dependency + " does not take effect (";
-                        if (windowFailure != null) windowReason = prefix + ScenePatchFile.Sentence(windowFailure) + ")";
-                        return prefix + ScenePatchFile.Sentence(failure) + ")";
-                    }
-                    var deeper = DependencyProblem(dependency, entries, shared, owner, chain, out windowReason);
+                    var failure = DependencyFailure(dependency, entries, shared, owner);
+                    if (failure != null) return "dependency " + dependency + " does not take effect (" + ScenePatchFile.Sentence(failure) + ")";
+                    var deeper = DependencyProblem(dependency, entries, shared, owner, chain);
                     if (deeper != null) return deeper;
                 }
                 return null;
             } finally { chain.RemoveAt(chain.Count - 1); }
         }
-        string DependencyFailure(string id, SortedDictionary<string, JObject> entries, HashSet<string> shared, string owner, out string windowReason) {
-            windowReason = null;
+        string DependencyFailure(string id, SortedDictionary<string, JObject> entries, HashSet<string> shared, string owner) {
             try {
                 var parsed = Parse(entries[id], owner, id);
                 var addition = AdditionIds(entries[id]).FirstOrDefault(shared.Contains);
-                if (addition != null) {
-                    windowReason = SharedAdditionWindow(addition);
-                    return SharedAddition(addition);
-                }
+                if (addition != null) return SharedAddition(addition);
                 ResolveUnique(parsed.Identity);
                 return null;
             } catch (InvalidOperationException e) {
-                windowReason = ReferenceReadout.WindowReason(e);
                 return PatcherLog.Reason(e);
             }
         }
@@ -1073,7 +1055,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         // Key names the modification; an inner id member belongs to an older format.
         static string UnsupportedContent(string id, JObject item) {
-            if (item["id"] != null) return "Unsupported modification content: modification " + id + " carries an id member. " + WindowGuidance.RemoveIdMember;
+            if (item["id"] != null) return "Unsupported modification content: modification " + id + " carries an id member. Remove the id member: the key of a modification is its ID.";
             return Only(item, Known) ? null : "Unsupported modification content";
         }
         // owner scopes mod-object marks and addition IDs to the supplying file; null skips mark checks for diagnostics.
@@ -1260,7 +1242,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     var key = addition ? DetectionAddition.Key("", property.Name) : property.Name;
                     if (!addition && DetectionAddition.Id(key) != null) throw new InvalidOperationException("Invalid relationship: " + key + " is not the ID of an island span");
                     if (circuit["detach"] != null) {
-                        if (addition) throw new InvalidOperationException("Invalid relationship: an addition cannot be detached. " + WindowGuidance.OmitDetachedAddition);
+                        if (addition) throw new InvalidOperationException("Invalid relationship: an addition cannot be detached. Omit it to delete it.");
                         ParseDetach(circuit, "relationship");
                         parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, CircuitCoverage.Detached));
                         continue;

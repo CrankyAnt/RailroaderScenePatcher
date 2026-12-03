@@ -209,11 +209,11 @@ static class StarterTrackLocationTests {
         Refused(Starter("detach", HopperPath, "{\"detach\":true}"), "detach", "cannot be detached", "Detaching a used marker's track location fails at load before mutation");
     }
     static void MissingAndAmbiguousSegmentsAreRefused() {
-        Refused(Starter("gone", HopperPath, At("Sgone", "a", 5)), "gone", "segment Sgone is missing from the loaded track; no other segment is used", "A missing segment is named and nothing is substituted");
+        Refused(Starter("gone", HopperPath, At("Sgone", "a", 5)), "gone", "segment Sgone is missing", "A missing segment is named and nothing is substituted");
         Refused(Starter("dup", HopperPath, At("Sdup", "a", 5)), "dup", "segment Sdup is ambiguous", "An ambiguous segment is named");
     }
     static void DistanceOutsideTheSegmentIsRefused() {
-        Refused(Starter("far", HopperPath, At("S1", "a", 150)), "far", "distance 150 m lies outside segment S1, which is 100 m long", "A distance beyond the segment gives the reason");
+        Refused(Starter("far", HopperPath, At("S1", "a", 150)), "far", "150 m lies outside segment S1", "A distance beyond the segment gives the reason");
     }
     // The whole cut, with the setup's other cuts, must pass the game's rule: enough track behind the front, available
     // track, a switch lined with the movement and no cut placed before it in the way; and it may not block a later cut.
@@ -222,10 +222,8 @@ static class StarterTrackLocationTests {
         var (world, _, _, _, scene) = Setup();
         foreach (var car in world.CarLengths.Keys.ToArray()) world.CarLengths[car] += 0.1234;
         var outcome = new PatchEngine(scene).Apply(Doc(Starter("short", HopperPath, At("S1", "a", 10)))).Outcomes["short"];
-        Check(!outcome.Applied && System.Text.RegularExpressions.Regex.IsMatch(outcome.Error, @", \d+\.\d{3} m\) does not fit"), "The cut length reads to three decimals: " + outcome.Error);
-        Check(outcome.WindowError?.Contains("with its front at Segment S1 / end a / 10 m. Not enough track.") == true
-            && outcome.Error.Contains("with its front at S1 / a / 10: Not enough track."),
-            "The cut refusal sends the shared location to the window and the original location to diagnostics.");
+        Check(!outcome.Applied && System.Text.RegularExpressions.Regex.IsMatch(outcome.Error, @", \d+\.\d{3} m\) does not fit")
+            && outcome.Error.Contains("with its front at S1 / a / 10: Not enough track."), "The cut length reads to three decimals: " + outcome.Error);
     }
     static void TheWholeCutMustPassTheGamesRule() {
         Refused(Starter("short", HopperPath, At("S1", "a", 10)), "short", "does not fit with its front at S1 / a / 10: Not enough track.", "A cut that runs off the end of the track is refused");

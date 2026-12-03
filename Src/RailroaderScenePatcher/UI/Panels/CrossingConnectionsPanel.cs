@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             reason = null;
             if (host.Attachment == null) return null;
             try { return host.Attachment.Session.Coverage(host.Selected.Identity); }
-            catch (Exception e) { reason = ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true); return null; }
+            catch (Exception e) { reason = PatcherLog.Reason(e, useBaseException: true); return null; }
         }
 
         ReferenceStatus RefStatus(ReferenceKind kind, string id) => host.Selected.CoverageStatus(kind, id, host.Inventory?.IsStale == true);
@@ -304,8 +304,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 var point = host.Selection.ClickedPoint(candidate);
                 if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
                 var at = host.TrackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value));
-                if (at == null || at.Segment != segment) throw new ReferenceCheckException("the click gave no distance on segment " + segment,
-                    "The click gave no distance on " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed));
+                if (at == null || at.Segment != segment) throw new InvalidOperationException("the click gave no distance on segment " + segment);
                 coverageForm.Pick(role, to, at);
             } catch (Exception e) {
                 coverageForm.PickSegment(role, to, segment);
@@ -521,7 +520,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.PreviewAddition(identity, addition, value, pin(host.Selected));
                     if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
                 } catch (Exception e) {
-                    host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e));
+                    host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", PatcherLog.Reason(e, useBaseException: true));
                     host.Presentation?.RequestRefresh();
                     return;
                 }
@@ -532,7 +531,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 }
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Stamp = host.ChangeStamp() };
                 preparedCoverage.CaptureDraft(FormValues);
-                if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error, windowReason: preview.WindowError);
+                if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
                 else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null, retainsOtherCircuits: preview.Lines.Count > 1));
                 host.Presentation?.RequestRefresh();
             });
@@ -571,7 +570,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Feedback.Report(PatcherBehaviour.CoveragePlace, prepared.Value?.Kind == CircuitKind.Detached ? "Apply stopped detection on " + name + "."
                     : deleting ? "Apply deleted detection addition " + prepared.Addition + "."
                     : prepared.Value == null ? "Apply removed this mod's coverage setting for " + name + " and restored coverage from the map or other mods." : "Apply updated detection for " + name + ".");
-            }, actionReadout: _ => "Coverage for " + name);
+            });
         }
     }
 }

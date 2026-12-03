@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public override void CheckRelationships(object target, ObjectState state) {
             OwnPlacement.CheckMembership(World, target, state?.Placement);
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
-            if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. " + WindowGuidance.SetCoverageOnController);
+            if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. Set coverage on its crossing controller.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
             if (state?.Placement?.Following != null) throw new RefusalException(RefusalCode.Fixed, NoFollowing);
             // Refuse disables that progression or map features would override.

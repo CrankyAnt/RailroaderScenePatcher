@@ -124,20 +124,16 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public override ObjectState Read(object target) => Owner(target).Read(target);
         public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId ? ids.MarkerIdUsers(target, id) : Array.Empty<string>();
         public override bool RewritesRegistration(object target, ObjectState state) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId && ids.RewritesRegistration(target, state);
-        public override string MarkerIdRefusal(object target, string id) => Owner(target) is SceneTargetHandler ids && ids.SupportsMarkerId ? ids.MarkerIdRefusal(target, id) : ReplacementMarkerIds.NotSupported;
+        public override string MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.CheckUse(Owner(target) as SceneTargetHandler, target, id);
         internal override void PreflightMarkerId(object target, string id) {
             var owner = Owner(target);
             if (owner is SceneTargetHandler markers) markers.PreflightMarkerId(target, id);
             else owner.Preflight(target);
         }
-        internal override string MarkerIdRefusal(object target, string id, out string windowReason) =>
-            ReplacementMarkerIds.CheckUse(Owner(target) as SceneTargetHandler, target, id, out windowReason);
         // Missing-original fallbacks have no owner yet; any marker-ID capability reads scene IDs alike.
         SceneTargetHandler NewMarkerIdScene(object source) =>
             source != null && owners.TryGetValue(source, out var owner) ? owner as SceneTargetHandler : capabilities.OfType<SceneTargetHandler>().FirstOrDefault(h => h.SupportsMarkerId);
-        public override string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out _);
-        internal override string NewMarkerIdRefusal(object source, string id, out string windowReason) =>
-            ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id, out windowReason);
+        public override string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(NewMarkerIdScene(source), source, id);
         public override void Apply(object target, ObjectState state) { Owner(target).Apply(target, state); }
         public override bool Restore(object target, object snapshot) => Owner(target).Restore(target, snapshot);
         internal override void ValidateRelationships(object target, ObjectState state) {

@@ -37,15 +37,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             ReferenceReadout.Id(ReferenceKind.Marker, id, ReferenceStatus.Observed) + (sources.Count == 1 ? " is declared in a scene patch file from " : " is declared in scene patch files from ")
             + String.Join(", ", sources.Select(Name)) + ". " + WindowGuidance.ChooseAnotherId;
 
-        internal static string Refusal(string id, HashSet<string> local, IReadOnlyDictionary<string, List<PatchSource>> other, out string windowReason) {
-            windowReason = null;
+        internal static string Refusal(string id, HashSet<string> local, IReadOnlyDictionary<string, List<PatchSource>> other) {
             if (id == null) return null;
-            if (local.Contains(id)) {
-                windowReason = ReplacementMarkerIds.WindowShared(id);
-                return ReplacementMarkerIds.Shared(id);
-            }
-            if (!other.TryGetValue(id, out var sources)) return null;
-            return windowReason = OtherFile(id, sources);
+            if (local.Contains(id)) return ReplacementMarkerIds.Shared(id);
+            return other.TryGetValue(id, out var sources) ? OtherFile(id, sources) : null;
         }
 
         internal static string Conflict(string id, IReadOnlyList<PatchSource> sources) =>

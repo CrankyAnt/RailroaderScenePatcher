@@ -323,7 +323,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var divider = NativePresentation.DividerWidth + 26;
             Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
             var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + "; the column stops at " + Mathf.RoundToInt(width) + ", 40 percent of the window. " + WindowGuidance.WidenWindow);
+            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + "; the column stops at " + Mathf.RoundToInt(width) + ", 40 percent of the window. Widen the window for more.");
         }
     }
 }

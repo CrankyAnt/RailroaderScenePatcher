@@ -6,13 +6,12 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System;
-using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Runtime {
     public enum LogLevel { Debug, Warning, Error }
     public interface ILogOutput { void Write(LogLevel level, string text); }
 
-    // Single logging entry point: enforces debug gating, strips absolute paths and window guidance, and prefixes active load IDs.
+    // Single logging entry point: enforces debug gating, strips absolute paths, and prefixes active load IDs.
     public static class PatcherLog {
         static readonly object gate = new object();
         static readonly List<KeyValuePair<string, string>> roots = new List<KeyValuePair<string, string>>();
@@ -92,11 +91,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         static void Write(LogLevel level, string text) {
             var output = Output;
             if (output == null || text == null) return;
-            try { output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(WithoutGuidance(text))))); } catch { /* Logging cannot stop the work it reports. */ }
+            try { output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(text)))); } catch { /* Logging cannot stop the work it reports. */ }
         }
-        // Strip window guidance from logs, except AttemptTrace JSON payloads parsed by test tools.
-        static string WithoutGuidance(string text) =>
-            text.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal) ? text : WindowGuidance.Without(text);
         // Allow apostrophes inside folder names (e.g. O'Neil) without consuming closing quotes around paths.
         const string Folder = @"(?:[^\\/\r\n""'<>|:*?]|'(?=[^\s\\/'""]))*";
         static readonly Regex drivePath = new Regex(@"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:" + Folder + @"[\\/])*", RegexOptions.CultureInvariant);

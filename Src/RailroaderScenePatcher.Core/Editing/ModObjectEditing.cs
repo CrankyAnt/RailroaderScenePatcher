@@ -114,7 +114,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         static string NewMarkerId(IScene scene, object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
             if (!(scene is SceneTargetHandler markers) || !markers.SupportsMarkerId) throw new RefusalException(RefusalCode.Replacement, ReplacementMarkerIds.NotSupported);
             var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate)
-                : MarkerIdClaims.Refusal(candidate, file, other, out _) ?? markers.NewMarkerIdRefusal(source, candidate), out var reason);
+                : MarkerIdClaims.Refusal(candidate, file, other) ?? markers.NewMarkerIdRefusal(source, candidate), out var reason);
             if (id == null) throw new InvalidOperationException(reason);
             drawn.Add(id);
             return id;
@@ -201,9 +201,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 } catch (Exception e) {
                     session.Document.Replace(entry.Key, entry.Value);
                     var reason = PatcherLog.Reason(e);
-                    var windowReason = ReferenceReadout.WindowReason(e);
-                    session.Refuse(entry.Key, entry.Value, reason, windowReason);
-                    session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + (windowReason ?? reason) + ".");
+                    session.Refuse(entry.Key, entry.Value, reason);
+                    session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".");
                 }
             }
         }

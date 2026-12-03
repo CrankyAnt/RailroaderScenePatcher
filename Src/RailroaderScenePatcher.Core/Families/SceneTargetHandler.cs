@@ -100,14 +100,6 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual string MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.NotSupported;
         public virtual string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.NotSupported;
         internal virtual void PreflightMarkerId(object target, string id) => Preflight(target);
-        internal virtual string MarkerIdRefusal(object target, string id, out string windowReason) {
-            windowReason = null;
-            return MarkerIdRefusal(target, id);
-        }
-        internal virtual string NewMarkerIdRefusal(object source, string id, out string windowReason) {
-            windowReason = null;
-            return NewMarkerIdRefusal(source, id);
-        }
 
         public virtual bool SupportsCrossingBellChoice => false;
         public virtual IReadOnlyList<CrossingBellOption> BellOptions(object target) => Array.Empty<CrossingBellOption>();

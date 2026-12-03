@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case EditingFailure.ReloadStopped:
                 case EditingFailure.HookUnavailable: return detail;
                 case EditingFailure.ReloadCancelled: return "Reload cancelled: " + detail;
-                case EditingFailure.ReturnTimedOut: return "The return to your working location timed out after five minutes. " + WindowGuidance.CheckPlayerLog;
+                case EditingFailure.ReturnTimedOut: return "The return to your working location timed out after five minutes. Check the Player log for loading errors before trying again.";
                 case EditingFailure.LocationNotRestored: return "The Map Editor reloaded, but your working location could not be restored: " + detail;
                 case EditingFailure.OutstandingUnknown: return "The patcher couldn't check for unsaved changes. It treats the Map Editor as unsaved: " + detail;
                 case EditingFailure.HistoryError: return "A Map Editor Undo or Redo step failed, so scene patch editing may not match the scene: " + detail;
@@ -51,9 +51,9 @@ namespace RailroaderScenePatcher.Core.Editing {
                 default: throw new ArgumentOutOfRangeException(nameof(failure));
             }
         }
-        public void Fail(EditingFailure failure, string detail = null, string subject = null, string windowDetail = null) {
+        public void Fail(EditingFailure failure, string detail = null, string subject = null) {
             var text = Describe(failure, detail);
-            if (failure != EditingFailure.HistoryError) Text = windowDetail == null ? text : Describe(failure, windowDetail);
+            if (failure != EditingFailure.HistoryError) Text = text;
             var sentence = PatcherLog.WithoutReportToAuthor(text.TrimEnd());
             if (!sentence.EndsWith(".", StringComparison.Ordinal) && !sentence.EndsWith("!", StringComparison.Ordinal) && !sentence.EndsWith("?", StringComparison.Ordinal)) sentence += ".";
             var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;

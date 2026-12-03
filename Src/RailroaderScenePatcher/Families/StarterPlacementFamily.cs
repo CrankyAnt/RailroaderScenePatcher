@@ -118,8 +118,7 @@ namespace RailroaderScenePatcher.Families {
             var native = NativeLocation(at);
             var p = Walk(() => Graph().GetPosition(native));
             if (Single.IsNaN(p.x + p.y + p.z) || Single.IsInfinity(p.x + p.y + p.z))
-                throw new StarterTrackException("The track has no finite position at " + at.Display + ".",
-                    "The track has no usable position at " + ReferenceReadout.Location(at, ReferenceStatus.Observed) + ".");
+                throw new StarterTrackException("The track has no finite position at " + at.Display + ".");
             return new double[] { p.x, p.y, p.z };
         }
     }

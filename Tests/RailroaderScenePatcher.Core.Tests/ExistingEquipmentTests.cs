@@ -164,7 +164,7 @@ static class ExistingEquipmentTests {
         var nearest = session.MastControllersAt(new Placement(new double[] { 1390, 10, 20 }, Identity));
         Assert(nearest.Count == 1 && nearest[0].Path == MastCopyWorld.OtherPath, "The closer controller wins when both are within 100 m");
         var tooFar = session.PlaceModObject(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
-        Assert(!tooFar.Applied && (tooFar.WindowError ?? tooFar.Error).Contains("near enough"), "Place explains why a mast beyond 100 m cannot work: " + tooFar.Error);
+        Assert(!tooFar.Applied && tooFar.Error.Contains("near enough"), "Place explains why a mast beyond 100 m cannot work: " + tooFar.Error);
         var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
         Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other,
             "Place 100 m away joins the nearest crossing controller, even when that is not the source's: " + placed.Error);

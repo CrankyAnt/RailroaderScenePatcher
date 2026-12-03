@@ -49,8 +49,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public bool HasRoute(TrackLocation lower, TrackLocation upper) =>
             graph.FindRoute(Clamped(lower), Clamped(upper), HeuristicCosts.TrackSpan, maxIterations: SpanIterations).Count > 1;
         Location Clamped(TrackLocation at) {
-            var segment = graph.GetSegment(at.Segment) ?? throw new ReferenceCheckException("Segment " + at.Segment + " is missing",
-                ReferenceReadout.Location(at, ReferenceStatus.Missing));
+            var segment = graph.GetSegment(at.Segment) ?? throw new InvalidOperationException("Segment " + at.Segment + " is missing");
             return new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B).Clamped();
         }
     }

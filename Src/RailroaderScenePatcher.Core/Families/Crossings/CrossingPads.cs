@@ -62,7 +62,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 throw new InvalidPatchDefinitionException("A crossing pad cannot be detached: its geometry is generated from its track location. Bind it to a location, or disable the pad to hide it");
             if (state?.PadLength is double length) {
                 var location = state.Marker?.Location ?? padWorld.Location(target);
-                if (location == null || (state.Marker == null && Relationship.Unresolved(location, out _) != null))
+                if (location == null || (state.Marker == null && Relationship.Unresolved(location) != null))
                     throw new InvalidPatchDefinitionException(NeedsTrack);
                 padWorld.CheckPadLength(location, length);
             }

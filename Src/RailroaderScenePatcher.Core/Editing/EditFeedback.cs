@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal readonly System.Collections.Generic.HashSet<string> FilePlaces = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
         internal string LogLine(string message, string objectPath, string fileLabel) =>
             CommandBand.LogLine(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
-        void Log(string diagnostic = null) { var result = diagnostic ?? Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
+        void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
         string pendingHistoryNotice;
         internal void QueueHistoryNotice(string message) { pendingHistoryNotice = message; }
         internal void FlushHistoryNotice() { if (pendingHistoryNotice == null) return; var message = pendingHistoryNotice; pendingHistoryNotice = null; Report(HistoryPlace, message); }
@@ -82,20 +82,20 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void ChoiceStarted() { messages.RemoveAll(m => !m.Kept); }
         internal void InventoryCurrent() { messages.RemoveAll(m => m.Text.IndexOf(SceneInventory.StaleRefusal, StringComparison.Ordinal) >= 0); }
         // Gizmo keeps the earlier Copy ID result for the same inspection.
-        internal void Report(string place, string message, string diagnostic = null) {
+        internal void Report(string place, string message) {
             if (place == CommandBand.GizmoPlace) messages.RemoveAll(m => m.Source != CopyIdPlace || m.FollowUp);
             else messages.Clear();
             messages.Insert(0, New(place, message, false));
-            Log(diagnostic);
+            Log();
         }
         internal void Follow(string place, string message) {
             messages.RemoveAll(m => m.FollowUp);
             messages.Insert(0, New(place, message, true));
             Log();
         }
-        internal void AddNotice(string place, string message, string diagnostic = null) {
+        internal void AddNotice(string place, string message) {
             messages.Insert(0, New(place, message, false));
-            Log(diagnostic);
+            Log();
         }
         PatchEditingSession observedSession;
         FileVersionState observedState;
@@ -115,47 +115,39 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         internal void ClearPlace(string place) { messages.RemoveAll(m => m.Source == place && !m.Kept); }
         internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
-        internal void Refuse(string place, string action, Refusal refusal, string windowReason = null, string windowAction = null) {
+        internal void Refuse(string place, string action, Refusal refusal) {
             var code = refusal?.Code ?? RefusalCode.None;
-            var detail = refusal?.Detail;
-            Report(place,
-                (windowAction ?? action) + " refused. " + CommandBand.Sentence(EditReasons.Message(code, windowReason ?? detail)),
-                windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(EditReasons.Message(code, detail)));
+            Report(place, action + " refused. " + CommandBand.Sentence(EditReasons.Message(code, refusal?.Detail)));
         }
-        internal void Refuse(string place, string action, string reason, string windowReason = null, string windowAction = null) => Report(place,
-            (windowAction ?? action) + " refused. " + CommandBand.Sentence(windowReason ?? reason),
-            windowReason == null && windowAction == null ? null : action + " refused. " + CommandBand.Sentence(reason));
+        internal void Refuse(string place, string action, string reason) =>
+            Report(place, action + " refused. " + CommandBand.Sentence(reason));
         // Pinning compares the scene first unless a pre-pinned token is passed.
-        internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null, Func<ReferenceStatus, string> actionReadout = null) {
-            void RefuseEdit(string reason, string windowReason = null) =>
-                Refuse(place, action, reason, windowReason, actionReadout?.Invoke(ReferenceStatus.Unverified));
+        internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null) {
             void RefuseCaught(Exception e) {
                 var code = Refusal.CodeOf(e);
-                if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)), ReferenceReadout.WindowReason(e), actionReadout?.Invoke(ReferenceStatus.Unverified));
-                else RefuseEdit(PatcherLog.Reason(e), ReferenceReadout.WindowReason(e));
+                if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)));
+                else Refuse(place, action, PatcherLog.Reason(e));
             }
-            if (blocked != null) { RefuseEdit(blocked); return false; }
-            if (inventory == null || selected == null) { RefuseEdit("no object is inspected. " + WindowGuidance.RefreshInventoryAndInspect); return false; }
+            if (blocked != null) { Refuse(place, action, blocked); return false; }
+            if (inventory == null || selected == null) { Refuse(place, action, "no object is inspected. Refresh the inventory and inspect the object first."); return false; }
             // Check guard before pinning so incomplete cleanup reports its failure instead of a stale-scene error.
             Outcome guarded = null;
             try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseCaught(e); return false; }
-            if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded, actionReadout); return false; }
+            if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded); return false; }
             Outcome outcome;
             try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
             catch (Exception e) { RefuseCaught(e); return false; }
-            if (outcome == null) { RefuseEdit("the edit returned no outcome"); return false; }
-            if (!outcome.Applied) { ReportFailure(place, action, selected, outcome, actionReadout); return false; }
+            if (outcome == null) { Refuse(place, action, "the edit returned no outcome"); return false; }
+            if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
             // completed overrides "completed" when an edit applies with a different effect (e.g. crossing pad).
-            Report(place, CommandBand.EditResult(actionReadout?.Invoke(ReferenceStatus.Observed) ?? action, outcome.Unchanged, outcome.Reverted, completed),
-                actionReadout == null ? null : CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
+            Report(place, CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
             return true;
         }
-        void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome, Func<ReferenceStatus, string> actionReadout) {
+        void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {
             var recovery = RecoveryGuidance.For(outcome, place, action, selected.Identity?.Structure);
             var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
             var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
-            var shown = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.WindowError ?? outcome.Error) : null;
-            Report(place, recovery.Line(actionReadout?.Invoke(ReferenceStatus.Unverified) ?? action, shown), recovery.Line(action, reason, diagnostic: true));
+            Report(place, recovery.Line(action, reason));
             messages[0].Recovery = recovery;
         }
     }

@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Session {
                     if (value == 0 || !ReferenceEquals(Hooks.Current, current)) return;
                     var choice = value == 1 ? ReloadChoice.Save : value == 2 ? ReloadChoice.Discard : ReloadChoice.Cancel;
                     var problem = current.Session.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
-                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. " + WindowGuidance.RequestReloadAgain);
+                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Request reload again.");
                         CaptureLocation(current, mapIdentifier);
                         var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);

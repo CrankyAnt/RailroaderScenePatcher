@@ -305,8 +305,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 var key = world.SpanId(spans[1]);
                 if (String.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("The island span of a circuit has no ID; the circuit cannot be identified");
                 if (baseline.Circuits.Any(c => c.Key == key || ReferenceEquals(c.Set, set)))
-                    throw new ReferenceCheckException("Two circuits of this crossing share island span " + key + "; they cannot be told apart",
-                        "Two circuits of this crossing share their island " + ReferenceReadout.Id(ReferenceKind.Span, key, ReferenceStatus.Ambiguous) + ".");
+                    throw new InvalidOperationException("Two circuits of this crossing share island span " + key + "; they cannot be told apart");
                 baseline.Circuits.Add(new Circuit { Key = key, Set = set, Original = spans });
             }
             // Duplicated crossings start with zero native circuits.
@@ -346,12 +345,9 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var problem = world.PatternProblem(target);
             if (problem != null) throw new InvalidOperationException(problem);
             var baseline = BaselineOf(target);
-            var difference = Coherence(target, baseline, false, out var readout);
-            if (difference != null) {
-                const string context = "The crossing's circuits differ from their native or patched coverage: ";
-                throw new ReferenceCheckException(context + difference + ". " + WindowGuidance.ReloadBeforeEditing,
-                    context + (readout ?? difference) + ". " + WindowGuidance.ReloadBeforeEditing);
-            }
+            var difference = Coherence(target, baseline, false);
+            if (difference != null)
+                throw new InvalidOperationException("The crossing's circuits differ from their native or patched coverage: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
         }
         public override void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
@@ -376,40 +372,28 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             foreach (var circuit in coverage.Circuits) {
                 var own = baseline.Circuits.FirstOrDefault(c => c.Key == circuit.Key);
                 if (circuit.Value.Kind == CircuitKind.Added) { if (own != null) throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " shares its name with a native circuit of this crossing"); }
-                else if (own == null) throw new ReferenceCheckException("Circuit " + circuit.Key + " is not a circuit of this crossing; the reference is obsolete or names another map",
-                    ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Missing) + " is absent from this crossing.");
+                else if (own == null) throw new InvalidOperationException("Circuit " + circuit.Key + " is not a circuit of this crossing; the reference is obsolete or names another map");
                 if (circuit.Value.Kind == CircuitKind.Native && (!allowNative || !circuit.Value.SpanIds.SequenceEqual(own.Original.Select(world.SpanId), StringComparer.Ordinal)))
-                    throw new ReferenceCheckException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach",
-                        ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + " needs selected tracks or an explicit detach.");
+                    throw new InvalidOperationException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach");
                 if (circuit.Value.Ranges == null) continue;
                 for (var i = 0; i < 3; i++) {
-                    var problem = Unresolved(circuit.Value.Ranges[i], out var readout);
-                    if (problem != null) throw new ReferenceCheckException(DetectionAddition.Name(circuit.Key) + " " + CircuitCoverage.Roles[i] + ": " + problem,
-                        ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + ": " + (readout ?? problem));
+                    var problem = Unresolved(circuit.Value.Ranges[i]);
+                    if (problem != null) throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " " + CircuitCoverage.Roles[i] + ": " + problem);
                 }
             }
             var effective = Effective(target, baseline, coverage);
             // Duplicated crossings start with no native circuits and may have zero non-detached circuits.
-            if (effective.Circuits.Count != 0 && effective.Circuits.All(c => c.Value.Kind == CircuitKind.Detached)) throw new InvalidOperationException("Detaching every circuit would leave the crossing without detection. " + WindowGuidance.KeepOneCircuit);
+            if (effective.Circuits.Count != 0 && effective.Circuits.All(c => c.Value.Kind == CircuitKind.Detached)) throw new InvalidOperationException("Detaching every circuit would leave the crossing without detection. Keep or select coverage for at least one circuit.");
         }
         CrossingCoverage Effective(object target, Baseline baseline, CrossingCoverage coverage) => coverage.Complete ? coverage : CrossingCoverage.Overlay(Observed(target, baseline), coverage);
-        string Unresolved(SpanRange range, out string readout) {
-            readout = null;
+        string Unresolved(SpanRange range) {
             foreach (var location in new[] { range.From, range.To }) {
                 if (location.End != "a" && location.End != "b") return "end must be \"a\" or \"b\"";
                 var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-                if (lengths.Count == 0) {
-                    readout = ReferenceReadout.Location(location, ReferenceStatus.Missing);
-                    return "track segment " + location.Segment + " is missing";
-                }
-                if (lengths.Count > 1) {
-                    readout = ReferenceReadout.Location(location, ReferenceStatus.Ambiguous);
-                    return "track segment " + location.Segment + " is ambiguous";
-                }
-                if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance) {
-                    readout = ReferenceReadout.Location(location, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(lengths[0]) + " long";
+                if (lengths.Count == 0) return "track segment " + location.Segment + " is missing";
+                if (lengths.Count > 1) return "track segment " + location.Segment + " is ambiguous";
+                if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
                     return "distance " + ShownNumber.Text(location.Distance) + " lies outside segment " + location.Segment;
-                }
             }
             if (TrackLocation.Same(range.From, range.To)) return "the selected track has no length";
             return null;
@@ -435,8 +419,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (circuit.Original == null) return owned ? CircuitCoverage.Added(world.Range(spans[0]), world.Range(spans[1]), world.Range(spans[2])) : throw new InvalidOperationException(DetectionAddition.Name(circuit.Key) + " uses spans this patcher does not own");
             if (spans.Length == 3 && spans.Zip(circuit.Original, ReferenceEquals).All(x => x)) return CircuitCoverage.Native(circuit.Original.Select(world.SpanId).ToArray(), NativeRanges(circuit.Original));
             if (owned) return CircuitCoverage.Tracks(world.Range(spans[0]), world.Range(spans[1]), world.Range(spans[2]));
-            const string mismatch = " uses spans other than the map's own detection spans for this circuit or spans this patcher owns";
-            throw new ReferenceCheckException("Circuit " + circuit.Key + mismatch, ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed) + mismatch);
+            throw new InvalidOperationException("Circuit " + circuit.Key + " uses spans other than the map's own detection spans or spans this patcher owns");
         }
         SpanRange[] NativeRanges(object[] spans) {
             try { var read = spans.Select(world.Range).ToArray(); return read.Any(r => r == null) ? null : read; } catch (Exception) { return null; }
@@ -451,9 +434,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 var desired = Effective(target, baseline, state.Coverage);
                 Validate(target, baseline, state.Coverage, true);
                 Write(target, baseline, desired);
-                var difference = Verify(target, baseline, desired, out var readout);
-                if (difference != null) throw new ReferenceCheckException("Applied crossing coverage did not verify: " + difference,
-                    "Applied crossing coverage did not verify: " + (readout ?? difference));
+                var difference = Verify(target, baseline, desired);
+                if (difference != null) throw new InvalidOperationException("Applied crossing coverage did not verify: " + difference);
             }
             if (state.CrossingBell != null && state.CrossingBell != bellChoice?.BellDefinition(target)) {
                 if (bellChoice == null) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
@@ -470,7 +452,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                     catch { restored = false; }
                 }
                 Write(target, baseline, captured.Coverage);
-                var coverageRestored = Verify(target, baseline, captured.Coverage, out _) == null;
+                var coverageRestored = Verify(target, baseline, captured.Coverage) == null;
                 return coverageRestored && restored;
             } catch { return false; }
         }
@@ -542,65 +524,43 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             for (var n = 2; world.IdRegistered(id); n++) id = stem + "." + n;
             return id;
         }
-        string Verify(object target, Baseline baseline, CrossingCoverage coverage, out string readout) {
-            readout = null;
+        string Verify(object target, Baseline baseline, CrossingCoverage coverage) {
             CrossingCoverage observed;
-            try { observed = Observed(target, baseline); } catch (InvalidOperationException e) { readout = ReferenceReadout.WindowReason(e); return PatcherLog.Reason(e); }
-            string Show(CircuitCoverage circuit) => ReferenceReadout.Coverage(circuit, _ => ReferenceStatus.Unverified, _ => ReferenceStatus.Unverified);
+            try { observed = Observed(target, baseline); } catch (InvalidOperationException e) { return PatcherLog.Reason(e); }
             foreach (var circuit in coverage.Circuits) {
                 var actual = observed[circuit.Key];
-                if (CircuitCoverage.Same(actual, circuit.Value)) continue;
-                readout = ReferenceReadout.Circuit(circuit.Key, actual == null ? ReferenceStatus.Missing : ReferenceStatus.Observed)
-                    + " shows " + Show(actual) + ". Expected " + Show(circuit.Value);
-                return DetectionAddition.Name(circuit.Key) + " is " + (actual?.ToString() ?? "absent") + ", expected " + circuit.Value;
+                if (!CircuitCoverage.Same(actual, circuit.Value))
+                    return DetectionAddition.Name(circuit.Key) + " is " + (actual?.ToString() ?? "absent") + ", expected " + circuit.Value;
             }
             var left = observed.Circuits.FirstOrDefault(c => coverage[c.Key] == null);
-            if (left.Key != null) {
-                readout = ReferenceReadout.Circuit(left.Key, ReferenceStatus.Observed) + " remains on the crossing";
-                return DetectionAddition.Name(left.Key) + " remains on the crossing";
-            }
-            return Coherence(target, baseline, true, out readout);
+            if (left.Key != null) return DetectionAddition.Name(left.Key) + " remains on the crossing";
+            return Coherence(target, baseline, true);
         }
         // Residue from incomplete cleanup is tolerated before edits (next apply cleans it) but fails post-apply Verify.
         // Verifies native circuit order, map span registration, and that all owned spans in use cover track.
-        string Coherence(object target, Baseline baseline, bool residue, out string readout) {
-            readout = null;
+        string Coherence(object target, Baseline baseline, bool residue) {
             var members = world.Circuits(target) ?? Array.Empty<object>();
-            if (members.Any(m => !baseline.Circuits.Concat(baseline.Added).Any(c => ReferenceEquals(c.Set, m)))) return "the crossing evaluates a circuit that is not one of its own";
-            if (members.Distinct(ByIdentity.Instance).Count() != members.Count) return "the crossing evaluates a circuit twice";
+            if (members.Any(m => !baseline.Circuits.Concat(baseline.Added).Any(c => ReferenceEquals(c.Set, m)))) return "crossing evaluates a foreign circuit";
+            if (members.Distinct(ByIdentity.Instance).Count() != members.Count) return "crossing evaluates a circuit twice";
             var order = baseline.Circuits.Concat(baseline.Added.OrderBy(c => c.Key, StringComparer.Ordinal)).Where(c => members.Any(m => ReferenceEquals(m, c.Set))).Select(c => c.Set);
-            if (!order.SequenceEqual(members, ByIdentity.Instance)) return "the crossing's circuits are out of their native order";
+            if (!order.SequenceEqual(members, ByIdentity.Instance)) return "crossing circuits are out of native order";
             var inUse = new List<object>();
             foreach (var circuit in baseline.Circuits.Concat(baseline.Added)) {
                 var member = members.Any(m => ReferenceEquals(m, circuit.Set));
                 // Unattached additions from failed attempts are counted as residue in the Owned loop below.
                 if (circuit.Original == null && !member) continue;
-                try { Classify(circuit, members, baseline); } catch (InvalidOperationException e) { readout = ReferenceReadout.WindowReason(e); return PatcherLog.Reason(e); }
+                try { Classify(circuit, members, baseline); } catch (InvalidOperationException e) { return PatcherLog.Reason(e); }
                 if (member) inUse.AddRange((world.Spans(circuit.Set) ?? Array.Empty<object>()).Where(s => baseline.Owned.Any(o => ReferenceEquals(o, s))));
                 var lost = circuit.Original?.FirstOrDefault(s => !world.Registered(s));
-                if (lost != null) {
-                    var id = world.SpanId(lost);
-                    readout = "The map's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Missing) + " has no registration";
-                    return "detection span " + id + " from the map is no longer registered";
-                }
+                if (lost != null) return "map span " + world.SpanId(lost) + " is not registered";
             }
             foreach (var span in baseline.Owned) {
                 if (!inUse.Any(u => ReferenceEquals(u, span))) {
                     if (!residue) continue;
-                    var id = world.SpanId(span);
-                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Unverified) + " remains without a circuit";
-                    return "owned span " + id + " remains without a circuit";
+                    return "owned span " + world.SpanId(span) + " remains without a circuit";
                 }
-                if (!world.Registered(span)) {
-                    var id = world.SpanId(span);
-                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Missing) + " has no registration";
-                    return "owned span " + id + " is not registered";
-                }
-                if (!world.Covers(span)) {
-                    var id = world.SpanId(span);
-                    readout = "The patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Observed) + " covers no track";
-                    return "owned span " + id + " covers no track";
-                }
+                if (!world.Registered(span)) return "owned span " + world.SpanId(span) + " is not registered";
+                if (!world.Covers(span)) return "owned span " + world.SpanId(span) + " covers no track";
             }
             return null;
         }

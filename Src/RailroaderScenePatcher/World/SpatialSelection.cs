@@ -236,7 +236,7 @@ namespace RailroaderScenePatcher.World {
             this.excluded = excluded;
             var current = Offered(kind, inspectOnly);
             var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
-            if (current.Length == 0) throw new InvalidOperationException("No eligible objects or tracks were found in the loaded map. " + WindowGuidance.CheckOutlinerOrTracks);
+            if (current.Length == 0) throw new InvalidOperationException("No eligible objects or tracks were found in the loaded map. Check scene objects in the outliner or tracks in the Map Editor.");
             purpose = purpose ?? (kind == SelectionKind.SceneObject
                 ? (origin == null ? "Select scene object" : "Select replacement scene object")
                 : (kind == SelectionKind.TrackSegment ? "Select replacement track segment" : "Select replacement track node"));

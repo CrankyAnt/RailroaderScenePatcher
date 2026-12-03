@@ -24,8 +24,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
     public enum FileVersionState { None, Changed, Repair }
 
     internal sealed class PatchFileVersionAndRecovery {
-        internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. " + WindowGuidance.CorrectProtectedFile;
-        internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. " + WindowGuidance.CorrectInfoJson;
+        internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. Correct it outside scene patch editing and read it again, or start fresh behind a backup of the original.";
+        internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. Correct Info.json outside scene patch editing and read it again.";
         internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
         internal const string ChangedSinceShown = "The file changed after the version choice was shown. " + WindowGuidance.ReviewUpdatedChoice;
 
@@ -127,7 +127,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 session.Cleanup.CancelIfFileChanged(text);
                 if (storage is IVersionBackupStorage checkedStorage && checkedStorage.VersionFingerprint() != fingerprint) {
                     observedVersion = null;
-                    throw new InvalidOperationException("The file changed while it was being read. " + WindowGuidance.RefreshToCheck);
+                    throw new InvalidOperationException("The file changed while it was being read. Refresh to check it again.");
                 }
                 if (!(storage is IVersionBackupStorage)) observedVersion = text;
                 observedMissing = text == null && fingerprint == null;
@@ -178,7 +178,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     try {
                         path = backup.BackupScenePatchFile(backupPreview);
                         if (!backup.MatchesPatchBackup(path)) throw new InvalidOperationException("The backup could not be verified");
-                        if (backup.VersionFingerprint() != shown) throw new InvalidOperationException("The file changed while the backup was being written. " + WindowGuidance.ReviewUpdatedDiagnosis);
+                        if (backup.VersionFingerprint() != shown) throw new InvalidOperationException("The file changed while the backup was being written. Review the updated diagnosis before continuing.");
                     } catch (Exception error) {
                         Exception cleanupError = null;
                         if (path != null) { try { backup.RemoveVersionBackupIfUnchanged(path); } catch (Exception e) { cleanupError = e; } }
@@ -277,14 +277,14 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         void CheckRecoverable(bool nativeDirty) {
             if (session.Blocked == null || session.Document != null) throw new InvalidOperationException("The scene patch file is not protected; recovery is only for a protected scene patch file");
             if (nativeDirty || session.Identity.Current != session.SavedIdentity || session.Unrecovered != null || session.Uncertain)
-                throw new InvalidOperationException("Scene patch file recovery is unavailable after map edits have started. " + WindowGuidance.SaveAndReopen);
+                throw new InvalidOperationException("Scene patch file recovery is unavailable after map edits have started. Save your map edits and reopen the Map Editor before trying to recover the scene patch file.");
         }
 
         // Unblocks a protected file after external correction only before any map edits or history changes.
         internal Outcome Reread(bool confirmed, bool nativeDirty = false) {
             var outcome = new Outcome();
             try {
-                if (!confirmed) throw new InvalidOperationException("Reading the outside correction wasn't confirmed. " + WindowGuidance.ConfirmOutsideCorrection);
+                if (!confirmed) throw new InvalidOperationException("Reading the outside correction wasn't confirmed. Confirm the outside correction before reading the scene patch file again.");
                 CheckRecoverable(nativeDirty);
                 string text;
                 try { text = session.Storage.ReadScenePatchFile(); }
@@ -292,7 +292,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     SetInvalidUtf8(e);
                     throw new InvalidOperationException(InvalidUtf8Message + " The scene patch file stays protected.");
                 }
-                if (text == null) throw new InvalidOperationException("The scene patch file no longer exists. " + WindowGuidance.RestoreOrReopen);
+                if (text == null) throw new InvalidOperationException("The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one.");
                 var loaded = ScenePatchFile.Load(text);
                 var refusal = Refusal(loaded, text);
                 if (refusal != null) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.Sentence(refusal) + ". The scene patch file stays protected."); }
@@ -313,11 +313,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal Outcome FreshStart(bool confirmed, bool nativeDirty = false) {
             var outcome = new Outcome();
             try {
-                if (!confirmed) throw new InvalidOperationException("Fresh start wasn't confirmed; the scene patch file is unchanged. " + WindowGuidance.ConfirmFreshStart);
+                if (!confirmed) throw new InvalidOperationException("Fresh start wasn't confirmed; the scene patch file is unchanged. Confirm that fresh start removes all content of the scene patch file.");
                 CheckRecoverable(nativeDirty);
-                if (!scenePatchFileProblem) throw new InvalidOperationException("Scene patch editing is blocked by Info.json, not by the scene patch file. " + WindowGuidance.CorrectInfoJsonAndRead);
+                if (!scenePatchFileProblem) throw new InvalidOperationException("Scene patch editing is blocked by Info.json, not by the scene patch file. Correct Info.json and read it again.");
                 if (!(session.Storage is IVersionBackupStorage recovery)) throw new InvalidOperationException("This storage cannot secure a backup of the original scene patch file");
-                if (!ScenePatchFileExists()) throw new InvalidOperationException("The scene patch file no longer exists. " + WindowGuidance.ReopenToStartNew);
+                if (!ScenePatchFileExists()) throw new InvalidOperationException("The scene patch file no longer exists. Reopen the Map Editor to start a new one.");
                 var backup = recovery.BackupScenePatchFile();
                 if (String.IsNullOrWhiteSpace(backup) || !recovery.MatchesPatchBackup(backup)) throw new InvalidOperationException("The backup of the original scene patch file could not be verified; the original stays protected");
                 session.Document = ScenePatchFile.Create(PatchEditingSession.SceneTargetMapFor(session.Scene.MapIds));
@@ -340,11 +340,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal void CheckReplacement() {
             if (versionBackup) {
                 if (((IVersionBackupStorage)session.Storage).VersionFingerprint() != backedVersionFingerprint)
-                    throw new InvalidOperationException("the file changed after its backup was written. " + WindowGuidance.ReviewBeforeSaving);
+                    throw new InvalidOperationException("the file changed after its backup was written. Review the new file version before saving.");
                 return;
             }
             if (!((IVersionBackupStorage)session.Storage).MatchesPatchBackup(replacementBackup))
-                throw new InvalidOperationException("the original scene patch file or its backup changed after fresh start. Both are kept. " + WindowGuidance.ReopenToRead);
+                throw new InvalidOperationException("the original scene patch file or its backup changed after fresh start. Both are kept. Reopen the Map Editor to read the scene patch file again.");
         }
     }
 }

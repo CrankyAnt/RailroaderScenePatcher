@@ -45,11 +45,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string KindLabel(ImportChangeKind kind) => kind == ImportChangeKind.New ? "New" : kind == ImportChangeKind.Removed ? "Removed" : "Changed";
         internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
         // Distinguishes Refused (kept in file) from other failures like incomplete cleanup.
-        internal static string FileVersionApplied(ScenePatchFileResult result, bool diagnostic = false) =>
+        internal static string FileVersionApplied(ScenePatchFileResult result) =>
             result == null ? FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string)>>())
             : FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0,
                 (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
-                    new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, diagnostic ? o.Value.Error : o.Value.WindowError ?? o.Value.Error))).ToArray());
+                    new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray());
         internal static string FileVersionApplied(string fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string Reason)>> failed) {
             string Plain(string text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();
             if (fileError != null) return "File version applied. Its modifications weren't applied: " + Plain(fileError) + ".";

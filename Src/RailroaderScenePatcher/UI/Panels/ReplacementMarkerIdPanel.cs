@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 "Generate replacement ID", CommandBand.GenerateMarkerIdTip, () => Generate(target));
 
         string Generate(TargetIdentity target) {
-            string reason = "no object is inspected. " + WindowGuidance.RefreshInventoryAndInspect, id = null;
+            string reason = "no object is inspected. Refresh the inventory and inspect the object first.", id = null;
             if (host.Attachment != null && target != null) id = host.Attachment.Session.GenerateMarkerId(target, markerIdRandom.Next, out reason);
             if (id == null) host.Feedback.Refuse(MarkerIdPlace, "Generate replacement ID", reason);
             return id;
@@ -129,8 +129,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var id = markerIdFields[0];
             var reason = CommandBand.MarkerIdSetReason(null, id, CurrentMarkerId());
             if (reason != null) { host.Feedback.Refuse(MarkerIdPlace, "Set marker ID", reason); return; }
-            host.Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields,
-                actionReadout: status => "Set " + ReferenceReadout.Id(ReferenceKind.Marker, id, status));
+            host.Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields);
         }
 
         internal void DrawDuplicateIdTasks(UIPanelBuilder builder) {

@@ -39,8 +39,6 @@ static class LogModeTests {
         UndeliveredRows();
         DebugOptionSetting();
         EditResults();
-        WindowGuidanceStaysInTheWindow();
-        GuidanceLeavesTheLogLine();
         LinesOfOneLoad();
         EditingFaults();
         Console.WriteLine("PASS: log modes");
@@ -315,8 +313,8 @@ static class LogModeTests {
             rows.Warning("h", "mod/e", "The bridge differs. " + WindowGuidance.ReloadBeforeEditing);
             LoadAttempt.Begin("rr/bushnell-whittier");
             var held = RecordingLog.Capture(false, () => rows.Abandon());
-            Assert(held.PlayerLines.Single() == "Warning load attempt 1, map rr/bushnell-whittier: Log window message delivery failed or the Log window wasn't ready: mod/e: The bridge differs. Report this to the Scene Patcher author.",
-                "The undelivered row is written without its repair step, with the attempt number of its own load: " + String.Join(" | ", held.PlayerLines));
+            Assert(held.PlayerLines.Single() == "Warning load attempt 1, map rr/bushnell-whittier: Log window message delivery failed or the Log window wasn't ready: mod/e: The bridge differs. Reload before editing it. Report this to the Scene Patcher author.",
+                "The undelivered row is written once with the attempt number of its own load: " + String.Join(" | ", held.PlayerLines));
         } finally { LoadAttempt.Reset(); }
     }
     // While a load is in progress every line starts with its identifiers, also from parts that know nothing of the load;
@@ -432,47 +430,5 @@ static class LogModeTests {
             "[Save] [crankyant/maptest] scene patch file: Save refused. An import is open in Scene Patcher.",
             "[Placement] World/Roads Sylva/Grade Crossing - Allen: Placement completed." }),
             "A Save line names the scene patch file and an edit line names its object: " + String.Join(" | ", named.Lines.Select(l => l.Value)));
-    }
-    // A refusal in the Scene Patcher window keeps the repair step its reason carries; the debug line of the same result
-    // records the refusal without it.
-    static void WindowGuidanceStaysInTheWindow() {
-        var scene = new Scene(); var box = new Box { X = 7 };
-        scene.Objects["p"] = new List<object> { box };
-        scene.Observations = () => new[] { new SceneObservation(box, new TargetIdentity("scene", "p", "Culler"), "Board", true, box.Position, box.Rotation, new string[0], new string[0], new string[0], "Fixed placement") };
-        var inventory = new SceneInventory(scene); inventory.Refresh();
-        var feedback = new EditFeedback();
-        box.X = 8;
-        var stale = RecordingLog.Capture(true, () => feedback.Run("placement", "Placement", null, inventory, inventory.Entries.Single(), _ => null));
-        Assert(feedback.Result == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)). Refresh and inspect again.",
-            "The window shows the stale refusal with its repair step: " + feedback.Result);
-        Assert(stale.Lines.Count == 1 && stale.Lines[0].Key == LogLevel.Debug && stale.Lines[0].Value == "Placement refused. The inventory is stale (scene/p [Culler] changed (position)).",
-            "The debug line records the refusal without the repair step: " + String.Join(" | ", stale.Lines.Select(l => l.Value)));
-
-        var nothing = RecordingLog.Capture(true, () => feedback.Run("placement", "Placement", null, null, null, _ => null));
-        Assert(feedback.Result == "Placement refused. No object is inspected. Refresh the inventory and inspect the object first.",
-            "The window says how to inspect an object: " + feedback.Result);
-        Assert(nothing.Lines.Single().Value == "Placement refused. No object is inspected.",
-            "The debug line names only the refusal: " + nothing.Lines.Single().Value);
-
-        var fault = new EditingFault();
-        var timedOut = RecordingLog.Capture(false, () => fault.Fail(EditingFailure.ReturnTimedOut, "x"));
-        Assert(fault.Text.EndsWith(" " + WindowGuidance.CheckPlayerLog, StringComparison.Ordinal) && timedOut.Lines.Single().Value == "The return to your working location timed out after five minutes. Report this to the Scene Patcher author.",
-            "An editing error keeps its repair step in the window, and its player line names the report recipient instead: " + fault.Text + " / " + timedOut.Lines.Single().Value);
-    }
-    // PatcherLog leaves every window guidance text out of a line, wherever the reason put it, and keeps the rest of the
-    // line; an attempt trace keeps its payload as the engine recorded it.
-    static void GuidanceLeavesTheLogLine() {
-        foreach (var guidance in WindowGuidance.All) {
-            Assert(guidance.EndsWith(".", StringComparison.Ordinal) && guidance.IndexOf('"') < 0 && guidance.IndexOf('\\') < 0, "A guidance text is whole sentences without quotes: " + guidance);
-            Assert(WindowGuidance.Without("The reason. " + guidance) == "The reason.", "A guidance text at the end leaves the line: " + guidance);
-            Assert(WindowGuidance.Without("The reason: x. " + guidance.TrimEnd('.')) == "The reason: x.", "A guidance text without its full stop leaves the line: " + guidance);
-            Assert(WindowGuidance.Without("The reason. " + guidance + " What remains: y.") == "The reason. What remains: y.", "A guidance text in the middle leaves the line: " + guidance);
-        }
-        Assert(WindowGuidance.Without(WindowGuidance.SelectAgain + " Snap target changed.") == "Snap target changed.", "A guidance text that starts the line leaves it with its space");
-        Assert(WindowGuidance.Without("Reload before editing it later.") == "Reload before editing it later.", "A sentence that only starts like a guidance text stays");
-        Assert(WindowGuidance.Without("Snap target changed (" + WindowGuidance.SelectAgain + ")") == "Snap target changed (" + WindowGuidance.SelectAgain + ")", "A guidance text inside parentheses stays");
-        var trace = PatchEngine.AttemptTrace + "{\"error\":\"x. " + WindowGuidance.ReloadBeforeEditing + "\"}";
-        var log = RecordingLog.Capture(true, () => { PatcherLog.Debug(trace); PatcherLog.Warning("The bridge differs. " + WindowGuidance.ReloadBeforeEditing); });
-        Assert(log.Lines[0].Value == trace && log.Lines[1].Value == "The bridge differs.", "The trace keeps its payload; a warning loses its guidance: " + String.Join(" | ", log.Lines.Select(l => l.Value)));
     }
 }

@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string EmptyInstruction(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? CommandBand.SelectInstruction : null;
         internal const string Gone = "This object no longer exists. Click Refresh.";
         internal static string Inactive(string rule, string sessionBlocked, string editBlock, bool sourceExists, bool checkPending) =>
-            rule ?? (sessionBlocked != null ? sessionBlocked + " " + WindowGuidance.OpenSessionDetailsForRecovery : null) ?? editBlock
+            rule ?? (sessionBlocked != null ? sessionBlocked + " Open Session details for recovery options." : null) ?? editBlock
             ?? (!sourceExists ? Gone : null) ?? (checkPending ? "Wait for the scene check to finish." : null);
         internal static Refusal ReasonRefusal(SceneObservation selected, IEnumerable<string> familiesBelow) {
             if (selected == null) return null;
@@ -189,11 +189,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         TargetIdentity CompletePlacement(Outcome outcome) {
             if (outcome == null || !outcome.Applied) {
                 Step = DuplicateStep.Blank; Ghost = null;
-                Message = outcome?.WindowError ?? outcome?.Error ?? "Couldn't place the object.";
+                Message = outcome?.Error ?? "Couldn't place the object.";
                 if (outcome?.Failure == FailureKind.IncompleteCleanup) {
-                    var remaining = RemainingState.ForWindow(outcome.Remaining);
                     Message = CommandBand.Sentence(Message) + " What remains: "
-                        + String.Join("; ", remaining.Select(line => line.TrimEnd('.'))) + ". " + WindowGuidance.ReloadMapEditor;
+                        + String.Join("; ", outcome.Remaining.Select(line => line.TrimEnd('.'))) + ". " + WindowGuidance.ReloadMapEditor;
                 }
                 return null;
             }

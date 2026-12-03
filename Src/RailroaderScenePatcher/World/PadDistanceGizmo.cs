@@ -125,8 +125,7 @@ namespace RailroaderScenePatcher.World {
         }
 
         System.Collections.Generic.KeyValuePair<Vector3, Quaternion> Pose(TrackLocation location) {
-            var length = PadDistance.Length(track, location.Segment) ?? throw new ReferenceCheckException("Segment " + location.Segment + " is missing",
-                ReferenceReadout.Location(location, ReferenceStatus.Missing));
+            var length = PadDistance.Length(track, location.Segment) ?? throw new InvalidOperationException("Segment " + location.Segment + " is missing");
             var fromA = location.End == "a" ? location.Distance : length - location.Distance;
             var pose = track.TrackPose(TrackAnchor.At(new TrackLocation(location.Segment, "a", Math.Max(0, Math.Min(length, fromA)))));
             var map = new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);

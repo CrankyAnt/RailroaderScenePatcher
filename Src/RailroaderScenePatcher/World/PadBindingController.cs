@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher.World {
             var world = ((ModObjectWorld)host.Capabilities.ModObjectWorld).PadWorld;
             return new PadBindingGesture(start, () => {
                 var guard = host.Attachment.Session.GuardOutcome(inspected.Identity);
-                if (guard != null) throw new EditRefusal(guard.WindowError ?? guard.Error);
+                if (guard != null) throw new EditRefusal(guard.Error);
                 var observed = host.Capabilities.Observe(inspected.Handle, inspected.Identity);
                 if (!inspected.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(inspected, observed));
                 return world.Preview(inspected.Handle);
@@ -105,7 +105,7 @@ namespace RailroaderScenePatcher.World {
             if (padDragFields != null) { Array.Copy(padDragFields, host.BindingFields, host.BindingFields.Length); padDragFields = null; ShowFields(); }
             padGizmoKey = null; host.MarkGizmoEnded();
             if (problem != null)
-                host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", problem.Message, windowReason: ReferenceReadout.WindowReason(problem));
+                host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", problem.Message);
             host.Presentation?.RequestRefresh();
         }
 

@@ -120,6 +120,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return at >= -EndTolerance && at <= (float)length + EndTolerance;
         }
         static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " could not be checked against the track: "
-            + (ReferenceReadout.WindowReason(e) ?? PatcherLog.Reason(e, useBaseException: true));
+            + PatcherLog.Reason(e, useBaseException: true);
     }
 }

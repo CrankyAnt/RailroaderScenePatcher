@@ -189,7 +189,7 @@ static class BindingTests {
     static void RefusedDistanceReadsToThreeDecimals() {
         var (_, _, _, scene) = Setup();
         var outcome = new PatchEngine(scene).Apply(Doc(Binding("far", At("Nnew", "a", 500.123456)))).Outcomes["far"];
-        Assert(!outcome.Applied && outcome.Error.Contains("Distance 500.123 m lies outside segment Nnew, which is 120 m long") && !outcome.Error.Contains("Relationship distance"), "The refused distance reads to three decimals and names the segment length: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Error.Contains("Distance 500.123 m lies outside segment Nnew (120 m)"), "The refused distance reads to three decimals and names the segment length: " + outcome.Error);
     }
     static void UnresolvedTargetsChangeNothing() {
         var cases = new[] {
@@ -473,9 +473,9 @@ static class BindingTests {
         store.Patch = Doc(Binding("bad", At("Sgone", "a", 1))); session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied, "The file version is used");
         var outcome = session.LastVersionApplication.Outcomes["bad"];
-        Assert(!outcome.Applied && outcome.Error.Contains("Relationship target segment Sgone is missing") && Entry(world, sign) == "S9sc|a|225.6681", "The binding is refused before mutation: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Error.Contains("Sgone is missing") && Entry(world, sign) == "S9sc|a|225.6681", "The binding is refused before mutation: " + outcome.Error);
         var changes = session.Changes(Sign);
-        Assert(changes.SequenceEqual(new[] { "Refused. Segment Sgone / end a / 1 m (missing)." }), "The Changes tab shows the refused binding in the shared form: " + String.Join(" | ", changes));
+        Assert(changes.SequenceEqual(new[] { "Refused. " + outcome.Error.TrimEnd('.') + "." }), "The Changes tab shows the refused binding: " + String.Join(" | ", changes));
         Assert(session.Remove(Sign).Applied, "Remove modification of the refused binding applies");
         mapEditor.Undo();
         Assert(session.IncompleteOperation == null && Entry(world, sign) == "S9sc|a|225.6681" && session.Changes(Sign).SequenceEqual(changes), "Undo puts the refused binding back without an incomplete step: " + session.IncompleteOperation);

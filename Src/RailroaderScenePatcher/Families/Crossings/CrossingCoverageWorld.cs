@@ -148,9 +148,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 created.InvalidateCache();
                 go.SetActive(true);
                 var registered = Lookup(id);
-                if (!ReferenceEquals(registered, created)) throw new ReferenceCheckException("The owned span " + id + " did not register",
-                    "The game could not register the patcher's " + ReferenceReadout.Id(ReferenceKind.Span, id,
-                        registered == null ? ReferenceStatus.Missing : ReferenceStatus.Ambiguous) + ".");
+                if (!ReferenceEquals(registered, created)) throw new InvalidOperationException("The owned span " + id + " did not register");
                 return created;
             } catch {
                 go.SetActive(false);

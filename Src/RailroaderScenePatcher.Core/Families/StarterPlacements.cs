@@ -86,8 +86,7 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     public sealed class StarterTrackException : Exception {
-        public StarterTrackException(string reason, string windowReason = null) : base(reason) { WindowReason = windowReason; }
-        internal string WindowReason { get; }
+        public StarterTrackException(string reason) : base(reason) { }
     }
 
     public sealed class StarterCut {
@@ -114,13 +113,9 @@ namespace RailroaderScenePatcher.Core.Families {
             return found;
         }
 
-        public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length, out string error) =>
-            Body(track, front, length, out error, out _);
-
-        static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length, out string error, out string windowError) {
+        public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation front, double length, out string error) {
             var points = new List<double[]>();
             error = null;
-            windowError = null;
             if (front == null) { error = "the marker's track location does not resolve to a track point."; return points; }
             try {
                 var at = front;
@@ -129,7 +124,7 @@ namespace RailroaderScenePatcher.Core.Families {
                     at = track.Move(at, -Math.Min(BodyStep, length - done));
                     points.Add(track.Position(at));
                 }
-            } catch (StarterTrackException e) { error = PatcherLog.Reason(e); windowError = e.WindowReason; }
+            } catch (StarterTrackException e) { error = PatcherLog.Reason(e); }
             return points;
         }
 
@@ -155,9 +150,8 @@ namespace RailroaderScenePatcher.Core.Families {
 
         static double Horizontal(double[] a, double[] b) { double dx = a[0] - b[0], dz = a[2] - b[2]; return Math.Sqrt(dx * dx + dz * dz); }
 
-        static string Failure(IStarterPlacementWorld track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker, out string windowError) {
+        static string Failure(IStarterPlacementWorld track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut blocker) {
             blocker = null;
-            windowError = null;
             if (cut.Front == null) return "the marker's track location does not resolve to a track point.";
             try {
                 foreach (var at in Checked(track, cut.Front, cut.Length)) {
@@ -167,30 +161,24 @@ namespace RailroaderScenePatcher.Core.Families {
                     foreach (var other in placed)
                         if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut of " + StarterPlacements.Place(other.Key.Placement) + "."; }
                 }
-            } catch (StarterTrackException e) { windowError = e.WindowReason; return PatcherLog.Reason(e); }
+            } catch (StarterTrackException e) { return PatcherLog.Reason(e); }
             return null;
         }
 
-        public static string Problem(IStarterPlacementWorld track, IReadOnlyList<StarterCut> cuts, object marker) => Problem(track, cuts, marker, out _);
-
-        internal static string Problem(IStarterPlacementWorld track, IReadOnlyList<StarterCut> cuts, object marker, out string windowReason) {
-            windowReason = null;
+        public static string Problem(IStarterPlacementWorld track, IReadOnlyList<StarterCut> cuts, object marker) {
             var placed = new List<KeyValuePair<StarterCut, IReadOnlyList<double[]>>>();
             foreach (var cut in cuts) {
-                var failure = Failure(track, cut, placed, out var blocker, out var windowError);
+                var failure = Failure(track, cut, placed, out var blocker);
                 if (failure == null) {
-                    var body = Body(track, cut.Front, cut.Length, out var unwalked, out var windowUnwalked);
+                    var body = Body(track, cut.Front, cut.Length, out var unwalked);
                     if (unwalked == null) { placed.Add(new KeyValuePair<StarterCut, IReadOnlyList<double[]>>(cut, body)); continue; }
                     failure = "the track under the cut cannot be followed: " + unwalked;
-                    if (windowUnwalked != null) windowError = "the track under the cut cannot be followed: " + windowUnwalked;
                 }
                 var ownCut = ReferenceEquals(cut.Placement.Marker, marker);
                 if (!ownCut && (blocker == null || !ReferenceEquals(blocker.Placement.Marker, marker))) continue;
                 var carCut = StarterPlacements.Place(cut.Placement) + " (" + Cars(cut) + ")";
                 var prefix = ownCut ? "The car cut of " + carCut + " does not fit with its front at "
                     : "This car cut blocks the cut of " + carCut + ", which the setup places after it with its front at ";
-                windowReason = prefix + ReferenceReadout.Location(cut.Front, ownCut ? ReferenceStatus.Observed : ReferenceStatus.Unverified)
-                    + ". " + (windowError ?? failure);
                 return prefix + cut.Front?.Display + ": " + failure;
             }
             return null;
@@ -215,7 +203,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public const string Operations = "Track location: place the marker on the track under Connections. Once the whole car cut passes the game's placement rule, the new-game setup places its front there. Start derailed: choose under Connections whether the cut starts derailed as a wreck. The object's placement and activity do not change where its cars start.";
         public const string ObjectSettings = "A new-game car placement reads only this marker's track location, so the object's placement and activity do not change where its cars start; place the marker on the track under Connections";
         public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
-        public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. " + WindowGuidance.SetStarterFields;
+        public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";
         public const string NoDetach = "The track location of a starter placement marker cannot be detached: the new-game car placement reads it to place its cars, and a missing location stops the whole setup";
         public const string MarkerCapabilityRefusal = "This is a starter placement marker: a new-game car placement reads its track location, which belongs to the starter placement workflow";
         public static string Place(StarterCarPlacement placement) => "setup " + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count;
@@ -343,15 +331,14 @@ namespace RailroaderScenePatcher.Core.Families {
                 return;
             }
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-            var unresolved = Relationship.Unresolved(track.Location, out var readout, starterPhrasing: true);
-            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved, readout);
-            var problem = CutProblem(setups, reader, marker, track.Location, out var windowReason);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem, windowReason);
+            var unresolved = Relationship.Unresolved(track.Location);
+            if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
+            var problem = CutProblem(setups, reader, marker, track.Location);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem);
             Relationship.CheckRelationships(target, new ObjectState(null, null, track).WithMarkerId(state.MarkerId));
         }
 
-        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location, out string windowReason) {
-            windowReason = null;
+        string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) {
             var cuts = new List<StarterCut>();
             foreach (var placement in setups.Placements(reader.Setup)) {
                 var own = ReferenceEquals(placement.Marker, marker);
@@ -366,7 +353,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 catch (Exception) { front = null; }
                 cuts.Add(new StarterCut(placement, front, length));
             }
-            return StarterCutRule.Problem(starterWorld, cuts, marker, out windowReason);
+            return StarterCutRule.Problem(starterWorld, cuts, marker);
         }
 
         public IReadOnlyList<double[]> CutPath(object target, TrackLocation location) {

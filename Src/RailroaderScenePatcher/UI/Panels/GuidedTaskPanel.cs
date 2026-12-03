@@ -108,7 +108,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal string Block(GuidedTaskKind kind) {
             var selected = host.Selected;
-            if (selected == null) return "No object is inspected. " + WindowGuidance.InspectFirst;
+            if (selected == null) return "No object is inspected. Inspect an object first.";
             var block = (host.IsStarter ? host.StarterEditBlock() : host.EditBlock()) ?? GuidedTaskState.TargetBlock(kind, selected.Identity);
             if (block != null) return block;
             switch (kind) {
@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Wreck: return CommandBand.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(InspectorLayout.IsReader).ToArray());
                 case GuidedTaskKind.MarkerId: return host.MarkerIds.MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
-                    if (host.IsPad) return "A crossing pad can't be detached. " + WindowGuidance.DisablePad;
+                    if (host.IsPad) return "A crossing pad can't be detached. Disable it instead.";
                     if (host.IsStarter) return StarterPlacements.NoDetach;
                     return selected.Identity.Structure != TrackMarkerScene.Structure ? host.Inspector.BindingUnavailable() : null;
                 default: return GuidedTaskState.BindingTaskBlock(selected, host.Inspector.BindingUnavailable);
@@ -146,7 +146,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     host.Feedback.View(FeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
-                } catch (Exception e) { host.Feedback.Refuse(GuidedPlace, "Target", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e)); }
+                } catch (Exception e) { host.Feedback.Refuse(GuidedPlace, "Target", PatcherLog.Reason(e, useBaseException: true)); }
                 host.Presentation?.RequestRefresh();
             });
         }
@@ -242,7 +242,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         string ValuesBlock() {
             if (guided.Kind == GuidedTaskKind.Snap) {
                 var request = guided.Step == GuidedTaskStep.Review ? guidedSnap : host.PreparedSnap;
-                return request == null ? "No track or endpoint is confirmed. " + WindowGuidance.ConfirmTrack : null;
+                return request == null ? "No track or endpoint is confirmed. Choose and confirm a track or endpoint first." : null;
             }
             if (guided.Kind == GuidedTaskKind.Placement) return host.Inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null ? "The six position and rotation values aren't valid numbers. " + WindowGuidance.EnterPlacement
                 : CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SamePlacement);
@@ -311,15 +311,11 @@ namespace RailroaderScenePatcher.UI.Panels {
                     pin(host.Selected).Validate(host.Capabilities, guided.Target.Identity, guided.Target.Handle);
                     guidedInspection.Validate(host.Capabilities, guided.Target.Identity, guided.Target.Handle);
                     guided.Review();
-                    string diagnostic = null, windowReason = null;
                     var session = host.Attachment?.Session;
-                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)((target, id) => {
-                        diagnostic = session.MarkerIdRefusal(target, id, out windowReason);
-                        return windowReason ?? diagnostic;
-                    }), GuidedValuesRecovery);
-                    if (refusal != null) host.Feedback.Refuse(GuidedPlace, "Review", diagnostic, windowReason);
+                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)session.MarkerIdRefusal, GuidedValuesRecovery);
+                    if (refusal != null) host.Feedback.Refuse(GuidedPlace, "Review", refusal);
                 } catch (Exception e) {
-                    host.Feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true), ReferenceReadout.WindowReason(e));
+                    host.Feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true));
                     guided.Review(null, GuidedRecovery);
                 }
                 host.Presentation?.RequestRefresh();
@@ -401,13 +397,9 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.StarterPlacement: place = PatcherBehaviour.BindingPlace; action = location == null ? "Track location" : CommandBand.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 default: place = PatcherBehaviour.PlacementPlace; action = "Placement"; consumes = false; break;
             }
-            Func<ReferenceStatus, string> actionReadout = null;
-            if (location != null && guided.Kind == GuidedTaskKind.Binding) actionReadout = status => "Track binding to " + ReferenceReadout.Location(location, status);
-            if (location != null && guided.Kind == GuidedTaskKind.StarterPlacement) actionReadout = status => "Track location to " + ReferenceReadout.Location(location, status);
-            if (guided.Kind == GuidedTaskKind.MarkerId) actionReadout = status => String.IsNullOrWhiteSpace(markerId) ? "Set marker ID" : "Set " + ReferenceReadout.Id(ReferenceKind.Marker, markerId, status);
             var block = ValuesBlock();
             if (block != null) {
-                host.Feedback.Refuse(place, action, block, windowAction: actionReadout?.Invoke(ReferenceStatus.Unverified));
+                host.Feedback.Refuse(place, action, block);
                 guided.Complete(false, null, GuidedValuesRecovery);
                 return;
             }
@@ -423,7 +415,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
                 host.Feedback.View(FeedbackView(), preserve: true);
                 host.Presentation?.RequestRefresh();
-            }, actionReadout: actionReadout);
+            });
         }
     }
 }

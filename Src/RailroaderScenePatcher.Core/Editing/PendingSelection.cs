@@ -127,10 +127,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             crossingSetup = false;
             Problem = null;
         }
-        public const string SeveralOffers = "More than one world-choice candidate is available. " + WindowGuidance.SelectOfferRow;
+        public const string SeveralOffers = "More than one world-choice candidate is available. Select a row from the list next to the pointer.";
         public string OfferCountText => Offers.Count + (crossingSetup && ListOpen ? " objects from the crossing you clicked are listed next to the pointer." :
             Kind == SelectionKind.SceneObject ? " objects." : " candidates.");
-        public string OfferListInstruction => crossingSetup && ListOpen ? "More than one world-choice candidate is available. " + WindowGuidance.SelectListRow : SeveralOffers;
+        public string OfferListInstruction => crossingSetup && ListOpen ? "More than one world-choice candidate is available. Select a row from that list." : SeveralOffers;
         public const string NoOffer = NoOfferStart + "Nothing available for this selection is at that point.";
         const string NoOfferStart = "No candidate where you clicked. ";
         public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is the current binding, so it can't be picked.";
@@ -162,14 +162,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             var sharedSource = false;
             var difference = Source == null ? null : Difference(Source, out sharedSource);
             if (difference != null)
-                return Refuse(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a scene patch cannot target it. " + WindowGuidance.CancelChoice
-                    : "The source object changed or no longer resolves uniquely: " + difference + ". " + WindowGuidance.CancelAndInspect);
+                return Refuse(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a scene patch cannot target it. Cancel; a choice for this object can't be confirmed."
+                    : "The source object changed or no longer resolves uniquely: " + difference + ". Cancel and inspect it again.");
             difference = Difference(Candidate, out var sharedCandidate);
             // InspectOnly skips shared-identity rejection because no patch entry will name the target.
             if (difference != null && sharedCandidate && InspectOnly && Source == null && Kind == SelectionKind.SceneObject && StillOffered(Candidate)) difference = null;
             if (difference != null)
-                return Refuse(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a scene patch cannot target it. " + WindowGuidance.PickUniquePath
-                    : "The candidate changed or no longer resolves uniquely: " + difference + ". " + WindowGuidance.PickAgain);
+                return Refuse(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
+                    : "The candidate changed or no longer resolves uniquely: " + difference + ". Pick again.");
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
                 return Refuse("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
             Confirmed = new ConfirmedSelection(Candidate.Identity, Source?.Identity, Source ?? Candidate, maps);
