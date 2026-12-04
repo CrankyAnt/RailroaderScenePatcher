@@ -14,10 +14,9 @@ dotnet build Tools/<Tool> -c Release -p:GameManaged="<Railroader_Data/Managed>" 
 
 ## Helper mods
 
-- **NativeObservation** (`Tools/NativeObservation`): records patcher traces, snapshots, and culling/collider/crossing/animation/inventory readouts into `Evidence/`.
-  - Requires isolated `-homedir`, matching mod folder, and patcher debug logging on (`Tools/FixedPlacementJourney/TestHome.ps1`).
-  - Parses `Attempt trace: ` live via `Application.logMessageReceived`; snapshots/replay/focus require `crankyant/fixed-placement-fixture-map`.
-  - Crossing readout avoids `TrackSpan.Length` to prevent building stale route caches; summarize via `Summarize-Attempts.ps1`.
+- **NativeObservation** (`Tools/NativeObservation`): records patcher `Attempt trace:` events and live culling, collider, crossing, animation, and inventory readouts to `Evidence/<loadId>/observations.jsonl` and `culling/readout.jsonl`.
+  - Use to verify load-order execution, retry blocking, or live object state; requires patcher debug logging on (`crankyant/fixed-placement-fixture-map` for snapshots/replay/focus).
+  - Parses `Attempt trace: ` live via `Application.logMessageReceived`; crossing readout avoids `TrackSpan.Length` to prevent building stale route caches.
 - **SceneFaultSwitch** (`Tools/SceneFaultSwitch`): arms one-shot mutation faults (`after-mutation`, `during-restoration`, `between-addition-steps`) and persistent read faults (`unreadable-group`, `unreadable-parts`).
   - Requires patcher built with `-p:SceneFaults=true` (`SCENE_PATCHER_FAULTS`, outputs under `faults/`); toggle window with `F9`.
   - Injected mutations leave real native state; **Recheck** coverage writes also trigger `between-addition-steps`.
