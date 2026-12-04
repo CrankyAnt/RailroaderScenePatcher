@@ -370,6 +370,7 @@ class Program {
         SubscriptionTests.Run();
         CrossingJoinTests.Run();
         FailureRecoveryTests.Run();
+        FamilyLifecycleContractTests.Run();
         FaultInjectionTests.Run();
         Console.WriteLine("PASS: complete scene patch file behavior"); return 0;
     }

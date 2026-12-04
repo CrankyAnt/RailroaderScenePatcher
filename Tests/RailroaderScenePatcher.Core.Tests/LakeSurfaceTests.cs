@@ -36,7 +36,6 @@ static class LakeSurfaceTests {
         LogPondFrameFollowsItsLayout();
         BulkTextsNameTheKind();
         LakeEditsApplyRepeatAndRestore();
-        LakeEditsInScenePatchEditing();
         Console.WriteLine("PASS: lake surfaces");
     }
 
@@ -193,56 +192,5 @@ static class LakeSurfaceTests {
             "A disabled lake holds no culling sphere, and logs move and disable on their own");
         var wrong = new Lakes().Engine.Apply(Doc(Mod("root-as-part", LogPond, ChildObjects.Structure, PondTarget), Mod("logs-as-group", Logs, SceneObjects.Structure, PondTarget)));
         Assert(wrong.Outcomes.Values.All(o => !o.Applied), "A lake root does not resolve as a part, nor its logs as a group");
-
-        var refused = new Lakes(); refused.World.Refused = "The group's scene is not loaded";
-        var outcome = refused.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.World.Mutations == 0 && Near(refused.At(refused.Fontana), FontanaAuthored) && Near(refused.Culls(), FontanaAuthored), "Preflight refusal leaves the lake untouched");
-
-        var failed = new Lakes(); failed.World.ThrowAfterPlacement = true;
-        outcome = failed.Engine.Apply(Doc(GroupMod("move-pond", LogPond, PondTarget, false))).Outcomes["move-pond"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(failed.At(failed.Pond), PondAuthored) && failed.Pond.Active
-            && Near(failed.At(failed.LogsPart), LogsAuthored), "Failure after mutation restores the log pond");
-        var failedPart = new Lakes(); failedPart.World.ThrowAfterPartPlacement = true;
-        outcome = failedPart.Engine.Apply(Doc(Mod("move-logs", Logs, ChildObjects.Structure, LogsTarget, false))).Outcomes["move-logs"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(failedPart.At(failedPart.LogsPart), LogsAuthored) && failedPart.LogsPart.Active, "Failure after mutation restores the logs");
-
-        var stuck = new Lakes(); stuck.World.LeavePartBehind = stuck.World.KeepPartBehind = true;
-        outcome = stuck.Engine.Apply(Doc(GroupMod("move-pond", LogPond, PondTarget))).Outcomes["move-pond"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup is reported");
-        stuck.World.KeepPartBehind = false; var mutations = stuck.World.Mutations;
-        var retry = stuck.Engine.Apply(Doc(GroupMod("again", LogPond, PondTarget))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuck.World.Mutations == mutations, "The retry on the affected log pond is blocked");
-    }
-
-    static void LakeEditsInScenePatchEditing() {
-        var f = new Lakes(); var store = new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) =>
-            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
-        Assert(session.Edit(PartId(Logs), new Placement(LogsTarget, Upright), null).Applied && session.Edit(GroupId(LogPond), new Placement(PondTarget, Upright), null).Applied
-            && session.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null).Applied, "Logs, log pond, and Fontana moves apply");
-        Persistence(true, all, "After three edits");
-        mapEditor.Undo(); Assert(Near(f.At(f.Fontana), FontanaAuthored) && Near(f.Culls(), FontanaAuthored), "Undo returns the lake with its culling");
-        mapEditor.Undo(); Assert(Near(f.At(f.Pond), PondAuthored) && Near(f.At(f.LogsPart), LogsTarget), "Undo returns the log pond with moved logs");
-        mapEditor.Undo(); Assert(Near(f.At(f.LogsPart), LogsAuthored), "Undo returns the logs"); Persistence(false, new string[0], "After Undo back to unedited");
-        mapEditor.Redo(); mapEditor.Redo(); mapEditor.Redo();
-        var logsInMovedPond = new[] { LogsTarget[0] + PondTarget[0] - PondAuthored[0], LogsTarget[1] + PondTarget[1] - PondAuthored[1], LogsTarget[2] + PondTarget[2] - PondAuthored[2] };
-        Assert(Near(f.At(f.LogsPart), logsInMovedPond) && Near(f.At(f.Pond), PondTarget) && Near(f.At(f.Fontana), FontanaTarget) && Near(f.Culls(), FontanaTarget), "Redo reapplies every edit");
-        Persistence(true, all, "After Redo");
-        var removed = session.Remove(PartId(Logs));
-        Assert(removed.Applied && Near(f.At(f.LogsPart), new[] { 1607.0, 7, -844 }), "Remove returns logs to moved pond");
-        mapEditor.Undo(); Assert(Near(f.At(f.LogsPart), logsInMovedPond), "Undo of removal holds logs again");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + SceneObjects.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1,
-            "Save keeps format version 1 and raises dependency");
-        Persistence(false, new string[0], "After Save");
-        var fresh = new Lakes();
-        var reload = fresh.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Count == 3 && reload.Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.LogsPart), logsInMovedPond) && Near(fresh.At(fresh.Fontana), FontanaTarget)
-            && Near(fresh.Culls(), FontanaTarget) && fresh.Pond.Parts.Count == 2 && fresh.Fontana.Cullers.Count == 1, "Reload reproduces moves without duplicated state");
-        var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
-        var other = new Lakes(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + SceneObjects.RequiredVersion),
-            "A stricter existing constraint is retained");
     }
 }

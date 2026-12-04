@@ -88,7 +88,6 @@ static class ConstructionSegmentTests {
         ReferenceReplacesTheSet();
         RefusalsComeBeforeMutation();
         FailuresRestoreThePriorSet();
-        IncompleteCleanupBlocksTheRetryUntilRecheck();
         AWorldReloadReleasesTheBlockedRetry();
         RepairInScenePatchEditing();
         FileRoutesRefuseADetach();
@@ -98,11 +97,12 @@ static class ConstructionSegmentTests {
         Console.WriteLine("PASS: construction segments");
     }
 
-    sealed class Scenery : FakeTargetWorld<ObjectState>, IConstructionSegmentWorld {
+    internal sealed class Scenery : FakeTargetWorld<ObjectState>, IConstructionSegmentWorld {
         public string[] Ids = { "S-ela" };
         public readonly object Controller = new object();
         public readonly Dictionary<string, int> Graph = new Dictionary<string, int>(StringComparer.Ordinal) { ["S-ela"] = 1, ["S-ela-a"] = 1, ["S-ela-b"] = 1 };
         public int Writes;
+        public bool FailOnce, Sticky;
         string[] native;
         public Scenery() { RequiredScene = SceneName; Add(Ela, Controller); }
         public override ObjectState Observe(object controller) => new ObjectState(new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 }), true);
@@ -111,7 +111,12 @@ static class ConstructionSegmentTests {
         public IReadOnlyList<string> ConstructionSegments(object target) => ReferenceEquals(target, Controller) ? Ids.ToArray() : null;
         public IReadOnlyList<string> NativeConstructionSegments(object target) => native ?? (native = Ids.ToArray());
         public int SegmentMatches(string id) => Graph.TryGetValue(id, out var count) ? count : 0;
-        public void SetConstructionSegments(object target, IReadOnlyList<string> ids) { NativeConstructionSegments(target); Writes++; Ids = ids.ToArray(); }
+        public void SetConstructionSegments(object target, IReadOnlyList<string> ids) {
+            NativeConstructionSegments(target); Writes++;
+            if (FailOnce) { FailOnce = false; throw new InvalidOperationException("injected segment failure"); }
+            if (Sticky) { Ids = new[] { "S-ela-a" }; throw new InvalidOperationException("injected sticky segment failure"); }
+            Ids = ids.ToArray();
+        }
     }
     const string Ela = "World/Large Scenery/Ela/Ela Bridge Scenery";
     static void ElaControllerHoldsOnlyItsSegments() {
@@ -141,40 +146,21 @@ static class ConstructionSegmentTests {
     static void RepairInScenePatchEditing() {
         var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) =>
-            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
         string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal));
-        var refused = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-a", "S-gone" }, null);
-        Assert(!refused.Applied && refused.Failure == FailureKind.Refused && store.Patch == null && !mapEditor.IsDirty && f.World.SegmentWrites == 0, "Preflight refusal leaves scene and file unchanged");
         var detach = session.SetConstructionSegments(GroupId(Bryson), null, null, detach: true);
         Assert(!detach.Applied && detach.Failure == FailureKind.Refused && !mapEditor.IsDirty, "Explicit detachment is refused before mutation");
         var repair = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-b", "S-bryson-a" }, null);
         Assert(repair.Applied && Now() == "S-bryson-a,S-bryson-b" && session.ConstructionSegmentsOf(GroupId(Bryson)).Display == "S-bryson-a, S-bryson-b" && session.HasConstructionSegments(GroupId(Bryson)),
             "Repair to both halves applies and reads back");
         Assert(session.Changes(GroupId(Bryson)).Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")), "Changes tab names repair");
-        Persistence(true, all, "After repair");
-        mapEditor.Undo(); Assert(Now() == "S-bryson", "Undo returns segment set"); Persistence(false, new string[0], "After Undo");
-        mapEditor.Redo(); Assert(Now() == "S-bryson-a,S-bryson-b", "Redo reapplies repair"); Persistence(true, all, "After Redo");
-        Assert(session.Remove(GroupId(Bryson)).Applied && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)), "Remove returns native segment set");
-        mapEditor.Undo(); Assert(Now() == "S-bryson-a,S-bryson-b", "Undo of removal reapplies repair");
         Assert(session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Move of repaired bridge applies");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + ConstructionSegmentRule.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1,
-            "Save keeps format version 1 and raises dependency");
+        Assert(mapEditor.Save() == null, "Save succeeds");
         var item = (JObject)JObject.Parse(store.Patch)["modifications"].First.First;
         Assert(item.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "relationships", "placement", "dependsOn" })
             && item["relationships"]["constructionSegments"]["segments"].Select(s => (string)s).SequenceEqual(new[] { "S-bryson-a", "S-bryson-b" }),
             "Save writes relationship in canonical order and segments in ordinal order");
-        Persistence(false, new string[0], "After Save");
-        var fresh = Split();
-        var reload = fresh.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Values.Single().Applied && fresh.World.SegmentsOf[fresh.Bridge1].OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(new[] { "S-bryson-a", "S-bryson-b" }), "Reload reproduces repair");
-        var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
-        var other = Split(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-a" }, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + ConstructionSegmentRule.RequiredVersion),
-            "Stricter existing constraint is retained");
-        Assert(kept.SetConstructionSegments(GroupId(Bryson), null, null).Applied && String.Join(",", other.World.SegmentsOf[other.Bridge1]) == "S-bryson", "Clearing returns native set");
-        var same = kept.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson" }, null);
+        Assert(session.SetConstructionSegments(GroupId(Bryson), null, null).Applied && Now() == "S-bryson", "Clearing returns native set");
+        var same = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson" }, null);
         Assert(same.Applied && (same.Unchanged || same.Reverted), "Setting native set stores no modification");
     }
 
@@ -217,24 +203,6 @@ static class ConstructionSegmentTests {
 
     static string RepairWithMove(string id = "repair") =>
         Doc(Segments(id, Bryson, "{\"segments\":[\"S-bryson-a\",\"S-bryson-b\"]}", "," + FixedPlacement(new[] { 3500.0, 540, 4400 })));
-
-    static void IncompleteCleanupBlocksTheRetryUntilRecheck() {
-        var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal));
-        store.Patch = RepairWithMove(); session.CheckFileVersion();
-        f.World.ThrowAfterPlacement = true; f.World.StickySegments = true;
-        Assert(session.UseFileVersion().Applied, "Use file version runs");
-        var outcome = session.LastVersionApplication?.Outcomes?["repair"];
-        Assert(outcome != null && !outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && outcome.Remaining.Any(l => l.Contains("S-bryson-a") && l.Contains("S-bryson")),
-            "Incomplete cleanup reports remaining construction segments");
-        var blocked = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-a" }, null);
-        Assert(!blocked.Applied && blocked.Failure == FailureKind.Blocked && Now() == "S-bryson-a,S-bryson-b", "Retry on bridge is blocked until cleanup is verified");
-        f.World.StickySegments = false;
-        Assert(session.Recheck(GroupId(Bryson)).Applied && Now() == "S-bryson-a,S-bryson-b" && Near(f.At(f.Bridge1), new[] { 3500.0, 540, 4400 }),
-            "Recheck verifies bridge against scene patch file");
-        Assert(session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-a" }, null).Applied && Now() == "S-bryson-a", "After Recheck retry applies");
-    }
 
     static void AWorldReloadReleasesTheBlockedRetry() {
         var f = Split(); f.World.ThrowAfterPlacement = true; f.World.StickySegments = true;

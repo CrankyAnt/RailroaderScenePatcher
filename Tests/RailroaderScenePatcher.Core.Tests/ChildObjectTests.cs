@@ -104,11 +104,8 @@ static class ChildObjectTests {
         UnmatchedAndAmbiguousPartPathsFailBeforeMutation();
         RepeatedApplicationAccumulatesNoOffset();
         CullingFollowsAPartMove();
-        PreflightRefusalLeavesSceneAndScenePatchFileUnchanged();
         FailureAfterMutationRestoresThePart();
-        IncompleteCleanupBlocksTheRetry();
         ActivityOfACullerSwitchedPartIsRefused();
-        EditingHistorySaveAndReload();
         NestedPartKeepsItsPlaceInItsParent();
         CullerSwitchedPartKeepsTheCullersState();
         EditOfAPartWithAChildLeavesTheInventoryCurrent();
@@ -384,15 +381,6 @@ static class ChildObjectTests {
             && g.Group.Cullers.Single(c => c.OnRoot).Radius == 10 && Near(g.Group.Cullers.Single(c => c.On == g.Jetty).Registered, new[] { 100.0, 10, 14 }) && g.World.Native.Registered.Count == 0, "Skipped refresh restores");
     }
 
-    static void PreflightRefusalLeavesSceneAndScenePatchFileUnchanged() {
-        var f = new Fixture(); f.World.PartRefused = "The part's scene is not loaded";
-        var outcome = f.Engine.Apply(Doc(Part("move-jetty", "Jetty", JettyTarget))).Outcomes["move-jetty"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0, "Refused part untouched");
-        var g = new Fixture(); var (_, editor, refused) = Session(g); g.World.PartRefused = "The part's scene is not loaded";
-        var before = refused.ScenePatchFileText;
-        Assert(!refused.Edit(PartId("Jetty"), new Placement(JettyTarget, Identity), null).Applied && refused.ScenePatchFileText == before && g.World.Mutations == 0 && !editor.CanUndo, "Refusal unchanged");
-    }
-
     static void FailureAfterMutationRestoresThePart() {
         foreach (var (inject, active) in new (Action<FakeGroupWorld>, bool?)[] { (w => w.ThrowAfterPartPlacement = true, false), (w => w.MoveSibling = true, null) }) {
             var f = new Fixture(); var platform = (double[])f.Platform.Offset.Clone(); inject(f.World);
@@ -402,45 +390,11 @@ static class ChildObjectTests {
         }
     }
 
-    static void IncompleteCleanupBlocksTheRetry() {
-        var f = new Fixture(); f.World.MoveSibling = f.World.KeepSiblingMoved = true;
-        Assert(f.Engine.Apply(Doc(Part("move-jetty", "Jetty", JettyTarget))).Outcomes["move-jetty"].Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup reported");
-        f.World.KeepSiblingMoved = false; var mutations = f.World.Mutations;
-        var retry = f.Engine.Apply(Doc(Part("again", "Jetty", new[] { 1120.0, 10, 30 }))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && f.World.Mutations == mutations, "Retry blocked");
-    }
-
     static void ActivityOfACullerSwitchedPartIsRefused() {
         var f = new Fixture(); f.Lamp.Switched = true;
         var outcome = f.Engine.Apply(Doc(Part("hide-lamp", "Lamp", active: false))).Outcomes["hide-lamp"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Lamp.Active, "Culler-switched part refuses activity");
         Assert(f.Engine.Apply(Doc(Part("move-lamp", "Lamp", new[] { 1095.0, 12, 20 }))).Outcomes["move-lamp"].Applied, "Placement still edits");
-    }
-
-    static void EditingHistorySaveAndReload() {
-        var f = new Fixture(); var (store, mapEditor, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && session.Edit(PartId("Platform"), null, false).Applied, "Edits apply");
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        var none = Array.Empty<string>();
-        void Step(Action act, bool dirty, string[] outstanding, bool platActive, double[] jettyPos, string step) {
-            act(); Assert(f.Platform.Active == platActive && Near(f.MapOf(f.Jetty).Position, jettyPos) && mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
-        }
-        Assert(mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(all), "After edits");
-        Step(mapEditor.Undo, true, all, true, JettyTarget, "Undo disable");
-        Step(mapEditor.Undo, false, none, true, new[] { 1100.0, 10, 14 }, "Undo move");
-        Step(mapEditor.Redo, true, all, true, JettyTarget, "Redo move");
-        Step(mapEditor.Redo, true, all, false, JettyTarget, "Redo disable");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1 && !mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(none), "Save succeeds");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single(p => ((string)p.Value["target"]["path"]).EndsWith("/Jetty", StringComparison.Ordinal)).Value;
-        Assert((string)item["target"]["structure"] == ChildObjects.Structure && (string)item["target"]["component"] == "UnityEngine.Transform", "Saved part target");
-        var fresh = new Fixture();
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Near(fresh.MapOf(fresh.Jetty).Position, JettyTarget) && !fresh.Platform.Active && fresh.Group.Parts.Count == 5, "Reload reproduces edits");
-        var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
-        var (_, strictEditor, kept) = Session(new Fixture(), strict);
-        Assert(kept.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter version kept");
-        var bareEditor = new NativeMapEditor();
-        var without = new PatchEditingSession(new PatchEngine(new Scene { Maps = new[] { "map" } }), bareEditor, new Store { Patch = Doc(Part("move-jetty", "Jetty", JettyTarget)) }); bareEditor.Session = without;
-        Assert(without.MinimumPatcherVersion == ChildObjects.RequiredVersion, "Requires part capability version");
     }
 
     static void NestedPartKeepsItsPlaceInItsParent() {

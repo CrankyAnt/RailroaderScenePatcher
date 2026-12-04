@@ -430,13 +430,8 @@ static class SceneObjectTests {
         GroupMoveMovesTheWholeGroup();
         EnabledChangesOnlyTheRoot();
         UnmatchedAndAmbiguousPathsFailBeforeMutation();
-        AnotherMapContextFailsBeforeMutation();
         RepeatedApplicationAccumulatesNoOffset();
-        PreflightRefusalLeavesSceneAndScenePatchFileUnchanged();
         FailureAfterMutationRestoresTheGroup();
-        IncompleteCleanupBlocksRetry();
-        EditingHistoryRemovalAndSave();
-        VersionHoldsWithoutTheCapability();
         SpanScopeFollowsProvenance();
         EffectsGiveNoPresence();
         ListingDoesNotFollowTheCamera();
@@ -562,23 +557,6 @@ static class SceneObjectTests {
         }) Assert(SceneObjectRules.GivesPresence(type, r, c, l) == expected, type);
     }
 
-    static (Store, NativeMapEditor, PatchEditingSession) Session(SceneTargetHandler scene, Store store = null) {
-        store = store ?? new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
-        return (store, mapEditor, session);
-    }
-
-    static void VersionHoldsWithoutTheCapability() {
-        var (_, _, session) = Session(new Scene { Maps = new[] { "map" } }, new Store { Patch = Doc(Group("move-house")) });
-        Assert(session.MinimumPatcherVersion == SceneObjects.RequiredVersion, "Requires group capability version");
-    }
-
-    static void AnotherMapContextFailsBeforeMutation() {
-        var (world, group, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(DocFor("other-map", Group("move-house")));
-        Assert(result.Error != null && result.Outcomes.Count == 0 && world.Mutations == 0 && group.Position[0] == 100, "Wrong map context rejected");
-    }
-
     static void RepeatedApplicationAccumulatesNoOffset() {
         var (world, group, scene) = Setup();
         var offsets = Offsets(group); var engine = new PatchEngine(scene);
@@ -588,19 +566,9 @@ static class SceneObjectTests {
         Assert(new PatchEngine(scene).Apply(Doc(Group("move-house"))).Outcomes["move-house"].Applied && group.Position[0] == 100, "Changed origin reaches same map placement");
     }
 
-    static void PreflightRefusalLeavesSceneAndScenePatchFileUnchanged() {
-        var (world, group, scene) = Setup();
-        world.Refused = "The group's scene is not loaded";
-        var outcome = new PatchEngine(scene).Apply(Doc(Group("move-house"))).Outcomes["move-house"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && world.Mutations == 0 && group.Position[0] == 100 && group.Active, "Refused group untouched");
-        var (_, mapEditor, session) = Session(scene);
-        var before = session.ScenePatchFileText;
-        Assert(!session.Edit(Identity, new Placement(new[] { 1110.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.ScenePatchFileText == before && world.Mutations == 0 && !mapEditor.CanUndo, "Editing refusal unchanged");
-    }
-
     static void FailureAfterMutationRestoresTheGroup() {
         foreach (var (inject, extra) in new (Action<FakeGroupWorld>, string)[] {
-            (w => w.ThrowAfterPlacement = true, ",\"active\":false"), (w => w.SkipCullingRefresh = true, ""), (w => w.LeavePartBehind = true, ",\"active\":false"),
+            (w => w.SkipCullingRefresh = true, ""), (w => w.LeavePartBehind = true, ",\"active\":false"),
         }) {
             var (world, group, scene) = Setup();
             var offsets = Offsets(group); inject(world);
@@ -609,50 +577,6 @@ static class SceneObjectTests {
                 && group.Position.SequenceEqual(new[] { 100.0, 10, 20 }) && group.Rotation[3] == 1 && group.Active
                 && Offsets(group).SequenceEqual(offsets) && group.Cullers.All(c => c.Registered.SequenceEqual(new[] { 100.0, 10, 20 })), "Failure restores group");
         }
-    }
-
-    static void IncompleteCleanupBlocksRetry() {
-        var (world, _, scene) = Setup();
-        world.LeavePartBehind = world.KeepPartBehind = true;
-        var engine = new PatchEngine(scene);
-        Assert(engine.Apply(Doc(Group("move-house"))).Outcomes["move-house"].Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup reported");
-        world.LeavePartBehind = world.KeepPartBehind = false; var mutations = world.Mutations;
-        var retry = engine.Apply(Doc(Group("again", 1120))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Retry blocked");
-    }
-
-    static void EditingHistoryRemovalAndSave() {
-        var (_, group, scene) = Setup(); var offsets = Offsets(group);
-        var (store, mapEditor, session) = Session(scene);
-        var moved = new Placement(new[] { 1110.0, 10, 20 }, DefaultTurn);
-        Assert(session.Edit(Identity, moved, null).Applied && group.Position[0] == 110 && Offsets(group).SequenceEqual(offsets), "Group move applies");
-        Assert(session.Edit(Identity, null, false).Applied && !group.Active, "Disable deactivates root");
-        var item = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
-        Assert((string)item["target"]["structure"] == SceneObjects.Structure && (string)item["target"]["component"] == "UnityEngine.Transform" && item["placement"] != null && (bool)item["active"] == false, "File records group edits");
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        var none = Array.Empty<string>();
-        void Persistence(bool dirty, string[] outstanding, string step) => Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
-        void Step(Action act, bool dirty, string[] outstanding, bool active, double x, string step) {
-            act(); Assert(group.Active == active && group.Position[0] == x, step); Persistence(dirty, outstanding, step);
-        }
-        Persistence(true, all, "Move + disable");
-        Step(mapEditor.Undo, true, all, true, 110, "Undo disable");
-        Step(mapEditor.Undo, false, none, true, 100, "Undo move");
-        Assert(Offsets(group).SequenceEqual(offsets), "Offsets preserved on undo");
-        Step(mapEditor.Redo, true, all, true, 110, "Redo move");
-        Step(mapEditor.Redo, true, all, false, 110, "Redo disable");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save succeeds");
-        Persistence(false, none, "After Save");
-        Step(mapEditor.Undo, true, new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData }, true, 110, "Undo after Save");
-        Step(mapEditor.Redo, false, none, false, 110, "Redo back to saved");
-        var fresh = new FakeGroup(); var replay = new FakeGroupWorld(); replay.Objects[HousePath] = new List<object> { fresh };
-        Assert(new PatchEngine(new SceneObjects(replay)).Apply(store.Patch).Outcomes.Values.Single().Applied && fresh.Position[0] == 110 && !fresh.Active && fresh.Parts.Count == 3, "Reload reproduces");
-        Assert(session.Remove(Identity).Applied && group.Position[0] == 100 && group.Active && Offsets(group).SequenceEqual(offsets), "Remove restores");
-        mapEditor.Undo(); Assert(group.Position[0] == 110 && !group.Active && !mapEditor.IsDirty, "Undo removal restores saved edits");
-        var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
-        var (_, _, otherScene) = Setup();
-        var (_, strictEditor, kept) = Session(otherScene, strict);
-        Assert(kept.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains("crankyant/scene-patcher >=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter version retained");
     }
 
     static void GroupMoveMovesTheWholeGroup() {

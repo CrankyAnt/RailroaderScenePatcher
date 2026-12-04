@@ -88,7 +88,6 @@ static class MilepostTests {
         PlacementAndBindingAreSeparateSettings();
         TargetsResolveExactlyOnce();
         ReplacementTracksResolveExactlyOnce();
-        MapMismatchChangesNothing();
         OmittedSetAndDetachedValues();
         DependenciesResolveRegardlessOfOrder();
         RepeatedApplicationConverges();
@@ -97,8 +96,6 @@ static class MilepostTests {
         PostMutationFailureRestoresOrGuardsRetry();
         EditingSetsPlacementAndBindingWithUndoRedo();
         RemovalRecomputesUnderlyingState();
-        SaveAndReloadReproduceTheOperationOnce();
-        VersionHoldsWithoutTheCapability();
         FirstActivationOfASleepingPostApplies();
         DuplicateMarkerIdRefusesRebindButNotPlacement();
         FollowModeIsInactiveForAMilepost();
@@ -155,11 +152,6 @@ static class MilepostTests {
             Assert(!result.Outcomes["rebind"].Applied && result.Outcomes["rebind"].Failure == FailureKind.Refused
                 && Entry(world, t46) == "Stvw|b|51.20403" && Kept(world, t46) == "T|True|46|46|post-mesh" && result.Outcomes["keep"].Applied && Entry(world, t47) == "Stvw|a|9", "unresolved track refused and isolated: " + marker);
         }
-    }
-    static void MapMismatchChangesNothing() {
-        var (world, t46, _, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(Doc(Item("rebind", Bind(Detach) + Place(1030)), "other-map"));
-        Assert((result.Outcomes.Count == 0 || !result.Outcomes.Values.Any(o => o.Applied)) && world.Mutations == 0 && Entry(world, t46) == "Stvw|b|51.20403" && t46.Position[0] == 20, "map mismatch leaves milepost untouched");
     }
     static void OmittedSetAndDetachedValues() {
         var (world, t46, _, scene) = Setup();
@@ -273,24 +265,6 @@ static class MilepostTests {
         Assert(session.Remove(Post46).Applied && Entry(world, t46) == "Stvw|b|51.20403" && t46.Position[0] == 20 && t46.Active && !t46.Held
             && t47.Segment == null && world.Registrations(t47).Count == 0, "Remove restores underlying without touching other");
         mapEditor.Undo(); Assert(t46.Segment == "Stvw" && t46.Position[0] == 30 && !t46.Active && Kept(world, t46) == "T|True|46|46|post-mesh", "Undo Remove keeps mile value");
-    }
-    static void VersionHoldsWithoutTheCapability() {
-        var store = new Store { Patch = Doc(Item("move-t46", Place(1030))) }; var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(new Scene { Maps = new[] { "map" } }), mapEditor, store); mapEditor.Session = session;
-        Assert(session.MinimumPatcherVersion == MilepostScene.RequiredVersion, "requires milepost capability version");
-    }
-    static void SaveAndReloadReproduceTheOperationOnce() {
-        var (_, _, _, session, mapEditor, store) = Session();
-        session.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "b", 266.9192)));
-        session.Edit(Post46, new Placement(new[] { 1025.0, 1, 2 }, new[] { 0.0, 1, 0, 0 }), null);
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises dependency");
-        var (fresh, f46, _, scene) = Setup();
-        var engine = new PatchEngine(scene);
-        for (var i = 0; i < 2; i++) Assert(engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied), "reload " + i);
-        Assert(Entry(fresh, f46) == "Stky0cg9c|b|266.9192" && f46.Position[0] == 25 && f46.Rotation[1] == 1
-            && fresh.Buckets.Values.Sum(b => b.Count(e => e.Key == "Mdow")) == 1 && f46.Subscriptions == 1 && Kept(fresh, f46) == "T|True|46|46|post-mesh", "reload converges");
-        var (_, r46, _, reopened, _, _) = Session(store.Patch);
-        Assert(reopened.Blocked == null && reopened.Bind(Post46, MarkerBinding.Detached).Applied && r46.Segment == null, "saved file reopens for editing");
     }
     const string T48 = "World/Mile Posts/T-48";
     static void FirstActivationOfASleepingPostApplies() {

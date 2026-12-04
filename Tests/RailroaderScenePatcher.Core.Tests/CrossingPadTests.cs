@@ -131,9 +131,7 @@ static class CrossingPadTests {
         PadsComposeWithGenericMarkers();
         PreflightRefusalChangesNothing();
         GenerationFailureRestoresCapturedState();
-        IncompleteCleanupGuardsRetry();
         EditingRebindUndoRedoAndRemoval();
-        SaveAndReloadReproduceThePadOnce();
         CullingTogglesKeepTheInspectedPadFresh();
         SavedPadBindingsRegenerateWithoutPlacement();
         EditedPadsRegenerateWhenTheirCurvesChange();
@@ -322,7 +320,6 @@ static class CrossingPadTests {
 
     static void PreflightRefusalChangesNothing() {
         foreach (var setup in new Action<FakePadWorld, FakeMarker, FakeMarker>[] {
-            (_, p, _) => p.Pattern = "Another component consumes this marker's location changes",
             (w, _, r) => w.Buckets["Sj7c"]["Mg74"] = ("a", 1, r),
             (w, p, _) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = { new ReferenceField("marker", true, () => p) } })
         }) {
@@ -334,24 +331,11 @@ static class CrossingPadTests {
     }
 
     static void GenerationFailureRestoresCapturedState() {
-        foreach (var inject in new Action<FakePadWorld>[] { w => w.FailGenerate = true, w => w.EmptyGenerate = true, w => w.ThrowAfterLocation = true }) {
-            var (world, pad, rear, scene) = Setup(); var engine = new PatchEngine(scene);
-            engine.Apply(Doc(Binding("rear", At("Sj7c", "a", 212), RearPath))); inject(world);
-            var outcome = engine.Apply(Doc(Binding("rebind", At("Sj7c", "a", 186.9477)))).Outcomes["rebind"];
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Entry(world, pad) == "Sj7c|a|185.9477" && pad.Distance == 185.9477 && Mesh(world, pad) == Baseline && world.Geometry(pad).CullingAligned && Mesh(world, rear) == "Sj7c|a|212@1045", "Failure restores captured pad state without breaking rear");
-            var mutations = world.Mutations;
-            var retry = engine.Apply(Doc(Binding("rebind", At("Sj7c", "a", 186.9477)))).Outcomes["rebind"];
-            Assert(!retry.Applied && retry.Failure == FailureKind.AlreadyFailed && world.Mutations == mutations, "Failed operation is not retried in same load");
-        }
-    }
-
-    static void IncompleteCleanupGuardsRetry() {
-        var (world, pad, _, scene) = Setup(); world.StaleCulling = true; var engine = new PatchEngine(scene);
+        var (world, pad, rear, scene) = Setup(); var engine = new PatchEngine(scene);
+        engine.Apply(Doc(Binding("rear", At("Sj7c", "a", 212), RearPath))); world.EmptyGenerate = true;
         var outcome = engine.Apply(Doc(Binding("rebind", At("Sj7c", "a", 186.9477)))).Outcomes["rebind"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && outcome.Remaining.Count > 0, "Incomplete culling cleanup reported");
-        world.StaleCulling = false; var mutations = world.Mutations;
-        var retry = engine.Apply(Doc(Binding("another", At("Sj7c", "a", 187)))).Outcomes["another"];
-        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Retry on unverified pad is blocked");
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == Baseline
+            && world.Geometry(pad).CullingAligned && Mesh(world, rear) == "Sj7c|a|212@1045", "Empty generation restores captured pad state without breaking rear");
         (world, pad, _, scene) = Setup(); world.FailRestoreLocation = true; world.Segments["Sjdl"] = new List<double> { 400 };
         pad.Segment = "Sjdl"; foreach (var b in world.Buckets.Values) b.Remove("Mg74"); world.Load(pad); world.Generated(pad); world.FailGenerate = true;
         outcome = ApplyOne(scene, Binding("rebind", At("Sj7c", "a", 186.9477)));
@@ -362,37 +346,10 @@ static class CrossingPadTests {
         var (world, pad, rear, session, mapEditor, _) = Session(); var before = session.ScenePatchFileText;
         var detach = session.Bind(Pad, MarkerBinding.Detached);
         Assert(!detach.Applied && detach.Failure == FailureKind.Refused && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText == before && world.Mutations == 0, "Session pad detach refused without history");
-        Assert(session.Bind(Pad, AtLoc(186.9477)).Applied && Entry(world, pad) == "Sj7c|a|186.9477" && Mesh(world, pad) == Rebound && pad.Position[0] == 20, "Session rebind regenerates mesh");
-        var item = Only(session);
-        Assert((string)item["target"]["structure"] == "crossing-pad-v1" && (double)item["relationships"]["trackMarker"]["distance"] == 186.9477 && item["placement"] == null && session.MinimumPatcherVersion == "0.5.0", "File stores pad binding and version");
-        Assert(session.Bind(Pad, AtLoc(8, "Nnew")).Applied && Mesh(world, pad) == "Nnew|a|8@1020", "Replacement regenerates");
-        mapEditor.Undo(); Assert(Entry(world, pad) == "Sj7c|a|186.9477" && Mesh(world, pad) == Rebound, "Undo restores prior binding");
-        mapEditor.Undo(); Assert(Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == Baseline && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Undo restores native binding");
-        mapEditor.Redo(); mapEditor.Redo(); Assert(Entry(world, pad) == "Nnew|a|8" && Mesh(world, pad) == "Nnew|a|8@1020", "Redo reapplies both rebindings");
+        Assert(session.Bind(Pad, AtLoc(8, "Nnew")).Applied && Mesh(world, pad) == "Nnew|a|8@1020", "Session rebind regenerates mesh");
         Assert(session.Edit(Pad, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && Mesh(world, pad) == "Nnew|a|8@1030" && Entry(world, pad) == "Nnew|a|8", "Placement edit keeps binding");
         Assert(session.Bind(Pad, null).Applied && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == "Sj7c|a|185.9477@1030", "Clear binding restores native binding");
-        mapEditor.Undo(); Assert(Mesh(world, pad) == "Nnew|a|8@1030", "Undo restores cleared binding");
-        Assert(session.Remove(Pad).Applied && Entry(world, pad) == "Sj7c|a|185.9477" && pad.Position[0] == 20 && Mesh(world, pad) == Baseline, "Remove restores underlying state");
-        mapEditor.Undo(); Assert(Entry(world, pad) == "Nnew|a|8" && Mesh(world, pad) == "Nnew|a|8@1030" && Mesh(world, rear) == "Sj7c|a|210@1045" && Entry(world, rear) == "Sj7c|a|210", "Undo restores removal while rear stays untouched");
-        (world, pad, rear, session, mapEditor, _) = Session(); before = session.ScenePatchFileText; world.FailGenerate = true;
-        var failed = session.Bind(Pad, AtLoc(186.9477));
-        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Mesh(world, pad) == Baseline && Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before && mapEditor.UndoGroups.Count == 0, "Failed session rebind restores state");
-        world.StaleCulling = true; failed = session.Bind(Pad, AtLoc(186.9477));
-        Assert(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup, "Incomplete session cleanup reported");
-        world.StaleCulling = false; Assert(session.Bind(Pad, AtLoc(187)).Failure == FailureKind.Blocked, "Unverified pad blocks edit");
-        world.Generate(pad); Assert(session.Recheck(Pad).Applied && session.Bind(Pad, AtLoc(187)).Applied && Mesh(world, pad) == "Sj7c|a|187@1020", "Recheck unblocks pad");
-    }
-
-    static void SaveAndReloadReproduceThePadOnce() {
-        var (world, _, rear, session, mapEditor, store) = Session();
-        session.Bind(Pad, AtLoc(186.9477)); session.Bind(Rear, AtLoc(3.5, "Nnew", "b"));
-        Assert(Entry(world, rear) == "Nnew|a|116.5" && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save records end-a location and version dependency");
-        var (fresh, freshPad, freshRear, freshScene) = Setup(); var engine = new PatchEngine(freshScene);
-        Assert(engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Mesh(fresh, freshPad) == Rebound && Mesh(fresh, freshRear) == "Nnew|a|116.5@1045", "Reload reproduces bindings and meshes");
-        var generations = fresh.Generations; engine.Apply(store.Patch);
-        Assert(fresh.Generations == generations && Entry(fresh, freshPad) == "Sj7c|a|186.9477" && fresh.Buckets.Values.Sum(b => b.Count) == 2, "Repeat load does not duplicate");
-        var (w2, p2, _, reopened, _, _) = Session(store.Patch);
-        Assert(reopened.Blocked == null && reopened.Bind(Pad, AtLoc(185.9477)).Applied && Mesh(w2, p2) == Baseline, "Reopened session edits saved file");
+        mapEditor.Undo(); Assert(Mesh(world, pad) == "Nnew|a|8@1030" && Mesh(world, rear) == "Sj7c|a|210@1045", "Undo restores cleared binding without touching rear");
     }
 
     static void CullingTogglesKeepTheInspectedPadFresh() {

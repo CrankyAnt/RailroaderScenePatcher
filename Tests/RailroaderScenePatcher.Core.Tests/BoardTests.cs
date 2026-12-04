@@ -124,8 +124,6 @@ static class BoardTests {
         TargetResolutionAndMapContext();
         RepeatAndOrderDoNotAccumulate();
         ActivityReleasesAndRestoresRegistrations();
-        FailedMutationRestoresBoardAndRegistrations();
-        UnverifiedRestorationGuardsRetry();
         TerrainOutputFollowsTheEdit();
         WindowWaitsForEditedTerrain();
         TerrainWriteFailureIsReportedAndRetryable();
@@ -145,8 +143,6 @@ static class BoardTests {
             var (world, board, boards, _) = Setup();
             Assert(world.Facts(board).FlattensHeight && boards.Refusal(board) == null, "Flattening board is not refused");
             PlacementMovesBoardAndItsRegistrations();
-            FailedMutationRestoresBoardAndRegistrations();
-            UnverifiedRestorationGuardsRetry();
             TerrainOutputFollowsTheEdit();
             ModdedBoardFollowsHistoryAndRemoval();
             SaveRaisesMinimumForPatternBoards();
@@ -276,21 +272,6 @@ static class BoardTests {
         Assert(engine.Apply(Doc(Mod("hide", active: false)), "author/pack").Outcomes["hide"].Applied && !board.Active && board.Sphere == null && board.Keys.Count == 0 && world.Registrations == 0, "Disable releases sphere and mask");
         Assert(new PatchEngine(boards).Apply(Doc(Mod("hide", Moved, active: false)), "author/pack").Outcomes["hide"].Applied && Near(board.Position, Moved) && world.Registrations == 0, "Disabled board moves without registering");
         Assert(new PatchEngine(boards).Apply(Doc(Mod("show", active: true)), "author/pack").Outcomes["show"].Applied && Consistent(world, board) && world.Registrations == 1, "Enable registers once at current placement");
-    }
-    static void FailedMutationRestoresBoardAndRegistrations() {
-        var (world, board, _, engine) = Setup();
-        var original = (double[])board.Position.Clone();
-        world.FailRebuildCount = 1;
-        var outcome = engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"];
-        Assert(!outcome.Applied && (outcome.Failure == FailureKind.Restored || outcome.Failure == FailureKind.AwaitingOutput) && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1,
-            "Failed mutation restores placement and registrations: " + outcome.Failure + " / " + outcome.Error);
-    }
-    static void UnverifiedRestorationGuardsRetry() {
-        var (world, _, _, engine) = Setup();
-        world.FailRebuild = true;
-        Assert(engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"].Failure == FailureKind.IncompleteCleanup, "Unverified restoration reports incomplete cleanup");
-        world.FailRebuild = false;
-        Assert(engine.Apply(Doc(Mod("again", Moved)), "author/pack").Outcomes["again"].Failure == FailureKind.Blocked, "Retry on same board is blocked until cleanup is verified");
     }
     static void TerrainOutputFollowsTheEdit() {
         var (world, board, boards, engine) = Setup();

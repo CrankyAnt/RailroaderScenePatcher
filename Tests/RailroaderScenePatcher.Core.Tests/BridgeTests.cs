@@ -64,7 +64,6 @@ static class BridgeTests {
     public static void Run() {
         GroundMaskTests.HeldMaskFollowsItsHolder("Bridge", masks => { var (world, bridge, _) = Setup(); return (bridge, new BridgeScene(world, Capability.Unchecked, masks)); }, Doc(Bridge("move-bridge", 1300)));
         FixedPlacement();
-        MapMismatchRejectsBeforeResolution();
         TargetResolutionIsExact();
         DependenciesRunAcrossCapabilitiesRegardlessOfOrder();
         RepeatedApplicationConverges();
@@ -73,12 +72,6 @@ static class BridgeTests {
         FailureAfterMutationRestoresPlacementAndColliders();
         UnverifiedCleanupBlocksRetry();
         IncompatibleBridgeCapabilityIsIsolated();
-        EditingUndoRedoAndRemovalRestoreBridge();
-    }
-    static void MapMismatchRejectsBeforeResolution() {
-        var (world, bridge, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(DocFor("other-map", Bridge("place-ela-bridge")));
-        Assert(result.Error != null && result.Outcomes.Count == 0 && world.Mutations == 0 && bridge.Position[0] == 50, "A scene patch file for another map is rejected without touching the bridge");
     }
     static void TargetResolutionIsExact() {
         var (world, _, scene) = Setup();
@@ -149,17 +142,15 @@ static class BridgeTests {
         }
     }
     static void UnverifiedCleanupBlocksRetry() {
-        foreach (var inject in new Action<FakeBridgeWorld>[] { w => { w.DesyncOnPlacement = true; w.KeepDesync = true; }, w => w.MoveTrestleOnPlacement = true }) {
-            var (world, _, scene) = Setup();
-            inject(world);
-            var engine = new PatchEngine(scene);
-            var outcome = engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete bridge cleanup is reported: " + outcome.Failure);
-            world.DesyncOnPlacement = world.KeepDesync = world.MoveTrestleOnPlacement = false;
-            var mutations = world.Mutations;
-            var retry = engine.Apply(Doc(Bridge("another-edit", 1060))).Outcomes["another-edit"];
-            Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Another operation on the unverified bridge is blocked");
-        }
+        var (world, _, scene) = Setup();
+        world.MoveTrestleOnPlacement = true;
+        var engine = new PatchEngine(scene);
+        var outcome = engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Moved separate trestle reports incomplete cleanup: " + outcome.Failure);
+        world.MoveTrestleOnPlacement = false;
+        var mutations = world.Mutations;
+        var retry = engine.Apply(Doc(Bridge("another-edit", 1060))).Outcomes["another-edit"];
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Retry on unverified bridge is blocked");
     }
     static void IncompatibleBridgeCapabilityIsIsolated() {
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
@@ -171,30 +162,6 @@ static class BridgeTests {
         Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.Refused && result.Outcomes["bridge"].Error.Contains("RendererCuller.RequestUpdateCullingPosition is missing"),
             "The bridge operation reports the incompatible capability: " + result.Outcomes["bridge"].Error);
         Assert(new SceneCapabilities(() => new[] { "map" }).Capability == Capability.Incompatible, "Without any capability nothing can be placed");
-    }
-    static void EditingUndoRedoAndRemovalRestoreBridge() {
-        var (world, bridge, scene) = Setup();
-        var offsets = Offsets(bridge);
-        var store = new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
-        var identity = new TargetIdentity("BushnellWhittier-MapManager", BridgePath, "Helpers.Culling.RendererCuller", BridgeScene.Structure);
-        var moved = new Placement(new[] { 1055.0, 5, 7 }, Turned);
-        Assert(session.Edit(identity, moved, null).Applied && bridge.Position[0] == 55 && Offsets(bridge).SequenceEqual(offsets), "A scene patch editing bridge placement moves the root with its colliders");
-        var item = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
-        Assert((string)item["target"]["structure"] == BridgeScene.Structure && item["placement"] != null && item["active"] == null, "The scene patch file records bridge placement, not a binding or activity");
-        Assert(session.MinimumPatcherVersion == "0.5.0", "A bridge modification requires the common delivery minimum");
-        Assert(session.Edit(identity, null, false).Applied && !bridge.Active, "A scene patch editing disable deactivates the bridge");
-        mapEditor.Undo(); Assert(bridge.Active && bridge.Position[0] == 55, "Undo re-enables the moved bridge");
-        mapEditor.Undo(); Assert(bridge.Position.SequenceEqual(new[] { 50.0, 5, 7 }) && bridge.Rotation[3] == 1 && Offsets(bridge).SequenceEqual(offsets), "Undo restores the prior bridge placement and colliders");
-        mapEditor.Redo(); Assert(bridge.Position[0] == 55, "Redo reapplies the bridge placement");
-        Assert(session.Remove(identity).Applied && bridge.Position[0] == 50 && bridge.Active && Offsets(bridge).SequenceEqual(offsets), "Removal returns the bridge to its effective underlying state");
-        Assert(world.TrestlePosition.SequenceEqual(new[] { 60.0, 4, 7 }), "No scene patch editing route moves the separate trestle");
-        Assert(mapEditor.Save() == null && !store.Info.Contains("crankyant/scene-patcher"), "Save after removal writes no dependency for an empty scene patch file");
-        mapEditor.Undo(); Assert(bridge.Position[0] == 55, "Undo of the removal restores this mod's bridge placement");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises the dependency to the bridge capability version: " + store.Info);
-        var fresh = new FakeBridge(); var replay = new FakeBridgeWorld(); replay.Objects[BridgePath] = new List<object> { fresh };
-        var reload = new PatchEngine(new BridgeScene(replay, Capability.Unchecked)).Apply(store.Patch);
-        Assert(reload.Outcomes.Values.Single().Applied && fresh.Position[0] == 55 && fresh.Colliders.Count == 2, "A reloaded world reproduces the saved bridge placement without duplicated colliders");
     }
     static void FixedPlacement() {
         var (world, bridge, scene) = Setup();
