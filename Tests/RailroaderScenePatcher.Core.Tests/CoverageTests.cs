@@ -169,6 +169,8 @@ static partial class CoverageTests {
         InspectionChangesNoObjectPatchDataOrHistory();
         CoverageDistancesReadToThreeDecimals();
         RunForm();
+        RunAdditions();
+        RunRetained();
         Console.WriteLine("PASS: crossing coverage omission, explicit selection, detachment, retention, refusal, restoration and scene patch editing");
     }
     static void RolePickerOffersTheOtherRoles() {

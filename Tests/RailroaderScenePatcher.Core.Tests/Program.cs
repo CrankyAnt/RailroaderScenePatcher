@@ -177,7 +177,7 @@ static class LocalWorldTests {
         Assert(hostScene.MutationCalls == 1 && clientScene.MutationCalls == 1, "No peer mutates another peer's scene");
     }
 }
-class Program {
+static class CoreEngineTests {
     static void AssertWriteProtected(string json) {
         var scenePatchFile = ScenePatchFile.Load(json);
         try { scenePatchFile.Write(); throw new Exception("Protected scene patch file was writable"); }
@@ -192,26 +192,7 @@ class Program {
         Assert(box.Position.SequenceEqual(new[] { 7.0, 8.0, 9.0 }) && box.Rotation.SequenceEqual(new[] { 1.0, 0.0, 0.0, 0.0 }), scenario + ": complete original placement retained");
     }
     static string Item(string id, string path, string deps = "[]", string extra = "") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + extra + "}";
-    static int Main(string[] args) {
-        try {
-            return RunTests(args);
-        } catch (Exception e) {
-            var failure = e is System.Reflection.TargetInvocationException invocation ? invocation.InnerException ?? invocation : e;
-            var test = args.Length == 2 && args[0] == "--suite" ? args[1] : "Core tests";
-            Console.Error.WriteLine("FAIL: " + test + ": " + failure);
-            return 1;
-        }
-    }
-    static int RunTests(string[] args) {
-        if (args.Length != 0) {
-            if (args.Length != 2 || args[0] != "--suite" || !args[1].EndsWith("Tests", StringComparison.Ordinal)) return 2;
-            var suite = typeof(Program).Assembly.GetType(args[1], false);
-            var run = suite?.GetMethod("Run", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-            if (run == null || run.GetParameters().Length != 0) return 2;
-            run.Invoke(null, null);
-            Console.WriteLine("PASS: " + args[1]);
-            return 0;
-        }
+    public static void Run() {
         var doc = ScenePatchFile.Load(Doc("")); Assert(doc.CanWrite, "Valid scene patch file must be writable");
         Assert(!ScenePatchFile.Load(Doc("\"\":{}")).CanWrite, "Unidentifiable modifications must protect the scene patch file");
         var scene = new Scene(); var box = new Box(); scene.Objects["p"] = new List<object> { box };
@@ -295,83 +276,38 @@ class Program {
         Assert(!traces.Any(t => (string)t["stage"] == "mutation" && (string)t["id"] == "missing-target"), "Trace does not report mutation for a missing or previously failed identity");
         Assert(traces.Count(t => (string)t["stage"] == "mutation" && (string)t["id"] == "independent") == 2, "Independent valid operation remains observable on both dispatches");
         Assert(traces.All(t => t["engineRuntimeId"] != null), "Each trace names its engine for the attempt summary");
-        LogModeTests.Run();
-        PadDistanceTests.Run();
-        PadBindingWindowTests.Run();
-        ShapeTests.Run();
-        PatchEditingTests.Run();
-        ReloadDecisionTests.Run();
-        FileVersionTests.Run();
-        FileImportTests.Run();
-        NativeDirtyTests.Run();
-        ReceiptFeedbackTests.Run();
-        ReceiptPriorityTests.Run();
-        ReloadRequestTests.Run();
-        ExitPromptTests.Run();
-        RecoveryTests.Run();
-        CanonicalSaveTests.Run();
-        SnapTests.Run();
-        GizmoTests.Run();
-        GizmoRefusalTests.Run();
-        InspectionTests.Run();
-        StarterPlacementTests.Run();
-        StarterTrackLocationTests.Run();
-        StarterWreckTests.Run();
-        GuidedTaskTests.Run();
-        CommandBandTests.Run();
-        EnteredEditValuesTests.Run();
-        BridgeTests.Run();
-        SceneObjectTests.Run();
-        SceneObjectCategoryTests.Run();
-        SceneClassificationTests.Run();
-        ChildObjectTests.Run();
-        CrossbuckTests.Run();
-        SharedPathTargetTests.Run();
-        SupportedEditsTests.Run();
-        LakeSurfaceTests.Run();
-        StationMapIconTests.Run();
-        ModObjectTests.Run();
-        ModObjectMarkerTests.Run();
-        ModObjectCrossingTests.Run();
-        ModObjectSourceTests.Run();
-        DuplicateTests.Run();
-        GroundMaskTests.Run();
-        SpawnPointTests.Run();
-        SpawnPointCopyTests.Run();
-        RailBridgeTests.Run();
-        RoadBridgeTests.Run();
-        ConstructionSegmentTests.Run();
-        DeferredRestoreTests.Run();
-        PartCullingTests.Run();
-        ExistingEquipmentTests.Run();
-        CrossingSetupTests.Run();
-        CrossingObjectMoveTests.Run();
-        MarkerGroupTests.Run();
-        SelectionTests.Run();
-        ComplexTests.Run();
-        BoardTests.Run();
-        CompositionTests.Run();
-        BindingTests.Run();
-        CrossingPadTests.Run();
-        MilepostTests.Run();
-        DuplicateMarkerIdTests.Run();
-        ReplacementMarkerIdTests.Run();
-        DiagnosticTests.Run();
-        MultipleModTests.Run();
-        TrackFollowingTests.Run();
-        GroupActivityTests.Run();
-        GameSwitchTests.Run();
-        CoverageTests.Run();
-        CoverageTests.RunAdditions();
-        DetectionCheckTests.Run();
-        LocalWorldTests.Run();
-        RetainedWorldTests.Run();
-        CoverageTests.RunRetained();
-        SubscriptionTests.Run();
-        CrossingJoinTests.Run();
-        FailureRecoveryTests.Run();
-        FamilyLifecycleContractTests.Run();
-        FaultInjectionTests.Run();
-        Console.WriteLine("PASS: complete scene patch file behavior"); return 0;
+    }
+}
+
+class Program {
+    static System.Reflection.MethodInfo SuiteMethod(Type t) {
+        var run = t.GetMethod("Run", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        return run != null && run.GetParameters().Length == 0 && run.ReturnType == typeof(void) ? run : null;
+    }
+    static int Main(string[] args) {
+        var suites = typeof(Program).Assembly.GetTypes()
+            .Where(t => t.IsClass && t.Name.EndsWith("Tests", StringComparison.Ordinal))
+            .Select(t => (Type: t, Run: SuiteMethod(t)))
+            .Where(x => x.Run != null)
+            .OrderBy(x => x.Type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        if (args.Length != 0) {
+            if (args.Length != 2 || args[0] != "--suite") return 2;
+            var selected = suites.FirstOrDefault(s => s.Type.FullName == args[1] || s.Type.Name == args[1]);
+            if (selected.Run == null) return 2;
+            suites = new[] { selected };
+        }
+        var failed = new List<string>();
+        foreach (var (type, run) in suites) {
+            try { run.Invoke(null, null); Console.WriteLine("PASS: " + type.FullName); }
+            catch (Exception e) {
+                var inner = e is System.Reflection.TargetInvocationException ti ? ti.InnerException ?? ti : e;
+                Console.Error.WriteLine("FAIL: " + type.FullName + ": " + inner);
+                failed.Add(type.FullName);
+            }
+        }
+        if (failed.Count == 0) { Console.WriteLine("PASS: " + suites.Length + " suites"); return 0; }
+        Console.Error.WriteLine("FAIL: " + failed.Count + "/" + suites.Length + " suites failed: " + String.Join(", ", failed));
+        return 1;
     }
 }
