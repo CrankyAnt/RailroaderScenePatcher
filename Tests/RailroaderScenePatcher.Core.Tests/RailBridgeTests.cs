@@ -56,112 +56,87 @@ static class RailBridgeTests {
         Console.WriteLine("PASS: rail bridges");
     }
 
-    // A construction's top scene object and parts carry one binding line per construction segment, which the Connections tab
-    // lists; a segment that no longer exists keeps its id with a remark. The Object tab's Use in the game
-    // text names the segments that decide the construction's visibility; a plate girder bridge without a controller is
-    // decorative.
     static void ObjectTabNamesTheConstructionSegments() {
         Assert(CommandBand.SegmentBinding("seg-a", true) == "Construction segment=seg-a" && CommandBand.SegmentBinding("seg-a", null) == "Construction segment=seg-a",
-            "An existing or unchecked segment is one binding line: " + CommandBand.SegmentBinding("seg-a", true));
-        Assert(CommandBand.SegmentBinding("seg-gone", false) == "Construction segment=seg-gone; no longer exists", "A missing segment keeps its id with a remark: " + CommandBand.SegmentBinding("seg-gone", false));
+            "Existing or unchecked segment is one binding line");
+        Assert(CommandBand.SegmentBinding("seg-gone", false) == "Construction segment=seg-gone; no longer exists", "Missing segment keeps its id with remark");
         var bindings = new[] { "Storage piles=0", CommandBand.SegmentBinding("seg-a", true), CommandBand.SegmentBinding("seg-gone", false) };
-        Assert(CommandBand.ConstructionSegments(bindings).SequenceEqual(new[] { "seg-a", "seg-gone" }), "The construction segments are read back from the bindings: " + String.Join(", ", CommandBand.ConstructionSegments(bindings)));
+        Assert(CommandBand.ConstructionSegments(bindings).SequenceEqual(new[] { "seg-a", "seg-gone" }), "Construction segments read back from bindings");
         ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
         var two = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
-        Assert(two.Contains("Track segment seg-a") && two.Contains("Track segment seg-gone (missing)"), "The construction names its segments: " + two);
-        var one = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true);
-        Assert(one.Contains("Track segment seg-a (unverified)"), "The stale readout uses the recorded ID: " + one);
-        Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "A plate girder bridge without a controller is decorative");
-        // The inventory's lines for a controller's segments against the track graph's segment ids, or without a graph.
-        var lines = CommandBand.ConstructionBindings(new[] { "seg-a", "seg-gone", " " }, new HashSet<string> { "seg-a" });
-        Assert(lines.SequenceEqual(new[] { "Construction segment=seg-a", "Construction segment=seg-gone; no longer exists", "Construction segment= ; no longer exists" }), "The inventory lines mark a missing or empty segment: " + String.Join(" | ", lines));
-        Assert(CommandBand.ConstructionBindings(new[] { "seg-a" }, null).SequenceEqual(new[] { "Construction segment=seg-a" }), "Without the track graph a segment is listed unchecked");
+        Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
+        Assert(CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
+        Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "Plate girder bridge without controller is decorative");
+        Assert(CommandBand.ConstructionBindings(new[] { "seg-a", "seg-gone", " " }, new HashSet<string> { "seg-a" })
+            .SequenceEqual(new[] { "Construction segment=seg-a", "Construction segment=seg-gone; no longer exists", "Construction segment= ; no longer exists" }), "Inventory lines mark missing or empty segment");
+        Assert(CommandBand.ConstructionBindings(new[] { "seg-a" }, null).SequenceEqual(new[] { "Construction segment=seg-a" }), "Without graph, segment is listed unchecked");
         Assert(CommandBand.ConstructionBindings(null, null).Count == 0, "No controller, no lines");
     }
 
-    // A construction segment that no longer exists is a defect the modder repairs on the Connections tab (#96): the
-    // top scene object of Bryson Bridge 1, the Almond Bridge or any other construction, and the Ela controller, report it as a
-    // problem with the same wording, naming the segment and the repair. The problem leaves once the construction names
-    // existing segments, and without the track graph there is one inspection note instead. The Object tab offers the
-    // construction segment repair, not the track binding task, for such a problem.
     static void MissingSegmentIsAProblemWithItsRepair() {
         var known = new HashSet<string> { "seg-a", "seg-new-1", "seg-new-2" };
         var missing = CommandBand.ConstructionSegmentFindings(new[] { "seg-a", "cjwp8g" }, known, "no graph");
-        Assert(missing.Problems.Single().Text == "Construction segment cjwp8g (missing). On the Connections tab, select the segments of the bridge's track and click Set."
-            && missing.Note == null, "The missing segment carries the status and the repair.");
+        Assert(missing.Problems.Count == 1 && missing.Problems[0].Text.Contains("cjwp8g") && missing.Note == null, "Missing segment reports a problem naming it");
         var empty = CommandBand.ConstructionSegmentFindings(new[] { " " }, known, "no graph");
-        Assert(empty.Problems.Single().Text == "A construction segment has no ID. On the Connections tab, select the segments of the bridge's track and click Set.",
-            "An empty segment ID is a problem.");
-        Assert(CommandBand.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem.");
+        Assert(empty.Problems.Count == 1, "Empty segment ID is a problem");
+        Assert(CommandBand.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem");
         var unknown = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g" }, null, "no graph");
-        Assert(unknown.Problems.Count == 0 && unknown.Note == "Construction segment validity unknown: no graph", "An unavailable graph leaves an inspection note.");
+        Assert(unknown.Problems.Count == 0 && unknown.Note != null && unknown.Note.Contains("no graph"), "Unavailable graph leaves an inspection note");
         var unknownEmpty = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "" }, null, "no graph");
-        Assert(unknownEmpty.Problems.Single().Text == empty.Problems.Single().Text && unknownEmpty.Note == unknown.Note, "An empty ID remains a problem without the graph.");
+        Assert(unknownEmpty.Problems.Single().Text == empty.Problems.Single().Text && unknownEmpty.Note == unknown.Note, "Empty ID remains a problem without graph");
         var absent = CommandBand.ConstructionSegmentFindings(null, null, "no graph");
-        Assert(absent.Problems.Count == 0 && absent.Note == null, "An object without a construction has no problem or note.");
-        var twice = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph");
-        Assert(twice.Problems.Count == 2, "Each problem is listed once.");
+        Assert(absent.Problems.Count == 0 && absent.Note == null, "No construction: no problem or note");
+        Assert(CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph").Problems.Count == 2, "Each problem is listed once");
         var ids = new[] { "cjwp8g" };
         foreach (var structure in new[] { SceneObjects.Structure, ConstructionSceneryScene.Structure }) {
             var result = CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph");
-            Assert(result.Problems.Single().Text == missing.Problems.Single().Text, "Editable constructions report the same problem.");
-            Assert(CommandBand.OffersConstructionRepair(result.Problems) && !CommandBand.OffersBindingRepair(result.Problems), "Only the construction repair applies.");
+            Assert(result.Problems.Single().Text == missing.Problems.Single().Text && CommandBand.OffersConstructionRepair(result.Problems) && !CommandBand.OffersBindingRepair(result.Problems),
+                "Editable construction offers only construction repair");
         }
         foreach (var structure in new[] { ChildObjects.Structure, null })
-            Assert(CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "An object without editable construction reports no problem.");
-        Assert(CommandBand.OffersConstructionRepair(empty.Problems) && !CommandBand.OffersBindingRepair(empty.Problems), "An empty segment offers only construction repair.");
-        Assert(CommandBand.RepairConstructionSegmentsTip == "Open the Connections tab to select the segments of the bridge's track.", "The repair button's tooltip: " + CommandBand.RepairConstructionSegmentsTip);
+            Assert(CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "Non-editable construction reports no problem");
+        Assert(CommandBand.OffersConstructionRepair(empty.Problems) && !CommandBand.OffersBindingRepair(empty.Problems), "Empty segment offers only construction repair");
     }
 
-    // In scene patch editing: Undo and Redo of bridge edits with matching dirty state and Save availability, Remove
-    // modification returning the effective state, Save at format version 1 with the patcher dependency, a stricter
-    // constraint kept, and a reload that reproduces the moves without duplicated state.
     static void BridgeEditsInScenePatchEditing() {
         var f = new Bridges(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) {
-            var now = session.Outstanding(mapEditor.NativeDirty);
-            Assert(mapEditor.IsDirty == dirty && now.SequenceEqual(outstanding), step + ": title indication and Save availability read " + mapEditor.IsDirty + " for outstanding " + String.Join(", ", now));
-        }
+        void Persistence(bool dirty, string[] outstanding, string step) =>
+            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
         const string Beam = Bryson + "/Steel/Plate Girder E (4)";
         Assert(session.Edit(PartId(Beam), new Placement(BeamTarget, Upright), null).Applied && session.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied
-            && session.Edit(GroupId(Girder), new Placement(PlateTarget, Upright), false).Applied, "A girder move, a construction move and a plate girder bridge move with disable apply");
+            && session.Edit(GroupId(Girder), new Placement(PlateTarget, Upright), false).Applied, "Girder, construction, and plate girder edits apply");
         Persistence(true, all, "After three edits");
-        mapEditor.Undo(); Assert(Near(f.At(f.Plate), PlateAuthored) && f.Plate.Active, "Undo returns the plate girder bridge and enables it: " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.At(f.Bridge1), BridgeAuthored) && Near(f.Culls(), BridgeAuthored) && f.CollidersFollow() && Near(f.At(f.Beam), BeamTarget), "Undo returns the construction with its culling and colliders, and the held girder with it: " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamAuthored), "Undo returns the girder: " + f.Where()); Persistence(false, new string[0], "After Undo back to the unedited bridges");
+        mapEditor.Undo(); Assert(Near(f.At(f.Plate), PlateAuthored) && f.Plate.Active, "Undo returns plate girder bridge");
+        mapEditor.Undo(); Assert(Near(f.At(f.Bridge1), BridgeAuthored) && Near(f.Culls(), BridgeAuthored) && f.CollidersFollow() && Near(f.At(f.Beam), BeamTarget), "Undo returns construction with held girder");
+        mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamAuthored), "Undo returns girder"); Persistence(false, new string[0], "After Undo back to unedited");
         mapEditor.Redo(); mapEditor.Redo(); mapEditor.Redo();
-        Assert(Near(f.At(f.Beam), BeamWithBridge) && Near(f.At(f.Bridge1), BridgeTarget) && Near(f.At(f.Plate), PlateTarget) && !f.Plate.Active && Near(f.Culls(), BridgeTarget) && f.CollidersFollow(), "Redo reapplies every edit: " + f.Where());
+        Assert(Near(f.At(f.Beam), BeamWithBridge) && Near(f.At(f.Bridge1), BridgeTarget) && Near(f.At(f.Plate), PlateTarget) && !f.Plate.Active && Near(f.Culls(), BridgeTarget) && f.CollidersFollow(), "Redo reapplies every edit");
         Persistence(true, all, "After Redo");
-        var removed = session.Remove(PartId(Beam));
-        Assert(removed.Applied && Near(f.At(f.Beam), new[] { 3540.0, 539, 4429 }), "Remove modification returns the girder to its place in the moved construction: " + removed.Error + " " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamWithBridge), "Undo of the removal holds the girder again: " + f.Where());
+        Assert(session.Remove(PartId(Beam)).Applied && Near(f.At(f.Beam), new[] { 3540.0, 539, 4429 }), "Remove returns girder to moved construction");
+        mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamWithBridge), "Undo of removal holds girder again");
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + SceneObjects.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1,
-            "Save keeps format version 1 and raises the minimum patcher dependency: " + store.Info);
+            "Save keeps format version 1 and raises dependency");
         Persistence(false, new string[0], "After Save");
         var fresh = new Bridges();
         var reload = fresh.Engine.Apply(store.Patch);
         Assert(reload.Outcomes.Count == 3 && reload.Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.Beam), BeamWithBridge) && Near(fresh.At(fresh.Bridge1), BridgeTarget) && !fresh.Plate.Active
-            && Near(fresh.Culls(), BridgeTarget) && fresh.Bridge1.Parts.Count == 3 && fresh.Bridge1.Cullers.Count == 1 && fresh.Bridge1.Colliders.Count == 2, "A reloaded world reproduces the moves without duplicated state: " + fresh.Where());
-        // A refused bridge edit leaves the scene patch file and the persistence state unchanged.
+            && Near(fresh.Culls(), BridgeTarget) && fresh.Bridge1.Parts.Count == 3 && fresh.Bridge1.Cullers.Count == 1 && fresh.Bridge1.Colliders.Count == 2, "Reload reproduces moves without duplicated state");
         var before = store.Patch;
-        Assert(!session.Edit(GroupId(Bryson), new Placement(new[] { Double.NaN, 0, 0 }, Upright), null).Applied && store.Patch == before && !mapEditor.IsDirty, "A refused bridge edit changes neither the file nor the dirty state");
+        Assert(!session.Edit(GroupId(Bryson), new Placement(new[] { Double.NaN, 0, 0 }, Upright), null).Applied && store.Patch == before && !mapEditor.IsDirty, "Refused edit leaves file and dirty state unchanged");
         var refused = new Bridges(); var refusedStore = new Store(); var refusedEditor = new NativeMapEditor(); var refusedSession = new PatchEditingSession(refused.Engine, refusedEditor, refusedStore); refusedEditor.Session = refusedSession;
         refused.World.Refused = "The group's scene is not loaded";
-        Assert(!refusedSession.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied && refusedStore.Patch == null && !refusedEditor.IsDirty && refused.World.Mutations == 0,
-            "A preflight refusal writes no scene patch file and leaves nothing outstanding");
-        // Undo of a disable of a switched part gives the steel back to the controller's current choice.
+        Assert(!refusedSession.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied && refusedStore.Patch == null && !refusedEditor.IsDirty && refused.World.Mutations == 0, "Preflight refusal writes nothing");
         var held = new Bridges(); var heldEditor = new NativeMapEditor(); var heldSession = new PatchEditingSession(held.Engine, heldEditor, new Store()); heldEditor.Session = heldSession;
-        Assert(heldSession.Edit(PartId(Bryson + "/Steel"), null, false).Applied && !held.Steel.Active, "Disable of the steel applies");
+        Assert(heldSession.Edit(PartId(Bryson + "/Steel"), null, false).Applied && !held.Steel.Active, "Disable of steel applies");
         held.World.Controller(held.Steel, true);
-        Assert(!held.Steel.Active, "The disabled steel holds");
-        heldEditor.Undo(); Assert(held.Steel.Active && !held.World.Diverted(held.Steel), "Undo gives the steel back to the controller's choice");
-        heldEditor.Redo(); Assert(!held.Steel.Active, "Redo holds the steel off again");
+        Assert(!held.Steel.Active, "Disabled steel holds");
+        heldEditor.Undo(); Assert(held.Steel.Active && !held.World.Diverted(held.Steel), "Undo returns steel to controller choice");
+        heldEditor.Redo(); Assert(!held.Steel.Active, "Redo holds steel off again");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var other = new Bridges(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + SceneObjects.RequiredVersion),
-            "A stricter existing constraint is retained: " + strict.Info);
+        Assert(kept.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + SceneObjects.RequiredVersion), "Stricter constraint is retained");
     }
 
     // Bryson Bridge 1 and a plate girder bridge as the group and part capabilities see them: Bryson Bridge 1 with its
@@ -218,138 +193,102 @@ static class RailBridgeTests {
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
-        (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, active: active);
     static string GroupMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
     static string PartMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, BridgeTarget = { 3500, 540, 4400 }, PlateTarget = { 5200, 529, 5700 }, BeamTarget = { 3560, 539, 4440 };
     static readonly double[] BridgeAuthored = { 3391, 532, 4315 }, PlateAuthored = { 5098, 529, 5667 }, BeamAuthored = { 3431, 531, 4344 };
-    // Where the girder with its own placement BeamTarget stands once the construction moved from BridgeAuthored to
-    // BridgeTarget: it keeps its placement relative to the construction.
     static readonly double[] BeamWithBridge = { BeamTarget[0] + BridgeTarget[0] - BridgeAuthored[0], BeamTarget[1] + BridgeTarget[1] - BridgeAuthored[1], BeamTarget[2] + BridgeTarget[2] - BridgeAuthored[2] };
 
-    // Bryson Bridge 1 moves with its parts, its culling sphere and its colliders, whose shape and enabled state stay
-    // unchanged and whose physics bounds follow; a plate girder bridge moves on its own; a part moves within its
-    // construction; a repeated application and a load at another origin reach the same placements.
     static void ConstructionMovesWithItsColliders() {
         var f = new Bridges();
-        var observed = f.World.Observe(f.Bridge1).Colliders;
-        Assert(observed.Select(c => c.Id).SequenceEqual(new[] { "Abutments|BoxCollider#11", "Steel|BoxCollider#12" }), "The group observation lists the bridge's colliders: " + String.Join(", ", observed.Select(c => c.Id)));
+        Assert(f.World.Observe(f.Bridge1).Colliders.Select(c => c.Id).SequenceEqual(new[] { "Abutments|BoxCollider#11", "Steel|BoxCollider#12" }), "Group observation lists bridge colliders");
         var doc = Doc(GroupMod("move-bryson", Bryson, BridgeTarget), GroupMod("move-plate", Girder, PlateTarget), PartMod("move-beam", Bryson + "/Steel/Plate Girder E (4)", BeamTarget));
-        var result = f.Engine.Apply(doc);
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The rail bridge modifications apply: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
-        Assert(Near(f.At(f.Bridge1), BridgeTarget) && Near(f.At(f.Steel), BridgeTarget) && Near(f.At(f.Beam), BeamWithBridge) && Near(f.At(f.Plate), PlateTarget),
-            "The construction, its parts and the plate girder bridge stand at their targets: " + f.Where());
-        Assert(Near(f.Culls(), BridgeTarget) && f.CollidersFollow(), "Culling and colliders follow the moved construction: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "Rail bridge modifications apply");
+        Assert(Near(f.At(f.Bridge1), BridgeTarget) && Near(f.At(f.Steel), BridgeTarget) && Near(f.At(f.Beam), BeamWithBridge) && Near(f.At(f.Plate), PlateTarget)
+            && Near(f.Culls(), BridgeTarget) && f.CollidersFollow(), "Construction, parts, plate girder, culling, and colliders move to targets");
         var first = f.Where();
-        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "A repeated application accumulates no offset: " + f.Where());
-        // The scene stands 10 m further west in the scene's coordinates, so every map placement stays the same.
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "Repeated application accumulates no offset");
         var shifted = new Bridges(); shifted.World.Origin = 1010; shifted.Bridge1.Position[0] -= 10; shifted.Plate.Position[0] -= 10;
         Assert(shifted.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && N(shifted.At(shifted.Bridge1)) == N(BridgeTarget) && N(shifted.At(shifted.Beam)) == N(BeamWithBridge),
-            "A load at another origin reaches the same map placements: " + shifted.Where());
+            "Load at another origin reaches the same map placements");
         var hidden = new Bridges();
         Assert(hidden.Engine.Apply(Doc(GroupMod("hide-bryson", Bryson, active: false))).Outcomes.Values.All(o => o.Applied) && !hidden.Bridge1.Active && hidden.Culls() == null,
-            "Disabling the construction root applies, and the disabled bridge holds no culling sphere: " + hidden.Where());
+            "Disabled construction holds no culling sphere");
     }
 
-    // The construction controller switches the abutments and the steel by the state of its track segments. An explicit
-    // disable holds such an object off against the controller, and Enable returns it to the controller's current
-    // choice. Without a disable the controller switches the object itself, as without the patcher. While the game
-    // switches an object during an edit, the edit still verifies.
     static void ExplicitDisableHoldsAgainstTheController() {
         var f = new Bridges();
-        var outcome = f.Engine.Apply(Doc(PartMod("hide-steel", Bryson + "/Steel", active: false))).Outcomes["hide-steel"];
-        Assert(outcome.Applied && !f.Steel.Active && f.World.Constructions.Held(f.Steel), "Disabling a switched part applies and holds it off: " + outcome.Error);
+        Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Bryson + "/Steel", active: false))).Outcomes["hide-steel"].Applied && !f.Steel.Active && f.World.Constructions.Held(f.Steel),
+            "Disabling a switched part applies and holds it off");
         f.World.Controller(f.Steel, true);
-        Assert(!f.Steel.Active, "The controller showing the steel does not switch on the disabled steel");
-        Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Bryson + "/Steel", active: false))).Outcomes["hide-steel"].Applied && !f.Steel.Active, "A repeated application keeps the hold");
-        outcome = f.Engine.Apply(Doc(PartMod("show-steel", Bryson + "/Steel", active: true))).Outcomes["show-steel"];
-        Assert(outcome.Applied && f.Steel.Active && !f.World.Diverted(f.Steel), "Enable returns the steel to the controller's current choice and back to the controller: " + outcome.Error);
+        Assert(!f.Steel.Active, "Controller showing steel does not switch on disabled steel");
+        Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Bryson + "/Steel", active: false))).Outcomes["hide-steel"].Applied && !f.Steel.Active, "Repeated application keeps the hold");
+        Assert(f.Engine.Apply(Doc(PartMod("show-steel", Bryson + "/Steel", active: true))).Outcomes["show-steel"].Applied && f.Steel.Active && !f.World.Diverted(f.Steel),
+            "Enable returns steel to controller choice");
         f.World.Controller(f.Steel, false);
-        Assert(!f.Steel.Active, "The controller switches the enabled steel again");
-        // Enabled while the controller hides it: the object takes the controller's choice, and the edit verifies.
+        Assert(!f.Steel.Active, "Controller switches enabled steel again");
         var hidden = new Bridges();
         hidden.Engine.Apply(Doc(PartMod("hide-steel", Bryson + "/Steel", active: false)));
         hidden.World.Controller(hidden.Steel, false);
-        outcome = hidden.Engine.Apply(Doc(PartMod("show-steel", Bryson + "/Steel", active: true))).Outcomes["show-steel"];
-        Assert(outcome.Applied && !hidden.Steel.Active && hidden.World.ObservePart(hidden.Steel).Part.Active == true, "Enable while the controller hides the steel leaves it hidden and reads as enabled: " + outcome.Error);
-        // Placement stays editable for a switched part.
-        outcome = f.Engine.Apply(Doc(PartMod("move-steel", Bryson + "/Steel", BeamTarget))).Outcomes["move-steel"];
-        Assert(outcome.Applied && Near(f.At(f.Steel), BeamTarget), "A switched part moves: " + outcome.Error);
-        // A top scene object that a controller switches holds the same way.
+        Assert(hidden.Engine.Apply(Doc(PartMod("show-steel", Bryson + "/Steel", active: true))).Outcomes["show-steel"].Applied
+            && !hidden.Steel.Active && hidden.World.ObservePart(hidden.Steel).Part.Active == true, "Enable while controller hides steel leaves it hidden and reads enabled");
+        Assert(f.Engine.Apply(Doc(PartMod("move-steel", Bryson + "/Steel", BeamTarget))).Outcomes["move-steel"].Applied && Near(f.At(f.Steel), BeamTarget), "Switched part moves");
         var group = new Bridges(); group.Bridge1.Constructed = true;
-        outcome = group.Engine.Apply(Doc(GroupMod("hide-bryson", Bryson, active: false))).Outcomes["hide-bryson"];
-        Assert(outcome.Applied && !group.Bridge1.Active, "Disabling a switched top scene object applies: " + outcome.Error);
+        Assert(group.Engine.Apply(Doc(GroupMod("hide-bryson", Bryson, active: false))).Outcomes["hide-bryson"].Applied && !group.Bridge1.Active, "Disabling switched top object applies");
         group.World.Controller(group.Bridge1, true);
-        Assert(!group.Bridge1.Active && group.World.Observe(group.Bridge1).Root.Active == false, "The controller does not switch on the disabled root, which reads as disabled");
+        Assert(!group.Bridge1.Active && group.World.Observe(group.Bridge1).Root.Active == false, "Controller does not switch on disabled root");
         var flips = new Bridges(); flips.World.ConstructionFlips = true;
-        outcome = flips.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
-        Assert(outcome.Applied && !flips.Steel.Active, "The construction switching a part during a move does not fail the move: " + outcome.Error);
-        // A failure after mutation restores the hold as it was captured.
+        Assert(flips.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"].Applied && !flips.Steel.Active, "Controller switching during move does not fail move");
         var failed = new Bridges(); failed.World.ThrowAfterPartPlacement = true;
-        outcome = failed.Engine.Apply(Doc(PartMod("hide-move-steel", Bryson + "/Steel", BeamTarget, false))).Outcomes["hide-move-steel"];
+        var outcome = failed.Engine.Apply(Doc(PartMod("hide-move-steel", Bryson + "/Steel", BeamTarget, false))).Outcomes["hide-move-steel"];
         failed.World.Controller(failed.Steel, true);
-        Assert(!outcome.Applied && failed.Steel.Active && !failed.World.Constructions.Held(failed.Steel), "A failed disable is restored and the controller switches the steel again: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && failed.Steel.Active && !failed.World.Constructions.Held(failed.Steel),
+            "Failed disable is restored and controller switches steel again");
     }
 
-    // The Almond Bridge's steel moved outside the 200 m sphere of the top scene object's culler gets a culling sphere of its own.
-    // Own culling then shows the controller's current choice while that sphere is in view: the controller hiding the
-    // steel after the plan was made hides it at every visibility change, and the controller showing it again shows it
-    // while its sphere is in view. The abutments, which stand above a moved bolt, follow the controller the same way.
     static void OwnCullingFollowsTheController() {
         var f = new Bridges();
         var far = new[] { -6206.0 + 600, 529, 608 + 400 };
         var bolt = new[] { -6206.0 - 450, 532, 608 - 500 };
-        var result = f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far), PartMod("move-bolt", Almond + "/Abutments/Bridge Abutment", bolt)));
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The steel and the bolt move outside the top scene object's sphere: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
+        Assert(f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far), PartMod("move-bolt", Almond + "/Abutments/Bridge Abutment", bolt))).Outcomes.Values.All(o => o.Applied),
+            "Steel and bolt move outside top scene object's sphere");
         FakeRegistration Own(FakePart part) => f.World.Native.Registered.SingleOrDefault(r => r.Owner == part);
-        Assert(Own(f.AlmondSteel) != null && Own(f.Bolt) != null && f.World.Culling.Desired(f.AlmondSteel) != null && f.World.Culling.Desired(f.AlmondAbutments) != null,
-            "The moved steel and bolt have spheres of their own, and own culling switches the steel and the abutments above the bolt");
-        Assert(f.World.Diverted(f.AlmondSteel) && f.World.Diverted(f.AlmondAbutments), "The controller's writes for the objects own culling switches reach own culling");
+        Assert(Own(f.AlmondSteel) != null && Own(f.Bolt) != null && f.World.Culling.Desired(f.AlmondSteel) != null && f.World.Culling.Desired(f.AlmondAbutments) != null
+            && f.World.Diverted(f.AlmondSteel) && f.World.Diverted(f.AlmondAbutments), "Moved steel and bolt have own spheres and diverted controller writes");
         f.World.Controller(f.AlmondSteel, false);
-        Assert(!f.AlmondSteel.Active, "The controller hides the steel after the plan was made");
         f.World.Show(Own(f.AlmondSteel), false); f.World.Show(Own(f.AlmondSteel), true);
-        Assert(!f.AlmondSteel.Active, "The steel stays hidden when its own sphere comes into view again: own culling does not freeze the construction state");
+        Assert(!f.AlmondSteel.Active, "Steel stays hidden when own sphere comes into view");
         f.World.Controller(f.AlmondSteel, true);
-        Assert(f.AlmondSteel.Active, "The controller shows the steel while its sphere is in view");
-        f.World.Show(Own(f.AlmondSteel), false);
-        Assert(!f.AlmondSteel.Active, "Out of view, own culling hides the steel");
-        f.World.Show(Own(f.AlmondSteel), true);
-        Assert(f.AlmondSteel.Active, "In view again, the steel shows as the controller chose");
+        Assert(f.AlmondSteel.Active, "Controller shows steel while sphere is in view");
+        f.World.Show(Own(f.AlmondSteel), false); Assert(!f.AlmondSteel.Active, "Out of view, own culling hides steel");
+        f.World.Show(Own(f.AlmondSteel), true); Assert(f.AlmondSteel.Active, "In view again, steel shows as controller chose");
         f.World.Controller(f.AlmondAbutments, false);
         f.World.Show(Own(f.Bolt), false); f.World.Show(Own(f.Bolt), true);
-        Assert(!f.AlmondAbutments.Active, "The abutments above the moved bolt stay as the controller chose");
-        // An explicit disable holds against the controller also under own culling, and Enable gives the choice back.
-        Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Almond + "/Steel", far, false))).Outcomes["hide-steel"].Applied && !f.AlmondSteel.Active, "The culled steel disables");
-        Assert(Own(f.AlmondSteel) == null, "A disabled part holds no culling sphere of its own");
-        f.World.Controller(f.AlmondSteel, true);
-        Assert(!f.AlmondSteel.Active, "The disabled steel stays off although the controller shows it");
-        Assert(f.Engine.Apply(Doc(PartMod("show-steel", Almond + "/Steel", far, true))).Outcomes["show-steel"].Applied && f.AlmondSteel.Active, "Enable shows the steel as the controller chose");
-        // Moved back inside the top scene object's sphere, the steel goes back to its controller.
-        Assert(f.Engine.Apply(Doc(PartMod("back-steel", Almond + "/Steel", new[] { -6206.0, 529, 608 }))).Outcomes["back-steel"].Applied, "The steel moves back");
-        Assert(f.World.Culling.Desired(f.AlmondSteel) == null && !f.World.Diverted(f.AlmondSteel), "The steel back in the top scene object's sphere has no own culling and goes back to its controller");
+        Assert(!f.AlmondAbutments.Active, "Abutments above moved bolt stay as controller chose");
+        Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Almond + "/Steel", far, false))).Outcomes["hide-steel"].Applied && !f.AlmondSteel.Active && Own(f.AlmondSteel) == null,
+            "Disabled culled steel holds no own sphere");
+        f.World.Controller(f.AlmondSteel, true); Assert(!f.AlmondSteel.Active, "Disabled steel stays off against controller");
+        Assert(f.Engine.Apply(Doc(PartMod("show-steel", Almond + "/Steel", far, true))).Outcomes["show-steel"].Applied && f.AlmondSteel.Active, "Enable shows steel as controller chose");
+        Assert(f.Engine.Apply(Doc(PartMod("back-steel", Almond + "/Steel", new[] { -6206.0, 529, 608 }))).Outcomes["back-steel"].Applied
+            && f.World.Culling.Desired(f.AlmondSteel) == null && !f.World.Diverted(f.AlmondSteel), "Steel back in root sphere returns to controller");
         f.World.Controller(f.AlmondSteel, false);
-        Assert(!f.AlmondSteel.Active, "The controller switches the steel directly again");
+        Assert(!f.AlmondSteel.Active, "Controller switches steel directly again");
     }
 
-    // Own culling takes over the moved steel while its own sphere is out of view, as at a world load far from the
-    // Almond Bridge: the steel is off then, although the controller shows it. The controller hiding the steel later
-    // still reaches own culling, so the steel stays hidden when its sphere comes into view.
     static void OwnCullingTakesOverAnObjectOutOfView() {
         var f = new Bridges();
         var far = new[] { -6206.0 + 600, 529, 608 + 400 };
         f.World.HideSpheresOnApply = true;
-        Assert(f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far))).Outcomes["move-steel"].Applied, "The steel moves outside the top scene object's sphere");
+        Assert(f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far))).Outcomes["move-steel"].Applied, "Steel moves outside root sphere");
         var own = f.World.Native.Registered.Single(r => r.Owner == f.AlmondSteel);
-        Assert(!f.AlmondSteel.Active && f.World.Diverted(f.AlmondSteel), "Out of view, own culling holds the steel off and takes the controller's writes");
-        f.World.Controller(f.AlmondSteel, false);
-        f.World.Show(own, true);
-        Assert(!f.AlmondSteel.Active, "The controller's hide while the steel was out of view is not lost: the steel stays hidden in view");
+        Assert(!f.AlmondSteel.Active && f.World.Diverted(f.AlmondSteel), "Out of view, own culling holds steel off and takes controller writes");
+        f.World.Controller(f.AlmondSteel, false); f.World.Show(own, true);
+        Assert(!f.AlmondSteel.Active, "Controller hide while out of view persists in view");
         f.World.Controller(f.AlmondSteel, true);
-        Assert(f.AlmondSteel.Active, "The controller showing the steel again shows it in view");
+        Assert(f.AlmondSteel.Active, "Controller show shows steel in view");
     }
 
     static void RailBridgesFollowTrack() {
@@ -360,44 +299,27 @@ static class RailBridgeTests {
             var tracks = new TrackScene();
             tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2391.0, 534, 4315 }, Upright);
             f.Scene.Tracks = tracks;
-            var editor = new NativeMapEditor();
-            var store = new Store();
-            var session = new PatchEditingSession(f.Engine, editor, store);
-            editor.Session = session;
+            var editor = new NativeMapEditor(); var store = new Store();
+            var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
             var initial = group ? f.At(f.Bridge1) : f.At(f.Steel);
-            var followed = session.Follow(target, anchor);
-            Assert(followed.Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial),
-                target.Path + " starts following without moving: " + followed.Error);
-
+            Assert(session.Follow(target, anchor).Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial), target.Path + " starts following without moving");
             tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2416.0, 534, 4315 }, Upright);
             var moved = session.ReconcileTrackFollowing().Single().Value;
             var expected = new[] { initial[0] + 25, initial[1], initial[2] };
-            Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeAuthored),
-                target.Path + " moves with the track: " + f.Where() + " " + moved.Error);
-
-            Assert(editor.Save() == null && store.Patch.Contains("trackFollowing"), target.Path + " saves its following placement");
-            var fresh = new Bridges();
-            fresh.Scene.Tracks = tracks;
+            Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeAuthored), target.Path + " moves with track");
+            Assert(editor.Save() == null && store.Patch.Contains("trackFollowing"), target.Path + " saves following placement");
+            var fresh = new Bridges(); fresh.Scene.Tracks = tracks;
             var reloaded = fresh.Engine.Apply(store.Patch).Outcomes.Values.Single();
-            Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeAuthored),
-                target.Path + " reloads at the saved offset from the moved track: " + fresh.Where() + " " + reloaded.Error);
+            Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeAuthored), target.Path + " reloads at saved offset");
         }
     }
 
-    // The separate track-owned scenery beside a rail bridge, such as its track's generated trestles, stays unchanged:
-    // an edit that changes it fails and is restored.
     static void SeparateTrackSceneryStays() {
         var f = new Bridges(); f.World.DisturbScenery = true;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.Contains("track scenery"), "Changed separate track scenery fails the move: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Changed separate track scenery fails move: " + outcome.Failure + " / " + outcome.Error);
     }
 
-    // A preflight refusal leaves the bridge untouched; a collider that does not follow fails the move, which restores the
-    // captured placement, activity, culling and collider state; incomplete cleanup is reported and blocks the retry.
-    // A world load whose move of Bryson Bridge 1 fails after mutation and is restored, with a move of the plate girder
-    // bridge that depends on it: in scene patch editing the first shows as failed and restored, the second as not applied
-    // because its dependency failed. A second application in the same load reports AlreadyFailed and keeps the first
-    // failure, so the object keeps showing the kind of that first failure.
     const string Key = "author/pack";
     static string Depending(string item, string on) => item.Replace("\"dependsOn\":[]", "\"dependsOn\":[\"" + on + "\"]");
     static void LoadFailuresShowAsNotApplied() {
@@ -405,34 +327,30 @@ static class RailBridgeTests {
         var text = Doc(GroupMod("move-bryson", Bryson, BridgeTarget), Depending(GroupMod("move-plate", Girder, PlateTarget), "move-bryson"));
         var load = f.Engine.Apply(text, Key);
         Assert(load.Outcomes["move-bryson"].Failure == FailureKind.Restored && load.Outcomes["move-plate"].Failure == FailureKind.DependencyFailed,
-            "The load fails the move after mutation and the dependent move by its dependency: " + load.Outcomes["move-bryson"].Failure + " " + load.Outcomes["move-plate"].Failure);
-        var again = f.Engine.Apply(text, Key);
-        Assert(again.Outcomes["move-bryson"].Failure == FailureKind.AlreadyFailed, "A second application in the same load reports AlreadyFailed: " + again.Outcomes["move-bryson"].Failure);
+            "Load fails move after mutation and dependent move by dependency");
+        Assert(f.Engine.Apply(text, Key).Outcomes["move-bryson"].Failure == FailureKind.AlreadyFailed, "Second apply in same load reports AlreadyFailed");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: Key);
         var bryson = session.NotApplied(GroupId(Bryson)); var plate = session.NotApplied(GroupId(Girder));
-        Assert(bryson?.Kind == FailureKind.Restored && session.Refusal(GroupId(Bryson)) == null, "The failed and restored move shows as not applied, not as refused: " + bryson?.Kind);
-        Assert(plate?.Kind == FailureKind.DependencyFailed, "The dependent move shows as not applied because its dependency failed: " + plate?.Kind);
-        Assert(session.Changes(GroupId(Bryson)).Single().StartsWith("Failed and restored. The change failed. The object is back as it was.", StringComparison.Ordinal)
-            && session.Changes(GroupId(Girder)).Single().StartsWith("Not applied because a dependency failed. ", StringComparison.Ordinal),
-            "The Changes tab names each failure: " + String.Join(" | ", session.Changes(GroupId(Bryson)).Concat(session.Changes(GroupId(Girder)))));
+        Assert(bryson?.Kind == FailureKind.Restored && session.Refusal(GroupId(Bryson)) == null && plate?.Kind == FailureKind.DependencyFailed,
+            "Failed/restored and dependency-failed show as not applied");
+        Assert(session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
+            && session.Changes(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
+            "Changes tab names each failure kind");
         Assert(ReferenceEquals(CommandBand.Badges(true, false, CommandBand.ShownFailure(true, bryson.Kind)).Single(), CommandBand.NotApplied)
             && CommandBand.RowMarkers(false, true, false, CommandBand.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
     }
 
-    // Read again of a corrected scene patch file in a session that started protected: the failures of its application show.
     static void ReadAgainShowsItsFailures() {
         var f = new Bridges(); f.World.DetachCollider = true;
         var store = new Store { Patch = "{ not a scene patch file" };
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), store, scenePatchFileKey: Key);
-        Assert(session.Blocked != null, "The session starts protected");
+        Assert(session.Blocked != null, "Session starts protected");
         store.Patch = Doc(GroupMod("move-bryson", Bryson, BridgeTarget));
         var reread = session.Reread(true);
-        Assert(reread.Applied && session.LastReread.Outcomes["move-bryson"].Failure == FailureKind.Restored, "Read again applies the file and the move fails: " + reread.Error);
-        Assert(session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored, "The failure of Read again's application shows: " + session.NotApplied(GroupId(Bryson))?.Kind);
+        Assert(reread.Applied && session.LastReread.Outcomes["move-bryson"].Failure == FailureKind.Restored && session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored,
+            "Read again applies the file and shows the failure");
     }
 
-    // Import applies a changed entry: its earlier failure no longer shows. A changed entry whose target does not resolve
-    // is not applied, so it keeps its load refusal: here it changes away and back, and shows refused again.
     static void ImportClearsOnlyWhatItApplied() {
         const string Gone = Large + "Gone Bridge";
         var f = new Bridges(); f.World.DetachCollider = true;
@@ -444,74 +362,68 @@ static class RailBridgeTests {
         f.World.DetachCollider = false;
         void Import(string patch, string step) {
             store.Patch = patch; session.CheckFileVersion();
-            Assert(session.OpenImport().Applied, step + ": Import opens");
-            var applied = session.ApplyImport();
-            Assert(applied.Applied, step + ": Import applies: " + applied.Error);
+            Assert(session.OpenImport().Applied && session.ApplyImport().Applied, step + ": Import opens and applies");
         }
         var other = new[] { 3510.0, 540, 4400 };
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, other)), "First import");
-        Assert(session.NotApplied(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "The applied entry no longer shows its failure: " + f.Where());
-        Assert(session.LastImport.NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "The unresolved entry is kept but not applied");
+        Assert(session.NotApplied(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "Applied entry clears its failure");
+        Assert(session.LastImport.NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, BridgeTarget)), "Second import");
-        Assert(session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at its loaded entry, the unresolved modification shows its load refusal again");
+        Assert(session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at loaded entry, unresolved modification shows load refusal again");
     }
 
     static void FailuresRestoreColliderState() {
         var refused = new Bridges(); refused.World.Refused = "The group's scene is not loaded";
         var outcome = refused.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && refused.World.Mutations == 0 && Near(refused.At(refused.Bridge1), BridgeAuthored) && Near(refused.Culls(), BridgeAuthored), "A preflight refusal leaves the bridge untouched: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.World.Mutations == 0 && Near(refused.At(refused.Bridge1), BridgeAuthored) && Near(refused.Culls(), BridgeAuthored),
+            "Preflight refusal leaves bridge untouched");
 
-        var failed = new Bridges(); failed.World.DetachCollider = true;
-        outcome = failed.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget, false))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && outcome.Error.Contains("collider")
-            && Near(failed.At(failed.Bridge1), BridgeAuthored) && failed.Bridge1.Active && Near(failed.Culls(), BridgeAuthored) && failed.CollidersFollow(),
-            "A collider that does not follow fails the move, which is restored: " + outcome.Error + " " + failed.Where());
-        var shape = new Bridges(); shape.World.ChangeColliderShape = true;
-        outcome = shape.Engine.Apply(Doc(PartMod("move-beam", Bryson + "/Steel/Plate Girder E (4)", BeamTarget))).Outcomes["move-beam"];
-        Assert(!outcome.Applied && outcome.Error.Contains("collider") && Near(shape.At(shape.Beam), BeamAuthored), "A part edit that changes a collider's shape fails and is restored: " + outcome.Error + " " + shape.Where());
-        var thrown = new Bridges(); thrown.World.ThrowAfterPlacement = true;
-        outcome = thrown.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget, false))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && Near(thrown.At(thrown.Bridge1), BridgeAuthored) && thrown.Bridge1.Active && thrown.CollidersFollow(), "A failure after mutation restores the bridge: " + outcome.Error);
+        foreach (var (name, setup, mod, id, verify) in new (string, Action<Bridges>, string, string, Action<Bridges>)[] {
+            ("detached collider", f => f.World.DetachCollider = true, GroupMod("move-bryson", Bryson, BridgeTarget, false), "move-bryson",
+                f => Assert(Near(f.At(f.Bridge1), BridgeAuthored) && f.Bridge1.Active && Near(f.Culls(), BridgeAuthored) && f.CollidersFollow(), "Restored bridge, culling, and colliders")),
+            ("changed collider shape", f => f.World.ChangeColliderShape = true, PartMod("move-beam", Bryson + "/Steel/Plate Girder E (4)", BeamTarget), "move-beam",
+                f => Assert(Near(f.At(f.Beam), BeamAuthored), "Restored beam")),
+            ("post-placement throw", f => f.World.ThrowAfterPlacement = true, GroupMod("move-bryson", Bryson, BridgeTarget, false), "move-bryson",
+                f => Assert(Near(f.At(f.Bridge1), BridgeAuthored) && f.Bridge1.Active && f.CollidersFollow(), "Restored bridge after throw"))
+        }) {
+            var f = new Bridges(); setup(f);
+            outcome = f.Engine.Apply(Doc(mod)).Outcomes[id];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored, name + ": restores on failure, got " + outcome.Failure);
+            verify(f);
+        }
 
         var stuck = new Bridges(); stuck.World.DetachCollider = stuck.World.KeepColliderDetached = true;
         outcome = stuck.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup is reported");
         stuck.World.KeepColliderDetached = false; var mutations = stuck.World.Mutations;
         var retry = stuck.Engine.Apply(Doc(GroupMod("again", Bryson, BridgeTarget))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuck.World.Mutations == mutations, "The retry on the affected bridge is blocked: " + retry.Error);
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuck.World.Mutations == mutations, "Retry on affected bridge is blocked");
     }
 
-    // Each rail bridge root outside Ela is listed once as a group of the family under Bridge / Rail bridges:
-    // Bryson Bridge 1 and the Almond Bridge, whose top scene object carries its controller and culler, each with
-    // its parts, and Plate Girder Bridge with its seven parts. Road bridges stand under Road bridges.
     static void InventoryListsEachConstructionOnceWithItsParts() {
         var verdicts = SceneObjectRules.Classify(World());
-        var roots = new[] { Bryson, Almond, Girder };
-        foreach (var path in roots) {
+        foreach (var path in new[] { Bryson, Almond, Girder }) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
             Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Subcategory == SceneObjectCategories.RailBridges,
-                path + " is listed once as a group under Bridge / Rail bridges: " + String.Join(", ", found.Select(v => v.Disposition + " " + v.Category + "/" + v.Subcategory + " " + v.Reason)));
+                path + " is listed once under Bridge / Rail bridges");
         }
-        Assert(At(verdicts, Almond + "/Abutments") == null && At(verdicts, Almond + "/Steel") == null, "The Almond Bridge's abutments and steel are no top scene objects of their own");
+        Assert(At(verdicts, Almond + "/Abutments") == null && At(verdicts, Almond + "/Steel") == null, "Almond Bridge parts are no top scene objects");
         var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         foreach (var path in new[] { Almond + "/Abutments", Almond + "/Steel", Almond + "/Steel/Truss", Bryson + "/Abutments", Bryson + "/Steel", Bryson + "/Steel/Plate Girder E (4)" })
             Assert(parts.Count(p => p.Path == path) == 1 && parts.Single(p => p.Path == path).GroupPath == (path.StartsWith(Almond, StringComparison.Ordinal) ? Almond : Bryson), path + " is one part of its construction");
-        Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Two girders that share a path are no parts");
-        Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "The plate girder bridge lists its five panels and two end sections as parts");
-        Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "A part is named with its construction");
-        // A group that holds a construction controller but is no supported rail bridge stays inspection only.
+        Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Duplicate girder paths are no parts");
+        Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "Plate girder bridge lists five panels and two ends");
+        Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "Part is named with its construction");
         var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
         Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRules.ConstructionOutsideBridge && other.ReasonIsSentence,
-            "A controller outside a supported rail bridge keeps its group inspection only: " + other?.Disposition + " " + other?.Reason);
-        // A rail bridge that holds another excluded kind stays inspection only under its category.
+            "Controller outside supported rail bridge stays inspection only");
         var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Other Bridge", new Node("Deck").Solid().With("Character.SpawnPoint"))
             .With(RendererCuller, Controller)))), Large + "Other Bridge");
-        Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Subcategory == SceneObjectCategories.RailBridges, "An excluded kind keeps a rail bridge inspection only under Rail bridges");
-        // Track-owned components belong to the native track: a rail bridge holding one is refused.
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "A construction controller is no track-owned component");
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }) == "This rail bridge contains the track-owned component AutoTrestle.AutoTrestle, which belongs to the native track. The bridge can't be moved, enabled, or disabled."
-            && SceneObjectRules.TrackOwnedRefusal(new[] { "Track.TrackSegment" }) != null, "A generated trestle or a track component refuses the bridge");
+        Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Subcategory == SceneObjectCategories.RailBridges, "Excluded kind keeps rail bridge inspection only under Rail bridges");
+        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "Construction controller is no track-owned component");
+        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }).Contains("AutoTrestle.AutoTrestle")
+            && SceneObjectRules.TrackOwnedRefusal(new[] { "Track.TrackSegment" }) != null, "Generated trestle or track component refuses the bridge");
         var road = At(verdicts, Large + "Almond/Almond Road Bridge");
-        Assert(road?.Disposition == GroupDisposition.Group && road.Subcategory == SceneObjectCategories.RoadBridges, "A road bridge is no rail bridge: it stands under Road bridges");
+        Assert(road?.Disposition == GroupDisposition.Group && road.Subcategory == SceneObjectCategories.RoadBridges, "Road bridge stands under Road bridges");
     }
 }

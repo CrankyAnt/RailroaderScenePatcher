@@ -57,77 +57,69 @@ static class WorldStrokeGeometryTests {
     // The spans of overlapping triangles cover each pixel once: a ribbon has one tint however its pieces overlap.
     static void OverlappingTrianglesCoverEachPixelOnce() {
         ScreenTriangle T(double ax, double ay, double bx, double by, double cx, double cy) => new ScreenTriangle(new ScreenPoint(ax, ay), new ScreenPoint(bx, by), new ScreenPoint(cx, cy));
-        // Two squares of 10 by 10 that overlap by half, each as two triangles.
         var first = new[] { T(0, 0, 10, 0, 10, 10), T(0, 0, 10, 10, 0, 10) };
         var second = new[] { T(5, 0, 15, 0, 15, 10), T(5, 0, 15, 10, 5, 10) };
-        double Area(IEnumerable<ScreenRect> spans) => spans.Sum(span => span.Width * span.Height);
+        double SpanArea(IEnumerable<ScreenRect> spans) => spans.Sum(s => s.Width * s.Height);
         var one = WorldStrokeGeometry.Coverage(first); var both = WorldStrokeGeometry.Coverage(first.Concat(second));
-        if (Math.Abs(Area(one) - 100) > 0.001) throw new Exception("One square covers its own area: " + Area(one));
-        if (Math.Abs(Area(both) - 150) > 0.001) throw new Exception("Two overlapping squares cover their union once, not their sum: " + Area(both));
-        if (both.Count != 10 || both.Any(span => span.Height != 1 || span.X != 0 || span.Right != 15)) throw new Exception("Each row has one merged span: " + both.Count);
-        // Rows of a row do not overlap one another, and separate pieces stay separate spans.
+        Check(Math.Abs(SpanArea(one) - 100) <= 0.001, "one square covers its own area");
+        Check(Math.Abs(SpanArea(both) - 150) <= 0.001 && both.Count == 10 && both.All(s => s.Height == 1 && s.X == 0 && s.Right == 15), "overlapping squares merge per row");
         var apart = WorldStrokeGeometry.Coverage(first.Concat(new[] { T(30, 0, 40, 0, 40, 10), T(30, 0, 40, 10, 30, 10) }));
-        if (apart.Count != 20 || Math.Abs(Area(apart) - 200) > 0.001) throw new Exception("Separate pieces keep separate spans: " + apart.Count);
-        if (WorldStrokeGeometry.Coverage(new ScreenTriangle[0]).Count != 0 || WorldStrokeGeometry.Coverage(null).Count != 0) throw new Exception("No triangles cover nothing");
-        if (WorldStrokeGeometry.Coverage(new[] { T(0, 0, 10, 0, 20, 0) }).Count != 0) throw new Exception("A degenerate triangle covers nothing");
+        Check(apart.Count == 20 && Math.Abs(SpanArea(apart) - 200) <= 0.001, "separate pieces keep separate spans");
+        Check(WorldStrokeGeometry.Coverage(Array.Empty<ScreenTriangle>()).Count == 0
+            && WorldStrokeGeometry.Coverage(null).Count == 0
+            && WorldStrokeGeometry.Coverage(new[] { T(0, 0, 10, 0, 20, 0) }).Count == 0, "empty or degenerate triangles cover nothing");
     }
     public static void Run() {
         OverlappingTrianglesCoverEachPixelOnce();
-        // Each zone is disjoint from the panel interior. Zone containment of all three
-        // submitted vertices therefore excludes panel coverage by edges and faces too.
         foreach (var zone in Zones)
-            Check(Math.Min(zone.Right,Panel.Right) <= Math.Max(zone.X,Panel.X) ||
-                  Math.Min(zone.Bottom,Panel.Bottom) <= Math.Max(zone.Y,Panel.Y), "recorded zone excludes panel interior");
-        // Captured destination length and rotation agree with the global endpoints and
-        // the independently calculated quad corners below, not a raster mapping claim.
-        Near(B[0].X-A[0].X,335.156525*0.661376536,0.02,"captured rotation x");
-        Near(B[0].Y-A[0].Y,335.156525*0.750054,0.02,"captured rotation y");
-        Near(436.648438*101.49192,44316.28894,0.01,"captured destination area");
-        var all = new[] { new ScreenRect(-1000,-1000,5000,5000) };
-        var wide = WorldStrokeGeometry.Triangulate(A[0],B[0],Radii[0],true,all);
-        Valid(wide,all);
-        // Globalize the recorded destination, then apply the captured beforeDraw matrix.
-        // This is a geometry reference, not proof of Unity raster pixels or clip internals.
-        double left = 596.0106+604, top = 157.464859+41.9998779;
-        foreach (var corner in new[] {
-            new[] { left, top }, new[] { left+436.648438, top },
-            new[] { left+436.648438, top+101.49192 }, new[] { left, top+101.49192 }
-        })
-            HasVertex(wide,0.661376536*corner[0]-0.750054*corner[1]+611.207031,
-                0.750054*corner[0]+0.661376536*corner[1]-853.4078);
-        HasVertex(wide,1255.25661,178.58630); HasVertex(wide,1544.04566,506.09622);
-        HasVertex(wide,1467.92124,573.22060); HasVertex(wide,1179.13219,245.71068);
-        Near(Area(wide),44316.28894,0.1,"recorded wide quad area including end extensions");
-        var center = WorldStrokeGeometry.Triangulate(A[0],B[0],1,false,all);
-        // Below 2048, float rounding moves a vertex by at most sqrt(2)/16384 pixels.
-        // The recorded perimeter is below 675 pixels, bounding area drift below 0.06.
-        Valid(center,all); Near(Area(center),670.31305,0.06,"recorded centerline area without extensions");
-        for (int i=0; i<A.Length; i++) {
+            Check(Math.Min(zone.Right, Panel.Right) <= Math.Max(zone.X, Panel.X) || Math.Min(zone.Bottom, Panel.Bottom) <= Math.Max(zone.Y, Panel.Y), "recorded zone excludes panel");
+        Near(B[0].X - A[0].X, 335.156525 * 0.661376536, 0.02, "captured rotation x");
+        Near(B[0].Y - A[0].Y, 335.156525 * 0.750054, 0.02, "captured rotation y");
+        Near(436.648438 * 101.49192, 44316.28894, 0.01, "captured destination area");
+
+        var all = new[] { new ScreenRect(-1000, -1000, 5000, 5000) };
+        var wide = WorldStrokeGeometry.Triangulate(A[0], B[0], Radii[0], true, all);
+        Valid(wide, all);
+        double left = 596.0106 + 604, top = 157.464859 + 41.9998779;
+        foreach (var (x, y) in new[] { (left, top), (left + 436.648438, top), (left + 436.648438, top + 101.49192), (left, top + 101.49192) })
+            HasVertex(wide, 0.661376536 * x - 0.750054 * y + 611.207031, 0.750054 * x + 0.661376536 * y - 853.4078);
+        foreach (var (x, y) in new[] { (1255.25661, 178.58630), (1544.04566, 506.09622), (1467.92124, 573.22060), (1179.13219, 245.71068) })
+            HasVertex(wide, x, y);
+        Near(Area(wide), 44316.28894, 0.1, "recorded wide quad area including end extensions");
+        var center = WorldStrokeGeometry.Triangulate(A[0], B[0], 1, false, all);
+        Valid(center, all); Near(Area(center), 670.31305, 0.06, "recorded centerline area without extensions");
+
+        for (int i = 0; i < A.Length; i++) {
             foreach (bool extended in new[] { true, false }) {
-                var triangles = WorldStrokeGeometry.Triangulate(A[i],B[i],extended ? Radii[i] : 1,extended,Zones);
-                Valid(triangles,Zones);
-                // A triangle contained in one recorded zone cannot cover the panel interior.
-                Check(!triangles.Any(t => InRect(t.A,Panel,-1e-6) || InRect(t.B,Panel,-1e-6) || InRect(t.C,Panel,-1e-6)), "no panel interior vertices");
-                if (i < 3) Check(Area(triangles)>0, "recorded exposed world remains visible");
+                var tris = WorldStrokeGeometry.Triangulate(A[i], B[i], extended ? Radii[i] : 1, extended, Zones);
+                Valid(tris, Zones);
+                Check(!tris.Any(t => InRect(t.A, Panel, -1e-6) || InRect(t.B, Panel, -1e-6) || InRect(t.C, Panel, -1e-6)), "no panel interior vertices");
+                if (i < 3) Check(Area(tris) > 0, "recorded exposed world remains visible");
             }
         }
-        var huge = WorldStrokeGeometry.Triangulate(A[3],B[3],Radii[3],true,Zones);
-        foreach (var zone in Zones) Check(Covers(huge,new ScreenPoint(zone.X+zone.Width/2,zone.Y+zone.Height/2)), "huge recorded radius covers each visible zone");
-        Near(Area(huge),Zones.Sum(z => z.Width*z.Height),0.1,"huge radius covers visible zone area");
-        var z = new[] { new ScreenRect(0,0,10,10) };
-        var crossing = WorldStrokeGeometry.Triangulate(new ScreenPoint(-5,5),new ScreenPoint(15,5),2,false,z);
-        Valid(crossing,z); Near(Area(crossing),40,1e-6,"crossing retains full width");
-        Check(Covers(crossing,new ScreenPoint(5,6.5)), "crossing retains off-center world");
-        var reversed = WorldStrokeGeometry.Triangulate(new ScreenPoint(15,5),new ScreenPoint(-5,5),2,false,z);
-        Valid(reversed,z); Near(Area(reversed),40,1e-6,"reversed endpoints");
-        var cap = WorldStrokeGeometry.Triangulate(new ScreenPoint(2,5),new ScreenPoint(4,5),2,true,z);
-        Valid(cap,z); Near(Area(cap),24,1e-6,"extended end caps"); Check(Covers(cap,new ScreenPoint(0.5,5)), "end cap survives");
-        var square = WorldStrokeGeometry.Triangulate(new ScreenPoint(5,5),new ScreenPoint(5,5),2,true,z);
-        Valid(square,z); Near(Area(square),16,1e-6,"zero-length wide stroke is a square");
-        Check(WorldStrokeGeometry.Triangulate(new ScreenPoint(5,5),new ScreenPoint(5,5),1,false,z).Count == 0, "zero-length centerline is empty");
-        Check(WorldStrokeGeometry.Triangulate(new ScreenPoint(-2,-2),new ScreenPoint(-2,0),2,false,z).Count == 0, "boundary contact has no area");
-        Check(WorldStrokeGeometry.Triangulate(new ScreenPoint(-2,-2),new ScreenPoint(-2,-2),2,true,z).Count == 0, "corner contact has no area");
-        Check(WorldStrokeGeometry.Triangulate(A[0],B[0],Radii[0],true,Array.Empty<ScreenRect>()).Count == 0, "empty zones");
+        var huge = WorldStrokeGeometry.Triangulate(A[3], B[3], Radii[3], true, Zones);
+        foreach (var zone in Zones) Check(Covers(huge, new ScreenPoint(zone.X + zone.Width / 2, zone.Y + zone.Height / 2)), "huge radius covers each visible zone");
+        Near(Area(huge), Zones.Sum(z => z.Width * z.Height), 0.1, "huge radius covers visible zone area");
+
+        var unit = new[] { new ScreenRect(0, 0, 10, 10) };
+        foreach (var (a, b, r, ext, zs, expArea, hit, label) in new[] {
+            (new ScreenPoint(-5, 5), new ScreenPoint(15, 5), 2.0, false, unit, 40.0, (ScreenPoint?)new ScreenPoint(5, 6.5), "crossing retains full width"),
+            (new ScreenPoint(15, 5), new ScreenPoint(-5, 5), 2.0, false, unit, 40.0, (ScreenPoint?)null, "reversed endpoints"),
+            (new ScreenPoint(2, 5), new ScreenPoint(4, 5), 2.0, true, unit, 24.0, (ScreenPoint?)new ScreenPoint(0.5, 5), "extended end caps"),
+            (new ScreenPoint(5, 5), new ScreenPoint(5, 5), 2.0, true, unit, 16.0, (ScreenPoint?)null, "zero-length wide stroke is square"),
+            (new ScreenPoint(5, 5), new ScreenPoint(5, 5), 1.0, false, unit, 0.0, (ScreenPoint?)null, "zero-length centerline is empty"),
+            (new ScreenPoint(-2, -2), new ScreenPoint(-2, 0), 2.0, false, unit, 0.0, (ScreenPoint?)null, "boundary contact has no area"),
+            (new ScreenPoint(-2, -2), new ScreenPoint(-2, -2), 2.0, true, unit, 0.0, (ScreenPoint?)null, "corner contact has no area"),
+            (A[0], B[0], Radii[0], true, Array.Empty<ScreenRect>(), 0.0, (ScreenPoint?)null, "empty zones")
+        }) {
+            var tris = WorldStrokeGeometry.Triangulate(a, b, r, ext, zs);
+            if (expArea == 0) Check(tris.Count == 0, label);
+            else {
+                Valid(tris, zs);
+                Near(Area(tris), expArea, 1e-6, label);
+                if (hit.HasValue) Check(Covers(tris, hit.Value), label + " covers sample");
+            }
+        }
         Console.WriteLine("PASS: world stroke geometry");
     }
 }

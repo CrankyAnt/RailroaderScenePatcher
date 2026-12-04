@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
@@ -11,29 +11,19 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// One scene ground mask of the controlled world: the object that holds it, the top scene object when On is null, the turn of
-// its shape against its holder, and the keys of the registrations it holds in the terrain system.
 class FakeMask {
     public string Id, Holder;
     public FakeGroup Group; public FakePart On;
     public bool Flattens, ComponentEnabled = true;
     public double Degrees;
-    // The terrain modifiers the component makes when it registers.
     public int Modifiers = 1;
-    // What the observation reports as that count, when the observer's model of the game disagrees with the game.
     public int? Reported;
-    // A curve shape: its registration centre is the centre of its bounds, at this offset in its holder's own axes, so a
-    // turn, a pitch or a roll of the holder moves it. Null for a shape centred on its holder.
     public double[] CurveOffset;
-    // A curve that does not follow: each registration holds this height, wherever its holder stands.
     public double? StuckHeight;
     public readonly List<string> Keys = new List<string>();
     internal bool Registered;
 }
-// A controlled terrain system over the controlled group world, with the lifecycle the game's mask components have: a
-// mask registers where its holder stands when it is enabled, releases when it is disabled, keeps a stale registration
-// when only its holder's transform moves, and registers again at its holder on a rebuild. Every registration change
-// invalidates the loaded terrain tile at its place, which then builds asynchronously.
+
 class FakeMaskWorld : IGroundMaskWorld {
     public const double Tile = 500;
     readonly FakeGroupWorld groups;
@@ -42,8 +32,6 @@ class FakeMaskWorld : IGroundMaskWorld {
     public readonly HashSet<string> PendingTiles = new HashSet<string>(), UnloadedTiles = new HashSet<string>();
     public readonly List<string> Invalidated = new List<string>();
     public double Clock;
-    // FailRebuildCount: the next rebuilds fail. FailAfterRebuilds: every rebuild fails once that many succeeded.
-    // FailAttempt: the rebuild attempt with that number, counted from 1 over Attempts, fails.
     public int FailRebuildCount, Rebuilds, FailAfterRebuilds = -1, Attempts, FailAttempt = -1;
     int nextKey;
     public event Action<double[], double[]> TileBuilt;
@@ -56,7 +44,6 @@ class FakeMaskWorld : IGroundMaskWorld {
         return true;
     }
     Placement At(FakeMask mask) => mask.On == null ? groups.Observe(mask.Group).Root.Placement : groups.ObservePart(mask.On).Part.Placement;
-    // The direction of the mask's shape on the ground: its holder's rotation, turned by the mask's own degrees.
     static double[] Axis(FakeMask mask, Placement at) {
         var forward = Turn.Rotate(Turn.Multiply(Turn.Yaw(mask.Degrees), at.Rotation), new[] { 0.0, 0, 1 });
         var length = Math.Sqrt(forward[0] * forward[0] + forward[2] * forward[2]);
@@ -70,7 +57,6 @@ class FakeMaskWorld : IGroundMaskWorld {
         for (var i = 0; i < mask.Modifiers; i++) { var key = "k" + nextKey++; Store[key] = new GroundMaskRegistration(centre, Axis(mask, at)); mask.Keys.Add(key); Invalidate(at.Position); }
         mask.Registered = true;
     }
-    // The centre a registration made at the holder's pose holds.
     static double[] Shape(FakeMask mask, Placement at) {
         if (mask.CurveOffset == null) return at.Position.ToArray();
         var turned = Turn.Rotate(at.Rotation, mask.CurveOffset);
@@ -80,7 +66,6 @@ class FakeMaskWorld : IGroundMaskWorld {
         foreach (var key in mask.Keys) { if (Store.TryGetValue(key, out var held)) Invalidate(held.Centre); Store.Remove(key); }
         mask.Keys.Clear(); mask.Registered = false;
     }
-    // The components' own lifecycle: a mask that became active registers, and one that became inactive releases.
     void Sync() {
         foreach (var mask in All) {
             var active = Active(mask);
@@ -109,7 +94,6 @@ class FakeMaskWorld : IGroundMaskWorld {
     public void InvalidateTile(double[] position) { Invalidated.Add(TileOf(position)); Invalidate(position); }
     public bool TerrainIdle => PendingTiles.Count == 0;
     public double Now => Clock;
-    // The game builds each invalidated loaded tile and raises its bounds.
     public void BuildTiles(string only = null) {
         foreach (var tile in PendingTiles.Where(t => only == null || t == only).ToArray()) {
             var parts = tile.Split(',').Select(Double.Parse).ToArray();
@@ -119,17 +103,9 @@ class FakeMaskWorld : IGroundMaskWorld {
     }
 }
 
-// One flattening scene ground mask held by an object that a capability moves as a single object, such as a bridge, a
-// milepost, a crossing pad, a station map icon or a spawn point. The mask reads its holder through the capability's own
-// Read, registers where the holder stands while it is active, keeps its registration when only the holder moves, and
-// registers again at the holder on a rebuild. Each terrain tile is one metre wide, so the old and the new place of a
-// move are separate writes that stay outstanding until BuildTiles.
 sealed class HeldMaskTerrain : IGroundMaskWorld {
-    // Set once the capability that reads the holder exists.
     internal object Holder;
     internal Func<ObjectState> Read;
-    // The name of the object that holds the mask, and where it stands from the edited object, as a board below a track
-    // marker does.
     internal string HolderName = "Mask";
     internal double[] Offset = { 0, 0, 0 };
     internal double[] Registered;
@@ -162,13 +138,12 @@ sealed class HeldMaskTerrain : IGroundMaskWorld {
     internal void BuildTiles(IEnumerable<double[]> places) { Built = true; foreach (var p in places) TileBuilt?.Invoke(new[] { Math.Floor(p[0]), 0, Math.Floor(p[2]) }, new[] { Math.Floor(p[0]) + 1, 0, Math.Floor(p[2]) + 1 }); }
 }
 
-// Baked buildings with their own scene ground masks: the flag-stop stations and depots of the base-game map join the
-// Scene object and Child object families, and a move of the object that holds a mask, or of its group, takes the mask's
-// registration along, with the terrain output at the old and the new place tracked to completion.
 static class GroundMaskTests {
-    const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Rhodo/Rhodo Station", Foundation = Station + "/Foundation", Bench = Station + "/Bench";
+    const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Rhodo/Rhodo Station", Foundation = Station + "/Foundation", Bench = Station + "/Bench",
+        RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";
     static readonly double[] Upright = { 0, 0, 0, 1 }, Authored = { 1100, 10, 20 }, Near = { 1110, 10, 20 }, Far = { 1700, 12, 40 };
-    // A station group with a shell, a bench and a foundation part. The mask stands on the root unless onPart.
+    static readonly TargetIdentity StationId = new TargetIdentity(SceneName, Station, SceneObjects.ComponentType, SceneObjects.Structure);
+
     sealed class Stop {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeMaskWorld Terrain;
@@ -186,47 +161,66 @@ static class GroundMaskTests {
             World.SetActive(Group, true); World.Mutations = 0;
             Mask = Terrain.Add(new FakeMask { Id = "mask", Holder = onPart ? "Foundation" : "Rhodo Station", Group = Group, On = onPart ? Slab : null, Degrees = 30, Flattens = flattens, CurveOffset = curveOffset });
             Terrain.BuildTiles();
-            var holds = new PartHolds();
-            var scene = new SceneCapabilities(() => World.Maps, null);
-            scene.Add(new SceneObjects(World, holds: holds, masks: Masks)); scene.Add(new ChildObjects(World, holds, masks: Masks));
-            Engine = new PatchEngine(scene);
+            Engine = new PatchEngine(Scene(this));
         }
         public double[] At(object handle) => (handle is FakeGroup group ? World.Observe(group).Root.Placement : World.ObservePart(handle).Part.Placement).Position.ToArray();
-        public GroundMaskState State => Terrain.Masks(Group).Single();
-        // The mask holds one registration in the terrain system, and it stands at the place with the direction.
         public bool RegisteredOnceAt(double[] centre, double yaw) =>
             Terrain.Store.Count == 1 && Mask.Keys.Count == 1 && Close(Terrain.Store[Mask.Keys[0]].Centre, centre) && Close(Terrain.Store[Mask.Keys[0]].Axis, new[] { Math.Sin(yaw * Math.PI / 180), 0, Math.Cos(yaw * Math.PI / 180) });
         public string Where() => "group " + N(At(Group)) + "; " + String.Join("; ", Terrain.Store.Values.Select(r => "registration " + N(r.Centre) + " axis " + N(r.Axis)));
     }
+
+    static SceneCapabilities Scene(Stop f) {
+        var holds = new PartHolds(); var scene = new SceneCapabilities(() => f.World.Maps, null);
+        scene.Add(new SceneObjects(f.World, holds: holds, masks: f.Masks)); scene.Add(new ChildObjects(f.World, holds, masks: f.Masks));
+        return scene;
+    }
+
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(position) + "],\"rotation\":[" + String.Join(",", (rotation ?? Turn.Yaw(yaw)).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
-        (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, position == null ? null : rotation ?? Turn.Yaw(yaw), active);
     static string GroupMod(string id, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) => Mod(id, Station, SceneObjects.Structure, position, active, yaw, rotation);
     static string PartMod(string id, string path, double[] position = null, bool? active = null, double yaw = 0) => Mod(id, path, ChildObjects.Structure, position, active, yaw);
-    static readonly TargetIdentity StationId = new TargetIdentity(SceneName, Station, SceneObjects.ComponentType, SceneObjects.Structure);
-    static readonly TargetIdentity FoundationId = new TargetIdentity(SceneName, Foundation, ChildObjects.ComponentType, ChildObjects.Structure);
+    static string MarkerMod(string id, string path, double x) => SceneMod(id, "BushnellWhittier", path, "Track.TrackMarker", "track-marker-v1", new[] { x, 1, 2 });
+    static (Store, NativeMapEditor, PatchEditingSession) Session(Stop f, Store store = null) {
+        store = store ?? new Store(); var mapEditor = new NativeMapEditor();
+        var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
+        return (store, mapEditor, session);
+    }
 
-    // A map context change in one session, such as the editor's default map and then a mod's map: the earlier host is
-    // released, the next host checks the game's ground mask members, and only then does Unity destroy the earlier host,
-    // whose OnDestroy releases it again. The members stay available for the next world, so a group with a flattening
-    // mask stays editable.
+    public static void Run() {
+        NearbyTerrainWritesMergeWithinFiveCentimetres();
+        TheNextWorldKeepsTheMaskMembersWhenTheEarlierHostIsDestroyed();
+        foreach (var flattens in new[] { false, true }) {
+            GroupMoveCarriesTheMaskOfItsRoot(flattens);
+            PartMoveCarriesTheMaskItHolds(flattens);
+            ActivityReleasesAndRegistersTheMask(flattens);
+            FailureAfterMutationRestoresTheMask(flattens);
+            EditingHistorySaveAndReload(flattens);
+        }
+        HeldMaskPartStaysWhenItsGroupMoves();
+        MaskTheEditLeavesAloneIsNotJudged();
+        SmallMovesDoNotLeaveTheMaskBehind();
+        FailedSecondRebuildRestoresAndWaitsForTerrain();
+        HeightOnlyMoveRebuildsTheFlatteningMask();
+        CurveMaskFollowsItsHolderPose();
+        RefusedLoadMoveShowsAsRefused();
+        TerrainWriteFailureIsIdentifiableAndRetryable();
+        InventoryListsTheStationsAndDepotsWithTheirParts();
+        ObjectTabNamesTheMaskHolder();
+        MarkerRootAndSceneMaskWiring();
+        BoardMaskRules();
+        Console.WriteLine("PASS: ground masks");
+    }
+
     static void TheNextWorldKeepsTheMaskMembersWhenTheEarlierHostIsDestroyed() {
         var availability = new WorldOwnedFlag();
         object earlier = new object(), next = new object();
-        availability.Take(earlier);
-        availability.Release(earlier);
-        Assert(!availability.Held, "The released world gives up the members");
-        availability.Take(next);
-        availability.Release(earlier);
-        Assert(availability.Held, "The earlier host's OnDestroy at the end of the frame leaves the next world's members available");
-        availability.Release(null);
-        Assert(availability.Held, "A host that never checked the members releases nothing");
-        availability.Release(next);
-        Assert(!availability.Held, "The owning world's teardown makes them unavailable");
+        availability.Take(earlier); availability.Release(earlier); Assert(!availability.Held, "Released world gives up members");
+        availability.Take(next); availability.Release(earlier); Assert(availability.Held, "Earlier release keeps next members");
+        availability.Release(null); Assert(availability.Held, "Null host releases nothing");
+        availability.Release(next); Assert(!availability.Held, "Owning teardown clears members");
     }
-    // A terrain world whose tiles are all built, for the tracking of writes alone.
+
     sealed class BuiltTerrain : ITerrainWorld {
         public bool TileLoaded(double[] position) => true;
         public void InvalidateTile(double[] position) { }
@@ -234,400 +228,231 @@ static class GroundMaskTests {
         public double Now => 0;
         public event Action<double[], double[]> TileBuilt { add { } remove { } }
     }
-    // Writes within 0.05 m of an outstanding write, rounded to a tenth of a metre on each map axis, are one write; the
-    // label shows the position in the shown number format.
+
     static void NearbyTerrainWritesMergeWithinFiveCentimetres() {
-        using (var output = new TerrainOutput(new BuiltTerrain())) {
-            var target = new object();
-            output.Track(target, new[] { 100.0, 5, 200 });
-            output.Track(target, new[] { 100.04, 5, 200.03 });
-            Assert(output.Output(target).Outstanding.Count == 1, "A write within 0.05 m merges with the outstanding one: " + String.Join("; ", output.Output(target).Outstanding));
-            output.Track(target, new[] { 100.06, 5, 200 });
-            Assert(output.Output(target).Outstanding.Count == 2, "A write 0.06 m away is a write of its own: " + String.Join("; ", output.Output(target).Outstanding));
-            Assert(output.Output(target).Outstanding.First() == "terrain output at map x=100, z=200" && output.Output(target).Outstanding.Last() == "terrain output at map x=100.06, z=200",
-                "The labels show the shown number format: " + String.Join("; ", output.Output(target).Outstanding));
-        }
-    }
-    public static void Run() {
-        NearbyTerrainWritesMergeWithinFiveCentimetres();
-        TheNextWorldKeepsTheMaskMembersWhenTheEarlierHostIsDestroyed();
-        GroupMoveCarriesTheMaskOfItsRoot();
-        PartMoveCarriesTheMaskItHolds();
-        HeldMaskPartStaysWhenItsGroupMoves();
-        MaskTheEditLeavesAloneIsNotJudged();
-        SmallMovesDoNotLeaveTheMaskBehind();
-        FailedSecondRebuildRestoresAndWaitsForTerrain();
-        FlatteningMaskMovesWithItsHolder();
-        HeightOnlyMoveRebuildsTheFlatteningMask();
-        CurveMaskFollowsItsHolderPose();
-        RefusedLoadMoveShowsAsRefused();
-        ActivityReleasesAndRegistersTheMask();
-        FailureAfterMutationRestoresTheMask(false);
-        FailureAfterMutationRestoresTheMask(true);
-        TerrainWriteFailureIsIdentifiableAndRetryable();
-        EditingHistorySaveAndReload(false);
-        EditingHistorySaveAndReload(true);
-        InventoryListsTheStationsAndDepotsWithTheirParts();
-        ObjectTabNamesTheMaskHolder();
-        MarkerRootGainsTheMaskHandling();
-        MarkerSceneBuiltBeforeTheMasksGainsThem();
-        GenericMarkerMovesItsMask();
-        BoardMaskStaysWithTheBoardFamily();
-        BoardBelowMovedMarkerMovesItsMask();
-        Console.WriteLine("PASS: ground masks");
+        using var output = new TerrainOutput(new BuiltTerrain());
+        var target = new object();
+        output.Track(target, new[] { 100.0, 5, 200 }); output.Track(target, new[] { 100.04, 5, 200.03 });
+        Assert(output.Output(target).Outstanding.Count == 1, "Writes within 0.05 m merge");
+        output.Track(target, new[] { 100.06, 5, 200 });
+        var list = output.Output(target).Outstanding;
+        Assert(list.Count == 2 && list.First().Contains("x=100, z=200") && list.Last().Contains("x=100.06, z=200"), "Write 0.06 m away tracks separately");
     }
 
-    // The mask on the top scene object follows a move and a turn of the group: one registration, at the new centre, with
-    // the shape's direction turned with the group. The terrain at the old and the new place is outstanding until the
-    // game rebuilds it.
-    static void GroupMoveCarriesTheMaskOfItsRoot() {
-        var f = new Stop();
-        Assert(f.RegisteredOnceAt(Authored, 30), "The controlled mask is registered once where the station stands: " + f.Where());
+    static void GroupMoveCarriesTheMaskOfItsRoot(bool flattens) {
+        var f = new Stop(flattens: flattens);
+        Assert(f.RegisteredOnceAt(Authored, 30), "Initial registration");
         var doc = Doc(GroupMod("move-station", Far, yaw: 40));
-        var result = f.Engine.Apply(doc);
-        Assert(result.Outcomes["move-station"].Applied, "The station move applies: " + result.Outcomes["move-station"].Error);
-        Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70), "The mask's center and rotation follow the station, registered once: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes["move-station"].Applied && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70), "Group move carries mask: " + f.Where());
         var output = f.Masks.Output(f.Group);
-        Assert(output.Outstanding.Count == 2 && !output.Settled && output.Error == null, "The terrain at the old and the new place is outstanding: " + String.Join("; ", output.Outstanding));
+        Assert(output.Outstanding.Count == 2 && !output.Settled && output.Error == null && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")), "Old and new tiles outstanding");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2, "Rebuilt tiles complete both writes");
         var rebuilds = f.Terrain.Rebuilds;
-        Assert(f.Engine.Apply(doc).Outcomes["move-station"].Applied && f.RegisteredOnceAt(Far, 70) && f.Terrain.Rebuilds == rebuilds && f.Masks.Output(f.Group).Settled,
-            "A repeated application leaves the one registration alone and starts no terrain output: " + f.Where());
-        var shifted = new Stop(); shifted.World.Origin = 1010;
-        Assert(shifted.Engine.Apply(doc).Outcomes["move-station"].Applied && shifted.RegisteredOnceAt(Far, 70), "A load at another origin reaches the same registration: " + shifted.Where());
+        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2, "Tiles complete");
+        Assert(f.Engine.Apply(doc).Outcomes["move-station"].Applied && f.RegisteredOnceAt(Far, 70) && f.Terrain.Rebuilds == rebuilds && f.Masks.Output(f.Group).Settled, "Repeated apply skips rebuild");
+        var shifted = new Stop(flattens: flattens); shifted.World.Origin = 1010;
+        Assert(shifted.Engine.Apply(doc).Outcomes["move-station"].Applied && shifted.RegisteredOnceAt(Far, 70), "Origin shift reaches same registration");
     }
 
-    // The part that holds the mask moves alone: the mask follows the part, and the group and its other parts stay. A
-    // move of a part without a mask rebuilds nothing. A group move carries the part's mask too.
-    static void PartMoveCarriesTheMaskItHolds() {
-        var f = new Stop(onPart: true);
-        Assert(f.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "The controlled mask stands at its part: " + f.Where());
-        var result = f.Engine.Apply(Doc(PartMod("move-foundation", Foundation, new[] { 1150.0, 10, 60 }, yaw: 90)));
-        Assert(result.Outcomes["move-foundation"].Applied, "The part move applies: " + result.Outcomes["move-foundation"].Error);
-        Assert(f.RegisteredOnceAt(new[] { 1150.0, 10, 60 }, 120) && Close(f.At(f.Group), Authored) && Close(f.At(f.Seat), new[] { 1103.0, 10, 20 }), "The mask follows its part; the group and the bench stay: " + f.Where());
-        Assert(f.Masks.Output(f.Slab).Outstanding.Count == 2 && f.Masks.Output(f.Group).Outstanding.Count == 0, "The terrain output belongs to the edited part: " + String.Join("; ", f.Masks.Output(f.Slab).Outstanding));
-        var other = new Stop(onPart: true); var rebuilds = other.Terrain.Rebuilds;
-        Assert(other.Engine.Apply(Doc(PartMod("move-bench", Bench, new[] { 1120.0, 10, 30 }))).Outcomes["move-bench"].Applied && other.Terrain.Rebuilds == rebuilds && other.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30),
-            "A part without a mask moves without touching the mask: " + other.Where());
-        var whole = new Stop(onPart: true);
-        Assert(whole.Engine.Apply(Doc(GroupMod("move-station", Near))).Outcomes["move-station"].Applied && whole.RegisteredOnceAt(new[] { 1110.0, 10, 24 }, 30), "A group move carries the mask of its part: " + whole.Where());
+    static void PartMoveCarriesTheMaskItHolds(bool flattens) {
+        var f = new Stop(onPart: true, flattens: flattens);
+        Assert(f.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Mask starts at part");
+        Assert(f.Engine.Apply(Doc(PartMod("move-foundation", Foundation, new[] { 1150.0, 10, 60 }, yaw: 90))).Outcomes["move-foundation"].Applied
+            && f.RegisteredOnceAt(new[] { 1150.0, 10, 60 }, 120) && Close(f.At(f.Group), Authored) && Close(f.At(f.Seat), new[] { 1103.0, 10, 20 })
+            && f.Masks.Output(f.Slab).Outstanding.Count == 2 && f.Masks.Output(f.Group).Outstanding.Count == 0, "Mask follows moved part");
+        var other = new Stop(onPart: true, flattens: flattens); var rebuilds = other.Terrain.Rebuilds;
+        Assert(other.Engine.Apply(Doc(PartMod("move-bench", Bench, new[] { 1120.0, 10, 30 }))).Outcomes["move-bench"].Applied && other.Terrain.Rebuilds == rebuilds && other.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Other part leaves mask untouched");
+        var whole = new Stop(onPart: true, flattens: flattens);
+        Assert(whole.Engine.Apply(Doc(GroupMod("move-station", Near))).Outcomes["move-station"].Applied && whole.RegisteredOnceAt(new[] { 1110.0, 10, 24 }, 30), "Group move carries part mask");
     }
 
-    // An edit that leaves a mask as it was neither rebuilds nor judges it: a disable or a move of another part applies
-    // even where the observed registrations disagree with what the observer expects of the game.
     static void MaskTheEditLeavesAloneIsNotJudged() {
-        var f = new Stop(onPart: true); f.Mask.Reported = 2;
-        var rebuilds = f.Terrain.Rebuilds;
-        var result = f.Engine.Apply(Doc(PartMod("move-bench", Bench, new[] { 1120.0, 10, 30 })));
-        Assert(result.Outcomes["move-bench"].Applied && f.Terrain.Rebuilds == rebuilds, "A move of another part applies and rebuilds nothing: " + result.Outcomes["move-bench"].Error);
-        result = new PatchEngine(Scene(f)).Apply(Doc(PartMod("hide-bench", Bench, active: false)));
-        Assert(result.Outcomes["hide-bench"].Applied && !f.Seat.Active && f.Terrain.Rebuilds == rebuilds && f.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "A disable of another part applies and leaves the mask alone: " + result.Outcomes["hide-bench"].Error);
+        var f = new Stop(onPart: true); f.Mask.Reported = 2; var rebuilds = f.Terrain.Rebuilds;
+        Assert(f.Engine.Apply(Doc(PartMod("move-bench", Bench, new[] { 1120.0, 10, 30 }))).Outcomes["move-bench"].Applied && f.Terrain.Rebuilds == rebuilds, "Unrelated move ignores mask");
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(PartMod("hide-bench", Bench, active: false))).Outcomes["hide-bench"].Applied && !f.Seat.Active && f.Terrain.Rebuilds == rebuilds && f.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Unrelated disable ignores mask");
         var moved = new PatchEngine(Scene(f)).Apply(Doc(PartMod("move-foundation", Foundation, new[] { 1150.0, 10, 60 }))).Outcomes["move-foundation"];
-        Assert(!moved.Applied && moved.Error.Contains("registrations instead of 2"), "A move of the mask's own holder still judges the mask: " + moved.Error);
+        Assert(!moved.Applied && moved.Failure == FailureKind.IncompleteCleanup, "Holder move verifies mask: " + moved.Failure + " / " + moved.Error);
     }
 
-    // A run of moves that are each smaller than the tolerance of the check adds up: the mask is rebuilt as soon as it
-    // disagrees with its holder, although the holder moved little since the edit before, as on each step of a slow
-    // gizmo drag.
     static void SmallMovesDoNotLeaveTheMaskBehind() {
         var f = new Stop();
-        var first = new[] { 1100.06, 10, 20 }; var second = new[] { 1100.12, 10, 20 }; var third = new[] { 1100.18, 10, 20 };
-        Assert(f.Engine.Apply(Doc(GroupMod("nudge", first))).Outcomes["nudge"].Applied, "The first small move applies");
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("nudge", second))).Outcomes["nudge"].Applied && f.RegisteredOnceAt(second, 30), "After the second small move the mask stands at its holder again: " + f.Where());
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("nudge", third))).Outcomes["nudge"].Applied && new PatchEngine(Scene(f)).Apply(Doc(GroupMod("nudge", new[] { 1100.24, 10, 20 }))).Outcomes["nudge"].Applied
-            && f.RegisteredOnceAt(new[] { 1100.24, 10, 20 }, 30), "Further small moves keep the mask within the tolerance of its holder: " + f.Where());
+        foreach (var x in new[] { 1100.06, 1100.12, 1100.18, 1100.24 })
+            Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("nudge", new[] { x, 10, 20 }))).Outcomes["nudge"].Applied, "Nudge applies at " + x);
+        Assert(f.RegisteredOnceAt(new[] { 1100.24, 10, 20 }, 30), "Small steps accumulate and rebuild mask: " + f.Where());
     }
 
-    // Two masks: the first follows the move, the rebuild of the second fails, and the restoration rebuilds the first
-    // back. The placement and both registrations are as before, the terrain at the places the first mask left and
-    // reached is outstanding, and the next edit waits until the game has rebuilt it.
     static void FailedSecondRebuildRestoresAndWaitsForTerrain() {
         var f = new Stop();
         var second = f.Terrain.Add(new FakeMask { Id = "second", Holder = "Foundation", Group = f.Group, On = f.Slab });
-        f.Terrain.BuildTiles();
-        f.Terrain.FailAttempt = f.Terrain.Attempts + 2;
+        f.Terrain.BuildTiles(); f.Terrain.FailAttempt = f.Terrain.Attempts + 2;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far))).Outcomes["move-station"];
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && outcome.Error.Contains("mask injected"), "The failed attempt is restored: " + outcome.Error);
-        Assert(Close(f.At(f.Group), Authored) && f.Terrain.Store.Count == 2 && Close(f.Terrain.Store[f.Mask.Keys.Single()].Centre, Authored) && Close(f.Terrain.Store[second.Keys.Single()].Centre, new[] { 1100.0, 10, 24 }),
-            "The placement and both registrations are restored, each once: " + f.Where());
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && outcome.Error.Contains("mask injected")
+            && Close(f.At(f.Group), Authored) && f.Terrain.Store.Count == 2 && Close(f.Terrain.Store[f.Mask.Keys.Single()].Centre, Authored) && Close(f.Terrain.Store[second.Keys.Single()].Centre, new[] { 1100.0, 10, 24 }), "Placement and both masks restored: " + outcome.Failure + " / " + outcome.Error);
         var output = f.Masks.Output(f.Group);
-        Assert(output.Outstanding.Count == 2 && output.Error == null && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")), "The terrain where the first mask stood and where it went is outstanding: " + String.Join("; ", output.Outstanding));
+        Assert(output.Outstanding.Count == 2 && output.Error == null && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")), "Restored output outstanding");
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "The next edit waits for the restored terrain output: " + again.Failure + " " + again.Error);
+        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "Next edit waits for terrain");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2, "The restored terrain output completes");
-        Assert(f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && Close(f.At(f.Group), Near) && f.Terrain.Store.Count == 2, "Completed terrain output lifts the guard: " + f.Where());
+        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2 && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && Close(f.At(f.Group), Near) && f.Terrain.Store.Count == 2, "Settled terrain lifts guard");
     }
 
-    // A move that the world load refused, such as a hand-written fixed move of a station that the group world refuses
-    // to place, shows as refused in scene patch editing: not as a change, with the reason on the Changes tab, in
-    // the outliner marker, the state badge and the row tooltip. The Problems filter stays for repairable defects of the
-    // object. An edit that replaces the refused modification ends the mark.
     static void RefusedLoadMoveShowsAsRefused() {
         var f = new Stop(); f.World.PlacementRefused[f.Group] = "The station can't be placed in this test.";
         var text = Doc(GroupMod("move-station", Far));
-        var load = f.Engine.Apply(text, "author/pack").Outcomes["move-station"];
-        Assert(!load.Applied && load.Failure == FailureKind.Refused, "The world load refuses the move: " + load.Error);
-        var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(f.Engine, mapEditor, store, scenePatchFileKey: "author/pack"); mapEditor.Session = session;
+        Assert(f.Engine.Apply(text, "author/pack").Outcomes["move-station"].Failure == FailureKind.Refused, "Load refuses move");
+        var mapEditor = new NativeMapEditor();
+        var session = new PatchEditingSession(f.Engine, mapEditor, new Store { Patch = text }, scenePatchFileKey: "author/pack"); mapEditor.Session = session;
         var refusal = session.Refusal(StationId);
-        Assert(refusal != null && refusal.Contains("can't be placed in this test") && session.IsChanged(StationId), "The session knows the refused modification and its reason: " + refusal);
-        Assert(session.Changes(StationId).Count == 1, "The Changes tab lists the refusal");
-        Assert(CommandBand.ShownFailure(true, FailureKind.Refused) == FailureKind.Refused && CommandBand.ShownFailure(false, FailureKind.Refused) == null && CommandBand.ShownFailure(true, null) == null, "Only a changed object shows a failure");
-        // A session whose own key differs, another mod's file, does not take that refusal.
-        var other = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: "other/pack");
-        Assert(other.Refusal(StationId) == null, "Another scene patch file key has no refusal");
-        // Remove modification ends the mark; Undo brings the refused modification back, refused, without an incomplete step.
-        Assert(session.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "After Remove modification nothing is refused or changed");
+        Assert(refusal != null && refusal.Contains("can't be placed in this test") && session.IsChanged(StationId) && session.Changes(StationId).Count == 1, "Session exposes refusal");
+        Assert(CommandBand.ShownFailure(true, FailureKind.Refused) == FailureKind.Refused && CommandBand.ShownFailure(false, FailureKind.Refused) == null && CommandBand.ShownFailure(true, null) == null, "ShownFailure requires changed state");
+        Assert(new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: "other/pack").Refusal(StationId) == null, "Other key sees no refusal");
+        Assert(session.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "Remove clears refusal");
         mapEditor.Undo();
-        Assert(session.IncompleteOperation == null && session.Refusal(StationId) != null && Close(f.At(f.Group), Authored), "Undo brings the refused move back as refused: " + session.IncompleteOperation);
+        Assert(session.IncompleteOperation == null && session.Refusal(StationId) != null && Close(f.At(f.Group), Authored), "Undo restores refusal");
     }
 
-    // A part with its own placement moves with its group and keeps its placement relative to it, and the mask it holds
-    // is registered again where it stands.
     static void HeldMaskPartStaysWhenItsGroupMoves() {
         var f = new Stop(onPart: true);
         var held = new[] { 1150.0, 10, 60 }; var moved = new[] { 1160.0, 10, 60 };
-        var result = f.Engine.Apply(Doc(PartMod("hold-foundation", Foundation, held), GroupMod("move-station", Near)));
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The part hold and the group move apply: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
-        Assert(Close(f.At(f.Group), Near) && Close(f.At(f.Slab), moved) && f.RegisteredOnceAt(moved, 30), "The held part moves with its group, and its mask is registered where it stands: " + f.Where());
+        Assert(f.Engine.Apply(Doc(PartMod("hold-foundation", Foundation, held), GroupMod("move-station", Near))).Outcomes.Values.All(o => o.Applied)
+            && Close(f.At(f.Group), Near) && Close(f.At(f.Slab), moved) && f.RegisteredOnceAt(moved, 30), "Held mask part moves with group");
     }
 
-    // A mask that flattens the terrain height moves with its holder like any other mask: a move of the group, of the
-    // part that holds it or of a part above it applies, the mask's centre and rotation follow, and the terrain output
-    // at the old and the new place is tracked under the edited object. Enabling and disabling stay as they were.
-    static void FlatteningMaskMovesWithItsHolder() {
-        var f = new Stop(flattens: true);
-        var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far, yaw: 40))).Outcomes["move-station"];
-        Assert(outcome.Applied && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70), "A group move carries the flattening mask, centre and rotation: " + outcome.Error + " " + f.Where());
-        var output = f.Masks.Output(f.Group);
-        Assert(output.Outstanding.Count == 2 && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")),
-            "The terrain at the old and the new place is tracked: " + String.Join("; ", output.Outstanding));
-        f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2, "Both terrain writes complete");
-        var part = new Stop(onPart: true, flattens: true);
-        outcome = part.Engine.Apply(Doc(PartMod("move-foundation", Foundation, new[] { 1150.0, 10, 60 }, yaw: 90))).Outcomes["move-foundation"];
-        Assert(outcome.Applied && part.RegisteredOnceAt(new[] { 1150.0, 10, 60 }, 120) && part.Masks.Output(part.Slab).Outstanding.Count == 2,
-            "A move of the part that holds the flattening mask carries it: " + outcome.Error + " " + part.Where());
-        var hide = new Stop(flattens: true);
-        Assert(hide.Engine.Apply(Doc(GroupMod("hide-station", active: false))).Outcomes["hide-station"].Applied && hide.Terrain.Store.Count == 0, "Disabling the station releases the flattening mask");
-    }
-
-    // A flattening mask sets the terrain height to its holder's height, so a move that changes only the height rebuilds
-    // the mask at the new height and tracks the terrain output at its place, as a move on the ground does. A mask that
-    // does not flatten registers at the new height only on its next rebuild, since the height changes none of its output.
     static void HeightOnlyMoveRebuildsTheFlatteningMask() {
-        var f = new Stop(flattens: true);
-        var raised = new[] { 1100.0, 74, 20 };
-        var rebuilds = f.Terrain.Rebuilds;
-        var outcome = f.Engine.Apply(Doc(GroupMod("raise-station", raised))).Outcomes["raise-station"];
-        Assert(outcome.Applied && Close(f.At(f.Group), raised), "The height-only move applies: " + outcome.Error);
-        Assert(f.Terrain.Rebuilds == rebuilds + 1 && f.RegisteredOnceAt(raised, 30), "The flattening mask is rebuilt at the new height: " + f.Where());
-        var output = f.Masks.Output(f.Group);
-        Assert(output.Outstanding.Count == 1 && output.Outstanding.Single() == "terrain output at map x=1100, z=20", "The terrain output at the mask's place is tracked: " + String.Join("; ", output.Outstanding));
+        var f = new Stop(flattens: true); var raised = new[] { 1100.0, 74, 20 }; var rebuilds = f.Terrain.Rebuilds;
+        Assert(f.Engine.Apply(Doc(GroupMod("raise-station", raised))).Outcomes["raise-station"].Applied && Close(f.At(f.Group), raised)
+            && f.Terrain.Rebuilds == rebuilds + 1 && f.RegisteredOnceAt(raised, 30) && f.Masks.Output(f.Group).Outstanding.Single().Contains("x=1100, z=20"), "Height move rebuilds flattening mask");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 1, "The terrain write completes");
+        Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 1, "Write completes");
         var lowered = new[] { 1100.0, 9.95, 20 };
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("raise-station", lowered))).Outcomes["raise-station"].Applied && f.RegisteredOnceAt(lowered, 30) && f.Terrain.Rebuilds == rebuilds + 2,
-            "A move back down rebuilds it again: " + f.Where());
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("raise-station", lowered))).Outcomes["raise-station"].Applied && f.RegisteredOnceAt(lowered, 30) && f.Terrain.Rebuilds == rebuilds + 2, "Lower rebuilds again");
         var plain = new Stop(); rebuilds = plain.Terrain.Rebuilds;
-        Assert(plain.Engine.Apply(Doc(GroupMod("raise-station", raised))).Outcomes["raise-station"].Applied && plain.Terrain.Rebuilds == rebuilds && plain.Masks.Output(plain.Group).Outstanding.Count == 0,
-            "A mask that does not flatten is not rebuilt for a height change: " + plain.Where());
+        Assert(plain.Engine.Apply(Doc(GroupMod("raise-station", raised))).Outcomes["raise-station"].Applied && plain.Terrain.Rebuilds == rebuilds && plain.Masks.Output(plain.Group).Outstanding.Count == 0, "Non-flattening mask skips height rebuild");
     }
 
-    // A flattening curve mask registers at the centre of its bounds, which its holder's pose places: a curve reaching
-    // ahead and bending up holds that centre away from the holder's height, and a pitch or a roll moves it. Its
-    // registration is compared with the one the holder's current pose would make, never with the holder's height, so a
-    // move, a height change, a pitch and a run of small steps each follow, and a curve that does not follow is refused.
     static void CurveMaskFollowsItsHolderPose() {
         var offset = new[] { 0.0, 3, 10 };
-        double[] Expected(double[] at, double[] rotation) { var t = Turn.Rotate(rotation, offset); return new[] { at[0] + t[0], at[1] + t[1], at[2] + t[2] }; }
+        double[] Expected(double[] pos, double[] rot) { var t = Turn.Rotate(rot, offset); return new[] { pos[0] + t[0], pos[1] + t[1], pos[2] + t[2] }; }
         double[] Registered(Stop stop) => stop.Terrain.Store[stop.Mask.Keys.Single()].Centre.ToArray();
         var f = new Stop(flattens: true, curveOffset: offset);
-        var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far, yaw: 40))).Outcomes["move-station"];
-        Assert(outcome.Applied && Close(Registered(f), Expected(Far, Turn.Yaw(40))), "A move of a curve mask's holder applies and the curve follows: " + outcome.Error + " " + f.Where());
+        Assert(f.Engine.Apply(Doc(GroupMod("move-station", Far, yaw: 40))).Outcomes["move-station"].Applied && Close(Registered(f), Expected(Far, Turn.Yaw(40))), "Move carries curve");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        var raised = new[] { Far[0], Far[1] + 20, Far[2] };
-        var rebuilds = f.Terrain.Rebuilds;
-        outcome = new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", raised, yaw: 40))).Outcomes["move-station"];
-        Assert(outcome.Applied && f.Terrain.Rebuilds == rebuilds + 1 && Close(Registered(f), Expected(raised, Turn.Yaw(40))), "A height-only move rebuilds the curve at its new height: " + outcome.Error + " " + f.Where());
-        Assert(f.Masks.Output(f.Group).Outstanding.Count == 1, "The terrain output at its place is tracked: " + String.Join("; ", f.Masks.Output(f.Group).Outstanding));
+        var raised = new[] { Far[0], Far[1] + 20, Far[2] }; var rebuilds = f.Terrain.Rebuilds;
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", raised, yaw: 40))).Outcomes["move-station"].Applied
+            && f.Terrain.Rebuilds == rebuilds + 1 && Close(Registered(f), Expected(raised, Turn.Yaw(40))) && f.Masks.Output(f.Group).Outstanding.Count == 1, "Height rebuilds curve");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        // A pitch of the holder raises the curve's centre without raising the holder.
         var pitch = Turn.Multiply(Turn.Yaw(40), new[] { Math.Sin(5 * Math.PI / 180), 0, 0, Math.Cos(5 * Math.PI / 180) });
         rebuilds = f.Terrain.Rebuilds;
-        outcome = new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", raised, rotation: pitch))).Outcomes["move-station"];
-        Assert(outcome.Applied && f.Terrain.Rebuilds == rebuilds + 1 && Close(Registered(f), Expected(raised, pitch)), "A pitch of the holder applies and the curve follows: " + outcome.Error + " " + f.Where());
-        f.Terrain.BuildTiles(); f.Masks.Poll();
-        // Steps of 0.06 m each stay under the tolerance, but their sum does not: the curve is rebuilt once it lags.
-        rebuilds = f.Terrain.Rebuilds;
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", raised, rotation: pitch))).Outcomes["move-station"].Applied && f.Terrain.Rebuilds == rebuilds + 1 && Close(Registered(f), Expected(raised, pitch)), "Pitch rebuilds curve");
+        f.Terrain.BuildTiles(); f.Masks.Poll(); rebuilds = f.Terrain.Rebuilds;
         var at = raised.ToArray();
         for (var step = 1; step <= 4; step++) {
             at = new[] { at[0], at[1] + 0.06, at[2] };
-            outcome = new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", at, rotation: pitch))).Outcomes["move-station"];
-            Assert(outcome.Applied && Math.Abs(Registered(f)[1] - Expected(at, pitch)[1]) <= 0.1, "Step " + step + " keeps the curve within the tolerance of its holder's pose: " + outcome.Error + " " + f.Where());
+            Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", at, rotation: pitch))).Outcomes["move-station"].Applied && Math.Abs(Registered(f)[1] - Expected(at, pitch)[1]) <= 0.1, "Step " + step);
             f.Terrain.BuildTiles(); f.Masks.Poll();
         }
-        Assert(f.Terrain.Rebuilds > rebuilds, "The small steps rebuild the curve once they add up");
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", at, rotation: pitch))).Outcomes["move-station"].Applied && f.Masks.Output(f.Group).Settled, "A repeated application starts no terrain output");
-        // A curve whose rebuild leaves its height behind does not follow: the edit is refused and restored.
-        var stuck = new Stop(flattens: true, curveOffset: offset);
-        stuck.Mask.StuckHeight = Registered(stuck)[1];
+        Assert(f.Terrain.Rebuilds > rebuilds && new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", at, rotation: pitch))).Outcomes["move-station"].Applied && f.Masks.Output(f.Group).Settled, "Small steps accumulate then settle");
+        var stuck = new Stop(flattens: true, curveOffset: offset); stuck.Mask.StuckHeight = Registered(stuck)[1];
         var refused = stuck.Engine.Apply(Doc(GroupMod("raise-station", new[] { Authored[0], Authored[1] + 5, Authored[2] }))).Outcomes["raise-station"];
-        Assert(!refused.Applied && refused.Error.Contains("The ground mask did not follow: wrong height for Rhodo Station") && Close(stuck.At(stuck.Group), Authored),
-            "A curve that does not follow is refused and the station stays: " + refused.Error);
+        Assert(!refused.Applied && refused.Failure == FailureKind.AwaitingOutput && Close(stuck.At(stuck.Group), Authored), "Stuck curve height restores: " + refused.Failure + " / " + refused.Error);
     }
 
-    // Disabling the group releases the mask through the component's own lifecycle; enabling registers it once again.
-    // The terrain at the mask's place is tracked both times.
-    static void ActivityReleasesAndRegistersTheMask() {
-        var f = new Stop();
-        Assert(f.Engine.Apply(Doc(GroupMod("hide", active: false))).Outcomes["hide"].Applied && f.Terrain.Store.Count == 0 && f.Mask.Keys.Count == 0, "A disabled station holds no registration: " + f.Where());
-        Assert(f.Masks.Output(f.Group).Outstanding.Count == 1, "The terrain where the mask was is outstanding");
-        f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("hide", Near, false))).Outcomes["hide"].Applied && f.Terrain.Store.Count == 0 && f.Masks.Output(f.Group).Settled, "A disabled station moves without registering and without terrain output");
-        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("show", active: true))).Outcomes["show"].Applied && f.RegisteredOnceAt(Near, 30), "Enabling registers the mask once where the station stands now: " + f.Where());
-    }
-    static SceneCapabilities Scene(Stop f) {
-        var holds = new PartHolds(); var scene = new SceneCapabilities(() => f.World.Maps, null);
-        scene.Add(new SceneObjects(f.World, holds: holds, masks: f.Masks)); scene.Add(new ChildObjects(f.World, holds, masks: f.Masks));
-        return scene;
-    }
-
-    // A failure after the group moved restores the placement and the mask's one registration at its old place. A
-    // rebuild that failed changed no registration, so no terrain output is outstanding and the next edit applies. A
-    // restoration that cannot rebuild the mask is an incomplete cleanup, which blocks the retry.
-    // flattens: the mask also flattens the terrain height, which takes the same route.
-    static void FailureAfterMutationRestoresTheMask(bool flattens) {
+    static void ActivityReleasesAndRegistersTheMask(bool flattens) {
         var f = new Stop(flattens: flattens);
-        f.Terrain.FailRebuildCount = 1;
+        Assert(f.Engine.Apply(Doc(GroupMod("hide", active: false))).Outcomes["hide"].Applied && f.Terrain.Store.Count == 0 && f.Mask.Keys.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 1, "Disable releases mask");
+        f.Terrain.BuildTiles(); f.Masks.Poll();
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("hide", Near, false))).Outcomes["hide"].Applied && f.Terrain.Store.Count == 0 && f.Masks.Output(f.Group).Settled, "Disabled move registers nothing");
+        Assert(new PatchEngine(Scene(f)).Apply(Doc(GroupMod("show", active: true))).Outcomes["show"].Applied && f.RegisteredOnceAt(Near, 30), "Enable registers at new place");
+    }
+
+    static void FailureAfterMutationRestoresTheMask(bool flattens) {
+        var f = new Stop(flattens: flattens); f.Terrain.FailRebuildCount = 1;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far, yaw: 40))).Outcomes["move-station"];
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "The placement and the registration are restored: " + outcome.Error + " " + f.Where());
-        Assert(f.Masks.Output(f.Group).Settled && f.Terrain.Store.Count == 1, "The failed rebuild left no terrain output outstanding and no second registration");
-        Assert(f.Engine.Apply(Doc(GroupMod("later", Far))).Outcomes["later"].Applied && f.RegisteredOnceAt(Far, 30), "The next edit applies: " + f.Where());
-        // Two masks: the first follows the move, the second cannot be rebuilt, and neither can the first on the way back.
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30)
+            && f.Masks.Output(f.Group).Settled && f.Terrain.Store.Count == 1 && f.Engine.Apply(Doc(GroupMod("later", Far))).Outcomes["later"].Applied && f.RegisteredOnceAt(Far, 30), "Failed rebuild restores cleanly");
         var stuck = new Stop(flattens: flattens);
         stuck.Terrain.Add(new FakeMask { Id = "second", Holder = "Foundation", Group = stuck.Group, On = stuck.Slab });
         stuck.Terrain.FailAfterRebuilds = stuck.Terrain.Rebuilds + 1;
-        outcome = stuck.Engine.Apply(Doc(GroupMod("move-station", Far))).Outcomes["move-station"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "A restoration that cannot rebuild a mask is reported as incomplete cleanup: " + outcome.Error);
+        Assert(stuck.Engine.Apply(Doc(GroupMod("move-station", Far))).Outcomes["move-station"].Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup");
         stuck.Terrain.FailAfterRebuilds = -1; var mutations = stuck.World.Mutations;
         var retry = stuck.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuck.World.Mutations == mutations, "The retry is blocked until cleanup is verified: " + retry.Error);
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuck.World.Mutations == mutations, "Retry blocked");
         var part = new Stop(onPart: true, flattens: flattens); part.Terrain.FailRebuildCount = 1;
         outcome = part.Engine.Apply(Doc(PartMod("move-foundation", Foundation, Far))).Outcomes["move-foundation"];
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && part.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "A failed part move restores the part and its mask: " + outcome.Error + " " + part.Where());
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && part.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Part move failure restored");
     }
 
-    // A terrain write that does not complete: the completed and the outstanding write stay identifiable, the edit is
-    // kept, and a retry requests only the outstanding write again and is safe to repeat.
     static void TerrainWriteFailureIsIdentifiableAndRetryable() {
-        var f = new Stop(); var store = new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        Assert(session.Edit(StationId, new Placement(Far, Upright), null).Applied, "The station move applies");
-        // The old place's tile is rebuilt; the invalidation of the new place's tile is lost before the game builds it.
+        var f = new Stop(); var (_, mapEditor, session) = Session(f);
+        Assert(session.Edit(StationId, new Placement(Far, Upright), null).Applied, "Move applies");
         f.Terrain.PendingTiles.Remove("3,0"); f.Terrain.BuildTiles(); f.Masks.Poll();
         f.Terrain.Clock = TerrainOutput.Timeout + 1; f.Masks.Poll();
         var output = session.Output(StationId);
-        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled, "The failed write names its completed and outstanding writes: " + output.Error);
-        Assert(output.Completed[0].Contains("x=1100,") && output.Outstanding[0].Contains("x=1700,"), "Each write names its place: " + output.Completed[0] + " | " + output.Outstanding[0]);
-        Assert(f.Masks.Failures.Count() == 1 && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 30), "The edit and its registration are kept, and the failure is identifiable");
-        Assert(mapEditor.Save() == null && !session.Output(StationId).Settled, "Save does not report the terrain output complete");
-        Assert(session.RetryOutput(StationId).Applied && session.RetryOutput(StationId).Applied && f.Terrain.Invalidated.SequenceEqual(new[] { "3,0", "3,0" }) && session.Output(StationId).Error == null && !session.Output(StationId).Settled && f.RegisteredOnceAt(Far, 30),
-            "A retry requests only the outstanding write again, and repeating it changes nothing else: " + String.Join(",", f.Terrain.Invalidated));
+        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled
+            && output.Completed[0].Contains("x=1100,") && output.Outstanding[0].Contains("x=1700,")
+            && f.Masks.Failures.Count() == 1 && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 30), "Timed-out write identifiable");
+        Assert(mapEditor.Save() == null && !session.Output(StationId).Settled, "Save keeps unsettled state");
+        Assert(session.RetryOutput(StationId).Applied && session.RetryOutput(StationId).Applied && f.Terrain.Invalidated.SequenceEqual(new[] { "3,0", "3,0" }) && session.Output(StationId).Error == null && !session.Output(StationId).Settled && f.RegisteredOnceAt(Far, 30), "Retry invalidates outstanding tile");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(StationId).Settled && session.Output(StationId).Completed.Count == 2 && !f.Masks.Failures.Any() && !session.RetryOutput(StationId).Applied, "The retried write completes; nothing is left to retry");
+        Assert(session.Output(StationId).Settled && session.Output(StationId).Completed.Count == 2 && !f.Masks.Failures.Any() && !session.RetryOutput(StationId).Applied, "Retry settles");
     }
 
-    // In scene patch editing: Undo and Redo of a station move with its mask and matching dirty state, Remove
-    // modification, Save at format version 1 with the patcher dependency, and a reload that reproduces the move with
-    // one registration.
-    // flattens: the mask also flattens the terrain height, which takes the same route.
     static void EditingHistorySaveAndReload(bool flattens) {
-        var f = new Stop(flattens: flattens); var store = new Store(); var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
+        var f = new Stop(flattens: flattens); var (store, mapEditor, session) = Session(f);
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) {
-            var now = session.Outstanding(mapEditor.NativeDirty);
-            Assert(mapEditor.IsDirty == dirty && now.SequenceEqual(outstanding), step + ": title indication and Save availability read " + mapEditor.IsDirty + " for outstanding " + String.Join(", ", now));
-        }
-        Assert(session.Edit(StationId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 70), "The station move carries its mask: " + f.Where());
-        Persistence(true, all, "After the move");
-        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Undo returns the station and its mask: " + f.Where());
-        Persistence(false, new string[0], "After Undo");
-        mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70), "Redo reapplies the move and the mask: " + f.Where());
-        Persistence(true, all, "After Redo");
-        Assert(session.Output(StationId).Outstanding.Count == 2, "The history steps track the terrain at both places");
+        var none = Array.Empty<string>();
+        void Persistence(bool dirty, string[] outstanding, string step) => Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
+        Assert(session.Edit(StationId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 70), "Move applies"); Persistence(true, all, "After move");
+        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Undo"); Persistence(false, none, "Clean");
+        mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70) && session.Output(StationId).Outstanding.Count == 2, "Redo tracks terrain"); Persistence(true, all, "Dirty");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(StationId).Settled, "The terrain output of the history steps completes");
-        var removed = session.Remove(StationId);
-        Assert(removed.Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Remove modification returns the underlying placement and mask: " + removed.Error + " " + f.Where());
-        mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70), "Undo of the removal moves the station and its mask again: " + f.Where());
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save keeps format version 1 and raises the minimum patcher dependency: " + store.Info);
-        Persistence(false, new string[0], "After Save");
+        Assert(session.Output(StationId).Settled && session.Remove(StationId).Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Settle and remove");
+        mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70) && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Undo removal and save");
+        Persistence(false, none, "After Save");
         var fresh = new Stop(flattens: flattens);
-        var reload = fresh.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Count == 1 && reload.Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "A reloaded world reproduces the move with one registration: " + fresh.Where());
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "Applying the saved file again adds no registration: " + fresh.Where());
+        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied && fresh.RegisteredOnceAt(Far, 70) && fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "Reload and reapply");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
-        var other = new Stop(flattens: flattens); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.Edit(StationId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "A stricter existing constraint is retained: " + strict.Info);
+        var (_, strictEditor, kept) = Session(new Stop(flattens: flattens), strict);
+        Assert(kept.Edit(StationId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency kept");
     }
 
-    // The recorded Railroader 0.6.3 scene (level5): a flag-stop station is an empty root with the station building as a
-    // prop instance, a lamp, the Mask object with the rectangle mask, and two station signs.
     static Node SmallStation(string name) => new Node(name,
         new Node("Station").With("Helpers.PropInstance"),
         new Node("Spotlight Outdoor (3)").With("UnityEngine.Light", "Effects.NightLightController").Solid(),
         new Node("Mask").With(RectangleMask),
         new Node("Sign-Station Synchronized", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()).With("Helpers.TextSynchronizer"),
         new Node("Sign-Station Synchronized (1)", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()).With("Helpers.TextSynchronizer"));
-    const string RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";
     static Node Depot(string name) => new Node(name, new Node("Southern Railway Combination Depot Heath Springs, SC (1)", new Node("Wall").Solid()), new Node("Mask").With(RectangleMask));
     static readonly string[][] Stations = {
         new[] { "Alarka Jct", "Alarka Jct Station" }, new[] { "Cochran", "Cochran flagstopstation" }, new[] { "Ela", "flagstopstation" }, new[] { "Nantahala", "Nantahala Station" },
         new[] { "Rhodo", "Rhodo Station" }, new[] { "Topton", "Topton Station" }, new[] { "Wilmot", "Wilmot Station" } };
     static readonly string[][] Depots = { new[] { "Alarka", "Alarka Depot" }, new[] { "Almond", "Almond Depot" }, new[] { "Sylva", "Sylva Depot" }, new[] { "Whittier", "Southern Combination Depot" } };
-    // The stations and depots are listed groups under Station building, with their parts; the object that holds the
-    // mask is a part although it has no renderer, collider or light. Hemingway's track marker stands on its root, so
-    // the object keeps its marker family.
+
     static void InventoryListsTheStationsAndDepotsWithTheirParts() {
         var hemingway = SmallStation("Hemingway flagstopstation").With("Track.TrackMarker", "Track.TrackRelativePosition").Family();
-        var towns = Stations.Select(s => new Node(s[0], SmallStation(s[1]))).Concat(Depots.Select(d => new Node(d[0], Depot(d[1])))).Concat(new[] { new Node("Hemingway", hemingway) }).ToArray();
+        var towns = Stations.Select(s => new Node(s[0], SmallStation(s[1]))).Concat(Depots.Select(d => new Node(d[0], Depot(d[1])))).Append(new Node("Hemingway", hemingway)).ToArray();
         var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(towns)));
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
         foreach (var item in Stations.Concat(Depots)) {
             var path = "World/Large Scenery/" + item[0] + "/" + item[1];
-            var verdict = verdicts.SingleOrDefault(v => v.Path == path);
-            Assert(verdict?.Disposition == GroupDisposition.Group && verdict.Category == SceneObjectCategories.StationBuilding, path + " is a listed group under Station building: " + verdict?.Disposition + " " + verdict?.Reason);
-            Assert(parts[path + "/Mask"].Disposition == PartDisposition.Part, "The object that holds the ground mask is a part of " + path);
+            var v = verdicts.SingleOrDefault(x => x.Path == path);
+            Assert(v?.Disposition == GroupDisposition.Group && v.Category == SceneObjectCategories.StationBuilding && parts[path + "/Mask"].Disposition == PartDisposition.Part, path);
         }
         var rhodo = "World/Large Scenery/Rhodo/Rhodo Station/";
-        var listed = parts.Values.Where(p => p.Disposition == PartDisposition.Part && p.Path.StartsWith(rhodo, StringComparison.Ordinal)).Select(p => p.Path.Substring(rhodo.Length)).ToArray();
-        Assert(listed.SequenceEqual(new[] { "Spotlight Outdoor (3)", "Mask", "Sign-Station Synchronized", "Sign-Station Synchronized/Text", "Sign-Station Synchronized/Sign-Station", "Sign-Station Synchronized (1)", "Sign-Station Synchronized (1)/Text", "Sign-Station Synchronized (1)/Sign-Station" }),
-            "The parts of a flag-stop station: " + String.Join(", ", listed));
-        Assert(parts[rhodo + "Station"].Disposition == PartDisposition.NotListed && parts[rhodo + "Station"].Reason == SceneObjectRules.NoPhysicalPresence, "The prop instance has no saved renderer and is no part");
-        var marker = verdicts.SingleOrDefault(v => v.Path == "World/Large Scenery/Hemingway/Hemingway flagstopstation");
-        Assert(marker?.Disposition == GroupDisposition.ExistingFamily, "Hemingway, whose track marker stands on its root, keeps its marker family: " + marker?.Disposition);
-        Assert(!SceneObjectRules.Exclusions.Any(e => e.Component.StartsWith(SceneObjectRules.GroundMasks, StringComparison.Ordinal)), "No exclusion names a scene ground mask");
-        Assert(SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Transform", "Map.Runtime.MaskComponents.CircleMapMask" }) && !SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Light" }) && !SceneObjectRules.HoldsGroundMask(null), "Every component in Map.Runtime.MaskComponents is a scene ground mask");
+        Assert(parts.Values.Where(p => p.Disposition == PartDisposition.Part && p.Path.StartsWith(rhodo, StringComparison.Ordinal)).Select(p => p.Path.Substring(rhodo.Length))
+            .SequenceEqual(new[] { "Spotlight Outdoor (3)", "Mask", "Sign-Station Synchronized", "Sign-Station Synchronized/Text", "Sign-Station Synchronized/Sign-Station", "Sign-Station Synchronized (1)", "Sign-Station Synchronized (1)/Text", "Sign-Station Synchronized (1)/Sign-Station" }), "Station parts");
+        Assert(parts[rhodo + "Station"].Disposition == PartDisposition.NotListed && parts[rhodo + "Station"].Reason == SceneObjectRules.NoPhysicalPresence, "Prop instance excluded");
+        Assert(verdicts.SingleOrDefault(v => v.Path == "World/Large Scenery/Hemingway/Hemingway flagstopstation")?.Disposition == GroupDisposition.ExistingFamily, "Hemingway keeps marker family");
+        Assert(!SceneObjectRules.Exclusions.Any(e => e.Component.StartsWith(SceneObjectRules.GroundMasks, StringComparison.Ordinal))
+            && SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Transform", "Map.Runtime.MaskComponents.CircleMapMask" })
+            && !SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Light" }) && !SceneObjectRules.HoldsGroundMask(null), "HoldsGroundMask rules");
     }
 
-    // The Object tab names the part that holds the ground mask and says that moving it moves the terrain shaping; the
-    // top scene object and a part above the mask name the part that holds it. The Changes tab shows terrain output for them.
     static void ObjectTabNamesTheMaskHolder() {
-        Assert(CommandBand.HoldsGroundMask(new[] { "Culling", CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !CommandBand.HoldsGroundMask(new[] { "Culling" }) && !CommandBand.HoldsGroundMask(null),
-            "Whether an object has terrain output travels as its dependency line");
-        Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }) == CommandBand.PartDecorative, "A part without a mask keeps its text");
+        Assert(CommandBand.HoldsGroundMask(new[] { "Culling", CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !CommandBand.HoldsGroundMask(new[] { "Culling" }) && !CommandBand.HoldsGroundMask(null), "Mask dependency detected");
+        Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }) == CommandBand.PartDecorative, "No mask keeps text");
     }
 
-    // A flattening ground mask under an object of another family follows its holder when the patcher moves it: the
-    // move applies, the registration stands at the holder's new place, the capability reports the terrain output at the
-    // old and the new place, and a failed rebuild restores the holder and the registration. setup makes a fresh world
-    // and returns the holder with the family's capability built with the masks; move is a whole scene patch file that
-    // moves the holder.
-    // holderName and offset: the mask stands on an object below the edited one, such as a board below a track marker.
     internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, IScene Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {
         (object Holder, IScene Scene, HeldMaskTerrain Terrain, GroundMasks Masks) Fresh() {
             var terrain = new HeldMaskTerrain { HolderName = holderName, Offset = offset ?? new double[3] }; var masks = new GroundMasks(terrain);
@@ -636,92 +461,66 @@ static class GroundMaskTests {
             terrain.Masks(holder);
             return (holder, scene, terrain, masks);
         }
-        var f = Fresh();
-        var authored = f.Terrain.Registered.ToArray();
+        var f = Fresh(); var authored = f.Terrain.Registered.ToArray();
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
         var now = f.Scene.Read(f.Holder).Placement.Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
-        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, authored), family + ": the move carries the flattening mask to the holder's new place: " + outcome.Error);
+        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, authored), family + " carries mask");
         var output = ((SceneTargetHandler)f.Scene).Output(f.Holder);
-        Assert(output.Outstanding.Count == 2 && output.Error == null, family + ": the terrain output at the old and the new place is reported: " + String.Join("; ", output.Outstanding));
+        Assert(output.Outstanding.Count == 2 && output.Error == null, family + " reports terrain output");
         f.Terrain.BuildTiles(new[] { authored, now }); f.Masks.Poll();
-        Assert(((SceneTargetHandler)f.Scene).Output(f.Holder).Settled, family + ": the terrain output completes");
-        var g = Fresh();
-        var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
+        Assert(((SceneTargetHandler)f.Scene).Output(f.Holder).Settled, family + " output settles");
+        var g = Fresh(); var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
         g.Terrain.FailRebuild = true;
         var failed = new PatchEngine(g.Scene).Apply(move).Outcomes.Values.Single();
-        Assert(!failed.Applied && failed.Error.Contains("back as it was") && Close(g.Scene.Read(g.Holder).Placement.Position, place) && Close(g.Terrain.Registered, registered),
-            family + ": a failed rebuild restores the holder and the registration: " + failed.Error);
+        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Close(g.Scene.Read(g.Holder).Placement.Position, place) && Close(g.Terrain.Registered, registered), family + " restores failed rebuild");
     }
 
-    // Hemingway: the track marker stands on the station's root, so the object stays in the Generic track marker family, and
-    // that family handles the mask below it: a move rebuilds the mask, a flattening one included.
-    static void MarkerRootGainsTheMaskHandling() {
-        const string path = "World/Large Scenery/Hemingway/Hemingway flagstopstation";
-        var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "Mo0j", Segment = "S9sc", End = "a", Distance = 46.52 };
+    static (FakeMarkerWorld world, FakeMarker marker) MarkerSetup(string path, string id) {
+        var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = id, Segment = "S9sc", End = "a", Distance = 46.52 };
         world.Objects[path] = new List<object> { marker }; world.Load(marker); world.Relative(marker);
+        return (world, marker);
+    }
+
+    static void MarkerRootAndSceneMaskWiring() {
+        const string hemingway = "World/Large Scenery/Hemingway/Hemingway flagstopstation", whistle = "World/Signs/Sign-Whistle Masked";
+        var (world, marker) = MarkerSetup(hemingway, "Mo0j");
         var terrain = new MarkerTerrain(world, marker); var masks = new GroundMasks(terrain);
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Unchecked, masks));
-        string Move(string id, double x) => "\"" + id + "\":{\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(CultureInfo.InvariantCulture) + ",1,2],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-        var moved = engine.Apply(Doc(Move("move", 1160))).Outcomes["move"];
-        Assert(moved.Applied && terrain.Registered.Count == 1 && Close(terrain.Registered[0], new[] { 1160.0, 1, 2 }) && terrain.Rebuilds == 1, "A marker move rebuilds the mask below it once: " + moved.Error + " " + String.Join(";", terrain.Registered.Select(N)));
-        Assert(masks.Output(marker).Completed.Count + masks.Output(marker).Outstanding.Count == 2, "The terrain at both places is tracked under the marker");
+        Assert(engine.Apply(Doc(MarkerMod("move", hemingway, 1160))).Outcomes["move"].Applied && terrain.Registered.Count == 1 && Close(terrain.Registered[0], new[] { 1160.0, 1, 2 }) && terrain.Rebuilds == 1
+            && masks.Output(marker).Completed.Count + masks.Output(marker).Outstanding.Count == 2, "Marker rebuilds and tracks terrain");
         terrain.Flattens = true;
-        var again = engine.Apply(Doc(Move("again", 1220))).Outcomes["again"];
-        Assert(again.Applied && terrain.Registered.Count == 1 && Close(terrain.Registered[0], new[] { 1220.0, 1, 2 }) && terrain.Rebuilds == 2, "A flattening mask follows the marker's move: " + again.Error);
+        Assert(engine.Apply(Doc(MarkerMod("again", hemingway, 1220))).Outcomes["again"].Applied && Close(terrain.Registered[0], new[] { 1220.0, 1, 2 }) && terrain.Rebuilds == 2, "Flattening mask follows marker");
+
+        var (w2, m2) = MarkerSetup(hemingway, "Mo0j");
+        var firstTerrain = new MarkerTerrain(w2, m2) { Flattens = true }; var secondTerrain = new MarkerTerrain(w2, m2);
+        var lateScene = new TrackMarkerScene(w2, Capability.Unchecked);
+        lateScene.UseMasks(new GroundMasks(firstTerrain)); lateScene.UseMasks(new GroundMasks(secondTerrain));
+        Assert(new PatchEngine(lateScene).Apply(Doc(MarkerMod("move", hemingway, 1160))).Outcomes["move"].Applied && firstTerrain.Rebuilds == 1 && secondTerrain.Rebuilds == 0, "First masks attach once");
+
+        HeldMaskFollowsItsHolder("Generic track marker", m => {
+            var (w3, m3) = MarkerSetup(whistle, "Mw1x");
+            return (m3, new TrackMarkerScene(w3, Capability.Unchecked, m));
+        }, Doc(MarkerMod("move", whistle, 1160)));
     }
-    // Any generic track marker object that holds a ground mask, not only Hemingway's, moves it with the marker.
-    static void GenericMarkerMovesItsMask() {
-        const string path = "World/Signs/Sign-Whistle Masked";
-        HeldMaskFollowsItsHolder("Generic track marker", masks => {
-            var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "Mw1x", Segment = "S9sc", End = "a", Distance = 46.52 };
-            world.Objects[path] = new List<object> { marker }; world.Load(marker); world.Relative(marker);
-            return (marker, new TrackMarkerScene(world, Capability.Unchecked, masks));
-        }, Doc("\"move\":{\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"placement\":{\"mode\":\"fixed\",\"position\":[1160,1,2],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}"));
-    }
-    // A board below a moved track marker, such as a Loc: location sign, moves along with the marker, and the marker's
-    // family moves its mask once: one rebuild, one registration at the board's new place, terrain output at both places,
-    // and a failed rebuild restored. The board family rebuilds a board's mask only when the board itself is the edited
-    // target, so an edit handles each mask once.
-    static void BoardBelowMovedMarkerMovesItsMask() {
+
+    static void BoardMaskRules() {
         const string path = "World/Signs/Sign-Whistle Masked";
         HeldMaskFollowsItsHolder("Board below a track marker", masks => {
-            var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "Mw1x", Segment = "S9sc", End = "a", Distance = 46.52 };
-            world.Objects[path] = new List<object> { marker }; world.Load(marker); world.Relative(marker);
+            var (world, marker) = MarkerSetup(path, "Mw1x");
             return (marker, new TrackMarkerScene(world, Capability.Unchecked, masks));
-        }, Doc("\"move\":{\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"placement\":{\"mode\":\"fixed\",\"position\":[1160,1,2],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}"),
-            "Loc: Sylva Int", new[] { 3.0, 0, 0 });
+        }, Doc(MarkerMod("move", path, 1160)), "Loc: Sylva Int", new[] { 3.0, 0, 0 });
         var board = new[] { "UnityEngine.Transform", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask", "Helpers.TextSynchronizer" };
-        Assert(GroundMasks.MovedByEdit(false, board), "The mask of a board below the edited object moves with that edit");
-        Assert(!GroundMasks.MovedByEdit(true, board), "A board that is the edited object itself keeps its mask with the board family");
-        Assert(GroundMasks.MovedByEdit(true, new[] { "UnityEngine.Transform", "Track.TrackMarker", "Map.Runtime.MaskComponents.RectangleMapMask" }) && GroundMasks.MovedByEdit(false, new[] { "Map.Runtime.MaskComponents.RectangleMapMask" }),
-            "Any other mask moves with the edit of its holder or of an object above it");
+        foreach (var (rootEdit, components, expected) in new[] {
+            (false, board, true), (true, board, false),
+            (true, new[] { "UnityEngine.Transform", "Track.TrackMarker", RectangleMask }, true), (false, new[] { RectangleMask }, true),
+        }) Assert(GroundMasks.MovedByEdit(rootEdit, components) == expected, "MovedByEdit");
+        foreach (var (components, expected) in new[] {
+            (board, true), (new[] { "UnityEngine.Transform", "Track.TrackMarker", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
+            (new[] { RectangleMask }, false), (new[] { "Helpers.Culling.RendererCuller", RectangleMask }, false),
+            ((string[])null, false), (new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
+        }) Assert(GroundMasks.HeldByBoard(components) == expected, "HeldByBoard");
     }
-    // A mask whose holder is a location sign, a renderer culler with a circle mask such as a Loc: location sign:
-    // the board family moves it when the board is the edited target.
-    static void BoardMaskStaysWithTheBoardFamily() {
-        Assert(GroundMasks.HeldByBoard(new[] { "UnityEngine.Transform", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask", "Helpers.TextSynchronizer" }),
-            "A Loc: location sign holds a board's mask");
-        Assert(!GroundMasks.HeldByBoard(new[] { "UnityEngine.Transform", "Track.TrackMarker", "Map.Runtime.MaskComponents.CircleMapMask" }) && !GroundMasks.HeldByBoard(new[] { "Map.Runtime.MaskComponents.RectangleMapMask" })
-            && !GroundMasks.HeldByBoard(new[] { "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.RectangleMapMask" }) && !GroundMasks.HeldByBoard(null)
-            && !GroundMasks.HeldByBoard(new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }),
-            "A marker object, a plain mask holder, a culler with another mask, or an object the board family refuses holds no board's mask");
-    }
-    // A new game prepares the runtime before the world load builds the ground masks; the marker capability built then
-    // gains them once they exist, and handles the mask below Hemingway as one built with them.
-    static void MarkerSceneBuiltBeforeTheMasksGainsThem() {
-        const string path = "World/Large Scenery/Hemingway/Hemingway flagstopstation";
-        var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "Mo0j", Segment = "S9sc", End = "a", Distance = 46.52 };
-        world.Objects[path] = new List<object> { marker }; world.Load(marker); world.Relative(marker);
-        var terrain = new MarkerTerrain(world, marker) { Flattens = true }; var masks = new GroundMasks(terrain);
-        var scene = new TrackMarkerScene(world, Capability.Unchecked);
-        scene.UseMasks(masks);
-        var second = new MarkerTerrain(world, marker);
-        scene.UseMasks(new GroundMasks(second));
-        string Move(string id, double x) => "\"" + id + "\":{\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(CultureInfo.InvariantCulture) + ",1,2],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-        var moved = new PatchEngine(scene).Apply(Doc(Move("move", 1160))).Outcomes["move"];
-        Assert(moved.Applied && terrain.Rebuilds == 1 && second.Rebuilds == 0, "The masks given later rebuild the flattening mask on a move; a second set does not replace them: " + moved.Error);
-    }
-    // The one mask below a controlled marker: registered where the marker stood at the last rebuild.
+
     sealed class MarkerTerrain : IGroundMaskWorld {
         readonly FakeMarkerWorld world; readonly FakeMarker marker;
         public readonly List<double[]> Registered = new List<double[]>();

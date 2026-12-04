@@ -42,27 +42,25 @@ static class WorldRibbonGeometryTests {
         new WorldPoint((2*a.X+d.X)/3,(2*a.Y+d.Y)/3,(2*a.Z+d.Z)/3),
         new WorldPoint((a.X+2*d.X)/3,(a.Y+2*d.Y)/3,(a.Z+2*d.Z)/3),d};
     public static void Run() {
-        var view=new ScreenRect(0,0,2560,1440);
-        var actual=WorldRibbonGeometry.ProjectCurve(Controls,2,Camera,view);
-        Check(actual.Ribbon.Count>0 && actual.Centerline.Count>0,"captured exposed track remains marked");
-        Valid(actual.Ribbon,new[]{view}); Valid(actual.Centerline,new[]{view});
-        Check(actual.Contains(new ScreenPoint(1472.42126,501.5962)),"captured track center is pickable");
-        // A path of straight pieces along the same track, such as a car cut, marks the same track as one ribbon.
-        var path=WorldRibbonGeometry.ProjectPath(new[]{Controls[0],new WorldPoint((Controls[0].X+Controls[3].X)/2,Controls[0].Y,(Controls[0].Z+Controls[3].Z)/2),Controls[3]},2,Camera,view);
-        Check(path.Ribbon.Count>0 && path.Centerline.Count>0,"a path is marked"); Valid(path.Ribbon,new[]{view});
-        Check(path.Contains(new ScreenPoint(1472.42126,501.5962)),"a path along the track covers the track's centre");
-        foreach(var p in new[]{new ScreenPoint(800,1000),new ScreenPoint(1280,100),new ScreenPoint(2500,100)}) Check(!path.Contains(p),"a path paints nothing off its track");
-        try { WorldRibbonGeometry.ProjectPath(new[]{Controls[0]},2,Camera,view); Check(false,"a path of one point is refused"); } catch(ArgumentException) { }
-        // Exposed-world witnesses away from this track in the actual image. The
-        // captured old fourth stroke covered all of them, for both role colors.
-        foreach(var p in new[]{new ScreenPoint(800,1000),new ScreenPoint(1280,100),new ScreenPoint(2500,100)})
-            Check(!actual.Contains(p),"off-track world is neither painted nor pickable");
-        var clipped=WorldStrokeGeometry.ClipTriangles(actual.Ribbon,Zones);
-        Check(clipped.Count>0,"UI exclusion retains exposed ribbon"); Valid(clipped,Zones);
-        Valid(WorldStrokeGeometry.ClipTriangles(actual.Centerline,Zones),Zones);
-        // The same actual offered frame contains two other fullscreen producers.
-        // Retain their independent controls, rather than testing only the named S8f6.
-        foreach(var controls in new[] {
+        var view = new ScreenRect(0, 0, 2560, 1440);
+        var offTrack = new[] { new ScreenPoint(800, 1000), new ScreenPoint(1280, 100), new ScreenPoint(2500, 100) };
+        var actual = WorldRibbonGeometry.ProjectCurve(Controls, 2, Camera, view);
+        Check(actual.Ribbon.Count > 0 && actual.Centerline.Count > 0, "captured exposed track remains marked");
+        Valid(actual.Ribbon, new[] { view }); Valid(actual.Centerline, new[] { view });
+        Check(actual.Contains(new ScreenPoint(1472.42126, 501.5962)), "captured track center is pickable");
+
+        var path = WorldRibbonGeometry.ProjectPath(new[] { Controls[0], new WorldPoint((Controls[0].X + Controls[3].X) / 2, Controls[0].Y, (Controls[0].Z + Controls[3].Z) / 2), Controls[3] }, 2, Camera, view);
+        Check(path.Ribbon.Count > 0 && path.Centerline.Count > 0 && path.Contains(new ScreenPoint(1472.42126, 501.5962)), "path is marked and covers center");
+        Valid(path.Ribbon, new[] { view });
+        foreach (var p in offTrack) Check(!path.Contains(p) && !actual.Contains(p), "off-track world is neither painted nor pickable");
+        try { WorldRibbonGeometry.ProjectPath(new[] { Controls[0] }, 2, Camera, view); Check(false, "single-point path refused"); } catch (ArgumentException) { }
+
+        var clipped = WorldStrokeGeometry.ClipTriangles(actual.Ribbon, Zones);
+        Check(clipped.Count > 0, "UI exclusion retains exposed ribbon");
+        Valid(clipped, Zones);
+        Valid(WorldStrokeGeometry.ClipTriangles(actual.Centerline, Zones), Zones);
+
+        foreach (var controls in new[] {
             new[]{new WorldPoint(25663.5234375,626.6749877929688,-1049.4720458984375),
                 new WorldPoint(25723.9921875,626.6749877929688,-1078.923095703125),
                 new WorldPoint(25784.951171875,628.3670043945312,-1102.001220703125),
@@ -72,54 +70,50 @@ static class WorldRibbonGeometryTests {
                 new WorldPoint(25168.01953125,623.260009765625,-801.7535400390625),
                 new WorldPoint(25171.353515625,623.260009765625,-792.02197265625)}
         }) {
-            var other=WorldRibbonGeometry.ProjectCurve(controls,2,Camera,view);
-            Check(!other.Contains(new ScreenPoint(1280,100)),"other captured offscreen-width producer cannot tint unrelated upper world");
-            Valid(other.Ribbon,new[]{view}); Valid(WorldStrokeGeometry.ClipTriangles(other.Ribbon,Zones),Zones);
+            var other = WorldRibbonGeometry.ProjectCurve(controls, 2, Camera, view);
+            Check(!other.Contains(new ScreenPoint(1280, 100)), "other offscreen-width producer cannot tint upper world");
+            Valid(other.Ribbon, new[] { view }); Valid(WorldStrokeGeometry.ClipTriangles(other.Ribbon, Zones), Zones);
         }
 
-        // Worked orthographic rectangle: x=-4..4, radius2, square ends x=-6/6.
-        // Screen support is x20..80,y40..60, including full width and end caps.
-        var orthoView=new ScreenRect(0,0,100,100);
-        Func<WorldPoint,ClipPoint> ortho=p=>new ClipPoint(p.X/10,p.Z/10,-p.Y,1);
+        var orthoView = new ScreenRect(0, 0, 100, 100);
+        Func<WorldPoint, ClipPoint> ortho = p => new ClipPoint(p.X / 10, p.Z / 10, -p.Y, 1);
         var route = new[] { new WorldPoint(-8, 0, -4), new WorldPoint(0, 0, -4), new WorldPoint(6, 0, 2) };
         var routeZones = new[] { new ScreenRect(20, 0, 70, 100) };
         var painted = WorldStrokeGeometry.ClipTriangles(WorldRibbonGeometry.ProjectPathStroke(route, ortho, orthoView, 3), routeZones);
         Valid(painted, routeZones);
         var pixels = WorldStrokeGeometry.Coverage(painted);
-        Check(pixels.Any(p => Inside(new ScreenPoint(30.5, 72.5), p)), "the proposed route is drawn three pixels to either side of the track centre");
-        Check(pixels.Any(p => Inside(new ScreenPoint(70.5, 49.5), p)), "the proposed route takes the diverging branch");
-        Check(!pixels.Any(p => Inside(new ScreenPoint(70.5, 70.5), p)), "the route does not mark the through track past the switch");
-        Check(!pixels.Any(p => Inside(new ScreenPoint(15.5, 70.5), p)), "the route stays out of covered UI");
-        Check(!pixels.Any(p => Inside(new ScreenPoint(84.5, 38.5), p)), "the route stops at the proposed endpoint");
-        var broad=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(-4,0,0),new WorldPoint(4,0,0)),2,ortho,orthoView,1);
-        Check(broad.Contains(new ScreenPoint(50,59)),"full broad width survives");
-        Check(broad.Contains(new ScreenPoint(21,50)),"projected square end extension survives");
-        Check(!broad.Contains(new ScreenPoint(19,50))&&!broad.Contains(new ScreenPoint(50,61)),"extension and width have actual edges");
-        Valid(broad.Ribbon,new[]{orthoView});
-        // This diagonal cap reaches the viewport although every center control and
-        // its radius-only AABB are outside. Production uses the same cap-aware cull.
-        var edge=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(12.5,0,0),new WorldPoint(16.5,0,4)),2,ortho,orthoView,1);
-        Check(edge.Contains(new ScreenPoint(99.5,50)),"diagonal end cap at screen edge is not culled");
-        Valid(edge.Ribbon,new[]{orthoView});
+        foreach (var (x, y, expected, label) in new[] {
+            (30.5, 72.5, true, "three px beside center"), (70.5, 49.5, true, "diverging branch"),
+            (70.5, 70.5, false, "not through track"), (15.5, 70.5, false, "outside covered UI"), (84.5, 38.5, false, "stops at endpoint")
+        }) Check(pixels.Any(p => Inside(new ScreenPoint(x, y), p)) == expected, label);
 
-        var perspectiveView=new ScreenRect(0,0,200,200);
-        Func<WorldPoint,ClipPoint> perspective=p=>new ClipPoint(p.X,p.Y,2001.0/1999*p.Z-4000.0/1999,p.Z);
-        var near=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(0,-2,-2),new WorldPoint(0,-2,10)),2,perspective,perspectiveView);
-        Check(near.Contains(new ScreenPoint(100,150)),"visible rail after near-plane crossing remains pickable");
-        Check(!near.Contains(new ScreenPoint(100,20)),"near crossing cannot paint unrelated sky");
-        Valid(near.Ribbon,new[]{perspectiveView}); Valid(near.Centerline,new[]{perspectiveView});
-        var behind=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(0,-2,-20),new WorldPoint(0,-2,-10)),2,perspective,perspectiveView);
-        Check(behind.Ribbon.Count==0&&behind.Centerline.Count==0,"fully behind-camera geometry is absent");
-        var far=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(0,-2,3000),new WorldPoint(0,-2,3010)),2,perspective,perspectiveView);
-        Check(far.Ribbon.Count==0,"beyond-far geometry is absent");
-        var offscreen=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(100,-2,5),new WorldPoint(100,-2,10)),2,perspective,perspectiveView);
-        Check(offscreen.Ribbon.Count==0,"offscreen corridor cannot create an oversized cap");
-        var minimum=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(-5,0,100),new WorldPoint(5,0,100)),2,perspective,perspectiveView);
-        Check(minimum.Contains(new ScreenPoint(100,109)),"visible distant track retains ten-pixel minimum width");
-        Check(!minimum.Contains(new ScreenPoint(100,111)),"minimum width has no invisible expansion");
-        var point=WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(0,0,10),new WorldPoint(0,0,10)),2,perspective,perspectiveView);
-        Check(point.Contains(new ScreenPoint(100,100)),"degenerate visible curve retains drawn minimum marker");
-        Valid(point.Ribbon,new[]{perspectiveView});
+        var broad = WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(-4, 0, 0), new WorldPoint(4, 0, 0)), 2, ortho, orthoView, 1);
+        Check(broad.Contains(new ScreenPoint(50, 59)) && broad.Contains(new ScreenPoint(21, 50))
+            && !broad.Contains(new ScreenPoint(19, 50)) && !broad.Contains(new ScreenPoint(50, 61)), "broad width and square end edges");
+        Valid(broad.Ribbon, new[] { orthoView });
+        // Diagonal cap reaches the viewport even though center controls and radius-only AABB lie outside.
+        var edge = WorldRibbonGeometry.ProjectCurve(Line(new WorldPoint(12.5, 0, 0), new WorldPoint(16.5, 0, 4)), 2, ortho, orthoView, 1);
+        Check(edge.Contains(new ScreenPoint(99.5, 50)), "diagonal end cap at screen edge is not culled");
+        Valid(edge.Ribbon, new[] { orthoView });
+
+        var pView = new ScreenRect(0, 0, 200, 200);
+        Func<WorldPoint, ClipPoint> persp = p => new ClipPoint(p.X, p.Y, 2001.0 / 1999 * p.Z - 4000.0 / 1999, p.Z);
+        foreach (var (a, d, empty, hit, miss, label) in new[] {
+            (new WorldPoint(0, -2, -2), new WorldPoint(0, -2, 10), false, (ScreenPoint?)new ScreenPoint(100, 150), (ScreenPoint?)new ScreenPoint(100, 20), "near-plane crossing"),
+            (new WorldPoint(0, -2, -20), new WorldPoint(0, -2, -10), true, (ScreenPoint?)null, (ScreenPoint?)null, "behind camera"),
+            (new WorldPoint(0, -2, 3000), new WorldPoint(0, -2, 3010), true, (ScreenPoint?)null, (ScreenPoint?)null, "beyond far"),
+            (new WorldPoint(100, -2, 5), new WorldPoint(100, -2, 10), true, (ScreenPoint?)null, (ScreenPoint?)null, "offscreen corridor"),
+            (new WorldPoint(-5, 0, 100), new WorldPoint(5, 0, 100), false, (ScreenPoint?)new ScreenPoint(100, 109), (ScreenPoint?)new ScreenPoint(100, 111), "10px minimum width"),
+            (new WorldPoint(0, 0, 10), new WorldPoint(0, 0, 10), false, (ScreenPoint?)new ScreenPoint(100, 100), (ScreenPoint?)null, "degenerate visible curve")
+        }) {
+            var r = WorldRibbonGeometry.ProjectCurve(Line(a, d), 2, persp, pView);
+            if (empty) Check(r.Ribbon.Count == 0 && r.Centerline.Count == 0, label + " is absent");
+            else {
+                Valid(r.Ribbon, new[] { pView }); Valid(r.Centerline, new[] { pView });
+                if (hit.HasValue) Check(r.Contains(hit.Value), label + " hit");
+                if (miss.HasValue) Check(!r.Contains(miss.Value), label + " miss");
+            }
+        }
         Console.WriteLine("PASS: clipped world ribbon projection and shared picking");
     }
 }

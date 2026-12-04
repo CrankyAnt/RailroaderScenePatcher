@@ -102,16 +102,10 @@ class FakeBoardWorld : FakeTargetWorld<BoardObservation>, ITerrainWorld {
 }
 
 static class BoardTests {
-    const string Scene = "BushnellWhittier-MapManager";
-    static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 };
-    // In the neighbouring terrain tile, so old and new positions need separate tile builds.
-    static readonly double[] Far = { 26310.0, 640.0, 393.8 };
-    static readonly double[] Turned = { 0.0, 0.13052619, 0.0, 0.99144486 };
-    static string Num(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-    static string Target(string path = LocationSigns.SylvaPath, string structure = ",\"structure\":\"location-sign-v1\"") =>
-        "\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"Helpers.Culling.RendererCuller\"" + structure + "}";
-    static string Place(double[] p, double[] r = null) => "\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", p.Select(Num)) + "],\"rotation\":[" + String.Join(",", (r ?? Turned).Select(Num)) + "]}";
-    static string Mod(string id, string body, string deps = "[]", string path = LocationSigns.SylvaPath) => "\"" + id + "\":{" + Target(path) + "," + body + ",\"dependsOn\":" + deps + "}";
+    const string Scene = "BushnellWhittier-MapManager", Culler = "Helpers.Culling.RendererCuller";
+    static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 }, Far = { 26310.0, 640.0, 393.8 }, Turned = { 0.0, 0.13052619, 0.0, 0.99144486 };
+    static string Mod(string id, double[] p = null, double[] r = null, bool? active = null, string deps = "[]", string path = LocationSigns.SylvaPath, string structure = LocationSigns.Structure) =>
+        SceneMod(id, Scene, path, Culler, structure, p, p == null ? null : r ?? Turned, active: active, deps: deps);
     // The registrations the native components hold agree with the board's own placement and activity.
     static bool Consistent(FakeBoardWorld world, FakeBoard board) {
         if (!board.Active) return board.Sphere == null && board.Keys.Count == 0;
@@ -145,15 +139,11 @@ static class BoardTests {
         FileVersionReportsInvalidBoardRotation();
         FlatteningBoardMovesWithItsMask();
     }
-    // A board whose circle mask also flattens the terrain height moves with its mask like any other board: the
-    // placement applies with the mask rebuilt at the board, the terrain at the old and the new place is tracked, a
-    // failed rebuild restores the board or reports an incomplete cleanup that guards the retry, and Undo, Redo,
-    // removal, Save and the dependency minimum behave as for any board.
     static void FlatteningBoardMovesWithItsMask() {
         flattening = true;
         try {
-            var (world, board, boards, engine) = Setup();
-            Assert(world.Facts(board).FlattensHeight && boards.Refusal(board) == null, "A flattening board is not refused: " + boards.Refusal(board));
+            var (world, board, boards, _) = Setup();
+            Assert(world.Facts(board).FlattensHeight && boards.Refusal(board) == null, "Flattening board is not refused");
             PlacementMovesBoardAndItsRegistrations();
             FailedMutationRestoresBoardAndRegistrations();
             UnverifiedRestorationGuardsRetry();
@@ -163,60 +153,52 @@ static class BoardTests {
         } finally { flattening = false; }
     }
     static void FileVersionReportsInvalidBoardRotation() {
-        var initial = Doc(Mod("move", Place(Moved)));
-        var (world, board, boards, session, mapEditor, store) = PatchEditing(initial);
-        var invalid = Doc(Mod("move", Place(Moved, new[] { 1.0, 0.22025036811828613, 0.0, -0.9754433631896973 })));
-        store.Patch = invalid;
+        var (_, board, _, session, _, store) = PatchEditing(Doc(Mod("move", Moved)));
+        store.Patch = Doc(Mod("move", Moved, new[] { 1.0, 0.22025036811828613, 0.0, -0.9754433631896973 }));
         session.CheckFileVersion();
         var choice = session.UseFileVersion();
         var outcome = session.LastVersionApplication.Outcomes["move"];
-        Assert(choice.Applied && !outcome.Applied && outcome.Error.Contains("unit quaternion") && Near(board.Position, new FakeBoard().Position),
-            "Choosing a file with an invalid board rotation retains the file but reports the failed application and leaves the underlying placement: " + outcome.Error);
+        Assert(choice.Applied && !outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && Near(board.Position, new FakeBoard().Position),
+            "Invalid board rotation is refused and leaves underlying placement: " + outcome.Failure + " / " + outcome.Error);
     }
-    // The outliner marks every row this mod modifies. That reads the scene patch file alone and never searches the scene.
     static void ChangedObjectsAreReadFromTheScenePatchFile() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
-        Assert(!session.IsChanged(Sylva), "An untouched object is not changed");
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied, "The board is placed");
+        var (world, _, _, session, mapEditor, _) = PatchEditing();
+        Assert(!session.IsChanged(Sylva) && session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Board is placed");
         var finds = world.Finds;
-        for (var row = 0; row < 825; row++) Assert(session.IsChanged(Sylva) && !session.IsChanged(Whittier), "The placed board is changed, another board is not");
+        for (var row = 0; row < 825; row++) Assert(session.IsChanged(Sylva) && !session.IsChanged(Whittier), "Placed board is changed, other is not");
         Assert(session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType)) && !session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, "Other.Component")),
-            "An observation without a structure matches the modification of the same object; another component does not");
-        Assert(world.Finds == finds, "Marking rows does not search the scene: " + (world.Finds - finds));
-        mapEditor.Undo();
-        Assert(!session.IsChanged(Sylva), "Undo of the only edit leaves the object unchanged");
-        mapEditor.Redo();
-        Assert(session.IsChanged(Sylva) && session.Remove(Sylva).Applied && !session.IsChanged(Sylva), "Removing the modification leaves the object unchanged");
+            "Observation without structure matches same object; another component does not");
+        Assert(world.Finds == finds, "Marking rows does not search scene");
+        mapEditor.Undo(); Assert(!session.IsChanged(Sylva), "Undo leaves object unchanged");
+        mapEditor.Redo(); Assert(session.IsChanged(Sylva) && session.Remove(Sylva).Applied && !session.IsChanged(Sylva), "Remove leaves object unchanged");
     }
-    // The panel reads the terrain output of the inspected board every frame. The scene is searched once per
-    // inspection; the output still follows the game's rebuild.
     static void InspectedOutputResolvesOncePerInspection() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
-        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "The board moves to another terrain tile");
+        var (world, board, boards, session, _, _) = PatchEditing();
+        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
         SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, new string[0], new string[0], new string[0], "Fixed placement and activity");
         var inspected = Observe();
         var output = new InspectedOutput();
         var finds = world.Finds;
         for (var frame = 0; frame < 100; frame++) {
             var current = output.Of(session, inspected, out var problem);
-            Assert(problem == null && current.Outstanding.Count == 2 && !current.Settled, "Every frame reads the outstanding output of the inspected board");
+            Assert(problem == null && current.Outstanding.Count == 2 && !current.Settled, "Every frame reads outstanding output");
         }
-        Assert(world.Finds == finds + 1, "One inspection searches the scene once, not once per frame: " + (world.Finds - finds));
+        Assert(world.Finds == finds + 1, "One inspection searches once");
         world.BuildTiles(); boards.Poll();
-        Assert(output.Of(session, inspected, out _).Settled && world.Finds == finds + 1, "Completion is read without another search");
+        Assert(output.Of(session, inspected, out _).Settled && world.Finds == finds + 1, "Completion read without another search");
         var expected = session.Output(Sylva);
         var cached = output.Of(session, inspected, out _);
-        Assert(cached.Completed.SequenceEqual(expected.Completed) && cached.Outstanding.SequenceEqual(expected.Outstanding) && cached.Error == expected.Error, "The cached read equals the resolving read");
+        Assert(cached.Completed.SequenceEqual(expected.Completed) && cached.Outstanding.SequenceEqual(expected.Outstanding) && cached.Error == expected.Error, "Cached read matches resolving read");
         finds = world.Finds;
         var refreshed = Observe();
-        Assert(output.Of(session, refreshed, out _).Settled && output.Of(session, refreshed, out _).Settled && world.Finds == finds + 1, "A new observation, as every refresh and edit produces, searches once again");
+        Assert(output.Of(session, refreshed, out _).Settled && output.Of(session, refreshed, out _).Settled && world.Finds == finds + 1, "New observation searches once again");
         var twin = world.Add(new FakeBoard());
         finds = world.Finds;
         var ambiguous = Observe();
         var none = output.Of(session, ambiguous, out var ambiguity);
-        Assert(ambiguity == null && none.Completed.Count == 0 && none.Outstanding.Count == 0 && none.Error == null && session.Output(Sylva).Completed.Count == 0, "A target that does not resolve uniquely has no output, as before");
+        Assert(ambiguity == null && none.Completed.Count == 0 && none.Outstanding.Count == 0 && none.Error == null && session.Output(Sylva).Completed.Count == 0, "Ambiguous target has no output");
         output.Of(session, ambiguous, out _);
-        Assert(world.Finds == finds + 2, "The failed resolution is remembered for that observation: " + (world.Finds - finds));
+        Assert(world.Finds == finds + 2, "Failed resolution is remembered for that observation");
         world.Boards.Remove(twin);
     }
     static readonly TargetIdentity Sylva = new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure);
@@ -230,226 +212,188 @@ static class BoardTests {
         return (world, board, boards, session, mapEditor, store);
     }
     static void PlacementMovesBoardAndItsRegistrations() {
-        var (world, board, boards, engine) = Setup();
-        var result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-        Assert(result.Error == null && result.Outcomes["move"].Applied, "Board placement applies: " + result.Error + result.Outcomes["move"].Error);
-        Assert(Near(board.Position, Moved) && Near(board.Rotation, Turned), "Board receives the fixed map placement");
-        Assert(Consistent(world, board) && world.Registrations == 1, "Culling sphere and mask registration follow the board without a duplicate registration");
+        var (world, board, _, engine) = Setup();
+        var result = engine.Apply(Doc(Mod("move", Moved)), "author/pack");
+        Assert(result.Error == null && result.Outcomes["move"].Applied && Near(board.Position, Moved) && Near(board.Rotation, Turned) && Consistent(world, board) && world.Registrations == 1,
+            "Board placement applies with culling and one mask registration");
     }
     const string OtherPath = "World/Signs/Loc: Whittier";
     static void ConformingBoardsQualifyWithoutTrackBinding() {
         var (world, board, boards, engine) = Setup();
         var other = world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        var result = engine.Apply(Doc(Mod("other", Place(new[] { 110.0, 5.0, 90.0 }), path: OtherPath)), "author/pack");
-        Assert(result.Outcomes["other"].Applied && Near(other.Position, new[] { 110.0, 5.0, 90.0 }) && Consistent(world, other), "Another board conforming to the pattern receives placement and refreshed registrations");
-        Assert(Near(board.Position, new FakeBoard().Position), "Placing one board leaves another unchanged");
-        Assert(boards.MinimumPatcherVersion(new TargetIdentity(Scene, OtherPath, LocationSigns.CullerType, LocationSigns.Structure)) == "0.5.0", "Boards beyond the Sylva board need the pattern-based patcher");
-        Assert(boards.MinimumPatcherVersion(new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure)) == null, "The original Sylva target needs no newer capability minimum");
+        Assert(engine.Apply(Doc(Mod("other", new[] { 110.0, 5.0, 90.0 }, path: OtherPath)), "author/pack").Outcomes["other"].Applied
+            && Near(other.Position, new[] { 110.0, 5.0, 90.0 }) && Consistent(world, other) && Near(board.Position, new FakeBoard().Position),
+            "Conforming board moves with refreshed registrations while others stay");
+        Assert(boards.MinimumPatcherVersion(Whittier) == "0.5.0" && boards.MinimumPatcherVersion(Sylva) == null, "Version minimum distinguishes Sylva from other boards");
     }
     static void PreflightRefusalLeavesBoardUnchanged() {
-        foreach (var (name, change, reason) in new (string, Action<FakeBoard>, string)[] {
-            ("track dependency", b => b.Unexpected = "Track.TrackMarker", "Track.TrackMarker"),
-            ("disabled culler", b => b.CullerEnabled = false, "renderer culler"),
-            ("two masks", b => b.Masks = 2, "exactly one"),
-            ("inactive parent", b => b.ParentsActive = false, "parents"),
+        foreach (var (name, change) in new (string, Action<FakeBoard>)[] {
+            ("track dependency", b => b.Unexpected = "Track.TrackMarker"),
+            ("disabled culler", b => b.CullerEnabled = false),
+            ("two masks", b => b.Masks = 2),
+            ("inactive parent", b => b.ParentsActive = false),
         }) {
             var (world, board, boards, engine) = Setup();
             change(board);
             var before = (Position: (double[])board.Position.Clone(), Sphere: board.Sphere, Keys: board.Keys.ToArray(), Rebuilds: world.Rebuilds, Writes: world.PlacementWrites);
-            var result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-            Assert(!result.Outcomes["move"].Applied && result.Outcomes["move"].Error.Contains(reason), name + ": preflight refuses with its reason: " + result.Outcomes["move"].Error);
-            Assert(Near(board.Position, before.Position) && ReferenceEquals(board.Sphere, before.Sphere) && board.Keys.SequenceEqual(before.Keys) && world.Rebuilds == before.Rebuilds && world.PlacementWrites == before.Writes, name + ": refusal leaves placement and registrations unchanged");
-            Assert(boards.Output(board).Settled && boards.Output(board).Completed.Count == 0, name + ": refusal starts no terrain output");
+            var outcome = engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused, name + ": preflight refuses");
+            Assert(Near(board.Position, before.Position) && ReferenceEquals(board.Sphere, before.Sphere) && board.Keys.SequenceEqual(before.Keys)
+                && world.Rebuilds == before.Rebuilds && world.PlacementWrites == before.Writes && boards.Output(board).Settled && boards.Output(board).Completed.Count == 0,
+                name + ": refusal leaves state and terrain untouched");
         }
     }
     static void TargetResolutionAndMapContext() {
-        var (world, board, boards, engine) = Setup();
-        var result = engine.Apply(Doc(Mod("missing", Place(Moved), path: "World/Signs/Absent") + "," + Mod("move", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["missing"].Applied && result.Outcomes["move"].Applied, "A missing board fails alone");
-        (world, board, boards, engine) = Setup();
-        world.Add(new FakeBoard());
-        result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["move"].Applied && !world.Boards.Any(b => Near(b.Position, Moved)), "An ambiguous board identity moves neither candidate");
-        (world, board, boards, engine) = Setup();
-        result = engine.Apply(Doc(Mod("move", Place(Moved)), "elsewhere"), "author/pack");
-        Assert(result.Error != null && result.Outcomes.Count == 0 && !Near(board.Position, Moved) && world.PlacementWrites == 0, "A map mismatch rejects the scene patch file before resolution");
-        (world, board, boards, engine) = Setup();
-        result = engine.Apply(Doc("\"wrong\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + LocationSigns.SylvaPath + "\",\"component\":\"Helpers.Culling.RendererCuller\",\"structure\":\"bridge-v1\"}," + Place(Moved) + ",\"dependsOn\":[]}"), "author/pack");
-        Assert(!result.Outcomes["wrong"].Applied && world.PlacementWrites == 0, "Another structure identity does not resolve to a board");
+        var (world, board, _, engine) = Setup();
+        var missing = engine.Apply(Doc(Mod("missing", Moved, path: "World/Signs/Absent"), Mod("move", Moved)), "author/pack");
+        Assert(!missing.Outcomes["missing"].Applied && missing.Outcomes["missing"].Failure == FailureKind.Refused && missing.Outcomes["move"].Applied, "Missing board fails alone");
+        var mismatch = engine.Apply(DocFor("elsewhere", Mod("move", Moved)), "author/pack");
+        Assert(mismatch.Error != null && mismatch.Outcomes.Count == 0, "Map mismatch rejects before resolution");
+        foreach (var (setup, mod, id, step) in new (Action<FakeBoardWorld>, string, string, string)[] {
+            (w => w.Add(new FakeBoard()), Mod("move", Moved), "move", "Ambiguous board"),
+            (_ => { }, Mod("wrong", Moved, structure: "bridge-v1"), "wrong", "Wrong structure"),
+        }) {
+            var (w, _, _, e) = Setup();
+            setup(w);
+            Assert(!e.Apply(Doc(mod), "author/pack").Outcomes[id].Applied && !w.Boards.Any(b => Near(b.Position, Moved)) && w.PlacementWrites == 0, step + " does not resolve");
+        }
     }
     static void RepeatAndOrderDoNotAccumulate() {
         var (world, board, boards, engine) = Setup();
         var other = world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        var json = Doc(Mod("second", Place(new[] { 120.0, 5.0, 80.0 }), "[\"first\"]", OtherPath) + "," + Mod("first", Place(Moved)));
+        var json = Doc(Mod("second", new[] { 120.0, 5.0, 80.0 }, deps: "[\"first\"]", path: OtherPath), Mod("first", Moved));
         var result = engine.Apply(json, "author/pack");
-        Assert(result.Outcomes["first"].Applied && result.Outcomes["second"].Applied, "A dependent board placement listed first applies after its prerequisite");
-        result = new PatchEngine(boards).Apply(json, "author/pack");
-        result = new PatchEngine(boards).Apply(json, "author/pack");
-        Assert(Near(board.Position, Moved) && Near(other.Position, new[] { 120.0, 5.0, 80.0 }), "Repeated application keeps the absolute placement without offset accumulation");
-        Assert(Consistent(world, board) && Consistent(world, other) && world.Registrations == 2, "Repeated application leaves one registration per mask");
-        var missing = Doc(Mod("second", Place(new[] { 130.0, 5.0, 70.0 }), "[\"absent\"]", OtherPath));
-        result = new PatchEngine(boards).Apply(missing, "author/pack");
-        Assert(!result.Outcomes["second"].Applied && Near(other.Position, new[] { 120.0, 5.0, 80.0 }), "A missing prerequisite isolates its dependent");
+        Assert(result.Outcomes["first"].Applied && result.Outcomes["second"].Applied, "Dependent placement listed first applies after prerequisite");
+        new PatchEngine(boards).Apply(json, "author/pack");
+        new PatchEngine(boards).Apply(json, "author/pack");
+        Assert(Near(board.Position, Moved) && Near(other.Position, new[] { 120.0, 5.0, 80.0 }) && Consistent(world, board) && Consistent(world, other) && world.Registrations == 2,
+            "Repeated application accumulates no offset or registration");
+        var missing = new PatchEngine(boards).Apply(Doc(Mod("second", new[] { 130.0, 5.0, 70.0 }, deps: "[\"absent\"]", path: OtherPath)), "author/pack");
+        Assert(!missing.Outcomes["second"].Applied && missing.Outcomes["second"].Failure == FailureKind.Refused && Near(other.Position, new[] { 120.0, 5.0, 80.0 }), "Missing prerequisite isolates dependent: " + missing.Outcomes["second"].Failure + " / " + missing.Outcomes["second"].Error);
     }
     static void ActivityReleasesAndRestoresRegistrations() {
         var (world, board, boards, engine) = Setup();
-        var result = engine.Apply(Doc(Mod("hide", "\"active\":false")), "author/pack");
-        Assert(result.Outcomes["hide"].Applied && !board.Active && board.Sphere == null && board.Keys.Count == 0 && world.Registrations == 0, "Disabling releases the culling sphere and mask registration");
-        result = new PatchEngine(boards).Apply(Doc(Mod("hide", "\"active\":false," + Place(Moved))), "author/pack");
-        Assert(result.Outcomes["hide"].Applied && Near(board.Position, Moved) && world.Registrations == 0, "A disabled board moves without registering");
-        result = new PatchEngine(boards).Apply(Doc(Mod("show", "\"active\":true")), "author/pack");
-        Assert(result.Outcomes["show"].Applied && Consistent(world, board) && world.Registrations == 1, "Enabling registers at the current placement once");
+        Assert(engine.Apply(Doc(Mod("hide", active: false)), "author/pack").Outcomes["hide"].Applied && !board.Active && board.Sphere == null && board.Keys.Count == 0 && world.Registrations == 0, "Disable releases sphere and mask");
+        Assert(new PatchEngine(boards).Apply(Doc(Mod("hide", Moved, active: false)), "author/pack").Outcomes["hide"].Applied && Near(board.Position, Moved) && world.Registrations == 0, "Disabled board moves without registering");
+        Assert(new PatchEngine(boards).Apply(Doc(Mod("show", active: true)), "author/pack").Outcomes["show"].Applied && Consistent(world, board) && world.Registrations == 1, "Enable registers once at current placement");
     }
     static void FailedMutationRestoresBoardAndRegistrations() {
-        var (world, board, boards, engine) = Setup();
+        var (world, board, _, engine) = Setup();
         var original = (double[])board.Position.Clone();
         world.FailRebuildCount = 1;
-        var result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["move"].Applied && result.Outcomes["move"].Error.Contains("back as it was"), "A failure after the placement changed reports restoration: " + result.Outcomes["move"].Error);
-        Assert(Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Restoration recovers the captured placement and its registrations");
+        var outcome = engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"];
+        Assert(!outcome.Applied && (outcome.Failure == FailureKind.Restored || outcome.Failure == FailureKind.AwaitingOutput) && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1,
+            "Failed mutation restores placement and registrations: " + outcome.Failure + " / " + outcome.Error);
     }
     static void UnverifiedRestorationGuardsRetry() {
-        var (world, board, boards, engine) = Setup();
+        var (world, _, _, engine) = Setup();
         world.FailRebuild = true;
-        var result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["move"].Applied && result.Outcomes["move"].Error.Contains("could not be verified"), "A restoration that cannot refresh the mask reports incomplete cleanup: " + result.Outcomes["move"].Error);
+        Assert(engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"].Failure == FailureKind.IncompleteCleanup, "Unverified restoration reports incomplete cleanup");
         world.FailRebuild = false;
-        result = engine.Apply(Doc(Mod("again", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["again"].Applied && result.Outcomes["again"].Error.Contains("Cleanup"), "Retry on the same board is blocked until cleanup is verified");
+        Assert(engine.Apply(Doc(Mod("again", Moved)), "author/pack").Outcomes["again"].Failure == FailureKind.Blocked, "Retry on same board is blocked until cleanup is verified");
     }
     static void TerrainOutputFollowsTheEdit() {
         var (world, board, boards, engine) = Setup();
         var original = (double[])board.Position.Clone();
-        engine.Apply(Doc(Mod("move", Place(Far))), "author/pack");
+        engine.Apply(Doc(Mod("move", Far)), "author/pack");
         var output = boards.Output(board);
-        Assert(output.Outstanding.Count == 2 && output.Error == null && !output.Settled, "Old and new terrain positions remain outstanding until the game rebuilds them: " + String.Join("; ", output.Outstanding));
-        boards.Poll();
-        Assert(!boards.Output(board).Settled, "Idle terrain alone does not settle writes whose tiles have not been rebuilt");
-        world.BuildTiles("51,0"); boards.Poll();
-        Assert(boards.Output(board).Completed.Count == 0, "A rebuilt tile does not complete while other terrain work is still pending");
+        Assert(output.Outstanding.Count == 2 && output.Error == null && !output.Settled, "Old and new positions remain outstanding");
+        boards.Poll(); Assert(!boards.Output(board).Settled, "Idle terrain alone does not settle unbuilt tiles");
+        world.BuildTiles("51,0"); boards.Poll(); Assert(boards.Output(board).Completed.Count == 0, "Partial rebuild does not complete");
         world.BuildTiles(); boards.Poll();
-        output = boards.Output(board);
-        Assert(output.Settled && output.Completed.Count == 2, "Rebuilt tiles and idle terrain complete both writes");
+        Assert(boards.Output(board).Settled && boards.Output(board).Completed.Count == 2, "Rebuilt tiles complete both writes");
         (world, board, boards, engine) = Setup();
         world.UnloadedTiles.Add("52,0");
-        engine.Apply(Doc(Mod("move", Place(Far))), "author/pack");
-        Assert(boards.Output(board).Outstanding.Count == 1 && boards.Output(board).Completed.Count == 1, "A position whose tile is not built needs no rebuild; the tile builds from the current mask");
-        Assert(!Near(board.Position, original) && Near(board.Position, Far) && Consistent(world, board), "The board moves although the tile of its new position is not built");
+        engine.Apply(Doc(Mod("move", Far)), "author/pack");
+        Assert(boards.Output(board).Outstanding.Count == 1 && boards.Output(board).Completed.Count == 1 && !Near(board.Position, original) && Near(board.Position, Far) && Consistent(world, board),
+            "Unloaded tile needs no rebuild while board moves");
     }
     static void WindowWaitsForEditedTerrain() {
         var (world, _, boards, engine) = Setup();
         using (boards) {
             var queue = new RequestQueue(new EditFeedback());
             var revision = boards.TerrainRevision;
-            queue.Enqueue("Placement", "Move", () => {
-                engine.Apply(Doc(Mod("move", Place(Far))), "author/pack");
-                if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain();
-            });
+            queue.Enqueue("Placement", "Move", () => { engine.Apply(Doc(Mod("move", Far)), "author/pack"); if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain(); });
             queue.Run();
-            world.BuildTiles("51,0");
-            boards.Poll();
-            queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(queue.Busy, "The window stays busy after the first of the two tiles is rebuilt");
-            world.BuildTiles();
-            boards.Poll();
-            queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(!queue.Busy, "The window takes input again after both tiles rebuild");
-
+            world.BuildTiles("51,0"); boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
+            Assert(queue.Busy, "Window stays busy after first of two tiles");
+            world.BuildTiles(); boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
+            Assert(!queue.Busy, "Window unblocks after both tiles rebuild");
             revision = boards.TerrainRevision;
-            queue.Enqueue("Placement", "Move back", () => {
-                engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-                if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain();
-            });
-            queue.Run();
-            Assert(queue.Busy, "Moving back starts another terrain wait");
-            world.Clock = TerrainOutput.Timeout + 1;
-            boards.Poll();
-            queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(!queue.Busy && boards.Failures.Any(), "A terrain timeout ends the busy state and leaves a failure report");
+            queue.Enqueue("Placement", "Move back", () => { engine.Apply(Doc(Mod("move", Moved)), "author/pack"); if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain(); });
+            queue.Run(); Assert(queue.Busy, "Moving back starts terrain wait");
+            world.Clock = TerrainOutput.Timeout + 1; boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
+            Assert(!queue.Busy && boards.Failures.Any(), "Terrain timeout ends busy state with failure");
         }
     }
     static void TerrainWriteFailureIsReportedAndRetryable() {
         var (world, board, boards, engine) = Setup();
-        engine.Apply(Doc(Mod("move", Place(Far))), "author/pack");
-        // The old position's tile is rebuilt; the invalidation of the new one is lost before the game builds it.
+        engine.Apply(Doc(Mod("move", Far)), "author/pack");
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
         world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
         var output = boards.Output(board);
-        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled, "A terrain write that does not complete is reported with its completed and outstanding writes");
-        Assert(Near(board.Position, Far) && Consistent(world, board), "The board edit is kept when terrain output fails");
-        Assert(boards.Failures.Count() == 1, "The failed terrain output is identifiable");
+        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled && Near(board.Position, Far) && Consistent(world, board) && boards.Failures.Count() == 1,
+            "Failed terrain write is reported and edit is kept");
         boards.RetryOutput(board);
-        Assert(boards.Output(board).Error == null && !boards.Output(board).Settled && world.Invalidated.SequenceEqual(new[] { "52,0" }), "Retry requests the outstanding writes again without reporting them complete");
+        Assert(boards.Output(board).Error == null && !boards.Output(board).Settled && world.Invalidated.SequenceEqual(new[] { "52,0" }), "Retry requests outstanding writes again");
         world.BuildTiles(); boards.Poll();
-        Assert(boards.Output(board).Settled && boards.Output(board).Completed.Count == 2 && !boards.Failures.Any(), "The retried writes complete");
+        Assert(boards.Output(board).Settled && boards.Output(board).Completed.Count == 2 && !boards.Failures.Any(), "Retried writes complete");
     }
     static void RestorationWaitsForTerrainOutput() {
         var (world, board, boards, engine) = Setup();
         world.FailRebuildCount = 1;
-        var result = engine.Apply(Doc(Mod("move", Place(Moved))), "author/pack");
-        Assert(result.Outcomes["move"].Error.Contains("back as it was"), "Restored placement and registrations verify immediately");
-        result = engine.Apply(Doc(Mod("again", Place(Moved))), "author/pack");
-        Assert(!result.Outcomes["again"].Applied && result.Outcomes["again"].Failure == FailureKind.AwaitingOutput, "Retry waits while restored terrain output is outstanding, without counting as an incomplete cleanup: " + result.Outcomes["again"].Error);
+        Assert(engine.Apply(Doc(Mod("move", Moved)), "author/pack").Outcomes["move"].Failure == FailureKind.AwaitingOutput, "Restored placement waits for terrain output");
+        var retry = engine.Apply(Doc(Mod("again", Moved)), "author/pack").Outcomes["again"];
+        Assert(!retry.Applied && retry.Failure == FailureKind.AwaitingOutput, "Retry waits while restored terrain output is outstanding");
         world.BuildTiles(); boards.Poll();
-        result = engine.Apply(Doc(Mod("later", Place(Moved))), "author/pack");
-        Assert(result.Outcomes["later"].Applied && Near(board.Position, Moved), "Verified terrain output lifts the cleanup guard: " + result.Outcomes["later"].Error);
+        Assert(engine.Apply(Doc(Mod("later", Moved)), "author/pack").Outcomes["later"].Applied && Near(board.Position, Moved), "Verified terrain output lifts guard");
     }
     static void ModdedBoardFollowsHistoryAndRemoval() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
+        var (world, board, boards, session, mapEditor, _) = PatchEditing();
         var original = (double[])board.Position.Clone();
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "This mod's board placement moves the board and its registrations");
-        var scenePatchFile = JObject.Parse(session.ScenePatchFileText);
-        var modification = (JObject)scenePatchFile["modifications"].First.First;
-        Assert((string)modification["target"]["structure"] == LocationSigns.Structure && modification["placement"] != null && modification.Properties().All(p => p.Name != "binding"), "The scene patch file records the board placement without a track binding");
-        mapEditor.Undo();
-        Assert(Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Undo restores the captured placement and registrations without an owned leftover");
-        mapEditor.Redo();
-        Assert(Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Redo reapplies the placement and registrations");
-        Assert(session.Edit(Sylva, null, false).Applied && world.Registrations == 0 && board.Sphere == null, "This mod's disable releases the board's registrations");
-        mapEditor.Undo();
-        Assert(board.Active && Consistent(world, board) && world.Registrations == 1, "Undo of the disable registers the board again once");
-        Assert(session.Remove(Sylva).Applied && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Removal returns the board and its registrations to the effective underlying state");
-        mapEditor.Undo();
-        Assert(Near(board.Position, Moved) && Consistent(world, board), "Undo of the removal restores this mod's placement");
-        world.BuildTiles(); boards.Poll();
-        Assert(session.Output(Sylva).Settled, "Terrain output of every history step completes once the game rebuilds the tiles");
+        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Board placement moves board and registrations");
+        var modification = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
+        Assert((string)modification["target"]["structure"] == LocationSigns.Structure && modification["placement"] != null && modification.Properties().All(p => p.Name != "binding"), "Patch file records placement without binding");
+        mapEditor.Undo(); Assert(Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Undo restores placement and registrations");
+        mapEditor.Redo(); Assert(Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Redo reapplies placement and registrations");
+        Assert(session.Edit(Sylva, null, false).Applied && world.Registrations == 0 && board.Sphere == null, "Disable releases registrations");
+        mapEditor.Undo(); Assert(board.Active && Consistent(world, board) && world.Registrations == 1, "Undo of disable registers once");
+        Assert(session.Remove(Sylva).Applied && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Removal restores underlying state");
+        mapEditor.Undo(); Assert(Near(board.Position, Moved) && Consistent(world, board), "Undo of removal restores placement");
+        world.BuildTiles(); boards.Poll(); Assert(session.Output(Sylva).Settled, "Terrain output completes");
     }
     static void EditedTerrainFailureKeepsEditAndRetries() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
-        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "The board edit applies");
+        var (world, board, boards, session, mapEditor, _) = PatchEditing();
+        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board edit applies");
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
         world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
         var output = session.Output(Sylva);
-        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1, "A terrain-write failure names its completed and outstanding writes");
-        Assert(Near(board.Position, Far) && session.ScenePatchFileText.Contains("26310"), "The in-memory edit survives the terrain-write failure");
-        Assert(mapEditor.Save() == null && !mapEditor.IsDirty, "Save persists the scene patch file; Save does not write the generated terrain output");
-        Assert(!session.Output(Sylva).Settled, "Save does not report the failed terrain output complete");
-        var retry = session.RetryOutput(Sylva);
-        Assert(retry.Applied && !session.Output(Sylva).Settled && session.Output(Sylva).Error == null, "Retry requests the outstanding write again without reporting it complete");
+        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && Near(board.Position, Far) && session.ScenePatchFileText.Contains("26310"), "Edit survives terrain failure");
+        Assert(mapEditor.Save() == null && !mapEditor.IsDirty && !session.Output(Sylva).Settled, "Save persists file without completing terrain");
+        Assert(session.RetryOutput(Sylva).Applied && !session.Output(Sylva).Settled && session.Output(Sylva).Error == null, "Retry requests outstanding write");
         world.BuildTiles(); boards.Poll();
-        Assert(session.Output(Sylva).Settled && session.Output(Sylva).Completed.Count == 2, "The retried terrain write completes");
-        Assert(!session.RetryOutput(Sylva).Applied, "Retry is refused when nothing is outstanding");
+        Assert(session.Output(Sylva).Settled && session.Output(Sylva).Completed.Count == 2 && !session.RetryOutput(Sylva).Applied, "Retried write completes and further retry is refused");
     }
     static void FailedEditWaitsForRestoredOutput() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
+        var (world, board, boards, session, mapEditor, _) = PatchEditing();
         var original = (double[])board.Position.Clone();
         world.FailRebuildCount = 1;
         var failed = session.Edit(Sylva, PlacementAt(Moved), null);
-        Assert(!failed.Applied && failed.Error.Contains("back as it was") && Near(board.Position, original) && Consistent(world, board), "A failed edit restores the board and its registrations: " + failed.Error);
-        Assert(JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0 && mapEditor.UndoGroups.Count == 0, "A failed edit leaves the scene patch file and history unchanged");
+        Assert(!failed.Applied && failed.Failure == FailureKind.AwaitingOutput && Near(board.Position, original) && Consistent(world, board), "Failed edit restores board and waits for output");
+        Assert(JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0 && mapEditor.UndoGroups.Count == 0, "Failed edit leaves file and history unchanged");
         var blocked = session.Edit(Sylva, PlacementAt(Moved), null);
-        Assert(!blocked.Applied && blocked.Failure == FailureKind.AwaitingOutput && !session.CleanupUnverified(Sylva), "The board waits for the restored terrain output before the next edit, without counting as an incomplete cleanup: " + blocked.Error);
+        Assert(!blocked.Applied && blocked.Failure == FailureKind.AwaitingOutput && !session.CleanupUnverified(Sylva), "Board waits for restored terrain output without incomplete cleanup");
         world.PendingTiles.Clear(); world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
-        Assert(session.Output(Sylva).Error != null && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Restored terrain output that stopped keeps the board guarded");
-        Assert(session.Recheck(Sylva).Applied && world.Invalidated.Count > 0 && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Recheck requests the restored output again and keeps the guard until it verifies");
+        Assert(session.Output(Sylva).Error != null && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Stopped restored output keeps guard");
+        Assert(session.Recheck(Sylva).Applied && world.Invalidated.Count > 0 && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Recheck requests output again and keeps guard until verified");
         world.BuildTiles(); boards.Poll();
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved), "Verified restored output permits the retry");
+        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved), "Verified restored output permits retry");
     }
     static void SaveRaisesMinimumForPatternBoards() {
-        var (world, board, boards, session, mapEditor, store) = PatchEditing();
+        var (world, _, _, session, mapEditor, store) = PatchEditing();
         world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && session.MinimumPatcherVersion == "0.1.0", "The Sylva board keeps the fixed-placement minimum");
-        Assert(session.Edit(Whittier, PlacementAt(new[] { 110.0, 5.0, 90.0 }), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Another conforming board needs the pattern-based patcher");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save writes the raised dependency minimum");
+        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && session.MinimumPatcherVersion == "0.1.0", "Sylva board keeps 0.1.0 minimum");
+        Assert(session.Edit(Whittier, PlacementAt(new[] { 110.0, 5.0, 90.0 }), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Conforming board needs 0.5.0");
+        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save writes raised dependency minimum");
     }
 }

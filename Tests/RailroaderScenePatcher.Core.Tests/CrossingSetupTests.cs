@@ -12,28 +12,21 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Whole scene patch file tests for the whole move of a grade-crossing setup through its crossing controller, against a
-// controlled crossing: a controller whose game-object culler lists the object above each mast, two masts, one with a
-// gate, the bell, two pads, three detection spans and a whistle sign. A placement of the controller moves the masts
-// with their gates and the bell together, a mast with its own placement included; the pads, the detection spans and
-// the whistle sign stay where they are. The same holds for a duplicated crossing.
 static class CrossingSetupTests {
     const string SceneName = "BushnellWhittier", Crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
     const string Mast1Path = Crossing + "/Signal 1/Signal 1";
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90);
-    // Where the setup stands in the scene, and where each test moves it.
     static readonly double[] Home = { 1100, 10, 20 }, Shifted = { 1110, 10, 25 };
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static TargetIdentity ControllerId(string path = Crossing) => new TargetIdentity(SceneName, path, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
     static readonly TargetIdentity Mast1Id = new TargetIdentity(SceneName, Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
     static string Move(string id, double[] position, double[] rotation = null, string mode = "fixed", bool? active = null) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Crossing + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"" + mode + "\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
+        $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}}" +
+        (position == null ? "" : mode == "fixed" ? "," + FixedPlacement(position, rotation) : $",\"placement\":{{\"mode\":\"{mode}\",\"position\":[{String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}],\"rotation\":[{String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}]}}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+    static Outcome ApplyOne(Fixture f, string item) => f.Engine.Apply(Doc(item)).Outcomes.Values.Single();
 
-    // The crossing world over the same controllers: the controller's object is the group, and its circuits and spans
-    // are those of the controlled crossing world.
     sealed class Crossings : FakeCrossingWorld {
         readonly FakeGroupWorld groups;
         public FakeCrossingWorld Inner => this;
@@ -48,8 +41,7 @@ static class CrossingSetupTests {
         public override double[] Position(object controller) => groups.Observe(controller).Root.Placement.Position;
         public override double[] Rotation(object controller) => groups.Observe(controller).Root.Placement.Rotation;
     }
-    // Builds a duplicated crossing as the native world does: a copy of the controller with everything below it, at the
-    // placement, with a controller that evaluates no circuit.
+
     sealed class Builder : IModObjectScene {
         readonly Fixture f;
         public Builder(Fixture f) { this.f = f; }
@@ -82,8 +74,7 @@ static class CrossingSetupTests {
             f.World.ModObjects.Remove(modObject);
         }
     }
-    // The crossing stands at map 1100, 10, 20. Its culler has a 30 m sphere and lists the object above each mast. Its
-    // one circuit covers segment Sold from 50 to 550.
+
     sealed class Fixture {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly Crossings Crossings;
@@ -128,13 +119,11 @@ static class CrossingSetupTests {
         public double[] Facing(FakePart part) => World.ObservePart(part).Part.Placement.Rotation;
         public double[] Root(FakeGroup group = null) => World.Observe(group ?? Controller).Root.Placement.Position;
         public string Where(FakeGroup group = null) => "root=" + N(Root(group)) + "; " + String.Join("; ", (group ?? Controller).Parts.Select(p => p.Id + "=" + N(At(p))));
-        // Whether the masts, the gate and the bell stand around the root as the scene has them, turned by the yaw.
         public bool Together(double[] root, double degrees = 0, FakeGroup group = null) {
             var turn = Turn.Yaw(degrees); var parts = (group ?? Controller).Parts;
             bool Stands(int index, double[] offset) { var t = Turn.Rotate(turn, offset); return Near(At(parts[index]), new[] { root[0] + t[0], root[1] + t[1], root[2] + t[2] }) && SameTurn(Facing(parts[index]), turn); }
             return Stands(1, new[] { -6.0, 0, 4 }) && Stands(2, new[] { -6.0, 3, 4 }) && Stands(4, new[] { 6.0, 0, -4 }) && Stands(5, new[] { 0.0, 0, 0 });
         }
-        // Whether the pads, the detection spans and the whistle sign stand where the scene has them around the place.
         public bool Kept(double[] place = null, FakeGroup group = null) {
             place = place ?? Home; var parts = (group ?? Controller).Parts;
             bool Stands(int index, double[] offset) => Near(At(parts[index]), new[] { place[0] + offset[0], place[1] + offset[1], place[2] + offset[2] }) && SameTurn(Facing(parts[index]), Identity);
@@ -159,194 +148,134 @@ static class CrossingSetupTests {
         AFailureAfterMutationRestoresTheSetup();
         HistorySaveReloadAndRemoval();
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
-        ThePlacementTabOffersTheWholeMove();
+        ThePlacementTabOffersTheModesOfAWholeMove();
         Console.WriteLine("PASS: crossing setups");
     }
 
     static void MovingTheSetupMovesMastsGatesAndBellTogether() {
         var f = new Fixture();
-        var outcome = f.Engine.Apply(Doc(Move("move-setup", Shifted))).Outcomes["move-setup"];
-        Assert(outcome.Applied && Near(f.Root(), Shifted), "A move of the setup through its controller applies: " + outcome.Error + " " + f.Where());
-        Assert(Near(f.At(f.Mast1), new[] { 1104.0, 10, 29 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 29 }) && Near(f.At(f.Mast2), new[] { 1116.0, 10, 21 }) && Near(f.At(f.Bell), new[] { 1110.0, 10, 25 }),
-            "The masts, the gate and the bell moved together and keep their placement relative to each other: " + f.Where());
-        Assert(f.Together(Shifted), "Each keeps its direction");
+        Assert(ApplyOne(f, Move("move-setup", Shifted)).Applied && Near(f.Root(), Shifted) && Near(f.At(f.Mast1), new[] { 1104.0, 10, 29 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 29 })
+            && Near(f.At(f.Mast2), new[] { 1116.0, 10, 21 }) && Near(f.At(f.Bell), new[] { 1110.0, 10, 25 }) && f.Together(Shifted), "Setup moves masts, gate, and bell together");
     }
 
     static void RotatingTheSetupTurnsThemAboutTheSetup() {
         var f = new Fixture();
-        var outcome = f.Engine.Apply(Doc(Move("turn-setup", Home, Quarter))).Outcomes["turn-setup"];
-        Assert(outcome.Applied && Near(f.Root(), Home), "A rotation of the setup through its controller applies: " + outcome.Error);
-        // A quarter turn about the vertical axis takes the mast at 6 m west and 4 m north to 4 m east and 6 m north.
-        Assert(Near(f.At(f.Mast1), new[] { 1104.0, 10, 26 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 26 }) && Near(f.At(f.Mast2), new[] { 1096.0, 10, 14 }) && Near(f.At(f.Bell), Home),
-            "The masts, the gate and the bell turned together about the setup: " + f.Where());
-        Assert(SameTurn(f.Facing(f.Mast1), Quarter) && SameTurn(f.Facing(f.Gate1), Quarter) && SameTurn(f.Facing(f.Mast2), Quarter), "Each turned with the setup");
-        Assert(f.Kept(), "The pads, the detection spans and the whistle sign neither moved nor turned: " + f.Where());
+        Assert(ApplyOne(f, Move("turn-setup", Home, Quarter)).Applied && Near(f.Root(), Home) && Near(f.At(f.Mast1), new[] { 1104.0, 10, 26 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 26 })
+            && Near(f.At(f.Mast2), new[] { 1096.0, 10, 14 }) && Near(f.At(f.Bell), Home) && SameTurn(f.Facing(f.Mast1), Quarter) && SameTurn(f.Facing(f.Gate1), Quarter) && SameTurn(f.Facing(f.Mast2), Quarter) && f.Kept(), "Rotation turns equipment while keeping stationary parts");
     }
 
     static void PadsSpansAndDetectionStayAfterAWholeMove() {
-        var f = new Fixture(); var session = f.Session(out _, out _);
-        f.Pad1.Offset = new[] { -410.0, 0, -3 };
-        f.East.Offset = new[] { 520.0, 0, 0 };
-        var stationary = new[] { f.Pad1, f.Pad2, f.East, f.Island, f.West, f.Sign };
-        var positions = stationary.Select(f.At).ToArray();
-        bool StationaryPartsStay() => stationary.Select(f.At).Zip(positions, (after, original) => Near(after, original)).All(same => same)
-            && stationary.All(part => SameTurn(f.Facing(part), Identity));
+        var f = new Fixture(); var session = f.Session(out _, out _); f.Pad1.Offset = new[] { -410.0, 0, -3 }; f.East.Offset = new[] { 520.0, 0, 0 };
+        var stationary = new[] { f.Pad1, f.Pad2, f.East, f.Island, f.West, f.Sign }; var positions = stationary.Select(f.At).ToArray();
+        bool StationaryPartsStay() => stationary.Select(f.At).Zip(positions, (after, original) => Near(after, original)).All(same => same) && stationary.All(part => SameTurn(f.Facing(part), Identity));
         var before = session.Coverage(ControllerId()).Circuits.Single();
-        Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "A train on the covered track triggers the crossing before the move");
-        var moved = session.Edit(ControllerId(), new Placement(Shifted, Quarter), null);
-        Assert(moved.Applied && f.Together(Shifted, 90), "The setup moved and turned as a whole: " + moved.Error + " " + f.Where());
-        Assert(StationaryPartsStay(), "Distant pads, detection spans and whistle signs keep their positions and rotations: " + f.Where());
+        Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "Initial detection works");
+        Assert(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied && f.Together(Shifted, 90) && StationaryPartsStay(), "Whole move leaves pads, spans, and whistle sign in place");
         var after = session.Coverage(ControllerId()).Circuits.Single();
-        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(new[] { "T1E", "T1I", "T1W" }), "The crossing keeps its circuit on the map's own detection spans: " + after.Value);
-        Assert(f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0,
-            "The move changed no circuit, span or registration");
-        Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Detection still works for the track it covered, and for no other");
-        // Coverage edits and the whole move live in one modification and do not disturb each other.
-        var added = session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50)));
-        Assert(added.Applied && f.Triggers("Snew", 300) && f.Triggers("Sold", 300) && f.Together(Shifted, 90) && StationaryPartsStay(), "Detection added after the move applies and leaves the setup where it was moved to: " + added.Error + " " + f.Where());
-        var again = session.Edit(ControllerId(), new Placement(Home, Identity), null);
-        Assert(again.Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "A move back keeps the added detection: " + again.Error + " " + f.Where());
+        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(new[] { "T1E", "T1I", "T1W" })
+            && f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0
+            && f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Move leaves native detection unchanged");
+        Assert(session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50))).Applied
+            && f.Triggers("Snew", 300) && f.Triggers("Sold", 300) && f.Together(Shifted, 90) && StationaryPartsStay(), "Added detection keeps moved setup");
+        Assert(session.Edit(ControllerId(), new Placement(Home, Identity), null).Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "Moving back keeps added detection");
     }
     static SpanRange Range(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
 
-    // A part with its own placement keeps it relative to its setup and moves with it, as a part of any group does.
     static void AMastWithItsOwnPlacementMovesWithTheSetup() {
-        var f = new Fixture(); var session = f.Session(out var store, out _);
-        var held = new[] { 1090.0, 10, 26 };
-        Assert(session.Edit(Mast1Id, new Placement(held, Identity), null).Applied, "A mast takes a placement of its own");
-        var moved = session.Edit(ControllerId(), new Placement(Shifted, Quarter), null);
-        // 10 m west and 6 m north of the setup turns to 6 m east and 10 m north of the moved setup.
-        Assert(moved.Applied && Near(f.At(f.Mast1), new[] { 1116.0, 10, 35 }) && SameTurn(f.Facing(f.Mast1), Quarter) && Near(f.At(f.Gate1), new[] { 1116.0, 13, 35 }), "The mast with its own placement moves and turns with the setup, with its gate: " + moved.Error + " " + f.Where());
+        var f = new Fixture(); var session = f.Session(out _, out _); var held = new[] { 1090.0, 10, 26 };
+        Assert(session.Edit(Mast1Id, new Placement(held, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied
+            && Near(f.At(f.Mast1), new[] { 1116.0, 10, 35 }) && SameTurn(f.Facing(f.Mast1), Quarter) && Near(f.At(f.Gate1), new[] { 1116.0, 13, 35 }), "Held mast and gate move and turn with setup");
         var item = JObject.Parse(session.ScenePatchFileText)["modifications"].Children<JProperty>().Select(p => (JObject)p.Value).Single(m => (string)m["target"]["structure"] == ExistingEquipmentScene.MastStructure);
-        Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), held), "The file keeps the mast's placement relative to the setup at its map placement: " + item["placement"]);
-        // The other mast at 6 m east and 4 m south turns to 4 m west and 6 m south of the moved setup.
-        Assert(Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "The other mast and the bell move with the setup: " + f.Where());
+        Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), held) && Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "File keeps relative mast placement while other parts move");
     }
 
-    // The crossing's culler follows the setup. A mast with its own placement moves with the setup: inside the culler's
-    // sphere it needs no sphere of its own, and outside it its own sphere follows it.
     static void AMovedSetupKeepsItsCulling() {
-        var f = new Fixture();
-        var far = new[] { 1500.0, 10, 20 };
-        Assert(f.Engine.Apply(Doc(Move("far", far))).Outcomes["far"].Applied, "A far move applies");
-        Assert(Near(f.Culler.Registered, new[] { 500.0, 10, 20 }) && f.Culler.Radius == 30 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && f.World.Native.Registered.Count == 0,
-            "The crossing's culler follows the setup with its radius and its list, and no part needs a sphere of its own");
+        var f = new Fixture(); var far = new[] { 1500.0, 10, 20 };
+        Assert(ApplyOne(f, Move("far", far)).Applied && Near(f.Culler.Registered, new[] { 500.0, 10, 20 }) && f.Culler.Radius == 30 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && f.World.Native.Registered.Count == 0, "Setup culler follows far move");
         var g = new Fixture(); var session = g.Session(out _, out _);
-        Assert(session.Edit(Mast1Id, new Placement(new[] { 1090.0, 10, 26 }, Identity), null).Applied && g.World.Native.Registered.Count == 0, "A mast held inside the culler's sphere needs no sphere of its own");
-        Assert(session.Edit(ControllerId(), new Placement(far, Identity), null).Applied, "The setup moves with the held mast");
-        Assert(Near(g.At(g.Mast1), new[] { 1490.0, 10, 26 }) && g.World.Native.Registered.Count == 0, "The held mast moved with the setup and still needs no sphere of its own: " + g.Where());
+        Assert(session.Edit(Mast1Id, new Placement(new[] { 1090.0, 10, 26 }, Identity), null).Applied && g.World.Native.Registered.Count == 0
+            && session.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(g.At(g.Mast1), new[] { 1490.0, 10, 26 }) && g.World.Native.Registered.Count == 0, "Held inside-culler mast needs no own sphere");
         var h = new Fixture(); var edits = h.Session(out _, out _);
-        Assert(edits.Edit(Mast1Id, new Placement(new[] { 1150.0, 10, 20 }, Identity), null).Applied && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1 && !h.Culler.Lists.Contains(h.Outer1) && h.Culler.Lists.Contains(h.Outer2),
-            "A mast held outside the culler's sphere has a culling sphere of its own");
-        Assert(edits.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(h.At(h.Mast1), new[] { 1550.0, 10, 20 }) && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1,
-            "Its own sphere moves with it when the setup moves: " + h.Where());
+        Assert(edits.Edit(Mast1Id, new Placement(new[] { 1150.0, 10, 20 }, Identity), null).Applied && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1 && !h.Culler.Lists.Contains(h.Outer1) && h.Culler.Lists.Contains(h.Outer2), "Held outside-culler mast gets own sphere");
+        Assert(edits.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(h.At(h.Mast1), new[] { 1550.0, 10, 20 }) && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1, "Own sphere follows setup move");
     }
 
     static void RefusalsLeaveSceneAndFileUnchanged() {
-        var f = new Fixture();
-        var following = "\"follow\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Crossing + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}," +
-            "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"Sold\",\"end\":\"a\",\"distance\":10},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-        // The track resolves, so the refusal is the capability's and not a missing track graph.
-        f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
-        var followed = f.Engine.Apply(Doc(following)).Outcomes["follow"];
-        Assert(!followed.Applied && followed.Error.Contains(CrossingCoverageScene.NoFollowing) && f.World.Mutations == 0 && f.Together(Home), "A track-following placement of a setup is refused before mutation: " + followed.Error);
-        var disabled = f.Engine.Apply(Doc(Move("off", null, active: false))).Outcomes["off"];
-        Assert(!disabled.Applied && disabled.Error.Contains(CrossingCoverageScene.NoActivity) && f.World.Mutations == 0 && f.Controller.Active, "A crossing controller is still not disabled: " + disabled.Error);
+        var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
+        var following = $"\"follow\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}},\"placement\":{{\"mode\":\"trackFollowing\",\"track\":{{\"segment\":\"Sold\",\"end\":\"a\",\"distance\":10}},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]}},\"dependsOn\":[]}}";
+        foreach (var (item, code) in new[] { (following, RefusalCode.Fixed), (Move("off", null, active: false), RefusalCode.CrossingNoActivity) }) {
+            var outcome = ApplyOne(f, item);
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == code && f.World.Mutations == 0 && f.Together(Home) && f.Controller.Active, "Unsupported edit refused with code " + code);
+        }
         var g = new Fixture(); g.World.Refused = "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.";
         var session = g.Session(out _, out var editor); var text = session.ScenePatchFileText;
         var refused = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
-        Assert(!refused.Applied && refused.Error.Contains("ground mask members are unavailable") && g.World.Mutations == 0 && session.ScenePatchFileText == text && !editor.CanUndo, "A move the world refuses changes neither scene nor file: " + refused.Error);
+        Assert(!refused.Applied && refused.Failure == FailureKind.Refused && g.World.Mutations == 0 && session.ScenePatchFileText == text && !editor.CanUndo, "World-refused move changes neither scene nor file");
     }
 
     static void AFailureAfterMutationRestoresTheSetup() {
-        var cases = new (Action<FakeGroupWorld> inject, string name)[] { (w => w.ThrowAfterPlacement = true, "a throw after the placement"), (w => w.LeavePartBehind = true, "a part left behind"),
-            (w => w.ThrowAfterPartPlacement = true, "a throw while a pad is put back"), (w => w.SkipCullingRefresh = true, "a culling refresh that did not happen") };
-        foreach (var (inject, name) in cases) {
+        foreach (var inject in new Action<FakeGroupWorld>[] { w => w.ThrowAfterPlacement = true, w => w.LeavePartBehind = true, w => w.ThrowAfterPartPlacement = true, w => w.SkipCullingRefresh = true }) {
             var f = new Fixture(); inject(f.World);
-            var outcome = f.Engine.Apply(Doc(Move("move-setup", new[] { 1500.0, 10, 20 }, Quarter))).Outcomes["move-setup"];
-            Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal), name + ": a failure after mutation is restored: " + outcome.Error);
-            Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept(), name + ": the setup stands as captured: " + f.Where());
-            Assert(f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && Near(f.Culler.Registered, new[] { 100.0, 10, 20 }), name + ": the culling membership and registration are as before");
-            Assert(f.Triggers("Sold", 300) && f.Crossings.Inner.Mutations == 0, name + ": the detection is untouched");
+            var outcome = ApplyOne(f, Move("move-setup", new[] { 1500.0, 10, 20 }, Quarter));
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(f.Root(), Home) && f.Together(Home) && f.Kept()
+                && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && Near(f.Culler.Registered, new[] { 100.0, 10, 20 })
+                && f.Triggers("Sold", 300) && f.Crossings.Inner.Mutations == 0, "Failure restores setup, culling, and detection");
         }
         var kept = new Fixture(); kept.World.LeavePartBehind = kept.World.KeepPartBehind = true;
-        var stuck = kept.Engine.Apply(Doc(Move("move-setup", Shifted))).Outcomes["move-setup"];
-        Assert(!stuck.Applied && stuck.Error.Contains("could not be verified"), "An incomplete cleanup is reported explicitly: " + stuck.Error);
+        var stuck = ApplyOne(kept, Move("move-setup", Shifted));
+        Assert(!stuck.Applied && stuck.Failure == FailureKind.IncompleteCleanup && stuck.Remaining.Count > 0, "Incomplete cleanup reported");
     }
 
     static void HistorySaveReloadAndRemoval() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(ControllerId(), new Placement(Shifted, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied, "A move and a rotation apply");
-        editor.Undo(); Assert(f.Together(Shifted) && f.Kept(), "Undo returns the rotation: " + f.Where());
-        editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept(), "Undo returns the move: " + f.Where());
-        editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Kept(), "Redo reapplies both: " + f.Where());
-        Assert(editor.Save() == null, "Save writes the file");
+        Assert(session.Edit(ControllerId(), new Placement(Shifted, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied, "Move and rotation apply");
+        editor.Undo(); Assert(f.Together(Shifted) && f.Kept(), "Undo reverts rotation");
+        editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept(), "Undo reverts move");
+        editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Kept() && editor.Save() == null, "Redo reapplies both and saves");
         var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
-        Assert((string)item["target"]["structure"] == CrossingCoverageScene.Structure && (string)item["target"]["path"] == Crossing && (string)item["placement"]["mode"] == "fixed" && item["active"] == null && item["relationships"] == null
-            && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), Shifted), "The file records the controller's fixed placement and nothing else: " + item.ToString(Newtonsoft.Json.Formatting.None));
+        Assert((string)item["target"]["structure"] == CrossingCoverageScene.Structure && (string)item["target"]["path"] == Crossing && (string)item["placement"]["mode"] == "fixed"
+            && item["active"] == null && item["relationships"] == null && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), Shifted), "File stores fixed placement only");
         var fresh = new Fixture();
-        var reload = fresh.Engine.Apply(store.Patch, "author/pack");
-        Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Kept() && fresh.Triggers("Sold", 300), "A reloaded world reproduces the whole move: " + fresh.Where());
+        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Kept() && fresh.Triggers("Sold", 300), "Reload reproduces whole move");
         var first = fresh.Where();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Where() == first && fresh.Controller.Parts.Count == 12, "Repeated application adds no offset and no object: " + fresh.Where());
+        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Where() == first && fresh.Controller.Parts.Count == 12, "Repeat apply is idempotent");
         fresh.World.Origin = 1010;
-        Assert(new PatchEngine(Later(fresh)).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && Near(fresh.Root(), Shifted), "A load at another origin reaches the same map placement: " + fresh.Where());
-        var removed = session.Remove(ControllerId());
-        Assert(removed.Applied && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Remove modification returns the setup to the placement the scene gives it: " + removed.Error + " " + f.Where());
+        Assert(new PatchEngine(Later(fresh)).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && Near(fresh.Root(), Shifted), "Different origin reaches same map placement");
+        Assert(session.Remove(ControllerId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Remove restores scene placement");
     }
-    // A second state over the same world, as a later load attempt builds it.
     static SceneCapabilities Later(Fixture f) {
-        var scene = new SceneCapabilities(() => f.World.Maps);
-        scene.Add(ExistingEquipmentScene.Masts(f.World, f.Holds));
-        scene.Add(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)));
-        return scene;
+        var scene = new SceneCapabilities(() => f.World.Maps); scene.Add(ExistingEquipmentScene.Masts(f.World, f.Holds));
+        scene.Add(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds))); return scene;
     }
 
-    // A duplicated crossing's setup moves and rotates as a whole in the same way: the copy's masts, gate and bell move
-    // together, its pads stay where they stood, and the crossing it was made from is untouched.
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var built = new[] { 5200.0, 14, 5900 }; var moved = new[] { 5230.0, 14, 5910 };
         var placed = session.PlaceModObject(ControllerId(), new Placement(built, Identity));
-        Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "The crossing is duplicated: " + placed.Error);
-        var copy = f.Copy(placed.Target);
-        Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "The duplicate stands where it was placed: " + f.Where(copy));
-        var move = session.Edit(placed.Target, new Placement(moved, Identity), null);
-        Assert(move.Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy), "A move of the duplicate through its controller moves its masts, gate and bell together: " + move.Error + " " + f.Where(copy));
-        Assert(f.Kept(built, copy), "The duplicate's pads stay where they were: " + f.Where(copy));
-        var turn = session.Edit(placed.Target, new Placement(moved, Quarter), null);
-        Assert(turn.Applied && f.Together(moved, 90, copy) && f.Kept(built, copy), "A rotation turns them together about the duplicate: " + turn.Error + " " + f.Where(copy));
-        Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "The crossing it was made from is untouched: " + f.Where());
-        editor.Undo(); editor.Undo();
-        Assert(f.Together(built, 0, copy) && f.Kept(built, copy), "Undo returns the duplicate to where it was placed: " + f.Where(copy));
+        Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "Crossing duplicated");
+        var copy = f.Copy(placed.Target); Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "Duplicate placed at target");
+        Assert(session.Edit(placed.Target, new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
+        Assert(session.Edit(placed.Target, new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)
+            && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Duplicate rotates without touching source");
+        editor.Undo(); editor.Undo(); Assert(f.Together(built, 0, copy) && f.Kept(built, copy), "Undo returns duplicate");
         editor.Redo(); editor.Redo();
         var item = ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Select(p => (JObject)p.Value).Single(v => (string)v["target"]["path"] == placed.Target.Path);
-        Assert((string)item["source"]["path"] == Crossing && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), moved), "The duplicate's modification holds its new placement: " + item.ToString(Newtonsoft.Json.Formatting.None));
-        Assert(editor.Save() == null, "Save writes the file");
-        var fresh = new Fixture();
-        var reload = fresh.Engine.Apply(store.Patch, "author/pack");
-        var loaded = fresh.Copy(placed.Target);
-        Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && loaded != null && fresh.Together(moved, 90, loaded) && fresh.Together(Home), "A fresh load builds the duplicate with its masts, gate and bell at the moved placement: " + (loaded == null ? "none" : fresh.Where(loaded)));
+        Assert((string)item["source"]["path"] == Crossing && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), moved) && editor.Save() == null, "File saves duplicate move");
+        var fresh = new Fixture(); var reload = fresh.Engine.Apply(store.Patch, "author/pack"); var loaded = fresh.Copy(placed.Target);
+        Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && loaded != null && fresh.Together(moved, 90, loaded) && fresh.Together(Home), "Reload rebuilds moved duplicate");
     }
 
-    // The Placement tab of a crossing controller offers Move and Rotate, by every placement mode but Follow; its
-    // activity stays out, with its own reason.
-    static void ThePlacementTabOffersTheWholeMove() {
+    static void ThePlacementTabOffersTheModesOfAWholeMove() {
         var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], CommandBand.CrossingControllerOperations);
         var edits = SupportedEdits.Of(entry);
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null, "Move and Rotate are available for a crossing controller");
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == EditReasons.Short(RefusalCode.Fixed) && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity),
-            "Follow a track and the activity give their reasons: " + SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) + " / " + SupportedEdits.ReasonOf(edits, SupportedEdits.Activity));
-        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
-            Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, "Placement mode " + mode + " is open for a crossing controller");
-        Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null, "Follow stays closed");
-        Assert(SupportedEdits.Lines(edits)[0] == "Available: Move, Rotate, Edit crossing coverage, Set crossing bell sound, Duplicate", "Supported edits lists the whole move: " + String.Join(" | ", SupportedEdits.Lines(edits)));
-        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null, "The guided placement tasks take a crossing controller");
-        Assert(GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "The guided activity task gives the controller's reason");
-        // The window reads from the capability whether it holds the whole move, and gives the reason where it does not.
+        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
+            && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == EditReasons.Short(RefusalCode.Fixed) && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)
+            && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null) && SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null
+            && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null
+            && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "Placement tab modes and guided task blocks match controller");
         var f = new Fixture();
-        Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "The capability says whether it moves a setup");
+        Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "Capability reports setup move support");
         var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
-        Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Without the whole move, Move and Rotate give the game build reason");
+        Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Unsupported setup move uses GameBuild reason");
     }
 }

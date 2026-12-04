@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -115,34 +115,25 @@ static class CoalLoaderTests {
             + ", mine loader " + String.Join(",", Mine.Offset) + " rotation " + String.Join(",", Mine.Rotation) + " active " + Mine.Active + " in hierarchy " + InHierarchy(Mine)
             + ", chute " + String.Join(",", ChutePart.Offset);
     }
-    // Whether the object is active in the hierarchy: it, every part above it and the top scene object are active.
     static bool InHierarchy(FakePart part) { for (var p = part; p != null; p = p.Parent) if (!p.Active) return false; return part.Group.Active; }
-    static string Mod(string id, string path, string structure, double x, string extra = "") =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
-        ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", new[] { x, 602.86, 2178.55 }.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}" + extra + ",\"dependsOn\":[]}";
-    static string Outcomes(ScenePatchFileResult result) => String.Join("; ", result.Outcomes.Select(o => o.Key + " " + o.Value.Applied + " " + o.Value.Error));
+    static string Mod(string id, string path, string structure, double x, bool? active = null) =>
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, new[] { x, 602.86, 2178.55 }, active: active);
     static bool NoCarLoaderReason(ScenePatchFileResult result) => result.Outcomes.Values.All(o => (o.Error ?? "").IndexOf(CarLoaderWord, StringComparison.OrdinalIgnoreCase) < 0);
 
-    // A group move and a part move of the loader apply, beside the neighbour's move; a group disable switches it off.
-    // The loader's animated chute is no part and is refused as any animated object is, not with a car loader reason.
     static void TheLoaderAndItsPartsTakeModifications() {
         var f = new LoaderWorld();
         var result = f.Engine.Apply(Doc(Mod("group", Loader, SceneObjects.Structure, 1337.85), Mod("light", Light, ChildObjects.Structure, 1339.85),
             Mod("office", Neighbour, SceneObjects.Structure, 1350.0)));
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The loader, its light, and the neighbour move: " + Outcomes(result));
-        Assert(Math.Abs(f.Group.Position[0] - 337.85) < 1e-9 && Math.Abs(f.Office.Position[0] - 350.0) < 1e-9, "The loader stands at its new place: " + f.Group.Position[0]);
+        Assert(result.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9 && Math.Abs(f.Office.Position[0] - 350.0) < 1e-9, "Loader, light, and neighbour move");
         var disabled = new LoaderWorld();
-        result = disabled.Engine.Apply(Doc(Mod("off", Loader, SceneObjects.Structure, 1337.85, ",\"active\":false")));
-        Assert(result.Outcomes["off"].Applied && !disabled.Group.Active, "A disabled loader is switched off: " + Outcomes(result));
+        Assert(disabled.Engine.Apply(Doc(Mod("off", Loader, SceneObjects.Structure, 1337.85, false))).Outcomes["off"].Applied && !disabled.Group.Active, "A disabled loader is switched off");
         var refused = new LoaderWorld();
         result = refused.Engine.Apply(Doc(Mod("chute", Chute, ChildObjects.Structure, 1337.85), Mod("loaderAsPart", Loader, ChildObjects.Structure, 1337.85)));
-        Assert(!result.Outcomes["chute"].Applied && !result.Outcomes["loaderAsPart"].Applied && result.Outcomes["loaderAsPart"].Error.Contains(SceneObjectRules.TopObjectRefusal)
-            && refused.LoaderUnedited, "An animated object and the top scene object as a part are refused as in any group: " + Outcomes(result));
-        Assert(NoCarLoaderReason(result), "No refusal names a car loader: " + Outcomes(result));
+        Assert(!result.Outcomes["chute"].Applied && !result.Outcomes["loaderAsPart"].Applied && result.Outcomes["loaderAsPart"].Failure == FailureKind.Refused && refused.LoaderUnedited,
+            "Animated object and top scene object as part are refused");
+        Assert(NoCarLoaderReason(result), "No refusal names a car loader");
     }
 
-    // Editing the loader in a session: a move and a disable, each reversed by Undo and reapplied by Redo; Save and a
-    // reload reproduce both without duplicated state; Remove modification returns the loader to its unedited place.
     static void EditingHistorySaveAndRemoval() {
         var f = new LoaderWorld();
         var store = new Store(); var mapEditor = new NativeMapEditor();
@@ -152,43 +143,36 @@ static class CoalLoaderTests {
         Assert(session.Edit(identity, moved, null).Applied && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9 && f.Spotlight.Offset.SequenceEqual(LightOffset), "The loader moves with its parts");
         Assert(session.Edit(identity, null, false).Applied && !f.Group.Active, "The loader is disabled");
         mapEditor.Undo(); Assert(f.Group.Active && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9, "Undo re-enables the moved loader");
-        mapEditor.Undo(); Assert(f.LoaderUnedited, "Undo returns the loader to its unedited place: " + f.State);
+        mapEditor.Undo(); Assert(f.LoaderUnedited, "Undo returns the loader to its unedited place");
         mapEditor.Redo(); Assert(Math.Abs(f.Group.Position[0] - 337.85) < 1e-9 && f.Group.Active, "Redo reapplies the move");
         mapEditor.Redo(); Assert(!f.Group.Active, "Redo reapplies the disable");
         Assert(mapEditor.Save() == null && !mapEditor.IsDirty, "Save writes the loader's modification");
         var reloaded = new LoaderWorld();
         var reload = reloaded.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Count == 1 && reload.Outcomes.Values.Single().Applied && Math.Abs(reloaded.Group.Position[0] - 337.85) < 1e-9 && !reloaded.Group.Active
-            && reloaded.Group.Parts.Count == 3, "A reload reproduces the moved and disabled loader without duplicated state: " + Outcomes(reload));
-        Assert(session.Remove(identity).Applied && f.LoaderUnedited, "Remove modification returns the loader to its unedited place: " + String.Join(",", f.Group.Position) + " " + f.Group.Active);
+        Assert(reload.Outcomes.Count == 1 && reload.Outcomes.Values.Single().Applied && Math.Abs(reloaded.Group.Position[0] - 337.85) < 1e-9 && !reloaded.Group.Active && reloaded.Group.Parts.Count == 3,
+            "A reload reproduces the moved and disabled loader without duplicated state");
+        Assert(session.Remove(identity).Applied && f.LoaderUnedited, "Remove modification returns the loader to its unedited place");
     }
 
-    // Use file version applies the loader modifications of a version like any others, and returns the loader home for a
-    // version without them.
     static void FileVersionsWithLoaderModificationsAreUsed() {
         var f = new LoaderWorld();
         var loaderVersion = Doc(Mod("group", Loader, SceneObjects.Structure, 1337.85), Mod("office", Neighbour, SceneObjects.Structure, 1350.0));
         var load = f.Engine.Apply(loaderVersion, "author/pack");
-        Assert(load.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9, "The load applies the loader modification: " + Outcomes(load));
+        Assert(load.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9, "The load applies the loader modification");
         var store = new Store { Patch = loaderVersion };
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), store, scenePatchFileKey: "author/pack");
         store.Patch = Doc(Mod("office", Neighbour, SceneObjects.Structure, 1360.0)); session.CheckFileVersion();
         var chosen = session.UseFileVersion();
-        Assert(chosen.Applied && session.LastVersionApplication.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Office.Position[0] - 360.0) < 1e-9 && f.LoaderUnedited,
-            "A version without loader targets returns the loader home: " + chosen.Error + " " + f.Group.Position[0]);
+        Assert(chosen.Applied && session.LastVersionApplication.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Office.Position[0] - 360.0) < 1e-9 && f.LoaderUnedited, "Version without loader returns it home");
         store.Patch = loaderVersion; session.CheckFileVersion();
         chosen = session.UseFileVersion();
-        Assert(chosen.Applied && session.LastVersionApplication.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9,
-            "The loader version is used again: " + chosen.Error + " " + f.Group.Position[0]);
+        Assert(chosen.Applied && session.LastVersionApplication.Outcomes.Values.All(o => o.Applied) && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9, "The loader version is used again");
         Assert(NoCarLoaderReason(session.LastVersionApplication), "No outcome names a car loader");
     }
 
-    // The driven-transform rule stays: an object with a KeyValueBoolAnimator is animated, so it and everything below it
-    // are no parts of a listed group.
     static void AnimatorsStayNoParts() {
         Assert(SceneObjectRules.Animates(new[] { "UnityEngine.Animator", "RollingStock.Controls.KeyValueBoolAnimator" }) && !SceneObjectRules.Animates(new[] { "UnityEngine.Animator" })
-            && !SceneObjectRules.Animates(new[] { "UnityEngine.Light" }) && !SceneObjectRules.Animates(null),
-            "A key-value animator marks its object as animated; the game's adapter reads the same list");
+            && !SceneObjectRules.Animates(new[] { "UnityEngine.Light" }) && !SceneObjectRules.Animates(null), "A key-value animator marks its object as animated");
         var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Shed",
             new Node("Doors", new Node("Leaf").Solid()).With("UnityEngine.Animator", "RollingStock.Controls.KeyValueBoolAnimator"), new Node("Walls").Solid())))));
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
@@ -197,46 +181,38 @@ static class CoalLoaderTests {
             && parts[shed + "/Walls"].Disposition == PartDisposition.Part, "The animated object and everything below it are no parts; its siblings are");
     }
 
-    // The hidden Model/MineLoader is never listed on its own: it goes with the Coal Loader group. After a move of the
-    // group it keeps its unedited place relative to the top scene object; after Disable of the group it is inactive in the
-    // hierarchy, and Undo brings it back. The patcher never writes its own activity, also when the game left it
-    // inactive by itself, as Railroader 0.6.3 does.
     static void TheMineLoaderGoesWithTheGroup() {
         bool AtOrBelowMineLoader(string path) => path == MineLoader || path.StartsWith(MineLoader + "/", StringComparison.Ordinal);
         var verdicts = SceneObjectRules.Classify(World());
         var unlisted = SceneObjectRules.Parts(verdicts).Where(p => AtOrBelowMineLoader(p.Path)).ToList();
         Assert(unlisted.Count == 1 + MineLoaderRenderers.Length && unlisted.All(p => p.Disposition == PartDisposition.NotListed && p.Reason == SceneObjectRules.AnimatedParts),
-            "MineLoader and its renderers are unlisted animated parts: " + String.Join("; ", unlisted.Select(p => p.Path + " " + p.Disposition + " " + p.Reason)));
+            "MineLoader and its renderers are unlisted animated parts");
         Assert(!verdicts.Any(v => AtOrBelowMineLoader(v.Path)), "MineLoader is no group of its own");
 
         var f = new LoaderWorld();
         Assert(f.World.FindParts(SceneName, MineLoader).Count == 0, "MineLoader resolves as no part");
-        // Each in its own document and world, so that only the part rule can refuse it: the path finds no part.
-        foreach (var mod in new[] { Mod("mine", MineLoader, ChildObjects.Structure, 1337.85), Mod("mine", MineLoader, ChildObjects.Structure, 1317.85, ",\"active\":false") }) {
+        foreach (var mod in new[] { Mod("mine", MineLoader, ChildObjects.Structure, 1337.85), Mod("mine", MineLoader, ChildObjects.Structure, 1317.85, false) }) {
             var alone = new LoaderWorld();
             var refused = alone.Engine.Apply(Doc(mod));
-            Assert(refused.Outcomes.Count == 1 && !refused.Outcomes["mine"].Applied && refused.Outcomes["mine"].Error == PatchEngine.TargetMissing + " " + PatchEngine.TargetMissingAction && alone.LoaderUnedited,
-                "A move or a disable of MineLoader on its own is refused: " + Outcomes(refused) + " | " + alone.State);
+            Assert(refused.Outcomes.Count == 1 && !refused.Outcomes["mine"].Applied && refused.Outcomes["mine"].Failure == FailureKind.Refused && alone.LoaderUnedited,
+                "A move or disable of MineLoader on its own is refused");
         }
 
         var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var identity = new TargetIdentity(SceneName, Loader, SceneObjects.ComponentType, SceneObjects.Structure);
         var moved = new Placement(new[] { 1337.85, 604.86, 2178.55 }, Turn.Yaw(90));
-        Assert(session.Edit(identity, moved, null).Applied && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9, "The group moves: " + f.State);
-        Assert(f.MineUnmoved && InHierarchy(f.Mine) && InHierarchy(f.ChutePart),
-            "MineLoader keeps its place relative to the top scene object: " + f.State);
+        Assert(session.Edit(identity, moved, null).Applied && Math.Abs(f.Group.Position[0] - 337.85) < 1e-9 && f.MineUnmoved && InHierarchy(f.Mine) && InHierarchy(f.ChutePart),
+            "MineLoader keeps its place relative to the moved group");
         Assert(session.Edit(identity, null, false).Applied && !InHierarchy(f.Mine) && !InHierarchy(f.ChutePart) && f.Mine.Active && f.MineUnmoved,
-            "After Disable of the group MineLoader is inactive in the hierarchy, its own activity untouched: " + f.State);
-        mapEditor.Undo();
-        Assert(InHierarchy(f.Mine) && f.MineUnmoved, "Undo of Disable brings MineLoader back with the group: " + f.State);
-        Assert(session.Remove(identity).Applied && f.LoaderUnedited, "Remove modification leaves MineLoader at its unedited place: " + f.State);
+            "Disable makes MineLoader inactive in hierarchy with its own activity untouched");
+        mapEditor.Undo(); Assert(InHierarchy(f.Mine) && f.MineUnmoved, "Undo of Disable brings MineLoader back");
+        Assert(session.Remove(identity).Applied && f.LoaderUnedited, "Remove returns MineLoader to its unedited place");
 
-        var dormant = new LoaderWorld();
-        dormant.Mine.Active = false;
+        var dormant = new LoaderWorld(); dormant.Mine.Active = false;
         var dormantSession = new PatchEditingSession(dormant.Engine, new NativeMapEditor(), new Store());
-        Assert(dormantSession.Edit(identity, moved, null).Applied && dormant.MineUnmoved && !dormant.Mine.Active, "A move of the group leaves an inactive MineLoader inactive, at its place");
+        Assert(dormantSession.Edit(identity, moved, null).Applied && dormant.MineUnmoved && !dormant.Mine.Active, "Group move leaves inactive MineLoader inactive");
         Assert(dormantSession.Edit(identity, null, false).Applied && dormantSession.Edit(identity, null, true).Applied && !dormant.Mine.Active && dormant.MineUnmoved,
-            "Disable and enable of the group never switch MineLoader on by itself");
+            "Disable and enable of the group never switch MineLoader on");
     }
 }

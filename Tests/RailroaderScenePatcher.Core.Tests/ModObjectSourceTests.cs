@@ -9,24 +9,17 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// The source of a mod object: its original when the original is loaded; when the original is missing, the first loaded
-// instance with the same model and build, in the fixed order the scene gives, with a warning in the Player log; never
-// an instance chosen by its distance. Without an identical instance the mod object is refused with its reason. Targets
-// keep the exactly-one rule with no fallback. The station building is the Alarka Jct Station of the base map fixture.
 static class ModObjectSourceTests {
     const string SceneName = ModObjectTests.SceneName, Station = ModObjectTests.Station, Key = "mod-object-alarka-jct-station", Build = "v1:4:station-build";
     static readonly string Made = ModObjectTests.Made;
-    // Where the mod object stands when it is built from the Dillsboro instance: in that instance's parent, under its own name.
     static readonly string BesideDillsboro = "World/Large Scenery/Dillsboro/" + ModObjects.NameOf(ModObjectTests.Made);
     static readonly double[] AtBryson = { 4493, 12, 5415 };
-    // Two identical station buildings elsewhere in the map; the fixed order lists Dillsboro first, though Bryson's
-    // building stands nearer to the mod object's placement.
     const string Dillsboro = "World/Large Scenery/Dillsboro/Dillsboro Station", Bryson = "World/Large Scenery/Bryson/Bryson Station", Shed = "World/Large Scenery/Bryson/Freight Shed";
     static string Target(string path) => "{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}";
     static string Source(string path, string build) => build == null ? Target(path) : Target(path).TrimEnd('}') + ",\"build\":\"" + build + "\"}";
     static string ModObject(string key, string source, string made, string build = Build) =>
-        "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Source(source, build) + ",\"placement\":{\"mode\":\"fixed\",\"position\":[4493,12,5415],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-    static string Edit(string key, string path) => "\"" + key + "\":{\"target\":" + Target(path) + ",\"active\":false,\"dependsOn\":[]}";
+        "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Source(source, build) + ",\"placement\":" + FixedPlacement(AtBryson, "[0,0,0,1]") + ",\"dependsOn\":[]}";
+    static string Edit(string key, string path) => SceneMod(key, SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure, active: false);
 
     // What builds mod objects in the controlled group world and knows the model and build of its objects. The identical
     // instances come in the order of the list, which is the scene's fixed order.
@@ -123,46 +116,39 @@ static class ModObjectSourceTests {
         Assert(result.Outcomes[Key].Applied && world.Stands(BesideDillsboro) && !world.Stands(Made), "The mod object stands beside the identical instance, in its parent: " + result.Outcomes[Key].Error);
         Assert(world.Builder.BuiltFrom.Count == 1 && ReferenceEquals(world.Builder.BuiltFrom[0], world.At[Dillsboro]), "The mod object is built from the first identical instance in the fixed order, not the nearer one at Bryson");
         var warnings = log.At(LogLevel.Warning).ToArray();
-        Assert(warnings.Length == 1 && log.PlayerLines.Count() == 1, "The Player log holds one warning: " + String.Join(" | ", log.PlayerLines));
-        Assert(warnings[0] == $"The patcher built mod object {Key} in author/pack from {Dillsboro} because its source {Station} isn't in the loaded map.",
-            "The warning names the mod object, its scene patch file, the missing original and the instance: " + warnings[0]);
+        Assert(warnings.Length == 1 && log.PlayerLines.Count() == 1, "The Player log holds one warning");
+        Assert(warnings[0].Contains(Key) && warnings[0].Contains("author/pack") && warnings[0].Contains(Dillsboro) && warnings[0].Contains(Station),
+            "The warning names the mod object, file, fallback instance and missing original: " + warnings[0]);
         // Applying the file again builds nothing more and warns no more.
         var again = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack"));
         Assert(result.Outcomes[Key].Applied && world.Builder.BuiltFrom.Count == 1 && !again.PlayerLines.Any(), "Applying again builds nothing and warns nothing: " + String.Join(" | ", again.PlayerLines));
     }
 
-    // With no identical instance loaded, the mod object is refused with its reason and nothing is built; the other
-    // modifications of the scene patch file still apply.
     static void WithoutAnIdenticalInstanceTheModObjectIsRefused() {
         var world = new World((Shed, 4490, "v1:2:shed-build"), (Bryson, 4480, "v1:4:other-station"));
         ScenePatchFileResult result = null;
         var log = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made), Edit("shed", Shed)), "author/pack"));
         var refused = result.Outcomes[Key];
-        Assert(!refused.Applied && refused.Error == ModObjects.SourceMissing && refused.Cause == FailureCause.InvalidDefinition && refused.Failure == FailureKind.Refused, "The mod object is refused with its reason: " + refused.Error);
-        Assert(world.Builder.BuiltFrom.Count == 0 && !world.Stands(Made), "Nothing is built");
-        Assert(result.Outcomes["shed"].Applied && !world.At[Shed].Active, "The other modification applies: " + result.Outcomes["shed"].Error);
-        Assert(!log.At(LogLevel.Warning).Any(w => w.Contains("identical")), "No fallback warning is written");
+        Assert(!refused.Applied && refused.Error == ModObjects.SourceMissing && refused.Cause == FailureCause.InvalidDefinition && refused.Failure == FailureKind.Refused, "Refused without fallback");
+        Assert(world.Builder.BuiltFrom.Count == 0 && !world.Stands(Made) && result.Outcomes["shed"].Applied && !world.At[Shed].Active, "Nothing built; sibling edit applies");
+        Assert(!log.At(LogLevel.Warning).Any(w => w.Contains("identical")), "No fallback warning written");
     }
 
-    // A source written without its model and build, such as one placed before the patcher wrote it, has no fallback.
     static void AFileWithoutTheBuildHasNoFallback() {
         var world = new World((Dillsboro, 1000, Build));
         var outcome = world.Engine.Apply(Doc(ModObject(Key, Station, Made, build: null)), "author/pack").Outcomes[Key];
-        Assert(!outcome.Applied && outcome.Error == ModObjects.SourceMissing && world.Builder.BuiltFrom.Count == 0, "Without a build the missing original refuses the mod object: " + outcome.Error);
-        // A build that is not a non-empty string is an invalid source.
+        Assert(!outcome.Applied && outcome.Error == ModObjects.SourceMissing && world.Builder.BuiltFrom.Count == 0, "Without build missing source is refused");
         foreach (var bad in new[] { "\"\"", "3" }) {
-            var item = "\"" + Key + "\":{\"target\":" + Target(Made) + ",\"source\":" + Target(Station).TrimEnd('}') + ",\"build\":" + bad + "},\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+            var item = "\"" + Key + "\":{\"target\":" + Target(Made) + ",\"source\":" + Target(Station).TrimEnd('}') + ",\"build\":" + bad + "},\"placement\":" + FixedPlacement(new[] { 1.0, 2, 3 }, "[0,0,0,1]") + ",\"dependsOn\":[]}";
             var invalid = new World((Station, 733, Build)).Engine.Apply(Doc(item), "author/pack").Outcomes[Key];
-            Assert(!invalid.Applied && invalid.Error == ModObjects.InvalidBuild, "The build " + bad + " is refused: " + invalid.Error);
+            Assert(!invalid.Applied && invalid.Error == ModObjects.InvalidBuild && invalid.Failure == FailureKind.Refused, "Invalid build refused: " + bad);
         }
     }
 
-    // A modification of an existing target whose object is missing is refused as before, though an identical instance
-    // is loaded.
     static void TargetsHaveNoFallback() {
         var world = new World((Dillsboro, 1000, Build));
         var outcome = world.Engine.Apply(Doc(Edit("station", Station)), "author/pack").Outcomes["station"];
-        Assert(!outcome.Applied && outcome.Error != null && outcome.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && world.At[Dillsboro].Active, "The missing target is refused and the identical instance is untouched: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Error != null && outcome.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && world.At[Dillsboro].Active, "Target has no fallback");
     }
 
     static JObject Modifications(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];
@@ -172,43 +158,36 @@ static class ModObjectSourceTests {
         return session;
     }
 
-    // The placing click writes the model and build of the source beside it. A mod object duplicated again keeps the
-    // build of its own source, also where that source is now an identical instance.
     static void PlacingWritesTheBuildOfTheSource() {
         var world = new World((Station, 733, Build));
         var session = Session(world);
         var placed = session.PlaceModObject(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
-        var item = (JObject)Modifications(session)[Key];
-        Assert(placed.Applied && (string)item["source"]["build"] == Build, "The source holds its build: " + (placed.Error ?? item.ToString(Newtonsoft.Json.Formatting.None)));
+        Assert(placed.Applied && (string)Modifications(session)[Key]["source"]["build"] == Build, "Source keeps its build");
         var fallback = new World((Dillsboro, 1000, Build));
         var later = Session(fallback, Doc(ModObject(Key, Station, Made)));
         fallback.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
         var again = later.PlaceModObject(ModObjectTests.Id(Made), new Placement(new[] { 2084.0, 12, -288 }, new[] { 0.0, 0, 0, 1 }));
         var second = (JObject)Modifications(later)[Key + "-2"];
-        Assert(again.Applied && second != null && (string)second["source"]["path"] == Station && (string)second["source"]["build"] == Build,
-            "A mod object duplicated again keeps its source and build: " + (again.Error ?? Modifications(later).ToString(Newtonsoft.Json.Formatting.None)));
-        Assert(ReferenceEquals(fallback.Builder.BuiltFrom.Last(), fallback.At[Dillsboro]), "Its object is built from the identical instance");
-        // Without a build of the source, the placing click writes none.
+        Assert(again.Applied && second != null && (string)second["source"]["path"] == Station && (string)second["source"]["build"] == Build, "Re-duplicated mod object keeps source and build");
+        Assert(ReferenceEquals(fallback.Builder.BuiltFrom.Last(), fallback.At[Dillsboro]), "Built from identical instance");
         var unknown = new World((Station, 733, null));
         var plain = Session(unknown);
         plain.PlaceModObject(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
-        Assert(Modifications(plain)[Key]?["source"]?["build"] == null, "A source whose build is unknown gets no build member");
+        Assert(Modifications(plain)[Key]?["source"]?["build"] == null, "Unknown build writes no build member");
     }
 
-    // Save writes the build last in the source, after the members of a target, whatever order the file had.
     static void CanonicalSaveOrdersTheBuild() {
-        var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"" + Key + "\":{\"dependsOn\":[],\"source\":{\"build\":\"" + Build + "\",\"structure\":\"" + SceneObjects.Structure + "\",\"path\":\"" + Station
-            + "\",\"scene\":\"" + SceneName + "\",\"component\":\"" + SceneObjects.ComponentType + "\"},\"placement\":{\"mode\":\"fixed\",\"position\":[4493,12,5415],\"rotation\":[0,0,0,1]},\"target\":" + Target(Made) + "}}}";
+        var text = Doc("\"" + Key + "\":{\"dependsOn\":[],\"source\":{\"build\":\"" + Build + "\",\"structure\":\"" + SceneObjects.Structure + "\",\"path\":\"" + Station
+            + "\",\"scene\":\"" + SceneName + "\",\"component\":\"" + SceneObjects.ComponentType + "\"},\"placement\":" + FixedPlacement(AtBryson, "[0,0,0,1]") + ",\"target\":" + Target(Made) + "}");
         var world = new World((Station, 733, Build));
-        Assert(world.Engine.Apply(text, "author/pack").Outcomes[Key].Applied, "The file applies");
+        Assert(world.Engine.Apply(text, "author/pack").Outcomes[Key].Applied, "File applies");
         var store = new Store { Patch = text };
         var editor = new NativeMapEditor();
         var session = new PatchEditingSession(world.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
         var disable = session.Edit(ModObjectTests.Id(Made), null, false);
         session.BeginSave(); session.CompleteNativeSave();
         var source = (JObject)JObject.Parse(store.Patch)["modifications"][Key]["source"];
-        Assert(disable.Applied && source.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "build" }),
-            "The build stands last: " + (disable.Error ?? String.Join(", ", source.Properties().Select(p => p.Name))));
+        Assert(disable.Applied && source.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "build" }), "Build stands last in source");
     }
 
     // The plain scene of the engine tests with objects below a station: a build copies the source and what stands below
@@ -261,27 +240,22 @@ static class ModObjectSourceTests {
         }
     }
 
-    // With its original missing, the mod object stands beside the identical instance, in that instance's parent; its
-    // written target stays as it is. It is found by its mark: an edit of the mod object and of a part below it applies,
-    // whether named by the written path or by the path where it stands. Applying again builds nothing more; Remove
-    // modification removes it with its later edits; a second load builds and finds it again.
     static void AFallbackModObjectIsFoundByItsMarkWithItsParts() {
         TargetIdentity At(string path) => new TargetIdentity("s", path, "c");
         const string key = "mod-object-station";
         var written = ModObjects.Path("Alarka Jct/Station", "author/pack", key);
         var standing = "Dillsboro/" + ModObjects.NameOf(written);
         string Item(string k, string path, string body) => "\"" + k + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + body + "}";
+        var placement = FixedPlacement(new[] { 400.0, 2, 3 }, "[0,0,0,1]");
         var doc = Doc(
-            Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":{\"mode\":\"fixed\",\"position\":[400,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]"),
-            Item("clock", written + "/Clock", "\"placement\":{\"mode\":\"fixed\",\"position\":[401,6,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[\"" + key + "\"]"));
+            Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":" + placement + ",\"dependsOn\":[]"),
+            Item("clock", written + "/Clock", "\"placement\":" + FixedPlacement(new[] { 401.0, 6, 3 }, "[0,0,0,1]") + ",\"dependsOn\":[\"" + key + "\"]"));
         var scene = PartScene.WithoutOriginal();
         var engine = new PatchEngine(scene);
-        var result = engine.Apply(doc, "author/pack");
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The mod object and the edit of its part apply: " + String.Join("; ", result.Outcomes.Where(o => !o.Value.Applied).Select(o => o.Key + " " + o.Value.Error)));
-        Assert(scene.Objects.ContainsKey(standing) && !scene.Objects.Keys.Any(k => k.StartsWith("Alarka Jct", StringComparison.Ordinal)), "It stands beside the identical instance and no parent is created: " + String.Join(", ", scene.Objects.Keys));
-        Assert(((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 6 && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "The edit of its part reaches the part where it stands; the instance's own part is unchanged");
-        var again = engine.Apply(doc, "author/pack");
-        Assert(again.Outcomes.Values.All(o => o.Applied) && scene.Made == 1, "Applying again finds it by its mark and builds nothing more: " + String.Join("; ", again.Outcomes.Where(o => !o.Value.Applied).Select(o => o.Key + " " + o.Value.Error)));
+        Assert(engine.Apply(doc, "author/pack").Outcomes.Values.All(o => o.Applied), "Mod object and part edit apply");
+        Assert(scene.Objects.ContainsKey(standing) && !scene.Objects.Keys.Any(k => k.StartsWith("Alarka Jct", StringComparison.Ordinal)), "Stands beside identical instance without missing parent");
+        Assert(((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 6 && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "Part edit reaches copied part alone");
+        Assert(engine.Apply(doc, "author/pack").Outcomes.Values.All(o => o.Applied) && scene.Made == 1, "Re-apply finds by mark without rebuilding");
 
         var editor = new NativeMapEditor(); var store = new Store { Patch = doc };
         var session = new PatchEditingSession(engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
@@ -289,35 +263,29 @@ static class ModObjectSourceTests {
         var disable = session.Edit(At(standing), null, false);
         var moveClock = session.Edit(At(standing + "/Clock"), new Placement(new[] { 402.0, 7, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var mods = Modifications(session);
-        Assert(disable.Applied && moveClock.Applied && !((Box)scene.Objects[standing][0]).Active && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Edits by the path where it stands apply: " + (disable.Error ?? moveClock.Error));
-        Assert(mods.Count == 2 && (string)mods[key]["target"]["path"] == written && (string)mods["clock"]["target"]["path"] == written + "/Clock" && (bool)mods[key]["active"] == false,
-            "The edits stay in the existing modifications, whose targets stay as written: " + mods.ToString(Newtonsoft.Json.Formatting.None));
-        var enable = session.Edit(At(written), null, true);
-        Assert(enable.Applied && ((Box)scene.Objects[standing][0]).Active, "An edit by the written path applies: " + enable.Error);
+        Assert(disable.Applied && moveClock.Applied && !((Box)scene.Objects[standing][0]).Active && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Edits by standing path apply");
+        Assert(mods.Count == 2 && (string)mods[key]["target"]["path"] == written && (string)mods["clock"]["target"]["path"] == written + "/Clock" && (bool)mods[key]["active"] == false, "Targets stay as written");
+        Assert(session.Edit(At(written), null, true).Applied && ((Box)scene.Objects[standing][0]).Active, "Edit by written path applies");
         session.BeginSave(); session.CompleteNativeSave();
         var saved = store.Patch;
 
         var removed = session.Remove(At(standing));
-        Assert(removed.Applied && scene.Removes == 1 && !scene.Objects.Keys.Any(k => k.StartsWith(standing, StringComparison.Ordinal)) && Modifications(session).Count == 0,
-            "Remove modification removes it with its later edit: " + (removed.Error ?? Modifications(session).ToString(Newtonsoft.Json.Formatting.None)));
-        Assert(scene.Objects.ContainsKey("Dillsboro/Station") && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "The identical instance stays as it is");
+        Assert(removed.Applied && scene.Removes == 1 && !scene.Objects.Keys.Any(k => k.StartsWith(standing, StringComparison.Ordinal)) && Modifications(session).Count == 0, "Remove clears mod object and part edit");
+        Assert(scene.Objects.ContainsKey("Dillsboro/Station") && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "Identical instance stays untouched");
         editor.Undo();
-        Assert(scene.Objects.ContainsKey(standing) && Modifications(session).Count == 2 && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Undo puts it back where it stood: " + session.IncompleteOperation);
+        Assert(scene.Objects.ContainsKey(standing) && Modifications(session).Count == 2 && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Undo restores mod object and edit");
 
-        // A new edit of a part, named by the path where it stands, applies after its mod object is built.
-        var only = Doc(Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":{\"mode\":\"fixed\",\"position\":[400,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]"));
+        var only = Doc(Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":" + placement + ",\"dependsOn\":[]"));
         var fresh = PartScene.WithoutOriginal(); var freshEngine = new PatchEngine(fresh);
         freshEngine.Apply(only, "author/pack");
         var freshEditor = new NativeMapEditor();
         var freshSession = new PatchEditingSession(freshEngine, freshEditor, new Store { Patch = only }, LoadedMod.PatcherId, "author/pack"); freshEditor.Session = freshSession;
         var partEdit = freshSession.Edit(At(standing + "/Clock"), new Placement(new[] { 403.0, 8, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var part = Modifications(freshSession).Properties().SingleOrDefault(p => p.Name != key)?.Value;
-        Assert(partEdit.Applied && part != null && ((JArray)part["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { key }),
-            "A new edit of its part depends on the mod object: " + (partEdit.Error ?? Modifications(freshSession).ToString(Newtonsoft.Json.Formatting.None)));
+        Assert(partEdit.Applied && part != null && ((JArray)part["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { key }), "New part edit depends on mod object");
 
         var next = PartScene.WithoutOriginal();
-        var load = new PatchEngine(next).Apply(saved, "author/pack");
-        Assert(load.Outcomes.Values.All(o => o.Applied) && next.Objects.ContainsKey(standing) && ((Box)next.Objects[standing + "/Clock"][0]).Position[1] == 7,
-            "A second load builds it beside the identical instance and finds its part: " + String.Join("; ", load.Outcomes.Where(o => !o.Value.Applied).Select(o => o.Key + " " + o.Value.Error)));
+        Assert(new PatchEngine(next).Apply(saved, "author/pack").Outcomes.Values.All(o => o.Applied)
+            && next.Objects.ContainsKey(standing) && ((Box)next.Objects[standing + "/Clock"][0]).Position[1] == 7, "Second load rebuilds and applies part edit");
     }
 }

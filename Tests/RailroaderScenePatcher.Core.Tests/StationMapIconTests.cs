@@ -83,7 +83,6 @@ static class StationMapIconTests {
         Assert(CommandBand.InspectionOnlyRefusal(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
     }
 
-    // A preflight refusal in scene patch editing changes neither the icon nor the scene patch file, and nothing waits to be saved.
     static void RefusalInScenePatchEditingLeavesTheFile() {
         var f = new Icons(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
@@ -91,22 +90,19 @@ static class StationMapIconTests {
         var saved = store.Patch; var info = store.Info;
         f.World.Refused = "The station map icon's scene isn't loaded."; var mutations = f.World.Mutations;
         var refused = session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), false);
-        Assert(!refused.Applied && refused.Error.Contains(f.World.Refused) && f.World.Mutations == mutations && Near(f.At(f.BrysonIcon), BrysonAuthored) && f.BrysonIcon.Active,
-            "The refused edit changes nothing in the scene: " + refused.Error + " " + f.Where());
-        Assert(!mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Count == 0, "Nothing waits to be saved after the refusal");
-        Assert(mapEditor.Save() == null && store.Patch == saved && store.Info == info, "The scene patch file is unchanged: " + store.Patch);
+        Assert(!refused.Applied && refused.Failure == FailureKind.Refused && f.World.Mutations == mutations && Near(f.At(f.BrysonIcon), BrysonAuthored) && f.BrysonIcon.Active,
+            "The refused edit changes nothing in the scene");
+        Assert(!mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Count == 0 && mapEditor.Save() == null && store.Patch == saved && store.Info == info,
+            "Nothing waits to be saved and the file is unchanged");
     }
 
-    // A scene patch file with a station map icon target needs 0.5.0 also when this load has no station map icon
-    // capability: by its structure, and by its component when it has no structure.
     static void MinimumHoldsWithoutTheCapability() {
         foreach (var structure in new[] { StationMapIconRules.Structure, null }) {
             var scene = new SceneCapabilities(() => new[] { "map" }, null);
             scene.AddUnavailable(StationMapIconRules.Structure, "The map icon types are unavailable.");
-            var target = "{\"scene\":\"" + SceneName + "\",\"path\":\"" + Bryson + "\",\"component\":\"" + StationMapIconRules.Component + "\"" + (structure == null ? "" : ",\"structure\":\"" + structure + "\"") + "}";
-            var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"m\":{\"target\":" + target + ",\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}" };
+            var store = new Store { Patch = Doc(Mod("m", Bryson, new[] { 1.0, 2, 3 }, structure: structure)) };
             var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
-            Assert(session.MinimumPatcherVersion == StationMapIconRules.RequiredVersion, "A station map icon target (structure " + (structure ?? "none") + ") needs 0.5.0 without the capability: " + session.MinimumPatcherVersion);
+            Assert(session.MinimumPatcherVersion == StationMapIconRules.RequiredVersion, "Target needs 0.5.0 without capability (structure " + (structure ?? "none") + ")");
         }
     }
 
@@ -147,28 +143,20 @@ static class StationMapIconTests {
         }
         public void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); world.Registered.Remove(modObject); }
     }
-    // A station map icon is duplicated as a mod object: a load builds it at its placement and the map shows it; it is a
-    // station map icon for its edits, names no place and leaves the source icon as it is. Remove modification takes
-    // it off the map again.
     static void AStationMapIconCanBeDuplicated() {
         var f = new Icons(); f.Capabilities.ModObjectWorld = new IconBuilder(f.World);
-        string Named(string path) => "{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + StationMapIconRules.Component + "\",\"structure\":\"" + StationMapIconRules.Structure + "\"}";
         var made = ModObjects.Path(Bryson, "author/pack", "mod-object-bryson");
-        var doc = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"mod-object-bryson\":{\"target\":" + Named(made) + ",\"source\":" + Named(Bryson) +
-            ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", CochranTarget.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}";
-        var result = f.Engine.Apply(doc, "author/pack");
-        Assert(result.Outcomes["mod-object-bryson"].Applied, "The duplicated icon applies: " + result.Outcomes["mod-object-bryson"].Error);
+        var sourceJson = "\"source\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Bryson + "\",\"component\":\"" + StationMapIconRules.Component + "\",\"structure\":\"" + StationMapIconRules.Structure + "\"}";
+        var doc = Doc(Mod("mod-object-bryson", made, CochranTarget, extra: sourceJson));
+        Assert(f.Engine.Apply(doc, "author/pack").Outcomes["mod-object-bryson"].Applied, "The duplicated icon applies");
         var icon = (FakeIcon)f.World.Objects[made].Single();
         Assert(Near(f.At(icon), CochranTarget) && f.World.Registered.Contains(icon), "The duplicated icon stands at its placement and the map shows it");
-        Assert(Near(f.At(f.BrysonIcon), BrysonAuthored) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is: " + f.Where());
+        Assert(Near(f.At(f.BrysonIcon), BrysonAuthored) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is");
         Assert(f.Scene.Resolve(Id(made)).Count == 1 && !ScenePlaces.SourcesOf(made, new[] { CochranTarget[0], CochranTarget[2] }).Any(), "It is a station map icon that names no place and no station");
-        // It takes the edits of its family, and Remove modification takes it off the map.
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = doc }, LoadedMod.PatcherId, "author/pack");
         Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
         Assert(session.Remove(Id(made)).Applied && !f.World.Objects.ContainsKey(made) && f.World.Registered.Contains(f.BrysonIcon), "Remove modification removes the duplicated icon and leaves the source");
     }
-    // The world view of the map icon tests: a 2560 by 1440 screen and a camera at eye looking along +Z with a 90 degree
-    // vertical field, in Unity's clip convention.
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     static Func<IReadOnlyList<double>, ClipPoint> CameraAt(double x, double y, double z) =>
         p => new ClipPoint((p[0] - x) * View.Height / View.Width, p[1] - y, p[2] - z - 0.6, p[2] - z);
@@ -180,37 +168,25 @@ static class StationMapIconTests {
         return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], StationMapIconRules.Operations);
     }
 
-    // While a station map icon is selected, the world shows the map's icon centred on its place: 40 pixels high and as
-    // wide as the icon's image is for that height. It follows a move, shows also for an icon that is switched off,
-    // and reading it changes neither the icon's activity nor its registration with the map, so the progression switch
-    // stays as it is. Other families show no map icon, and an icon behind the camera is not drawn.
     static void TheMapIconShowsAtItsPlaceWhileSelected() {
         var f = new Icons();
-        var bryson = Observed(f, f.BrysonIcon, Bryson);
-        Assert(StationMapIconRules.ShowsMapIcon(bryson), "A selected station map icon shows the map's icon in the world");
+        Assert(StationMapIconRules.ShowsMapIcon(Observed(f, f.BrysonIcon, Bryson)), "A selected station map icon shows the map's icon in the world");
         var group = new SceneObservation(new object(), new TargetIdentity(SceneName, "World/Large Scenery/Bryson", "UnityEngine.Transform", SceneObjects.Structure), SceneFamilies.SceneObject, true,
             new[] { 1000.0, 80, 400 }, Upright, new string[0], new string[0], new string[0], "Placement");
         Assert(!StationMapIconRules.ShowsMapIcon(group) && !StationMapIconRules.ShowsMapIcon(null), "A scene object shows no map icon");
         var eye = CameraAt(1000, 80, 300);
-        var icon = StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1);
-        Assert(At(icon, 1260, 700, 1300, 740), "The square icon stands centred on Bryson's place: " + Show(icon));
-        var wide = StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 2);
-        Assert(At(wide, 1240, 700, 1320, 740), "An icon image twice as wide as high is drawn 80 by 40 pixels: " + Show(wide));
+        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 1260, 700, 1300, 740), "Square icon centred on Bryson");
+        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 2), 1240, 700, 1320, 740), "Wide icon drawn 80x40");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store(), LoadedMod.PatcherId, "author/pack");
         Assert(session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied, "The Bryson icon moves");
-        var moved = StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1);
-        Assert(At(moved, 2385, 700, 2425, 740), "The icon follows the move to its new place: " + Show(moved));
+        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 2385, 700, 2425, 740), "Icon follows move");
         Assert(session.Edit(Id(Bryson), null, false).Applied, "The Bryson icon is switched off");
         var off = Observed(f, f.BrysonIcon, Bryson);
-        Assert(StationMapIconRules.ShowsMapIcon(off) && At(StationMapIconRules.WorldIcon(eye(off.Position), View, 1), 2385, 700, 2425, 740),
-            "A switched-off icon still shows the map's icon at its place while it is selected");
-        Assert(!f.BrysonIcon.Active && !f.World.Registered.Contains(f.BrysonIcon) && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon),
-            "Showing the map's icon leaves activity and registration as the edits and the game set them: " + f.Where());
+        Assert(StationMapIconRules.ShowsMapIcon(off) && At(StationMapIconRules.WorldIcon(eye(off.Position), View, 1), 2385, 700, 2425, 740), "Switched-off icon still shows while selected");
+        Assert(!f.BrysonIcon.Active && !f.World.Registered.Contains(f.BrysonIcon) && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon), "Showing icon leaves activity and registration untouched");
         Assert(StationMapIconRules.WorldIcon(CameraAt(1000, 80, 600)(f.At(f.BrysonIcon)), View, 1) == null, "An icon behind the camera is not drawn");
     }
 
-    // While a duplicated station map icon is being placed, the map's icon is the ghost: it stands centred on the
-    // ground under the pointer and moves with it. The ghost of a scene object is its meshes, never a map icon.
     static void TheMapIconIsTheGhostWhilePlacing() {
         var f = new Icons();
         var duplicate = new DuplicateState();
@@ -221,7 +197,7 @@ static class StationMapIconTests {
         Assert(StationMapIconRules.ShowsMapIcon(duplicate.Source) && duplicate.Ghost != null, "The ghost of a duplicated station map icon is the map's icon");
         var ghost = StationMapIconRules.WorldIcon(CameraAt(1600, 75, 800)(duplicate.Ghost), View, 1);
         Assert(At(ghost, 1260, 700, 1300, 740), "The map's icon stands centred on the ground under the pointer: " + Show(ghost));
-        Assert(f.World.Objects.Values.Sum(list => list.Count) == 2 && f.BrysonIcon.Active && f.World.Registered.Count == 2, "Nothing is built while the ghost is on the pointer: " + f.Where());
+        Assert(f.World.Objects.Values.Sum(list => list.Count) == 2 && f.BrysonIcon.Active && f.World.Registered.Count == 2, "Nothing is built while the ghost is on the pointer");
         duplicate.Release();
         Assert(duplicate.Ghost == null, "Release takes the map's icon off the pointer");
     }
@@ -242,49 +218,44 @@ static class StationMapIconTests {
         public string Where() => "bryson=" + N(At(BrysonIcon)) + " active=" + BrysonIcon.Active + " registered=" + World.Registered.Contains(BrysonIcon) + "; cochran=" + N(At(CochranIcon)) + " active=" + CochranIcon.Active;
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, double[] position = null, bool? active = null, string structure = StationMapIconRules.Structure) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + StationMapIconRules.Component + "\",\"structure\":\"" + structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
-        (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+    static string Mod(string id, string path, double[] position = null, bool? active = null, string structure = StationMapIconRules.Structure, string extra = "") =>
+        structure == null
+            ? "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + StationMapIconRules.Component + "\"}" +
+              (position == null ? "" : "," + FixedPlacement(position)) + (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + (String.IsNullOrEmpty(extra) ? "" : "," + extra) + ",\"dependsOn\":[]}"
+            : SceneMod(id, SceneName, path, StationMapIconRules.Component, structure, position, active: active, extra: extra);
     static TargetIdentity Id(string path) => new TargetIdentity(SceneName, path, StationMapIconRules.Component, StationMapIconRules.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, BrysonAuthored = { 1000, 80, 400 }, CochranAuthored = { -200, 80, 1200 }, BrysonTarget = { 1250, 80, 460 }, CochranTarget = { -150, 80, 1320 };
 
-    // A moved icon stands at its new map place and stays registered with the map; a repeated application and a load at
-    // another origin reach the same placement; a disabled icon leaves the map; a refusal mutates nothing; a failure after
-    // mutation restores placement and activity; an incomplete cleanup is reported and blocks the retry.
     static void IconEditsApplyRepeatAndRestore() {
         var f = new Icons();
         var doc = Doc(Mod("move-bryson", Bryson, BrysonTarget), Mod("hide-cochran", Cochran, active: false));
-        var result = f.Engine.Apply(doc);
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The icon modifications apply: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
-        Assert(Near(f.At(f.BrysonIcon), BrysonTarget) && f.World.Registered.Contains(f.BrysonIcon), "The moved icon stands at its new place and stays on the map: " + f.Where());
-        Assert(!f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranAuthored), "The disabled icon leaves the map where it stands: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "The icon modifications apply");
+        Assert(Near(f.At(f.BrysonIcon), BrysonTarget) && f.World.Registered.Contains(f.BrysonIcon), "Moved icon stands at its new place and stays registered");
+        Assert(!f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranAuthored), "Disabled icon leaves the map where it stands");
         var first = f.Where();
-        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "A repeated application accumulates no offset: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "Repeated application accumulates no offset");
         var shifted = new Icons(); shifted.World.Origin = 1010;
-        Assert(shifted.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && N(shifted.At(shifted.BrysonIcon)) == N(BrysonTarget), "A load at another origin reaches the same map placement: " + shifted.Where());
-        // Without a map to register with, as before the map exists, the icon still moves and switches.
+        Assert(shifted.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && N(shifted.At(shifted.BrysonIcon)) == N(BrysonTarget), "A load at another origin reaches the same map placement");
         var early = new Icons(); early.World.MapPresent = false;
-        Assert(early.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && Near(early.At(early.BrysonIcon), BrysonTarget) && !early.CochranIcon.Active, "Icons apply before the map exists: " + early.Where());
+        Assert(early.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && Near(early.At(early.BrysonIcon), BrysonTarget) && !early.CochranIcon.Active, "Icons apply before the map exists");
         var enabled = new Icons(); enabled.CochranIcon.Active = false; enabled.World.Registered.Remove(enabled.CochranIcon);
-        Assert(enabled.Engine.Apply(Doc(Mod("show-cochran", Cochran, CochranTarget, true))).Outcomes.Values.All(o => o.Applied) && enabled.CochranIcon.Active && enabled.World.Registered.Contains(enabled.CochranIcon)
-            && Near(enabled.At(enabled.CochranIcon), CochranTarget), "An enabled icon registers with the map at its new place: " + enabled.Where());
+        Assert(enabled.Engine.Apply(Doc(Mod("show-cochran", Cochran, CochranTarget, true))).Outcomes.Values.All(o => o.Applied)
+            && enabled.CochranIcon.Active && enabled.World.Registered.Contains(enabled.CochranIcon) && Near(enabled.At(enabled.CochranIcon), CochranTarget),
+            "An enabled icon registers with the map at its new place");
 
         var refused = new Icons(); refused.World.Refused = "The station map icon's scene isn't loaded.";
         var outcome = refused.Engine.Apply(Doc(Mod("move-bryson", Bryson, BrysonTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.Contains(refused.World.Refused) && refused.World.Mutations == 0 && Near(refused.At(refused.BrysonIcon), BrysonAuthored), "A preflight refusal leaves the icon untouched: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.World.Mutations == 0 && Near(refused.At(refused.BrysonIcon), BrysonAuthored), "Preflight refusal leaves icon untouched");
 
         var failed = new Icons(); failed.World.ThrowAfterPlacement = true;
         outcome = failed.Engine.Apply(Doc(Mod("move-bryson", Bryson, BrysonTarget, false))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && Near(failed.At(failed.BrysonIcon), BrysonAuthored)
-            && failed.BrysonIcon.Active && failed.World.Registered.Contains(failed.BrysonIcon), "A failure after mutation restores placement and activity: " + outcome.Error + " " + failed.Where());
-        // A map that does not take the enabled icon fails verification after mutation, and the icon is restored.
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(failed.At(failed.BrysonIcon), BrysonAuthored)
+            && failed.BrysonIcon.Active && failed.World.Registered.Contains(failed.BrysonIcon), "Failure after mutation restores placement and activity");
         var dropped = new Icons(); dropped.CochranIcon.Active = false; dropped.World.Registered.Remove(dropped.CochranIcon); dropped.World.DropRegistration = true;
         outcome = dropped.Engine.Apply(Doc(Mod("show-cochran", Cochran, CochranTarget, true))).Outcomes["show-cochran"];
-        Assert(!outcome.Applied && outcome.Error.Contains("map does not have the enabled icon registered") && !dropped.CochranIcon.Active && Near(dropped.At(dropped.CochranIcon), CochranAuthored),
-            "An unregistered enabled icon fails and is restored: " + outcome.Error + " " + dropped.Where());
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !dropped.CochranIcon.Active && Near(dropped.At(dropped.CochranIcon), CochranAuthored),
+            "Unregistered enabled icon fails verification and is restored");
 
-        // The move lands and fails; the restoration then cannot move the icon back.
         var stuck = new Icons();
         var stuckWorld = stuck.World;
         var movedOnce = false;
@@ -295,58 +266,48 @@ static class StationMapIconTests {
             stuckWorld.ThrowAfterPlacement = true;
             return false;
         };
-        var stuckEngine = stuck.Engine;
-        outcome = stuckEngine.Apply(Doc(Mod("move-bryson", Bryson, BrysonTarget))).Outcomes["move-bryson"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
+        outcome = stuck.Engine.Apply(Doc(Mod("move-bryson", Bryson, BrysonTarget))).Outcomes["move-bryson"];
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup is reported");
         var mutations = stuckWorld.Mutations;
-        var retry = stuckEngine.Apply(Doc(Mod("again", Bryson, BrysonTarget))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuckWorld.Mutations == mutations, "The retry on the affected icon is blocked: " + retry.Error);
-        // Another icon is not affected by the blocked one.
-        Assert(stuckEngine.Apply(Doc(Mod("move-cochran", Cochran, CochranTarget))).Outcomes["move-cochran"].Applied, "Another icon still applies");
+        var retry = stuck.Engine.Apply(Doc(Mod("again", Bryson, BrysonTarget))).Outcomes["again"];
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuckWorld.Mutations == mutations, "Retry on affected icon is blocked");
+        Assert(stuck.Engine.Apply(Doc(Mod("move-cochran", Cochran, CochranTarget))).Outcomes["move-cochran"].Applied, "Another icon still applies");
     }
 
-    // In scene patch editing: Undo and Redo of icon edits with matching dirty state and Save availability, Remove
-    // modification and Clear activity returning the effective state from the native context and the remaining values,
-    // Save at format version 1 with the patcher dependency, a stricter constraint kept, and a reload that reproduces the
-    // edits without duplicated state.
     static void IconEditsInScenePatchEditing() {
         var f = new Icons(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) {
-            var now = session.Outstanding(mapEditor.NativeDirty);
-            Assert(mapEditor.IsDirty == dirty && now.SequenceEqual(outstanding), step + ": title indication and Save availability read " + mapEditor.IsDirty + " for outstanding " + String.Join(", ", now));
-        }
-        Assert(session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied && session.Edit(Id(Cochran), null, false).Applied && session.Edit(Id(Cochran), new Placement(CochranTarget, Upright), null).Applied,
-            "A Bryson move, a Cochran disable and a Cochran move apply");
+        void Persistence(bool dirty, string[] outstanding, string step) =>
+            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
+        Assert(session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied && session.Edit(Id(Cochran), null, false).Applied
+            && session.Edit(Id(Cochran), new Placement(CochranTarget, Upright), null).Applied, "Bryson move, Cochran disable, and Cochran move apply");
         Persistence(true, all, "After three edits");
-        mapEditor.Undo(); Assert(Near(f.At(f.CochranIcon), CochranAuthored) && !f.CochranIcon.Active, "Undo returns the Cochran move: " + f.Where());
-        mapEditor.Undo(); Assert(f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon), "Undo returns the Cochran disable: " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.At(f.BrysonIcon), BrysonAuthored), "Undo returns the Bryson move: " + f.Where());
-        Persistence(false, new string[0], "After Undo back to the unedited icons");
+        mapEditor.Undo(); Assert(Near(f.At(f.CochranIcon), CochranAuthored) && !f.CochranIcon.Active, "Undo returns Cochran move");
+        mapEditor.Undo(); Assert(f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon), "Undo returns Cochran disable");
+        mapEditor.Undo(); Assert(Near(f.At(f.BrysonIcon), BrysonAuthored), "Undo returns Bryson move");
+        Persistence(false, new string[0], "After Undo back to unedited");
         mapEditor.Redo(); mapEditor.Redo(); mapEditor.Redo();
-        Assert(Near(f.At(f.BrysonIcon), BrysonTarget) && Near(f.At(f.CochranIcon), CochranTarget) && !f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon), "Redo reapplies every edit: " + f.Where());
+        Assert(Near(f.At(f.BrysonIcon), BrysonTarget) && Near(f.At(f.CochranIcon), CochranTarget) && !f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon), "Redo reapplies every edit");
         Persistence(true, all, "After Redo");
-        // Clear activity keeps the move: the icon returns to the activity the scene gives it, at its modified place.
         var cleared = session.ClearActivity(Id(Cochran));
-        Assert(cleared.Applied && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranTarget), "Clear activity returns the underlying activity and keeps the move: " + cleared.Error + " " + f.Where());
+        Assert(cleared.Applied && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranTarget), "Clear activity restores scene activity and keeps move");
         var removed = session.Remove(Id(Bryson));
-        Assert(removed.Applied && Near(f.At(f.BrysonIcon), BrysonAuthored) && f.BrysonIcon.Active, "Remove modification returns the icon to its place in the scene: " + removed.Error + " " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.At(f.BrysonIcon), BrysonTarget), "Undo of the removal moves the icon again: " + f.Where());
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + StationMapIconRules.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1,
-            "Save keeps format version 1 and raises the minimum patcher dependency: " + store.Info);
-        Assert(session.MinimumPatcherVersion == StationMapIconRules.RequiredVersion, "The scene patch file needs the station map icon capability: " + session.MinimumPatcherVersion);
+        Assert(removed.Applied && Near(f.At(f.BrysonIcon), BrysonAuthored) && f.BrysonIcon.Active, "Remove returns icon to scene place");
+        mapEditor.Undo(); Assert(Near(f.At(f.BrysonIcon), BrysonTarget), "Undo of removal moves icon again");
+        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + StationMapIconRules.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1
+            && session.MinimumPatcherVersion == StationMapIconRules.RequiredVersion, "Save keeps format version 1 and raises dependency");
         Persistence(false, new string[0], "After Save");
         var saved = JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Select(p => p.Value).ToArray();
         Assert(saved.Length == 2 && saved.All(m => (string)m["target"]["structure"] == StationMapIconRules.Structure && (string)m["target"]["component"] == StationMapIconRules.Component),
-            "Save writes one modification per icon with the family's identity: " + store.Patch);
+            "Save writes one modification per icon with the family's identity");
         var fresh = new Icons();
         var reload = fresh.Engine.Apply(store.Patch);
         Assert(reload.Outcomes.Count == 2 && reload.Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.BrysonIcon), BrysonTarget) && Near(fresh.At(fresh.CochranIcon), CochranTarget) && fresh.CochranIcon.Active
-            && fresh.World.Registered.Count == 2 && fresh.World.Objects.Values.Sum(list => list.Count) == 2, "A reloaded world reproduces the edits without duplicated state: " + fresh.Where());
+            && fresh.World.Registered.Count == 2 && fresh.World.Objects.Values.Sum(list => list.Count) == 2, "Reload reproduces edits without duplicated state");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var other = new Icons(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
         Assert(kept.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + StationMapIconRules.RequiredVersion),
-            "A stricter existing constraint is retained: " + strict.Info);
+            "A stricter existing constraint is retained");
     }
 }

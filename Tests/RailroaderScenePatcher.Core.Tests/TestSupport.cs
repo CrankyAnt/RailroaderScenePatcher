@@ -28,6 +28,8 @@ static class PatchJson {
         "[" + String.Join(",", values.Select(v => v.ToString(CultureInfo.InvariantCulture))) + "]";
     public static string FixedPlacement(double[] position, double[] rotation = null) =>
         "\"placement\":{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + Vec(rotation ?? new[] { 0.0, 0, 0, 1 }) + "}";
+    public static string FixedPlacement(double[] position, string rotationJson) =>
+        "{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + rotationJson + "}";
     public static string SceneMod(string id, string scene, string path, string component, string structure,
         double[] position = null, double[] rotation = null, bool? active = null, string extra = "", string deps = "[]") {
         var parts = new List<string> {

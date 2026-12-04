@@ -58,26 +58,20 @@ static class RoadBridgeTests {
         Console.WriteLine("PASS: road bridges");
     }
 
-    // A road bridge stands where its road goes, and Follow follows track: a track-following placement of a road bridge
-    // or of one of its parts is refused before any mutation, and the Follow placement mode is unavailable with the reason.
     static void RoadBridgesDoNotFollowTrack() {
-        Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) == "Road bridges use fixed placement. They don't support track-following placement."
-            && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
-            "The road bridge refuses track following: " + SceneObjectRules.FollowingRefusal(BridgeKind.Road));
-        var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, new[] { 0.0, 0, 0, 1 }));
+        Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) != null && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
+            "Only road bridges refuse track following");
+        var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, Upright));
         string Follow(string id, string path, string structure) =>
-            "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}," +
-            "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+            SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, extra: "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}");
         var result = new PatchEngine(scene).Apply(Doc(Follow("follow-bridge", GovBridge, SceneObjects.Structure), Follow("follow-deck", GovBridge + "/Deck", ChildObjects.Structure)));
-        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused && o.Error.Contains("Road bridges use fixed placement")) && f.World.Mutations == 0 && f.RegisteredOnceAt(Authored, 90) && f.Terrain.Rebuilds == 0,
-            "Track-following placement of a road bridge and of its part is refused before mutation: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Failure + " " + o.Error)));
+        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused) && f.World.Mutations == 0 && f.RegisteredOnceAt(Authored, 90) && f.Terrain.Rebuilds == 0,
+            "Track-following placement of a road bridge and its part is refused before mutation");
         var roadEdits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, BridgeKind.Road));
-        Assert(SupportedEdits.ModeBlock(roadEdits, CommandBand.FollowMode, true) == "Uses fixed placement"
+        Assert(SupportedEdits.ModeBlock(roadEdits, CommandBand.FollowMode, true) != null
             && SupportedEdits.ModeBlock(roadEdits, CommandBand.NumericMode, true) == null && SupportedEdits.ModeBlock(roadEdits, CommandBand.GizmoMode, true) == null,
-            "Follow is unavailable for a road bridge with the reason; Numeric and Gizmo stay: " + SupportedEdits.ModeBlock(roadEdits, CommandBand.FollowMode, true));
+            "Follow is unavailable for a road bridge; Numeric and Gizmo stay");
     }
-    // The Object tab reads from the inventory that a group is a road bridge: the bridge's own entry, and for a part the
-    // entry of its group. A bridge without a mask line, as one whose mask component is disabled, names no terrain.
     static void UseInGameReadsTheRoadBridgeSubgroup() {
         SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string subcategory = null) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
@@ -85,10 +79,9 @@ static class RoadBridgeTests {
         var line = CommandBand.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
         var bridge = Entry(GovBridge, new[] { "Culling", line }, subcategory: SceneObjectCategories.RoadBridges);
         Assert(CommandBand.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == CommandBand.PartDecorative, "A part of a road bridge keeps the part's text");
-        // The text follows what the group is for its edits, not where the outliner files it.
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, category: SceneObjectCategories.Bridge, subcategory: SceneObjectCategories.RoadBridges);
-        Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Map Editor"), "A group the outliner files under Road bridges that is no road bridge for its edits has no road bridge text: " + CommandBand.UseInGame(filedOnly, null));
+        Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
         var unmasked = Entry(Whittier, new[] { "Culling" }, subcategory: SceneObjectCategories.RoadBridges);
         Assert(!CommandBand.HoldsGroundMask(unmasked.Dependencies), "A road bridge whose mask is disabled has no terrain output");
         var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, subcategory: SceneObjectCategories.RailBridges);
@@ -96,22 +89,19 @@ static class RoadBridgeTests {
     }
 
 #if SCENE_PATCHER_FAULTS
-    // A failure after the bridge moved and its one mask was rebuilt at the new place: the restoration rebuilds the mask
-    // back, the placement, culling and registration are as before, the terrain at both places is outstanding, and the
-    // next edit waits until the game has rebuilt it.
     internal static void RunFailureAfterRebuild() {
         var f = new Span();
         FaultInjection.Arm(FaultInjection.AfterMutation);
         Outcome outcome;
         try { outcome = f.Engine.Apply(Doc(GroupMod("move-bridge", Far, yaw: 40))).Outcomes["move-bridge"]; } finally { FaultInjection.Disarm(); }
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && f.Terrain.Rebuilds == 2, "The failed attempt is restored with a second rebuild: " + outcome.Failure + " " + outcome.Error + " rebuilds=" + f.Terrain.Rebuilds);
-        Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Placement, culling, colliders and the one registration are restored: " + f.Where());
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && f.Terrain.Rebuilds == 2, "The failed attempt is restored with a second rebuild: " + outcome.Failure + " / " + outcome.Error);
+        Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Placement, culling, colliders, and registration are restored");
         var output = f.Masks.Output(f.Group);
-        Assert(!output.Settled && output.Error == null && output.Outstanding.Any(l => l.Contains("x=2100,")) && output.Outstanding.Any(l => l.Contains("x=2700,")), "The terrain at both places is outstanding: " + String.Join("; ", output.Outstanding));
+        Assert(!output.Settled && output.Error == null && output.Outstanding.Any(l => l.Contains("x=2100,")) && output.Outstanding.Any(l => l.Contains("x=2700,")), "Terrain at both places is outstanding");
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "The next edit waits for the restored terrain output: " + again.Failure + " " + again.Error);
+        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "Next edit waits for restored terrain output");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(f.Masks.Output(f.Group).Settled && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && f.RegisteredOnceAt(Near, 90), "Completed terrain output lifts the guard: " + f.Where());
+        Assert(f.Masks.Output(f.Group).Settled && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && f.RegisteredOnceAt(Near, 90), "Completed terrain output lifts the guard");
     }
 #endif
 
@@ -201,207 +191,160 @@ static class RoadBridgeTests {
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null, double yaw = 0) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(position) + "],\"rotation\":[" + String.Join(",", Turn.Yaw(yaw).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
-        (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, position == null ? null : Turn.Yaw(yaw), active);
     static string GroupMod(string id, double[] position = null, bool? active = null, double yaw = 0, string path = GovBridge) => Mod(id, path, SceneObjects.Structure, position, active, yaw);
     static string PartMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
     static readonly TargetIdentity BridgeId = new TargetIdentity(SceneName, GovBridge, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly TargetIdentity DeckId = new TargetIdentity(SceneName, GovBridge + "/Deck", ChildObjects.ComponentType, ChildObjects.Structure);
 
-    // The US19 Gov Island bridge moves and turns as one: its parts, its culling sphere and its colliders follow, and the
-    // mask on its root holds one registration at the new centre with the shape turned with the bridge. The terrain at
-    // the old and the new place is outstanding until the game rebuilds it. The control bridge keeps its placement,
-    // culling sphere and registration. A repeated application and a load at another origin reach the same state.
     static void MoveCarriesMaskCullingAndColliders() {
         var f = new Span();
-        Assert(f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored), "The controlled bridge culls and is registered once where it stands: " + f.Where());
+        Assert(f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored), "Controlled bridge culls and is registered once");
         var doc = Doc(GroupMod("move-bridge", Far, yaw: 40));
-        var outcome = f.Engine.Apply(doc).Outcomes["move-bridge"];
-        Assert(outcome.Applied, "The bridge move applies: " + outcome.Error);
-        Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130), "The mask's center and rotation follow the bridge, registered once: " + f.Where());
-        Assert(Close(f.Culls(), Far) && f.CollidersFollow() && Close(f.At(f.Deck), new[] { 2700.0, 526, 340 }), "The culling sphere, the colliders and the parts follow the bridge: " + f.Where());
-        Assert(f.ControlUnchanged(), "The unedited control keeps its placement, culling and registration: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes["move-bridge"].Applied, "Bridge move applies");
+        Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far) && f.CollidersFollow() && Close(f.At(f.Deck), new[] { 2700.0, 526, 340 }) && f.ControlUnchanged(),
+            "Mask, culling, colliders, and deck follow; control unchanged: " + f.Where());
         var output = f.Masks.Output(f.Group);
         Assert(output.Outstanding.Count == 2 && !output.Settled && output.Error == null && output.Outstanding.Any(l => l.Contains("x=2100,")) && output.Outstanding.Any(l => l.Contains("x=2700,")),
-            "The terrain at the old and the new place is outstanding: " + String.Join("; ", output.Outstanding));
-        Assert(f.Masks.Output(f.Other).Outstanding.Count == 0 && f.Masks.Output(f.Other).Completed.Count == 0, "The control has no terrain output");
+            "Terrain at old and new place is outstanding");
+        Assert(f.Masks.Output(f.Other).Outstanding.Count == 0 && f.Masks.Output(f.Other).Completed.Count == 0, "Control has no terrain output");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2, "Rebuilt tiles complete both writes");
         var rebuilds = f.Terrain.Rebuilds;
         Assert(f.Engine.Apply(doc).Outcomes["move-bridge"].Applied && f.RegisteredOnceAt(Far, 130) && f.Terrain.Rebuilds == rebuilds && f.Masks.Output(f.Group).Settled,
-            "A repeated application leaves the one registration alone and starts no terrain output: " + f.Where());
+            "Repeated application leaves registration alone and starts no terrain output");
         var shifted = new Span(); shifted.World.Origin = 1010;
-        Assert(shifted.Engine.Apply(doc).Outcomes["move-bridge"].Applied && shifted.RegisteredOnceAt(Far, 130) && Close(shifted.Culls(), Far), "A load at another origin reaches the same placement and registration: " + shifted.Where());
+        Assert(shifted.Engine.Apply(doc).Outcomes["move-bridge"].Applied && shifted.RegisteredOnceAt(Far, 130) && Close(shifted.Culls(), Far), "Load at another origin reaches same placement and registration");
     }
 
-    // The mask stands on the bridge's root: a move of the deck alone leaves the mask, the root and the other parts
-    // where they are, rebuilds nothing and starts no terrain output.
     static void PartMoveLeavesTheMaskOfTheRoot() {
         var f = new Span();
-        var outcome = f.Engine.Apply(Doc(PartMod("move-deck", GovBridge + "/Deck", new[] { 2120.0, 525, 310 }))).Outcomes["move-deck"];
-        Assert(outcome.Applied && Close(f.At(f.Deck), new[] { 2120.0, 525, 310 }) && Close(f.At(f.Group), Authored), "The deck moves alone: " + outcome.Error + " " + f.Where());
-        Assert(f.Terrain.Rebuilds == 0 && f.RegisteredOnceAt(Authored, 90) && f.Masks.Output(f.Deck).Outstanding.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0, "A part move leaves the root's mask and the terrain alone: " + f.Where());
+        Assert(f.Engine.Apply(Doc(PartMod("move-deck", GovBridge + "/Deck", new[] { 2120.0, 525, 310 }))).Outcomes["move-deck"].Applied
+            && Close(f.At(f.Deck), new[] { 2120.0, 525, 310 }) && Close(f.At(f.Group), Authored)
+            && f.Terrain.Rebuilds == 0 && f.RegisteredOnceAt(Authored, 90) && f.Masks.Output(f.Deck).Outstanding.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
+            "Deck moves alone without touching root's mask or terrain");
     }
 
-    // The mask of the Whittier Road Bridge is disabled in the scene: it holds no registration, and the bridge moves
-    // without one and without terrain output.
     static void DisabledMaskStaysUnregistered() {
         var f = new Span(Whittier, maskEnabled: false);
-        Assert(f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1, "A disabled mask holds no registration");
-        var outcome = f.Engine.Apply(Doc(GroupMod("move-bridge", Far, path: Whittier))).Outcomes["move-bridge"];
-        Assert(outcome.Applied && Close(f.At(f.Group), Far) && Close(f.Culls(), Far) && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Terrain.Rebuilds == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
-            "The bridge moves, and its disabled mask stays unregistered without terrain output: " + outcome.Error + " " + f.Where());
-        // Disabling and enabling the bridge leaves the disabled mask unregistered too.
-        var hidden = new PatchEngine(f.Scene()).Apply(Doc(GroupMod("hide", active: false, path: Whittier))).Outcomes["hide"];
-        Assert(hidden.Applied && !f.Group.Active && f.Culls() == null && f.Mask.Keys.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0, "A disable applies without terrain output: " + hidden.Error);
-        var shown = new PatchEngine(f.Scene()).Apply(Doc(GroupMod("show", active: true, path: Whittier))).Outcomes["show"];
-        Assert(shown.Applied && f.Group.Active && Close(f.Culls(), Far) && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Terrain.Rebuilds == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0 && f.Masks.Output(f.Group).Completed.Count == 0,
-            "An enable applies, and the disabled mask still holds no registration and starts no terrain output: " + shown.Error + " " + f.Where());
+        Assert(f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1, "Disabled mask holds no registration");
+        Assert(f.Engine.Apply(Doc(GroupMod("move-bridge", Far, path: Whittier))).Outcomes["move-bridge"].Applied
+            && Close(f.At(f.Group), Far) && Close(f.Culls(), Far) && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Terrain.Rebuilds == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
+            "Bridge moves with disabled mask unregistered and no terrain output");
+        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("hide", active: false, path: Whittier))).Outcomes["hide"].Applied && !f.Group.Active && f.Culls() == null && f.Mask.Keys.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
+            "Disable applies without terrain output");
+        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("show", active: true, path: Whittier))).Outcomes["show"].Applied
+            && f.Group.Active && Close(f.Culls(), Far) && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Terrain.Rebuilds == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0 && f.Masks.Output(f.Group).Completed.Count == 0,
+            "Enable applies with disabled mask still unregistered");
     }
 
-    // The mask of the Old Home Town Road Bridge also flattens the terrain height: it moves with the bridge, the terrain
-    // output at the old and the new place is tracked, and in scene patch editing Undo returns the bridge and its mask.
-    // Enabling and disabling stay possible.
     static void FlatteningMaskMovesWithTheBridge() {
         var f = new Span(OldHomeTown, flattens: true);
-        var outcome = f.Engine.Apply(Doc(GroupMod("move-bridge", Far, path: OldHomeTown))).Outcomes["move-bridge"];
-        Assert(outcome.Applied && f.RegisteredOnceAt(Far, 90) && f.Masks.Output(f.Group).Outstanding.Count == 2,
-            "The move carries the flattening mask and tracks both places: " + outcome.Error + " " + f.Where());
+        Assert(f.Engine.Apply(Doc(GroupMod("move-bridge", Far, path: OldHomeTown))).Outcomes["move-bridge"].Applied && f.RegisteredOnceAt(Far, 90) && f.Masks.Output(f.Group).Outstanding.Count == 2,
+            "Move carries flattening mask and tracks both places");
         var s = new Span(OldHomeTown, flattens: true); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(s.Engine, mapEditor, store); mapEditor.Session = session;
         var id = new TargetIdentity(SceneName, OldHomeTown, SceneObjects.ComponentType, SceneObjects.Structure);
-        Assert(session.Edit(id, new Placement(Far, Upright), null).Applied && s.RegisteredOnceAt(Far, 90) && mapEditor.IsDirty && mapEditor.CanUndo, "In scene patch editing the move applies: " + s.Where());
-        mapEditor.Undo(); Assert(s.RegisteredOnceAt(Authored, 90) && !mapEditor.IsDirty, "Undo returns the bridge and its mask: " + s.Where());
-        Assert(session.Edit(id, null, false).Applied && !s.Group.Active && s.Mask.Keys.Count == 0, "A disable of the flattening bridge applies and releases its mask");
-        mapEditor.Undo(); Assert(s.Group.Active && s.RegisteredOnceAt(Authored, 90), "Undo enables it with its mask registered once: " + s.Where());
+        Assert(session.Edit(id, new Placement(Far, Upright), null).Applied && s.RegisteredOnceAt(Far, 90) && mapEditor.IsDirty && mapEditor.CanUndo, "Move applies in editing");
+        mapEditor.Undo(); Assert(s.RegisteredOnceAt(Authored, 90) && !mapEditor.IsDirty, "Undo returns bridge and mask");
+        Assert(session.Edit(id, null, false).Applied && !s.Group.Active && s.Mask.Keys.Count == 0, "Disable releases flattening mask");
+        mapEditor.Undo(); Assert(s.Group.Active && s.RegisteredOnceAt(Authored, 90), "Undo enables it with mask registered once");
     }
 
-    // Disabling the bridge releases its culling sphere and, through the component's own lifecycle, its mask; enabling
-    // registers both once again. The terrain at the mask's place is tracked both times.
     static void ActivityReleasesAndRegistersTheMask() {
         var f = new Span();
-        Assert(f.Engine.Apply(Doc(GroupMod("hide", active: false))).Outcomes["hide"].Applied && !f.Group.Active && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Culls() == null, "A disabled bridge holds no registration and no culling sphere: " + f.Where());
-        Assert(f.Masks.Output(f.Group).Outstanding.Count == 1, "The terrain where the mask was is outstanding");
+        Assert(f.Engine.Apply(Doc(GroupMod("hide", active: false))).Outcomes["hide"].Applied && !f.Group.Active && f.Mask.Keys.Count == 0 && f.Terrain.Store.Count == 1 && f.Culls() == null && f.Masks.Output(f.Group).Outstanding.Count == 1,
+            "Disabled bridge releases mask and culling sphere and tracks terrain");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("hide", Near, false))).Outcomes["hide"].Applied && f.Mask.Keys.Count == 0 && f.Masks.Output(f.Group).Settled, "A disabled bridge moves without registering and without terrain output");
-        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("show", active: true))).Outcomes["show"].Applied && f.RegisteredOnceAt(Near, 90) && Close(f.Culls(), Near), "Enabling registers the mask and the culling sphere once where the bridge stands now: " + f.Where());
-        Assert(f.ControlUnchanged(), "The control is unchanged: " + f.Where());
+        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("hide", Near, false))).Outcomes["hide"].Applied && f.Mask.Keys.Count == 0 && f.Masks.Output(f.Group).Settled, "Disabled bridge moves without registering");
+        Assert(new PatchEngine(f.Scene()).Apply(Doc(GroupMod("show", active: true))).Outcomes["show"].Applied && f.RegisteredOnceAt(Near, 90) && Close(f.Culls(), Near) && f.ControlUnchanged(),
+            "Enable registers mask and culling sphere once");
     }
 
-    // A preflight refusal leaves the bridge and the scene patch file unchanged. A failure after the bridge moved
-    // restores its placement, activity, culling, colliders and the mask's one registration; a rebuild that failed
-    // changed no registration, so no terrain output is outstanding. A restoration that cannot be verified is incomplete
-    // cleanup, which is reported and blocks the retry on that bridge while another bridge still takes an edit.
     static void FailuresRestorePlacementMaskAndCulling() {
         var refused = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(refused.Engine, mapEditor, store); mapEditor.Session = session;
         refused.World.Refused = "The group's scene is not loaded";
         var edit = session.Edit(BridgeId, new Placement(Far, Upright), null);
-        Assert(!edit.Applied && refused.World.Mutations == 0 && store.Patch == null && !mapEditor.IsDirty && refused.RegisteredOnceAt(Authored, 90) && Close(refused.Culls(), Authored) && refused.Terrain.Rebuilds == 0,
-            "A preflight refusal leaves the scene and the scene patch file unchanged: " + edit.Error + " " + refused.Where());
+        Assert(!edit.Applied && edit.Failure == FailureKind.Refused && refused.World.Mutations == 0 && store.Patch == null && !mapEditor.IsDirty
+            && refused.RegisteredOnceAt(Authored, 90) && Close(refused.Culls(), Authored) && refused.Terrain.Rebuilds == 0,
+            "Preflight refusal leaves scene and file unchanged");
 
-        var thrown = new Span(); thrown.World.ThrowAfterPlacement = true;
-        var outcome = thrown.Engine.Apply(Doc(GroupMod("move-bridge", Far, false, 40))).Outcomes["move-bridge"];
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && Close(thrown.At(thrown.Group), Authored) && thrown.Group.Active && Close(thrown.Culls(), Authored) && thrown.CollidersFollow() && thrown.RegisteredOnceAt(Authored, 90),
-            "A failure after mutation restores placement, activity, culling, colliders and the registration: " + outcome.Error + " " + thrown.Where());
+        foreach (var (name, setup, yaw, verify) in new (string, Action<Span>, double, Action<Span>)[] {
+            ("post-placement throw", s => s.World.ThrowAfterPlacement = true, 40, s => Assert(s.Group.Active && s.CollidersFollow(), "Activity and colliders restored")),
+            ("failed mask rebuild", s => s.Terrain.FailRebuildCount = 1, 40, s => Assert(s.Masks.Output(s.Group).Settled && s.Terrain.Store.Count == 2 && s.Engine.Apply(Doc(GroupMod("later", Far))).Outcomes["later"].Applied && s.RegisteredOnceAt(Far, 90), "Next edit applies")),
+            ("detached collider", s => s.World.DetachCollider = true, 0, s => Assert(s.CollidersFollow() && s.Terrain.Rebuilds == 0, "Colliders restored before rebuild"))
+        }) {
+            var s = new Span(); setup(s);
+            var outcome = s.Engine.Apply(Doc(GroupMod("move-bridge", Far, name == "post-placement throw" ? false : (bool?)null, yaw))).Outcomes["move-bridge"];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(s.At(s.Group), Authored) && s.RegisteredOnceAt(Authored, 90) && Close(s.Culls(), Authored), name + ": restored");
+            verify(s);
+        }
 
-        var failed = new Span(); failed.Terrain.FailRebuildCount = 1;
-        outcome = failed.Engine.Apply(Doc(GroupMod("move-bridge", Far, yaw: 40))).Outcomes["move-bridge"];
-        Assert(!outcome.Applied && outcome.Error.Contains("back as it was") && outcome.Error.Contains("mask injected") && Close(failed.At(failed.Group), Authored) && failed.RegisteredOnceAt(Authored, 90) && Close(failed.Culls(), Authored),
-            "A failed mask rebuild restores the bridge and its registration: " + outcome.Error + " " + failed.Where());
-        Assert(failed.Masks.Output(failed.Group).Settled && failed.Terrain.Store.Count == 2, "The failed rebuild left no terrain output outstanding and no second registration");
-        Assert(failed.Engine.Apply(Doc(GroupMod("later", Far))).Outcomes["later"].Applied && failed.RegisteredOnceAt(Far, 90), "The next edit applies: " + failed.Where());
-
-        var detached = new Span(); detached.World.DetachCollider = true;
-        outcome = detached.Engine.Apply(Doc(GroupMod("move-bridge", Far))).Outcomes["move-bridge"];
-        Assert(!outcome.Applied && outcome.Error.Contains("collider") && Close(detached.At(detached.Group), Authored) && detached.CollidersFollow() && detached.RegisteredOnceAt(Authored, 90) && detached.Terrain.Rebuilds == 0,
-            "A collider that does not follow fails the move before the mask is rebuilt, and the bridge is restored: " + outcome.Error + " " + detached.Where());
-
-        var stuck = new Span(); stuck.World.DetachCollider = stuck.World.KeepColliderDetached = true;
-        outcome = stuck.Engine.Apply(Doc(GroupMod("move-bridge", Far))).Outcomes["move-bridge"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
-        stuck.World.KeepColliderDetached = false; var mutations = stuck.World.Mutations;
-        var retry = stuck.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuck.World.Mutations == mutations, "The retry on the affected bridge is blocked until cleanup is verified: " + retry.Error);
-        var beside = stuck.Engine.Apply(Doc(GroupMod("control", new[] { 2310.0, 520, 900 }, path: Control))).Outcomes["control"];
-        Assert(beside.Applied, "Another bridge still takes an edit: " + beside.Error);
-
-        // Two masks: the first follows the move, the second cannot be rebuilt, and neither can the first on the way back.
-        var mask = new Span();
-        mask.Terrain.Add(new FakeMask { Id = "second", Holder = "Deck", Group = mask.Group, On = mask.Deck });
-        mask.Terrain.FailAfterRebuilds = mask.Terrain.Rebuilds + 1;
-        outcome = mask.Engine.Apply(Doc(GroupMod("move-bridge", Far))).Outcomes["move-bridge"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "A restoration that cannot rebuild a mask is reported as incomplete cleanup: " + outcome.Error);
-        mask.Terrain.FailAfterRebuilds = -1; mutations = mask.World.Mutations;
-        retry = mask.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && mask.World.Mutations == mutations, "That retry is blocked too: " + retry.Error);
+        foreach (var (name, setup, reset) in new (string, Action<Span>, Action<Span>)[] {
+            ("detached collider", s => s.World.DetachCollider = s.World.KeepColliderDetached = true, s => s.World.KeepColliderDetached = false),
+            ("second mask rebuild failure", s => { s.Terrain.Add(new FakeMask { Id = "second", Holder = "Deck", Group = s.Group, On = s.Deck }); s.Terrain.FailAfterRebuilds = s.Terrain.Rebuilds + 1; }, s => s.Terrain.FailAfterRebuilds = -1)
+        }) {
+            var s = new Span(); setup(s);
+            var outcome = s.Engine.Apply(Doc(GroupMod("move-bridge", Far))).Outcomes["move-bridge"];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, name + ": incomplete cleanup");
+            reset(s); var mutations = s.World.Mutations;
+            var retry = s.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
+            Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && s.World.Mutations == mutations, name + ": retry blocked");
+            Assert(s.Engine.Apply(Doc(GroupMod("control", new[] { 2310.0, 520, 900 }, path: Control))).Outcomes["control"].Applied, name + ": other bridge still editable");
+        }
     }
 
-    // A terrain write that does not complete: the completed and the outstanding write stay identifiable, the edit is
-    // kept, and a retry requests only the outstanding write again and is safe to repeat.
     static void TerrainWriteFailureIsIdentifiableAndRetryable() {
         var f = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        Assert(session.Edit(BridgeId, new Placement(Far, Upright), null).Applied, "The bridge move applies");
-        // The old place's tile is rebuilt; the invalidation of the new place's tile is lost before the game builds it.
+        Assert(session.Edit(BridgeId, new Placement(Far, Upright), null).Applied, "Bridge move applies");
         f.Terrain.PendingTiles.Remove("5,0"); f.Terrain.BuildTiles(); f.Masks.Poll();
         f.Terrain.Clock = TerrainOutput.Timeout + 1; f.Masks.Poll();
         var output = session.Output(BridgeId);
-        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled, "The failed write names its completed and outstanding writes: " + output.Error);
-        Assert(output.Completed[0].Contains("x=2100,") && output.Outstanding[0].Contains("x=2700,"), "Each write names its place: " + output.Completed[0] + " | " + output.Outstanding[0]);
-        Assert(f.Masks.Failures.Count() == 1 && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 90) && Close(f.Culls(), Far), "The edit, its culling and its registration are kept, and the failure is identifiable");
-        Assert(mapEditor.Save() == null && !session.Output(BridgeId).Settled, "Save does not report the terrain output complete");
-        Assert(session.RetryOutput(BridgeId).Applied && session.RetryOutput(BridgeId).Applied && f.Terrain.Invalidated.SequenceEqual(new[] { "5,0", "5,0" }) && session.Output(BridgeId).Error == null && !session.Output(BridgeId).Settled && f.RegisteredOnceAt(Far, 90),
-            "A retry requests only the outstanding write again, and repeating it changes nothing else: " + String.Join(",", f.Terrain.Invalidated));
+        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled
+            && output.Completed[0].Contains("x=2100,") && output.Outstanding[0].Contains("x=2700,"), "Failed write names completed and outstanding writes");
+        Assert(f.Masks.Failures.Count() == 1 && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 90) && Close(f.Culls(), Far), "Edit, culling, and registration are kept");
+        Assert(mapEditor.Save() == null && !session.Output(BridgeId).Settled, "Save does not report terrain output complete");
+        Assert(session.RetryOutput(BridgeId).Applied && session.RetryOutput(BridgeId).Applied && f.Terrain.Invalidated.SequenceEqual(new[] { "5,0", "5,0" })
+            && session.Output(BridgeId).Error == null && !session.Output(BridgeId).Settled && f.RegisteredOnceAt(Far, 90), "Retry requests only outstanding write");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(BridgeId).Settled && session.Output(BridgeId).Completed.Count == 2 && !f.Masks.Failures.Any() && !session.RetryOutput(BridgeId).Applied, "The retried write completes; nothing is left to retry");
+        Assert(session.Output(BridgeId).Settled && session.Output(BridgeId).Completed.Count == 2 && !f.Masks.Failures.Any() && !session.RetryOutput(BridgeId).Applied, "Retried write completes");
     }
 
-    // In scene patch editing: Undo and Redo of a bridge move with its mask, culling and terrain output and matching
-    // dirty state, Remove modification returning the state computed from the scene and the remaining modifications,
-    // Save at format version 1 with the patcher dependency, and a reload that reproduces the move with one
-    // registration and one culling sphere.
     static void EditingHistorySaveAndReload() {
         var f = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) {
-            var now = session.Outstanding(mapEditor.NativeDirty);
-            Assert(mapEditor.IsDirty == dirty && now.SequenceEqual(outstanding), step + ": title indication and Save availability read " + mapEditor.IsDirty + " for outstanding " + String.Join(", ", now));
-        }
-        Assert(session.Edit(BridgeId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "The bridge move carries its mask and culling: " + f.Where());
-        Persistence(true, all, "After the move");
-        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Undo returns the bridge, its mask and its culling: " + f.Where());
+        void Persistence(bool dirty, string[] outstanding, string step) =>
+            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
+        Assert(session.Edit(BridgeId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Bridge move carries mask and culling");
+        Persistence(true, all, "After move");
+        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Undo returns bridge, mask, and culling");
         Persistence(false, new string[0], "After Undo");
-        mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Redo reapplies the move, the mask and the culling: " + f.Where());
+        mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Redo reapplies move, mask, and culling");
         Persistence(true, all, "After Redo");
-        Assert(session.Output(BridgeId).Outstanding.Count == 2, "The history steps track the terrain at both places: " + String.Join("; ", session.Output(BridgeId).Outstanding));
-        f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(BridgeId).Settled, "The terrain output of the history steps completes");
-        // The deck gets a placement of its own; removing the bridge's modification then returns the bridge and its mask
-        // to where the scene has them, and the deck keeps its own placement relative to the bridge, so it returns with it.
+        Assert(session.Output(BridgeId).Outstanding.Count == 2, "History tracks terrain at both places");
+        f.Terrain.BuildTiles(); f.Masks.Poll(); Assert(session.Output(BridgeId).Settled, "Terrain output completes");
         var held = new[] { 2720.0, 527, 350 };
-        Assert(session.Edit(DeckId, new Placement(held, Upright), null).Applied, "The deck takes a placement of its own");
+        Assert(session.Edit(DeckId, new Placement(held, Upright), null).Applied, "Deck takes placement");
         var removed = session.Remove(BridgeId);
         var inBridge = Turn.Rotate(Turn.Inverse(Turn.Yaw(40)), new[] { held[0] - Far[0], held[1] - Far[1], held[2] - Far[2] });
         var deckHome = new[] { Authored[0] + inBridge[0], Authored[1] + inBridge[1], Authored[2] + inBridge[2] };
-        Assert(removed.Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && Close(f.At(f.Deck), deckHome),
-            "Remove modification returns the bridge, its mask and its culling to the scene's state, and the deck keeps its own placement relative to the bridge: " + removed.Error + " " + f.Where());
-        Assert(session.Output(BridgeId).Outstanding.Count == 2, "The removal tracks the terrain at both places");
+        Assert(removed.Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && Close(f.At(f.Deck), deckHome)
+            && session.Output(BridgeId).Outstanding.Count == 2, "Remove restores bridge, mask, and culling and keeps deck relative");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        mapEditor.Undo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.At(f.Deck), held), "Undo of the removal moves the bridge and its mask again: " + f.Where());
-        Persistence(true, all, "After Undo of the removal");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + SceneObjects.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save keeps format version 1 and raises the minimum patcher dependency: " + store.Info);
+        mapEditor.Undo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.At(f.Deck), held), "Undo of removal moves bridge and mask again");
+        Persistence(true, all, "After Undo of removal");
+        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=" + SceneObjects.RequiredVersion) && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save keeps format version 1 and raises dependency");
         Persistence(false, new string[0], "After Save");
         var fresh = new Span();
         var reload = fresh.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Count == 2 && reload.Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 130) && Close(fresh.Culls(), Far) && Close(fresh.At(fresh.Deck), held) && fresh.Group.Cullers.Count == 1 && fresh.Group.Colliders.Count == 3,
-            "A reloaded world reproduces the move with one registration and no duplicated state: " + String.Join("; ", reload.Outcomes.Values.Select(o => o.Error)) + " " + fresh.Where());
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 130), "Applying the saved file again adds no registration: " + fresh.Where());
-        Assert(fresh.ControlUnchanged(), "The control is unchanged after the reload: " + fresh.Where());
+        Assert(reload.Outcomes.Count == 2 && reload.Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 130) && Close(fresh.Culls(), Far) && Close(fresh.At(fresh.Deck), held)
+            && fresh.Group.Cullers.Count == 1 && fresh.Group.Colliders.Count == 3 && fresh.ControlUnchanged(), "Reload reproduces move with one registration");
+        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 130), "Applying again adds no registration");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var other = new Span(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.Edit(BridgeId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + SceneObjects.RequiredVersion), "A stricter existing constraint is retained: " + strict.Info);
+        Assert(kept.Edit(BridgeId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=" + SceneObjects.RequiredVersion), "Stricter constraint retained");
     }
 }

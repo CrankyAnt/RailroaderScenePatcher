@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 // One bridge root with child colliders, and one separate track-owned trestle beside it.
@@ -50,9 +52,9 @@ class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
 }
 static class BridgeTests {
     const string BridgePath = "World/Large Scenery/Ela/Ela Bridge";
-    static string Bridge(string id, double x = 1055, string rotation = "[0,0.130526,0,0.991445]", string deps = "[]", string path = BridgePath, string extra = "") =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"BushnellWhittier-MapManager\",\"path\":\"" + path + "\",\"component\":\"Helpers.Culling.RendererCuller\",\"structure\":\"bridge-colliders-v1\"}," +
-        "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",5,7],\"rotation\":" + rotation + "}" + extra + ",\"dependsOn\":" + deps + "}";
+    static readonly double[] Turned = { 0, 0.130526, 0, 0.991445 };
+    static string Bridge(string id, double x = 1055, double[] rotation = null, string deps = "[]", string path = BridgePath, string extra = "", string structure = "bridge-colliders-v1") =>
+        SceneMod(id, "BushnellWhittier-MapManager", path, "Helpers.Culling.RendererCuller", structure, new[] { x, 5, 7 }, rotation ?? Turned, extra: extra, deps: deps);
     static (FakeBridgeWorld world, FakeBridge bridge, BridgeScene scene) Setup() {
         var world = new FakeBridgeWorld(); var bridge = new FakeBridge();
         world.Add(BridgePath, bridge);
@@ -79,28 +81,28 @@ static class BridgeTests {
         Assert(result.Error != null && result.Outcomes.Count == 0 && world.Mutations == 0 && bridge.Position[0] == 50, "A scene patch file for another map is rejected without touching the bridge");
     }
     static void TargetResolutionIsExact() {
-        var (world, bridge, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(Doc(Bridge("missing", path: BridgePath + "/Steel")));
-        Assert(!result.Outcomes["missing"].Applied && world.Mutations == 0, "A path without a bridge does not resolve to a nearby object");
+        var (world, _, scene) = Setup();
         world.Objects["World/Twin"] = new List<object> { new FakeBridge(), new FakeBridge() };
-        result = new PatchEngine(scene).Apply(Doc(Bridge("twin", path: "World/Twin")));
-        Assert(!result.Outcomes["twin"].Applied && result.Outcomes["twin"].ResolvedTarget == null && world.Mutations == 0, "An ambiguous bridge identity fails");
-        var board = Bridge("board-structure").Replace("bridge-colliders-v1", "location-sign-v1");
-        result = new PatchEngine(scene).Apply(Doc(board));
-        Assert(!result.Outcomes["board-structure"].Applied && world.Mutations == 0, "Another pattern's structure does not resolve as a bridge");
+        foreach (var (id, path, structure) in new[] {
+            ("missing", BridgePath + "/Steel", "bridge-colliders-v1"),
+            ("twin", "World/Twin", "bridge-colliders-v1"),
+            ("board-structure", BridgePath, "location-sign-v1")
+        }) {
+            var outcome = new PatchEngine(scene).Apply(Doc(Bridge(id, path: path, structure: structure))).Outcomes[id];
+            Assert(!outcome.Applied && outcome.ResolvedTarget == null && world.Mutations == 0, id + " does not resolve");
+        }
     }
     static void DependenciesRunAcrossCapabilitiesRegardlessOfOrder() {
         var (world, bridge, bridgeScene) = Setup();
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
         var capabilities = new SceneCapabilities(() => new[] { "map" });
         capabilities.Add(boardScene); capabilities.Add(bridgeScene);
-        var board = "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
-        var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge", deps: "[\"board\"]") + "," + board));
+        string Board(string path) => "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + PatchJson.FixedPlacement(new[] { 112.0, 2, 3 }) + ",\"dependsOn\":[]}";
+        var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge", deps: "[\"board\"]") + "," + Board("p")));
         Assert(result.Outcomes["bridge"].Applied && result.Outcomes["board"].Applied && box.X == 12 && bridge.Position[0] == 55, "A bridge operation runs after its prerequisite listed later");
         bridge.Position[0] = 50;
-        var missing = board.Replace("\"path\":\"p\"", "\"path\":\"absent\"");
-        result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge", deps: "[\"board\"]") + "," + missing));
-        Assert(!result.Outcomes["bridge"].Applied && bridge.Position[0] == 50, "A failed prerequisite isolates the dependent bridge operation");
+        result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge", deps: "[\"board\"]") + "," + Board("absent")));
+        Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.DependencyFailed && bridge.Position[0] == 50, "A failed prerequisite isolates the dependent bridge operation");
     }
     static void RepeatedApplicationConverges() {
         var (world, bridge, scene) = Setup();
@@ -126,49 +128,48 @@ static class BridgeTests {
     static void PreflightRefusalLeavesStateUnchanged() {
         var (world, bridge, scene) = Setup();
         world.Refused = "Unexpected track-owned component in the bridge hierarchy";
-        var result = new PatchEngine(scene).Apply(Doc(Bridge("place-ela-bridge")));
-        Assert(!result.Outcomes["place-ela-bridge"].Applied && result.Outcomes["place-ela-bridge"].Error.Contains("track-owned"), "Preflight reports the pattern refusal");
-        Assert(world.Mutations == 0 && bridge.Position[0] == 50 && bridge.Active, "A refused bridge is not touched");
+        var outcome = new PatchEngine(scene).Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && world.Mutations == 0 && bridge.Position[0] == 50 && bridge.Active, "Preflight refuses without touching the bridge");
         world.Refused = null; bridge.Colliders.RemoveAt(1);
         var scene2 = new BridgeScene(world, Capability.Unchecked);
         scene2.Capture(bridge); bridge.Colliders.Add(new FakeCollider { Id = "Added#9", Offset = new[] { 0.0, 0, 0 } });
-        result = new PatchEngine(scene2).Apply(Doc(Bridge("place-ela-bridge")));
-        Assert(!result.Outcomes["place-ela-bridge"].Applied && world.Mutations == 0, "A collider layout that changed since its first observation refuses mutation");
+        outcome = new PatchEngine(scene2).Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && world.Mutations == 0, "A collider layout that changed since its first observation refuses mutation");
     }
     static void FailureAfterMutationRestoresPlacementAndColliders() {
         foreach (var inject in new Action<FakeBridgeWorld>[] { w => { w.ThrowAfterPlacement = true; w.DesyncOnPlacement = true; }, w => w.DesyncOnPlacement = true, w => w.StaleBoundsOnPlacement = true }) {
             var (world, bridge, scene) = Setup();
             var offsets = Offsets(bridge); inject(world);
             var engine = new PatchEngine(scene);
-            var result = engine.Apply(Doc(Bridge("place-ela-bridge")));
-            var outcome = result.Outcomes["place-ela-bridge"];
-            Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal), "Injected failure after mutation is restored: " + outcome.Error);
+            var outcome = engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored, "Injected failure after mutation is restored: " + outcome.Failure);
             Assert(bridge.Position.SequenceEqual(new[] { 50.0, 5, 7 }) && bridge.Rotation.SequenceEqual(new[] { 0.0, 0, 0, 1 }) && Offsets(bridge).SequenceEqual(offsets), "Captured placement and collider layout are restored");
             world.ThrowAfterPlacement = world.DesyncOnPlacement = world.StaleBoundsOnPlacement = false;
-            Assert(!engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"].Applied, "A failed bridge operation is not retried in the same load");
+            Assert(engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"].Failure == FailureKind.AlreadyFailed, "A failed bridge operation is not retried in the same load");
         }
     }
     static void UnverifiedCleanupBlocksRetry() {
         foreach (var inject in new Action<FakeBridgeWorld>[] { w => { w.DesyncOnPlacement = true; w.KeepDesync = true; }, w => w.MoveTrestleOnPlacement = true }) {
-            var (world, bridge, scene) = Setup();
+            var (world, _, scene) = Setup();
             inject(world);
             var engine = new PatchEngine(scene);
             var outcome = engine.Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
-            Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete bridge cleanup is reported: " + outcome.Error);
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete bridge cleanup is reported: " + outcome.Failure);
             world.DesyncOnPlacement = world.KeepDesync = world.MoveTrestleOnPlacement = false;
             var mutations = world.Mutations;
             var retry = engine.Apply(Doc(Bridge("another-edit", 1060))).Outcomes["another-edit"];
-            Assert(!retry.Applied && retry.Error.Contains("Cleanup") && world.Mutations == mutations, "Another operation on the unverified bridge is blocked");
+            Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Another operation on the unverified bridge is blocked");
         }
     }
     static void IncompatibleBridgeCapabilityIsIsolated() {
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
         var capabilities = new SceneCapabilities(() => new[] { "map" });
         capabilities.Add(boardScene); capabilities.AddUnavailable(BridgeScene.Structure, "RendererCuller.RequestUpdateCullingPosition is missing");
-        var board = "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+        var board = "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}," + PatchJson.FixedPlacement(new[] { 112.0, 2, 3 }) + ",\"dependsOn\":[]}";
         var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge") + "," + board));
         Assert(result.Error == null && result.Outcomes["board"].Applied && box.X == 12, "Unrelated supported work stays available");
-        Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Error.Contains("The patcher cannot edit this object on this game build"), "The bridge operation reports the incompatible capability: " + result.Outcomes["bridge"].Error);
+        Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.Refused && result.Outcomes["bridge"].Error.Contains("RendererCuller.RequestUpdateCullingPosition is missing"),
+            "The bridge operation reports the incompatible capability: " + result.Outcomes["bridge"].Error);
         Assert(new SceneCapabilities(() => new[] { "map" }).Capability == Capability.Incompatible, "Without any capability nothing can be placed");
     }
     static void EditingUndoRedoAndRemovalRestoreBridge() {
@@ -177,9 +178,9 @@ static class BridgeTests {
         var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
         var identity = new TargetIdentity("BushnellWhittier-MapManager", BridgePath, "Helpers.Culling.RendererCuller", BridgeScene.Structure);
-        var moved = new Placement(new[] { 1055.0, 5, 7 }, new[] { 0, 0.130526, 0, 0.991445 });
+        var moved = new Placement(new[] { 1055.0, 5, 7 }, Turned);
         Assert(session.Edit(identity, moved, null).Applied && bridge.Position[0] == 55 && Offsets(bridge).SequenceEqual(offsets), "A scene patch editing bridge placement moves the root with its colliders");
-        var item = (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
+        var item = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
         Assert((string)item["target"]["structure"] == BridgeScene.Structure && item["placement"] != null && item["active"] == null, "The scene patch file records bridge placement, not a binding or activity");
         Assert(session.MinimumPatcherVersion == "0.5.0", "A bridge modification requires the common delivery minimum");
         Assert(session.Edit(identity, null, false).Applied && !bridge.Active, "A scene patch editing disable deactivates the bridge");

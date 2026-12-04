@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -156,100 +157,87 @@ static class InteractiveBuildingTests {
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
-        (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
-        (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, active: active);
     static string GroupMod(string id, double[] position = null, bool? active = null) => Mod(id, Roundhouse3, SceneObjects.Structure, position, active);
     static string StallMod(string id, double[] position = null, bool? active = null) => Mod(id, Roundhouse3 + "/Stall (1)", ChildObjects.Structure, position, active);
     static readonly TargetIdentity GroupId = new TargetIdentity(SceneName, Roundhouse3, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly TargetIdentity StallId = new TargetIdentity(SceneName, Roundhouse3 + "/Stall (1)", ChildObjects.ComponentType, ChildObjects.Structure);
 
-    // A group move carries the stalls and their doors; a stall move carries its doors and leaves the
-    // rest in place; a repeated application and a load at another origin reach the same placements; a refusal mutates
-    // nothing; a failure after mutation restores the placement and activity; an incomplete cleanup blocks the retry.
     static void BuildingEditsApplyRepeatAndRestore() {
         var f = new Yard();
-        Assert(Near(f.Root, Authored), "The controlled turntable stands at its authored place: " + f.Where());
+        Assert(Near(f.Root, Authored), "The controlled turntable stands at its authored place");
         var doc = Doc(GroupMod("move-turntable", Moved));
-        var result = f.Engine.Apply(doc);
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The group move applies: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "The group move applies");
         Assert(Near(f.Root, Moved) && Near(f.At(f.Stall), new[] { 1650.0, 528.67, 1285.0 }) && Near(f.At(f.Doors), new[] { 1650.0, 528.67, 1289.0 }),
             "The stall and its doors move with the group: " + f.Where());
         var first = f.Where();
-        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "A repeated application accumulates no offset: " + f.Where());
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "Repeated application accumulates no offset");
         var shifted = new Yard(); shifted.World.Origin = 1010;
-        Assert(shifted.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && shifted.Where() == first, "A load at another origin reaches the same map placements: " + shifted.Where());
+        Assert(shifted.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && shifted.Where() == first, "A load at another origin reaches the same map placements");
 
         var stall = new Yard();
-        var moved = stall.Engine.Apply(Doc(StallMod("move-stall", StallMoved)));
-        Assert(moved.Outcomes.Values.All(o => o.Applied) && Near(stall.At(stall.Stall), StallMoved) && Near(stall.At(stall.Doors), new[] { 1660.0, 530.0, 1304.0 })
+        Assert(stall.Engine.Apply(Doc(StallMod("move-stall", StallMoved))).Outcomes.Values.All(o => o.Applied)
+            && Near(stall.At(stall.Stall), StallMoved) && Near(stall.At(stall.Doors), new[] { 1660.0, 530.0, 1304.0 })
             && Near(stall.Root, Authored) && Near(stall.At(stall.Between), new[] { 1600.026, 529.0, 1299.409 }),
-            "A stall move carries its doors and leaves the other parts in place: " + stall.Where() + " " + String.Join("; ", moved.Outcomes.Values.Select(o => o.Error)));
+            "A stall move carries its doors and leaves the other parts in place");
         var unresolved = new Yard();
         var wrong = unresolved.Engine.Apply(Doc(Mod("doors", Roundhouse3 + "/Stall (1)/Roundhouse Modular A Stall", ChildObjects.Structure, StallMoved),
             Mod("door", Roundhouse3 + "/Stall (1)/Roundhouse Modular A Stall/Roundhouse Stall Doors/Bone.002/Bone/Roundhouse Engine Door Left", ChildObjects.Structure, StallMoved),
             Mod("container", Tower + "/Culling Container", ChildObjects.Structure, StallMoved)));
-        Assert(wrong.Outcomes.Values.All(o => !o.Applied) && unresolved.World.Mutations == 0 && unresolved.Where() == new Yard().Where(),
-            "The animated stall object, its door and the Tower's child object that only carries a simple culler fail before any change: " + unresolved.World.Mutations + " mutations; " +
-            String.Join("; ", wrong.Outcomes.Select(o => o.Key + " " + o.Value.Applied)));
+        Assert(wrong.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused) && unresolved.World.Mutations == 0 && unresolved.Where() == new Yard().Where(),
+            "Animated stall object, door, and culler-only child object are refused before any change");
 
         var refused = new Yard(); refused.World.Refused = "The group's scene is not loaded";
         var outcome = refused.Engine.Apply(Doc(GroupMod("move-turntable", Moved))).Outcomes["move-turntable"];
-        Assert(!outcome.Applied && refused.World.Mutations == 0 && Near(refused.Root, Authored) && refused.Group.Active, "A preflight refusal leaves the building untouched: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.World.Mutations == 0 && Near(refused.Root, Authored) && refused.Group.Active, "A preflight refusal leaves the building untouched");
 
         foreach (var inject in new Action<FakeGroupWorld>[] { w => w.ThrowAfterPlacement = true, w => w.LeavePartBehind = true }) {
             var failed = new Yard(); inject(failed.World);
             outcome = failed.Engine.Apply(Doc(GroupMod("move-turntable", Moved, false))).Outcomes["move-turntable"];
-            Assert(!outcome.Applied && outcome.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && Near(failed.Root, Authored) && failed.Group.Active
-                && Near(failed.At(failed.Stall), new[] { 1610.026, 528.67, 1312.409 }), "A failure after mutation restores the building's placement and activity: " + outcome.Error + " " + failed.Where());
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(failed.Root, Authored) && failed.Group.Active
+                && Near(failed.At(failed.Stall), new[] { 1610.026, 528.67, 1312.409 }), "A failure after mutation restores the building's placement and activity");
         }
         var part = new Yard(); part.World.ThrowAfterPartPlacement = true;
         outcome = part.Engine.Apply(Doc(StallMod("move-stall", StallMoved, false))).Outcomes["move-stall"];
-        Assert(!outcome.Applied && Near(part.At(part.Stall), new[] { 1610.026, 528.67, 1312.409 }) && part.Stall.Active && Near(part.At(part.Doors), new[] { 1610.026, 528.67, 1316.409 }),
-            "A failure after a stall move restores the stall and its doors: " + outcome.Error + " " + part.Where());
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(part.At(part.Stall), new[] { 1610.026, 528.67, 1312.409 }) && part.Stall.Active
+            && Near(part.At(part.Doors), new[] { 1610.026, 528.67, 1316.409 }), "A failure after a stall move restores the stall and its doors");
 
         var stuck = new Yard(); stuck.World.LeavePartBehind = stuck.World.KeepPartBehind = true;
         outcome = stuck.Engine.Apply(Doc(GroupMod("move-turntable", Moved))).Outcomes["move-turntable"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Incomplete cleanup is reported");
         stuck.World.LeavePartBehind = stuck.World.KeepPartBehind = false; var mutations = stuck.World.Mutations;
         var retry = stuck.Engine.Apply(Doc(GroupMod("again", StallMoved))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuck.World.Mutations == mutations, "The retry on the affected building is blocked: " + retry.Error);
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuck.World.Mutations == mutations, "The retry on the affected building is blocked");
     }
 
-    // In scene patch editing: Undo and Redo of a group move and a stall edit with matching dirty state and Save
-    // availability, Remove modification returning the building to its authored place, Save at format version 1 with the
-    // patcher dependency, a stricter constraint kept, and a reload that reproduces the edits without duplicated state.
     static void BuildingEditsInScenePatchEditing() {
         var f = new Yard(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) {
-            var now = session.Outstanding(mapEditor.NativeDirty);
-            Assert(mapEditor.IsDirty == dirty && now.SequenceEqual(outstanding), step + ": title indication and Save availability read " + mapEditor.IsDirty + " for outstanding " + String.Join(", ", now));
-        }
-        Assert(session.Edit(GroupId, new Placement(Moved, Upright), null).Applied && session.Edit(StallId, new Placement(StallMoved, Upright), false).Applied, "A group move and a stall move and disable apply");
+        void Persistence(bool dirty, string[] outstanding, string step) =>
+            Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
+        Assert(session.Edit(GroupId, new Placement(Moved, Upright), null).Applied && session.Edit(StallId, new Placement(StallMoved, Upright), false).Applied, "Group move and stall move+disable apply");
         Persistence(true, all, "After two edits");
-        mapEditor.Undo(); Assert(f.Stall.Active && Near(f.At(f.Stall), new[] { 1650.0, 528.67, 1285.0 }) && Near(f.Root, Moved), "Undo returns the stall; the group stays moved: " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.Root, Authored) && Near(f.At(f.Doors), new[] { 1610.026, 528.67, 1316.409 }), "Undo returns the building and its doors: " + f.Where());
-        Persistence(false, new string[0], "After Undo back to the unedited building");
+        mapEditor.Undo(); Assert(f.Stall.Active && Near(f.At(f.Stall), new[] { 1650.0, 528.67, 1285.0 }) && Near(f.Root, Moved), "Undo returns the stall; the group stays moved");
+        mapEditor.Undo(); Assert(Near(f.Root, Authored) && Near(f.At(f.Doors), new[] { 1610.026, 528.67, 1316.409 }), "Undo returns the building and its doors");
+        Persistence(false, new string[0], "After Undo back to unedited");
         mapEditor.Redo(); mapEditor.Redo();
-        Assert(Near(f.Root, Moved) && !f.Stall.Active && Near(f.At(f.Stall), StallMoved), "Redo reapplies every edit: " + f.Where()); Persistence(true, all, "After Redo");
+        Assert(Near(f.Root, Moved) && !f.Stall.Active && Near(f.At(f.Stall), StallMoved), "Redo reapplies every edit"); Persistence(true, all, "After Redo");
         var removed = session.Remove(GroupId);
-        // The stall's own placement stays relative to the building, so it returns with it.
         var stallHome = new[] { StallMoved[0] + Authored[0] - Moved[0], StallMoved[1] + Authored[1] - Moved[1], StallMoved[2] + Authored[2] - Moved[2] };
-        Assert(removed.Applied && Near(f.Root, Authored) && !f.Stall.Active && Near(f.At(f.Stall), stallHome), "Remove modification returns the group, and the stall keeps its own placement relative to it: " + removed.Error + " " + f.Where());
-        mapEditor.Undo(); Assert(Near(f.Root, Moved), "Undo of the removal moves the building again: " + f.Where());
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save keeps format version 1 and raises the minimum patcher dependency: " + store.Info);
+        Assert(removed.Applied && Near(f.Root, Authored) && !f.Stall.Active && Near(f.At(f.Stall), stallHome), "Remove returns the group and keeps the stall relative to it");
+        mapEditor.Undo(); Assert(Near(f.Root, Moved), "Undo of removal moves the building again");
+        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save keeps format version 1 and raises dependency");
         Persistence(false, new string[0], "After Save");
         var fresh = new Yard();
         var reload = fresh.Engine.Apply(store.Patch);
         var saved = (JObject)JObject.Parse(store.Patch)["modifications"];
         Assert(saved.Count == 2 && reload.Outcomes.Count == 2 && reload.Outcomes.Values.All(o => o.Applied) && Near(fresh.Root, Moved) && !fresh.Stall.Active && Near(fresh.At(fresh.Stall), StallMoved),
-            "A reloaded world reproduces the edits from one modification per target: " + fresh.Where() + " " + saved);
+            "A reloaded world reproduces the edits from one modification per target");
         var once = fresh.Where();
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Where() == once, "Applying the saved file again adds no offset: " + fresh.Where());
+        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Where() == once, "Applying the saved file again adds no offset");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var other = new Yard(); var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(other.Engine, strictEditor, strict); strictEditor.Session = kept;
-        Assert(kept.Edit(GroupId, new Placement(Moved, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "A stricter existing constraint is retained: " + strict.Info);
+        Assert(kept.Edit(GroupId, new Placement(Moved, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "A stricter existing constraint is retained");
     }
 }

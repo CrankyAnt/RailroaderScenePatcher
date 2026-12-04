@@ -13,11 +13,8 @@ static class BindingProposalTests {
             return (new TrackLocation(segment.Item1, "a", point - segment.Item2), Math.Abs(point - x));
         }));
         var proposed = At(65).Candidates.Single();
-        if (proposed.Segment != "east" || proposed.End != "a" || proposed.Distance != 25)
-            throw new Exception("The original track point must resolve to east, end a, at 25 m.");
-        if (!At(40).Candidates.Select(at => at.Segment).SequenceEqual(new[] { "east", "west" }))
-            throw new Exception("At the split point, both locations must be offered.");
-        if (At(200).Candidates.Count != 0)
-            throw new Exception("A distant track must not be proposed.");
+        Check(proposed.Segment == "east" && proposed.End == "a" && proposed.Distance == 25, "The original track point must resolve to east, end a, at 25 m.");
+        Check(At(40).Candidates.Select(at => at.Segment).SequenceEqual(new[] { "east", "west" }), "At the split point, both locations must be offered.");
+        Check(At(200).Candidates.Count == 0, "A distant track must not be proposed.");
     }
 }

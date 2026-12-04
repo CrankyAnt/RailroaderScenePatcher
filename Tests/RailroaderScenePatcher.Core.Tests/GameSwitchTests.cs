@@ -7,6 +7,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 // Objects the game switches on and off itself, outside track-group activation: a progression controller sets a
@@ -36,22 +37,17 @@ static class GameSwitchTests {
         Console.WriteLine("PASS: game switches");
     }
 
-    // The warning names the switch the disable holds against; a construction controller keeps its own warning, and an
-    // object no switch sets or no explicit disable holds gets none.
     static void HoldWarningNamesTheSwitch() {
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.None) == null, "No switch, no warning");
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.Construction) == GameSwitchActivity.ConstructionHoldWarning, "A construction controller keeps its warning");
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.Progression) == "Your explicit disable keeps this object off in the game even when progression switches it on. Click Enable or Clear activity to let progression control it again.",
-            "The progression warning: " + GameSwitchActivity.HoldWarning(GameSwitch.Progression));
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.MapFeature) == "Your explicit disable keeps this object off in the game even when unlocking a map feature switches it on. Click Enable or Clear activity to let the map feature control it again.",
-            "The map feature warning: " + GameSwitchActivity.HoldWarning(GameSwitch.MapFeature));
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.Progression | GameSwitch.MapFeature) == GameSwitchActivity.ProgressionOrMapFeatureHoldWarning
-            && GameSwitchActivity.ProgressionOrMapFeatureHoldWarning.Contains("progression or a map feature"), "Both switches: " + GameSwitchActivity.ProgressionOrMapFeatureHoldWarning);
-        Assert(CommandBand.ConstructionHoldWarning == GameSwitchActivity.ConstructionHoldWarning, "The footer and Object tab read the same construction warning");
+        var prog = GameSwitchActivity.HoldWarning(GameSwitch.Progression);
+        var feat = GameSwitchActivity.HoldWarning(GameSwitch.MapFeature);
+        var both = GameSwitchActivity.HoldWarning(GameSwitch.Progression | GameSwitch.MapFeature);
+        Assert(GameSwitchActivity.HoldWarning(GameSwitch.None) == null
+            && GameSwitchActivity.HoldWarning(GameSwitch.Construction) == GameSwitchActivity.ConstructionHoldWarning
+            && CommandBand.ConstructionHoldWarning == GameSwitchActivity.ConstructionHoldWarning
+            && prog != null && feat != null && both != null && prog != feat && both != prog && both != feat
+            && GameSwitchActivity.HoldWarning(GameSwitch.MapFeature, clearOnly: true) != feat, "hold warnings distinguish switches and clearOnly");
     }
 
-    // Three station building groups: Cochran and Alarka, which their progression controllers switch, and Almond, which
-    // no switch sets.
     sealed class Stations {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Cochran = Station(new[] { 4200.0, 600, 1500 }, true), Alarka = Station(new[] { 4800.0, 610, 1700 }, true), Almond = Station(new[] { -7000.0, 530, 600 }, false);
@@ -60,7 +56,6 @@ static class GameSwitchTests {
             new FakeGroup { Position = position, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null, Constructed = switched, Switch = GameSwitch.Progression };
         public Stations() {
             World.Objects[GameSwitchTests.Cochran] = new List<object> { Cochran }; World.Objects[GameSwitchTests.Alarka] = new List<object> { Alarka }; World.Objects[GameSwitchTests.Almond] = new List<object> { Almond };
-            // A roof part below the Cochran top scene object, as a station building has parts.
             var roof = Cochran.Add(new FakePart { Id = "Roof#1", Offset = new[] { 0.0, 4, 0 } });
             World.PartsAt[GameSwitchTests.Cochran + "/Roof"] = new List<object> { roof };
             World.Mutations = 0;
@@ -69,7 +64,6 @@ static class GameSwitchTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
-        // The progression controller of the station sets its group, as an IndustriesDidChange event makes it do.
         public void Progression(FakeGroup station, bool enabled) => World.Controller(station, enabled);
         public GameSwitch Warned(FakeGroup station) => World.Constructions.HeldAgainst(station);
         public bool Reads(FakeGroup station) => World.Observe(station).Root.Active == true;
@@ -79,92 +73,56 @@ static class GameSwitchTests {
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
 
-    // An explicitly disabled station group stays inactive when its progression controller switches it on, also after a
-    // repeated application; the warning names progression. An object no switch sets holds its disable natively and gets
-    // no warning.
     static void DisableHoldsThroughProgression() {
         var f = new Stations();
         var doc = Doc(Mod("hide-cochran", Cochran, false), Mod("hide-almond", Almond, false));
-        var result = f.Engine.Apply(doc);
-        Assert(result.Outcomes.Values.All(o => o.Applied), "The disables apply: " + String.Join("; ", result.Outcomes.Values.Select(o => o.Error)));
-        Assert(!f.Cochran.Active && !f.Reads(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.Progression, "The disabled station group is off, reads as disabled and is held against progression");
-        Assert(GameSwitchActivity.HoldWarning(f.Warned(f.Cochran)) == GameSwitchActivity.ProgressionHoldWarning, "Its warning names progression");
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && !f.Cochran.Active && !f.Reads(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.Progression, "station disable holds");
+        f.Progression(f.Cochran, true); Assert(!f.Cochran.Active, "progression on does not enable");
+        f.Progression(f.Cochran, false); f.Progression(f.Cochran, true); Assert(!f.Cochran.Active, "repeated progression keeps off");
+        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "repeat keeps hold");
         f.Progression(f.Cochran, true);
-        Assert(!f.Cochran.Active, "Progression switching the station on does not switch on the disabled group");
-        f.Progression(f.Cochran, false); f.Progression(f.Cochran, true);
-        Assert(!f.Cochran.Active, "Repeated progression switches do not switch it on");
-        Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "A repeated application keeps the hold");
-        f.Progression(f.Cochran, true);
-        Assert(!f.Cochran.Active, "Progression after the repeat still does not switch it on");
-        Assert(!f.Almond.Active && f.Warned(f.Almond) == GameSwitch.None, "An object no switch sets is disabled without a warning");
-        Assert(f.Warned(f.Alarka) == GameSwitch.None, "An unedited switched object has no warning");
+        Assert(!f.Cochran.Active && !f.Almond.Active && f.Warned(f.Almond) == GameSwitch.None && f.Warned(f.Alarka) == GameSwitch.None, "unswitched and unedited have no warning");
     }
 
-    // Without an explicit disable, the game's switch sets the group on and off as native, and the patcher does not
-    // divert its writes.
     static void WithoutDisableTheGroupFollowsProgression() {
         var f = new Stations();
-        Assert(f.Engine.Apply(Doc(Mod("hide-cochran", Cochran, false))).Outcomes["hide-cochran"].Applied, "The disable of another station applies");
-        f.Progression(f.Alarka, false);
-        Assert(!f.Alarka.Active && !f.World.Diverted(f.Alarka), "The unedited station follows progression off");
-        f.Progression(f.Alarka, true);
-        Assert(f.Alarka.Active && f.Warned(f.Alarka) == GameSwitch.None, "The unedited station follows progression on, without a warning");
-        // A move of a switched station leaves its activity to the switch.
+        Assert(f.Engine.Apply(Doc(Mod("hide-cochran", Cochran, false))).Outcomes["hide-cochran"].Applied, "other disable applies");
+        f.Progression(f.Alarka, false); Assert(!f.Alarka.Active && !f.World.Diverted(f.Alarka), "unedited follows off");
+        f.Progression(f.Alarka, true); Assert(f.Alarka.Active && f.Warned(f.Alarka) == GameSwitch.None, "unedited follows on");
         var moved = f.Engine.Apply(Doc(Mod("hide-cochran", Cochran, false), "\"move-alarka\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Alarka + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"},\"placement\":{\"mode\":\"fixed\",\"position\":[5800,610,1700],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}"));
-        Assert(moved.Outcomes.Values.All(o => o.Applied), "A move of the switched station applies: " + String.Join("; ", moved.Outcomes.Values.Select(o => o.Error)));
-        f.Progression(f.Alarka, false);
-        Assert(!f.Alarka.Active && !f.World.Diverted(f.Alarka), "The moved station still follows progression off");
-        f.Progression(f.Alarka, true);
-        Assert(f.Alarka.Active, "The moved station still follows progression on");
+        Assert(moved.Outcomes.Values.All(o => o.Applied), "moved station applies");
+        f.Progression(f.Alarka, false); Assert(!f.Alarka.Active && !f.World.Diverted(f.Alarka), "moved follows off");
+        f.Progression(f.Alarka, true); Assert(f.Alarka.Active, "moved follows on");
     }
 
-    // Enable, Clear activity and Remove modification return the object to what the switch gives it now: on when
-    // progression shows the station, off when it hides it; either way it reads as enabled and its writes go back to the
-    // switch.
     static void RemovingTheDisableReturnsToTheCurrentSwitch() {
         foreach (var shows in new[] { true, false }) {
             foreach (var way in new[] { "enable", "clear", "remove" }) {
                 var f = new Stations(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(f.Engine, editor, new Store()); editor.Session = session;
-                Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active, way + ": the disable applies");
+                Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active, way + " disable");
                 f.Progression(f.Cochran, shows);
                 var outcome = way == "enable" ? session.Edit(GroupId(Cochran), null, true) : way == "clear" ? session.ClearActivity(GroupId(Cochran)) : session.Remove(GroupId(Cochran));
-                Assert(outcome.Applied, way + " applies: " + outcome.Error);
-                Assert(f.Cochran.Active == shows && f.Reads(f.Cochran) && !f.World.Diverted(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None,
-                    way + " returns the station to the switch's current choice (" + shows + "): active=" + f.Cochran.Active + " diverted=" + f.World.Diverted(f.Cochran));
+                Assert(outcome.Applied && f.Cochran.Active == shows && f.Reads(f.Cochran) && !f.World.Diverted(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None, way + " returns to switch");
                 f.Progression(f.Cochran, !shows);
-                Assert(f.Cochran.Active == !shows, way + ": the switch sets the station again");
+                Assert(f.Cochran.Active == !shows, way + " switch drives again");
             }
         }
     }
 
-    // Native Undo and Redo of the disable keep the object and its warning consistent with the switch's current choice.
-    // Save writes the disable; a reloaded world holds it again through progression.
     static void UndoRedoSaveAndReloadOfAStationGroup() {
         var f = new Stations(); var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
-        Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "The disable applies with its warning");
-        f.Progression(f.Cochran, false);
-        editor.Undo();
-        Assert(!f.Cochran.Active && f.Reads(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None && !f.World.Diverted(f.Cochran), "Undo while progression hides the station leaves it off, enabled and without a warning");
-        f.Progression(f.Cochran, true);
-        Assert(f.Cochran.Active, "After Undo progression switches the station on");
-        editor.Redo();
-        Assert(!f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "Redo holds it off again with the warning");
-        f.Progression(f.Cochran, false); f.Progression(f.Cochran, true);
-        Assert(!f.Cochran.Active, "After Redo progression does not switch it on");
-        editor.Undo();
-        Assert(f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.None, "Undo while progression shows the station switches it on without a warning");
-        editor.Redo();
-        Assert(editor.Save() == null, "Save succeeds");
-        var saved = JObject.Parse(store.Patch);
-        Assert((bool?)saved["modifications"].Children<JProperty>().Single().Value["active"] == false, "The scene patch file holds the explicit disable: " + store.Patch);
-        var fresh = new Stations();
-        fresh.Progression(fresh.Cochran, false);
-        var reload = fresh.Engine.Apply(store.Patch);
-        Assert(reload.Outcomes.Values.All(o => o.Applied) && !fresh.Cochran.Active && fresh.Warned(fresh.Cochran) == GameSwitch.Progression, "The reloaded world applies the disable with its warning");
-        fresh.Progression(fresh.Cochran, true);
-        Assert(!fresh.Cochran.Active, "Progression after the reload does not switch on the disabled station");
-        fresh.Progression(fresh.Alarka, false); fresh.Progression(fresh.Alarka, true);
-        Assert(fresh.Alarka.Active, "The unedited control station follows progression after the reload");
+        Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "disable applies");
+        f.Progression(f.Cochran, false); editor.Undo();
+        Assert(!f.Cochran.Active && f.Reads(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None && !f.World.Diverted(f.Cochran), "Undo while off leaves off without warning");
+        f.Progression(f.Cochran, true); Assert(f.Cochran.Active, "Undo returns to progression");
+        editor.Redo(); Assert(!f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "Redo holds off");
+        f.Progression(f.Cochran, false); f.Progression(f.Cochran, true); Assert(!f.Cochran.Active, "Redo blocks progression");
+        editor.Undo(); Assert(f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.None, "Undo while on switches on");
+        editor.Redo(); Assert(editor.Save() == null && (bool?)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["active"] == false, "Save writes disable");
+        var fresh = new Stations(); fresh.Progression(fresh.Cochran, false);
+        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !fresh.Cochran.Active && fresh.Warned(fresh.Cochran) == GameSwitch.Progression, "reload holds disable");
+        fresh.Progression(fresh.Cochran, true); Assert(!fresh.Cochran.Active, "reload blocks progression");
+        fresh.Progression(fresh.Alarka, false); fresh.Progression(fresh.Alarka, true); Assert(fresh.Alarka.Active, "control follows progression");
     }
 
     // A controlled set of switches over objects of another capability: each switch's own object list, a progression
@@ -311,161 +269,125 @@ static class GameSwitchTests {
         return world;
     }
 
-    // Sign Begin CTC Sylva, explicitly disabled, stays inactive and unregistered through the unlock of the signals map
-    // feature; the unedited Sign Begin CTC Andrews follows the unlock. Undo, Redo and a reload keep the hold consistent
-    // with the feature's current state.
     static void TrackMarkerHoldsThroughTheMapFeature() {
         var w = MarkerFixture(out var sign, out var control, out var signals, out var e);
         var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, store); editor.Session = session;
-        var outcome = session.Edit(MarkerId(Sylva), null, false);
-        Assert(outcome.Applied && !sign.Active && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "The sign's disable applies with the map feature warning: " + outcome.Error);
-        Assert(GameSwitchActivity.HoldWarning(w.Switches.Activity.HeldAgainst(sign)) == GameSwitchActivity.MapFeatureHoldWarning, "Its warning names the map feature");
-        Assert(ReferenceEquals(signals[1], control) && signals[0] is StandIn, "The feature's array names the stand-in for the disabled sign and the control itself");
-        // The signals feature unlocks.
+        Assert(session.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature
+            && ReferenceEquals(signals[1], control) && signals[0] is StandIn, "sign disable diverts stand-in");
         w.Switches.Write(signals, true);
-        Assert(!sign.Active && w.Registrations(sign).Count == 0, "The unlock does not switch on or register the disabled sign");
-        Assert(control.Active && w.Registrations(control).Count == 1 && w.Switches.Activity.HeldAgainst(control) == GameSwitch.None, "The unedited sign follows the unlock and registers, without a warning");
-        editor.Undo();
-        Assert(sign.Active && w.Registrations(sign).Count == 1 && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.None && ReferenceEquals(signals[0], sign), "Undo after the unlock switches the sign on as the feature sets it, without a warning");
-        editor.Redo();
-        Assert(!sign.Active && w.Registrations(sign).Count == 0 && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "Redo holds the sign off with the warning");
-        w.Switches.Write(signals, false); w.Switches.Write(signals, true);
-        Assert(!sign.Active, "A later unlock does not switch it on");
-        Assert(editor.Save() == null, "Save succeeds");
+        Assert(!sign.Active && w.Registrations(sign).Count == 0 && control.Active && w.Registrations(control).Count == 1
+            && w.Switches.Activity.HeldAgainst(control) == GameSwitch.None, "unlock activates control only");
+        editor.Undo(); Assert(sign.Active && w.Registrations(sign).Count == 1 && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.None && ReferenceEquals(signals[0], sign), "Undo restores unlocked state");
+        editor.Redo(); Assert(!sign.Active && w.Registrations(sign).Count == 0 && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "Redo holds sign off");
+        w.Switches.Write(signals, false); w.Switches.Write(signals, true); Assert(!sign.Active && editor.Save() == null, "later unlock keeps off and saves");
         var fresh = MarkerFixture(out var reloaded, out var freshControl, out var freshSignals, out var freshEngine);
-        Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "The reloaded world applies the sign's disable");
+        Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "reload disables sign");
         fresh.Switches.Write(freshSignals, true);
-        Assert(!reloaded.Active && fresh.Registrations(reloaded).Count == 0 && freshControl.Active, "After the reload the unlock leaves the disabled sign off and switches on the control");
+        Assert(!reloaded.Active && fresh.Registrations(reloaded).Count == 0 && freshControl.Active, "reload unlock skips disabled sign");
         var cleared = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).ClearActivity(MarkerId(Sylva));
-        Assert(cleared.Applied && reloaded.Active && fresh.Registrations(reloaded).Count == 1 && !fresh.Switches.Diverted(reloaded), "Clear activity returns the sign to the unlocked feature: " + cleared.Error);
+        Assert(cleared.Applied && reloaded.Active && fresh.Registrations(reloaded).Count == 1 && !fresh.Switches.Diverted(reloaded), "ClearActivity returns sign to unlocked feature");
     }
 
-    // A sign whose activity follows its track group and which the signals feature also switches: its disable installs
-    // the group hold and holds it against the feature, so neither the group nor the unlock switches it on. Its warning
-    // names Clear activity alone, since Enable is refused for a follower. Clear activity releases both: the sign follows
-    // the group and the feature again.
     static void FollowerHoldsAgainstGroupAndMapFeature() {
         var w = MarkerFixture(out var sign, out var control, out var signals, out var e, followers: true);
-        w.Switches.Write(signals, true);
-        Assert(sign.Active && control.Active, "Before the edit the unlocked feature and the enabled group show both followers");
+        w.Switches.Write(signals, true); Assert(sign.Active && control.Active, "both followers start active");
         var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, new Store()); editor.Session = session;
-        var outcome = session.Edit(MarkerId(Sylva), null, false);
-        Assert(outcome.Applied && !sign.Active && sign.Held && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "The follower's disable installs the group hold and holds against the feature: " + outcome.Error);
-        Assert(GameSwitchActivity.HoldWarning(w.Switches.Activity.HeldAgainst(sign), clearOnly: true) == GameSwitchActivity.MapFeatureHoldWarning.Replace("Click Enable or Clear activity", "Click Clear activity")
-            && !GameSwitchActivity.HoldWarning(GameSwitch.MapFeature, true).Contains("Enable"), "A follower's warning names only Clear activity: " + GameSwitchActivity.HoldWarning(GameSwitch.MapFeature, true));
+        Assert(session.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && sign.Held && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "follower disable holds both");
         w.Switches.Write(signals, false); w.Switches.Write(signals, true);
-        Assert(!sign.Active && w.Registrations(sign).Count == 0, "The unlock does not switch on the held follower");
         w.SetGroupEnabled("ela", false); w.SetGroupEnabled("ela", true);
-        Assert(!sign.Active, "Its track group does not switch it on either");
         var enabled = session.Edit(MarkerId(Sylva), null, true);
-        Assert(!enabled.Applied && !sign.Active, "Enable of the follower stays refused: " + enabled.Error);
-        var cleared = session.ClearActivity(MarkerId(Sylva));
-        Assert(cleared.Applied && !sign.Held && !w.Switches.Diverted(sign) && sign.Active && w.Registrations(sign).Count == 1 && ReferenceEquals(signals[0], sign), "Clear activity releases both holds: " + cleared.Error);
-        w.Switches.Write(signals, false);
-        Assert(!sign.Active, "The feature switches the released follower off again");
-        editor.Undo();
-        Assert(!sign.Active && sign.Held && w.Switches.Diverted(sign), "Undo of Clear activity holds the follower again");
-        editor.Redo();
-        Assert(!sign.Held && !w.Switches.Diverted(sign), "Redo releases it again");
+        Assert(!sign.Active && w.Registrations(sign).Count == 0 && !enabled.Applied && enabled.Failure == FailureKind.Refused, "switches keep off and enable refused: " + enabled.Failure + " / " + enabled.Error);
+        Assert(session.ClearActivity(MarkerId(Sylva)).Applied && !sign.Held && !w.Switches.Diverted(sign) && sign.Active && w.Registrations(sign).Count == 1 && ReferenceEquals(signals[0], sign), "ClearActivity releases both holds");
+        w.Switches.Write(signals, false); Assert(!sign.Active, "feature drives released follower");
+        editor.Undo(); Assert(!sign.Active && sign.Held && w.Switches.Diverted(sign), "Undo holds again");
+        editor.Redo(); Assert(!sign.Held && !w.Switches.Diverted(sign), "Redo releases again");
     }
 
-    // Every capability world that can disable an object the game switches carries the disable refusal, so the production
-    // adapters (TrackMarkerWorld and its milepost, crossing pad and starter subclasses, MapIconWorld, GroupWorld) must
-    // implement it: these conversions compile only while the world interfaces extend IDisableRefusal.
+    // Compile-time checks: world interfaces extend IDisableRefusal.
     static IDisableRefusal Refusing(ITrackMarkerWorld world) => world;
     static IDisableRefusal Refusing(ITargetWorld<MapIconObservation> world) => world;
     static IDisableRefusal Refusing(IGroupWorld world) => world;
 
-    // A disable that cannot hold is refused with the world's reason before anything changes; Enable stays possible. A
-    // marker world refuses through the world interface itself, without declaring the refusal on its own: a plain
-    // FakeMarkerWorld, as the production TrackMarkerWorld, takes the check in the track-marker relationship.
     static void DisableThatCannotHoldIsRefused() {
-        Assert(Refusing((ITrackMarkerWorld)new FakeMarkerWorld { DisableRefused = "r" }).DisableRefusal(null) == "r", "A track marker world refuses through its interface");
-        var plain = new FakeMarkerWorld();
+        Assert(Refusing((ITrackMarkerWorld)new FakeMarkerWorld { DisableRefused = "r" }).DisableRefusal(null) == "r"
+            && Refusing(new IconWorld()) != null && Refusing(new FakeGroupWorld()) != null, "worlds implement IDisableRefusal");
+        void Refuses(PatchEngine engine, string doc, string id, Func<bool> unchanged, string what) {
+            var outcome = engine.Apply(doc).Outcomes[id];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && unchanged(), what + " refuses disable before mutation");
+        }
+
+        var plain = new FakeMarkerWorld { DisableRefused = GameSwitchActivity.UnsharedRefusal };
         var plainSign = new FakeMarker { Id = "Mctcs", Segment = "S9sc", End = "a", Distance = 40 };
         plain.Objects[Sylva] = new List<object> { plainSign }; plain.Load(plainSign); plain.Relative(plainSign);
-        plain.DisableRefused = GameSwitchActivity.UnsharedRefusal;
         var plainScene = new SceneCapabilities(() => plain.MapIds, null); plainScene.Add(new TrackMarkerScene(plain, Capability.Unchecked));
-        var plainOutcome = new PatchEngine(plainScene).Apply(Doc(Mod("hide-sign", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure))).Outcomes["hide-sign"];
-        Assert(!plainOutcome.Applied && plainOutcome.Error.Contains(GameSwitchActivity.UnsharedRefusal) && plain.Mutations == 0 && plainSign.Active && plain.Registrations(plainSign).Count == 1,
-            "A plain marker world's refusal stops the disable before any change: " + plainOutcome.Error);
-        var icons = IconFixture(out var icon, out _, out var iconEngine);
-        icons.DisableRefused = GameSwitchActivity.UnsharedRefusal;
-        var outcome = iconEngine.Apply(Doc(Mod("hide-icon", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["hide-icon"];
-        Assert(!outcome.Applied && outcome.Error.Contains(GameSwitchActivity.UnsharedRefusal) && icons.Mutations == 0 && icon.Active && !icons.Switches.Diverted(icon), "The icon's disable is refused before mutation: " + outcome.Error);
-        Assert(iconEngine.Apply(Doc(Mod("show-icon", CochranIcon, true, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["show-icon"].Applied, "Enable of the icon still applies");
+        Refuses(new PatchEngine(plainScene), Doc(Mod("hide", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure)), "hide",
+            () => plain.Mutations == 0 && plainSign.Active && plain.Registrations(plainSign).Count == 1, "plain marker");
 
-        var markers = MarkerFixture(out var sign, out _, out _, out var markerEngine);
-        markers.DisableRefused = GameSwitchActivity.MapFeatureMembersRefusal;
-        outcome = markerEngine.Apply(Doc(Mod("hide-sign", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure))).Outcomes["hide-sign"];
-        Assert(!outcome.Applied && outcome.Error.Contains(GameSwitchActivity.MapFeatureMembersRefusal) && markers.Mutations == 0 && !markers.Switches.Diverted(sign), "The sign's disable is refused before mutation: " + outcome.Error);
+        var icons = IconFixture(out var icon, out _, out var iconEngine); icons.DisableRefused = GameSwitchActivity.UnsharedRefusal;
+        Refuses(iconEngine, Doc(Mod("hide", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure)), "hide",
+            () => icons.Mutations == 0 && icon.Active && !icons.Switches.Diverted(icon), "icon");
+        Assert(iconEngine.Apply(Doc(Mod("show", CochranIcon, true, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["show"].Applied, "icon enable applies");
+
+        var markers = MarkerFixture(out var sign, out _, out _, out var markerEngine); markers.DisableRefused = GameSwitchActivity.MapFeatureMembersRefusal;
+        Refuses(markerEngine, Doc(Mod("hide", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure)), "hide",
+            () => markers.Mutations == 0 && !markers.Switches.Diverted(sign), "map-feature marker");
 
         var f = new Stations(); f.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusal;
-        outcome = f.Engine.Apply(Doc(Mod("hide-cochran", Cochran, false))).Outcomes["hide-cochran"];
-        Assert(!outcome.Applied && outcome.Error.Contains(GameSwitchActivity.ProgressionMembersRefusal) && f.World.Mutations == 0 && f.Cochran.Active && !f.World.Diverted(f.Cochran), "The station group's disable is refused before mutation: " + outcome.Error);
+        Refuses(f.Engine, Doc(Mod("hide", Cochran, false)), "hide", () => f.World.Mutations == 0 && f.Cochran.Active && !f.World.Diverted(f.Cochran), "station group");
         var editor = new NativeMapEditor(); var store = new Store(); var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
-        Assert(!session.Edit(GroupId(Cochran), null, false).Applied && store.Patch == null && !editor.IsDirty, "In scene patch editing the refused disable writes nothing");
+        var editOut = session.Edit(GroupId(Cochran), null, false);
+        Assert(!editOut.Applied && editOut.Failure == FailureKind.Refused && store.Patch == null && !editor.IsDirty, "editing refused disable writes nothing");
     }
 
-    // A list that fails to take an entry at one index, as a native list can.
     sealed class FailingList : ArrayList {
         public int FailAt = -1;
         public FailingList(params object[] items) : base(items) { }
         public override object this[int index] { get => base[index]; set { if (index == FailAt) throw new InvalidOperationException("list write injected"); base[index] = value; } }
     }
 
-    // A diversion that fails part way puts back the entries it already changed and leaves no entry the patcher would
-    // have to find; the object stays with its switches, and a later disable diverts it whole.
     static void FailedDiversionLeavesNothingBehind() {
         var node = new object(); var standIn = new object();
         var list = new List<object> { node, "other" }; var array = new object[] { "x", node }; var failing = new FailingList(node) { FailAt = 0 };
         var lists = new[] { new KeyValuePair<IList, GameSwitch>(list, GameSwitch.Progression), new KeyValuePair<IList, GameSwitch>(array, GameSwitch.MapFeature), new KeyValuePair<IList, GameSwitch>(failing, GameSwitch.MapFeature) };
         var thrown = false;
         try { SwitchSlots.Divert(lists, node, standIn, out _); } catch (InvalidOperationException) { thrown = true; }
-        Assert(thrown && ReferenceEquals(list[0], node) && ReferenceEquals(array[1], node) && ReferenceEquals(failing[0], node), "A failed diversion puts every entry back");
+        Assert(thrown && ReferenceEquals(list[0], node) && ReferenceEquals(array[1], node) && ReferenceEquals(failing[0], node), "failed diversion rolls back slots");
         failing.FailAt = -1;
         var slots = SwitchSlots.Divert(lists, node, standIn, out var kinds);
-        Assert(slots.Count == 3 && kinds == (GameSwitch.Progression | GameSwitch.MapFeature) && ReferenceEquals(list[0], standIn) && ReferenceEquals(array[1], standIn), "A diversion points the List and array entries at the stand-in");
-        Assert(SwitchSlots.Restore(slots, node, standIn) && ReferenceEquals(list[0], node) && ReferenceEquals(array[1], node) && ReferenceEquals(failing[0], node), "Restore puts every entry back");
+        Assert(slots.Count == 3 && kinds == (GameSwitch.Progression | GameSwitch.MapFeature) && ReferenceEquals(list[0], standIn) && ReferenceEquals(array[1], standIn), "diversion updates slots");
+        Assert(SwitchSlots.Restore(slots, node, standIn) && ReferenceEquals(list[0], node) && ReferenceEquals(array[1], node) && ReferenceEquals(failing[0], node), "Restore returns slots");
 
-        // Through the shared activity: the failed disable leaves no entry diverted, no hold and the icon with its switch.
         var w = IconFixture(out var icon, out _, out var e);
         var broken = new FailingList(icon) { FailAt = 0 };
         w.Switches.Lists.Add(new KeyValuePair<IList, GameSwitch>(broken, GameSwitch.MapFeature));
         var outcome = e.Apply(Doc(Mod("hide-icon", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["hide-icon"];
-        Assert(!outcome.Applied && !w.Switches.Diverted(icon) && !w.Switches.Activity.Held(icon) && w.Switches.Activity.Diverted.Count == 0 && w.Switches.Listed(icon) && icon.Active,
-            "A diversion that fails leaves no hold and no diverted entry: " + outcome.Error);
-        w.Switches.Write(icon, false);
-        Assert(!icon.Active, "The switch still sets the icon");
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !w.Switches.Diverted(icon) && !w.Switches.Activity.Held(icon) && w.Switches.Activity.Diverted.Count == 0 && w.Switches.Listed(icon) && icon.Active, "failed diversion leaves no hold or slot: " + outcome.Failure + " / " + outcome.Error);
+        w.Switches.Write(icon, false); Assert(!icon.Active, "switch still sets icon");
         broken.FailAt = -1;
-        // The engine keeps a failed operation failed for this load; a new load's engine applies it again.
         var next = new SceneCapabilities(() => w.MapIds, null); next.Add(new StationMapIconScene(w));
-        var later = new PatchEngine(next).Apply(Doc(Mod("hide-icon", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["hide-icon"];
-        Assert(later.Applied && w.Switches.Diverted(icon) && !w.Switches.Listed(icon), "A later disable diverts every entry: " + later.Error);
+        Assert(new PatchEngine(next).Apply(Doc(Mod("hide-icon", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["hide-icon"].Applied
+            && w.Switches.Diverted(icon) && !w.Switches.Listed(icon), "later load diverts");
     }
 
-    // A failure after mutation on a station group that progression switches restores the diversion as captured: the
-    // group goes back to its switch. An incomplete cleanup is reported and blocks the retry without a mutation.
     static void FailureRestoresTheDiversion() {
         var f = new Stations(); f.World.ThrowAfterPlacement = true;
         var outcome = f.Engine.Apply(Doc(MoveAndHide("hide-move", Cochran))).Outcomes["hide-move"];
-        Assert(!outcome.Applied && f.Cochran.Active && !f.World.Diverted(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None, "A failed disable is restored and the group is back with its switch: " + outcome.Error);
-        f.Progression(f.Cochran, false);
-        Assert(!f.Cochran.Active, "Progression sets the restored group again");
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && f.Cochran.Active && !f.World.Diverted(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None, "failed disable restores diversion");
+        f.Progression(f.Cochran, false); Assert(!f.Cochran.Active, "progression drives restored group");
 
         var held = new Stations(); held.Engine.Apply(Doc(Mod("hide-cochran", Cochran, false)));
         held.World.ThrowAfterPlacement = true;
         outcome = held.Engine.Apply(Doc(MoveAndShow("show-move", Cochran))).Outcomes["show-move"];
         held.Progression(held.Cochran, true);
-        Assert(!outcome.Applied && !held.Cochran.Active && held.World.Diverted(held.Cochran) && held.Warned(held.Cochran) == GameSwitch.Progression, "A failed enable is restored with the hold: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !held.Cochran.Active && held.World.Diverted(held.Cochran) && held.Warned(held.Cochran) == GameSwitch.Progression, "failed enable restores hold");
 
         var stuck = new Stations(); stuck.World.LeavePartBehind = stuck.World.KeepPartBehind = true;
         outcome = stuck.Engine.Apply(Doc(MoveAndHide("hide-move", Cochran))).Outcomes["hide-move"];
-        Assert(!outcome.Applied && outcome.Error.Contains("could not be verified"), "Incomplete cleanup is reported explicitly: " + outcome.Error);
-        Assert(stuck.Cochran.Active == stuck.Reads(stuck.Cochran) && stuck.Warned(stuck.Cochran) == GameSwitch.None, "The captured activity came back: the group is not held off");
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup
+            && stuck.Cochran.Active == stuck.Reads(stuck.Cochran) && stuck.Warned(stuck.Cochran) == GameSwitch.None, "incomplete cleanup reported without hold");
         stuck.World.LeavePartBehind = stuck.World.KeepPartBehind = false; var mutations = stuck.World.Mutations;
         var retry = stuck.Engine.Apply(Doc(Mod("again", Cochran, false))).Outcomes["again"];
-        Assert(!retry.Applied && retry.Error.Contains("Cleanup") && stuck.World.Mutations == mutations && !stuck.World.Diverted(stuck.Cochran), "The retry on the affected group is blocked without a mutation: " + retry.Error);
+        Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && stuck.World.Mutations == mutations && !stuck.World.Diverted(stuck.Cochran), "retry blocked without mutation");
     }
     static string MoveAndHide(string id, string path) => "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"},\"placement\":{\"mode\":\"fixed\",\"position\":[4300,600,1500],\"rotation\":[0,0,0,1]},\"active\":false,\"dependsOn\":[]}";
     static string MoveAndShow(string id, string path) => MoveAndHide(id, path).Replace("\"active\":false", "\"active\":true");

@@ -6,6 +6,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -49,53 +50,44 @@ static class GroupActivityTests {
     }
     static void RebindingMovesTheGroupSubscription() {
         var (world, sign, other, scene) = Setup();
-        Assert(Subscription(sign) == "ela|1" && sign.Active && Registered(world, sign) == "S9sc", "The follower observes its bound group at load");
+        Assert(Subscription(sign) == "ela|1" && sign.Active && Registered(world, sign) == "S9sc", "follower observes bound group");
         var engine = new PatchEngine(scene);
-        var applied = engine.Apply(Doc(Item("rebind", ToExtension))).Outcomes["rebind"];
-        Assert(applied.Applied && Subscription(sign) == "extension|1" && sign.Active && Registered(world, sign) == "Nnew", "Rebinding moves the single subscription to the new group: " + applied.Error + " " + Subscription(sign));
-        for (var i = 0; i < 3; i++) Assert(engine.Apply(Doc(Item("rebind", ToExtension))).Outcomes["rebind"].Applied, "Repeated application succeeds");
-        Assert(Subscription(sign) == "extension|1" && Registered(world, sign) == "Nnew", "Repeated application keeps one subscription and one registration");
+        for (var i = 0; i < 4; i++) Assert(engine.Apply(Doc(Item("rebind", ToExtension))).Outcomes["rebind"].Applied, "rebind " + i);
+        Assert(Subscription(sign) == "extension|1" && sign.Active && Registered(world, sign) == "Nnew", "rebinding keeps single subscription on new group");
         world.SetGroupEnabled("ela", false);
-        Assert(sign.Active && Registered(world, sign) == "Nnew", "The old group no longer controls the object");
+        Assert(sign.Active && Registered(world, sign) == "Nnew", "old group no longer controls");
         world.SetGroupEnabled("ela", true); world.SetGroupEnabled("extension", false);
-        Assert(!sign.Active && Registered(world, sign) == "none", "The new group deactivates it and the native lifecycle removes the registration");
+        Assert(!sign.Active && Registered(world, sign) == "none", "new group deactivates and removes registration");
         world.SetGroupEnabled("extension", true);
-        Assert(sign.Active && Registered(world, sign) == "Nnew", "The new group activates it again");
-        Assert(Subscription(other) == "unobserved|0" && Registered(world, other) == "Sjdl", "The unrelated marker is untouched");
-        // Detaching ends the subscription: the native observation needs a location.
-        Assert(new PatchEngine(scene).Apply(Doc(Item("detach", "\"relationships\":{\"trackMarker\":{\"detach\":true}}"))).Outcomes["detach"].Applied && Subscription(sign) == "unobserved|0", "A detached follower observes no group");
+        Assert(sign.Active && Registered(world, sign) == "Nnew" && Subscription(other) == "unobserved|0" && Registered(world, other) == "Sjdl", "new group reactivates; unrelated untouched");
+        Assert(new PatchEngine(scene).Apply(Doc(Item("detach", "\"relationships\":{\"trackMarker\":{\"detach\":true}}"))).Outcomes["detach"].Applied && Subscription(sign) == "unobserved|0", "detached follower observes no group");
     }
     static void ExplicitDisableHoldsThroughGroupActivation() {
-        var (world, sign, other, scene) = Setup();
+        var (world, sign, _, scene) = Setup();
         var engine = new PatchEngine(scene);
         var doc = Doc(Item("disable", ToExtension + ",\"active\":false"));
-        var applied = engine.Apply(doc).Outcomes["disable"];
-        Assert(applied.Applied && !sign.Active && sign.Held && Subscription(sign) == "extension|1|held" && Registered(world, sign) == "none", "An explicit disable holds the follower inactive under its new group: " + applied.Error + " " + Subscription(sign));
-        Assert(sign.Activations == 0, "Applying the disable never activated the object");
-        for (var i = 0; i < 3; i++) Assert(engine.Apply(doc).Outcomes["disable"].Applied, "Repeated application succeeds");
-        Assert(sign.Activations == 0 && !sign.Active && Subscription(sign) == "extension|1|held", "Repeated application while disabled never activates the object, even briefly");
-        world.SetGroupEnabled("extension", false); world.SetGroupEnabled("extension", true);
-        Assert(!sign.Active && sign.Activations == 0 && Registered(world, sign) == "none", "Later group activation does not reactivate the disabled object");
-        Assert(engine.Apply(doc).Outcomes["disable"].Applied && sign.Activations == 0, "A repeat after that group activation still never activates it");
-        world.SetGroupEnabled("extension", false); world.SetGroupEnabled("extension", true);
-        Assert(!sign.Active && sign.Activations == 0, "Group activation after the repeat still does not reactivate it");
+        for (var i = 0; i < 4; i++) Assert(engine.Apply(doc).Outcomes["disable"].Applied, "disable " + i);
+        Assert(!sign.Active && sign.Held && Subscription(sign) == "extension|1|held" && Registered(world, sign) == "none" && sign.Activations == 0, "disable holds without activating");
+        for (var i = 0; i < 2; i++) {
+            world.SetGroupEnabled("extension", false); world.SetGroupEnabled("extension", true);
+            Assert(!sign.Active && sign.Activations == 0 && Registered(world, sign) == "none", "group activation keeps disable");
+            if (i == 0) Assert(engine.Apply(doc).Outcomes["disable"].Applied && sign.Activations == 0, "repeat after group activation never activates");
+        }
     }
     static void WithoutDisableGroupActivityContinues() {
-        var (world, sign, other, scene) = Setup();
-        var applied = new PatchEngine(scene).Apply(Doc(Item("move", Moved))).Outcomes["move"];
-        Assert(applied.Applied && sign.Position[0] == 30 && Subscription(sign) == "ela|1" && sign.Active, "A placement leaves the subscription and activity to the group: " + applied.Error);
+        var (world, sign, _, scene) = Setup();
+        Assert(new PatchEngine(scene).Apply(Doc(Item("move", Moved))).Outcomes["move"].Applied && sign.Position[0] == 30 && Subscription(sign) == "ela|1" && sign.Active, "placement leaves group activity");
         world.SetGroupEnabled("ela", false);
-        Assert(!sign.Active, "The group still deactivates the placed object");
-        Assert(new PatchEngine(scene).Apply(Doc(Item("move", Moved))).Outcomes["move"].Applied && !sign.Active, "Repeated placement does not override the disabled group");
+        Assert(!sign.Active && new PatchEngine(scene).Apply(Doc(Item("move", Moved))).Outcomes["move"].Applied && !sign.Active, "group deactivates and repeat placement keeps off");
         world.SetGroupEnabled("ela", true);
-        Assert(sign.Active && Registered(world, sign) == "S9sc", "The group activates the placed object again");
+        Assert(sign.Active && Registered(world, sign) == "S9sc", "group reactivates");
     }
     static void ExplicitEnableOfAFollowerIsRefused() {
         var (world, sign, other, scene) = Setup();
         world.SetGroupEnabled("ela", false); world.Mutations = 0;
         var refused = new PatchEngine(scene).Apply(Doc(Item("enable", Moved + ",\"active\":true") + "," + Item("independent", "\"active\":false", OtherPath))).Outcomes;
-        Assert(!refused["enable"].Applied && refused["enable"].Error.Contains("follows track group ela") && !sign.Active && sign.Position[0] == 20, "An explicit enable of a group follower is refused before mutation: " + refused["enable"].Error);
-        Assert(refused["independent"].Applied && !other.Active, "Independent work still applies");
+        Assert(!refused["enable"].Applied && refused["enable"].Failure == FailureKind.Refused && refused["enable"].RefusalCode == RefusalCode.GroupEnable
+            && !sign.Active && sign.Position[0] == 20 && refused["independent"].Applied && !other.Active, "explicit enable of follower refused before mutation; independent applies");
     }
     static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null, TrackScene tracks = null) {
         var (world, sign, other, markers) = Setup();
@@ -107,138 +99,118 @@ static class GroupActivityTests {
     }
     static JObject Only(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
     static void RemovingTheDisableReturnsActivityToTheGroup() {
-        var (world, sign, other, session, mapEditor, store) = Session();
-        Assert(!session.Edit(Sign, null, true).Applied && mapEditor.UndoGroups.Count == 0, "Scene patch editing refuses an explicit enable of a follower");
-        Assert(session.Edit(Sign, null, false).Applied && !sign.Active && sign.Held && sign.Activations == 0, "Scene patch editing disables the follower with a hold");
-        Assert(session.Bind(Sign, MarkerBinding.At(new TrackLocation("Nnew", "a", 5))).Applied && Subscription(sign) == "extension|1|held" && !sign.Active && sign.Activations == 0, "Rebinding a disabled follower moves the subscription and keeps the hold");
+        var (world, sign, _, session, mapEditor, _) = Session();
+        var enable = session.Edit(Sign, null, true);
+        Assert(!enable.Applied && enable.Failure == FailureKind.Refused && mapEditor.UndoGroups.Count == 0, "editing refuses enable of follower: " + enable.Failure + " / " + enable.Error);
+        Assert(session.Edit(Sign, null, false).Applied && !sign.Active && sign.Held && sign.Activations == 0, "editing disables with hold");
+        Assert(session.Bind(Sign, MarkerBinding.At(new TrackLocation("Nnew", "a", 5))).Applied && Subscription(sign) == "extension|1|held" && !sign.Active && sign.Activations == 0, "rebind moves subscription under hold");
         world.SetGroupEnabled("extension", false);
-        Assert(session.HasActivityValue(Sign) && !session.HasActivityValue(Other), "The scene patch file sets an activity for the disabled object and none for the other");
+        Assert(session.HasActivityValue(Sign) && !session.HasActivityValue(Other), "activity value recorded only for disabled sign");
         var cleared = session.ClearActivity(Sign);
-        Assert(!session.HasActivityValue(Sign) && session.IsChanged(Sign), "After the clearing the modification stays without an activity value");
-        Assert(cleared.Applied && !sign.Held && !sign.Active && Subscription(sign) == "extension|1", "Clearing the disable returns activity to the disabled group: " + cleared.Error);
-        Assert(Only(session)["active"] == null && Only(session)["relationships"] != null, "The modification keeps its binding without an activity value");
+        Assert(!session.HasActivityValue(Sign) && session.IsChanged(Sign) && cleared.Applied && !sign.Held && !sign.Active && Subscription(sign) == "extension|1"
+            && Only(session)["active"] == null && Only(session)["relationships"] != null, "ClearActivity returns activity to disabled group and keeps binding");
         world.SetGroupEnabled("extension", true);
-        Assert(sign.Active && Registered(world, sign) == "Nnew", "The group then activates the object");
+        Assert(sign.Active && Registered(world, sign) == "Nnew", "group then activates");
         mapEditor.Undo();
-        Assert(!sign.Active && sign.Held, "Undo of the clearing restores the hold");
         world.SetGroupEnabled("extension", false); world.SetGroupEnabled("extension", true);
-        Assert(!sign.Active, "The restored hold keeps precedence over group activation");
-        Assert(!session.ClearActivity(Other).Applied, "Clearing an absent activity value is refused");
-        Assert(session.Remove(Sign).Applied && !sign.Held && sign.Active && Subscription(sign) == "ela|1" && Registered(world, sign) == "S9sc", "Removal returns the native binding, subscription and group-driven activity");
-        world.SetGroupEnabled("ela", false);
-        Assert(!sign.Active, "After removal the native group drives activity");
+        Assert(!sign.Active && sign.Held, "Undo restores hold");
+        Assert(!session.ClearActivity(Other).Applied, "ClearActivity on absent value refused");
+        Assert(session.Remove(Sign).Applied && !sign.Held && sign.Active && Subscription(sign) == "ela|1" && Registered(world, sign) == "S9sc", "Remove returns native binding and group activity");
+        world.SetGroupEnabled("ela", false); Assert(!sign.Active, "group drives after Remove");
         world.SetGroupEnabled("ela", true);
-        mapEditor.Undo();
-        Assert(sign.Held && !sign.Active && Subscription(sign) == "extension|1|held", "Undo of the removal restores the disable and the new subscription");
+        mapEditor.Undo(); Assert(sign.Held && !sign.Active && Subscription(sign) == "extension|1|held", "Undo of Remove restores disable and subscription");
     }
     static void FailedApplicationRestoresSubscriptionAndHold() {
-        var (world, sign, other, scene) = Setup();
+        var (world, sign, _, scene) = Setup();
         world.SkipObserve = true;
         var failed = new PatchEngine(scene).Apply(Doc(Item("rebind", ToExtension))).Outcomes["rebind"];
-        Assert(!failed.Applied && failed.Error.StartsWith("The change failed. The object is back as it was. Reason:", StringComparison.Ordinal) && failed.Error.Contains("group"), "A lost subscription fails the rebinding: " + failed.Error);
-        Assert(Subscription(sign) == "ela|1" && sign.Active && Registered(world, sign) == "S9sc" && sign.Segment == "S9sc", "Restoration returns the location, registration and subscription: " + Subscription(sign));
-        var (w2, s2, o2, session, mapEditor, store) = Session();
-        Assert(session.Edit(Sign, null, false).Applied && s2.Held, "The follower is disabled");
+        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Subscription(sign) == "ela|1" && sign.Active && Registered(world, sign) == "S9sc" && sign.Segment == "S9sc", "lost subscription restores");
+        var (w2, s2, _, session, _, _) = Session();
+        Assert(session.Edit(Sign, null, false).Applied && s2.Held, "disabled");
         w2.FailHold = true; w2.SkipObserve = true;
         var unverified = session.ClearActivity(Sign);
-        Assert(!unverified.Applied && unverified.Error.Contains("could not be verified") && Only(session)["active"] != null, "An unverifiable release of the hold is reported and the scene patch file keeps the disable: " + unverified.Error);
-        Assert(!session.Edit(Sign, null, false).Applied, "The unverified follower refuses another edit");
+        Assert(!unverified.Applied && unverified.Failure == FailureKind.IncompleteCleanup && Only(session)["active"] != null, "unverified hold release keeps disable");
+        var blocked = session.Edit(Sign, null, false);
+        Assert(!blocked.Applied && blocked.Failure == FailureKind.Blocked, "unverified follower blocks edits");
         w2.FailHold = null;
-        Assert(session.Recheck(Sign).Applied && s2.Held && !s2.Active, "Recheck reconciles the hold with the scene patch file before unblocking");
-        Assert(session.ClearActivity(Sign).Applied && !s2.Held && s2.Active, "The verified follower accepts edits again");
+        Assert(session.Recheck(Sign).Applied && s2.Held && !s2.Active && session.ClearActivity(Sign).Applied && !s2.Held && s2.Active, "Recheck unblocks");
     }
     static void TrackFollowingKeepsGroupActivity() {
         var tracks = new TrackScene();
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
-        var (world, sign, other, session, mapEditor, store) = Session(tracks: tracks);
-        Assert(session.Follow(Sign, TrackAnchor.Endpoint("N1")).Applied && Subscription(sign) == "ela|1" && sign.Active, "Following a track leaves the bound group's subscription and activity");
-        Assert(session.Edit(Sign, null, false).Applied && !sign.Active && sign.Activations == 0, "The following follower is disabled");
+        var (world, sign, _, session, _, _) = Session(tracks: tracks);
+        Assert(session.Follow(Sign, TrackAnchor.Endpoint("N1")).Applied && Subscription(sign) == "ela|1" && sign.Active, "Follow keeps group subscription");
+        Assert(session.Edit(Sign, null, false).Applied && !sign.Active && sign.Activations == 0, "disabled");
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1060.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
-        var moved = session.ReconcileTrackFollowing().Single().Value;
-        Assert(moved.Applied && sign.Position[0] == 30 && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "The moved track carries the disabled follower without activating it: " + moved.Error);
+        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && sign.Position[0] == 30 && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "moved track keeps hold");
         world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
-        Assert(!sign.Active && sign.Activations == 0, "Group activation after the track move keeps the disable");
-        Assert(session.ClearActivity(Sign).Applied && sign.Active && Subscription(sign) == "ela|1", "Without the disable the group drives activity again");
+        Assert(!sign.Active && sign.Activations == 0 && session.ClearActivity(Sign).Applied && sign.Active && Subscription(sign) == "ela|1", "ClearActivity restores group activity");
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1070.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         world.SetGroupEnabled("ela", false);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && sign.Position[0] == 40 && !sign.Active, "Following the track does not override the disabled group");
+        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && sign.Position[0] == 40 && !sign.Active, "reconcile does not override disabled group");
     }
     static void SaveAndReloadReproduceTheHoldOnce() {
-        var (world, sign, other, session, mapEditor, store) = Session();
+        var (_, _, _, session, mapEditor, store) = Session();
         session.Bind(Sign, MarkerBinding.At(new TrackLocation("Nnew", "a", 5)));
         session.Edit(Sign, null, false);
-        Assert(session.MinimumPatcherVersion == "0.5.0", "An activity value on a track-marker target needs 0.5.0");
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises the dependency: " + store.Info);
-        var (fresh, freshSign, freshOther, freshScene) = Setup();
+        Assert(session.MinimumPatcherVersion == "0.5.0" && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises dependency to 0.5.0");
+        var (fresh, freshSign, _, freshScene) = Setup();
         var engine = new PatchEngine(freshScene);
-        Assert(engine.Apply(store.Patch).Outcomes.Values.Single().Applied && !freshSign.Active && Subscription(freshSign) == "extension|1|held" && freshSign.Activations == 0, "A reload reproduces the binding, subscription and hold without activating the object");
-        engine.Apply(store.Patch);
-        Assert(Subscription(freshSign) == "extension|1|held" && freshSign.Activations == 0 && fresh.Buckets.Values.Sum(b => b.Count) == 1, "A repeated world-load callback leaves one subscription and only the unrelated registration");
-        var unloaded = Session(store.Patch.Replace(SignPath, "World/Absent"));
-        Assert(unloaded.session.MinimumPatcherVersion == "0.5.0", "The version follows the scene patch file even when the target is not loaded");
+        for (var i = 0; i < 2; i++) Assert(engine.Apply(store.Patch).Outcomes.Values.Single().Applied, "reload " + i);
+        Assert(!freshSign.Active && Subscription(freshSign) == "extension|1|held" && freshSign.Activations == 0 && fresh.Buckets.Values.Sum(b => b.Count) == 1, "reload converges without activating");
+        Assert(Session(store.Patch.Replace(SignPath, "World/Absent")).session.MinimumPatcherVersion == "0.5.0", "unloaded target keeps 0.5.0");
     }
-    // A modification that omits active leaves the activity untouched: it never releases the disable of another mod.
     static void OmittedActivityKeepsAnotherModsDisable() {
-        var (world, sign, other, scene) = Setup();
+        var (world, sign, _, scene) = Setup();
         var engine = new PatchEngine(scene);
-        Assert(engine.Apply(Doc(Item("disable", "\"active\":false")), "packA").Outcomes["disable"].Applied && sign.Held && !sign.Active, "The first mod disables the follower");
-        var moved = engine.Apply(Doc(Item("move", Moved)), "packB").Outcomes["move"];
-        Assert(moved.Applied && sign.Position[0] == 30, "The later mod places the follower: " + moved.Error);
-        Assert(sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "A later mod without active leaves the disable and never activates the object: " + Subscription(sign) + " activations " + sign.Activations);
+        Assert(engine.Apply(Doc(Item("disable", "\"active\":false")), "packA").Outcomes["disable"].Applied && sign.Held && !sign.Active, "first mod disables");
+        Assert(engine.Apply(Doc(Item("move", Moved)), "packB").Outcomes["move"].Applied && sign.Position[0] == 30
+            && sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "omitted active preserves other mod disable");
         world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
-        Assert(!sign.Active && sign.Activations == 0, "Group activation after both mods keeps the object inactive");
-        var rebound = engine.Apply(Doc(Item("rebind", ToExtension)), "packC").Outcomes["rebind"];
-        Assert(rebound.Applied && Subscription(sign) == "extension|1|held" && !sign.Active && sign.Activations == 0, "A later rebinding without active moves the subscription under the disable: " + rebound.Error + " " + Subscription(sign));
+        Assert(!sign.Active && sign.Activations == 0, "group activation keeps disable");
+        Assert(engine.Apply(Doc(Item("rebind", ToExtension)), "packC").Outcomes["rebind"].Applied
+            && Subscription(sign) == "extension|1|held" && !sign.Active && sign.Activations == 0, "rebind moves subscription under hold");
         for (var i = 0; i < 2; i++) {
-            Assert(engine.Apply(Doc(Item("disable", "\"active\":false")), "packA").Outcomes["disable"].Applied && engine.Apply(Doc(Item("move", Moved)), "packB").Outcomes["move"].Applied, "Repeated application of both mods succeeds");
-            Assert(sign.Held && !sign.Active && sign.Activations == 0, "Repeated application keeps the disable without activating the object");
+            Assert(engine.Apply(Doc(Item("disable", "\"active\":false")), "packA").Outcomes["disable"].Applied
+                && engine.Apply(Doc(Item("move", Moved)), "packB").Outcomes["move"].Applied && sign.Held && !sign.Active && sign.Activations == 0, "repeat preserves disable");
         }
     }
-    // Two modifications of one object in one scene patch file: the one without active leaves the other's disable, in either order.
     static void OmittedActivityKeepsADisableInTheSameScenePatchFile() {
         var disable = Item("disable", "\"active\":false"); var move = Item("move", Moved);
         foreach (var items in new[] { disable + "," + move, move + "," + disable, disable + "," + move.Replace("\"dependsOn\":[]", "\"dependsOn\":[\"disable\"]") }) {
-            var (world, sign, other, scene) = Setup();
+            var (world, sign, _, scene) = Setup();
             var engine = new PatchEngine(scene);
             for (var i = 0; i < 2; i++) {
                 var outcomes = engine.Apply(Doc(items)).Outcomes;
-                Assert(outcomes.Count == 2 && outcomes.Values.All(o => o.Applied) && sign.Position[0] == 30, "Both modifications of the follower apply: " + String.Join("; ", outcomes.Values.Select(o => o.Error)));
-                Assert(sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "A second modification without active keeps the disable and never activates the object: " + Subscription(sign) + " activations " + sign.Activations);
+                Assert(outcomes.Count == 2 && outcomes.Values.All(o => o.Applied) && sign.Position[0] == 30
+                    && sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "same-file disable preserved");
             }
             world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
-            Assert(!sign.Active && sign.Activations == 0, "Group activation after the scene patch file keeps the object inactive");
+            Assert(!sign.Active && sign.Activations == 0, "group activation keeps disable");
         }
     }
-    // A gizmo drag of an explicitly disabled follower previews the placement only: the hold stays through every preview.
     static void GizmoPreviewKeepsTheDisable() {
-        var (world, sign, other, markers) = Setup();
+        var (world, sign, _, markers) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds, new FakeMarkerInspection(world));
         capabilities.Add(markers);
         var mapEditor = new NativeMapEditor(); var engine = new PatchEngine(capabilities);
         var session = new PatchEditingSession(engine, mapEditor, new Store()); mapEditor.Session = session;
         var inventory = new SceneInventory(capabilities);
         PlacementGesture Begin() { inventory.Refresh(); return new PlacementGesture(engine, session, Sign, inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, sign)))); }
-        Assert(session.Edit(Sign, null, false).Applied && sign.Held && !sign.Active && sign.Activations == 0, "Scene patch editing disables the follower");
+        Assert(session.Edit(Sign, null, false).Applied && sign.Held && !sign.Active && sign.Activations == 0, "disabled");
         var cancelled = Begin();
-        foreach (var x in new[] { 1035.0, 1036, 1037 }) {
-            var preview = cancelled.Preview(new Placement(new[] { x, 1, 2 }, new[] { 0.0, 0, 0, 1 }));
-            Assert(preview.Applied && sign.Position[0] == x - 1000, "The preview moves the disabled follower: " + preview.Error);
-            Assert(sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "A preview keeps the hold and never activates the object: " + Subscription(sign) + " activations " + sign.Activations);
-        }
+        foreach (var x in new[] { 1035.0, 1036, 1037 })
+            Assert(cancelled.Preview(new Placement(new[] { x, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && sign.Position[0] == x - 1000
+                && sign.Held && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "preview keeps hold");
         world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
-        Assert(!sign.Active && sign.Activations == 0, "Group activation during the drag keeps the object inactive");
-        Assert(cancelled.Cancel().Applied && sign.Position[0] == 20 && sign.Held && !sign.Active && sign.Activations == 0, "Cancel restores the placement under the hold");
+        Assert(!sign.Active && sign.Activations == 0 && cancelled.Cancel().Applied && sign.Position[0] == 20 && sign.Held && !sign.Active && sign.Activations == 0, "Cancel restores under hold");
         var completed = Begin();
-        Assert(completed.Preview(new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && sign.Held && sign.Activations == 0, "A second gesture previews under the hold");
-        var outcome = completed.Complete();
-        Assert(outcome.Applied && sign.Position[0] == 40 && sign.Held && !sign.Active && sign.Activations == 0, "The completed gesture places the follower and keeps the disable: " + outcome.Error);
-        Assert((bool?)Only(session)["active"] == false && Only(session)["placement"] != null, "The modification keeps the disable beside the gesture's placement");
-        // Without a disable the preview leaves activity to the group.
-        Assert(session.ClearActivity(Sign).Applied && !sign.Held && sign.Active, "Clearing the disable still releases the hold");
+        Assert(completed.Preview(new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && completed.Complete().Applied
+            && sign.Position[0] == 40 && sign.Held && !sign.Active && sign.Activations == 0 && (bool?)Only(session)["active"] == false && Only(session)["placement"] != null, "Complete keeps disable");
+        Assert(session.ClearActivity(Sign).Applied && !sign.Held && sign.Active, "ClearActivity releases hold");
         var free = Begin();
-        Assert(free.Preview(new Placement(new[] { 1045.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && !sign.Held && sign.Active && Subscription(sign) == "ela|1", "A preview of a follower without a disable leaves group-driven activity");
-        Assert(free.Cancel().Applied && sign.Active && !sign.Held, "Cancel leaves the follower to its group");
-        world.SetGroupEnabled("ela", false);
-        Assert(!sign.Active, "The group still deactivates the follower after the gesture");
+        Assert(free.Preview(new Placement(new[] { 1045.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && !sign.Held && sign.Active && Subscription(sign) == "ela|1"
+            && free.Cancel().Applied && sign.Active && !sign.Held, "free preview leaves group-driven activity");
+        world.SetGroupEnabled("ela", false); Assert(!sign.Active, "group drives after gesture");
     }
 }

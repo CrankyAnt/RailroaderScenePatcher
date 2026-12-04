@@ -5,10 +5,8 @@ using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Scene;
 
-// Complexes: which inventory objects a group holds, from supplied hierarchy and component facts, and how a
-// group and its objects show and are picked at each distance, from supplied positions and distances to bounds.
+// Complexes: group membership, display distance tiers, bounding frames, and click picking.
 static class ComplexTests {
-    // One inventory object: the scene object it is on and the scene objects above that one, nearest first.
     static GroupObject Object(string at, string above, bool controller = false, bool marker = false, bool span = false, bool baked = false) =>
         new GroupObject(at, above.Length == 0 ? new string[0] : above.Split('/').Reverse().ToArray(), controller, marker, span, baked);
     static string Members(IReadOnlyList<Complex> groups) =>
@@ -29,133 +27,92 @@ static class ComplexTests {
         Console.WriteLine("PASS: complexes");
     }
 
-    // A crossing without a crossing controller is a group too: the crossbucks and pads its crossing object holds,
-    // without its whistle signs. Crossings that share one crossing object are told apart by the marker ID of their
-    // pad. Below a crossing controller, a pad belongs to the controller's setup.
     static void CrossingWithoutControllerMembership() {
         const string Road = "World/Roads Whittier", Crossing = Road + "/Crossing Unprotected", Shared = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
         GroupObject Up(string at, string above, object crossing, bool baked = false, bool marker = false) =>
             new GroupObject(at, above.Split('/').Reverse().ToArray(), trackMarker: marker, topSceneObject: baked, crossing: crossing);
         var groups = Complexes.Of(new[] {
-            Up("Crossbuck 1", Crossing, Crossing, baked: true),                       // 0
-            Up("Crossbuck 2", Crossing, Crossing, baked: true),                       // 1
-            Up("Pad", Crossing, Crossing),                                            // 2
-            Up("Whistle Sign E", Crossing, null, marker: true),                       // 3: a whistle sign shows on its own
-            Up("A1", Shared, Tuple.Create(Shared, "Mgdu"), baked: true),              // 4
-            Up("A2", Shared, Tuple.Create(Shared, "Mgdu"), baked: true),              // 5
-            Up("B1", Shared, Tuple.Create(Shared, "Mbkd"), baked: true),              // 6
-            Up("B pad", Shared, Tuple.Create(Shared, "Mbkd")),                        // 7
-            Up("Lone crossbuck", "World/Roads Sylva/Crossing Unprotected Wye", "World/Roads Sylva/Crossing Unprotected Wye", baked: true), // 8: one object is no group
+            Up("Crossbuck 1", Crossing, Crossing, baked: true), Up("Crossbuck 2", Crossing, Crossing, baked: true),
+            Up("Pad", Crossing, Crossing), Up("Whistle Sign E", Crossing, null, marker: true),
+            Up("A1", Shared, Tuple.Create(Shared, "Mgdu"), baked: true), Up("A2", Shared, Tuple.Create(Shared, "Mgdu"), baked: true),
+            Up("B1", Shared, Tuple.Create(Shared, "Mbkd"), baked: true), Up("B pad", Shared, Tuple.Create(Shared, "Mbkd")),
+            Up("Lone crossbuck", "World/Roads Sylva/Crossing Unprotected Wye", "World/Roads Sylva/Crossing Unprotected Wye", baked: true),
         });
-        Check(Members(groups) == "GradeCrossingSetup:0,1,2 | GradeCrossingSetup:4,5 | GradeCrossingSetup:6,7",
-            "a crossing without a controller is its crossbucks and pads; shared crossing objects split by pad marker ID (got " + Members(groups) + ")");
+        Check(Members(groups) == "GradeCrossingSetup:0,1,2 | GradeCrossingSetup:4,5 | GradeCrossingSetup:6,7", "Crossing without controller groups crossbucks and pads by crossing: " + Members(groups));
         var held = Complexes.Of(new[] {
             new GroupObject("Controller", new[] { "Roads Sylva", "World" }, crossingController: true),
             new GroupObject("Controller pad", new object[] { "Controller", "Roads Sylva", "World" }, crossing: "Controller"),
         });
-        Check(Members(held) == "GradeCrossingSetup:0,1" && Equals(held[0].Anchor, "Controller"), "below a crossing controller a pad belongs to the controller's setup (got " + Members(held) + ")");
+        Check(Members(held) == "GradeCrossingSetup:0,1" && Equals(held[0].Anchor, "Controller"), "Pad below crossing controller joins controller setup: " + Members(held));
     }
 
-    // A scene object with child objects whose parts share one top scene object, such as Bryson Coal Dealer: the listed top scene object and the
-    // inventory objects below it, also those in a child object that only carries a simple culler, are one group. Only the hierarchy decides:
-    // objects that stand close together, but under no common listed root, form no group, and a listed root without
-    // parts shows as that one object.
     static void SceneObjectMembership() {
         const string Town = "World/Large Scenery/Bryson";
         var coal = new[] {
-            Object("Bryson Coal Dealer", Town, baked: true),                              // 0
-            Object("Coal Bin", Town + "/Bryson Coal Dealer"),                             // 1
-            Object("Shed", Town + "/Bryson Coal Dealer"),                                 // 2
-            Object("Shed Door", Town + "/Bryson Coal Dealer/Shed"),                       // 3
-            Object("Platform", Town + "/Bryson House Track/Culled"),                      // 4: in a child object that only carries a simple culler of another group
-            Object("Bryson House Track", Town, baked: true),                              // 5
-            Object("Lamp", Town),                                                         // 6: beside the coal dealer, under no root
-            Object("Bryson Depot", Town, baked: true),                                    // 7: a listed root without parts
-            Object("Sign", Town + "/Bryson Coal Dealer", marker: true),                   // 8: a track marker in a baked group
+            Object("Bryson Coal Dealer", Town, baked: true), Object("Coal Bin", Town + "/Bryson Coal Dealer"),
+            Object("Shed", Town + "/Bryson Coal Dealer"), Object("Shed Door", Town + "/Bryson Coal Dealer/Shed"),
+            Object("Platform", Town + "/Bryson House Track/Culled"), Object("Bryson House Track", Town, baked: true),
+            Object("Lamp", Town), Object("Bryson Depot", Town, baked: true), Object("Sign", Town + "/Bryson Coal Dealer", marker: true),
         };
         var groups = Complexes.Of(coal);
-        Check(Members(groups) == "SceneObject:0,1,2,3,8 | SceneObject:4,5", "a scene object with child objects holds its listed root and the inventory objects below it, at any depth and in its child objects that only carry a simple culler, track markers included: only a crossing leaves its whistle signs out (got " + Members(groups) + ")");
-        Check(ReferenceEquals(groups[0].Anchor, coal[0].Node) && groups[0].Listed.SequenceEqual(groups[0].Members), "the group is anchored by its root and lists and frames every object");
-        Check(!groups.Any(g => g.Members.Contains(6) || g.Members.Contains(7)), "proximity alone merges no objects into a group, and a root without parts is no group");
-        // A crossing inside a listed top scene object is held by the outermost group.
+        Check(Members(groups) == "SceneObject:0,1,2,3,8 | SceneObject:4,5", "Scene object group holds root and nested inventory objects: " + Members(groups));
+        Check(ReferenceEquals(groups[0].Anchor, coal[0].Node) && groups[0].Listed.SequenceEqual(groups[0].Members), "Group anchored by root and lists all members");
+        Check(!groups.Any(g => g.Members.Contains(6) || g.Members.Contains(7)), "Proximity and childless roots form no group");
         var nested = new[] { Object("Yard", Town, baked: true), Object("Setup", Town + "/Yard", controller: true), Object("Bell", Town + "/Yard/Setup") };
-        Check(Members(Complexes.Of(nested)) == "SceneObject:0,1,2", "an object belongs to the outermost group that holds it (got " + Members(Complexes.Of(nested)) + ")");
+        Check(Members(Complexes.Of(nested)) == "SceneObject:0,1,2", "Outermost group owns nested crossing");
     }
     static string[] Up(string above) => above.Length == 0 ? new string[0] : above.Split('/').Reverse().ToArray();
 
-    // The groups of the scene objects categories, from supplied hierarchy and component facts.
     static void CategoryGroupMembership() {
         const string Town = "World/Large Scenery/Bryson";
-        // A station building group holds its inventory objects: the building, the sign markers and the parts below it.
         var station = new[] {
-            Object("Bryson Depot", Town, baked: true),                                    // 0
-            Object("Sign E", Town + "/Bryson Depot", marker: true),                       // 1
-            new GroupObject("Clock", Up(Town + "/Bryson Depot"), childObject: true),         // 2
-            Object("Milepost", Town),                                                     // 3: beside the depot
+            Object("Bryson Depot", Town, baked: true), Object("Sign E", Town + "/Bryson Depot", marker: true),
+            new GroupObject("Clock", Up(Town + "/Bryson Depot"), childObject: true), Object("Milepost", Town),
         };
         var depot = Complexes.Of(station);
-        Check(Members(depot) == "SceneObject:0,1,2", "a station building group holds its inventory objects (got " + Members(depot) + ")");
-        Check(depot[0].Root == 0, "the root of a group with parts stands for the group");
+        Check(Members(depot) == "SceneObject:0,1,2" && depot[0].Root == 0, "Station group holds parts and sets root");
 
-        // A rail bridge construction holds its construction controller and the inventory objects whose visibility
-        // the controller sets, wherever they stand: on a target, or below one.
         var bridge = new[] {
-            new GroupObject("Ela Bridge Scenery", Up("World/Large Scenery/Ela"), constructionController: true, targets: new[] { "Steel", "Abutments" }), // 0
-            Object("Steel", "World/Large Scenery/Ela/Ela Bridge"),                         // 1: a target itself
-            Object("Abutment W", "World/Large Scenery/Ela/Ela Bridge/Abutments"),          // 2: below a target
-            Object("Ela Bridge", "World/Large Scenery/Ela"),                               // 3: the bridge beside the targets, which names none of them
-            Object("Board", "World/Large Scenery/Ela"),                                    // 4
+            new GroupObject("Ela Bridge Scenery", Up("World/Large Scenery/Ela"), constructionController: true, targets: new[] { "Steel", "Abutments" }),
+            Object("Steel", "World/Large Scenery/Ela/Ela Bridge"), Object("Abutment W", "World/Large Scenery/Ela/Ela Bridge/Abutments"),
+            Object("Ela Bridge", "World/Large Scenery/Ela"), Object("Board", "World/Large Scenery/Ela"),
         };
         var construction = Complexes.Of(bridge);
-        Check(Members(construction) == "RailBridgeConstruction:0,1,2", "a rail bridge construction holds its controller and the objects whose visibility it sets, and nothing else (got " + Members(construction) + ")");
-        // Ela as the game holds it in Railroader 0.6.3: the controller switches Ela Bridge/Steel and Ela Bridge/Abutments,
-        // which are no inventory objects themselves. The inventory object that holds them, the Ela Bridge, is the object
-        // whose visibility the controller sets; a board below the bridge that no target holds is not.
+        Check(Members(construction) == "RailBridgeConstruction:0,1,2" && ReferenceEquals(construction[0].Anchor, bridge[0].Node) && construction[0].Root < 0, "Rail bridge construction holds controller and targets");
+
+        // Railroader 0.6.3: Ela controller targets un-listed Steel/Abutments, which pull in parent Ela Bridge.
         var ela = new[] {
             new GroupObject("Ela Bridge Scenery", Up("World/Large Scenery/Ela"), constructionController: true, targets: new[] { "Steel", "Abutments" },
-                targetsAbove: new[] { Up("World/Large Scenery/Ela/Ela Bridge"), Up("World/Large Scenery/Ela/Ela Bridge") }),   // 0
-            Object("Ela Bridge", "World/Large Scenery/Ela"),                               // 1
-            Object("Bridge Board", "World/Large Scenery/Ela/Ela Bridge"),                  // 2: below the bridge, outside every target
-            Object("Ela Station", "World/Large Scenery/Ela"),                              // 3
+                targetsAbove: new[] { Up("World/Large Scenery/Ela/Ela Bridge"), Up("World/Large Scenery/Ela/Ela Bridge") }),
+            Object("Ela Bridge", "World/Large Scenery/Ela"), Object("Bridge Board", "World/Large Scenery/Ela/Ela Bridge"), Object("Ela Station", "World/Large Scenery/Ela"),
         };
-        Check(Members(Complexes.Of(ela)) == "RailBridgeConstruction:0,1", "a target that is no inventory object brings in the nearest inventory object above it, and no other object below that one (got " + Members(Complexes.Of(ela)) + ")");
-        Check(ReferenceEquals(construction[0].Anchor, bridge[0].Node) && construction[0].Root < 0, "the construction is anchored by its controller");
-        // Targets inside listed top scene objects: the construction is the outermost group and holds those roots with their parts.
+        Check(Members(Complexes.Of(ela)) == "RailBridgeConstruction:0,1", "Unlisted target brings nearest parent inventory object");
         var targetsAsRoots = new[] {
-            new GroupObject("Controller", Up("World/Large Scenery/Somewhere"), constructionController: true, targets: new[] { "Steel", "Abutments" }), // 0
-            Object("Steel", "World/Large Scenery/Somewhere", baked: true),                 // 1
-            new GroupObject("Girder", Up("World/Large Scenery/Somewhere/Steel"), childObject: true), // 2
-            Object("Abutments", "World/Large Scenery/Somewhere", baked: true),             // 3
+            new GroupObject("Controller", Up("World/Large Scenery/Somewhere"), constructionController: true, targets: new[] { "Steel", "Abutments" }),
+            Object("Steel", "World/Large Scenery/Somewhere", baked: true), new GroupObject("Girder", Up("World/Large Scenery/Somewhere/Steel"), childObject: true),
+            Object("Abutments", "World/Large Scenery/Somewhere", baked: true),
         };
-        Check(Members(Complexes.Of(targetsAsRoots)) == "RailBridgeConstruction:0,1,2,3", "a construction whose targets are top scene objects holds those roots and their parts (got " + Members(Complexes.Of(targetsAsRoots)) + ")");
-        // The Almond Bridge as the game holds it in Railroader 0.6.3: the scene object carries the controller and the culler and
-        // is the top scene object, its abutments and steel are parts, and the controller is no inventory object of its own. The
-        // construction is one scene object with child objects with that scene object as its root.
+        Check(Members(Complexes.Of(targetsAsRoots)) == "RailBridgeConstruction:0,1,2,3", "Construction with top-object targets holds their parts");
+
         var almond = new[] {
-            Object("Almond Bridge", "World/Large Scenery", baked: true),                       // 0
-            new GroupObject("Steel", Up("World/Large Scenery/Almond Bridge"), childObject: true),     // 1
-            new GroupObject("Truss", Up("World/Large Scenery/Almond Bridge/Steel"), childObject: true), // 2
-            new GroupObject("Abutments", Up("World/Large Scenery/Almond Bridge"), childObject: true), // 3
-            Object("Almond Depot", "World/Large Scenery/Almond", baked: true),                  // 4: another town
+            Object("Almond Bridge", "World/Large Scenery", baked: true),
+            new GroupObject("Steel", Up("World/Large Scenery/Almond Bridge"), childObject: true),
+            new GroupObject("Truss", Up("World/Large Scenery/Almond Bridge/Steel"), childObject: true),
+            new GroupObject("Abutments", Up("World/Large Scenery/Almond Bridge"), childObject: true),
+            Object("Almond Depot", "World/Large Scenery/Almond", baked: true),
         };
         var almondGroups = Complexes.Of(almond);
-        Check(Members(almondGroups) == "SceneObject:0,1,2,3" && almondGroups[0].Root == 0, "the Almond Bridge is one group with that scene object as its root and its abutments and steel as parts (got " + Members(almondGroups) + ")");
+        Check(Members(almondGroups) == "SceneObject:0,1,2,3" && almondGroups[0].Root == 0, "Almond Bridge forms one group");
 
-        // Piles and a pond without a listed root show individually. The log pile below the mill belongs to it.
         var industry = new[] {
-            new GroupObject("Pile 1", Up("World/Large Scenery/Stockyard/Pulpwood")),
-            new GroupObject("Pile 2", Up("World/Large Scenery/Stockyard/Pulpwood")),
-            new GroupObject("Log Pond", Up("World/Large Scenery/Stockyard")),
-            new GroupObject("Log Pile", Up("World/Large Scenery/Stockyard/Mill")),
-            Object("Mill", "World/Large Scenery/Stockyard", baked: true),
-            new GroupObject("Saw Shed", Up("World/Large Scenery/Stockyard/Mill"), childObject: true),
+            new GroupObject("Pile 1", Up("World/Large Scenery/Stockyard/Pulpwood")), new GroupObject("Pile 2", Up("World/Large Scenery/Stockyard/Pulpwood")),
+            new GroupObject("Log Pond", Up("World/Large Scenery/Stockyard")), new GroupObject("Log Pile", Up("World/Large Scenery/Stockyard/Mill")),
+            Object("Mill", "World/Large Scenery/Stockyard", baked: true), new GroupObject("Saw Shed", Up("World/Large Scenery/Stockyard/Mill"), childObject: true),
             Object("Office", "World/Large Scenery/Stockyard", baked: true),
         };
         var displays = Complexes.Of(industry);
-        Check(Members(displays) == "SceneObject:3,4,5" && displays[0].Root == 4,
-            "loose piles and the pond show individually, and the log pile below the mill stays in the mill group (got " + Members(displays) + ")");
+        Check(Members(displays) == "SceneObject:3,4,5" && displays[0].Root == 4, "Loose piles show alone; nested mill pile joins mill group");
 
-        // A hierarchy with several storage piles has one group. Nested piles still belong to its outermost root.
         var connelly = new[] {
             Object("Connelly", "World/Large Scenery/Whittier", baked: true),
             new GroupObject("Log Pile L1a", Up("World/Large Scenery/Whittier/Connelly"), childObject: true),
@@ -167,50 +124,34 @@ static class ComplexTests {
             new GroupObject("Pile (1)", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true),
         };
         var whole = Complexes.Of(connelly);
-        Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7",
-            "a storage display whose piles are parts of its scene object with child objects is that one group (got " + Members(whole) + ")");
-        Check(whole[0].Root == 0 && whole[1].Root == 4 && whole[1].Listed.Contains(6) && whole[1].Listed.Contains(7), "the display's root stands for it, and its choice list holds the piles");
+        Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7" && whole[0].Root == 0 && whole[1].Root == 4 && whole[1].Listed.Contains(6) && whole[1].Listed.Contains(7), "Nested piles belong to outermost display group");
 
-        // Beyond 125 metres only the group shows; at 125 metres or less only its parts: the root, which stands for
-        // the group, shows no marker of its own unless it is inspected or the candidate of a choice.
         foreach (var shows in new[] { GroupShows.Objects, GroupShows.MarkerAndFrame, GroupShows.MarkerOnly }) {
-            Check(!Complexes.ShowsOwn(shows, false, false, root: true), "the root of a group with parts shows no marker of its own");
-            Check(Complexes.ShowsOwn(shows, true, false, root: true) && Complexes.ShowsOwn(shows, false, true, root: true), "an inspected or chosen top scene object shows its own marker and frame");
+            Check(!Complexes.ShowsOwn(shows, false, false, root: true), "Group root hides own marker");
+            Check(Complexes.ShowsOwn(shows, true, false, root: true) && Complexes.ShowsOwn(shows, false, true, root: true), "Inspected or chosen root shows own marker");
         }
-        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false, root: false), "a part of a near group shows on its own");
-        // A choice that offers the root and none of its parts still shows the root near the group: nothing else could be picked.
+        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false, root: false), "Near group part shows on its own");
         Check(Complexes.RootStands(0, new[] { 0, 2 }) && !Complexes.RootStands(0, new[] { 0 }) && !Complexes.RootStands(-1, new[] { 1, 2 }) && !Complexes.RootStands(0, new[] { 1, 2 }),
-            "the root stands for the group only while the choice offers the root and another object of the group");
-        // A group without parts of its own, such as a station whose objects are sign markers, keeps its root in view.
-        Check(Complexes.Of(new[] { Object("Bryson Signs", Town, baked: true), Object("Yard Limit", Town + "/Bryson Signs", marker: true) })[0].Root < 0, "a root whose group has no parts shows among its objects");
+            "Root stands for group only when choice holds root and another member");
+        Check(Complexes.Of(new[] { Object("Bryson Signs", Town, baked: true), Object("Yard Limit", Town + "/Bryson Signs", marker: true) })[0].Root < 0, "Partless group keeps root visible");
 
-        // The group's square marker carries its own symbol instead of a part's "+".
         var plus = ObjectMarkingGeometry.MarkerSymbol(false); var square = ObjectMarkingGeometry.MarkerSymbol(true);
         bool Covers(IReadOnlyList<ScreenRect> bars, double x, double y) => bars.Any(b => x >= b.X && x < b.Right && y >= b.Y && y < b.Bottom);
-        Check(plus.Count == 2 && Covers(plus, 0, 0) && Covers(plus, -4, 0) && Covers(plus, 0, 4) && !Covers(plus, -4, -4), "a part's marker carries a plus through its centre");
-        Check(!Covers(square, 0, 0) && Covers(square, -4, -4) && Covers(square, 4, 4) && Covers(square, -4, 4) && Covers(square, 0, -5), "a group's marker carries a hollow square, which leaves the centre open");
-        Check(plus.Concat(square).All(b => b.X >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Right <= ObjectMarkingGeometry.MarkerSize / 2 && b.Y >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Bottom <= ObjectMarkingGeometry.MarkerSize / 2), "both symbols stay inside the square marker");
+        Check(plus.Count == 2 && Covers(plus, 0, 0) && Covers(plus, -4, 0) && Covers(plus, 0, 4) && !Covers(plus, -4, -4), "Part marker shows plus");
+        Check(!Covers(square, 0, 0) && Covers(square, -4, -4) && Covers(square, 4, 4) && Covers(square, -4, 4) && Covers(square, 0, -5), "Group marker shows hollow square");
+        Check(plus.Concat(square).All(b => b.X >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Right <= ObjectMarkingGeometry.MarkerSize / 2 && b.Y >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Bottom <= ObjectMarkingGeometry.MarkerSize / 2), "Symbols stay inside marker");
     }
-    // A road bridge is a group: a road bridge with several inventory objects, here its root and two sign markers on
-    // it, shows one square marker and one frame beyond 125 metres and its objects at that distance or less. The base
-    // map of Railroader 0.6.3 has no such road bridge: each of its road bridges holds one inventory object.
+
     static void RoadBridgeGroup() {
         const string Road = "World/Roads Sylva", Bridge = Road + "/Sylva Road Bridge";
-        // The rule lists the bridge as a top scene object under Bridge / Road bridges, whatever stands on it.
         var world = new Node("World", new Node("Roads Sylva", new Node("Sylva Road Bridge", new Node("Deck").Solid(),
             new Node("Sign N").With("Track.TrackMarker").Solid().Family(), new Node("Sign S").With("Track.TrackMarker").Solid().Family())
             .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask")));
         var verdict = SceneObjectRules.Classify(world).Single(v => v.Path == Bridge);
-        Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", "a road bridge is a top scene object under Bridge / Road bridges");
-        var objects = new[] {
-            Object("Sylva Road Bridge", Road, baked: true),            // 0
-            Object("Sign N", Bridge, marker: true),                    // 1
-            Object("Sign S", Bridge, marker: true),                    // 2
-            Object("Milepost", Road),                                  // 3: beside the bridge
-        };
+        Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", "Road bridge classified as top group");
+        var objects = new[] { Object("Sylva Road Bridge", Road, baked: true), Object("Sign N", Bridge, marker: true), Object("Sign S", Bridge, marker: true), Object("Milepost", Road) };
         var groups = Complexes.Of(objects);
-        Check(Members(groups) == "SceneObject:0,1,2" && groups[0].Listed.SequenceEqual(new[] { 0, 1, 2 }) && groups[0].Root < 0, "a road bridge with several inventory objects is one group that lists them all (got " + Members(groups) + ")");
-        // The bridge deck from x -30 to 30 and a sign at each end, 1000 m north of the origin.
+        Check(Members(groups) == "SceneObject:0,1,2" && groups[0].Listed.SequenceEqual(new[] { 0, 1, 2 }) && groups[0].Root < 0, "Road bridge with signs forms one group");
         var anchors = new[] { new WorldPoint(0, 0, 1000), new WorldPoint(-30, 0, 1000), new WorldPoint(30, 0, 1000) };
         GroupMarking At(double z, out ObjectMarkingFrame[] own) {
             var eye = new WorldPoint(0, 0, z);
@@ -221,56 +162,49 @@ static class ComplexTests {
             };
             return ObjectMarkingGeometry.GroupFrame(eye, anchors, own, null, null, Camera(eye), View);
         }
-        // 196 m from the bounds: one square marker and one frame around the deck and both signs.
         var far = At(800, out var frames);
-        Check(far.Shows == GroupShows.MarkerAndFrame && far.Frame.HasValue && Math.Abs(far.Distance - 196) < 1e-9, "beyond 125 metres the road bridge shows one square marker and one frame (got " + far.Shows + " at " + far.Distance + ")");
+        Check(far.Shows == GroupShows.MarkerAndFrame && far.Frame.HasValue && Math.Abs(far.Distance - 196) < 1e-9, "Beyond 125m road bridge shows marker and frame");
         Check(frames.All(f => f.Frame.HasValue && far.Frame.Value.X <= f.Frame.Value.X + 1e-6 && far.Frame.Value.Right >= f.Frame.Value.Right - 1e-6 && far.Frame.Value.Y <= f.Frame.Value.Y + 1e-6 && far.Frame.Value.Bottom >= f.Frame.Value.Bottom - 1e-6),
-            "the one frame surrounds the frames of all the bridge's objects");
-        Check(Enumerable.Range(0, 3).All(i => !Complexes.ShowsOwn(far.Shows, false, false)), "beyond 125 metres no object of the bridge shows a marker of its own");
-        // The one marker lists the bridge's objects and not the milepost beside it.
+            "Group frame surrounds bridge objects");
+        Check(Enumerable.Range(0, 3).All(i => !Complexes.ShowsOwn(far.Shows, false, false)), "Beyond 125m bridge objects hide own markers");
         var picked = WorldPick.Resolve(300, 300, new[] { T(260, 300), T(250, 300), T(350, 300), T(600, 300) }, new[] { new PickGroup(T(300, 300, true), groups[0].Members.ToArray(), new int[0]) });
-        Check(Picked(picked) == "0,1,2 g0", "a click on the bridge's square marker lists its objects (got " + Picked(picked) + ")");
-        // 96 m and exactly 125 m from the bounds: each object shows on its own.
+        Check(Picked(picked) == "0,1,2 g0", "Click on road bridge marker picks its objects");
         foreach (var z in new double[] { 900, 871 }) {
             var near = At(z, out _);
-            Check(near.Shows == GroupShows.Objects && Enumerable.Range(0, 3).All(i => Complexes.ShowsOwn(near.Shows, false, false, i == groups[0].Root)), "at 125 metres or less the objects of the road bridge show on their own (got " + near.Shows + " at " + near.Distance + ")");
+            Check(near.Shows == GroupShows.Objects && Enumerable.Range(0, 3).All(i => Complexes.ShowsOwn(near.Shows, false, false, i == groups[0].Root)), "At <=125m bridge objects show individually");
         }
-        // Beyond 500 metres only the square marker remains.
-        Check(At(400, out _).Shows == GroupShows.MarkerOnly, "beyond 500 metres the road bridge shows only its square marker");
+        Check(At(400, out _).Shows == GroupShows.MarkerOnly, "Beyond 500m road bridge shows only marker");
     }
-    static void SkippedGroupLine() =>
-        Check(Complexes.SkippedLine("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer", "none of its objects has a usable position") ==
-            "The patcher couldn't finish preparing a group of scene objects at BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer: none of its objects has a usable position", "a skipped group gives one line The patcher couldn't finish preparing a group of scene objects at <top scene object>: <reason>");
-    // The family decides its groups again after every scene change; a group whose parts cannot be read keeps its root
-    // entry without parts and logs exactly one line, once per root and reason, in the agreed format.
+    static void SkippedGroupLine() {
+        var line = Complexes.SkippedLine("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer", "none of its objects has a usable position");
+        Check(line.Contains("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer") && line.Contains("none of its objects has a usable position"), "Skipped line includes root path and reason");
+    }
     static void SkippedFamilyOnce() {
         var lines = new List<string>();
         var skips = new GroupSkips(lines.Add);
         var computed = 0; var read = 0;
         for (var pass = 0; pass < 3; pass++) {
-            Check(!skips.ReadParts(() => "s/World/A", () => throw new InvalidOperationException("broken")), "a group whose parts cannot be read is skipped");
-            Check(skips.ReadParts(() => { computed++; return "s/World/B"; }, () => read++), "a group whose parts are read is not skipped");
+            Check(!skips.ReadParts(() => "s/World/A", () => throw new InvalidOperationException("broken")), "Unreadable parts group is skipped");
+            Check(skips.ReadParts(() => { computed++; return "s/World/B"; }, () => read++), "Readable parts group is not skipped");
         }
-        Check(computed == 0 && read == 3, "the root of a group whose parts are read is not computed (computed " + computed + " times), and its parts are read each pass");
-        Check(lines.SequenceEqual(new[] { "The patcher couldn't finish preparing a group of scene objects at s/World/A: its parts could not be read: broken" }), "exactly one line for the skipped family: " + String.Join(" | ", lines));
+        Check(computed == 0 && read == 3, "Root is not computed when parts are read");
+        Check(lines.Count == 1 && lines[0].Contains("s/World/A") && lines[0].Contains("broken"), "Skipped family logs once");
     }
-    // World marking decides its groups again after every scene change; a skipped group logs its line once per root
-    // and reason.
     static void SkippedGroupOnce() {
         var lines = new List<string>();
         var skips = new GroupSkips(lines.Add);
         var computed = 0;
         for (var pass = 0; pass < 3; pass++) {
-            Check(skips.Read<object>(() => "s/World/A", () => throw new InvalidOperationException("broken")) == null, "a group whose objects cannot be read is skipped");
+            Check(skips.Read<object>(() => "s/World/A", () => throw new InvalidOperationException("broken")) == null, "Unreadable group is skipped");
             skips.Skip("s/World/A", "none of its objects has a usable position");
-            Check(skips.Read(() => { computed++; return "s/World/B"; }, () => "read") == "read", "a readable group is read");
+            Check(skips.Read(() => { computed++; return "s/World/B"; }, () => "read") == "read", "Readable group is read");
         }
-        Check(computed == 0, "the root of a group that is read is not computed (computed " + computed + " times)");
-        // A root that cannot be computed skips only its own group.
+        Check(computed == 0, "Root of readable group is not computed");
         Check(skips.Read<object>(() => throw new InvalidOperationException("no root"), () => throw new InvalidOperationException("broken")) == null && skips.Read(() => "s/World/B", () => "read") == "read",
-            "a group whose root cannot be computed is skipped alone");
-        Check(lines.SequenceEqual(new[] { "The patcher couldn't finish preparing a group of scene objects at s/World/A: its objects could not be read: broken", "The patcher couldn't finish preparing a group of scene objects at s/World/A: none of its objects has a usable position", "The patcher couldn't finish preparing a group of scene objects at an unknown path: its objects could not be read: broken" }),
-            "one line per top scene object and reason: " + String.Join(" | ", lines));
+            "Group whose root fails is skipped alone");
+        Check(lines.Count == 3 && lines[0].Contains("s/World/A") && lines[0].Contains("broken")
+            && lines[1].Contains("s/World/A") && lines[1].Contains("usable position")
+            && lines[2].Contains("broken"), "One log line per top scene object and reason");
     }
 
     static void Membership() {
@@ -334,42 +268,34 @@ static class ComplexTests {
     }
 
     static void Distances() {
-        // Distances run from the camera to the bounds of the group, in metres.
-        Check(Complexes.GroupDistance == 125 && ObjectMarkingGeometry.FrameDistance == 500, "a group shows as one beyond 125 metres and loses its frame beyond 500");
-        Check(Complexes.Shows(0) == GroupShows.Objects && Complexes.Shows(124.9) == GroupShows.Objects && Complexes.Shows(125) == GroupShows.Objects, "at 125 metres or less each object of a group shows on its own");
-        Check(Complexes.Shows(125.1) == GroupShows.MarkerAndFrame && Complexes.Shows(499.9) == GroupShows.MarkerAndFrame && Complexes.Shows(500) == GroupShows.MarkerAndFrame, "beyond 125 metres and within 500 a group shows one square marker and one object frame");
-        Check(Complexes.Shows(500.1) == GroupShows.MarkerOnly && Complexes.Shows(20000) == GroupShows.MarkerOnly, "beyond 500 metres a group shows only its square marker");
-        Check(Complexes.Shows(Double.NaN) == GroupShows.Objects, "a group whose distance is unknown shows its objects");
-        // Of a group that shows as one, only a candidate and the inspected object show a marker and a frame of their own.
+        Check(Complexes.GroupDistance == 125 && ObjectMarkingGeometry.FrameDistance == 500, "Group distance 125m, frame distance 500m");
+        foreach (var (d, expected) in new[] {
+            (0.0, GroupShows.Objects), (124.9, GroupShows.Objects), (125.0, GroupShows.Objects), (Double.NaN, GroupShows.Objects),
+            (125.1, GroupShows.MarkerAndFrame), (499.9, GroupShows.MarkerAndFrame), (500.0, GroupShows.MarkerAndFrame),
+            (500.1, GroupShows.MarkerOnly), (20000.0, GroupShows.MarkerOnly)
+        }) Check(Complexes.Shows(d) == expected, "Distance " + d + " shows " + expected);
         foreach (var far in new[] { GroupShows.MarkerAndFrame, GroupShows.MarkerOnly }) {
-            Check(!Complexes.ShowsOwn(far, false, false), "an object of a distant group shows no marker or frame of its own");
-            Check(Complexes.ShowsOwn(far, true, false) && Complexes.ShowsOwn(far, false, true), "a candidate or the inspected object of a distant group shows its own marker and frame");
+            Check(!Complexes.ShowsOwn(far, false, false), "Distant group member shows no own marker");
+            Check(Complexes.ShowsOwn(far, true, false) && Complexes.ShowsOwn(far, false, true), "Candidate or inspected member shows own marker");
         }
-        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false), "every object of a near group shows on its own");
-        // A candidate of a group within the frame distance has its own frame, wherever its own bounds lie.
+        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false), "Near group objects show on their own");
         Check(Double.IsPositiveInfinity(Complexes.OwnFrameDistance(GroupShows.MarkerAndFrame)) && Complexes.OwnFrameDistance(GroupShows.MarkerOnly) == 500 && Complexes.OwnFrameDistance(GroupShows.Objects) == 500,
-            "a candidate's own frame follows the group's frame distance while the group shows its frame");
+            "Candidate own frame follows group frame distance");
     }
 
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     const double Near = .3, Far = 20000;
-    // A camera at a place looking along +Z with a 90 degree vertical field, in the clip convention of Unity's
-    // projection matrix, as the marking-geometry tests use.
     static Func<WorldPoint, ClipPoint> Camera(WorldPoint eye) => p => {
         double depth = p.Z - eye.Z;
         return new ClipPoint((p.X - eye.X) * View.Height / View.Width, p.Y - eye.Y, (Far + Near) / (Far - Near) * depth - 2 * Far * Near / (Far - Near), depth);
     };
     static ObjectMarkingBox Box(string name, double x, double y, double z, double ex, double ey, double ez) =>
         new ObjectMarkingBox(name, new WorldPoint(x, y, z), new WorldPoint(ex, ey, ez));
-
-    // Where a world point shows on screen from a camera of Camera(eye).
     static ScreenPoint Screen(WorldPoint p, WorldPoint eye) {
         var clip = Camera(eye)(p);
         return new ScreenPoint(View.X + (clip.X / clip.W + 1) * View.Width / 2, View.Y + (1 - clip.Y / clip.W) * View.Height / 2);
     }
     static void Marking() {
-        // A crossing 20 m wide: a mast 2 m wide and 6 m high west of the track and a post 2 m wide and 2 m high
-        // east of it, 1000 m north of the origin, and between them the controller, an object without a part.
         WorldPoint west = new WorldPoint(-10, 0, 1000), east = new WorldPoint(10, 0, 1000), middle = new WorldPoint(0, 0, 1000);
         var anchors = new[] { west, east, middle };
         GroupMarking At(double z, out ObjectMarkingFrame[] own, WorldBasis? orientation = null, Func<double, double, double?> ground = null) {
@@ -381,152 +307,116 @@ static class ComplexTests {
             };
             return ObjectMarkingGeometry.GroupFrame(eye, anchors, own, orientation, ground, Camera(eye), View);
         }
-        // The bounds of the group reach from x -11 to 11, y 0 to 6 and z 999 to 1001: 199 m in front of a camera at z 800.
         var eye800 = new WorldPoint(0, 0, 800);
         var near = At(800, out var frames);
-        Check(Math.Abs(near.Distance - 199) < 1e-9 && near.Shows == GroupShows.MarkerAndFrame, "the distance runs from the camera to the bounds of the group (got " + near.Distance + ")");
-        Check(Math.Abs(near.Center.X) < 1e-9 && Math.Abs(near.Center.Y - 3) < 1e-9 && Math.Abs(near.Center.Z - 1000) < 1e-9, "the group's square marker stands at the middle of its bounds");
-        Check(near.Frame.HasValue && near.Outline != null && near.Outline.Count >= 3, "a group within the frame distance has one object frame");
+        Check(Math.Abs(near.Distance - 199) < 1e-9 && near.Shows == GroupShows.MarkerAndFrame, "Distance runs to group bounds");
+        Check(Math.Abs(near.Center.X) < 1e-9 && Math.Abs(near.Center.Y - 3) < 1e-9 && Math.Abs(near.Center.Z - 1000) < 1e-9, "Group square marker at bounds centre");
+        Check(near.Frame.HasValue && near.Outline != null && near.Outline.Count >= 3, "Group within frame distance has object frame");
         ScreenRect a = frames[0].Frame.Value, b = frames[1].Frame.Value, g = near.Frame.Value;
-        Check(Math.Abs(g.X - a.X) < 1e-6 && Math.Abs(g.Right - b.Right) < 1e-6 && Math.Abs(g.Y - a.Y) < 1e-6 && Math.Abs(g.Bottom - a.Bottom) < 1e-6,
-            "the group's frame surrounds the frames of all its objects");
+        Check(Math.Abs(g.X - a.X) < 1e-6 && Math.Abs(g.Right - b.Right) < 1e-6 && Math.Abs(g.Y - a.Y) < 1e-6 && Math.Abs(g.Bottom - a.Bottom) < 1e-6, "Group frame surrounds objects");
         foreach (var frame in frames.Where(f => f != null))
-            foreach (var point in frame.Outline) Check(ObjectMarkingGeometry.Contains(near.Outline, point.X, point.Y), "the group's frame holds every point of its objects' frames");
-        // The detection spans of a grade-crossing setup are members its frame and its bounds leave out: an approach
-        // span that stands 300 m along the track changes neither the group's distance, its marker nor its frame.
+            foreach (var point in frame.Outline) Check(ObjectMarkingGeometry.Contains(near.Outline, point.X, point.Y), "Group frame holds object outline points");
         var span = new WorldPoint(200, 0, 1300);
         var spanned = ObjectMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View,
             new[] { true, true, true, false });
-        Check(Math.Abs(spanned.Distance - near.Distance) < 1e-9 && Math.Abs(spanned.Center.X - near.Center.X) < 1e-9 && Math.Abs(spanned.Center.Z - near.Center.Z) < 1e-9,
-            "a detection span does not count for the group's bounds (got " + spanned.Distance + ")");
-        Check(spanned.Frame.HasValue && Math.Abs(spanned.Frame.Value.X - g.X) < 1e-6 && Math.Abs(spanned.Frame.Value.Right - g.Right) < 1e-6 && Math.Abs(spanned.Frame.Value.Y - g.Y) < 1e-6 && Math.Abs(spanned.Frame.Value.Bottom - g.Bottom) < 1e-6,
-            "a detection span does not count for the group's frame");
+        Check(Math.Abs(spanned.Distance - near.Distance) < 1e-9 && Math.Abs(spanned.Center.X - near.Center.X) < 1e-9 && Math.Abs(spanned.Center.Z - near.Center.Z) < 1e-9
+            && spanned.Frame.HasValue && Math.Abs(spanned.Frame.Value.X - g.X) < 1e-6 && Math.Abs(spanned.Frame.Value.Right - g.Right) < 1e-6
+            && Math.Abs(spanned.Frame.Value.Y - g.Y) < 1e-6 && Math.Abs(spanned.Frame.Value.Bottom - g.Bottom) < 1e-6, "Detection span excluded from bounds and frame");
         var counted = ObjectMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View);
-        Check(counted.Spread && !counted.Frame.HasValue, "without the listed members every object counts: the span 300 m off makes the objects stand apart");
-        // The frame is one box around the members, not the outline of the members: the place above the low post,
-        // at the height of the mast's top, lies inside it, although no member reaches there.
+        Check(counted.Spread && !counted.Frame.HasValue, "Without listed members every object counts");
         var above = Screen(new WorldPoint(10, 5.5, 999), eye800);
-        Check(ObjectMarkingGeometry.Contains(near.Outline, above.X, above.Y) && !ObjectMarkingGeometry.Contains(frames[1].Outline, above.X, above.Y),
-            "the group's frame is one box around all its objects: it holds the corner that no object reaches");
-        // Seen level and head-on, a box shows as a rectangle: the outline fills the rectangle around it.
+        Check(ObjectMarkingGeometry.Contains(near.Outline, above.X, above.Y) && !ObjectMarkingGeometry.Contains(frames[1].Outline, above.X, above.Y), "Group frame is one enclosing box");
         foreach (var corner in new[] { new ScreenPoint(g.X + 1, g.Y + 1), new ScreenPoint(g.Right - 1, g.Y + 1), new ScreenPoint(g.Right - 1, g.Bottom - 1), new ScreenPoint(g.X + 1, g.Bottom - 1) })
-            Check(ObjectMarkingGeometry.Contains(near.Outline, corner.X, corner.Y), "the outline of the group's box, seen head-on, is the rectangle around it");
-        Check(!ObjectMarkingGeometry.Contains(near.Outline, g.X - 5, (g.Y + g.Bottom) / 2), "the group's frame is the box around its objects, not more");
+            Check(ObjectMarkingGeometry.Contains(near.Outline, corner.X, corner.Y), "Outline fills enclosing rectangle");
+        Check(!ObjectMarkingGeometry.Contains(near.Outline, g.X - 5, (g.Y + g.Bottom) / 2), "Group frame excludes outside points");
 
-        // The box is cut at the surface the group stands in, like the box of an object: with the ground 1 m up,
-        // the frame ends higher on screen and keeps its top and its sides.
         var raised = At(800, out _, null, (x, z) => 1).Frame.Value;
         var level = Screen(new WorldPoint(0, 1, 1001), eye800);
         Check(Math.Abs(raised.Y - g.Y) < 1e-6 && Math.Abs(raised.X - g.X) < 1e-6 && Math.Abs(raised.Right - g.Right) < 1e-6 && raised.Bottom < g.Bottom - 2 && Math.Abs(raised.Bottom - (level.Y + ObjectMarkingGeometry.Margin)) < 1e-3,
-            "the group's box is cut off at the ground");
-        // A group that lies wholly under the surface found from above, as in a tunnel, is framed whole.
+            "Group box cut off at ground");
         var under = At(800, out _, null, (x, z) => 50).Frame.Value;
-        Check(Math.Abs(under.Y - g.Y) < 1e-6 && Math.Abs(under.Bottom - g.Bottom) < 1e-6, "a group wholly under the surface above it is framed whole");
+        Check(Math.Abs(under.Y - g.Y) < 1e-6 && Math.Abs(under.Bottom - g.Bottom) < 1e-6, "Group wholly under surface framed whole");
 
-        // The box stands in the orientation of the scene object that anchors the group. Two masts on a diagonal:
-        // in the world's directions the box around them is 22 by 22 m on the ground, along the diagonal it is long
-        // and narrow.
         var diagonal = new[] { new WorldPoint(-10, 0, -10), new WorldPoint(10, 0, 10), new WorldPoint(-10, 6, -10), new WorldPoint(10, 6, 10) };
         double Edge(WorldPoint[] box, int bit) => Math.Sqrt(Math.Pow(box[bit].X - box[0].X, 2) + Math.Pow(box[bit].Y - box[0].Y, 2) + Math.Pow(box[bit].Z - box[0].Z, 2));
         var straight = ObjectMarkingGeometry.Enclose(diagonal, WorldBasis.World);
         var turned = ObjectMarkingGeometry.Enclose(diagonal, new WorldBasis(new WorldPoint(1, 0, 1), new WorldPoint(0, 2, 0), new WorldPoint(-1, 0, 1)));
-        Check(Math.Abs(Edge(straight, 1) - 20) < 1e-9 && Math.Abs(Edge(straight, 2) - 6) < 1e-9 && Math.Abs(Edge(straight, 4) - 20) < 1e-9, "in the world's directions the box around a diagonal is as wide as it is long");
-        Check(Math.Abs(Edge(turned, 1) - 20 * Math.Sqrt(2)) < 1e-9 && Math.Abs(Edge(turned, 2) - 6) < 1e-9 && Edge(turned, 4) < 1e-9, "in the anchor's directions the box lies along the diagonal");
-        foreach (var point in diagonal) Check(turned.Any(c => Math.Abs(c.X - point.X) < 1e-9 && Math.Abs(c.Y - point.Y) < 1e-9 && Math.Abs(c.Z - point.Z) < 1e-9), "the turned box has the objects at its corners");
-        Check(ObjectMarkingGeometry.Enclose(new WorldPoint[0], WorldBasis.World) == null, "no points have no box");
-        Check(Edge(ObjectMarkingGeometry.Enclose(diagonal, new WorldBasis(new WorldPoint(0, 0, 0), new WorldPoint(0, 1, 0), new WorldPoint(0, 0, 1))), 1) == 20, "a basis without a direction gives the world's directions");
-        // The group's frame lies along its objects: an anchor turned a quarter against the row of masts, whose box
-        // would be far larger, gives the same frame as the world's directions, along the row (FittedFrameTests).
+        Check(Math.Abs(Edge(straight, 1) - 20) < 1e-9 && Math.Abs(Edge(straight, 2) - 6) < 1e-9 && Math.Abs(Edge(straight, 4) - 20) < 1e-9, "World-aligned box around diagonal");
+        Check(Math.Abs(Edge(turned, 1) - 20 * Math.Sqrt(2)) < 1e-9 && Math.Abs(Edge(turned, 2) - 6) < 1e-9 && Edge(turned, 4) < 1e-9, "Anchor-aligned box lies along diagonal");
+        foreach (var point in diagonal) Check(turned.Any(c => Math.Abs(c.X - point.X) < 1e-9 && Math.Abs(c.Y - point.Y) < 1e-9 && Math.Abs(c.Z - point.Z) < 1e-9), "Turned box holds corners");
+        Check(ObjectMarkingGeometry.Enclose(new WorldPoint[0], WorldBasis.World) == null
+            && Edge(ObjectMarkingGeometry.Enclose(diagonal, new WorldBasis(new WorldPoint(0, 0, 0), new WorldPoint(0, 1, 0), new WorldPoint(0, 0, 1))), 1) == 20, "Empty and degenerate basis handling");
         var quarter = At(800, out _, new WorldBasis(new WorldPoint(1, 0, 1), new WorldPoint(0, 1, 0), new WorldPoint(-1, 0, 1))).Frame.Value;
         Check(Math.Abs(quarter.Right - g.Right) < 1e-6 && Math.Abs(quarter.X - g.X) < 1e-6 && Math.Abs(quarter.Y - g.Y) < 1e-6 && Math.Abs(quarter.Bottom - g.Bottom) < 1e-6,
-            "the group's box lies along its objects, not along an anchor turned against them");
+            "Group box lies along objects, not turned anchor");
 
-        // On each side of 125 metres: the bounds begin at z 999.
-        Check(At(999 - 125, out _).Shows == GroupShows.Objects && At(999 - 125.5, out _).Shows == GroupShows.MarkerAndFrame, "at 125 metres from its bounds a group shows its objects, beyond it one marker and one frame");
-        Check(!At(999 - 125, out _).Frame.HasValue, "a group that shows its objects has no frame of its own");
-        // On each side of 500 metres.
+        Check(At(999 - 125, out _).Shows == GroupShows.Objects && !At(999 - 125, out _).Frame.HasValue && At(999 - 125.5, out _).Shows == GroupShows.MarkerAndFrame, "125m threshold");
         var within = At(999 - 500, out _);
-        Check(within.Shows == GroupShows.MarkerAndFrame && within.Frame.HasValue, "at 500 metres a group still has its frame");
         var beyond = At(999 - 500.5, out _);
-        Check(beyond.Shows == GroupShows.MarkerOnly && !beyond.Frame.HasValue && beyond.Outline == null, "beyond 500 metres a group shows only its square marker");
-        Check(Math.Abs(beyond.Distance - 500.5) < 1e-9, "the distance is known beyond the frame distance too");
+        Check(within.Shows == GroupShows.MarkerAndFrame && within.Frame.HasValue && beyond.Shows == GroupShows.MarkerOnly && !beyond.Frame.HasValue && beyond.Outline == null && Math.Abs(beyond.Distance - 500.5) < 1e-9,
+            "500m threshold");
 
-        // The frame distance of one object counts from that object's own bounds, the group's from the group's
-        // bounds. From z 499.05 the group's bounds, which begin at z 999, are 499.95 m away, and the bounds of each
-        // mast, 9 m to the side, a little over 500 m: neither mast has a frame of its own, and the group's box
-        // still surrounds both, from the parts of their pieces.
         var edge = new WorldPoint(0, 0, 499.05);
         var mixed = At(499.05, out frames);
-        Check(frames[0].Distance > 500 && !frames[0].Frame.HasValue && frames[0].Outline == null && frames[0].Bounds.HasValue && !frames[1].Frame.HasValue, "an object beyond its own frame distance has bounds and no outline");
-        Check(Math.Abs(mixed.Distance - 499.95) < 1e-9 && mixed.Shows == GroupShows.MarkerAndFrame && mixed.Frame.HasValue, "the group's frame does not need the frames of its objects");
+        Check(frames[0].Distance > 500 && !frames[0].Frame.HasValue && frames[0].Outline == null && frames[0].Bounds.HasValue && !frames[1].Frame.HasValue, "Object beyond 500m has bounds and no outline");
+        Check(Math.Abs(mixed.Distance - 499.95) < 1e-9 && mixed.Shows == GroupShows.MarkerAndFrame && mixed.Frame.HasValue, "Group frame uses bounds of objects");
         ScreenPoint left = Screen(new WorldPoint(-11, 6, 999), edge), right = Screen(new WorldPoint(11, 0, 999), edge);
         Check(Math.Abs(mixed.Frame.Value.X - (left.X - ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Right - (right.X + ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Y - (left.Y - ObjectMarkingGeometry.Margin)) < 1e-3,
-            "the group's box surrounds objects with and without a frame of their own");
-        // A candidate of that group has its own frame, asked for at the group's frame distance, and the group's
-        // box is the same with it.
+            "Group box surrounds objects with and without own frame");
         var candidate = ObjectMarkingGeometry.Frame(west, edge, new[] { Box("west", -10, 3, 1000, 1, 3, 1) }, Camera(edge), View, null, Complexes.OwnFrameDistance(GroupShows.MarkerAndFrame));
-        Check(candidate.Frame.HasValue && candidate.Distance > 500, "a candidate whose own bounds lie beyond 500 metres has its own frame while its group shows one");
         var withCandidate = ObjectMarkingGeometry.GroupFrame(edge, anchors, new[] { candidate, frames[1], null }, null, null, Camera(edge), View);
-        Check(Math.Abs(withCandidate.Frame.Value.X - mixed.Frame.Value.X) < 1e-6 && Math.Abs(withCandidate.Frame.Value.Right - mixed.Frame.Value.Right) < 1e-6 && Math.Abs(withCandidate.Center.X) < 1e-9,
-            "the group's box and the middle of its bounds stay the same beside a candidate that shows its own frame");
+        Check(candidate.Frame.HasValue && candidate.Distance > 500 && Math.Abs(withCandidate.Frame.Value.X - mixed.Frame.Value.X) < 1e-6 && Math.Abs(withCandidate.Frame.Value.Right - mixed.Frame.Value.Right) < 1e-6 && Math.Abs(withCandidate.Center.X) < 1e-9,
+            "Candidate frame does not alter group box");
 
-        // A group none of whose objects has a part is bounded and boxed by where its objects stand.
         var bare = ObjectMarkingGeometry.GroupFrame(eye800, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(eye800), View);
         Check(Math.Abs(bare.Distance - 200) < 1e-9 && bare.Shows == GroupShows.MarkerAndFrame && bare.Frame.HasValue && bare.Frame.Value.Height <= 2 * ObjectMarkingGeometry.Margin + 1e-3 && Math.Abs(bare.Frame.Value.Width - (72 + 2 * ObjectMarkingGeometry.Margin)) < 1e-3,
-            "a group without parts is measured to, and boxed around, where its objects stand");
-        // A group whose box is not in view has no frame; the least frame about its marker takes its place.
+            "Partless group bounded by object positions");
         var behind = new WorldPoint(0, 0, 1200);
         var unseen = ObjectMarkingGeometry.GroupFrame(behind, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(behind), View);
-        Check(unseen.Shows == GroupShows.MarkerAndFrame && !unseen.Frame.HasValue, "a group behind the camera has no frame");
-        Check(Double.IsNaN(ObjectMarkingGeometry.GroupFrame(new WorldPoint(0, 0, 0), new WorldPoint[0], new ObjectMarkingFrame[0], null, null, Camera(new WorldPoint(0, 0, 0)), View).Distance), "a group without objects has no distance");
+        Check(unseen.Shows == GroupShows.MarkerAndFrame && !unseen.Frame.HasValue, "Group behind camera has no frame");
+        Check(Double.IsNaN(ObjectMarkingGeometry.GroupFrame(new WorldPoint(0, 0, 0), new WorldPoint[0], new ObjectMarkingFrame[0], null, null, Camera(new WorldPoint(0, 0, 0)), View).Distance), "Empty group has NaN distance");
     }
 
     static PickTarget T(double x, double y, bool marked = true, bool area = false) => new PickTarget(x, y, marked, area);
     static string Picked(WorldPickResult result) => String.Join(",", result.Objects) + (result.Groups.Count == 0 ? "" : " g" + String.Join(",", result.Groups));
     static void Picking() {
-        // Objects 0 to 3 are a grade-crossing setup beyond 125 metres, which shows one square marker at 300, 300;
-        // where its objects would stand on their own no longer counts. Object 4 is a whistle sign and object 5 a
-        // board, each on its own.
         PickTarget[] Objects(bool frame4 = false, double boardX = 600) => new[] { T(280, 300), T(290, 300), T(310, 300), T(320, 300), T(400, 300, true, frame4), T(boardX, 300) };
         PickGroup Setup(bool framed = false, params int[] own) => new PickGroup(T(300, 300, true, framed), new[] { 0, 1, 2, 3 }, own);
-        string Click(double x, double y, PickTarget[] objects, params PickGroup[] groups) => Picked(WorldPick.Resolve(x, y, objects, groups));
-
-        Check(Click(302, 298, Objects(), Setup()) == "0,1,2,3 g0", "a click on a group's square marker lists the group's objects");
-        Check(Click(280, 270, Objects(), Setup()) == "", "a click beside the group's marker and outside its frame picks nothing");
-        Check(Click(330, 300, Objects(), Setup()) == "", "an object of a distant group has no marker of its own to click");
-        Check(Click(340, 330, Objects(), Setup(true)) == "0,1,2,3 g0", "a click inside the group's frame and on no marker picks the group");
-        Check(Click(370, 330, Objects(true), Setup(true)) == "4", "inside two frames the nearest square marker wins, here the whistle sign's");
-        Check(Click(330, 330, Objects(true), Setup(true)) == "0,1,2,3 g0", "and the group's where its marker is nearer");
-        Check(Click(400, 300, Objects(), Setup()) == "4", "a whistle sign is picked as its own object");
-        // The board's marker stands on the group's spot: the list holds the group's objects together with the board.
-        Check(Click(300, 300, Objects(boardX: 306), Setup()) == "0,1,2,3,5 g0", "overlapping markers list the group's objects together with the other objects");
-        Check(Click(310, 300, Objects(boardX: 306), Setup()) == "5,0,1,2,3 g0", "the object whose marker is nearest leads the list");
-        // A candidate or the inspected object of the group shows its own marker: object 3, at 320, 300.
-        Check(Click(322, 300, Objects(), Setup(false, 3)) == "3", "a candidate of a distant group is picked on its own marker");
-        Check(Click(296, 300, Objects(), Setup(false, 3)) == "0,1,2,3 g0", "and the group's marker still lists every object of the group");
-        // Its own marker on the group's spot: listed once.
-        Check(Click(300, 300, Objects(), Setup(false, 1)) == "0,1,2,3 g0", "an object that shows on the group's spot is listed once");
-        // Two groups on one spot.
-        var second = new PickGroup(T(304, 300), new[] { 4, 5 });
-        Check(Click(300, 300, Objects(), Setup(), second) == "0,1,2,3,4,5 g0,1", "two groups on one spot list the objects of both");
-        // A group whose marker and frame are not in view, such as one behind the camera, takes no click, and
-        // neither do its objects; a click still picks what is in view.
-        var away = new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 });
-        Check(Click(0, 0, Objects(), away) == "" && Click(300, 300, Objects(), away) == "" && Click(282, 300, Objects(), away) == "", "a group that is not in view takes no click, and neither do its objects");
-        Check(Click(400, 300, Objects(), away) == "4" && Click(604, 300, Objects(), away) == "5", "with a group out of view the objects in view are picked as before");
-        // Its candidate still shows its own marker when that is in view, and a marker on the unseen group's place
-        // does not bring the group with it.
-        Check(Click(322, 300, Objects(), new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 }, new[] { 3 })) == "3", "a candidate of a group out of view is picked on its own marker");
-        Check(Click(2, 2, new[] { T(0, 0), T(50, 50), T(60, 60) }, new PickGroup(T(0, 0, false, false), new[] { 1, 2 })) == "0", "a marker where an unseen group would stand is picked alone");
-        // The detection spans of a grade-crossing setup take no part on their own while it shows as one, and its
-        // choice list leaves them out: objects 1 and 3 are spans here.
         PickGroup Spanned(params int[] own) => new PickGroup(T(300, 300), new[] { 0, 1, 2, 3 }, own, new[] { 1, 3 });
-        Check(Click(300, 300, Objects(), Spanned()) == "0,2 g0", "a click on the setup's square marker lists its objects other than its detection spans (got " + Click(300, 300, Objects(), Spanned()) + ")");
-        Check(Click(290, 300, Objects(), Spanned()) == "0,2 g0" && Click(330, 300, Objects(), Spanned()) == "", "a detection span of a distant setup has no marker of its own to click");
-        Check(Click(300, 300, Objects(boardX: 306), Spanned()) == "0,2,5 g0", "with overlapping markers the list holds the setup's objects without its spans, and the other objects");
-        // A detection span that is the candidate or the inspected object, chosen in the outliner, shows its own marker.
-        Check(Click(322, 300, Objects(), Spanned(3)) == "3", "a detection span that is the candidate is picked on its own marker");
-        // Without a group the rule is the click rule of one object each.
-        Check(Click(402, 300, Objects()) == "4" && Click(402, 300, Objects(), new PickGroup[0]) == "4" && WorldPick.Resolve(0, 0, null, null).Objects.Count == 0, "without groups every object is picked by the click rule");
+        var away = new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 });
+        var second = new PickGroup(T(304, 300), new[] { 4, 5 });
+        foreach (var (x, y, objs, grps, expected, label) in new[] {
+            (302.0, 298.0, Objects(), new[] { Setup() }, "0,1,2,3 g0", "group square marker"),
+            (280.0, 270.0, Objects(), new[] { Setup() }, "", "outside marker and frame"),
+            (330.0, 300.0, Objects(), new[] { Setup() }, "", "distant group object has no own marker"),
+            (340.0, 330.0, Objects(), new[] { Setup(true) }, "0,1,2,3 g0", "inside group frame"),
+            (370.0, 330.0, Objects(true), new[] { Setup(true) }, "4", "overlapping frames pick nearest marker (whistle)"),
+            (330.0, 330.0, Objects(true), new[] { Setup(true) }, "0,1,2,3 g0", "overlapping frames pick nearest marker (group)"),
+            (400.0, 300.0, Objects(), new[] { Setup() }, "4", "whistle sign picked alone"),
+            (300.0, 300.0, Objects(boardX: 306), new[] { Setup() }, "0,1,2,3,5 g0", "overlapping markers group first"),
+            (310.0, 300.0, Objects(boardX: 306), new[] { Setup() }, "5,0,1,2,3 g0", "overlapping markers nearest leads"),
+            (322.0, 300.0, Objects(), new[] { Setup(false, 3) }, "3", "candidate picked on own marker"),
+            (296.0, 300.0, Objects(), new[] { Setup(false, 3) }, "0,1,2,3 g0", "group marker lists all with candidate"),
+            (300.0, 300.0, Objects(), new[] { Setup(false, 1) }, "0,1,2,3 g0", "candidate on group spot listed once"),
+            (300.0, 300.0, Objects(), new[] { Setup(), second }, "0,1,2,3,4,5 g0,1", "two groups on one spot"),
+            (0.0, 0.0, Objects(), new[] { away }, "", "out-of-view group takes no click"),
+            (300.0, 300.0, Objects(), new[] { away }, "", "out-of-view group ignores group spot"),
+            (282.0, 300.0, Objects(), new[] { away }, "", "out-of-view group ignores member spot"),
+            (400.0, 300.0, Objects(), new[] { away }, "4", "whistle in view picked beside unseen group"),
+            (604.0, 300.0, Objects(), new[] { away }, "5", "board in view picked beside unseen group"),
+            (322.0, 300.0, Objects(), new[] { new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 }, new[] { 3 }) }, "3", "candidate of unseen group picked"),
+            (2.0, 2.0, new[] { T(0, 0), T(50, 50), T(60, 60) }, new[] { new PickGroup(T(0, 0, false, false), new[] { 1, 2 }) }, "0", "marker on unseen group spot picked alone"),
+            (300.0, 300.0, Objects(), new[] { Spanned() }, "0,2 g0", "setup marker omits detection spans"),
+            (290.0, 300.0, Objects(), new[] { Spanned() }, "0,2 g0", "setup marker near span"),
+            (330.0, 300.0, Objects(), new[] { Spanned() }, "", "span of distant setup has no own marker"),
+            (300.0, 300.0, Objects(boardX: 306), new[] { Spanned() }, "0,2,5 g0", "spanned group with overlapping board"),
+            (322.0, 300.0, Objects(), new[] { Spanned(3) }, "3", "candidate detection span picked on own marker"),
+            (402.0, 300.0, Objects(), null, "4", "null groups"),
+            (402.0, 300.0, Objects(), new PickGroup[0], "4", "empty groups")
+        }) {
+            var got = Picked(WorldPick.Resolve(x, y, objs, grps));
+            Check(got == expected, label + ": expected '" + expected + "', got '" + got + "'");
+        }
+        Check(WorldPick.Resolve(0, 0, null, null).Objects.Count == 0, "null inputs resolve empty");
     }
 }

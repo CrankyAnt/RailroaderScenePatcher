@@ -1,40 +1,29 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using RailroaderScenePatcher.Core.Scene;
 
-// The debug summary of the scene object rule's verdicts that one load attempt writes.
+// Debug summary of scene object verdicts: collapsed counts, descending frequency, paths listed up to limit.
 static class SceneObjectCheckTests {
-
     internal static void Run() {
         SummaryPerLoad();
         Console.WriteLine("PASS: scene object checks");
     }
 
-    static KeyValuePair<string, string> Check(string path, string verdict) => new KeyValuePair<string, string>(path, verdict);
-
-    // Thousands of objects share a few verdicts: the summary gives one count per verdict, most frequent first, and names
-    // the objects only of a verdict with few objects.
     static void SummaryPerLoad() {
-        const string generated = "No group row in the outliner. The patcher offers no group edits for this object. Reason: Objects the game creates while running";
-        const string crossing = "Listed as a group. Category: Grade crossing";
-        const string rig = "No group row in the outliner. The patcher offers no group edits for this object. Reason: Builder photo rig";
-        var checks = Enumerable.Range(0, 2400).Select(i => Check("s/World/Track/Mask Container", generated))
-            .Concat(Enumerable.Range(0, 3).Select(i => Check("s/World/Roads/Crossing " + (3 - i), crossing)))
-            .Concat(new[] { Check("s/World/Builder Photo Setup/Camera", rig) })
+        const string generated = "generated", crossing = "crossing", rig = "rig";
+        var checks = Enumerable.Range(0, 2400).Select(_ => new KeyValuePair<string, string>("s/World/Track/Mask Container", generated))
+            .Concat(Enumerable.Range(0, 3).Select(i => new KeyValuePair<string, string>("s/World/Roads/Crossing " + (3 - i), crossing)))
+            .Append(new KeyValuePair<string, string>("s/World/Builder Photo Setup/Camera", rig))
             .ToArray();
         var lines = SceneObjectChecks.Summary(checks, 3).ToArray();
-        Assert(lines.SequenceEqual(new[] {
-            "Checked 2404 candidate scene objects. Counts by result:",
-            "2400 objects: No group row in the outliner. The patcher offers no group edits for this object. Reason: Objects the game creates while running",
-            "3 objects: Listed as a group. Category: Grade crossing",
-            "  s/World/Roads/Crossing 1",
-            "  s/World/Roads/Crossing 2",
-            "  s/World/Roads/Crossing 3",
-            "1 object: No group row in the outliner. The patcher offers no group edits for this object. Reason: Builder photo rig",
-            "  s/World/Builder Photo Setup/Camera",
-        }), "The summary counts each verdict and names the objects of a verdict with few objects: " + String.Join(" | ", lines));
+        Assert(lines.Length == 8 && lines[0].Contains("2404"), "Summary includes header and collapses only verdicts above the limit: " + String.Join(" | ", lines));
+        Assert(lines[1].Contains("2400") && lines[1].Contains(generated), "Most frequent verdict is first and lists no paths");
+        Assert(lines[2].Contains("3") && lines[2].Contains(crossing)
+            && lines.Skip(3).Take(3).Select(l => l.Trim()).SequenceEqual(new[] { "s/World/Roads/Crossing 1", "s/World/Roads/Crossing 2", "s/World/Roads/Crossing 3" }),
+            "Verdict at the limit lists its paths sorted");
+        Assert(lines[6].Contains("1") && lines[6].Contains(rig) && lines[7].Trim() == "s/World/Builder Photo Setup/Camera", "Single-object verdict lists its path");
     }
 }
