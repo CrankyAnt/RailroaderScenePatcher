@@ -20,16 +20,13 @@ using RailroaderScenePatcher.Core.Scene;
 static class CrossingSetupTests {
     const string SceneName = "BushnellWhittier", Crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
     const string Mast1Path = Crossing + "/Signal 1/Signal 1";
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Crossing setups: " + message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90);
     // Where the setup stands in the scene, and where each test moves it.
     static readonly double[] Home = { 1100, 10, 20 }, Shifted = { 1110, 10, 25 };
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static TargetIdentity ControllerId(string path = Crossing) => new TargetIdentity(SceneName, path, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
     static readonly TargetIdentity Mast1Id = new TargetIdentity(SceneName, Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Move(string id, double[] position, double[] rotation = null, string mode = "fixed", bool? active = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Crossing + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"" + mode + "\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +

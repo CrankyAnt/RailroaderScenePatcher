@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 
 // Board and bridge capabilities assembled into one load's scene, as the entry point does.
 static class CompositionTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     const string Scene = "BushnellWhittier-MapManager", BridgePath = "World/Large Scenery/Ela/Ela Bridge", OtherBoard = "World/Signs/Loc: Whittier";
     static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 };
     static string Num(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
@@ -21,7 +20,6 @@ static class CompositionTests {
     static string Bridge(string id, double x = 1055, string deps = "[]") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + BridgePath + "\",\"component\":\"Helpers.Culling.RendererCuller\",\"structure\":\"bridge-colliders-v1\"}," +
         "\"placement\":{\"mode\":\"fixed\",\"position\":[" + Num(x) + ",5,7],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + "}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     sealed class World {
         public FakeBoardWorld Boards = new FakeBoardWorld(); public FakeBoard Board;
         public FakeBridgeWorld Bridges = new FakeBridgeWorld(); public FakeBridge Bridge = new FakeBridge();

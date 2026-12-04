@@ -10,27 +10,8 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class ReloadDecisionTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
     static Placement PlacementAt(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
-    sealed class World {
-        public Scene Scene = new Scene(); public Box Box = new Box { Position = new[] { -93.0, 8.0, 9.0 }, Rotation = new[] { 0.0, 1.0, 0.0, 0.0 } };
-        public Box Other = new Box { Position = new[] { -50.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        public Store Store = new Store(); public NativeMapEditor MapEditor = new NativeMapEditor(); public PatchEditingSession Session;
-        public bool AtUnderlying => Box.X == -93 && Box.Position[1] == 8 && Box.Position[2] == 9 && Box.Rotation.SequenceEqual(new[] { 0.0, 1.0, 0.0, 0.0 }) && Box.Active;
-        public World(string patch = null, string info = null, IStorage files = null, string[] maps = null) {
-            if (maps != null) Scene.Maps = maps;
-            Scene.Objects["p"] = new List<object> { Box }; Scene.Objects["q"] = new List<object> { Other }; Store.Patch = patch;
-            if (info != null) Store.Info = info;
-            else if (patch != null) Store.Info = Store.Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"");
-            var engine = new PatchEngine(Scene);
-            if (patch != null) engine.Apply(patch, "author/pack");
-            Session = new PatchEditingSession(engine, MapEditor, files ?? Store);
-            MapEditor.Session = Session;
-        }
-        public JObject Saved => JObject.Parse(Store.Patch);
-        public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText);
-    }
     internal static void Run() {
         KeepEditorPreservesUnknownNumber();
         FileVersionUpdatesPlacement();
@@ -46,14 +27,14 @@ static class ReloadDecisionTests {
     }
     static void FileVersionUpdatesPlacement() {
         const string initial = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"move\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}";
-        var w = new World(initial);
+        var w = new EditSessionWorld(initial);
         w.Store.Patch = initial.Replace("[112,2,3]", "[114,2,3]");
         w.Session.CheckFileVersion();
         Assert(w.Session.UseFileVersion().Applied && w.Box.X == 14, "Using the file version applies its placement to the scene");
     }
     static void KeepEditorPreservesUnknownNumber() {
         var initial = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"issue59Retained\":{\"number\":0.10}}";
-        var w = new World(initial);
+        var w = new EditSessionWorld(initial);
         w.Store.Patch = initial.Replace("\"number\":0.10", "\"number\":0.10,\"outside\":true");
         w.Session.CheckFileVersion();
         Assert(w.Session.UseFileVersion().Applied, "Use file version applies the changed file");
@@ -67,7 +48,7 @@ static class ReloadDecisionTests {
         Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && w.Session.KeepEditorVersion().Applied && w.MapEditor.Save() == null && w.Store.Patch.Contains("\"number\": 0.10,"), "An edit and Save preserve the unknown number literal: " + w.Store.Patch);
     }
     static void PendingFileChoicePreventsSaveBeforeReload() {
-        var w = new World();
+        var w = new EditSessionWorld();
         w.Store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":true}";
         w.Session.CheckFileVersion();
         var prompt = w.Session.ReloadPrompt(false);
@@ -79,7 +60,7 @@ static class ReloadDecisionTests {
             "A pending version choice prevents invoking Save or reload even if a callback would report clean");
     }
     static void ReloadRequiresAnExplicitDecision() {
-        var w = new World(); var reloads = 0;
+        var w = new EditSessionWorld(); var reloads = 0;
         w.Session.Edit(P, PlacementAt(112), null); w.MapEditor.NativeEdit(7);
         Assert(w.Session.Reload(ReloadChoice.Cancel, () => w.MapEditor.NativeDirty, () => w.MapEditor.Save(), () => reloads++) == null
             && reloads == 0 && w.MapEditor.NativeWrites == 0 && w.MapEditor.IsDirty && w.Box.X == 12, "Cancel keeps native and patcher work, history and files");
@@ -92,7 +73,7 @@ static class ReloadDecisionTests {
     }
     static void ReloadPromptDescribesChoicesInOrder() {
         const string initial = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";
-        var w = new World(initial);
+        var w = new EditSessionWorld(initial);
         w.Session.Edit(P, PlacementAt(112), null); w.MapEditor.NativeEdit(7);
         Assert(w.Session.ReloadPrompt(w.MapEditor.NativeDirty) ==
             "Reload the Map Editor? Reloading ends the Map Editor's Undo and Redo history. "
@@ -102,7 +83,7 @@ static class ReloadDecisionTests {
             "The reload confirmation explains Save, Discard, and Cancel in order and names the same unsaved work for both reload choices.");
     }
     static void ReloadPromptReportsWhenAllWorkIsSaved() {
-        var w = new World();
+        var w = new EditSessionWorld();
         var prompt = w.Session.ReloadPrompt(w.MapEditor.NativeDirty);
         Assert(prompt == "Reload the Map Editor? Reloading ends the Map Editor's Undo and Redo history. "
             + "All required work is saved. Cancel keeps the Map Editor open. Your working location is restored when available.",
@@ -115,19 +96,19 @@ static class ReloadDecisionTests {
     }
     static void ReloadPromptNamesOnlyOutstandingWrites() {
         const string initial = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";
-        var w = new World(initial);
+        var w = new EditSessionWorld(initial);
         w.MapEditor.NativeEdit(7);
         var prompt = w.Session.ReloadPrompt(w.MapEditor.NativeDirty);
         Assert(prompt.Contains("Save and Reload saves changes to the map data before reloading.")
             && !prompt.Contains("scene patch file") && !prompt.Contains("patcher dependency"), "Only native map data is outstanding");
-        w = new World();
+        w = new EditSessionWorld();
         Assert(w.Session.Edit(P, PlacementAt(112), null).Applied, "Create a scene patch that also requires a patcher dependency");
         prompt = w.Session.ReloadPrompt(w.MapEditor.NativeDirty);
         Assert(prompt.Contains("Save and Reload saves changes to the map data, scene patch file, and patcher dependency before reloading."),
             "All three outstanding writes are named when the mod still needs the patcher dependency");
     }
     static void ReloadSaveFailureKeepsOutstandingWork() {
-        var w = new World(); var reloads = 0;
+        var w = new EditSessionWorld(); var reloads = 0;
         w.Session.Edit(P, PlacementAt(112), null); w.MapEditor.NativeEdit(7);
         w.MapEditor.FailNative = true;
         var message = w.Session.Reload(ReloadChoice.Save, () => w.MapEditor.NativeDirty, () => w.MapEditor.Save(), () => reloads++);
@@ -146,7 +127,7 @@ static class ReloadDecisionTests {
             && reloads == 2, "An explicit discard remains available after incomplete persistence");
     }
     static void ReloadFeedbackFollowsActualSessionState() {
-        var w = new World();
+        var w = new EditSessionWorld();
         Assert(w.Session.ReloadRequirement == null, "A clean session needs no reload");
         w.Session.Edit(P, PlacementAt(112), false);
         Assert(w.Session.ReloadRequirement == null, "An effective live placement or activity update does not impose reload");
@@ -158,7 +139,7 @@ static class ReloadDecisionTests {
         Assert(w.Session.ReloadRequirement.Contains("Undo history couldn't be recovered"), "Save does not claim to repair native history");
     }
     static void ReloadPreservesSaveFailureDetails() {
-        var w = new World(); var reloads = 0;
+        var w = new EditSessionWorld(); var reloads = 0;
         var message = w.Session.Reload(ReloadChoice.Save, () => false,
             () => { throw new IOException("completed writes: scene patch file; outstanding: map data", new IOException("disk cause")); }, () => reloads++);
         Assert(reloads == 0 && message.Contains("completed writes: scene patch file") && message.Contains("outstanding: map data"),

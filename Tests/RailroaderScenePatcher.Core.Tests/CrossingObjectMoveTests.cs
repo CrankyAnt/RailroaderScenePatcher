@@ -23,12 +23,10 @@ static class CrossingObjectMoveTests {
     const string Scene = "BushnellWhittier";
     const string AlarkaPath = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)", OldRiverPath = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
     const string Nw = "Sign-Crossing0 (1)", Se = "Sign-Crossing0 (2)";
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Crossing object moves: " + message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90);
     // Where Alarka Jct stands, and where the tests move it.
     static readonly double[] Home = { 1620, 9, 1211 }, Shifted = { 1630, 9, 1216 }, AtNewSiding = { 5200, 14, 5900 };
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static double[] Plus(IReadOnlyList<double> a, IReadOnlyList<double> b) => new[] { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
     static double[] Minus(IReadOnlyList<double> a, IReadOnlyList<double> b) => new[] { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
@@ -260,7 +258,6 @@ static class CrossingObjectMoveTests {
     static TargetIdentity CrossingId(string path = AlarkaPath, string padMarkerId = null) => CrossingObjectScene.Identity(Scene, path, padMarkerId);
     static TargetIdentity CrossbuckId(string crossing, string name, string padMarkerId = null) => new TargetIdentity(Scene, crossing + "/" + name, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId);
     static TargetIdentity PostId(string crossing, string name) => new TargetIdentity(Scene, crossing + "/" + name + "/Post", ChildObjects.ComponentType, ChildObjects.Structure);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Placed(double[] position, double[] rotation) =>
         ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}";
     static string MoveCrossing(string id, double[] position, double[] rotation = null, string path = AlarkaPath, string padMarkerId = null, string extra = "") =>
@@ -345,7 +342,7 @@ static class CrossingObjectMoveTests {
         var crossbucks = Doc(MoveCrossbuck("move-crossbuck", Nw, held)); var crossings = Doc(MoveCrossing("move-crossing", Shifted, Quarter));
         string Loaded(params (string id, string text)[] mods) {
             var f = new Fixture();
-            var runtime = new PatchRuntime(f.Engine, new Diagnostics(), "0.5.0", "test");
+            var runtime = new PatchRuntime(f.Engine, new TestDiagnostics(), "0.5.0", "test");
             runtime.ApplyLoaded(mods.Select(m => new LoadedMod(new PatchSource(m.id, m.id, "1.0.0"), m.text, new[] { "crankyant/scene-patcher" })).ToArray(), null);
             return Final(f);
         }
@@ -353,7 +350,6 @@ static class CrossingObjectMoveTests {
         Assert(first == second && first == finals[0], "A crossbuck and its crossing in two mods reach the same placements in either load order: " + first + " / " + second);
         Assert(first.Contains(Nw + "=1641,9,1226"), "The crossbuck stands at its own placement relative to the moved crossing: " + first);
     }
-    sealed class Diagnostics : IPatchDiagnostics { public void Warning(PatchFailure failure) { } }
 
     static void RemovalReturnsACrossbuckToItsPlaceInTheMovedCrossing() {
         var f = new Fixture(); f.Remember(); var session = f.Session(out _, out var editor);

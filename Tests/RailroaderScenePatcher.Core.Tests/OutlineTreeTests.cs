@@ -12,7 +12,6 @@ using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState
 // both views: the same levels in every folder, every list in order, one node per place and no place below another,
 // each group with its parts, each crossing as one node, and the sign containers without a row.
 static class OutlineTreeTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Outline tree: " + message); }
 
     static IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
     static string Shape(IEnumerable<OutlineNode> nodes) => String.Join(" ", nodes.Select(n => n.Label + (n.Children.Count == 0 ? "" : "{" + Shape(n.Children) + "}")));

@@ -14,12 +14,10 @@ static class GroupActivityTests {
     const string SignPath = "World/Large Scenery/Alarka Signs/Speed Sign", OtherPath = "World/Large Scenery/Alarka Signs/Yard Limit";
     static readonly TargetIdentity Sign = new TargetIdentity("BushnellWhittier", SignPath, "Track.TrackMarker", TrackMarkerScene.Structure);
     static readonly TargetIdentity Other = new TargetIdentity("BushnellWhittier", OtherPath, "Track.TrackMarker", TrackMarkerScene.Structure);
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Target(string path = SignPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}";
     static string Item(string id, string content, string path = SignPath) => "\"" + id + "\":{" + Target(path) + "," + content + ",\"dependsOn\":[]}";
     const string ToExtension = "\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"a\",\"distance\":5}}";
     const string Moved = "\"placement\":{\"mode\":\"fixed\",\"position\":[1030,1,2],\"rotation\":[0,0,0,1]}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, TrackMarkerScene scene) Setup() {
         var world = new FakeMarkerWorld();
         var sign = new FakeMarker { Id = "Mwp1", Segment = "S9sc", End = "a", Distance = 120 };

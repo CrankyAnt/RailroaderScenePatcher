@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Runtime;
 static class CrossingJoinTests {
     const string CrossingPath = "World/Crossings/Bryson Everett", OtherPath = "World/Crossings/Whittier";
     const string Pack = "author/pack";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string N(double value) => value.ToString(CultureInfo.InvariantCulture);
     static string Target(string path = CrossingPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}";
     static string Loc(string segment, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"a\",\"distance\":" + N(distance) + "}";
@@ -20,19 +19,17 @@ static class CrossingJoinTests {
     // Approach A 308-550, island 292-308 and approach B 292-50 on one segment.
     static string Tracks(string key, string segment) => "\"" + key + "\":{\"approachA\":" + Range(segment, 308, 550) + ",\"island\":" + Range(segment, 292, 308) + ",\"approachB\":" + Range(segment, 292, 50) + "}";
     static string Modification(string id, string relationships, string path = CrossingPath) => "\"" + id + "\":{" + Target(path) + ",\"relationships\":{" + relationships + "},\"dependsOn\":[]}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static readonly string Reroute = Modification("reroute", "\"crossingCoverage\":{\"circuits\":{" + Tracks("Pipr", "Snew") + "}}");
     static readonly string Siding = Modification("siding", "\"crossingCoverage\":{\"additions\":{" + Tracks("siding", "Sspur") + "}}");
     static readonly string File = Doc(Reroute + "," + Siding);
     static readonly string[] NativeSpanIds = { "Pcyi", "Pipr", "Pws9", "Pdlh", "P6id", "P1db", "Qa", "Qi", "Qb" };
-    sealed class Rows : IPatchDiagnostics { public readonly List<PatchFailure> Failures = new List<PatchFailure>(); public void Warning(PatchFailure failure) => Failures.Add(failure); }
 
     // Each peer has its own crossings, track graph and patcher state.
     sealed class World {
         public readonly FakeCrossingWorld Coverage = new FakeCrossingWorld();
         public FakeCrossing Crossing, Other;
         public readonly LocalPeer Local;
-        public readonly Rows Diagnostics = new Rows();
+        public readonly TestDiagnostics Diagnostics = new TestDiagnostics();
         PatchRuntime runtime;
         public int Scenes;
         public World() {

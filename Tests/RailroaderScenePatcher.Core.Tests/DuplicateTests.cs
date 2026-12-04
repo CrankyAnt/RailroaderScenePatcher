@@ -15,7 +15,6 @@ using RailroaderScenePatcher.Core.Scene;
 // screen point and whether a window is under the pointer. The adapter fake gives the left clicks on the world and the
 // map point under a screen point.
 static class DuplicateTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Duplicate: " + message); }
     // One recorded frame: Button is 0 for left, 1 for right, 2 for middle and -1 for none.
     sealed class Frame { public int Button = -1; public double X, Y; public bool OverWindow; }
     // The adapter over recorded input: only a left click that is on no window is a world click, and only a screen point
@@ -280,7 +279,6 @@ static class DuplicateTests {
         Assert(window.State.Step == DuplicateStep.Blank && !String.IsNullOrEmpty(window.State.Message) && window.Modifications == 0 && window.World.ModObject == null, "The blank window shows the reason: " + window.State.Message);
     }
 
-    static bool Near(double[] a, double[] b) => a != null && b != null && a.Length == b.Length && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d < 0.001);
 
     // While Place is active, the ghost of the source stands at the map point under the pointer and follows it. Over a
     // window, or where no ground is, it is hidden. Before Place there is no ghost.

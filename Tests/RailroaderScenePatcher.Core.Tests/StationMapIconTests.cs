@@ -15,7 +15,6 @@ using RailroaderScenePatcher.Core.Scene;
 // physical placement and Enabled. Controlled hierarchies follow the Railroader 0.6.3 scene: the Station Icons holder
 // holds one object per station with a UI.Map.MapIcon, an image and a box collider; map labels stand beside it.
 static class StationMapIconTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Station map icons: " + message); }
     const string SceneName = "level4", IconsPath = StationMapIconRules.IconsPath, Bryson = IconsPath + "/Bryson", Cochran = IconsPath + "/Cochran", Whittier = IconsPath + "/Whittier";
     static Node Icon(string name) => new Node(name, new Node("Text").With("TMPro.TextMeshProUGUI")).With(StationMapIconRules.Component, "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family();
     internal static Node World() => new Node("World",
@@ -210,13 +209,6 @@ static class StationMapIconTests {
         Assert(StationMapIconRules.WorldIcon(CameraAt(1000, 80, 600)(f.At(f.BrysonIcon)), View, 1) == null, "An icon behind the camera is not drawn");
     }
 
-    // The pointer while a duplicated station map icon is placed: over the world at (1280, 900), where the ground's map
-    // point is (1600, 75, 900).
-    sealed class GroundPointer : IPlacingPointer {
-        public double[] Pointer => new[] { 1280.0, 900 };
-        public double[] WorldClick => null;
-        public double[] MapPoint(double[] screen) => new[] { 1600.0, 75, 900 };
-    }
     // While a duplicated station map icon is being placed, the map's icon is the ghost: it stands centred on the
     // ground under the pointer and moves with it. The ghost of a scene object is its meshes, never a map icon.
     static void TheMapIconIsTheGhostWhilePlacing() {
@@ -225,7 +217,7 @@ static class StationMapIconTests {
         duplicate.Begin(Observed(f, f.BrysonIcon, Bryson));
         Assert(DuplicateState.Reason(duplicate.Source, new string[0]) == null, "A station map icon can be duplicated");
         duplicate.Place();
-        Assert(duplicate.Tick(new GroundPointer(), (from, placement) => throw new InvalidOperationException("nothing is clicked")) == null, "Moving the pointer places nothing");
+        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1600.0, 75, 900 }, pointer: new[] { 1280.0, 900 }), (from, placement) => throw new InvalidOperationException("nothing is clicked")) == null, "Moving the pointer places nothing");
         Assert(StationMapIconRules.ShowsMapIcon(duplicate.Source) && duplicate.Ghost != null, "The ghost of a duplicated station map icon is the map's icon");
         var ghost = StationMapIconRules.WorldIcon(CameraAt(1600, 75, 800)(duplicate.Ghost), View, 1);
         Assert(At(ghost, 1260, 700, 1300, 740), "The map's icon stands centred on the ground under the pointer: " + Show(ghost));
@@ -250,12 +242,10 @@ static class StationMapIconTests {
         public string Where() => "bryson=" + N(At(BrysonIcon)) + " active=" + BrysonIcon.Active + " registered=" + World.Registered.Contains(BrysonIcon) + "; cochran=" + N(At(CochranIcon)) + " active=" + CochranIcon.Active;
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, double[] position = null, bool? active = null, string structure = StationMapIconRules.Structure) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + StationMapIconRules.Component + "\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity Id(string path) => new TargetIdentity(SceneName, path, StationMapIconRules.Component, StationMapIconRules.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, BrysonAuthored = { 1000, 80, 400 }, CochranAuthored = { -200, 80, 1200 }, BrysonTarget = { 1250, 80, 460 }, CochranTarget = { -150, 80, 1320 };
 

@@ -116,12 +116,10 @@ static class CrossingPadTests {
     const string PadPath = "World/Roads Wilmot/Crossing Unprotected/Crossing Pad", RearPath = "World/Roads Wilmot/Crossing Unprotected/Crossing Pad (1)";
     // Baseline pad, as the Boot05 trial recorded it: Sj7c end A at 185.9477; a one-metre rebind moves it along the same segment.
     const string Baseline = "Sj7c|a|185.9477@1020", Rebound = "Sj7c|a|186.9477@1020";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Target(string path = PadPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"crossing-pad-v1\"}";
     static string Binding(string id, string marker, string path = PadPath, string deps = "[]", string extra = "") =>
         "\"" + id + "\":{" + Target(path) + ",\"relationships\":{\"trackMarker\":" + marker + "}" + extra + ",\"dependsOn\":" + deps + "}";
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakePadWorld world, FakeMarker pad, FakeMarker rear, CrossingPadScene scene) Setup() {
         var world = new FakePadWorld();
         world.Segments["Sj7c"] = new List<double> { 400 };

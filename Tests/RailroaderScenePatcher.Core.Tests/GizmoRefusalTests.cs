@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Scene;
 // Defects from the owner rerun O.01 (build c35e6b5): gizmo moves refused as a changed target after the gesture's own
 // restoration, and a changed-target refusal that does not say what changed.
 static class GizmoRefusalTests {
-    static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
     const string StationPath = "World/Large Scenery/Hemingway/Hemingway flagstopstation";
     static readonly TargetIdentity Station = new TargetIdentity("BushnellWhittier", StationPath, "Track.TrackMarker", TrackMarkerScene.Structure);
     sealed class Marker {

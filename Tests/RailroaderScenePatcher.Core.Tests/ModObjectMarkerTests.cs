@@ -17,7 +17,6 @@ using RailroaderScenePatcher.Core.Scene;
 // the mod object's marker ID afterwards. The sources are the Speed Sign at Alarka and milepost T-47 of the base map
 // fixture; a fake lookup stands for the game's.
 static class ModObjectMarkerTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Mod object markers: " + message); }
     const string Scene = "BushnellWhittier", SignPath = "World/Large Scenery/Alarka Signs/Speed Sign", PostPath = "World/Mile Posts/T-47";
     const string MarkerComponent = "Track.TrackMarker", PostComponent = "Helpers.MilePost";
     // The ids the test generator draws: ten times the same letter, A first, then B, then C.

@@ -20,7 +20,6 @@ class FakeDetectionTrack : IDetectionTrack {
     public bool HasRoute(TrackLocation lower, TrackLocation upper) => !NoRoutes.Contains(Key(lower, upper));
 }
 static class DetectionCheckTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static TrackLocation At(string segment, string end, double distance) => new TrackLocation(segment, end, distance);
     // One track: S1 100 m, S2 200 m and S3 100 m long.
     static FakeDetectionTrack Track() => new FakeDetectionTrack().Segment("S1", 100).Segment("S2", 200).Segment("S3", 100);

@@ -7,7 +7,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 // The debug summary of the scene object rule's verdicts that one load attempt writes.
 static class SceneObjectCheckTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
 
     internal static void Run() {
         SummaryPerLoad();

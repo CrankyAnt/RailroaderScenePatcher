@@ -5,7 +5,6 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 
 static class PadBindingWindowTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Pad binding window: " + message); }
     internal static void Run() {
         TheWorldMarksTheEndsWhileABindingFieldIsEdited();
         TheDistanceGizmoStandsOnlyOnAnEditablePadsConnectionsTab();

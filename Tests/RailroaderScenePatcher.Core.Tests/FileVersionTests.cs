@@ -9,37 +9,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class FileVersionTests {
-    sealed class MemoryFiles : IModFiles {
-        public readonly Dictionary<string, byte[]> Data = new Dictionary<string, byte[]>();
-        public Action<string> AfterWrite;
-        public Action<string> BeforeRead;
-        public int BackupReads;
-        public bool Exists(string path) => Data.ContainsKey(path);
-        public byte[] Read(string path) { BeforeRead?.Invoke(path); return Data[path].ToArray(); }
-        public void Write(string path, byte[] bytes) { Data[path] = bytes.ToArray(); AfterWrite?.Invoke(path); }
-        public void Replace(string source, string destination) { Data[destination] = Data[source]; Data.Remove(source); }
-        public void Move(string source, string destination) => Replace(source, destination);
-        public void Delete(string path) { Data.Remove(path); }
-        public void CreateDirectory(string path) { }
-    }
-    sealed class AccountedHistory : NativeMapEditor, INativeHistoryActions { }
-    sealed class BackupStore : IStorage, IVersionBackupStorage {
-        public string Patch, Backup;
-        public Action BeforeBackup;
-        public string ReadScenePatchFile() => Patch;
-        public void WriteScenePatchFile(string text) { Patch = text; }
-        public void DeleteScenePatchFile() { Patch = null; }
-        public string ReadModInfo() => "{\"dependencies\":{\"required\":[]}}";
-        public void WriteModInfo(string text) { }
-        public string ReserveVersionBackup() => "Data/scene-patches.json.backup-test";
-        public string RelativeVersionBackup(string path) => path;
-        public string VersionFingerprint() => Patch;
-        public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
-        public string BackupScenePatchFile(string path) { BeforeBackup?.Invoke(); Backup = Patch; return path; }
-        public void RemoveVersionBackupIfUnchanged(string path) { Backup = null; }
-        public bool MatchesPatchBackup(string path) => Backup != null && Backup == Patch;
-        public bool VersionBackupExists(string path) => Backup != null;
-    }
     public static void Run() {
         RestoredFileDropsTheRepairDiagnosis();
         PollDetectsInvalidUtf8AndDeletedBackup();
@@ -65,7 +34,7 @@ static class FileVersionTests {
         var scene = new Scene();
         var box = new Box { Position = new[] { 0.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         scene.Objects["p"] = new List<object> { box };
-        var history = new AccountedHistory();
+        var history = new ActionMapEditor();
         store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
         session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
         var target = new TargetIdentity("s", "p", "c");

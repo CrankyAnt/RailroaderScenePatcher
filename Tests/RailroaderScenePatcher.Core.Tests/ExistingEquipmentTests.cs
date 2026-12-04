@@ -17,7 +17,6 @@ using RailroaderScenePatcher.Core.Scene;
 // bell the controller creates. Placement, rotation and Enabled, culling, refusal, restoration, history, save and reload.
 static class ExistingEquipmentTests {
     const string SceneName = "BushnellWhittier-MapManager", Crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 };
     static string Mod(string id, string path, string component, string structure, double[] position = null, double[] rotation = null, bool? active = null) =>
@@ -29,7 +28,6 @@ static class ExistingEquipmentTests {
         Mod(id, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure, position, rotation, active);
     static string Bell(string id, double[] position = null, double[] rotation = null, bool? active = null) =>
         Mod(id, BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure, position, rotation, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity MastId(string path = Mast1Path) => new TargetIdentity(SceneName, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
     static readonly TargetIdentity BellId = new TargetIdentity(SceneName, BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure);
     static readonly double[] Near1 = { 1090, 10, 26 }, Far = { 1400, 10, 20 }, Quarter = Turn.Yaw(90);
@@ -89,7 +87,6 @@ static class ExistingEquipmentTests {
         public override bool Present(object handle) => true;
         public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
     }
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static string Where(Fixture f) => String.Join("; ", f.Controller.Parts.Select(p => p.Id + "=" + N(f.MapOf(p).Position.Select(v => Math.Round(v, 3)))));
     static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store store = null) {
@@ -135,7 +132,7 @@ static class ExistingEquipmentTests {
         duplicate.Place();
         Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) =>
             session.PlaceModObject(source.Identity, at, mastController: controller);
-        Assert(duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt) == null
+        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (source, at) => Place(source, at, null), session.MastControllersAt) == null
             && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0,
             "An equally near pair waits for an explicit choice despite the observed terrain-hit scatter");
         var chosen = duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath);
@@ -144,16 +141,10 @@ static class ExistingEquipmentTests {
         Assert(duplicate.ConfirmMast(Place) == null && world.Copies.Count == 0, "Place checks that the selected controller is still among the nearest");
         world.Other.Position[0] -= 350;
         duplicate.Place();
-        duplicate.Tick(new TiedMastClick(), (source, at) => Place(source, at, null), session.MastControllersAt);
+        duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (source, at) => Place(source, at, null), session.MastControllersAt);
         duplicate.SelectMastController(duplicate.MastChoices.Single(identity => identity.Path == MastCopyWorld.OtherPath));
         Assert(duplicate.ConfirmMast(Place) != null && world.Copies.Single().Value.Group == world.Other,
             "Place uses the selected controller at the original click");
-    }
-
-    sealed class TiedMastClick : IPlacingPointer {
-        public double[] Pointer => new double[2];
-        public double[] WorldClick => Pointer;
-        public double[] MapPoint(double[] screen) => new double[] { 1310.00146, 10, 20 };
     }
 
     static void MastDuplicateUsesNearestControllerAtTheLimit() {

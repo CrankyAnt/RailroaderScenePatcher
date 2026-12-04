@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Scene;
 // follow the Railroader 0.6.3 scene: the log pond's root holds its water mesh (a LakePolygon with a mesh renderer) and
 // its logs (a Scenery.LogPond without a renderer of its own); a Fontana lake is one water mesh with a renderer culler.
 static class LakeSurfaceTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Lake surfaces: " + message); }
     const string LogPond = "World/Large Scenery/Whittier/Whittier Log Pond", Water = LogPond + "/Whittier Saw Mill Log Pond", Logs = LogPond + "/LogPond",
         Fontana1 = "World/Rivers/Fontana Lake (1)", Fontana2 = "World/Rivers/Fontana Lake (2)";
     const string Lake = "LakePolygon", Renderer = "UnityEngine.MeshRenderer", Culler = "Helpers.Culling.RendererCuller";
@@ -174,13 +173,11 @@ static class LakeSurfaceTests {
         public string Where() => "pond=" + N(At(Pond)) + "; water=" + N(At(WaterMesh)) + "; logs=" + N(At(LogsPart)) + "; fontana=" + N(At(Fontana)) + "; culls=" + (Culls() == null ? "none" : N(Culls()));
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string GroupMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, PondTarget = { 1350, 10, 60 }, FontanaTarget = { 700, 5, 420 }, LogsTarget = { 1300, 7, -800 };

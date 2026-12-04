@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // file changes; for a construction controller, a saved segment id the track does not hold while every id of the last
 // setting that passes the engine's check is on the track.
 static class DeferredRestoreTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Deferred restore: " + message); }
     const string SceneName = "BushnellWhittier-MapManager", Bryson = "World/Large Scenery/Bryson/Bridge 1", Ela = "World/Large Scenery/Ela/Ela Bridge Scenery";
     static readonly string[] Maps = { "map", "layer" };
     static readonly string[] Components = { SceneObjects.ComponentType, ConstructionSceneryScene.ComponentType };

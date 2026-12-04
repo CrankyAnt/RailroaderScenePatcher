@@ -22,7 +22,6 @@ class TrackScene : Scene, ITrackPoseScene {
     public TrackLocation TrackAt(double[] position) => null;
 }
 static class TrackFollowingTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static readonly double S = Math.Sqrt(0.5);
     // Rotation of 90 degrees about the vertical axis: the track's forward axis turns from +z to +x and its +x offset to -z.
     static readonly double[] Quarter = { 0, S, 0, S };
@@ -31,7 +30,6 @@ static class TrackFollowingTests {
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"trackFollowing\",\"track\":" + track +
         ",\"offset\":" + offset + ",\"rotation\":" + rotation + "}" + extra + ",\"dependsOn\":[]}";
     const string SegmentTrack = "{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}", NodeTrack = "{\"node\":\"N1\"}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static (TrackScene scene, Box box) Setup() {
         var scene = new TrackScene(); var box = new Box { Position = new[] { 5.0, 6, 7 }, Rotation = new[] { 0.0, 0, 0, 1 } };
         scene.Objects["p"] = new List<object> { box };

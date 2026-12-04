@@ -6,9 +6,8 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class NativeDirtyTests {
-    sealed class History : NativeMapEditor, INativeHistoryActions { }
     public static void Run() {
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
         var dirty = new NativeDirtyTracker(history, 0, false, 0);
@@ -35,7 +34,7 @@ static class NativeDirtyTests {
     static void DiscardedHistoryDuringNativeTransition() {
         var scene = new Scene();
         scene.Objects["p"] = new System.Collections.Generic.List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
-        var history = new History(); var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
+        var history = new ActionMapEditor(); var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
         var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
         var dirty = new NativeDirtyTracker(history, 0, false, 0);
         history.HistoryStarted = dirty.BeginHistoryExecution;
@@ -53,7 +52,7 @@ static class NativeDirtyTests {
         if (session.IsDirty(dirty.Observe(history.ChangeCount, false))) throw new Exception("Discarded Redo does not dirty the title when the history notice reads outstanding work during replay");
     }
     static void DeferredAlignmentFollowsSuccessfulHistory() {
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
         session.BeginHistoryExecution();
@@ -65,7 +64,7 @@ static class NativeDirtyTests {
         if (!session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Native history divergence after alignment is outstanding");
     }
     static void FailedHistoryKeepsNativeWorkOutstanding() {
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
         session.BeginHistoryExecution();
@@ -76,7 +75,7 @@ static class NativeDirtyTests {
             throw new Exception("Failed history remains unrecovered despite pending alignment");
     }
     static void InitiallyDirtyClearsOnUndoToNativeCleanCount() {
-        var history = new History();
+        var history = new ActionMapEditor();
         history.NativeEdit(1);
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
@@ -87,14 +86,14 @@ static class NativeDirtyTests {
         history.Redo();
         if (!session.Outstanding(Observe(session, dirty, history)).Contains(PatchEditingSession.NativeData)) throw new Exception("Redo of pre-existing native work remains outstanding");
     }
-    static bool Observe(PatchEditingSession session, NativeDirtyTracker dirty, History history) {
+    static bool Observe(PatchEditingSession session, NativeDirtyTracker dirty, ActionMapEditor history) {
         var pending = dirty.InitialDirtyPending;
         var result = dirty.Observe(history.ChangeCount, false);
         if (pending && !dirty.InitialDirtyPending) session.AlignNativeCleanHistory();
         return result;
     }
     static void InitiallyDirtyDoesNotClearUnexplainedChange() {
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
         history.NativeEdit(1);
@@ -111,7 +110,7 @@ static class NativeDirtyTests {
     static void PatchOnlyHistoryDoesNotDirtyNativeData() {
         var scene = new Scene();
         scene.Objects["p"] = new System.Collections.Generic.List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), history, new Store());
         history.Session = session;
         var dirty = new NativeDirtyTracker(history, 0, false, 0);
@@ -133,7 +132,7 @@ static class NativeDirtyTests {
     static void CoalescedNativeAndPatchChangesRemainDirty() {
         var scene = new Scene();
         scene.Objects["p"] = new System.Collections.Generic.List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), history, new Store());
         history.Session = session;
         var dirty = new NativeDirtyTracker(history, 0, false, 0);
@@ -147,7 +146,7 @@ static class NativeDirtyTests {
         if (!dirty.Observe(history.ChangeCount, false)) throw new Exception("Native edit remains outstanding when patch Undo cancels its count change");
     }
     static void GroupedNativeUndoReturnsToSavedState() {
-        var history = new History();
+        var history = new ActionMapEditor();
         var session = new PatchEditingSession(new PatchEngine(new Scene()), history, new Store());
         history.Session = session;
         var dirty = new NativeDirtyTracker(history, 0, false, 0);
@@ -159,7 +158,7 @@ static class NativeDirtyTests {
     static void PruningHistoryDoesNotLatchPatchOnlyWork() {
         var scene = new Scene();
         scene.Objects["p"] = new System.Collections.Generic.List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
-        var history = new History { MaxLevels = 2 };
+        var history = new ActionMapEditor { MaxLevels = 2 };
         var session = new PatchEditingSession(new PatchEngine(scene), history, new Store());
         history.Session = session;
         history.NativeEdit(1); history.NativeEdit(2);

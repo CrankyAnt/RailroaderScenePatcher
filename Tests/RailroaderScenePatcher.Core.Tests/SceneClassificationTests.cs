@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 // The generic rules that decide category, kind and place, checked against every listed object of the base map and
 // against objects the base map does not have.
 static class SceneClassificationTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Scene classification: " + message); }
 
     public static void Run() {
         ClassificationFollowsCharacteristics();

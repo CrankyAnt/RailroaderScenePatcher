@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Scene;
 // mirrors the base game's: an active setup ewh-steam with car placements, an inactive setup, and markers that no setup
 // holds.
 static class StarterPlacementTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 
     sealed class Marker { public string Name; public override string ToString() => Name; }
     static readonly Marker Wreck = new Marker { Name = "starter-ewh-wreck" }, Shed = new Marker { Name = "starter-ewh-shed1" },

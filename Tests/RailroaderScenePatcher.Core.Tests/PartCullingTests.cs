@@ -17,7 +17,6 @@ using Fixture = ChildObjectTests.Fixture;
 // culler through See, and an own sphere through Show.
 static class PartCullingTests {
     const string SceneName = "BushnellWhittier-MapManager", Mill = "World/Large Scenery/Whittier/Whittier Saw Mill";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 };
     static string Mod(string id, string path, string structure, double[] position, bool? active) =>
@@ -25,10 +24,8 @@ static class PartCullingTests {
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(position) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string Part(string id, string name, double[] position = null, bool? active = null) => Mod(id, Mill + "/" + name, ChildObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity PartId(string name) => new TargetIdentity(SceneName, Mill + "/" + name, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly TargetIdentity GroupId = new TargetIdentity(SceneName, Mill, SceneObjects.ComponentType, SceneObjects.Structure);
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f) {
         var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;

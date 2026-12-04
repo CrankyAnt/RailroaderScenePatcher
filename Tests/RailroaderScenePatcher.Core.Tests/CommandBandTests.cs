@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class CommandBandTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     internal static void Run() {
         CommandsAreDisabledOnlyForTheirOwnReason();
         OwnSaveKeepsTheDefinitionsCurrent();

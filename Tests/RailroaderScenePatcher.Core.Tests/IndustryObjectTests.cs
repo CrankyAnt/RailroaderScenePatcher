@@ -14,7 +14,6 @@ using RailroaderScenePatcher.Core.Scene;
 // Connelly join the Scene object and Child object families with their piles as parts, and the Object tab says what moving a pile
 // or a decorative industry building leaves unchanged. Controlled hierarchies follow the Railroader 0.6.3 scene.
 static class IndustryObjectTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Industry objects: " + message); }
     const string Andrews = "World/Large Scenery/Andrews/Andrews Snowbird Paper", Sylva = "World/Large Scenery/Sylva/Sylva Paperboard",
         Connelly = "World/Large Scenery/Whittier/Connelly", LogPond = "World/Large Scenery/Whittier/Whittier Log Pond";
     const string Synchronizer = "Scenery.BulkIndustryStorageSynchronizer";
@@ -114,13 +113,11 @@ static class IndustryObjectTests {
         public string Where() => String.Join("; ", Group.Parts.Select(p => p.Id + "=" + N(At(p))));
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string PileMod(string id, string name, double[] position = null, bool? active = null) => Mod(id, Connelly + "/" + name, ChildObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity PileId(string name) => new TargetIdentity(SceneName, Connelly + "/" + name, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly TargetIdentity DisplayId = new TargetIdentity(SceneName, Connelly, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, PileTarget = { 1080, 10, 60 }, DisplayTarget = { 1150, 10, 20 };

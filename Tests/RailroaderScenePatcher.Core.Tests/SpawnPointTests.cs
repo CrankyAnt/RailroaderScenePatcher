@@ -34,11 +34,9 @@ class FakeSpawnWorld : FakeTargetWorld<ObjectState> {
 static class SpawnPointTests {
     const string Alarka = "World/POIs/Alarka";
     static readonly TargetIdentity AlarkaId = new TargetIdentity("level4", Alarka, SpawnPoints.Component, SpawnPoints.Structure);
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Spawn(string id, double x = 5210, string path = Alarka, string extra = "", bool placement = true) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + path + "\",\"component\":\"Character.SpawnPoint\",\"structure\":\"spawn-point-v1\"}" +
         (placement ? ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",650,-3100],\"rotation\":[0,0.707107,0,0.707107]}" : "") + extra + ",\"dependsOn\":[]}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakeSpawnWorld world, FakeSpawn spawn, SpawnPointScene scene) Setup() {
         var world = new FakeSpawnWorld(); var spawn = new FakeSpawn();
         world.Objects[Alarka] = new List<object> { spawn };
@@ -114,7 +112,7 @@ static class SpawnPointTests {
     static void TargetResolutionIsExact() {
         var (world, spawn, scene) = Setup();
         var engine = new PatchEngine(scene);
-        Assert(!engine.Apply(Doc(Spawn("other-map"), "other")).Outcomes.Any() && world.Mutations == 0, "A scene patch file for another map touches nothing");
+        Assert(!engine.Apply(DocFor("other", Spawn("other-map"))).Outcomes.Any() && world.Mutations == 0, "A scene patch file for another map touches nothing");
         Assert(!engine.Apply(Doc(Spawn("missing", path: "World/POIs/Nowhere"))).Outcomes["missing"].Applied && world.Mutations == 0, "A path without a spawn point resolves to nothing");
         world.Objects["World/POIs/Twin"] = new List<object> { new FakeSpawn(), new FakeSpawn() };
         Assert(!engine.Apply(Doc(Spawn("twin", path: "World/POIs/Twin"))).Outcomes["twin"].Applied && world.Mutations == 0, "An ambiguous spawn point identity fails");

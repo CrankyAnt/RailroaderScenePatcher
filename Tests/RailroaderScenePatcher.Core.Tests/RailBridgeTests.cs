@@ -18,7 +18,6 @@ using RailroaderScenePatcher.Core.Scene;
 // culler and its construction controller above Abutments and Steel. Plate Girder Bridge has a box collider, five panels
 // and two end sections.
 static class RailBridgeTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Rail bridges: " + message); }
     const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge";
     internal const string Girder = Large + "Plate Girder Bridge";
     const string Controller = "Game.Mow.TrackConstructionScenery", RendererCuller = "Helpers.Culling.RendererCuller", SimpleCuller = "Helpers.SimpleCuller";
@@ -218,14 +217,12 @@ static class RailBridgeTests {
         public string Where() => "bridge=" + N(At(Bridge1)) + "; steel=" + N(At(Steel)) + "; beam=" + N(At(Beam)) + "; plate=" + N(At(Plate)) + "; culls=" + (Culls() == null ? "none" : N(Culls())) + "; colliders follow=" + CollidersFollow();
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string GroupMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
     static string PartMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, BridgeTarget = { 3500, 540, 4400 }, PlateTarget = { 5200, 529, 5700 }, BeamTarget = { 3560, 539, 4440 };

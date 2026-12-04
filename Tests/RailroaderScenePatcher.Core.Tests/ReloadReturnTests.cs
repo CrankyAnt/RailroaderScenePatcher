@@ -21,7 +21,6 @@ static class ReloadReturnTests {
         public void Dispose() { context.Unload(); }
     }
     static object Read(object value, string property) => value.GetType().GetProperty(property).GetValue(value);
-    static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
     internal static void Run() {
         CapturedLocationSurvivesProductCopyReplacement();
         MapWorldExpiryAndCancellationGuardReturn();

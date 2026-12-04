@@ -13,7 +13,6 @@ using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState
 // The outliner's rows from an inventory: an object with its parts or detection spans beneath it, each crossing as
 // one node, what has no row, what a search and a filter show, the count line and the row tooltip.
 static class OutlinerGroupingTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Outliner grouping: " + message); }
 
     const string SceneName = "scene", Baked = SceneObjectRules.Family, Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer", Signs = Bryson + "Bryson Signs",
         Allen = "World/Roads Sylva/Grade Crossing - Allen", Stenzel = "World/Roads Whittier/Crossing Unprotected - Stenzel";

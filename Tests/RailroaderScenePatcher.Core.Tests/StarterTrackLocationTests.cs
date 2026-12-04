@@ -89,11 +89,9 @@ static class StarterTrackLocationTests {
     static readonly TargetIdentity Wreck = new TargetIdentity("level4", WreckPath, "Track.TrackMarker", StarterPlacementScene.Structure),
         Shed = new TargetIdentity("level4", ShedPath, "Track.TrackMarker", StarterPlacementScene.Structure),
         Hopper = new TargetIdentity("level4", HopperPath, "Track.TrackMarker", StarterPlacementScene.Structure);
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(CultureInfo.InvariantCulture) + "}";
     static string Starter(string id, string path, string track, string setup = "ewh-steam", string extra = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"},\"starterPlacement\":{\"setup\":\"" + setup + "\",\"track\":" + track + "}" + extra + ",\"dependsOn\":[]}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Entry(FakeMarkerWorld world, FakeMarker marker) {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";

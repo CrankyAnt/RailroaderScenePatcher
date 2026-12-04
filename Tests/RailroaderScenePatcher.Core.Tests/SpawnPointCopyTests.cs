@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Scene;
 // every map spawn point and keeps its source's radius; when its original is missing, the first loaded spawn point in
 // the fixed order is its source, never another copy. The spawn points are those of the base map fixture.
 static class SpawnPointCopyTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Spawn point copies: " + message); }
     const string Scene = "level4", Alarka = "World/POIs/Alarka", AlarkaJct = "World/POIs/Alarka Jct", Rhodo = "World/POIs/Rhodo", Key = "mod-object-alarka", Mod = "author/pack";
     static readonly string Made = ModObjects.Path(Alarka, Mod, Key);
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtBryson = { 4493, 12, 5415 };
@@ -96,7 +95,6 @@ static class SpawnPointCopyTests {
     static string ModObject(string key, string source, string extra = "", bool build = true) =>
         "\"" + key + "\":{\"target\":" + Target(ModObjects.Path(source, Mod, key)) + ",\"source\":" + Target(source).TrimEnd('}') + (build ? ",\"build\":\"v1:1:spawn-point-" + ModObjects.NameOf(source) + "\"" : "") + "}"
         + ",\"placement\":{\"mode\":\"fixed\",\"position\":[4493,12,5415],\"rotation\":[0,0,0,1]}" + extra + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
 
     internal static void Run() {
         DuplicateIsActiveOnASpawnPoint();

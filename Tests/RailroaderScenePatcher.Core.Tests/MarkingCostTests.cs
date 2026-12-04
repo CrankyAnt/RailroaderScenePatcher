@@ -13,7 +13,6 @@ using RailroaderScenePatcher.Core.Scene;
 static class MarkingCostTests {
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     const double Near = .3, Far = 20000;
-    static void Check(bool value, string message) { if (!value) throw new Exception("Marking cost: " + message); }
 
     // A camera at a position looking at a point, in Unity's clip convention for the view.
     static Func<WorldPoint, ClipPoint> LookAt(WorldPoint eye, WorldPoint at, double fov = 60) {

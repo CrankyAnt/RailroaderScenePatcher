@@ -166,7 +166,6 @@ sealed class HeldMaskTerrain : IGroundMaskWorld {
 // Scene object and Child object families, and a move of the object that holds a mask, or of its group, takes the mask's
 // registration along, with the terrain output at the old and the new place tracked to completion.
 static class GroundMaskTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Ground masks: " + message); }
     const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Rhodo/Rhodo Station", Foundation = Station + "/Foundation", Bench = Station + "/Bench";
     static readonly double[] Upright = { 0, 0, 0, 1 }, Authored = { 1100, 10, 20 }, Near = { 1110, 10, 20 }, Far = { 1700, 12, 40 };
     // A station group with a shell, a bench and a foundation part. The mask stands on the root unless onPart.
@@ -200,14 +199,12 @@ static class GroundMaskTests {
         public string Where() => "group " + N(At(Group)) + "; " + String.Join("; ", Terrain.Store.Values.Select(r => "registration " + N(r.Centre) + " axis " + N(r.Axis)));
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Close(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(position) + "],\"rotation\":[" + String.Join(",", (rotation ?? Turn.Yaw(yaw)).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string GroupMod(string id, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) => Mod(id, Station, SceneObjects.Structure, position, active, yaw, rotation);
     static string PartMod(string id, string path, double[] position = null, bool? active = null, double yaw = 0) => Mod(id, path, ChildObjects.Structure, position, active, yaw);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static readonly TargetIdentity StationId = new TargetIdentity(SceneName, Station, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly TargetIdentity FoundationId = new TargetIdentity(SceneName, Foundation, ChildObjects.ComponentType, ChildObjects.Structure);
 

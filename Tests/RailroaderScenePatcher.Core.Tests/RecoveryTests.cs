@@ -13,7 +13,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // Correcting patch data without losing content: runtime reading of unknown content, the format version checked first,
 // diagnostics, confirmed re-reading, backup-protected fresh start and the dependsOn refusals of scene patch editing.
 static class RecoveryTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
     static string Mod(string id, string path, string body, string deps = "[]") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + body + ",\"dependsOn\":" + deps + "}";
     static string Fixed(double x) => "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",2,3],\"rotation\":[0,0,0,1]}";
@@ -21,7 +20,6 @@ static class RecoveryTests {
     static string Info(params string[] required) => "{\"name\":\"Mod\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[" + String.Join(",", required.Select(r => "\"" + r + "\"")) + "]}}";
     const string Patcher = "crankyant/scene-patcher >=0.5.0";
     static Placement At(double x) => new Placement(new[] { x, 2, 3 }, new[] { 0.0, 0, 0, 1 });
-    sealed class Messages : IPatchDiagnostics { public readonly List<PatchFailure> Rows = new List<PatchFailure>(); public void Warning(PatchFailure failure) { Rows.Add(failure); } }
 
     sealed class World {
         public Scene Scene = new Scene(); public Box Box = new Box { Position = new[] { -93.0, 8, 9 }, Rotation = new[] { 0.0, 0, 0, 1 } };
@@ -86,7 +84,7 @@ static class RecoveryTests {
             var before = folder.Bytes;
             var scene = new Scene(); var box = new Box(); var other = new Box { Position = new[] { -50.0, 0, 0 } };
             scene.Objects["p"] = new List<object> { box }; scene.Objects["q"] = new List<object> { other };
-            var messages = new Messages();
+            var messages = new TestDiagnostics();
             var storage = new ModStorage(folder.Root);
             var mod = LoadedMod.Read("author/mod", storage.ReadModInfo(), storage.ReadScenePatchFile());
             var result = new PatchRuntime(new PatchEngine(scene), messages, "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result;
@@ -136,7 +134,7 @@ static class RecoveryTests {
             Assert(scenePatchFile.Diagnostics.Count == 1 && scenePatchFile.Diagnostics[0].Path == "formatVersion", name + ": one diagnostic names formatVersion");
             var scene = new Scene(); var box = new Box(); var other = new Box();
             scene.Objects["p"] = new List<object> { box }; scene.Objects["other"] = new List<object> { other };
-            var messages = new Messages();
+            var messages = new TestDiagnostics();
             var results = new PatchRuntime(new PatchEngine(scene), messages, "0.6.0", "game").ApplyLoaded(new[] {
                 LoadedMod.Read("author/versioned", Info(Patcher), text),
                 LoadedMod.Read("author/current", Info(Patcher), Doc(Mod("move", "other", Fixed(150)))) }, null);

@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // The keyed shape of format version 1: which scene patch files are rejected as a whole and protected from overwrite, and which
 // faults fail only the modification that holds them.
 static class ShapeTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
     const string Head = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":";
     static string Target(string path) => "\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}";

@@ -13,7 +13,6 @@ using RailroaderScenePatcher.Core.Scene;
 static class HelperMarkerTests {
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     const double Near = .3, Far = 20000;
-    static void Check(bool value, string message) { if (!value) throw new Exception("Helper marker: " + message); }
     // A camera at the origin looking along +Z with a 90 degree vertical field, in Unity's clip convention.
     static ClipPoint Camera(WorldPoint p) =>
         new ClipPoint(p.X * View.Height / View.Width, p.Y, (Far + Near) / (Far - Near) * p.Z - 2 * Far * Near / (Far - Near), p.Z);

@@ -84,17 +84,6 @@ static class ReceiptFeedbackTests {
 }
 
 static class ReceiptPriorityTests {
-    sealed class BackupStore : Store, IVersionBackupStorage {
-        string backup;
-        public string ReserveVersionBackup() => "Data/scene-patches.json.backup-test";
-        public string RelativeVersionBackup(string path) => path;
-        public string VersionFingerprint() => Patch;
-        public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
-        public string BackupScenePatchFile(string path) { backup = Patch; return path; }
-        public void RemoveVersionBackupIfUnchanged(string path) { backup = null; }
-        public bool MatchesPatchBackup(string path) => backup == Patch;
-        public bool VersionBackupExists(string path) => backup != null;
-    }
     internal static void Run() {
         if (EditFeedback.Primary(true, true, false) != EditFeedback.PrimaryMessage.Working)
             throw new Exception("Working feedback remains visible after a repair backup");

@@ -133,7 +133,6 @@ static partial class CoverageTests {
     const string CrossingPath = "World/Crossings/Bryson Everett", OtherPath = "World/Crossings/Whittier";
     static readonly TargetIdentity Crossing = new TargetIdentity("BushnellWhittier", CrossingPath, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
     static readonly TargetIdentity Other = new TargetIdentity("BushnellWhittier", OtherPath, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Target(string path = CrossingPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}";
     static string N(double value) => value.ToString(CultureInfo.InvariantCulture);
     static string Loc(string segment, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"a\",\"distance\":" + N(distance) + "}";
@@ -146,7 +145,6 @@ static partial class CoverageTests {
         "\"" + id + "\":{" + Target(path) + ",\"relationships\":{\"crossingCoverage\":{" + (circuits == null ? "" : "\"circuits\":{" + circuits + "}") + (circuits != null && additions != null ? "," : "")
             + (additions == null ? "" : "\"additions\":{" + additions + "}") + "}}" + extra + ",\"dependsOn\":" + deps + "}";
     static string Add(string id, string additions, string path = CrossingPath, string deps = "[]", string extra = "", string circuits = null) => Cover(id, circuits, path, deps, extra, additions);
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static CircuitCoverage Selected(string segment = "Snew") => CircuitCoverage.Tracks(R(segment, 308, 550), R(segment, 292, 308), R(segment, 292, 50));
     static SpanRange R(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
     sealed class Fixture {

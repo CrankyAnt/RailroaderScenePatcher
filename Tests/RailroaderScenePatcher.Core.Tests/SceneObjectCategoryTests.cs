@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Scene;
 // scene objects, which are kept out, and how the outliner nests groups under categories and parts under groups. All from
 // supplied hierarchy and component facts.
 static class SceneObjectCategoryTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Scene objects category: " + message); }
 
     // The Railroader 0.6.3 Large Scenery catalogue, as the ticket records it: scene object below World/Large Scenery,
     // group or scene object below it, kind, category. The rules reach each category without naming these objects.

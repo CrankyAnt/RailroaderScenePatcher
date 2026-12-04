@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Scene;
 // so a move takes the mask's registration along, with the terrain output at the old and the new place tracked to
 // completion. The roads themselves are native map data.
 static class RoadBridgeTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Road bridges: " + message); }
     const string RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask", RendererCuller = "Helpers.Culling.RendererCuller";
     const string GovIsland = "World/Roads Bryson/US19 Gov Island", GovBridge = GovIsland + "/Concrete Road Bridge - 60m";
     // The road bridge roots of the Railroader 0.6.3 scene (level5).
@@ -201,14 +200,12 @@ static class RoadBridgeTests {
             String.Join("; ", Mask.Keys.Where(Terrain.Store.ContainsKey).Select(k => "registration " + N(Terrain.Store[k].Centre) + " axis " + N(Terrain.Store[k].Axis))) + "; control " + N(At(Other));
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Close(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null, double yaw = 0) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(position) + "],\"rotation\":[" + String.Join(",", Turn.Yaw(yaw).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string GroupMod(string id, double[] position = null, bool? active = null, double yaw = 0, string path = GovBridge) => Mod(id, path, SceneObjects.Structure, position, active, yaw);
     static string PartMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static readonly TargetIdentity BridgeId = new TargetIdentity(SceneName, GovBridge, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly TargetIdentity DeckId = new TargetIdentity(SceneName, GovBridge + "/Deck", ChildObjects.ComponentType, ChildObjects.Structure);
 

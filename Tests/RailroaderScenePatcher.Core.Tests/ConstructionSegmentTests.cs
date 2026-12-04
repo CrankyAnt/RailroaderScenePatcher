@@ -18,11 +18,9 @@ using RailroaderScenePatcher.Core.Scene;
 // Bridge 1's segment S-bryson leaves the halves S-bryson-a and S-bryson-b, as GraphEditor.SubdivideSegment does: the old
 // id is gone and both halves have new ids.
 static class ConstructionSegmentTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Construction segments: " + message); }
     const string SceneName = "BushnellWhittier-MapManager", Bryson = "World/Large Scenery/Bryson/Bridge 1", Almond = "World/Large Scenery/Almond Bridge";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static string Target(string path) => "\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Segments(string id, string path, string relationship, string extra = "") => "\"" + id + "\":{" + Target(path) + ",\"relationships\":{\"constructionSegments\":" + relationship + "}" + extra + ",\"dependsOn\":[]}";
     static string Ids(IEnumerable<string> ids) => ids == null ? "none" : String.Join(",", ids);
 

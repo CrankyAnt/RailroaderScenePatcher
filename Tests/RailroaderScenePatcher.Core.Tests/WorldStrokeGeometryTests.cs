@@ -33,7 +33,6 @@ static class WorldStrokeGeometryTests {
     static readonly ScreenPoint[] A = { RecordedPoint(1250.75659,250.2107), RecordedPoint(1472.42126,501.5962), RecordedPoint(1902.41382,989.187439), RecordedPoint(58880.59,65616.69) };
     static readonly ScreenPoint[] B = { RecordedPoint(1472.42126,501.5962), RecordedPoint(1902.41382,989.187439), RecordedPoint(2766.59131,1969.13342), RecordedPoint(126044.719,141783.813) };
     static readonly double[] Radii = { (float)50.74596, (float)101.866295, (float)204.492523, (float)123099.414 };
-    static void Check(bool condition, string message) { if (!condition) throw new Exception("World stroke geometry: " + message); }
     static double Cross(ScreenPoint a, ScreenPoint b, ScreenPoint c) => (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X);
     static double Area(IReadOnlyList<ScreenTriangle> ts) => ts.Sum(t => Math.Abs(Cross(t.A,t.B,t.C))/2);
     static bool InRect(ScreenPoint p, ScreenRect r, double e = 1e-6) => p.X >= r.X-e && p.X <= r.Right+e && p.Y >= r.Y-e && p.Y <= r.Bottom+e;

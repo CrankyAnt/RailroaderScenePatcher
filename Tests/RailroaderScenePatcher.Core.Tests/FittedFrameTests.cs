@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Scene;
 static class FittedFrameTests {
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     const double Near = .3, Far = 20000;
-    static void Check(bool value, string message) { if (!value) throw new Exception("Fitted frame: " + message); }
 
     // A camera at a position looking north (+Z), pitched down by an angle, with a 60 degree vertical field.
     static Func<WorldPoint, ClipPoint> Camera(WorldPoint eye, double pitch) {

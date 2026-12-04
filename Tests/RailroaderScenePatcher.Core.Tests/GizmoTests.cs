@@ -9,7 +9,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class GizmoTests {
-    static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
     static readonly TargetIdentity Target = new TargetIdentity("s", "p", "c");
     static Placement PlacementAt(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.6, 0.0, 0.8 });
     sealed class GizmoScene : Scene, IScene {

@@ -19,7 +19,6 @@ using RailroaderScenePatcher.Core.Scene;
 // Grade Crossing - Bryson Everett of the base map fixture, with its three pads, the Crossing Unprotected (1) at Alarka
 // Jct and the three crossings below Old River Rd.
 static class ModObjectCrossingTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Mod object crossings: " + message); }
     const string Scene = "BushnellWhittier", CrossingPath = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
     const string PadComponent = "Track.TrackMarker";
     const string AlarkaPath = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)", OldRiverPath = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
@@ -465,7 +464,7 @@ static class ModObjectCrossingTests {
         state.Begin(new SceneObservation(pad, PadId(CrossingPath + "/" + PadNames[0]), SceneFamilies.CrossingPad, true,
             pad.Position, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
         state.Place();
-        var placed = state.Tick(new OffTrackClick(),
+        var placed = state.Tick(new FakePlacingPointer(new double[] { 9000, 14, 9000 }, new double[] { 100, 200 }),
             (source, placement) => session.PlaceModObject(source.Identity, placement, null, source.GroupPath, Draws()));
         var crossing = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(new double[] { 5208, 14, 5900 }, Upright), null, null, Draws());
         var setup = session.PlaceModObject(CrossingId(CrossingPath), new Placement(new double[] { 5204, 14, 5900 }, Upright), null, null, Draws());
@@ -474,11 +473,6 @@ static class ModObjectCrossingTests {
         Assert(!crossing.Applied && crossing.Error == reason, "A crossing also needs track for every pad");
         Assert(!setup.Applied && setup.Error == reason, "A grade-crossing setup also needs track for every pad");
         Assert(session.ScenePatchFileText == before && world.Builder.BuiltFrom.Count == 0 && world.Own(world.SourcePad(0)) == "Sjdl|a|10", "Refusal changes neither the patch file nor the scene");
-    }
-    sealed class OffTrackClick : IPlacingPointer {
-        public double[] Pointer => WorldClick;
-        public double[] WorldClick => new double[] { 100, 200 };
-        public double[] MapPoint(double[] screen) => new double[] { 9000, 14, 9000 };
     }
 
     // A crossing without signals is duplicated from its crossing object as one mod object: the copy holds its own

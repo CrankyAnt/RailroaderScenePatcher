@@ -11,21 +11,16 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class DiagnosticTests {
-    sealed class Messages : IPatchDiagnostics {
-        public readonly List<PatchFailure> Rows = new List<PatchFailure>();
-        public void Warning(PatchFailure failure) { Rows.Add(failure); }
-    }
     sealed class Warnings : ICurrentWarnings {
         public readonly List<CurrentWarning> Rows = new List<CurrentWarning>();
         public IEnumerable<CurrentWarning> Current => Rows;
         public void Remove(CurrentWarning row) { Rows.Remove(row); }
     }
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     const string ScenePatchFile = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"move\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"board\"},\"dependsOn\":[],\"active\":false}}}";
     public static void Run() {
         var scene = new Scene(); var box = new Box(); scene.Objects["sign"] = new List<object> { box };
         scene.FailApply = true;
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1", "Example author", "https://example.com/mod");
         runtime.Apply(ScenePatchFile, source);
@@ -159,7 +154,7 @@ static class DiagnosticTests {
         var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "sign", Segment = "S9sc", Distance = 20 };
         world.Objects["sign"] = new List<object> { marker }; world.Relative(marker); world.LoadFollower(marker);
         var capabilities = new SceneCapabilities(() => world.MapIds); capabilities.Add(new TrackMarkerScene(world, Capability.Checked));
-        var messages = new Messages(); var runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
+        var messages = new TestDiagnostics(); var runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         var json = ScenePatchFile.Replace("\"component\":\"board\"", "\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"").Replace("\"active\":false", "\"active\":true");
         var result = runtime.Apply(json, source);
@@ -174,7 +169,7 @@ static class DiagnosticTests {
     static void UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad() {
         var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "sign", Segment = "missing" };
         world.Objects["sign"] = new List<object> { marker };
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         var json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"late-track\",\"end\":\"a\",\"distance\":10}}}}}";
@@ -190,7 +185,7 @@ static class DiagnosticTests {
         scene.FailingTarget = broken;
         var json = JObject.Parse(ScenePatchFile); var entries = (JObject)json["modifications"];
         var second = (JObject)entries["move"].DeepClone(); second["target"]["path"] = "other"; entries["independent"] = second;
-        var messages = new Messages(); var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
+        var messages = new TestDiagnostics(); var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         var result = runtime.Apply(json.ToString(), source);
         Check(!result.Outcomes["move"].Applied && broken.Active && result.Outcomes["independent"].Applied && !independent.Active, "A failed operation restores its object while independent scene patch file work continues");
@@ -199,7 +194,7 @@ static class DiagnosticTests {
     }
     static void ScenePatchFileAndOperationDiagnosticsAreDistinct() {
         var scene = new Scene { Capability = Capability.Incompatible };
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         runtime.Apply(ScenePatchFile, source);
@@ -209,7 +204,7 @@ static class DiagnosticTests {
     }
     static void ExactFallbackRequiresVerifiedRepair() {
         var scene = new Scene(); var box = new Box(); scene.Objects["sign"] = new List<object> { box };
-        var runtime = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.5.0", "game-build");
+        var runtime = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         var warnings = new Warnings();
         var row = new CurrentWarning(new object(), "System", "marker-id", "Sign", "Original invalid binding");
@@ -237,7 +232,7 @@ static class DiagnosticTests {
     static void InvalidDefinitionsAndEditingRecovery() {
         // The target exists and is off, so only the activity check keeps 42, which reads as true, from applying.
         var scene = new Scene(); var sign = new Box { Active = false }; scene.Objects["sign"] = new List<object> { sign };
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");
         runtime.Apply(ScenePatchFile.Replace("\"active\":false", "\"active\":42"), source);
@@ -310,7 +305,7 @@ static class DiagnosticTests {
         var world = new FakeMarkerWorld();
         var marker = new FakeMarker { Id = "sign", Segment = "missing" };
         world.Objects["sign"] = new List<object> { marker }; world.Segments["replacement"] = new List<double> { 100 };
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "2.1");

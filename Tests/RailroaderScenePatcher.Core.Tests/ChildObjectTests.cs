@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Scene;
 // group move and a group gizmo preview, ordering, removal, repeated application, refusal and restoration.
 static class ChildObjectTests {
     const string SceneName = "BushnellWhittier-MapManager", Mill = "World/Large Scenery/Whittier/Whittier Saw Mill";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 };
     static string Mod(string id, string path, string structure, double[] position = null, double[] rotation = null, bool? active = null) =>
@@ -25,7 +24,6 @@ static class ChildObjectTests {
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string Part(string id, string name, double[] position = null, double[] rotation = null, bool? active = null) => Mod(id, Mill + "/" + name, ChildObjects.Structure, position, rotation, active);
     static string Group(string id, double[] position, double[] rotation) => Mod(id, Mill, SceneObjects.Structure, position, rotation);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity PartId(string name) => new TargetIdentity(SceneName, Mill + "/" + name, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly TargetIdentity GroupId = new TargetIdentity(SceneName, Mill, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly double[] JettyTarget = { 1130, 10, 30 }, GroupTarget = { 1110, 10, 20 };
@@ -86,7 +84,6 @@ static class ChildObjectTests {
         public override bool Present(object handle) => true;
         public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
     }
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static double[] Plus(double[] a, double[] b) => a.Zip(b, (x, y) => x + y).ToArray();
     // Where a part stands in map coordinates when it keeps its place relative to the root at rootPosition, rootTurn.
@@ -218,7 +215,7 @@ static class ChildObjectTests {
         var before = f.World.Mutations;
         var json = Doc(Mod("yard", Yard, SceneObjects.Structure, active: false),
             Mod("post-as-part", Post, ChildObjects.Structure, GroupTarget, null), Part("move-jetty", "Jetty", JettyTarget, JettyTurn));
-        var diagnostics = new Diagnostics();
+        var diagnostics = new TestDiagnostics();
         var runtime = new PatchRuntime(f.Engine, diagnostics, "0.5.0", "0.6.3");
         var mod = new LoadedMod(new PatchSource("example/map", "Example Map", "1.0.0", "Example author"), json, null, editTarget: true);
         var result = runtime.ApplyLoaded(new[] { mod }, null).Single().Result;
@@ -296,13 +293,12 @@ static class ChildObjectTests {
     static void GroupAndPartInTwoModsInEitherLoadOrder() {
         var first = new Fixture(); var second = new Fixture();
         var parts = Doc(Part("move-jetty", "Jetty", JettyTarget, JettyTurn)); var groups = Doc(Group("move-mill", GroupTarget, GroupTurn));
-        var runtime = new PatchRuntime(first.Engine, new Diagnostics(), "0.5.0", "test");
+        var runtime = new PatchRuntime(first.Engine, new TestDiagnostics(), "0.5.0", "test");
         runtime.ApplyLoaded(new[] { new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), parts, new[] { "crankyant/scene-patcher" }), new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), groups, new[] { "crankyant/scene-patcher" }) }, null);
-        runtime = new PatchRuntime(second.Engine, new Diagnostics(), "0.5.0", "test");
+        runtime = new PatchRuntime(second.Engine, new TestDiagnostics(), "0.5.0", "test");
         runtime.ApplyLoaded(new[] { new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), groups, new[] { "crankyant/scene-patcher" }), new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), parts, new[] { "crankyant/scene-patcher" }) }, null);
         Assert(Final(first) == Final(second) && Near(first.MapOf(first.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "A part and its group in two mods reach the same placements in either load order: " + Final(first) + " / " + Final(second));
     }
-    sealed class Diagnostics : IPatchDiagnostics { public readonly List<PatchFailure> Failures = new List<PatchFailure>(); public void Warning(PatchFailure failure) => Failures.Add(failure); }
 
     static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store store = null) {
         store = store ?? new Store(); var mapEditor = new NativeMapEditor();
@@ -417,7 +413,7 @@ static class ChildObjectTests {
                 CheckOrder(oneFile);
 
                 var twoFiles = Arrange();
-                var runtime = new PatchRuntime(twoFiles.Engine, new Diagnostics(), "0.5.0", "test");
+                var runtime = new PatchRuntime(twoFiles.Engine, new TestDiagnostics(), "0.5.0", "test");
                 var mods = new[] {
                     new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), Doc(part), new[] { "crankyant/scene-patcher" }),
                     new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), Doc(group), new[] { "crankyant/scene-patcher" })

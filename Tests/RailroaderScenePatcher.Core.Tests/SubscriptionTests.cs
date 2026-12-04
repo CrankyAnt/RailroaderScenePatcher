@@ -14,7 +14,6 @@ class FakeEventSource {
 // Observers across load attempts: a subscription held by the world state stays single when the state is reused,
 // moves to a replaced source exactly once, and ends with the state.
 static class SubscriptionTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Run() {
         SubscriptionMovesToAReplacedSourceExactlyOnce();
         WorldStateObserversFollowTheStateLifetime();

@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Scene;
 // Complexes: which inventory objects a group holds, from supplied hierarchy and component facts, and how a
 // group and its objects show and are picked at each distance, from supplied positions and distances to bounds.
 static class ComplexTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Complex: " + message); }
     // One inventory object: the scene object it is on and the scene objects above that one, nearest first.
     static GroupObject Object(string at, string above, bool controller = false, bool marker = false, bool span = false, bool baked = false) =>
         new GroupObject(at, above.Length == 0 ? new string[0] : above.Split('/').Reverse().ToArray(), controller, marker, span, baked);

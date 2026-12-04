@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Scene;
 // The test-only fault injection route. A normal build has no switch; a build with -p:SceneFaults=true arms each point
 // once, and the failure it produces takes the same failure handling as a real one.
 static class FaultInjectionTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     internal static void Run() {
 #if SCENE_PATCHER_FAULTS
         AfterMutationIsRestoredOnce();
@@ -29,7 +28,6 @@ static class FaultInjectionTests {
 #endif
     }
 #if SCENE_PATCHER_FAULTS
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Item(string id, string path, double x) => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
     static Box NewBox(double x) => new Box { Position = new[] { x, 2.0, 3.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
     static void AfterMutationIsRestoredOnce() {

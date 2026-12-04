@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // and the signals map feature lists the track markers Sign Begin CTC Andrews and Sign Begin CTC Sylva. A controlled
 // switch writes the object's activity, or the stand-in that receives its writes while the patcher shares them.
 static class GameSwitchTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Game switches: " + message); }
     const string SceneName = "level5", Large = "World/Large Scenery/";
     const string Cochran = Large + "Cochran/Cochran flagstopstation", Alarka = Large + "Alarka/Alarka Depot", Almond = Large + "Almond/Almond Depot";
     const string Icons = StationMapIconRules.IconsPath + "/", CochranIcon = Icons + "Cochran Station", AlarkaIcon = Icons + "Alarka Station";
@@ -78,7 +77,6 @@ static class GameSwitchTests {
     static string Mod(string id, string path, bool? active, string component = SceneObjects.ComponentType, string structure = SceneObjects.Structure) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + component + "\",\"structure\":\"" + structure + "\"}" +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
 
     // An explicitly disabled station group stays inactive when its progression controller switches it on, also after a

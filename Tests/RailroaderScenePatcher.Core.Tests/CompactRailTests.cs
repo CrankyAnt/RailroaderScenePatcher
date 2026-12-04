@@ -4,7 +4,6 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 
 static class CompactRailTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     internal static void Run() {
         TheFullRecordIsWrittenBackWhileCompact();
         MovesWaitUntilTheButtonIsUp();

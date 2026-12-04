@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 // each label the window shows for it changes only by the mapping below, and no other family changes. The counts are
 // those of the base-game fixture with inactive starter markers omitted and the Plate Girder Bridge hierarchy corrected.
 static class FamilyMappingTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Family mapping: " + message); }
 
     // The families that were renamed, from their former name to their name now. The former family of the scene objects
     // with child objects splits by structure id: its top scene objects, and its three sign holders without a structure

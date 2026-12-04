@@ -14,7 +14,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // an instance chosen by its distance. Without an identical instance the mod object is refused with its reason. Targets
 // keep the exactly-one rule with no fallback. The station building is the Alarka Jct Station of the base map fixture.
 static class ModObjectSourceTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Mod object sources: " + message); }
     const string SceneName = ModObjectTests.SceneName, Station = ModObjectTests.Station, Key = "mod-object-alarka-jct-station", Build = "v1:4:station-build";
     static readonly string Made = ModObjectTests.Made;
     // Where the mod object stands when it is built from the Dillsboro instance: in that instance's parent, under its own name.
@@ -28,7 +27,6 @@ static class ModObjectSourceTests {
     static string ModObject(string key, string source, string made, string build = Build) =>
         "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Source(source, build) + ",\"placement\":{\"mode\":\"fixed\",\"position\":[4493,12,5415],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
     static string Edit(string key, string path) => "\"" + key + "\":{\"target\":" + Target(path) + ",\"active\":false,\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
 
     // What builds mod objects in the controlled group world and knows the model and build of its objects. The identical
     // instances come in the order of the list, which is the scene's fixed order.

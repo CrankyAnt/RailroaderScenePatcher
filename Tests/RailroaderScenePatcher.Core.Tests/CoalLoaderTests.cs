@@ -17,7 +17,6 @@ using RailroaderScenePatcher.Core.Scene;
 // (RollingStock.CarContentSwapper) and its key-value objects stand on the top scene object; a simple culler on Model holds
 // MineLoader, whose KeyValueBoolAnimator animates it and its 15 renderers, and Spotlight Outdoor.
 static class CoalLoaderTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Coal loader: " + message); }
     internal const string Loader = "World/Large Scenery/Robinson Gap Mine/Coal Loader";
     static readonly string[] MineLoaderRenderers = { "Chute", "Cube", "Cube.001", "Cube.002", "Cube.003", "Cube.004", "Cube.005", "Cube.006", "Cube.007", "Cube.008",
         "Post", "Post.001", "Post.002", "Post.003", "Post.004" };
@@ -116,13 +115,11 @@ static class CoalLoaderTests {
             + ", mine loader " + String.Join(",", Mine.Offset) + " rotation " + String.Join(",", Mine.Rotation) + " active " + Mine.Active + " in hierarchy " + InHierarchy(Mine)
             + ", chute " + String.Join(",", ChutePart.Offset);
     }
-    static bool Near(double[] a, double[] b) => a.Length == b.Length && a.Zip(b, (x, y) => Math.Abs(x - y) < 1e-6).All(close => close);
     // Whether the object is active in the hierarchy: it, every part above it and the top scene object are active.
     static bool InHierarchy(FakePart part) { for (var p = part; p != null; p = p.Parent) if (!p.Active) return false; return part.Group.Active; }
     static string Mod(string id, string path, string structure, double x, string extra = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", new[] { x, 602.86, 2178.55 }.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}" + extra + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Outcomes(ScenePatchFileResult result) => String.Join("; ", result.Outcomes.Select(o => o.Key + " " + o.Value.Applied + " " + o.Value.Error));
     static bool NoCarLoaderReason(ScenePatchFileResult result) => result.Outcomes.Values.All(o => (o.Error ?? "").IndexOf(CarLoaderWord, StringComparison.OrdinalIgnoreCase) < 0);
 

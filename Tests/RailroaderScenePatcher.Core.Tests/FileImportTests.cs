@@ -10,9 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // Import of outside changes into a running session: classification against the session's start state and the text last
 // read or written, conflict recognition, atomic application with restoration, Cancel, Save refusal and invalid files.
 static class FileImportTests {
-    sealed class History : NativeMapEditor, INativeHistoryActions { }
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
-    static string Doc(string items, string extra = "") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"}," + extra + "\"modifications\":{" + items + "}}";
     static string Item(string id, string path, double x, string more = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",0,0],\"rotation\":[0,0,0,1]}" + more + ",\"dependsOn\":[]}";
     // Neither the native title nor the patch status shows unsaved work; dependency metadata is a separate participant.
@@ -22,7 +19,7 @@ static class FileImportTests {
     sealed class World {
         public readonly Scene Scene = new Scene();
         public readonly Dictionary<string, Box> Boxes = new Dictionary<string, Box>();
-        public readonly History History = new History();
+        public readonly ActionMapEditor History = new ActionMapEditor();
         public readonly Store Store = new Store();
         public PatchEditingSession Session;
         public readonly List<string> Notices = new List<string>();
@@ -91,7 +88,7 @@ static class FileImportTests {
     }
     static void TopLevelChangesAreListed() {
         var world = new World(Doc(Item("a", "p", 110)), "p");
-        world.Outside(Doc(Item("a", "p", 110), "\"futureTop\":{\"x\":3},"));
+        world.Outside(DocWith(Item("a", "p", 110), "\"futureTop\":{\"x\":3},"));
         Assert(world.Session.OpenImport().Applied, "Overview opens");
         var change = world.Session.Import.Changes.Single();
         Assert(change.Kind == ImportChangeKind.New, "A top-level change is listed");
@@ -328,7 +325,7 @@ static class FileImportTests {
     }
     static void UnknownContentSurvivesImportAndSave() {
         var world = new World(Doc(Item("a", "p", 110)), "p");
-        world.Outside(Doc(Item("a", "p", 110) + "," + Item("future", "p", 120, ",\"futureOperation\":true"), "\"futureTop\":{\"x\":3},"));
+        world.Outside(DocWith(Item("a", "p", 110) + "," + Item("future", "p", 120, ",\"futureOperation\":true"), "\"futureTop\":{\"x\":3},"));
         Assert(world.Session.OpenImport().Applied, "Overview opens");
         Assert(world.Session.Import.Changes.Any(c => c.Key == "future" && c.Description.Contains("does not apply")), "Unknown content is named as not applied");
         var applied = world.Session.ApplyImport();

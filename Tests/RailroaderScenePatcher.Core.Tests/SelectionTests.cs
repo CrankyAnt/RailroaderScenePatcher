@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class SelectionTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     sealed class Candidates : ISelectionScene {
         public string[] Maps = { "map", "layer" };
         public IEnumerable<string> MapIds => Maps;

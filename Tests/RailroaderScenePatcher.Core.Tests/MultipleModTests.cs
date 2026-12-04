@@ -10,16 +10,10 @@ using RailroaderScenePatcher.Core.Runtime;
 
 // Several supplying mods in one loaded world, through complete scene patch files and mod metadata.
 static class MultipleModTests {
-    sealed class Messages : IPatchDiagnostics {
-        public readonly List<PatchFailure> Rows = new List<PatchFailure>();
-        public void Warning(PatchFailure failure) { Rows.Add(failure); }
-    }
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static string Info(string name, params string[] required) =>
         "{\"name\":\"" + name + "\",\"version\":\"1.0\",\"dependencies\":{\"required\":[" + String.Join(",", required.Select(r => "\"" + r + "\"")) + "]}}";
     static string Move(string id, string path, double x, string deps = "[]") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     const string Patcher = "crankyant/scene-patcher >=0.5.0";
 
     public static void Run() {
@@ -39,13 +33,13 @@ static class MultipleModTests {
         var declared = new Box(); var undeclared = new Box(); var otherMap = new Box(); var layer = new Box();
         scene.Objects["declared"] = new List<object> { declared }; scene.Objects["undeclared"] = new List<object> { undeclared };
         scene.Objects["other"] = new List<object> { otherMap }; scene.Objects["layer"] = new List<object> { layer };
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.6.0", "game");
         var mods = new[] {
             LoadedMod.Read("a/declared", Info("Declared", Patcher), Doc(Move("m", "declared", 5))),
             LoadedMod.Read("b/undeclared", Info("Undeclared", "other/mod >=1.0"), Doc(Move("m", "undeclared", 5))),
-            LoadedMod.Read("c/other-map", Info("Other map", Patcher), Doc(Move("m", "other", 5), "elsewhere")),
-            LoadedMod.Read("d/layer", Info("Layer", "crankyant/scene-patcher"), Doc(Move("m", "layer", 5), "layer")),
+            LoadedMod.Read("c/other-map", Info("Other map", Patcher), DocFor("elsewhere", Move("m", "other", 5))),
+            LoadedMod.Read("d/layer", Info("Layer", "crankyant/scene-patcher"), DocFor("layer", Move("m", "layer", 5))),
         };
         var scenePatchFiles = runtime.ApplyLoaded(mods, null);
         Check(declared.X == 5 && layer.X == 5, "A loaded mod that declares the patcher dependency and whose scene target map or map layer applies is applied");
@@ -65,7 +59,7 @@ static class MultipleModTests {
         // Clicking Editor in the main menu loads the game's editor default map before a map is chosen. No mod supplies a
         // file for that transient map, so its load warns for none of them, applicable elsewhere or not.
         var editorStart = new Scene(); editorStart.Origin = 0; editorStart.Maps = new[] { SceneTargetMapCheck.EditorDefaultMap };
-        var editorMessages = new Messages();
+        var editorMessages = new TestDiagnostics();
         new PatchRuntime(new PatchEngine(editorStart), editorMessages, "0.6.0", "game").ApplyLoaded(mods, null);
         Check(SceneTargetMapCheck.EditorDefaultMap == "rr/editor-default-map" && editorMessages.Rows.Count == 0, "The editor default map's load gives no map-applicability warning: " + String.Join(" | ", editorMessages.Rows.Select(r => r.Message)));
         // One log line per scene patch file per load attempt names the mod, the scene patch file's map and the outcome.
@@ -80,8 +74,8 @@ static class MultipleModTests {
         var editTarget = LoadedMod.Read("e/edited", Info("Edited"), Doc(Move("m", "undeclared", 7)), editTarget: true);
         runtime.ApplyLoaded(new[] { editTarget }, null);
         Check(undeclared.X == 7, "The native map editor's active scene patch file applies before Save has declared the dependency");
-        var editedElsewhere = new Messages();
-        new PatchRuntime(new PatchEngine(scene), editedElsewhere, "0.6.0", "game").ApplyLoaded(new[] { LoadedMod.Read("e/edited", Info("Edited"), Doc(Move("m", "undeclared", 8), "elsewhere"), editTarget: true) }, null);
+        var editedElsewhere = new TestDiagnostics();
+        new PatchRuntime(new PatchEngine(scene), editedElsewhere, "0.6.0", "game").ApplyLoaded(new[] { LoadedMod.Read("e/edited", Info("Edited"), DocFor("elsewhere", Move("m", "undeclared", 8)), editTarget: true) }, null);
         Check(editedElsewhere.Rows.Count == 0 && undeclared.X == 7, "In the native map editor a scene target map mismatch of the edited mod stays with scene patch editing's own diagnostic");
         var unreadable = LoadedMod.Read("f/broken", "{broken", Doc(Move("m", "declared", 9)));
         Check(unreadable.Error != null && !unreadable.Applicable, "Unreadable supplying metadata protects the mod as a whole");
@@ -95,7 +89,7 @@ static class MultipleModTests {
             var a = LoadedMod.Read("a/early", Info("Early", Patcher), Doc(Move("own", "first", 1) + "," + Move("shared", "sign", 10)));
             var b = LoadedMod.Read("b/late", Info("Late", Patcher), Doc(Move("own", "second", 2) + "," + Move("shared", "sign", 20)));
             var order = reversed ? new[] { b, a } : new[] { a, b };
-            var scenePatchFiles = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game").ApplyLoaded(order, null);
+            var scenePatchFiles = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(order, null);
             Check(scenePatchFiles.Select(d => d.Mod.Source.Identifier).SequenceEqual(order.Select(p => p.Source.Identifier)), "Scene patch files are processed in the supplied native load order");
             var firstIndex = scene.MutationLog.IndexOf(first); var secondIndex = scene.MutationLog.IndexOf(second);
             Check(reversed ? secondIndex < firstIndex : firstIndex < secondIndex, "Every operation of an earlier mod runs before those of a later mod");
@@ -117,10 +111,10 @@ static class MultipleModTests {
             world.Load(second);
             var scene = new SceneCapabilities(() => world.MapIds);
             scene.Add(new TrackMarkerScene(world, Capability.Unchecked));
-            var runtime = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game");
+            var runtime = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game");
             var a = LoadedMod.Read("a/first", Info("First", Patcher), Doc(MarkerId("first", "Mshared") + ",\"independent\":{\"target\":{\"scene\":\"s\",\"path\":\"first\",\"component\":\"Track.TrackMarker\"},\"active\":false,\"dependsOn\":[]}"));
             var b = LoadedMod.Read("b/second", Info("Second", Patcher), Doc(MarkerId("second", "Mshared")));
-            var wrongMap = LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), Doc(MarkerId("second", "Mshared"), "elsewhere"));
+            var wrongMap = LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), DocFor("elsewhere", MarkerId("second", "Mshared")));
             var undeclared = LoadedMod.Read("d/no-dependency", Info("Undeclared"), Doc(MarkerId("second", "Mshared")));
             var order = (reversed ? new[] { b, a } : new[] { a, b }).Concat(new[] { wrongMap, undeclared }).ToArray();
             IReadOnlyList<LoadedScenePatchFile> result = null;
@@ -144,7 +138,7 @@ static class MultipleModTests {
         world.Load(first);
         var scene = new SceneCapabilities(() => world.MapIds);
         scene.Add(new TrackMarkerScene(world, Capability.Unchecked));
-        var runtime = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game");
+        var runtime = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game");
         var result = runtime.ApplyLoaded(new[] {
             LoadedMod.Read("a/first", Info("First", Patcher), Doc(MarkerId("first", "Mshared"))),
             LoadedMod.Read("b/second", Info("Second", Patcher), Doc(crossing))
@@ -167,7 +161,7 @@ static class MultipleModTests {
         var engine = new PatchEngine(capabilities) { AdditionalMarkerClaimSources = () => new[] {
             LoadedMod.Read(owner, Info("Edited", Patcher), Doc(MarkerId("first", "Mold"))),
             LoadedMod.Read("b/other", Info("Other", Patcher), Doc(MarkerId("absent", "AAAAAAAAAA"))),
-            LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), Doc(MarkerId("absent", "Melse"), "elsewhere"))
+            LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), DocFor("elsewhere", MarkerId("absent", "Melse")))
         } };
         var editor = new NativeMapEditor();
         var session = new PatchEditingSession(engine, editor, new Store(), scenePatchFileKey: owner);
@@ -200,7 +194,7 @@ static class MultipleModTests {
         var sign = new Box(); var own = new Box(); var other = new Box();
         scene.Objects["sign"] = new List<object> { sign }; scene.Objects["own"] = new List<object> { own }; scene.Objects["other"] = new List<object> { other };
         scene.Objects["twins"] = new List<object> { new Box(), new Box() };
-        var messages = new Messages(); var notices = new Notices();
+        var messages = new TestDiagnostics(); var notices = new Notices();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.6.0", "game");
         var baseMod = LoadedMod.Read("a/base", Info("Layer Base", Patcher), Doc(Move("move", "sign", 10) + "," + Move("again", "sign", 11, "[\"move\"]") + "," + Move("twin", "twins", 1)));
         var extension = LoadedMod.Read("b/extension", Info("Extension", Patcher, "a/base >=1.0"), Doc(Move("move", "sign", 20) + "," + Move("twin", "twins", 2)));
@@ -234,7 +228,7 @@ static class MultipleModTests {
         foreach (var item in new Dictionary<string, Box> { ["shared"] = shared, ["earlier"] = earlier, ["independent"] = independent, ["failing"] = failing, ["dependent"] = dependent, ["later"] = later })
             scene.Objects[item.Key] = new List<object> { item.Value };
         scene.FailingTarget = failing;
-        var messages = new Messages(); var notices = new Notices();
+        var messages = new TestDiagnostics(); var notices = new Notices();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.6.0", "game");
         var mods = new[] {
             LoadedMod.Read("a/earlier", Info("Earlier", Patcher), Doc(Move("own", "earlier", 1) + "," + Move("shared", "shared", 1))),
@@ -275,7 +269,7 @@ static class MultipleModTests {
             scene.Objects["prerequisite"] = new List<object> { prerequisite }; scene.Objects["dependent"] = new List<object> { dependent };
             var built = Move("build", "prerequisite", 3); var bound = Move("bind", "dependent", 4, "[\"build\"]");
             var mod = LoadedMod.Read("a/pack", Info("Pack", Patcher), Doc(dependentFirst ? bound + "," + built : built + "," + bound));
-            var result = new PatchRuntime(new PatchEngine(scene), new Messages(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result;
+            var result = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result;
             Check(result.Outcomes["build"].Applied && result.Outcomes["bind"].Applied, "Both operations apply in either array order");
             Check(scene.MutationLog.SequenceEqual(new object[] { prerequisite, dependent }), "The prerequisite is mutated before its dependent whatever the textual order");
         }

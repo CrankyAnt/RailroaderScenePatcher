@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Runtime;
 // Scene markers that hold a duplicate marker ID. The game removes a marker's graph registration by marker ID from every
 // holder, so an activity, binding or track-following edit of one holder is refused before it changes anything.
 static class DuplicateMarkerIdTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     const string Scene = "BushnellWhittier";
     const string SpeedPath = "World/Large Scenery/Signs/Speed - Fontana South Curve (3)", YardPath = "World/Large Scenery/Signs/Yard Limit";
     static readonly string[] WhistlePaths = { "World/Roads/Grade Crossing - A/Whistle Sign W", "World/Roads/Grade Crossing - B/Whistle Sign W", "World/Roads/Grade Crossing - C/Whistle Sign W" };
@@ -148,16 +147,11 @@ static class DuplicateMarkerIdTests {
         var foreign = Lines(w, w.Whistles[0]);
         Assert(foreign.Last() == "An object that is not a scene marker has the registration under Mkft at Nnew / b / 1.", "A registration of another object is named: " + String.Join(" | ", foreign));
     }
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Item(string key, string path, string body) => "\"" + key + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}," + body + ",\"dependsOn\":[]}";
-    sealed class Messages : IPatchDiagnostics {
-        public readonly List<PatchFailure> Rows = new List<PatchFailure>();
-        public void Warning(PatchFailure failure) { Rows.Add(failure); }
-    }
     static void LoadFailsChangingModificationsOfHoldersAndKeepsTheRest() {
         var w = new World();
         var engine = new PatchEngine(w.Capabilities);
-        var messages = new Messages();
+        var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         var before = w.Registrations();
         var json = Doc(String.Join(",",

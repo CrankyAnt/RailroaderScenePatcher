@@ -484,7 +484,6 @@ static class SceneObjectTests {
     static string Group(string id, double x = 1110, string path = HousePath, string extra = "", string rotation = "[0,0.130526,0,0.991445]") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"scene-object-v1\"}," +
         "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",10,20],\"rotation\":" + rotation + "}" + extra + ",\"dependsOn\":[]}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakeGroupWorld world, FakeGroup group, SceneObjects scene) Setup() {
         var world = new FakeGroupWorld(); var group = new FakeGroup();
         world.Objects[HousePath] = new List<object> { group };
@@ -494,7 +493,6 @@ static class SceneObjectTests {
     }
     static double[] Offsets(FakeGroup group) => group.Parts.SelectMany(p => p.Offset).ToArray();
     static bool[] Activity(FakeGroup group) => group.Parts.Select(p => p.Active).ToArray();
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
     public static void Run() {
         ListsSimpleTopObjects();
@@ -682,7 +680,7 @@ static class SceneObjectTests {
     }
     static void AnotherMapContextFailsBeforeMutation() {
         var (world, group, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(Doc(Group("move-house"), "other-map"));
+        var result = new PatchEngine(scene).Apply(DocFor("other-map", Group("move-house")));
         Assert(result.Error != null && result.Outcomes.Count == 0 && world.Mutations == 0 && group.Position[0] == 100, "A scene patch file for another map context is rejected before mutation");
     }
     static void RepeatedApplicationAccumulatesNoOffset() {

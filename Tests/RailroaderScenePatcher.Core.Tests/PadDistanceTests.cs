@@ -15,7 +15,6 @@ sealed class FakeSegmentGeometry : ISegmentGeometry {
 }
 
 static class PadDistanceTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Pad distance: " + message); }
     static bool Is(TrackLocation location, string segment, string end, double distance) =>
         location != null && location.Segment == segment && location.End == end && Math.Abs(location.Distance - distance) < 1e-9;
     internal static void Run() {

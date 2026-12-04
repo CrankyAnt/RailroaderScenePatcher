@@ -17,12 +17,10 @@ static class StarterWreckTests {
     const string WreckPath = "Setups/Starter Equipment Setup/starter-ewh-wreck", HopperPath = "Setups/Starter Equipment Setup/starter-ewh-int2";
     static readonly TargetIdentity Wreck = new TargetIdentity("level4", WreckPath, "Track.TrackMarker", StarterPlacementScene.Structure),
         Hopper = new TargetIdentity("level4", HopperPath, "Track.TrackMarker", StarterPlacementScene.Structure);
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(CultureInfo.InvariantCulture) + "}";
     // A starter placement with the members given as JSON text, such as "\"wreck\":true".
     static string Starter(string id, string path, string members, string setup = "ewh-steam") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"},\"starterPlacement\":{\"setup\":\"" + setup + "\"" + (members.Length == 0 ? "" : "," + members) + "},\"dependsOn\":[]}";
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Entry(FakeStarterWorld world, FakeMarker marker) {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
@@ -248,11 +246,8 @@ static class StarterWreckTests {
         (world, hopper, session, mapEditor, _) = Session(Doc(Starter("starter-ewh-int2", HopperPath, "\"wreck\":false")));
         Check(session.HasStarterWreck(Hopper) && session.StarterWreck(Hopper) == false, "An explicit off equal to the native setting is kept");
     }
-    // The native map editor as the attachment wires it: the history with its group actions, the session and the native
-    // dirty tracker that tells native work from patch-only history.
-    sealed class TrackedHistory : NativeMapEditor, INativeHistoryActions { }
     sealed class Editor {
-        public FakeStarterWorld World; public FakeMarker Hopper; public PatchEditingSession Session; public TrackedHistory History; public Store Store;
+        public FakeStarterWorld World; public FakeMarker Hopper; public PatchEditingSession Session; public ActionMapEditor History; public Store Store;
         NativeDirtyTracker tracker;
         public Editor(string patch = null, string info = null) {
             var (world, _, _, hopper, scene) = StarterTrackLocationTests.Setup();
@@ -260,7 +255,7 @@ static class StarterWreckTests {
             var engine = new PatchEngine(scene);
             if (patch != null) engine.Apply(patch, "author/pack");
             Store = new Store { Patch = patch }; if (info != null) Store.Info = info;
-            History = new TrackedHistory();
+            History = new ActionMapEditor();
             Session = new PatchEditingSession(engine, History, Store, scenePatchFileKey: "author/pack"); History.Session = Session;
             tracker = new NativeDirtyTracker(History, History.ChangeCount, false, History.CleanCount);
         }

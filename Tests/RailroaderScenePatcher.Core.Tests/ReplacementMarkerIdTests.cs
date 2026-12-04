@@ -15,7 +15,6 @@ using RailroaderScenePatcher.Core.Scene;
 // or game registration uses, while every other holder of the old id keeps its registration. The id applies before the
 // marker's binding, track-following placement and activity in the same modification.
 static class ReplacementMarkerIdTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     const string Scene = "BushnellWhittier";
     const string SpeedPath = "World/Large Scenery/Signs/Speed - Fontana South Curve (3)", YardPath = "World/Large Scenery/Signs/Yard Limit", UnrelatedPath = "World/Large Scenery/Signs/Unrelated";
     static readonly string[] WhistlePaths = { "World/Roads/Grade Crossing - A/Whistle Sign W", "World/Roads/Grade Crossing - B/Whistle Sign W", "World/Roads/Grade Crossing - C/Whistle Sign W" };
@@ -177,7 +176,6 @@ static class ReplacementMarkerIdTests {
         Assert(g.Session.SetMarkerId(whistle, gid, null).Applied && g.Session.Edit(whistle, null, false).Applied, "A whistle sign takes the generated ID " + gid + " and is disabled");
         Assert(g.Own(g.Whistles[0]) == others[0] && g.Own(g.Whistles[1]) == others[1] && g.Whistles[0].Id == "Mkft" && g.Whistles[1].Id == "Mkft", "The other whistle signs keep their registrations: " + g.Registrations());
     }
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Item(string key, string path, string body) => "\"" + key + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}," + body + ",\"dependsOn\":[]}";
 
     static void ARegistrationClaimDoesNotCountAsARepairedDuplicate() {

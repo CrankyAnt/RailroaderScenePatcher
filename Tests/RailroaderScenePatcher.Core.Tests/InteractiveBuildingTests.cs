@@ -17,7 +17,6 @@ using RailroaderScenePatcher.Core.Scene;
 // its pickable toggle with its LanternController, and each roundhouse stall carries its pickable toggle on the object
 // whose KeyValueBoolAnimator opens its doors.
 static class InteractiveBuildingTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Interactive buildings: " + message); }
     internal const string Bryson = "World/Large Scenery/Bryson/", SectionHouse = Bryson + "Bryson Section House", Tower = Bryson + "Bryson Tower Chance Clayton",
         Turntable = Bryson + "Bryson Turntable", Roundhouse3 = "World/Large Scenery/Dillsboro Turntable/Roundhouse 3";
     const string Toggle = "RollingStock.Controls.KeyValuePickableToggle", Lantern = "Effects.LanternController", Animator = "RollingStock.Controls.KeyValueBoolAnimator",
@@ -156,14 +155,12 @@ static class InteractiveBuildingTests {
         public string Where() => "root " + N(Root) + "; " + String.Join("; ", Group.Parts.Select(p => p.Id + "=" + N(At(p)) + (p.Active ? "" : " off")));
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
     static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"" + structure + "\"}" +
         (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[0,0,0,1]}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
     static string GroupMod(string id, double[] position = null, bool? active = null) => Mod(id, Roundhouse3, SceneObjects.Structure, position, active);
     static string StallMod(string id, double[] position = null, bool? active = null) => Mod(id, Roundhouse3 + "/Stall (1)", ChildObjects.Structure, position, active);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static readonly TargetIdentity GroupId = new TargetIdentity(SceneName, Roundhouse3, SceneObjects.ComponentType, SceneObjects.Structure);
     static readonly TargetIdentity StallId = new TargetIdentity(SceneName, Roundhouse3 + "/Stall (1)", ChildObjects.ComponentType, ChildObjects.Structure);
 

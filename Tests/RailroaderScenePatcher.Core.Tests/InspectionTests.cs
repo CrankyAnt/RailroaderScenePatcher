@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class InspectionTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static FakeInspectionScene Fixture() => new FakeInspectionScene { Maps = new[] { "map", "layer" } };
     // Edit results are debug lines, so these checks read them with the debug option on.
     internal static void Run() {

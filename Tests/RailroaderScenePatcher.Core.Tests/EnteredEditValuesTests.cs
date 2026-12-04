@@ -6,7 +6,6 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class EnteredEditValuesTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     internal static void Run() {
         PlacementPreservesDisplayedValues();
         TrackLocationAcceptsBothDrafts();

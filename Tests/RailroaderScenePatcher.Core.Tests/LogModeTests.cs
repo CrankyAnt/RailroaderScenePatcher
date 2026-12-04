@@ -25,7 +25,6 @@ sealed class RecordingLog : ILogOutput {
 }
 
 static class LogModeTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
 
     internal static void Run() {
         Modes();
@@ -44,15 +43,10 @@ static class LogModeTests {
         Console.WriteLine("PASS: log modes");
     }
 
-    sealed class Rows : IPatchDiagnostics {
-        internal readonly List<PatchFailure> Failures = new List<PatchFailure>();
-        public void Warning(PatchFailure failure) { Failures.Add(failure); }
-    }
     static string Info(string name, params string[] required) =>
         "{\"name\":\"" + name + "\",\"version\":\"1.0\",\"dependencies\":{\"required\":[" + String.Join(",", required.Select(r => "\"" + r + "\"")) + "]}}";
     static string Move(string id, string path, double x, string extra = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]" + extra + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     const string Patcher = "crankyant/scene-patcher >=0.5.0";
 
     // Complete scene patch files through one load attempt: a file whose failure the Log window already shows, or that is
@@ -63,7 +57,7 @@ static class LogModeTests {
         var mods = new[] {
             LoadedMod.Read("a/applied", Info("Applied", Patcher), Doc(Move("m", "here", 5))),
             LoadedMod.Read("b/undeclared", Info("Undeclared", "other/mod >=1.0"), Doc(Move("m", "here", 5))),
-            LoadedMod.Read("c/other-map", Info("Other map", Patcher), Doc(Move("m", "here", 5), "elsewhere")),
+            LoadedMod.Read("c/other-map", Info("Other map", Patcher), DocFor("elsewhere", Move("m", "here", 5))),
             LoadedMod.Read("d/missing-target", Info("Missing target", Patcher), Doc(Move("m", "missing", 5))),
             LoadedMod.Read("e/unreadable", Info("Unreadable", Patcher), "{broken"),
             LoadedMod.Read("f/format", Info("Format", Patcher), Doc(Move("m", "here", 5)).Replace("\"formatVersion\":1", "\"formatVersion\":2")),
@@ -71,9 +65,9 @@ static class LogModeTests {
             LoadedMod.Read("h/unsupported", Info("Unsupported", Patcher), Doc(Move("m", "here", 5, ",\"future\":true") + "," + Move("n", "here", 6))),
         };
         var maps = scene.MapIds.ToArray();
-        var lastRows = new Rows();
+        var lastRows = new TestDiagnostics();
         string[] Player(bool debug, out RecordingLog log) {
-            var rows = lastRows = new Rows();
+            var rows = lastRows = new TestDiagnostics();
             log = RecordingLog.Capture(debug, () => {
                 foreach (var file in new PatchRuntime(new PatchEngine(scene), rows, "0.6.0", "game").ApplyLoaded(mods, null)) file.WriteLog(1, maps);
             });

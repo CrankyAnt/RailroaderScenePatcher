@@ -50,11 +50,9 @@ class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
 }
 static class BridgeTests {
     const string BridgePath = "World/Large Scenery/Ela/Ela Bridge";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Bridge(string id, double x = 1055, string rotation = "[0,0.130526,0,0.991445]", string deps = "[]", string path = BridgePath, string extra = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"BushnellWhittier-MapManager\",\"path\":\"" + path + "\",\"component\":\"Helpers.Culling.RendererCuller\",\"structure\":\"bridge-colliders-v1\"}," +
         "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",5,7],\"rotation\":" + rotation + "}" + extra + ",\"dependsOn\":" + deps + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakeBridgeWorld world, FakeBridge bridge, BridgeScene scene) Setup() {
         var world = new FakeBridgeWorld(); var bridge = new FakeBridge();
         world.Add(BridgePath, bridge);
@@ -77,7 +75,7 @@ static class BridgeTests {
     }
     static void MapMismatchRejectsBeforeResolution() {
         var (world, bridge, scene) = Setup();
-        var result = new PatchEngine(scene).Apply(Doc(Bridge("place-ela-bridge"), "other-map"));
+        var result = new PatchEngine(scene).Apply(DocFor("other-map", Bridge("place-ela-bridge")));
         Assert(result.Error != null && result.Outcomes.Count == 0 && world.Mutations == 0 && bridge.Position[0] == 50, "A scene patch file for another map is rejected without touching the bridge");
     }
     static void TargetResolutionIsExact() {

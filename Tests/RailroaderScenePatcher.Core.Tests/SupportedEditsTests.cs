@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 // Supported edits capability and refusal-code matrix across base-map, fictional, and live-world entries.
 static class SupportedEditsTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Supported edits: " + message); }
 
     static SceneObservation Entry(string family, string structure, string operations, string path = "World/X", string component = "UnityEngine.Transform", IEnumerable<string> bindings = null,
         IEnumerable<string> dependencies = null, string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true, string only = null, object handle = null,

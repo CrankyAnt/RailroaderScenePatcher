@@ -9,7 +9,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class SnapTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static readonly TargetIdentity ObjectId = new TargetIdentity("s", "p", "c");
     sealed class BoundBox : Box {
         public object LogicalTrack = new object();

@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Scene;
 // The place rule with synthetic places, positions and paths: where a place stands by the order of its sources, the
 // 500 metre boundary of a moved object, and the choice by path and distance (1500 and 3000 metres) of any other object.
 static class ScenePlaceTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Scene places: " + message); }
     static PlaceSource Source(PlaceSourceKind kind, string name, double x, double z) => new PlaceSource(kind, name, new[] { x, z });
     static PlaceSource Area(string name, double x, double z) => Source(PlaceSourceKind.MapDataArea, name, x, z);
     static string Points(ScenePlace place) => place == null ? "no place" : String.Join(" ", place.Points.Select(p => p[0] + "," + p[1]));

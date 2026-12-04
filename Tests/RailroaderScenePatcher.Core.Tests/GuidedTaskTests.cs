@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class GuidedTaskTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static SceneObservation Target(string path) => new SceneObservation(new object(), new TargetIdentity("scene", path, "Marker"), "Generic track marker", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
     internal static void Run() {
         CrossingControllerMovesItsSetupAndKeepsItsActivity();

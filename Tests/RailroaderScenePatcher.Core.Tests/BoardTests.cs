@@ -102,7 +102,6 @@ class FakeBoardWorld : FakeTargetWorld<BoardObservation>, ITerrainWorld {
 }
 
 static class BoardTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     const string Scene = "BushnellWhittier-MapManager";
     static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 };
     // In the neighbouring terrain tile, so old and new positions need separate tile builds.
@@ -113,8 +112,6 @@ static class BoardTests {
         "\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"Helpers.Culling.RendererCuller\"" + structure + "}";
     static string Place(double[] p, double[] r = null) => "\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", p.Select(Num)) + "],\"rotation\":[" + String.Join(",", (r ?? Turned).Select(Num)) + "]}";
     static string Mod(string id, string body, string deps = "[]", string path = LocationSigns.SylvaPath) => "\"" + id + "\":{" + Target(path) + "," + body + ",\"dependsOn\":" + deps + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
-    static bool Near(double[] a, double[] b, double tolerance = 0.001) => a != null && b != null && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     // The registrations the native components hold agree with the board's own placement and activity.
     static bool Consistent(FakeBoardWorld world, FakeBoard board) {
         if (!board.Active) return board.Sphere == null && board.Keys.Count == 0;

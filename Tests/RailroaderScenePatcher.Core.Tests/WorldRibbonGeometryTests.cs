@@ -30,7 +30,6 @@ static class WorldRibbonGeometryTests {
         new ScreenRect(2500.2001953125f,668,59.7998046875f,2),new ScreenRect(2360,702,200,565),new ScreenRect(2360,700,6,2),
         new ScreenRect(2500.2001953125f,700,59.7998046875f,2),new ScreenRect(2360,670,6,30),new ScreenRect(2548,670,12,30)
     };
-    static void Check(bool value,string message) { if(!value) throw new Exception("World ribbon: "+message); }
     static bool Inside(ScreenPoint p,ScreenRect r) => p.X>=r.X && p.X<=r.Right && p.Y>=r.Y && p.Y<=r.Bottom;
     static void Valid(IReadOnlyList<ScreenTriangle> triangles,ScreenRect[] zones) {
         foreach(var t in triangles) {

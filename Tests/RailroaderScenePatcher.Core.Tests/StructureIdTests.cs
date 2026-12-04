@@ -12,22 +12,8 @@ using RailroaderScenePatcher.Core.Runtime;
 // adapter: a modification whose target carries one matches no object and fails with the no-match row, the other
 // modifications of the same scene patch file apply, and the runtime leaves the file as it was written.
 static class StructureIdTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception("Structure ids: " + message); }
     const string SceneName = "BushnellWhittier-MapManager", Mill = "World/Large Scenery/Whittier/Whittier Saw Mill";
     static readonly string[] RetiredIds = { "baked-scenery-group-v1", "baked-scenery-part-v1", "independent-board-v1" };
-
-    // An in-memory mod folder that counts every write.
-    sealed class MemoryFiles : IModFiles {
-        public readonly Dictionary<string, byte[]> Data = new Dictionary<string, byte[]>();
-        public int Writes;
-        public bool Exists(string path) => Data.ContainsKey(path);
-        public byte[] Read(string path) => Data[path].ToArray();
-        public void Write(string path, byte[] bytes) { Writes++; Data[path] = bytes.ToArray(); }
-        public void Replace(string source, string destination) { Writes++; Data[destination] = Data[source]; Data.Remove(source); }
-        public void Move(string source, string destination) => Replace(source, destination);
-        public void Delete(string path) { Writes++; Data.Remove(path); }
-        public void CreateDirectory(string path) { }
-    }
 
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
     static string Mod(string id, string path, string component, string structure, double[] position) =>

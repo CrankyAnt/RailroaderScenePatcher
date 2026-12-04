@@ -16,7 +16,6 @@ using RailroaderScenePatcher.Core.Scene;
 // mod; each load builds the object again from its source. The station building is the Alarka Jct Station of the base
 // map fixture.
 static class ModObjectTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Mod objects: " + message); }
     internal const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Alarka Jct/Alarka Jct Station", Component = SceneObjects.ComponentType;
     const string Key = "mod-object-alarka-jct-station";
     internal static readonly string Made = ModObjects.Path(Station, "author/pack", Key);
@@ -26,12 +25,10 @@ static class ModObjectTests {
         "{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + Component + "\"" + (structure == null ? "" : ",\"structure\":\"" + structure + "\"") + "}";
     static string ModObject(string key, string source, string made, double[] position, string extra = "") =>
         "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Target(source) + (position == null ? "" : ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + Numbers(position) + "],\"rotation\":[0,0,0,1]}") + extra + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     // A part of the station building: its platform, listed as the station's Mask.
     internal const string Part = Station + "/Mask";
     internal static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, Component, ChildObjects.Structure);
     internal static TargetIdentity Id(string path) => new TargetIdentity(SceneName, path, Component, SceneObjects.Structure);
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= 0.001);
 
     // What builds mod objects in the controlled group world: a new group with the source's parts, placed where asked.
     internal sealed class Builder : IModObjectScene {

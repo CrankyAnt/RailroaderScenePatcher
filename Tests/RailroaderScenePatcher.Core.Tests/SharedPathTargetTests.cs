@@ -13,7 +13,6 @@ using RailroaderScenePatcher.Core.Scene;
 // Objects that share a hierarchy path and component: a target names one of them by a key, the game's marker ID where
 // the object has one, else its map position within a small tolerance. A target whose path is unique holds no key.
 static class SharedPathTargetTests {
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Run() {
         PositionKeyNamesOneObject();
         PositionKeyMatchesWithinToleranceAndNeverTheNearest();
@@ -48,7 +47,6 @@ static class SharedPathTargetTests {
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"" + key + "},\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(to) + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
     static string At(double x, double z) => ",\"mapPosition\":[" + N(x) + "," + N(z) + "]";
     static string Marker(string id) => ",\"markerId\":\"" + id + "\"";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static KeyedScene Signs(out Box first, out Box second) {
         var scene = new KeyedScene();
         first = scene.Add(Shared, 2286.12, -1678.4);

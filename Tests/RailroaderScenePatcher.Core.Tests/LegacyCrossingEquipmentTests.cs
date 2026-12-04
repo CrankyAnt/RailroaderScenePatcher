@@ -56,5 +56,4 @@ static class LegacyCrossingEquipmentTests {
             "The independent modification still applies");
     }
 
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
 }

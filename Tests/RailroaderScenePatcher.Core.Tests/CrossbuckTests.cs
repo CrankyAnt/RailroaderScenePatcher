@@ -16,7 +16,6 @@ static class CrossbuckTests {
     const string Scene = "BushnellWhittier-MapManager";
     const string OldRiver = "World/Roads Bryson/Old River Rd/Crossing Unprotected", Own = "World/Roads Bryson/Crossing Unprotected (1)",
         Nantahala = "World/Large Scenery/Nantahala/Crossing Unprotected";
-    static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Run() {
         InventoryListsEachCrossbuckOnce();
         CrossbucksKnowTheirPadMarkerId();
@@ -180,7 +179,6 @@ static class CrossbuckTests {
         "\"" + id + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"UnityEngine.Transform\",\"structure\":\"scene-object-v1\"" +
         (pad == null ? "" : ",\"padMarkerId\":\"" + pad + "\"") + "}" +
         (placement ? ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",0,25],\"rotation\":[0,0.707107,0,0.707107]}" : "") + extra + ",\"dependsOn\":[]}";
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
 
     // The shared path with a pad marker ID names that crossing's crossbuck alone; the shared path without one names
     // three and an unknown id none. Both fail that modification before mutation, and the others still apply.

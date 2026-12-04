@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Scene;
 static class ObjectMarkingGeometryTests {
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     const double Near = .3, Far = 20000;
-    static void Check(bool value, string message) { if (!value) throw new Exception("Object marking: " + message); }
 
     // A camera at the origin looking along +Z with a 90 degree vertical field, in the clip convention of Unity's
     // projection matrix: visible points satisfy -w <= x, y, z <= w.

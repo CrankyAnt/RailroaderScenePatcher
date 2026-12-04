@@ -15,8 +15,6 @@ using RailroaderScenePatcher.Core.Scene;
 // is classified by what it did to the scene, an incomplete cleanup names what remains and blocks retry until a recheck
 // verifies it or the world reloads, and prior successful independent work survives.
 static class FailureRecoveryTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
-    static string Doc(string items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + items + "}}";
     static string Item(string id, string path, double x = 112, string dependsOn = "[]") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + dependsOn + "}";
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
     static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
@@ -286,12 +284,11 @@ static class FailureRecoveryTests {
         feedback.Run("Placement", "Placement", null, inventory, inventory.Entries.Single(), inspection => session.Edit(P, At(70), null, inspection));
         Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && feedback.Result.Contains("was undone; waiting for terrain") && CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "The message reports the restoration and takes the warning colour by its kind: " + feedback.Result);
     }
-    sealed class Rows : IPatchDiagnostics { public readonly List<PatchFailure> Failures = new List<PatchFailure>(); public void Warning(PatchFailure failure) => Failures.Add(failure); }
     // A runtime failure goes to the player as a report request, never as a request to repair the distributed scene patch file.
     static void PlayerMessagesDoNotSendPlayersToTheJson() {
         var (scene, p, q, r) = World();
         scene.FailingTarget = p; scene.FailRestore = true;
-        var rows = new Rows();
+        var rows = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), rows, "0.5.0", "0.6.2");
         var info = "{\"id\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}";
         var mod = LoadedMod.Read("author/pack", info, Doc(Item("move", "p", 90) + "," + Item("missing", "absent")));

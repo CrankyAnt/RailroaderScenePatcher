@@ -11,13 +11,11 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class BindingTests {
     const string SignPath = "World/Large Scenery/Ela/Signs/Station Sign (1)", OtherPath = "World/Large Scenery/Alarka Signs/Yard Limit";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Target(string path = SignPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}";
     static string Binding(string id, string marker, string path = SignPath, string deps = "[]", string extra = "") =>
         "\"" + id + "\":{" + Target(path) + ",\"relationships\":{\"trackMarker\":" + marker + "}" + extra + ",\"dependsOn\":" + deps + "}";
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
     const string Detach = "{\"detach\":true}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, TrackMarkerScene scene) Setup() {
         var world = new FakeMarkerWorld();
         var sign = new FakeMarker { Id = "Mi4f", Segment = "S9sc", End = "a", Distance = 225.6681 };

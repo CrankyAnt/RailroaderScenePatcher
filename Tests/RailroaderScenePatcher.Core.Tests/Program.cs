@@ -93,8 +93,6 @@ class PeerScene : Scene, IDisposable {
     public void Dispose() { Disposed = true; }
 }
 static class LocalWorldTests {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static string Item(string id, string path) => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
     static PeerScene Peer(double origin, out Box board) {
         board = new Box { Position = new[] { 1.0, 1.0, 1.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
@@ -182,7 +180,6 @@ static class LocalWorldTests {
     }
 }
 class Program {
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static void AssertWriteProtected(string json) {
         var scenePatchFile = ScenePatchFile.Load(json);
         try { scenePatchFile.Write(); throw new Exception("Protected scene patch file was writable"); }
@@ -197,7 +194,6 @@ class Program {
         Assert(box.Position.SequenceEqual(new[] { 7.0, 8.0, 9.0 }) && box.Rotation.SequenceEqual(new[] { 1.0, 0.0, 0.0, 0.0 }), scenario + ": complete original placement retained");
     }
     static string Item(string id, string path, string deps = "[]", string extra = "") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + extra + "}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     static int Main(string[] args) {
         try {
             return RunTests(args);
@@ -231,7 +227,7 @@ class Program {
         result = new PatchEngine(scene).Apply(Doc(Item("bad", "missing") + "," + Item("good", "p")));
         Assert(!result.Outcomes["bad"].Applied && result.Outcomes["good"].Applied, "Missing target is isolated from independent target");
         box.X = 7; var resolvesBeforeMismatch = scene.ResolveCalls; var mutationsBeforeMismatch = scene.MutationCalls;
-        result = new PatchEngine(scene).Apply(Doc(Item("a", "p"), "other"));
+        result = new PatchEngine(scene).Apply(DocFor("other", Item("a", "p")));
         Assert(result.Error != null && result.Outcomes.Count == 0 && scene.ResolveCalls == resolvesBeforeMismatch && scene.MutationCalls == mutationsBeforeMismatch && box.X == 7, "Map mismatch rejects the whole scene patch file before target resolution or mutation");
         scene.Objects["ambiguous"] = new List<object> { new Box(), new Box() };
         result = new PatchEngine(scene).Apply(Doc(Item("a", "ambiguous")));
@@ -249,7 +245,7 @@ class Program {
         result = engine.Apply(Doc(Item("other", "p"))); Assert(!result.Outcomes["other"].Applied && result.Outcomes["other"].Error.Contains("Cleanup"), "Unverified cleanup guards the target");
         engine = new PatchEngine(scene); result = engine.Apply(Doc(Item("a", "p"))); result = engine.Apply(Doc(Item("a", "p")));
         Assert(result.Outcomes["a"].Applied && box.X == 12, "Repeated application reconciles absolute placement");
-        result = new PatchEngine(scene).Apply(Doc(Item("future", "p", "[]", ",\"futureOperation\":true") + "," + Item("independent", "p"), "layer"));
+        result = new PatchEngine(scene).Apply(DocFor("layer", Item("future", "p", "[]", ",\"futureOperation\":true"), Item("independent", "p")));
         Assert(!result.Outcomes["future"].Applied && result.Outcomes["independent"].Applied, "Unknown operation is preserved without execution and layer context applies");
         scene.Capability = Capability.Incompatible; box.X = 4; result = new PatchEngine(scene).Apply(Doc(Item("a", "p")));
         Assert(result.Error != null && box.X == 4, "Concrete incompatibility blocks placement");

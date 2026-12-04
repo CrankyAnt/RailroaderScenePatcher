@@ -19,16 +19,13 @@ static class MarkerGroupTests {
     const string SceneName = "BushnellWhittier", Group = "World/Large Scenery/Bryson/Bryson Signs";
     const string SpeedPath = Group + "/Speed Sign (2)", YardPath = Group + "/Yard Limit", Yard1Path = Group + "/Yard Limit (1)";
     static readonly string[] SignGroups = { Group, "World/Large Scenery/Ela/Signs", "World/Large Scenery/Sylva/Sylva Signs" };
-    static void Assert(bool value, string message) { if (!value) throw new Exception("Marker groups: " + message); }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90);
     // Where the group stands in the base map, and where each test moves it.
     static readonly double[] Home = { 4400, 10, 5345 }, Shifted = { 4412, 11, 5350 };
-    static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) => a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static TargetIdentity GroupId() => new TargetIdentity(SceneName, Group, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity MarkerId(string path) => new TargetIdentity(SceneName, path, "Track.TrackMarker", TrackMarkerScene.Structure);
-    static string Doc(params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Move(string id, double[] position, double[] rotation = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Group + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}" +
         ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]},\"dependsOn\":[]}";

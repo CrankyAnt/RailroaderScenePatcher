@@ -53,14 +53,12 @@ class FakeMilepostWorld : FakeMarkerWorld {
 }
 static class MilepostTests {
     const string T46 = "World/Mile Posts/T-46", T47 = "World/Mile Posts/T-47";
-    static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
     static string Target(string path = T46) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"Helpers.MilePost\",\"structure\":\"milepost-v1\"}";
     static string Item(string id, string body, string path = T46, string deps = "[]") => "\"" + id + "\":{" + Target(path) + body + ",\"dependsOn\":" + deps + "}";
     static string Bind(string marker) => ",\"relationships\":{\"trackMarker\":" + marker + "}";
     static string Place(double x, double qy = 0, double qw = 1) => ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",1,2],\"rotation\":[0," + qy.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",0," + qw.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]}";
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
     const string Detach = "{\"detach\":true}";
-    static string Doc(string items, string map = "map") => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + items + "}}";
     // T-46 is the origin of prefix T on Stvw; T-47 stands on Stky0cg9c, as in the Boot02 milepost trial.
     static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup() {
         var world = new FakeMilepostWorld();
