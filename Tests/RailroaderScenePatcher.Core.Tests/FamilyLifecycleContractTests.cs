@@ -426,6 +426,35 @@ static class FamilyLifecycleContractTests {
             };
         }),
 
+        new ContractRow("CrossingObjectScene", () => {
+            var f = new CrossingObjectMoveTests.Fixture();
+            const string path = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)";
+            const string scene = "BushnellWhittier";
+            double[] authored = { 1620, 9, 1211 }, moved = { 1630, 9, 1216 };
+            var target = CrossingObjectScene.Identity(scene, path);
+            return new ContractWorld {
+                Handler = f.Crossing,
+                Target = target,
+                Mod = (id, deps) => WrapDeps(
+                    SceneMod(id, scene, path, CrossingObjectScene.ComponentType, CrossingObjectScene.Structure, moved, Upright),
+                    deps),
+                Edit = s => s.Edit(target, new Placement(moved, Upright), null),
+                IsAuthored = () => Near(CrossingObjectMoveTests.Fixture.Where(f.Alarka), authored),
+                IsEdited = () => Near(CrossingObjectMoveTests.Fixture.Where(f.Alarka), moved),
+                InjectPreflightRefusal = () => f.Tree.GroupRefusal = "nonconforming crossing",
+                InjectRestoredFailure = () => f.Tree.ThrowAfterMove = true,
+                InjectIncompleteCleanup = () => {
+                    f.Tree.ThrowAfterMove = true;
+                    f.Tree.KeepRestoreBlocked = true;
+                },
+                UnblockCleanup = () => {
+                    f.Tree.KeepRestoreBlocked = false;
+                    f.Tree.BlockRestore = false;
+                    CrossingObjectMoveTests.Tree.SetWorld(f.Alarka, new Placement(authored, Upright));
+                },
+            };
+        }),
+
         new ContractRow("CrossingCoverageScene", () => {
             const string path = "World/Roads Bryson/Grade Crossing - Main", scene = "BushnellWhittier";
             var world = new FakeCrossingWorld();

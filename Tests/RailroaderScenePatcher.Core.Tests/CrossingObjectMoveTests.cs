@@ -35,7 +35,7 @@ static class CrossingObjectMoveTests {
     }
     internal sealed class Tree : IGroupWorld {
         public readonly List<Node> Roots = new List<Node>();
-        public int Mutations; public bool ThrowAfterMove;
+        public int Mutations; public bool ThrowAfterMove, BlockRestore, KeepRestoreBlocked; public string GroupRefusal;
         public IEnumerable<Node> All => Roots.SelectMany(r => new[] { r }.Concat(r.Below()));
         public static Placement World(Node node) {
             if (node.Parent == null) return new Placement((double[])node.Position.Clone(), (double[])node.Rotation.Clone());
@@ -51,7 +51,7 @@ static class CrossingObjectMoveTests {
         public IReadOnlyList<object> Find(string scene, string path) => All.Where(n => n.Crossbuck && n.Path == path).Cast<object>().ToList();
         public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
             All.Where(n => n.Crossbuck && n.Path == path).Select(n => { var id = n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId; return new CrossbuckPadIdentity(n, id, id); }).ToList();
-        public string Refusal(object group) => null; public string DisableRefusal(object target) => null;
+        public string Refusal(object group) => GroupRefusal; public string DisableRefusal(object target) => null;
         public GroupObservation Observe(object group) {
             var root = (Node)group; var at = World(root); var inverse = Turn.Inverse(at.Rotation);
             var parts = root.Below().Select((n, i) => { var w = World(n); return new GroupPart(n.Path.Substring(root.Path.Length) + "#" + i, Turn.Rotate(inverse, Minus(w.Position, at.Position)), Turn.Multiply(inverse, w.Rotation), n.Active, false, n, n.Parent == root ? null : n.Parent); });
@@ -80,8 +80,13 @@ static class CrossingObjectMoveTests {
         public Placement MarkerParentPlacement(object target) => null;
         public IReadOnlyList<object> Stays(object group) => ((Node)group).Below().Where(n => n.Pad).Cast<object>().ToList();
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
+            if (BlockRestore) throw new InvalidOperationException("injected restore failure");
             var standing = kept.Cast<Node>().Select(n => (n, World(n))).ToList(); SetPlacement(group, placement);
-            if (ThrowAfterMove) { ThrowAfterMove = false; throw new InvalidOperationException("injected after the crossing moved"); }
+            if (ThrowAfterMove) {
+                ThrowAfterMove = false;
+                if (KeepRestoreBlocked) BlockRestore = true;
+                throw new InvalidOperationException("injected after the crossing moved");
+            }
             foreach (var (node, at) in standing) SetWorld(node, at);
         }
     }
