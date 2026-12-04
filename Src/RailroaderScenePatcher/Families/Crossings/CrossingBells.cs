@@ -51,7 +51,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
     // Mirrors GradeCrossingController's ContentLibrary bell loading onto its child IntegerLoopingPlayer.
     internal sealed class CrossingBells {
         internal IReadOnlyList<string> Sources { get; }
-        internal Action<string, string, string> Warn;
         internal CrossingBells() {
             CrossingAccess.RequireBellMembers();
             Sources = new[] { CrossingAccess.DefaultCrossingBellId };
@@ -60,18 +59,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var shared = TrainController.Shared ?? throw new InvalidOperationException("The train controller is not loaded, so the content library is unavailable");
             return shared.ContentLibrary ?? throw new InvalidOperationException("The content library is unavailable");
         }
-        internal IReadOnlyList<BellSource> All() => All(Library());
         static IReadOnlyList<BellSource> All(IContentLibrary library) =>
             library.AllDefinitionInfosOfType<BellDefinition>().Select(Source).OrderBy(b => b.Identifier, StringComparer.Ordinal).ToList();
         static BellSource Source<T>(TypedContainerItem<T> item) where T : ObjectDefinition =>
             new BellSource { Identifier = item.Identifier, Definition = item.Definition, Name = item.Metadata?.Name };
-        // Resolves ContentLibrary definitions without loading audio; returns non-bell matches too so BellPattern can reject them.
-        internal IReadOnlyList<BellSource> Resolve(string identifier) {
-            var bells = All().Where(b => b.Identifier == identifier).ToList();
-            if (bells.Count > 0) return bells;
-            var other = Find(Library(), identifier);
-            return other == null ? Array.Empty<BellSource>() : new[] { other };
-        }
         static BellSource Find(IContentLibrary library, string identifier) =>
             library.TryGetDefinitionInfo<ObjectDefinition>(identifier, out var info) && info != null ? Source(info) : null;
         static AssetPackManager StoreManager(IContentLibrary library) =>

@@ -261,7 +261,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string Empty = "The replacement ID is empty. Enter an ID that no other scene marker or map object uses.";
         public const string NotAString = "The replacement ID must be a string.";
         public const string NotSupported = "This object must be a supported scene marker to have a replacement ID.";
-        public static string NotSupportedFor(string family) => NotSupported + (String.IsNullOrWhiteSpace(family) ? "" : " This object is in the " + family + " family.");
         public const string Offer = "Give one of them a replacement ID to repair it.";
         public const string ForeignOwner = "an object that is not a scene marker";
         public static string Problem(string id) {

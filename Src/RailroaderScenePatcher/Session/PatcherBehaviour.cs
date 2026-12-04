@@ -46,7 +46,6 @@ namespace RailroaderScenePatcher.Session {
         PatchEngine engine;
         SceneInventory inventory;
 
-        IModContext context;
         NativeTerrainWorld terrainWorld;
         LocationSigns scene;
         readonly List<SceneTargetHandler> maskHandlers = new List<SceneTargetHandler>();
@@ -87,7 +86,6 @@ namespace RailroaderScenePatcher.Session {
         NativeTrackPoses trackPoses;
         CrossingCoverageScene crossingCoverageScene;
         CrossingObjectScene crossingObjectScene;
-        SceneObjects sceneObjects;
         TrackLocation pickedTrackLocation;
         ConfirmedSelection pickedTrackSelection;
         NativeOverlapNotices overlapNotices;
@@ -204,7 +202,6 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Initialize(IModContext value) {
             EnsureCollaborators();
-            context = value;
             Outliner.LoadStoredWidth();
             Initialized = true;
             feedback.Describe = message => {
@@ -239,12 +236,12 @@ namespace RailroaderScenePatcher.Session {
                 var registration = new FamilyRegistrationContext {
                     Capabilities = capabilities, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced, MarkerScene = markerScene,
                     MaskHandlers = maskHandlers, Report = (key, message) => Report(key, message),
-                    Warn = Report, SetStatus = message => status = message,
+                    SetStatus = message => status = message,
                 };
                 maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));
                 terrainWorld = registration.TerrainWorld; scene = registration.LocationSigns;
                 groundMasks = registration.GroundMasks; groundMaskWorld = registration.GroundMaskWorld;
-                sceneObjects = registration.SceneObjects; crossingCoverageScene = registration.CrossingCoverageScene;
+                crossingCoverageScene = registration.CrossingCoverageScene;
                 crossingObjectScene = registration.CrossingObjectScene;
                 try { capabilities.Tracks = trackPoses = new NativeTrackPoses(); }
                 catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare to place objects along tracks: " + PatcherLog.Reason(e, useBaseException: true)); }
@@ -259,7 +256,7 @@ namespace RailroaderScenePatcher.Session {
         internal void PrepareRuntime(IModContext value) {
             EnsureCollaborators();
             if (engine != null) return;
-            context = value; inMapEditor = ModScenePatchFiles.IsMapEditor;
+            inMapEditor = ModScenePatchFiles.IsMapEditor;
             native = new NativeInventory(() => scene != null);
             OutlinerGrouping.Scene = new OutlinerScene();
             capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
@@ -869,7 +866,7 @@ namespace RailroaderScenePatcher.Session {
             presentation?.Dispose(); presentation = null; attachedMapEditor = null;
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             capabilities?.Dispose();
-            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; sceneObjects = null; engine = null; inventory = null; native = null; Selected = null;
+            groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; engine = null; inventory = null; native = null; Selected = null;
             runtime = null; markerWorld = null; markerScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
         }
 

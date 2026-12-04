@@ -119,7 +119,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     public virtual string PatternProblem(object target) =>
         ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name)
             .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
-    protected static string Structure(object target) { var shape = ((FakeMarker)target).Shape; return shape == null ? null : MarkerPattern.Refusal(shape); }
+    protected static string Structure(object target) { var shape = ((FakeMarker)target).Shape; return shape == null ? null : MarkerPattern.RefusalDetail(shape)?.Detail; }
     public TrackLocation Location(object target) {
         var m = (FakeMarker)target;
         return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, m.End, m.Distance);

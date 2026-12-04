@@ -20,7 +20,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
         internal string BellsUnavailable => bellsUnavailable;
         internal Action<GameObject> ReconfigureBell => bells == null ? (Action<GameObject>)null : bells.ReconfigureNative;
-        internal Action<string, string, string> Warn { set { if (bells != null) bells.Warn = value; } }
         bool CanChooseBell(GameObject destination) => bells != null && destination != null && destination.scene.IsValid() && destination.scene.isLoaded && destination.GetComponents<GradeCrossingController>().Length == 1;
         public string BellDefinition(object target) => target is GameObject destination && CanChooseBell(destination) ? bells.Selected(destination) : null;
         public void CheckBellDefinition(object target, string identifier) {

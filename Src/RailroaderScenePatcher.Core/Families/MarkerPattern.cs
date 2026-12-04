@@ -23,6 +23,5 @@ namespace RailroaderScenePatcher.Core.Families {
             if (shape.Type != "Generic") return new Refusal(RefusalCode.Structure, "Only Generic track markers are supported; this marker is " + shape.Type);
             return null;
         }
-        internal static string Refusal(MarkerShape shape) => RefusalDetail(shape)?.Detail;
     }
 }

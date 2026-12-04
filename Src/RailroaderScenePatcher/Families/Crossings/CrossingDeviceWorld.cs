@@ -68,7 +68,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var own = go.GetComponents<KeyValueLampMaterialController>().Where(c => c != null).ToArray();
             foreach (var l in own) {
                 var targets = l.targetObjects ?? Array.Empty<GameObject>();
-                facts.Lamps.Add(new LampFacts { Name = l.name, Key = l.key, Targets = targets.Length, MissingTargets = targets.Count(t => t == null), OutsideTargets = targets.Count(t => t != null && !Inside(go, t)) });
+                facts.Lamps.Add(new LampFacts { Name = l.name, Key = l.key, OutsideTargets = targets.Count(t => t != null && !Inside(go, t)) });
             }
             facts.LampsBelow = own.Length == 0 ? 0 : All<KeyValueLampMaterialController>(go).Length - own.Length;
             // Sibling gates under mast parent that lie outside this light object.

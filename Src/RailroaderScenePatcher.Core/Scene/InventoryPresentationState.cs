@@ -117,15 +117,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             return ("Origin", fromMod ? "Mod" : "Map");
         }
 
-        // Keeps full unclipped text for end truncation.
-        internal sealed class FittedRow {
-            readonly string family, name;
-            readonly Func<string, string> markup;
-            internal FittedRow(string family, string name, Func<string, string> markup) { this.family = family; this.name = name; this.markup = markup; }
-            internal string Full => markup(name);
-            internal string Fit(float width, Func<string, float> measure) => markup(name);
-        }
-
         // Context marks a non-matching parent shown only to hold matching descendants.
         internal sealed class OutlineNode {
             internal string Key, Label;

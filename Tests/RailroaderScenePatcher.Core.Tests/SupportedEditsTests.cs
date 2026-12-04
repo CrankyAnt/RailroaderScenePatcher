@@ -114,7 +114,7 @@ static class SupportedEditsTests {
         var noFamilyRefusal = CommandBand.InspectionOnlyRefusal("Unrecognised family", false);
         Check(SupportedEdits.Of(Entry("Unrecognised family", null, noFamilyRefusal.Detail, refusal: noFamilyRefusal)).All(e => e.Code == RefusalCode.Family), "Unrecognised family -> Family");
         var custom = Refusal.Custom("custom detail");
-        Check(EditReasons.Text(custom.Code) == null && EditReasons.Short(custom) == EditReasons.Structure && EditReasons.Message(custom) == "custom detail", "Custom refusal fallback");
+        Check(EditReasons.Text(custom.Code) == null && EditReasons.Short(custom) == EditReasons.Structure && EditReasons.Message(custom.Code, custom.Detail) == "custom detail", "Custom refusal fallback");
     }
 
     static void WhatTheWorldAddsChangesTheList() {

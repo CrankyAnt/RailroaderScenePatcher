@@ -81,8 +81,5 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Other failures, such as an invalid entered value or incomplete cleanup, keep their own correction text.
         internal static string Message(RefusalCode code, string fallback) =>
             code == RefusalCode.None ? fallback : Text(code) ?? fallback;
-
-        internal static string Message(Refusal refusal) =>
-            refusal == null || refusal.Code == RefusalCode.None ? null : Text(refusal.Code) ?? refusal.Detail;
     }
 }

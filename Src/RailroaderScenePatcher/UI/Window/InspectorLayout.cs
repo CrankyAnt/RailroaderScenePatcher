@@ -851,7 +851,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         var removed = EmptyFileCleanupPanel.RemoveModification(current, identity, inspection, choice);
                         if (removed?.Applied == true) host.CrossingConnections.CloseForm();
                         return removed;
-                    }))), null, 2);
+                    }))));
         }
 
         internal UiAct RecheckAct() {
@@ -946,9 +946,9 @@ namespace RailroaderScenePatcher.UI.Window {
                     var enabled = OwnActivity(selected);
                     var activity = selected == null ? null : EditUnavailable(SupportedEdits.Activity);
                     return new[] {
-                        ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; host.Edit(PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", (current, inspection) => current.Edit(identity, null, enable, inspection)); }, null, 1, 0, enabled ? "Enable" : "Disable"),
+                        ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; host.Edit(PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", (current, inspection) => current.Edit(identity, null, enable, inspection)); }, other: enabled ? "Enable" : "Disable"),
                         ScenePatcherUi.Slot(CommandBand.ClearActivity, "Clear this mod's value for the activity; the object returns to its underlying activity.", block ?? ControllerActivity ?? CommandBand.ClearActivityReason(HasActivityValue(identity)),
-                            () => host.Edit(PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection)), null, 2),
+                            () => host.Edit(PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection))),
                         host.Duplicate.DuplicateAct() };
                 }
             }
@@ -961,40 +961,40 @@ namespace RailroaderScenePatcher.UI.Window {
                 var confirmedTrack = ConfirmedForInspected?.Identity;
                 var picked = confirmedTrack != null && confirmedTrack.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
-                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Place the front of the car cut at the entered track location. The whole cut is checked first; the object does not move.", null, ApplyStarterLocation, "Set track location", 1, 56),
+                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Place the front of the car cut at the entered track location. The whole cut is checked first; the object does not move.", null, ApplyStarterLocation, "Set track location"),
                         () => CommandBand.FieldReason(block, host.BindingFields, host.CurrentBinding(), CommandBand.SameLocation, CommandBand.BindingIds)),
-                    ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location", 1, 72),
+                    ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location"),
                     ScenePatcherUi.Slot(CommandBand.ClearLocation, "Clear this mod's value for the track location; the marker returns to its underlying track location.", block ?? CommandBand.ClearLocationReason(HasStarterTrack(identity)),
-                        () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", (current, inspection) => current.ClearStarterTrack(identity, inspection)), null, 1, 124),
+                        () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", (current, inspection) => current.ClearStarterTrack(identity, inspection))),
                     host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current track location in the fields.", null, host.CancelPickedBinding) :
-                    ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { host.BindingFields[0] = confirmedTrack.Identifier; host.PadBinding.UseFields(); }, "Picked segment", 1, 70));
+                    ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { host.BindingFields[0] = confirmedTrack.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
             }
             if (host.HoldsConstructionSegments) {
                 var current = host.CurrentSegments();
                 var chosen = ConfirmedForInspected?.Identity;
                 var pickedSegment = chosen != null && chosen.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
-                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Replace the construction segments with exactly the segments in the field. The bridge does not move.", null, ApplySegments, "Set construction segments", 1, 56),
+                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Replace the construction segments with exactly the segments in the field. The bridge does not move.", null, ApplySegments, "Set construction segments"),
                         () => CommandBand.SegmentsReason(block, host.SegmentFields[0], current)),
-                    ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? CommandBand.SegmentDetachReason, () => { }, "Detach construction segments", 1, 72),
+                    ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? CommandBand.SegmentDetachReason, () => { }, "Detach construction segments"),
                     ScenePatcherUi.Slot(CommandBand.ClearSegments, "Clear this mod's construction segments value to return the construction to its underlying segments.", block ?? CommandBand.ClearSegmentsReason(HasSegmentValue(identity)),
-                        () => host.Edit(PatcherBehaviour.SegmentsPlace, "Clearing the construction segments value", (edit, inspection) => edit.SetConstructionSegments(identity, null, inspection)), null, 1, 124),
+                        () => host.Edit(PatcherBehaviour.SegmentsPlace, "Clearing the construction segments value", (edit, inspection) => edit.SetConstructionSegments(identity, null, inspection))),
                     ScenePatcherUi.Slot("Picked", "Add the confirmed segment to the segments field and remove segments that no longer exist.", block ?? (pickedSegment ? null : "Click Segment to choose a segment, then confirm it."),
-                        () => { host.SegmentFields[0] = CommandBand.AddSegment(host.SegmentFields[0], chosen.Identifier, host.Selected?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment", 1, 70));
+                        () => { host.SegmentFields[0] = CommandBand.AddSegment(host.SegmentFields[0], chosen.Identifier, host.Selected?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment"));
             }
             var pad = structure == CrossingPadScene.Structure;
             var unavailable = pad || structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure ? block : host.Selected == null ? block : BindingUnavailable();
             var confirmed = ConfirmedForInspected?.Identity;
             var segment = confirmed != null && confirmed.Kind == SelectionKind.TrackSegment;
             return new TrackLocationRow(
-                ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", pad ? "Register the pad's marker at the entered track location and regenerate the pad there." : "Register the marker at the entered track location. The object does not move.", null, ApplyBinding, "Set binding", 1, 56),
+                ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", pad ? "Register the pad's marker at the entered track location and regenerate the pad there." : "Register the marker at the entered track location. The object does not move.", null, ApplyBinding, "Set binding"),
                     () => CommandBand.FieldReason(unavailable, host.BindingFields, host.CurrentBinding(), CommandBand.SameBinding, CommandBand.BindingIds)),
                 ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad cannot be detached. Disable it on the Object tab to hide it." : host.CurrentBinding()[0].Length == 0 ? CommandBand.AlreadyDetached : null),
-                    () => host.Edit(PatcherBehaviour.BindingPlace, "Track detachment", (current, inspection) => current.Bind(identity, MarkerBinding.Detached, inspection)), "Detach binding", 1, 72),
+                    () => host.Edit(PatcherBehaviour.BindingPlace, "Track detachment", (current, inspection) => current.Bind(identity, MarkerBinding.Detached, inspection)), "Detach binding"),
                 ScenePatcherUi.Slot(CommandBand.ClearBinding, "Clear this mod's value for the binding; the marker returns to its underlying binding.", unavailable ?? CommandBand.ClearBindingReason(HasBindingValue(identity)),
-                    () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", (current, inspection) => current.Bind(identity, null, inspection)), null, 1, 124),
+                    () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", (current, inspection) => current.Bind(identity, null, inspection))),
                 host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current binding in the fields.", null, host.CancelPickedBinding) :
-                ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment", 1, 70));
+                ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
         }
 
         internal bool IsController => host.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;

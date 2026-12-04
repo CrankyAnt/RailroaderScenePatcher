@@ -20,8 +20,6 @@ namespace RailroaderScenePatcher.Core.Editing {
                 + " Cancel keeps the Map Editor open. Your working location is restored when available.";
         }
 
-        internal static string ReloadWarning(PatchEditingSession session, bool nativeDirty) => ReloadWarning(session, nativeDirty, out _);
-
         internal static bool ReloadDiscardsWork(PatchEditingSession session, bool nativeDirty) => session.Outstanding(nativeDirty).Count != 0;
 
         static string ReloadWarning(PatchEditingSession session, bool nativeDirty, out string changes) {

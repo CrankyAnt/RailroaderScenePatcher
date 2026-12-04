@@ -373,7 +373,7 @@ static class ExistingEquipmentTests {
 
     static void PatternsNameWhyEquipmentDoesNotConform() {
         var keys = new[] { "lights", "gates" };
-        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights", Targets = 1 } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates" } } };
+        MastFacts Mast() => new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, Gates = { new GateFacts { Name = "Wishbone", Key = "gates" } } };
         Assert(ExistingEquipmentPattern.MastRefusal(Mast(), keys) == null, "Light object with child gate conforms");
         var lightOnly = Mast(); lightOnly.Gates.Clear();
         Assert(ExistingEquipmentPattern.MastRefusal(lightOnly, keys) == null, "Mast without gate conforms");
@@ -454,7 +454,7 @@ static class ExistingEquipmentTests {
     }
 
     static void NonconformingEquipmentHasItsOperationsDisabled() {
-        var problem = ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power", Targets = 1 } } }, new[] { "lights", "gates" });
+        var problem = ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power" } } }, new[] { "lights", "gates" });
         var bellProblem = ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts { ControllerActive = false });
         var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.NotEditable(problem.Detail), displayName: "Signal 1 at Bryson Everett", refusal: problem);
         var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.NotEditable(bellProblem.Detail), refusal: bellProblem);

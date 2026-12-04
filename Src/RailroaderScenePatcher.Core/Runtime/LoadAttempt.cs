@@ -12,7 +12,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         static string map;
         static bool active;
         public static int Number { get { lock (gate) return number; } }
-        public static bool Active { get { lock (gate) return active; } }
         public static string Label { get { lock (gate) return LoadedScenePatchFile.AttemptLabel(number, map == null ? null : new[] { map }); } }
         public static string Current { get { lock (gate) return active ? LoadedScenePatchFile.AttemptLabel(number, map == null ? null : new[] { map }) : null; } }
         public static void Begin(string mapId) { lock (gate) { number++; map = mapId; active = true; } }

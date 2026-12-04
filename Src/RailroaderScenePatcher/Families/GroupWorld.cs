@@ -353,7 +353,6 @@ namespace RailroaderScenePatcher.Families {
             var root = NativeSceneObjects.TopObjectOf(part);
             return root != null && ListingCuller(part, root) != null ? new Refusal(RefusalCode.Camera, "The game's culler enables and disables this part based on camera distance. It would override a saved Enabled setting, so the patcher cannot keep that setting applied") : null;
         }
-        internal static string SwitchedPart(GameObject part) => SwitchedPartRefusal(part)?.Detail;
         static GameObjectCuller ListingCuller(GameObject go, GameObject root) {
             if (root == null) return null;
             foreach (var culler in root.GetComponentsInChildren<GameObjectCuller>(true))

@@ -51,7 +51,6 @@ namespace RailroaderScenePatcher.Families {
         internal Func<ReferenceScan> KnownReferrers { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; set; }
         internal Action<string, string> Report { get; set; }
-        internal Action<string, string, string> Warn { get; set; }
         internal Action<string> SetStatus { get; set; }
         internal LocationSigns LocationSigns { get; set; }
         internal TrackMarkerWorld MarkerWorld { get; set; }
@@ -78,7 +77,7 @@ namespace RailroaderScenePatcher.Families {
         internal void EnsureCrossingEquipment() {
             if (crossingEquipmentPrepared) return;
             crossingEquipmentPrepared = true;
-            try { BellChoiceWorld = new CrossingBellChoiceWorld { Warn = Warn }; }
+            try { BellChoiceWorld = new CrossingBellChoiceWorld(); }
             catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
             CrossingHolds = new PartHolds();
             try {

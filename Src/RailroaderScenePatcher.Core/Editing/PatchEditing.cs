@@ -222,7 +222,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         bool historyExecuting, alignNativeCleanPending;
         readonly ConditionalWeakTable<Action, object> patchActions = new ConditionalWeakTable<Action, object>();
         long savedNativeIdentity;
-        public bool HasNativeHistoryAccounting => nativeIdentity != null;
 
         internal PatchEngine Engine => engine;
         internal IScene Scene => scene;
@@ -310,7 +309,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             ModObjectOperations.PlaceModObject(this, inspectedObject, placement, inspected, group, next, mastController);
 
         public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(this, nativeDirty);
-        public string ReloadWarning(bool nativeDirty) => ReloadAdvisor.ReloadWarning(this, nativeDirty);
         public bool ReloadDiscardsWork(bool nativeDirty) => ReloadAdvisor.ReloadDiscardsWork(this, nativeDirty);
         public string ExitPrompt(bool nativeDirty) => ReloadAdvisor.ExitPrompt(this, nativeDirty);
         public string ReloadRequirement => unrecovered;

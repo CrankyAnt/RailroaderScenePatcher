@@ -70,32 +70,6 @@ namespace RailroaderScenePatcher.UI.Outliner {
         }
     }
 
-    internal sealed class OutlineNameFit : MonoBehaviour {
-        struct Shown { internal InventoryPresentationState.FittedRow Row; internal float Width; internal string Text; }
-        IReadOnlyDictionary<string, InventoryPresentationState.FittedRow> rows = new Dictionary<string, InventoryPresentationState.FittedRow>();
-        readonly Dictionary<TMP_Text, Shown> shown = new Dictionary<TMP_Text, Shown>();
-        float nextScan;
-        internal void Use(IReadOnlyDictionary<string, InventoryPresentationState.FittedRow> fitted) { rows = fitted; shown.Clear(); nextScan = 0; }
-
-        void LateUpdate() {
-            if (Time.unscaledTime < nextScan) return;
-            nextScan = Time.unscaledTime + 0.1f;
-            foreach (var text in GetComponentsInChildren<TMP_Text>(true)) {
-                if (text == null) continue;
-                var current = text.text;
-                if (!shown.TryGetValue(text, out var state) || current != state.Text) {
-                    if (current == null || !rows.TryGetValue(current, out var row)) { shown.Remove(text); continue; }
-                    state = new Shown { Row = row, Width = -1, Text = current };
-                }
-                var width = text.rectTransform.rect.width - text.margin.x - text.margin.z - 1;
-                if (width <= 0 || width == state.Width) { shown[text] = state; continue; }
-                var fit = state.Row.Fit(width, value => text.GetPreferredValues(value).x);
-                if (fit != current) text.text = fit;
-                shown[text] = new Shown { Row = state.Row, Width = width, Text = fit };
-            }
-        }
-    }
-
     // Owns the outliner tree, search/filter state, column width persistence, and crossing-node selection.
     internal sealed class OutlinerPanel {
         internal const float DefaultWidth = CommandBand.OutlinerWidth, MinimumWidth = CommandBand.OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
@@ -211,7 +185,6 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 items.ConfigureLayout(4f);
                 var rows = new List<UIOutlineItem>();
                 var byKey = new Dictionary<string, SceneObservation>();
-                var fittedRows = new Dictionary<string, InventoryPresentationState.FittedRow>(StringComparer.Ordinal);
                 var crossingKeys = new Dictionary<string, string>();
                 string selectedKey = null;
                 var selectedPath = Array.Empty<string>();
@@ -232,13 +205,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     var mark = InventoryPresentationState.RowMark(item);
                     var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
                     var prefix = markers.Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>").Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>").Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>").Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");
-                    string RowMarkup(string value) {
-                        var text = item.Active ? ScenePatcherUi.Literal(value) : "<i>" + ScenePatcherUi.Literal(value) + "</i>";
-                        if (dimmed) text = "<alpha=#99>" + text + "<alpha=#FF>";
-                        return prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
-                    }
-                    var fitted = new InventoryPresentationState.FittedRow(item.Family, label, RowMarkup);
-                    return new UIOutlineItem(key, fitted.Full, item) { Tooltip = OutlinerGrouping.Tooltip(tree, item, changed, failure) };
+                    var text = item.Active ? ScenePatcherUi.Literal(label) : "<i>" + ScenePatcherUi.Literal(label) + "</i>";
+                    if (dimmed) text = "<alpha=#99>" + text + "<alpha=#FF>";
+                    var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
+                    return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(tree, item, changed, failure) };
                 }
                 void Nest(UIOutlineItem holder, InventoryPresentationState.OutlineNode node, string[] above) {
                     UIOutlineItem made; string key;
@@ -299,7 +269,6 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
                 }
                 outline.Ensure<OutlineTooltipDelay>();
-                outline.Ensure<OutlineNameFit>().Use(fittedRows);
                 var listLayout = outline.GetComponent<LayoutElement>();
                 listLayout.minHeight = CommandBand.OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
                 ui.Presentation.OutlinerView = scrollRect;

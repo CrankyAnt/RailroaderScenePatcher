@@ -19,10 +19,6 @@ namespace RailroaderScenePatcher.Core.Editing {
                 default: return Kind.None;
             }
         }
-        internal static string RowTitle(string tooltip, string label) {
-            var first = (tooltip ?? "").Split('\n')[0].Trim();
-            return first.Length != 0 ? first : (label ?? "").Trim();
-        }
         // Ignores late clicks arriving after a slow frame already closed or replaced the panel.
         internal static bool Late(Kind drawnFor, string drawnVersion, PatchEditingSession session) =>
             session == null || Of(session) != drawnFor || !String.Equals(session.ObservedVersion, drawnVersion, StringComparison.Ordinal);

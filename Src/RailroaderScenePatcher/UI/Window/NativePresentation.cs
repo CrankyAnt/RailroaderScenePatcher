@@ -57,10 +57,10 @@ namespace RailroaderScenePatcher.UI.Window {
         readonly CompactRailController compact;
         GameObject entry;
         UIPanel entryPanel;
-        bool stripEntry, hadSavedBounds, openOnTick, dirty = true, disposed, panelPlaced, detailsPlaced, helpClosed, editBusy, editCanCancel, tooltipHidden, revealPending;
+        bool stripEntry, hadSavedBounds, openOnTick, dirty = true, disposed, panelPlaced, detailsPlaced, helpClosed, editBusy, editCanCancel, tooltipHidden;
         Sprite entrySprite, resetSprite, detailsSprite;
         Texture2D entryTexture, resetTexture, detailsTexture;
-        RectTransform titleHelp, titleReset, titleDetails, titleClose, busyOverlay, revealTarget;
+        RectTransform titleHelp, titleReset, titleDetails, titleClose, busyOverlay;
         Image detailsGlyph;
         string lockReason, entryCaption = "Scene Patcher", entryReason = "";
         HelpWindow help;
@@ -78,7 +78,6 @@ namespace RailroaderScenePatcher.UI.Window {
         global::UI.Common.PanelResizer busyResizer;
         ColumnDivider divider;
         Func<float> dividerWidth;
-        Action<string> revealDone;
 
         internal Action ResetRequested, CancelEdit;
         internal Action<UIPanelBuilder, string> Help;
@@ -90,10 +89,6 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string TitleHelpProblem { get; private set; }
         internal string TitleIconProblem { get; private set; }
         internal string HelpRegion { get; private set; }
-        internal string HelpProblem { get; private set; }
-        internal string DetailsProblem { get; private set; }
-        internal string SaveProblem { get; private set; }
-        internal bool DefaultAtTopRight { get; private set; }
 
         internal bool TitleHelp => titleHelp != null;
         internal bool TitleReset => titleReset != null;
@@ -101,7 +96,6 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool TitleCompact => compact.TitleIcon != null;
         internal bool Compact => compact.Compact;
         internal bool CompactOutlinerShown => compact.OutlinerShown;
-        internal int CompactOutlinerRows => compact.OutlinerRows;
         internal float CompactOutlinerHeight => compact.OutlinerHeight;
         internal Action<string> CompactSwitched { get => compact.Switched; set => compact.Switched = value; }
         internal bool FirstOpen => !hadSavedBounds;
@@ -326,8 +320,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (help.NativeWindow.IsShown) help.Refresh(); else help.Show();
                 helpSizing = 2;
                 boundsFrame = -1; dirty = true;
-                HelpProblem = null;
-            } catch (Exception e) { HelpRegion = null; HelpProblem = PatcherLog.Reason(e, useBaseException: true); }
+            } catch { HelpRegion = null; }
         }
 
         void HelpShown(bool shown) {
@@ -380,7 +373,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 }
                 WindowGeometry.Place((RectTransform)native.transform, WindowGeometry.FromArea(area));
                 boundsFrame = -1;
-            } catch (Exception e) { HelpProblem = PatcherLog.Reason(e, useBaseException: true); }
+            } catch { }
         }
 
         internal void ToggleDetails() {
@@ -403,8 +396,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     }
                 }
                 boundsFrame = -1; dirty = true;
-                DetailsProblem = null;
-            } catch (Exception e) { DetailsProblem = PatcherLog.Reason(e, useBaseException: true); }
+            } catch { }
         }
 
         void PlaceDetailsBeside() {
@@ -418,7 +410,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void PlaceSecondaryWindowsBeside() {
             if (disposed || !IsOpen) return;
-            try { if (DetailsOpen) PlaceDetailsBeside(); } catch (Exception e) { DetailsProblem = PatcherLog.Reason(e, useBaseException: true); }
+            try { if (DetailsOpen) PlaceDetailsBeside(); } catch { }
             if (help != null && help.NativeWindow.IsShown) helpSizing = 1;
             boundsFrame = -1;
         }
@@ -488,7 +480,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var native = window.NativeWindow;
                 var frame = WindowGeometry.WindowFrame(native);
                 native.SetContentSize(new Vector2(CommandBand.RestoredContent(width, MinimumWidth, frame.x), CommandBand.RestoredContent(height, MinimumHeight, frame.y)));
-            } catch (Exception e) { SaveProblem = "the saved size could not be restored: " + PatcherLog.Reason(e, useBaseException: true); }
+            } catch { }
         }
 
         static readonly HashSet<string> EntryComponents = new HashSet<string>(StringComparer.Ordinal) {
@@ -759,28 +751,6 @@ namespace RailroaderScenePatcher.UI.Window {
             closed();
         }
 
-        internal void Reveal(RectTransform target, Action<string> done) { revealTarget = target; revealDone = done; revealPending = true; }
-        void ApplyReveal() {
-            var target = revealTarget;
-            if (target == null) return;
-            var done = revealDone;
-            revealTarget = null; revealDone = null; revealPending = false;
-            var region = target.GetComponentInParent<ScrollRect>();
-            if (region == null || region.content == null) { done?.Invoke(CommandBand.RevealLog(null)); return; }
-            Canvas.ForceUpdateCanvases();
-            var body = region.content; var view = region.viewport != null ? region.viewport : (RectTransform)region.transform;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(body);
-            var corners = new Vector3[4];
-            target.GetWorldCorners(corners);
-            var top = body.rect.yMax - body.InverseTransformPoint(corners[1]).y;
-            var bottom = body.rect.yMax - body.InverseTransformPoint(corners[0]).y;
-            var before = body.anchoredPosition.y;
-            var offset = CommandBand.RevealOffset(before, top, bottom, view.rect.height, body.rect.height);
-            region.StopMovement();
-            body.anchoredPosition = new Vector2(body.anchoredPosition.x, offset);
-            done?.Invoke(CommandBand.RevealLog(new[] { before, offset, top, bottom, view.rect.height, body.rect.height }));
-        }
-
         internal void Tick() {
             if (disposed) return;
             if (openOnTick && (AutoOpenReady == null || AutoOpenReady())) {
@@ -800,7 +770,6 @@ namespace RailroaderScenePatcher.UI.Window {
                 WindowGeometry.RestoreScrollOffset(scroll, restoreScroll.Value);
                 restoreScroll = null;
             }
-            if (revealPending && !dirty) ApplyReveal();
             NoteFieldFocus();
             if ((scrollStepFrame >= 0 && Time.frameCount >= scrollStepFrame) || (IsOpen && Time.frameCount % 30 == 0)) { scrollStepFrame = -1; ApplyScrollStep(); }
             if (Input.GetMouseButton(0) || Input.GetMouseButtonUp(0) || Input.GetMouseButtonDown(0)) pointerFrame = Time.frameCount;
@@ -916,8 +885,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void SaveBounds(global::UI.Windows.Window native) {
-            try { UiAccess.TryNotifyWindowPositioned(native, out var problem); SaveProblem = problem; }
-            catch (Exception e) { SaveProblem = PatcherLog.Reason(e, useBaseException: true); }
+            try { UiAccess.TryNotifyWindowPositioned(native, out _); }
+            catch { }
         }
 
         Rect DefaultBounds() {
@@ -927,7 +896,6 @@ namespace RailroaderScenePatcher.UI.Window {
             CollectVisibleUi(chrome, false);
             var edge = PanelPlacement.OccupiedBelow(Screen.width - width, Screen.width, chrome.Select(WindowGeometry.ToArea), Screen.height * 0.25f);
             var area = PanelPlacement.Default(Screen.width, Screen.height, scale, native.xMin, native.width, native.yMax, edge, DefaultWidth, DefaultHeight, MinimumHeight);
-            DefaultAtTopRight = area.TopRight;
             return WindowGeometry.FromArea(area);
         }
 

@@ -560,16 +560,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             !presentationStands && inputAvailable && !buildFailed;
         internal static string InventoryRead(bool inspectedGone) =>
             "The last full read included the inventory and the supplied definitions. It made no changes." + (inspectedGone ? " The inspected object is no longer present." : "");
-        internal static float RevealOffset(float current, float top, float bottom, float view, float content) {
-            var offset = top < current ? top : bottom > current + view ? Math.Min(top, bottom - view) : current;
-            return Math.Max(0, Math.Min(offset, Math.Max(0, content - view)));
-        }
-        internal static string RevealLog(float[] distances) {
-            if (distances == null) return "The opened form wasn't scrolled into view: no scroll region holds it.";
-            var moved = Math.Abs(distances[1] - distances[0]) > 0.5f;
-            return (moved ? "Scrolled the opened form into view: from " + Number(distances[0]) + " to " + Number(distances[1]) : "The opened form is in view already at " + Number(distances[0]))
-                + ". Form " + Number(distances[2]) + " to " + Number(distances[3]) + ", view " + Number(distances[4]) + " of " + Number(distances[5]) + ".";
-        }
         internal const string CrossingControllerOperations = "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
         internal const string BellNoRotation = "A bell's sound has no direction";
         internal static Refusal RotationRefusal(string structure) => structure == ExistingEquipmentScene.BellStructure ? new Refusal(RefusalCode.BellNoRotation, BellNoRotation) : null;

@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void AddTyped(Action update) => typed.Add(update);
         internal void FieldsChanged() { foreach (var update in typed.ToArray()) { try { update(); } catch { } } }
 
-        internal static UiAct Slot(string label, string tip, string reason, Action run, string title = null, int span = 1, float width = 0, string other = null) =>
+        internal static UiAct Slot(string label, string tip, string reason, Action run, string title = null, string other = null) =>
             new UiAct { Label = label, Tip = tip, Reason = reason, Run = run, Title = title, Other = other };
         internal static UiAct Typed(UiAct act, Func<string> live) { act.Live = live; act.Reason = live(); return act; }
         internal static readonly UiAct Empty = new UiAct();

@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     }
     public sealed class LampFacts {
         public string Name = "lamp", Key;
-        public int Targets, MissingTargets, OutsideTargets;
+        public int OutsideTargets;
     }
 
     public sealed class GateFacts {
@@ -82,7 +82,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (!b.ControllerActive) return new Refusal(RefusalCode.ControllerDisabled, "its crossing controller is disabled, so its bell cannot work");
             return null;
         }
-        public static string BellProblem(ExistingBellFacts b) => BellRefusal(b)?.Detail;
     }
 
     // Moves/toggles masts and controller-owned bells as parts under the crossing controller's culling group.
