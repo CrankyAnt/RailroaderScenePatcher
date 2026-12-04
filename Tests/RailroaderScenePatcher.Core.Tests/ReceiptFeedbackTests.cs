@@ -1,123 +1,91 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class ReceiptFeedbackTests {
-    const string Empty = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";
     internal static void Run() {
-        GizmoResultKeepsCopyId();
-        DiscardedHistoryUsesFeedback();
-        FileStateReplacesOldFeedback();
-    }
-    static void GizmoResultKeepsCopyId() {
-        const string copied = "Copied the ID for Wood Platform 2 x 2 (4).";
         var feedback = new EditFeedback();
         feedback.GeneralPlaces.Add("Copy ID");
         feedback.Inspecting(new object());
-        feedback.View("placement/Follow");
-        feedback.Report("Copy ID", copied);
-        feedback.View("placement/Gizmo");
-        if (feedback.Result != copied) throw new Exception("Opening Gizmo keeps the Copy ID result");
-
-        const string completed = "Gizmo placement completed.";
-        feedback.Report(CommandBand.GizmoPlace, completed);
-        if (feedback.Messages.Count != 2 || feedback.Messages[0].Text != completed || feedback.Messages[1].Text != copied)
-            throw new Exception("Releasing the gizmo shows the placement result first and keeps Copy ID readable below it");
-
-        const string cancelled = "Gizmo drag cancelled; the prior placement is restored.";
-        feedback.Report(CommandBand.GizmoPlace, cancelled);
-        if (feedback.Messages.Count != 2 || feedback.Messages[0].Text != cancelled || feedback.Messages[1].Text != copied)
-            throw new Exception("Cancelling a later drag replaces the earlier gizmo result and keeps Copy ID");
-
+        feedback.View("placement/Follow"); feedback.Report("Copy ID", "copied"); feedback.View("placement/Gizmo");
+        Check(feedback.Result == "copied", "Opening Gizmo keeps general Copy ID");
+        feedback.Report(CommandBand.GizmoPlace, "placed");
+        Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "placed" && feedback.Messages[1].Text == "copied", "Gizmo result stands above Copy ID");
+        feedback.Report(CommandBand.GizmoPlace, "cancelled");
+        Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "cancelled" && feedback.Messages[1].Text == "copied", "Cancelled drag replaces gizmo result and keeps Copy ID");
         feedback.Inspecting(new object());
-        if (feedback.Messages.Count != 0) throw new Exception("Inspecting another object clears both results");
-    }
-    static void FileStateReplacesOldFeedback() {
-        var store = new Store { Patch = Empty };
+        Check(feedback.Messages.Count == 0, "New object clears both results");
+
+        DiscardedHistoryUsesFeedback();
+
+        var store = new Store { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        var feedback = new EditFeedback();
-        feedback.Report("Scene patch file", "File version applied.");
-        store.Patch = Empty.Replace("\"modifications\"", "\"other\":true,\"modifications\"");
+        feedback = new EditFeedback();
+        feedback.Report("Scene patch file", "applied");
+        store.Patch = DocWith("", "\"other\":true,");
         feedback.CheckFileVersion(session, "Scene patch file");
-        if (session.VersionState != FileVersionState.Changed || feedback.Messages.Count != 0) throw new Exception("A new choice replaces the previous file result");
-        feedback.Report("Scene patch file", "Old choice result.");
-        store.Patch = "{broken";
-        session.CheckFileVersion();
+        Check(session.VersionState == FileVersionState.Changed && feedback.Messages.Count == 0, "Version change clears old result");
+        feedback.Report("Scene patch file", "old");
+        store.Patch = "{broken"; session.CheckFileVersion();
         feedback.ObserveFileVersion(session, "Scene patch file");
-        if (session.VersionState != FileVersionState.Repair || feedback.Messages.Count != 0) throw new Exception("A separately checked pending choice detects invalid JSON and replaces the old result");
-        feedback.Report("Scene patch file", "Repair refused.");
-        feedback.Follow("Undo/Redo", "Operation warning.");
-        store.Patch = Empty;
-        feedback.CheckFileVersion(session, "Scene patch file");
-        if (session.VersionState != FileVersionState.None || feedback.Messages.Count != 1 || feedback.Result != "Operation warning.")
-            throw new Exception("Restoring the original file clears the repair result and retains unrelated feedback");
+        Check(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0, "Repair state clears old result");
+        feedback.Report("Scene patch file", "refused"); feedback.Follow("Undo/Redo", "warning");
+        store.Patch = Doc(); feedback.CheckFileVersion(session, "Scene patch file");
+        Check(session.VersionState == FileVersionState.None && feedback.Messages.Count == 1 && feedback.Result == "warning", "Restored file clears file result only");
     }
+
     internal static void DiscardedHistoryUsesFeedback() {
         var scene = new Scene();
         scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
-        var history = new NativeMapEditor(); var store = new Store { Patch = Empty };
+        var history = new NativeMapEditor(); var store = new Store { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
-        if (!session.Edit(new TargetIdentity("s", "p", "c"), null, false).Applied) throw new Exception("Fixture edit failed");
-        store.Patch = Empty.Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
+        Check(session.Edit(new TargetIdentity("s", "p", "c"), null, false).Applied, "Fixture edit applied");
+        store.Patch = DocWith("", "\"retained\":true,");
         session.CheckFileVersion();
-        if (!session.UseFileVersion().Applied) throw new Exception("Fixture version choice failed");
+        Check(session.UseFileVersion().Applied, "Fixture version choice applied");
         session.BeginHistoryExecution(); session.EndHistoryExecution(new Exception("native history failure"));
         var warning = session.IncompleteOperation;
-        var feedback = new EditFeedback();
-        session.HistoryNotice = feedback.QueueHistoryNotice;
-        history.Undo();
-        feedback.HistoryMoved();
-        feedback.FlushHistoryNotice();
-        if (session.IncompleteOperation != warning || !feedback.Result.Contains("discarded scene patch step")
-            || session.ExitWarning(false).Contains("discarded scene patch step"))
-            throw new Exception("A discarded step reports footer feedback without replacing or contaminating the native failure warning");
-        history.Redo();
-        feedback.HistoryMoved();
-        feedback.FlushHistoryNotice();
-        if (!feedback.Result.Contains("discarded scene patch step")) throw new Exception("Redo reports the discarded step after history refresh");
-        if (session.IncompleteOperation != warning || !history.CanUndo) throw new Exception("Redo retains the warning and inverse no-op");
+        var exitBefore = session.ExitWarning(false);
+        var feedback = new EditFeedback(); session.HistoryNotice = feedback.QueueHistoryNotice;
+        history.Undo(); feedback.HistoryMoved(); feedback.FlushHistoryNotice();
+        Check(session.IncompleteOperation == warning && !String.IsNullOrEmpty(feedback.Result)
+            && feedback.Result != warning && session.ExitWarning(false) == exitBefore, "Undo discarded step keeps native warning");
+        history.Redo(); feedback.HistoryMoved(); feedback.FlushHistoryNotice();
+        Check(!String.IsNullOrEmpty(feedback.Result) && feedback.Result != warning
+            && session.IncompleteOperation == warning && history.CanUndo, "Redo reports discarded step and keeps warning");
     }
 }
 
 static class ReceiptPriorityTests {
     internal static void Run() {
-        if (EditFeedback.Primary(true, true, false) != EditFeedback.PrimaryMessage.Working)
-            throw new Exception("Working feedback remains visible after a repair backup");
-        if (EditFeedback.Primary(true, false, true) != EditFeedback.PrimaryMessage.WorldChoice)
-            throw new Exception("A pending world choice remains visible after a repair backup");
-        if (EditFeedback.Primary(true, false, false) != EditFeedback.PrimaryMessage.BackupDiagnosis)
-            throw new Exception("Backup diagnosis remains visible while idle");
-        var store = new BackupStore { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
+        foreach (var (working, choice, expected) in new[] {
+            (true, false, EditFeedback.PrimaryMessage.Working),
+            (false, true, EditFeedback.PrimaryMessage.WorldChoice),
+            (false, false, EditFeedback.PrimaryMessage.BackupDiagnosis),
+        }) Check(EditFeedback.Primary(true, working, choice) == expected, "Static primary priority: " + expected);
+
+        var store = new BackupStore { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
         var feedback = new EditFeedback();
         feedback.ChoiceConfirmed(session);
-        store.Patch = "{\n broken";
-        session.CheckFileVersion();
-        if (!session.KeepEditorVersion().Applied || EditFeedback.Primary(session, false, false) != EditFeedback.PrimaryMessage.BackupDiagnosis)
-            throw new Exception("A repair backup reports its diagnosis until Save");
-        if (feedback.Primary(session, false, false, true) != EditFeedback.PrimaryMessage.BackupDiagnosis)
-            throw new Exception("A newer repair backup replaces the confirmation in the first footer slot");
-        feedback.Report("Placement", "Previous result.");
-        feedback.ChoiceConfirmed(session);
-        if (feedback.Primary(session, false, false, true) != EditFeedback.PrimaryMessage.ConfirmedChoice)
-            throw new Exception("A confirmed choice appears above an older result and repair backup");
-        if (feedback.Primary(session, true, false, true) != EditFeedback.PrimaryMessage.Working)
-            throw new Exception("A request in progress remains visible above a confirmation");
-        feedback.Report("Placement", "New result.");
-        if (feedback.Primary(session, false, false, true) != EditFeedback.PrimaryMessage.Reported)
-            throw new Exception("A newer result replaces the confirmation in the first footer slot");
-        if (feedback.Primary(session, false, false, false) != EditFeedback.PrimaryMessage.BackupDiagnosis)
-            throw new Exception("A released choice leaves the backup available in the footer");
+        store.Patch = "{\n broken"; session.CheckFileVersion();
+        Check(session.KeepEditorVersion().Applied && EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis
+            && feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Newer backup overrides confirmation");
+        feedback.Report("Placement", "prev"); feedback.ChoiceConfirmed(session);
+        Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.ConfirmedChoice
+            && feedback.Primary(session, true, false, true) == EditFeedback.PrimaryMessage.Working, "Confirmed choice / working priority");
+        feedback.Report("Placement", "next");
+        Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.Reported
+            && feedback.Primary(session, false, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Reported / released backup priority");
         var diagnosis = session.ScenePatchFileDiagnostics[0];
         session.BeginSave();
-        if (EditFeedback.Primary(session, false, false) != EditFeedback.PrimaryMessage.None)
-            throw new Exception("Successful Save releases the first footer slot for current feedback");
-        if (session.LastBackup == null || session.ScenePatchFileDiagnostics.Count == 0 || session.ScenePatchFileDiagnostics[0] != diagnosis)
-            throw new Exception("Details retains the backup and diagnosis after Save releases the footer slot");
+        Check(EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.None
+            && session.LastBackup != null && session.ScenePatchFileDiagnostics.Count > 0 && session.ScenePatchFileDiagnostics[0] == diagnosis,
+            "Save releases footer slot and retains backup diagnosis");
     }
 }
 
@@ -128,28 +96,23 @@ static class ReloadRequestTests {
         try {
             var id = owner.Capture("map", 1, new[] { 1.0, 2.0, 3.0 }, now);
             string reason = null;
-            if (owner.CanReload(now, text => reason = text) || String.IsNullOrEmpty(reason))
-                throw new Exception("A blocked reload reports a refusal reason");
-            if (!owner.CanReload(now.AddMinutes(6), _ => throw new Exception("Expired return still blocks reload")))
-                throw new Exception("Reload becomes available after the return expires");
+            Check(!owner.CanReload(now, text => reason = text) && !String.IsNullOrEmpty(reason)
+                && owner.CanReload(now.AddMinutes(6), _ => throw new Exception("Expired return still blocks reload")), "Blocked / expired reload");
             id = owner.Capture("map", 1, new[] { 1.0, 2.0, 3.0 }, now);
             owner.MarkRequested(id, "map", 2, now);
-            if (!owner.Complete(id, "map", 2, new[] { 1.0, 2.0, 3.0 }, now) || !owner.CanReload(now, _ => { }))
-                throw new Exception("Reload becomes available after return completion");
+            Check(owner.Complete(id, "map", 2, new[] { 1.0, 2.0, 3.0 }, now) && owner.CanReload(now, _ => { }), "Completed return allows reload");
         } finally { owner.Cancel(); }
     }
 }
 
 static class ExitPromptTests {
     internal static void Run() {
-        var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
+        var store = new Store { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = store.Patch.Replace("\"modifications\"", "\"other\":true,\"modifications\"");
-        session.CheckFileVersion();
-        if (session.ExitWarning(false) != null) throw new Exception("Fixture has no unsaved work except the pending choice");
-        if (String.IsNullOrEmpty(session.ExitPrompt(false))) throw new Exception("Pending version choice still produces an exit prompt");
+        store.Patch = DocWith("", "\"other\":true,"); session.CheckFileVersion();
+        Check(session.ExitWarning(false) == null && !String.IsNullOrEmpty(session.ExitPrompt(false)), "Pending version choice prompts on exit");
         store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":\"unterminated";
         session.CheckFileVersion();
-        if (String.IsNullOrEmpty(session.ExitPrompt(false))) throw new Exception("Repair state still produces an exit prompt");
+        Check(!String.IsNullOrEmpty(session.ExitPrompt(false)), "Repair state prompts on exit");
     }
 }

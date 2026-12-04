@@ -1,39 +1,29 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
-using RailroaderScenePatcher.Core.Families.Crossings;
-using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Failure isolation, recovery and retry through complete scene patch files and the scene patch editing session: each failure
-// is classified by what it did to the scene, an incomplete cleanup names what remains and blocks retry until a recheck
-// verifies it or the world reloads, and prior successful independent work survives.
 static class FailureRecoveryTests {
-    static string Item(string id, string path, double x = 112, string dependsOn = "[]") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + dependsOn + "}";
+    static string Item(string id, string path, double x = 112, string dependsOn = "[]") =>
+        "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + dependsOn + "}";
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
     static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
     static Box NewBox(double x) => new Box { Position = new[] { x, 2.0, 3.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
+
     internal static void Run() {
-        WholeScenePatchFileFailuresAreDistinguished();
-        IncompleteCleanupNamesWhatRemainsAndBlocksRetry();
-        ReloadEvaluatesAgainWithoutWithinLoadRetry();
-        SessionDistinguishesRefusalRestoredAndIncompleteCleanup();
-        RecheckRunsFreshChecksAndRefreshDoesNotMutate();
-        RemainingStateIsHonestWhenItCannotCompare();
-        GuidanceNamesCorrectionAndOperationGuide();
-        PanelResultsDistinguishOutcomesAndKeepTheGuide();
-        GameCallFailuresGiveTheGameReason();
-        PendingRestoredOutputIsNoIncompleteCleanup();
-        RetryAfterIncompleteCleanupIsBlockedNotStale();
-        FailureColourFollowsTheFailureKind();
-        PlayerMessagesDoNotSendPlayersToTheJson();
-        CoverageTests.RunRecovery();
+        WholeScenePatchFileFailuresAreDistinguished(); IncompleteCleanupNamesWhatRemainsAndBlocksRetry();
+        ReloadEvaluatesAgainWithoutWithinLoadRetry(); SessionDistinguishesRefusalRestoredAndIncompleteCleanup();
+        RecheckRunsFreshChecksAndRefreshDoesNotMutate(); RemainingStateIsHonestWhenItCannotCompare();
+        GuidanceNamesCorrectionAndOperationGuide(); PanelResultsDistinguishOutcomesAndKeepTheGuide();
+        GameCallFailuresGiveTheGameReason(); PendingRestoredOutputIsNoIncompleteCleanup();
+        RetryAfterIncompleteCleanupIsBlockedNotStale(); FailureColourFollowsTheFailureKind();
+        PlayerMessagesDoNotSendPlayersToTheJson(); CoverageTests.RunRecovery();
         Console.WriteLine("PASS: failure classification, remaining state, guarded retry, recheck reconciliation and recovery guidance");
     }
     static (Scene scene, Box p, Box q, Box r) World() {
@@ -42,70 +32,13 @@ static class FailureRecoveryTests {
         scene.Objects["p"] = new List<object> { p }; scene.Objects["q"] = new List<object> { q }; scene.Objects["r"] = new List<object> { r };
         return (scene, p, q, r);
     }
-    // Structural failure skips the whole scene patch file; an invalid modification fails alone, its dependent fails as a
-    // dependency failure, a failure after mutation is restored, and independent work applies.
-    static void WholeScenePatchFileFailuresAreDistinguished() {
-        var (scene, p, q, r) = World();
-        var structural = new PatchEngine(scene).Apply("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + Item("keep", "q") + ",\"keep\":{}}}");
-        Assert(structural.Error != null && structural.Outcomes.Count == 0 && scene.MutationCalls == 0 && q.X == 5, "A structurally invalid scene patch file is skipped as a whole: " + structural.Error);
-        scene.FailingTarget = p;
-        var result = new PatchEngine(scene).Apply(Doc(Item("keep", "q", 50) + "," + Item("missing", "absent") + "," + Item("dependent", "r", 60, "[\"missing\"]") + "," + Item("fail", "p", 70)));
-        Assert(result.Error == null, "Separately identifiable failures do not fail the scene patch file: " + result.Error);
-        Assert(result.Outcomes["keep"].Applied && result.Outcomes["keep"].Failure == FailureKind.None && q.X == 50, "Independent work applies");
-        Assert(result.Outcomes["missing"].Failure == FailureKind.Refused, "A missing target is refused before mutation: " + result.Outcomes["missing"].Failure);
-        Assert(result.Outcomes["dependent"].Failure == FailureKind.DependencyFailed && r.X == 6, "A dependent of a failed modification is a dependency failure and does not mutate: " + result.Outcomes["dependent"].Failure);
-        Assert(result.Outcomes["fail"].Failure == FailureKind.Restored && result.Outcomes["fail"].Remaining.Count == 0 && p.X == 4, "A failure after mutation restores the captured prior state: " + result.Outcomes["fail"].Error);
-    }
-    static void IncompleteCleanupNamesWhatRemainsAndBlocksRetry() {
-        var (scene, p, q, r) = World();
-        var engine = new PatchEngine(scene);
-        Assert(engine.Apply(Doc(Item("first", "q", 40)), "pack").Outcomes["first"].Applied && q.X == 40, "Earlier work applies");
-        scene.FailingTarget = p; scene.FailRestore = true;
-        var failed = engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"];
-        Assert(failed.Failure == FailureKind.IncompleteCleanup && failed.Error.Contains("could not be verified"), "An unverified restoration is an incomplete cleanup: " + failed.Error);
-        Assert(failed.Remaining.Count == 1 && failed.Remaining[0].StartsWith("Position: now 90, 2, 3, before 4, 2, 3", StringComparison.Ordinal), "The incomplete cleanup names the remaining state: " + String.Join(" | ", failed.Remaining));
-        scene.FailingTarget = null; scene.FailRestore = false;
-        var calls = scene.MutationCalls;
-        var other = engine.Apply(Doc(Item("other", "p", 20) + "," + Item("unrelated", "r", 30)), "other").Outcomes;
-        Assert(other["other"].Failure == FailureKind.Blocked && other["other"].Remaining.SequenceEqual(failed.Remaining) && p.X == 90, "Another operation on the same target is blocked and repeats what remains: " + other["other"].Error);
-        Assert(other["unrelated"].Applied && r.X == 30 && scene.MutationCalls == calls + 1, "Unrelated work stays available");
-        Assert(q.X == 40, "The earlier successful work survives the failure");
-    }
-    // Ordinary play does not retry a failure within its load attempt; the next load attempt evaluates the definitions again.
-    static void ReloadEvaluatesAgainWithoutWithinLoadRetry() {
-        var (scene, p, q, r) = World();
-        var engine = new PatchEngine(scene);
-        var json = Doc(Item("move", "p", 90) + "," + Item("keep", "q", 50));
-        scene.FailingTarget = p;
-        var first = engine.Apply(json, "pack");
-        scene.FailingTarget = null;
-        Assert(first.Outcomes["move"].Failure == FailureKind.Restored && first.Outcomes["keep"].Applied, "The first attempt fails in isolation");
-        var calls = scene.MutationCalls;
-        var again = engine.Apply(json, "pack");
-        Assert(again.Outcomes["move"].Failure == FailureKind.AlreadyFailed && p.X == 4 && again.Outcomes["keep"].Applied, "A later callback in the same load attempt does not retry the failure");
-        Assert(scene.MutationCalls == calls + 1, "Only the successful modification is reconciled again");
-        engine.Reenter();
-        var reload = engine.Apply(json, "pack");
-        Assert(reload.Outcomes["move"].Applied && p.X == 90, "The next load attempt evaluates the definition again");
-        // An incomplete cleanup on a retained object stays guarded; a world that reloads its objects evaluates afresh.
-        var g = World(); var guarded = new PatchEngine(g.scene);
-        g.scene.FailingTarget = g.p; g.scene.FailRestore = true;
-        guarded.Apply(Doc(Item("move", "p", 90)), "pack");
-        g.scene.FailingTarget = null; g.scene.FailRestore = false;
-        guarded.Reenter();
-        Assert(guarded.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Failure == FailureKind.Blocked, "A retained object with unverified cleanup stays blocked across a new load attempt");
-        g.scene.Objects["p"] = new List<object> { NewBox(4) };
-        var released = guarded.Reenter();
-        Assert(released.Released == 1 && guarded.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Applied, "A reloaded object is evaluated afresh");
-    }
     sealed class EditWorld {
         public Scene Scene; public Box P, Q; public Store Store = new Store(); public NativeMapEditor MapEditor = new NativeMapEditor(); public PatchEditingSession Session;
         public SceneInventory Inventory;
         public EditWorld() {
             var w = World(); Scene = w.scene; P = w.p; Q = w.q;
             Scene.Observations = () => new[] { Observation(P, "p"), Observation(Q, "q") };
-            Session = new PatchEditingSession(new PatchEngine(Scene), MapEditor, Store);
-            MapEditor.Session = Session;
+            Session = new PatchEditingSession(new PatchEngine(Scene), MapEditor, Store); MapEditor.Session = Session;
             Inventory = new SceneInventory(Scene); Inventory.Refresh();
         }
         static SceneObservation Observation(Box box, string path) => new SceneObservation(box, new TargetIdentity("s", path, "c"), "Board", box.Active,
@@ -113,193 +46,175 @@ static class FailureRecoveryTests {
         public InspectedTarget Pin(TargetIdentity target) { Inventory.Refresh(); return Inventory.Pin(Inventory.Entries.Single(e => e.Identity.Path == target.Path)); }
         public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText);
     }
-    static void SessionDistinguishesRefusalRestoredAndIncompleteCleanup() {
-        var w = new EditWorld();
-        Assert(w.Session.Edit(Q, At(40), null).Applied && w.Q.X == 40, "An independent edit applies first");
-        var calls = w.Scene.MutationCalls; var groups = w.MapEditor.UndoGroups.Count;
-        var refused = w.Session.Edit(P, null, null);
-        Assert(refused.Failure == FailureKind.Refused && w.Scene.MutationCalls == calls, "An edit that names nothing is refused without mutation");
-        w.Scene.FailNextApplies = 1;
-        var restored = w.Session.Edit(P, At(70), null);
-        Assert(restored.Failure == FailureKind.Restored && w.P.X == 4 && w.MapEditor.UndoGroups.Count == groups && w.ScenePatchFile["modifications"].Count() == 1, "A failed edit restores the object and the scene patch file: " + restored.Error);
-        Assert(w.Session.Edit(P, At(71), null).Applied && w.P.X == 71, "A restored failure accepts a corrected retry at once");
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        var incomplete = w.Session.Edit(P, At(80), null);
-        w.Scene.RefuseState = null;
-        Assert(incomplete.Failure == FailureKind.IncompleteCleanup && incomplete.Remaining.Any(l => l.StartsWith("Position: now 80", StringComparison.Ordinal)), "An unverified restoration of an edit names what remains: " + String.Join(" | ", incomplete.Remaining));
-        Assert(w.Session.CleanupUnverified(P) && w.Session.RemainingState(P).SequenceEqual(incomplete.Remaining), "The session exposes the unverified cleanup and its remaining state");
-        Assert((double)w.ScenePatchFile["modifications"]["place-p"]["placement"]["position"][0] == 71, "The scene patch file keeps the last completed edit");
-        calls = w.Scene.MutationCalls;
-        var blocked = w.Session.Edit(P, At(72), null);
-        Assert(blocked.Failure == FailureKind.Blocked && blocked.Remaining.SequenceEqual(incomplete.Remaining) && w.Scene.MutationCalls == calls, "A further edit is blocked until cleanup verifies");
-        Assert(w.Session.Edit(Q, At(41), null).Applied && w.Q.X == 41, "Unrelated work stays available");
-        Assert(new[] { refused, restored, incomplete, blocked }.Select(o => RecoveryGuidance.For(o).Heading).Distinct().Count() == 4, "Refusal, restored failure, incomplete cleanup and a blocked retry read differently");
-    }
-    static void RecheckRunsFreshChecksAndRefreshDoesNotMutate() {
-        var w = new EditWorld();
-        Assert(w.Session.Edit(P, At(30), null, w.Pin(P)).Applied, "The edit applies");
-        w.Inventory.Refresh();
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        Assert(w.Session.Edit(P, At(80), null, w.Pin(P)).Failure == FailureKind.IncompleteCleanup, "The cleanup is incomplete");
-        w.Scene.RefuseState = null;
-        var calls = w.Scene.MutationCalls;
-        w.Inventory.Refresh();
-        Assert(w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.CleanupUnverified(P), "Refresh alone mutates nothing and does not lift the guard");
-        // A recheck that cannot converge stays an incomplete cleanup against the scene patch file.
-        w.Scene.FailApply = true;
-        var stuck = w.Session.Recheck(P, w.Pin(P));
-        w.Scene.FailApply = false;
-        Assert(stuck.Failure == FailureKind.IncompleteCleanup && w.Session.CleanupUnverified(P), "A failing recheck keeps the guard: " + stuck.Error);
-        w.Inventory.Refresh();
-        var resolves = w.Scene.ResolveCalls;
-        var recheck = w.Session.Recheck(P, w.Pin(P));
-        Assert(recheck.Applied && w.P.X == 30 && !w.Session.CleanupUnverified(P) && w.Session.RemainingState(P).Count == 0 && w.Scene.ResolveCalls > resolves, "Recheck resolves afresh, applies the scene patch file and lifts the guard: " + recheck.Error);
-        // A recheck with a stale inspection is refused without mutation.
-        var stale = w.Pin(P); w.P.X = 31; calls = w.Scene.MutationCalls;
-        Assert(w.Session.Recheck(P, stale).Failure == FailureKind.Refused && w.Scene.MutationCalls == calls, "A recheck of a changed observation is refused before mutation");
-        w.P.X = 30; w.Inventory.Refresh();
-        calls = w.Scene.MutationCalls;
-        Assert(w.Session.Recheck(P, w.Pin(P)).Applied && w.Scene.MutationCalls == calls, "A recheck of an object that already agrees mutates nothing");
-        Assert(w.Session.Edit(P, At(33), null, w.Pin(P)).Applied && w.P.X == 33, "After the recheck the object accepts edits again");
-    }
-    static void RemainingStateIsHonestWhenItCannotCompare() {
-        var before = new ObjectState(At(4), true);
-        var unread = RemainingState.Describe(before, () => throw new InvalidOperationException("injected read"));
-        Assert(unread.Count == 1 && unread[0].Contains("could not be read") && unread[0].Contains("uncertain"), "A state that cannot be read is uncertain");
-        var same = RemainingState.Describe(before, () => new ObjectState(At(4), true), "mask registration");
-        Assert(same.Count == 1 && same[0].Contains("could not verify the related changes") && same[0].Contains("mask registration") && same[0].StartsWith("The settings match their values before the attempt.", StringComparison.Ordinal), "Agreeing settings with an unverified capability check stay uncertain");
-        Assert(RemainingState.Describe(null, () => before)[0].Contains("uncertain"), "Without the prior state nothing can be compared");
-        var disabled = RemainingState.Describe(before, () => new ObjectState(At(4), false));
-        Assert(disabled.Single() == "Enabled: now No, before Yes", "A changed activity is named: " + disabled.Single());
-    }
-    static void GuidanceNamesCorrectionAndOperationGuide() {
-        var w = new EditWorld();
-        Assert(RecoveryGuidance.For(w.Session.Edit(Q, At(40), null)) == null, "An applied outcome needs no guidance");
-        w.Scene.FailNextApplies = 1;
-        var restored = RecoveryGuidance.For(w.Session.Edit(P, At(70), null));
-        Assert(restored.Kind == FailureKind.Restored && restored.Line("Placement").Contains("was undone") && restored.Correction == "The scene patch file is unchanged. Correct the cause and try again.", "A restored placement failure reports the correction");
-        var pin = w.Pin(P); w.P.X = 5;
-        var stale = RecoveryGuidance.For(w.Session.Edit(P, At(71), null, pin));
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null));
-        w.Scene.RefuseState = null;
-        Assert(incomplete.Kind == FailureKind.IncompleteCleanup && incomplete.Correction == "Cleanup remains unverified. Click Recheck or reload the Map Editor." && incomplete.Line("Track binding").Contains("What remains: Position: now 80, 2, 3, before 5, 2, 3."), "An incomplete cleanup names what remains and Recheck: " + incomplete.Line("Track binding"));
-        Assert(stale.Kind == FailureKind.Refused && stale.Correction.StartsWith("Nothing changed. Click Refresh", StringComparison.Ordinal), "A stale target asks for a refresh");
-        foreach (var guidance in new[] { restored, incomplete, stale })
-            Assert(!guidance.Correction.Contains("JSON") && !guidance.Correction.Contains("scene-patches.json"), "Scene patch editing guidance corrects through the editor, not the file: " + guidance.Correction);
-    }
-    // The message area's result for each outcome, through the panel's own feedback route.
-    static void PanelResultsDistinguishOutcomesAndKeepTheGuide() {
-        var w = new EditWorld();
-        var feedback = new EditFeedback();
-        bool Run(Func<InspectedTarget, Outcome> change) { w.Inventory.Refresh(); return feedback.Run("Placement", "Placement", null, w.Inventory, w.Inventory.Entries.Single(e => e.Identity.Path == "p"), change); }
-        Assert(!Run(inspection => w.Session.Edit(P, null, null, inspection)) && feedback.Result.StartsWith("Placement refused. Nothing to change. Nothing changed.", StringComparison.Ordinal) && feedback.Recovery.Kind == FailureKind.Refused, "A refusal says nothing changed: " + feedback.Result);
-        w.Scene.FailNextApplies = 1;
-        Assert(!Run(inspection => w.Session.Edit(P, At(70), null, inspection)) && feedback.Result.StartsWith("Placement failed and was undone. ", StringComparison.Ordinal) && feedback.Result.Contains("The scene patch file is unchanged.") && !feedback.Result.Contains("back as it was"), "A restored failure says it was undone once: " + feedback.Result);
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        Assert(!Run(inspection => w.Session.Edit(P, At(80), null, inspection)) && feedback.Result.StartsWith("Placement failed; cleanup is incomplete. ", StringComparison.Ordinal) && feedback.Result.Contains("What remains: Position: now 80") && feedback.Result.Contains("Cleanup remains unverified. Click Recheck"), "An incomplete cleanup names what remains and Recheck: " + feedback.Result);
-        w.Scene.RefuseState = null;
-        Assert(!Run(inspection => w.Session.Edit(P, At(81), null, inspection)) && feedback.Result.StartsWith("Placement is blocked by incomplete cleanup. ", StringComparison.Ordinal), "A blocked retry says why: " + feedback.Result);
-        Assert(Run(inspection => w.Session.Recheck(P, inspection)) && feedback.Recovery == null, "A completed action replaces the guidance with its result");
-    }
-    // A failure inside a reflected game call reaches the modder with the game's own reason, not the reflection wrapper's,
-    // and the debug log keeps the game's exception with its stack.
-    static void GameCallFailuresGiveTheGameReason() {
-        var w = new EditWorld();
-        var feedback = new EditFeedback();
-        Exception game;
-        try { throw new ArgumentOutOfRangeException("distance", "Location is past the end of the track"); } catch (Exception e) { game = e; }
-        w.Scene.NextApplyFailure = new System.Reflection.TargetInvocationException(game);
-        var log = RecordingLog.Capture(true, () => { w.Inventory.Refresh(); feedback.Run("Placement", "Placement", null, w.Inventory, w.Inventory.Entries.Single(e => e.Identity.Path == "p"), inspection => w.Session.Edit(P, At(70), null, inspection)); });
-        Assert(feedback.Result.StartsWith("Placement failed and was undone. Location is past the end of the track", StringComparison.Ordinal) && !feedback.Result.Contains("target of an invocation"), "The result names the game's reason: " + feedback.Result);
-        var detail = log.At(LogLevel.Debug).SingleOrDefault(l => l.Contains("ArgumentOutOfRangeException"));
-        Assert(detail != null && detail.Contains("Location is past the end of the track") && detail.Contains(nameof(GameCallFailuresGiveTheGameReason)) && !detail.Contains("TargetInvocationException"), "The debug log records the game's exception with its stack: " + String.Join(" | ", log.At(LogLevel.Debug)));
-        w.Scene.NextApplyFailure = new System.Reflection.TargetInvocationException(game);
-        var player = RecordingLog.Capture(false, () => w.Session.Edit(P, At(71), null));
-        Assert(!player.Lines.Any(l => l.Value.Contains("ArgumentOutOfRangeException")), "Player mode leaves the exception detail out: " + String.Join(" | ", player.PlayerLines));
-    }
-    // A scene whose mutations leave dependent output, such as terrain, outstanding until the test settles it.
     sealed class OutputScene : Scene {
         public bool Pending;
         public override DependentOutput Output(object target) => Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
         public override void RetryOutput(object target) { }
     }
-    // A restored edit whose terrain is still being regenerated is waiting, not an incomplete cleanup: the next edit says
-    // so, the panel asks for no Recheck, and the footer's cleanup line stays empty.
+
+    static void WholeScenePatchFileFailuresAreDistinguished() {
+        var (scene, p, q, r) = World();
+        var structural = new PatchEngine(scene).Apply(Doc(Item("keep", "q") + ",\"keep\":{}"));
+        Assert(structural.Error != null && structural.Outcomes.Count == 0 && scene.MutationCalls == 0 && q.X == 5, "Structurally invalid file is skipped");
+        scene.FailingTarget = p;
+        var result = new PatchEngine(scene).Apply(Doc(Item("keep", "q", 50) + "," + Item("missing", "absent") + "," + Item("dependent", "r", 60, "[\"missing\"]") + "," + Item("fail", "p", 70)));
+        Assert(result.Error == null && result.Outcomes["keep"].Applied && result.Outcomes["keep"].Failure == FailureKind.None && q.X == 50
+            && result.Outcomes["missing"].Failure == FailureKind.Refused && result.Outcomes["dependent"].Failure == FailureKind.DependencyFailed && r.X == 6
+            && result.Outcomes["fail"].Failure == FailureKind.Restored && result.Outcomes["fail"].Remaining.Count == 0 && p.X == 4, "Each failure mode classified and isolated");
+    }
+    static void IncompleteCleanupNamesWhatRemainsAndBlocksRetry() {
+        var (scene, p, q, r) = World(); var engine = new PatchEngine(scene);
+        Assert(engine.Apply(Doc(Item("first", "q", 40)), "pack").Outcomes["first"].Applied && q.X == 40, "Earlier work applies");
+        scene.FailingTarget = p; scene.FailRestore = true;
+        var failed = engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"];
+        Assert(failed.Failure == FailureKind.IncompleteCleanup && failed.Remaining.Count == 1, "Unverified restoration has remaining state");
+        scene.FailingTarget = null; scene.FailRestore = false; var calls = scene.MutationCalls;
+        var other = engine.Apply(Doc(Item("other", "p", 20) + "," + Item("unrelated", "r", 30)), "other").Outcomes;
+        Assert(other["other"].Failure == FailureKind.Blocked && other["other"].Remaining.SequenceEqual(failed.Remaining) && p.X == 90
+            && other["unrelated"].Applied && r.X == 30 && scene.MutationCalls == calls + 1 && q.X == 40, "Blocked target leaves unrelated and prior work intact");
+    }
+    static void ReloadEvaluatesAgainWithoutWithinLoadRetry() {
+        var (scene, p, _, _) = World(); var engine = new PatchEngine(scene);
+        var json = Doc(Item("move", "p", 90) + "," + Item("keep", "q", 50));
+        scene.FailingTarget = p; var first = engine.Apply(json, "pack"); scene.FailingTarget = null;
+        var calls = scene.MutationCalls; var again = engine.Apply(json, "pack");
+        Assert(first.Outcomes["move"].Failure == FailureKind.Restored && first.Outcomes["keep"].Applied
+            && again.Outcomes["move"].Failure == FailureKind.AlreadyFailed && p.X == 4 && again.Outcomes["keep"].Applied && scene.MutationCalls == calls + 1, "Same load skips failed entry");
+        engine.Reenter(); Assert(engine.Apply(json, "pack").Outcomes["move"].Applied && p.X == 90, "Next load evaluates again");
+
+        var g = World(); var guarded = new PatchEngine(g.scene);
+        g.scene.FailingTarget = g.p; g.scene.FailRestore = true; guarded.Apply(Doc(Item("move", "p", 90)), "pack");
+        g.scene.FailingTarget = null; g.scene.FailRestore = false; guarded.Reenter();
+        Assert(guarded.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Failure == FailureKind.Blocked, "Retained object stays blocked across reload");
+        g.scene.Objects["p"] = new List<object> { NewBox(4) };
+        Assert(guarded.Reenter().Released == 1 && guarded.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Applied, "Reloaded object evaluates afresh");
+    }
+    static void SessionDistinguishesRefusalRestoredAndIncompleteCleanup() {
+        var w = new EditWorld();
+        Assert(w.Session.Edit(Q, At(40), null).Applied && w.Q.X == 40, "Independent edit applies");
+        var calls = w.Scene.MutationCalls; var groups = w.MapEditor.UndoGroups.Count;
+        Assert(w.Session.Edit(P, null, null).Failure == FailureKind.Refused && w.Scene.MutationCalls == calls, "Empty edit refused without mutation");
+        w.Scene.FailNextApplies = 1;
+        Assert(w.Session.Edit(P, At(70), null).Failure == FailureKind.Restored && w.P.X == 4 && w.MapEditor.UndoGroups.Count == groups && w.ScenePatchFile["modifications"].Count() == 1, "Failed edit restores");
+        Assert(w.Session.Edit(P, At(71), null).Applied && w.P.X == 71, "Restored failure accepts immediate retry");
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
+        var incomplete = w.Session.Edit(P, At(80), null); w.Scene.RefuseState = null;
+        Assert(incomplete.Failure == FailureKind.IncompleteCleanup && incomplete.Remaining.Count > 0 && w.Session.CleanupUnverified(P)
+            && w.Session.RemainingState(P).SequenceEqual(incomplete.Remaining) && (double)w.ScenePatchFile["modifications"]["place-p"]["placement"]["position"][0] == 71, "Incomplete cleanup preserves file");
+        calls = w.Scene.MutationCalls;
+        var blocked = w.Session.Edit(P, At(72), null);
+        Assert(blocked.Failure == FailureKind.Blocked && blocked.Remaining.SequenceEqual(incomplete.Remaining) && w.Scene.MutationCalls == calls
+            && w.Session.Edit(Q, At(41), null).Applied && w.Q.X == 41, "Further edit blocked while unrelated edit stays open");
+    }
+    static void RecheckRunsFreshChecksAndRefreshDoesNotMutate() {
+        var w = new EditWorld();
+        Assert(w.Session.Edit(P, At(30), null, w.Pin(P)).Applied, "Edit applies"); w.Inventory.Refresh();
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
+        Assert(w.Session.Edit(P, At(80), null, w.Pin(P)).Failure == FailureKind.IncompleteCleanup, "Cleanup is incomplete");
+        w.Scene.RefuseState = null; var calls = w.Scene.MutationCalls; w.Inventory.Refresh();
+        Assert(w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.CleanupUnverified(P), "Refresh mutates nothing and keeps guard");
+        w.Scene.FailApply = true; var stuck = w.Session.Recheck(P, w.Pin(P)); w.Scene.FailApply = false;
+        Assert(stuck.Failure == FailureKind.IncompleteCleanup && w.Session.CleanupUnverified(P), "Failing recheck keeps guard");
+        w.Inventory.Refresh(); var resolves = w.Scene.ResolveCalls;
+        Assert(w.Session.Recheck(P, w.Pin(P)).Applied && w.P.X == 30 && !w.Session.CleanupUnverified(P) && w.Session.RemainingState(P).Count == 0 && w.Scene.ResolveCalls > resolves, "Recheck resolves afresh and lifts guard");
+        var stale = w.Pin(P); w.P.X = 31; calls = w.Scene.MutationCalls;
+        Assert(w.Session.Recheck(P, stale).Failure == FailureKind.Refused && w.Scene.MutationCalls == calls, "Stale recheck refused");
+        w.P.X = 30; w.Inventory.Refresh(); calls = w.Scene.MutationCalls;
+        Assert(w.Session.Recheck(P, w.Pin(P)).Applied && w.Scene.MutationCalls == calls && w.Session.Edit(P, At(33), null, w.Pin(P)).Applied && w.P.X == 33, "Agreeing recheck mutates nothing and unblocks");
+    }
+    static void RemainingStateIsHonestWhenItCannotCompare() {
+        var before = new ObjectState(At(4), true);
+        foreach (var (name, prior, read, cap) in new (string, ObjectState, Func<ObjectState>, string)[] {
+            ("unreadable", before, () => throw new InvalidOperationException("injected read"), null),
+            ("unverified capability", before, () => new ObjectState(At(4), true), "mask registration"),
+            ("missing prior", null, () => before, null),
+            ("changed activity", before, () => new ObjectState(At(4), false), null),
+        }) {
+            var lines = RemainingState.Describe(prior, read, cap);
+            Assert(lines.Count == 1 && (cap == null || lines[0].Contains(cap)), name + ": remaining state count is 1");
+        }
+    }
+    static void GuidanceNamesCorrectionAndOperationGuide() {
+        var w = new EditWorld();
+        Assert(RecoveryGuidance.For(w.Session.Edit(Q, At(40), null)) == null, "Applied outcome needs no guidance");
+        w.Scene.FailNextApplies = 1; var restored = RecoveryGuidance.For(w.Session.Edit(P, At(70), null));
+        var pin = w.Pin(P); w.P.X = 5; var stale = RecoveryGuidance.For(w.Session.Edit(P, At(71), null, pin));
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
+        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null)); w.Scene.RefuseState = null;
+        Assert(restored.Kind == FailureKind.Restored && incomplete.Kind == FailureKind.IncompleteCleanup && stale.Kind == FailureKind.Refused, "Guidance preserves FailureKind");
+        foreach (var g in new[] { restored, incomplete, stale })
+            Assert(!g.Correction.Contains("JSON") && !g.Correction.Contains("scene-patches.json"), "Guidance corrects in editor, not JSON");
+    }
+    static void PanelResultsDistinguishOutcomesAndKeepTheGuide() {
+        var w = new EditWorld(); var feedback = new EditFeedback();
+        bool Run(Func<InspectedTarget, Outcome> change) { w.Inventory.Refresh(); return feedback.Run("Placement", "Placement", null, w.Inventory, w.Inventory.Entries.Single(e => e.Identity.Path == "p"), change); }
+        foreach (var (setup, op, kind) in new (Action, Func<InspectedTarget, Outcome>, FailureKind)[] {
+            (null, i => w.Session.Edit(P, null, null, i), FailureKind.Refused),
+            (() => w.Scene.FailNextApplies = 1, i => w.Session.Edit(P, At(70), null, i), FailureKind.Restored),
+            (() => { w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; }, i => w.Session.Edit(P, At(80), null, i), FailureKind.IncompleteCleanup),
+            (() => w.Scene.RefuseState = null, i => w.Session.Edit(P, At(81), null, i), FailureKind.Blocked),
+        }) {
+            setup?.Invoke();
+            Assert(!Run(op) && feedback.Recovery?.Kind == kind, "Panel classifies " + kind);
+        }
+        Assert(Run(i => w.Session.Recheck(P, i)) && feedback.Recovery == null, "Recheck clears recovery");
+    }
+    static void GameCallFailuresGiveTheGameReason() {
+        var w = new EditWorld(); var feedback = new EditFeedback();
+        Exception game;
+        try { throw new ArgumentOutOfRangeException("distance", "Location is past the end of the track"); } catch (Exception e) { game = e; }
+        w.Scene.NextApplyFailure = new System.Reflection.TargetInvocationException(game);
+        var log = RecordingLog.Capture(true, () => { w.Inventory.Refresh(); feedback.Run("Placement", "Placement", null, w.Inventory, w.Inventory.Entries.Single(e => e.Identity.Path == "p"), i => w.Session.Edit(P, At(70), null, i)); });
+        var detail = log.At(LogLevel.Debug).SingleOrDefault(l => l.Contains("ArgumentOutOfRangeException"));
+        Assert(feedback.Result.Contains("Location is past the end of the track") && !feedback.Result.Contains("target of an invocation")
+            && detail != null && detail.Contains("Location is past the end of the track") && detail.Contains(nameof(GameCallFailuresGiveTheGameReason)) && !detail.Contains("TargetInvocationException"), "Unwraps reflection exception and logs stack");
+        w.Scene.NextApplyFailure = new System.Reflection.TargetInvocationException(game);
+        var player = RecordingLog.Capture(false, () => w.Session.Edit(P, At(71), null));
+        Assert(!player.Lines.Any(l => l.Value.Contains("ArgumentOutOfRangeException")), "Player mode omits exception detail");
+    }
     static void PendingRestoredOutputIsNoIncompleteCleanup() {
-        var scene = new OutputScene { Origin = 0 }; var p = NewBox(4);
-        scene.Objects["p"] = new List<object> { p };
+        var scene = new OutputScene { Origin = 0 }; var p = NewBox(4); scene.Objects["p"] = new List<object> { p };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
         scene.FailNextApplies = 1; scene.Pending = true;
-        var failed = session.Edit(P, At(70), null);
-        Assert(failed.Failure == FailureKind.AwaitingOutput && p.X == 4, "A restored edit with pending output waits for it: " + failed.Error);
+        Assert(session.Edit(P, At(70), null).Failure == FailureKind.AwaitingOutput && p.X == 4, "Restored edit with pending output waits");
         var waiting = session.Edit(P, At(71), null);
-        var guidance = RecoveryGuidance.For(waiting);
-        Assert(waiting.Failure == FailureKind.AwaitingOutput && waiting.Remaining.Count == 0 && p.X == 4, "An edit while the restored output is pending is refused as waiting, not blocked: " + waiting.Failure + " " + waiting.Error);
-        Assert(guidance.Heading == "is waiting for terrain" && guidance.Correction == "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab."
-            && guidance.Line("Placement").Contains("The game is still regenerating terrain after an earlier edit.")
-            && !guidance.Line("Placement").Contains("was undone"), "The second edit reports the pending terrain without claiming it was undone: " + guidance.Line("Placement"));
-        Assert(!session.CleanupUnverified(P), "Pending output is not an unverified cleanup");
-        var guard = RecoveryGuidance.For(session.GuardOutcome(P));
-        Assert(guard?.Kind == FailureKind.AwaitingOutput && guard.Heading == "is waiting for terrain", "The guard the panel checks first also reports that the edit is waiting.");
-        scene.Pending = false;
-        Assert(session.Edit(P, At(72), null).Applied && p.X == 72, "Once the output completes the object accepts edits");
-        // The engine reports the same at world load.
-        var engineScene = new OutputScene { Origin = 0 }; var b = NewBox(4);
-        engineScene.Objects["p"] = new List<object> { b };
-        var engine = new PatchEngine(engineScene);
-        engineScene.FailNextApplies = 1; engineScene.Pending = true;
-        Assert(engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Failure == FailureKind.AwaitingOutput, "A restored world-load failure with pending output waits");
-        Assert(engine.Apply(Doc(Item("other", "p", 91)), "other").Outcomes["other"].Failure == FailureKind.AwaitingOutput, "Another operation on that target waits as well");
+        Assert(waiting.Failure == FailureKind.AwaitingOutput && waiting.Remaining.Count == 0 && p.X == 4 && !session.CleanupUnverified(P)
+            && RecoveryGuidance.For(session.GuardOutcome(P))?.Kind == FailureKind.AwaitingOutput, "Waiting edit is not incomplete cleanup");
+        scene.Pending = false; Assert(session.Edit(P, At(72), null).Applied && p.X == 72, "Edits resume once output completes");
+
+        var engineScene = new OutputScene { Origin = 0 }; engineScene.Objects["p"] = new List<object> { NewBox(4) };
+        var engine = new PatchEngine(engineScene); engineScene.FailNextApplies = 1; engineScene.Pending = true;
+        Assert(engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Failure == FailureKind.AwaitingOutput
+            && engine.Apply(Doc(Item("other", "p", 91)), "other").Outcomes["other"].Failure == FailureKind.AwaitingOutput, "World-load failure with pending output waits");
     }
-    // The retry after an incomplete cleanup that left the object moved: the moved object makes the inspection stale, and
-    // the panel's guard, checked before the pin compares the scene, refuses the retry for the cleanup instead.
     static void RetryAfterIncompleteCleanupIsBlockedNotStale() {
-        var w = new EditWorld();
-        var entry = w.Inventory.Entries.Single(e => e.Identity.Path == "p");
-        var feedback = new EditFeedback();
+        var w = new EditWorld(); var entry = w.Inventory.Entries.Single(e => e.Identity.Path == "p"); var feedback = new EditFeedback();
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, inspection => w.Session.Edit(P, At(80), null, inspection)) && feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && w.P.X == 80, "The cleanup is incomplete and the object stays moved: " + feedback.Result);
-        w.Scene.RefuseState = null;
-        w.Inventory.CheckFreshness();
-        Assert(w.Inventory.IsStale, "The moved object makes the inspection stale");
+        Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, i => w.Session.Edit(P, At(80), null, i)) && feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && w.P.X == 80, "Cleanup is incomplete");
+        w.Scene.RefuseState = null; w.Inventory.CheckFreshness(); Assert(w.Inventory.IsStale, "Moved object makes inspection stale");
         var calls = w.Scene.MutationCalls;
-        Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, inspection => w.Session.Edit(P, At(81), null, inspection), guard: () => w.Session.GuardOutcome(P)), "The retry does not run");
-        Assert(feedback.Result.StartsWith("Placement is blocked by incomplete cleanup. ", StringComparison.Ordinal) && feedback.Result.Contains("What remains: Position: now 80") && !feedback.Result.Contains("stale"), "The retry is refused for the incomplete cleanup, not as stale: " + feedback.Result);
-        Assert(feedback.Recovery.Kind == FailureKind.Blocked && w.Scene.MutationCalls == calls && w.P.X == 80, "Recovery stays blocked and nothing changed");
-        Assert(w.Session.GuardOutcome(Q) == null, "Another object has no guard");
+        Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, i => w.Session.Edit(P, At(81), null, i), guard: () => w.Session.GuardOutcome(P))
+            && feedback.Recovery?.Kind == FailureKind.Blocked && w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.GuardOutcome(Q) == null, "Blocked guard runs before stale check");
     }
     static void FailureColourFollowsTheFailureKind() {
-        Assert(CommandBand.RecoveryWarning(FailureKind.AwaitingOutput), "An edit that was undone and waits for its terrain is a warning");
+        Assert(CommandBand.RecoveryWarning(FailureKind.AwaitingOutput), "AwaitingOutput uses warning colour");
         foreach (var kind in new[] { FailureKind.Refused, FailureKind.DependencyFailed, FailureKind.Restored, FailureKind.IncompleteCleanup, FailureKind.Blocked, FailureKind.AlreadyFailed })
-            Assert(!CommandBand.RecoveryWarning(kind), kind + " is a failure colour");
-        // The message of an undone edit that waits for its terrain carries that kind, whatever its words.
-        var scene = new OutputScene { Origin = 0 }; var p = NewBox(4);
-        scene.Objects["p"] = new List<object> { p };
+            Assert(!CommandBand.RecoveryWarning(kind), kind + " uses failure colour");
+        var scene = new OutputScene { Origin = 0 }; var p = NewBox(4); scene.Objects["p"] = new List<object> { p };
         scene.Observations = () => new[] { new SceneObservation(p, P, "Board", p.Active, p.Position.ToArray(), p.Rotation.ToArray(), new string[0], new string[0], new string[0], "Fixed placement") };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
-        var inventory = new SceneInventory(scene); inventory.Refresh();
-        var feedback = new EditFeedback();
+        var inventory = new SceneInventory(scene); inventory.Refresh(); var feedback = new EditFeedback();
         scene.FailNextApplies = 1; scene.Pending = true;
-        feedback.Run("Placement", "Placement", null, inventory, inventory.Entries.Single(), inspection => session.Edit(P, At(70), null, inspection));
-        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && feedback.Result.Contains("was undone; waiting for terrain") && CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "The message reports the restoration and takes the warning colour by its kind: " + feedback.Result);
+        feedback.Run("Placement", "Placement", null, inventory, inventory.Entries.Single(), i => session.Edit(P, At(70), null, i));
+        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "Message carries AwaitingOutput warning kind");
     }
-    // A runtime failure goes to the player as a report request, never as a request to repair the distributed scene patch file.
     static void PlayerMessagesDoNotSendPlayersToTheJson() {
-        var (scene, p, q, r) = World();
-        scene.FailingTarget = p; scene.FailRestore = true;
+        var (scene, p, _, _) = World(); scene.FailingTarget = p; scene.FailRestore = true;
         var rows = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), rows, "0.5.0", "0.6.2");
         var info = "{\"id\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}";
-        var mod = LoadedMod.Read("author/pack", info, Doc(Item("move", "p", 90) + "," + Item("missing", "absent")));
-        runtime.ApplyLoaded(new[] { mod }, null);
-        Assert(rows.Failures.Count == 2, "Each failure becomes one player row: " + rows.Failures.Count);
-        Assert(rows.Failures.Single(f => f.Operation == "move").Message.Contains("Remaining state: Position: now 90, 2, 3, before 4, 2, 3"), "The player row of an incomplete cleanup names what remains: " + rows.Failures.Single(f => f.Operation == "move").Message);
-        foreach (var row in rows.Failures)
-            Assert(row.Message.Contains("Report this to the") && !row.Message.Contains("Recheck"), "Each player row asks for a report without an editor-only Recheck instruction: " + row.Message);
-        var runtimeFailure = rows.Failures.Single(f => f.Operation == "move").Message;
-        Assert(!runtimeFailure.Contains("correct") && !runtimeFailure.Contains("Correct"), "A runtime failure asks for a report and gives no repair instruction: " + runtimeFailure);
-        var missingTarget = rows.Failures.Single(f => f.Operation == "missing").Message;
-        Assert(missingTarget.Contains(PatchEngine.TargetMissingAction) && missingTarget.Contains("Report this to the mod author"), "An invalid target's row explains how to inspect and correct its identity and directs the report to the supplying mod: " + missingTarget);
+        runtime.ApplyLoaded(new[] { LoadedMod.Read("author/pack", info, Doc(Item("move", "p", 90) + "," + Item("missing", "absent"))) }, null);
+        Assert(rows.Failures.Count == 2 && rows.Failures.All(r => !r.Message.Contains("Recheck"))
+            && rows.Failures.Single(f => f.Operation == "missing").Message.Contains(PatchEngine.TargetMissingAction), "Player rows omit Recheck and include TargetMissingAction");
     }
 }

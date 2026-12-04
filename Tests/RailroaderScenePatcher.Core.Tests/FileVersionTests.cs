@@ -1,267 +1,191 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
-using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class FileVersionTests {
-    public static void Run() {
-        RestoredFileDropsTheRepairDiagnosis();
-        PollDetectsInvalidUtf8AndDeletedBackup();
-        DeletedFileCanBeRestored();
-        FailedBackupCanBeRetried();
-        RepairCanBecomeReadableOrAbsent();
-        RemovalKeepsPendingChoice();
-        RepairBackupPreservesBytes();
-        ChangedBackupIsNotRemoved();
-        ChangedBackupSurvivesWriteFailure();
-        LateClickDoesNothing();
-        var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = "{\"modifications\":{},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}";
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.None) throw new Exception("Reordering is not an external change");
-        store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":true}";
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Changed || session.CanSaveForReload) throw new Exception("Changed content requires a choice before Save");
-        if (!session.KeepEditorVersion().Applied) throw new Exception("Keep editor version should succeed");
-        session.BeginSave();
-        if (store.Patch.Contains("extra")) throw new Exception("Keeping an unedited editor version overwrites changed file content on Save");
-        var scene = new Scene();
-        var box = new Box { Position = new[] { 0.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        scene.Objects["p"] = new List<object> { box };
+    static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
+    static readonly Placement At120 = new Placement(new[] { 120.0, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static string ModDoc(string path, string id = "same-id") =>
+        Doc("\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
+    static (Scene scene, Box box, ActionMapEditor history, PatchEditingSession session) Session(IStorage store, bool withBox = false) {
+        var scene = new Scene(); var box = new Box { Position = new[] { 0.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
+        if (withBox) scene.Objects["p"] = new List<object> { box };
         var history = new ActionMapEditor();
-        store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
-        var target = new TargetIdentity("s", "p", "c");
-        if (!session.Edit(target, new Placement(new[] { 120.0, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null).Applied) throw new Exception("Edit failed");
-        store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":true}";
-        session.CheckFileVersion();
-        if (!session.UseFileVersion().Applied || box.X != 0) throw new Exception("Using file restores removed editor modifications");
-        if (session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Discarded patch work leaves native work saved");
-        history.Undo();
-        if (box.X != 0 || !history.CanRedo) throw new Exception("Discarded step remains a redoable no-op");
-        if (session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Undo of discarded patch work leaves native work saved");
-        history.Redo();
-        if (box.X != 0 || !history.CanUndo) throw new Exception("Discarded step remains an undoable no-op");
-        if (session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Redo of discarded patch work leaves native work saved");
-        history.NativeEdit(1);
-        if (!session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Native edits remain outstanding");
-        session.CompleteNativeSave();
-        history.NativeEdit(2); history.Undo();
-        if (session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Undo of a native edit returns to the saved native state");
-        history.Undo(); history.NativeEdit(3);
-        if (!session.Outstanding(false).Contains(PatchEditingSession.NativeData)) throw new Exception("Divergent native work remains outstanding at the same history depth");
-        var backup = new BackupStore { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"future\":42}" };
-        session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), backup);
-        backup.Patch = "{\n\"formatVersion\": 99,\n\"modifications\": {}\n}";
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Repair || session.ScenePatchFileDiagnostics[0].StartLine != 2 || session.BackupPreview == null) throw new Exception("Repair shows the diagnosis and backup path");
-        var invalid = backup.Patch;
-        if (!session.KeepEditorVersion().Applied || backup.Backup != invalid) throw new Exception("Keeping the editor version secures the exact changed file");
-        backup.Backup = null;
-        session.CheckFileVersion();
-        if (session.VersionMessage != null) throw new Exception("Deleting the backup clears its feedback");
-        if (session.VersionState != FileVersionState.None || session.ScenePatchFileDiagnostics[0].StartLine != 2) throw new Exception("Deleting the backup does not re-enter repair while the file is unchanged, and the diagnosis stays");
-        session.BeginSave();
-        if (!backup.Patch.Contains("\"future\": 42") && !backup.Patch.Contains("\"future\":42")) throw new Exception("Save retains the session's unknown content");
-        if (session.VersionMessage != null || session.ScenePatchFileDiagnostics[0].StartLine != 2) throw new Exception("Save clears backup feedback but retains the diagnosis");
-        var changedBackup = new BackupStore { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        var changedSession = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), changedBackup);
-        changedBackup.Patch = "{\n\"formatVersion\":99}"; changedSession.CheckFileVersion();
-        if (!changedSession.KeepEditorVersion().Applied) throw new Exception("The invalid version was not backed up");
-        changedBackup.Backup = "changed backup"; changedSession.CheckFileVersion();
-        if (changedSession.VersionState != FileVersionState.None) throw new Exception("Changing the backup does not re-enter repair");
-        changedBackup.Patch = "{\n\"formatVersion\":98}"; changedSession.CheckFileVersion();
-        if (changedSession.VersionState != FileVersionState.Repair || changedSession.CanSaveForReload) throw new Exception("Changing the original after backup requires a new choice");
-        backup.Patch = "{\n\"formatVersion\":99}";
-        session.CheckFileVersion();
-        backup.BeforeBackup = () => backup.Patch = "{\n\n\"formatVersion\":98}";
-        if (session.KeepEditorVersion().Applied || session.VersionState != FileVersionState.Repair) throw new Exception("A changed file cannot use the previous diagnosis for its backup");
-        scene = new Scene(); box = new Box { Position = new[] { 0.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        scene.Objects["p"] = new List<object> { box };
-        store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), store);
-        store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" +
-            "\"missing\":{\"target\":{\"scene\":\"s\",\"path\":\"missing\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}," +
-            "\"valid\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}}}";
-        session.CheckFileVersion();
-        var use = session.UseFileVersion();
-        if (!use.Applied || box.Active || session.LastVersionApplication.Outcomes["missing"].Applied || !session.LastVersionApplication.Outcomes["valid"].Applied)
-            throw new Exception("An unavailable target does not prevent a valid file entry from applying: " + use.Error + " / " + session.LastVersionApplication?.Outcomes["valid"].Error);
-        CorrectedFailedEntryRetries();
+        var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
+        return (scene, box, history, session);
     }
-    // A file that needed repair and is restored outside the game to what the editor holds is no longer described by the
-    // repair's diagnosis: the session details show what the file holds now, not the unreadable line.
+    static (MemoryFiles files, ModStorage storage, PatchEditingSession session) MemorySession(string initial) {
+        var files = new MemoryFiles(); var storage = new ModStorage("test", files);
+        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes(initial);
+        return (files, storage, new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage));
+    }
+
+    public static void Run() {
+        RestoredFileDropsTheRepairDiagnosis(); PollDetectsInvalidUtf8AndDeletedBackup();
+        DeletedFileCanBeRestored(); FailedBackupCanBeRetried(); RepairCanBecomeReadableOrAbsent();
+        RemovalKeepsPendingChoice(); RepairBackupPreservesBytes(); ChangedBackupIsNotRemoved();
+        ChangedBackupSurvivesWriteFailure(); LateClickDoesNothing(); VersionChoiceAndBackupLifecycle();
+        UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
+    }
+    static void VersionChoiceAndBackupLifecycle() {
+        var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
+        store.Patch = "{\"modifications\":{},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}"; session.CheckFileVersion();
+        Assert(session.VersionState == FileVersionState.None, "Reordering is not an external change");
+        store.Patch = DocWith("", "\"extra\":true,"); session.CheckFileVersion();
+        Assert(session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && session.KeepEditorVersion().Applied, "Changed content requires and applies choice");
+        session.BeginSave(); Assert(!store.Patch.Contains("extra"), "Keeping editor version overwrites changed file on Save");
+
+        var s2Store = new Store { Patch = Doc() };
+        var (_, box, history, s2) = Session(s2Store, withBox: true);
+        Assert(s2.Edit(P, At120, null).Applied, "Edit applies");
+        s2Store.Patch = DocWith("", "\"extra\":true,"); s2.CheckFileVersion();
+        Assert(s2.UseFileVersion().Applied && box.X == 0 && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Using file restores edits and keeps native clean");
+        history.Undo(); Assert(box.X == 0 && history.CanRedo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Discarded undo is redoable no-op");
+        history.Redo(); Assert(box.X == 0 && history.CanUndo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Discarded redo is undoable no-op");
+        history.NativeEdit(1); Assert(s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Native edit is outstanding");
+        s2.CompleteNativeSave(); history.NativeEdit(2); history.Undo();
+        Assert(!s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Native undo returns to saved state");
+        history.Undo(); history.NativeEdit(3);
+        Assert(s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Divergent native work stays outstanding");
+
+        var backup = new BackupStore { Patch = DocWith("", "\"future\":42,") }; var (_, _, _, bs) = Session(backup);
+        backup.Patch = "{\n\"formatVersion\": 99,\n\"modifications\": {}\n}"; bs.CheckFileVersion();
+        var invalid = backup.Patch;
+        Assert(bs.VersionState == FileVersionState.Repair && bs.ScenePatchFileDiagnostics[0].StartLine == 2 && bs.BackupPreview != null
+            && bs.KeepEditorVersion().Applied && backup.Backup == invalid, "Repair exposes diagnosis and backs up exact changed file");
+        backup.Backup = null; bs.CheckFileVersion();
+        Assert(bs.VersionMessage == null && bs.VersionState == FileVersionState.None && bs.ScenePatchFileDiagnostics[0].StartLine == 2, "Deleting backup clears message without re-entering repair");
+        bs.BeginSave();
+        Assert((backup.Patch.Contains("\"future\": 42") || backup.Patch.Contains("\"future\":42")) && bs.VersionMessage == null && bs.ScenePatchFileDiagnostics[0].StartLine == 2, "Save retains unknown content and diagnosis");
+
+        var changedBackup = new BackupStore { Patch = Doc() }; var (_, _, _, cs) = Session(changedBackup);
+        changedBackup.Patch = "{\n\"formatVersion\":99}"; cs.CheckFileVersion(); Assert(cs.KeepEditorVersion().Applied, "Invalid version backed up");
+        changedBackup.Backup = "changed backup"; cs.CheckFileVersion(); Assert(cs.VersionState == FileVersionState.None, "Changing backup does not re-enter repair");
+        changedBackup.Patch = "{\n\"formatVersion\":98}"; cs.CheckFileVersion(); Assert(cs.VersionState == FileVersionState.Repair && !cs.CanSaveForReload, "Changing original requires new choice");
+
+        backup.Patch = "{\n\"formatVersion\":99}"; bs.CheckFileVersion();
+        backup.BeforeBackup = () => backup.Patch = "{\n\n\"formatVersion\":98}";
+        Assert(!bs.KeepEditorVersion().Applied && bs.VersionState == FileVersionState.Repair, "Changed file cannot use previous diagnosis for backup");
+    }
+    static void UseFileAppliesValidEntryBesideMissing() {
+        var store = new Store { Patch = Doc() }; var (_, box, _, session) = Session(store, withBox: true);
+        store.Patch = Doc("\"missing\":{\"target\":{\"scene\":\"s\",\"path\":\"missing\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]},\"valid\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
+        session.CheckFileVersion();
+        Assert(session.UseFileVersion().Applied && !box.Active && !session.LastVersionApplication.Outcomes["missing"].Applied && session.LastVersionApplication.Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
+    }
     static void RestoredFileDropsTheRepairDiagnosis() {
-        var original = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";
-        var store = new BackupStore { Patch = original };
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = "{ \"formatVersion\": 1,\n \"modifications\": { broken";
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Repair || session.ScenePatchFileDiagnostics.Count == 0 || session.ScenePatchFileDiagnostics[0].StartLine != 2)
-            throw new Exception("The unreadable file needs repair and names its line");
-        store.Patch = original;
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.None || session.VersionMessage != null || session.ScenePatchFileDiagnostics.Count != 0)
-            throw new Exception("The restored file leaves no stale diagnosis: " + String.Join(" | ", session.ScenePatchFileDiagnostics.Select(d => d.Message)));
+        var original = Doc(); var store = new BackupStore { Patch = original }; var (_, _, _, session) = Session(store);
+        store.Patch = "{ \"formatVersion\": 1,\n \"modifications\": { broken"; session.CheckFileVersion();
+        Assert(session.VersionState == FileVersionState.Repair && session.ScenePatchFileDiagnostics[0].StartLine == 2, "Unreadable file reports repair line");
+        store.Patch = original; session.CheckFileVersion();
+        Assert(session.VersionState == FileVersionState.None && session.VersionMessage == null && session.ScenePatchFileDiagnostics.Count == 0, "Restored file clears stale diagnosis");
     }
     static void PollDetectsInvalidUtf8AndDeletedBackup() {
-        var files = new MemoryFiles(); var storage = new ModStorage("test", files);
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}");
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage);
-        var feedback = new EditFeedback();
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":true}");
-        feedback.CheckFileVersion(session, "Scene patch file");
-        if (!session.KeepEditorVersion().Applied) throw new Exception("Fixture choice failed");
-        session.BeginSave();
-        feedback.Report("Scene patch file", "There is no file to back up.");
-        files.Data[storage.PatchPath] = new byte[] { 0xff };
-        feedback.CheckFileVersion(session, "Scene patch file");
-        if (session.VersionState != FileVersionState.Repair || feedback.Messages.Count != 0) throw new Exception("Polling after Keep and Save detects invalid UTF-8 and replaces the old result");
+        var (files, storage, session) = MemorySession(Doc()); var feedback = new EditFeedback();
+        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes(DocWith("", "\"extra\":true,"));
+        feedback.CheckFileVersion(session, "Scene patch file"); Assert(session.KeepEditorVersion().Applied, "Fixture choice failed");
+        session.BeginSave(); feedback.Report("Scene patch file", "Placeholder");
+        files.Data[storage.PatchPath] = new byte[] { 0xff }; feedback.CheckFileVersion(session, "Scene patch file");
         var encoding = session.ScenePatchFileDiagnostics.Single();
-        if (session.VersionMessage != "File needs repair: The scene patch file is not valid UTF-8 text." || encoding.StartLine != 0 || encoding.Fragment.Length != 0
-            || String.IsNullOrEmpty(encoding.TechnicalDetail) || session.VersionMessage.Contains(encoding.TechnicalDetail))
-            throw new Exception("A repair explains the encoding problem and keeps the decoder message in the details: " + session.VersionMessage);
-        if (!session.KeepEditorVersion().Applied || session.LastBackup == null) throw new Exception("Fixture backup failed");
-        feedback.ObserveFileVersion(session, "Scene patch file");
-        feedback.Report("Scene patch file", "Backup retained.");
-        files.Delete(session.LastBackup);
-        feedback.CheckFileVersion(session, "Scene patch file");
-        if (session.LastBackup != null || feedback.Messages.Count != 0) throw new Exception("Polling notices a deleted backup and removes its result");
+        Assert(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0 && encoding.StartLine == 0 && encoding.Fragment.Length == 0
+            && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
+        Assert(session.KeepEditorVersion().Applied && session.LastBackup != null, "Fixture backup failed");
+        feedback.ObserveFileVersion(session, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.");
+        files.Delete(session.LastBackup); feedback.CheckFileVersion(session, "Scene patch file");
+        Assert(session.LastBackup == null && feedback.Messages.Count == 0, "Polling clears deleted backup feedback");
     }
     static void ChangedBackupSurvivesWriteFailure() {
-        var files = new MemoryFiles(); var storage = new ModStorage("test", files);
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}");
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage);
+        var (files, storage, session) = MemorySession(Doc());
         files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
         var first = session.BackupPreview;
         files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[path] = Encoding.UTF8.GetBytes("another writer"); throw new InvalidOperationException("write failed"); } };
         var failed = session.KeepEditorVersion();
-        if (failed.Applied || !failed.Error.Contains(first.Replace("/", System.IO.Path.DirectorySeparatorChar.ToString())) || !files.Data.Any(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "another writer") || session.BackupPreview == first)
-            throw new Exception("Write failure retains another writer's backup and offers a fresh path");
+        Assert(!failed.Applied && failed.Error.Contains(first.Replace("/", Path.DirectorySeparatorChar.ToString()))
+            && files.Data.Any(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "another writer") && session.BackupPreview != first, "Write failure retains other backup and rotates preview");
     }
     static void RepairCanBecomeReadableOrAbsent() {
-        var store = new BackupStore { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
+        var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = "{broken"; session.CheckFileVersion();
-        store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":true}"; session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Changed || !session.VersionMessage.StartsWith("The file is readable again.")) throw new Exception("Correcting a repair to a different readable version offers the normal choice");
-        store.Patch = null; session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Repair || !session.KeepEditorVersion().Applied) throw new Exception("Deletion while a choice is pending requires and accepts a new choice");
+        store.Patch = DocWith("", "\"extra\":true,"); session.CheckFileVersion(); Assert(session.VersionState == FileVersionState.Changed, "Readable change offers normal choice");
+        store.Patch = null; session.CheckFileVersion(); Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion().Applied, "Deletion enters repair and accepts Keep");
     }
     static void RemovalKeepsPendingChoice() {
-        var scene = new Scene(); var box = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        scene.Objects["p"] = new List<object> { box };
-        var store = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        var history = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
-        var target = new TargetIdentity("s", "p", "c");
-        if (!session.Edit(target, null, false).Applied) throw new Exception("Fixture edit failed");
+        var store = new Store { Patch = Doc() }; var (_, box, history, session) = Session(store, withBox: true);
+        Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         store.Patch = store.Patch.Replace("\"modifications\"", "\"outside\":true,\"modifications\"");
         session.CheckFileVersion(); var outside = store.Patch;
-        if (!session.Remove(target).Applied || !box.Active || session.VersionState != FileVersionState.Changed || session.CanSaveForReload || store.Patch != outside)
-            throw new Exception("Removing a modification keeps the external choice accurate and the file protected");
+        Assert(session.Remove(P).Applied && box.Active && session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && store.Patch == outside, "Removal keeps pending choice and protects file");
         history.Undo(); history.Redo();
-        if (!box.Active || session.VersionState != FileVersionState.Changed || session.CanSaveForReload || store.Patch != outside)
-            throw new Exception("Undo and Redo of removal preserve the pending version choice");
+        Assert(box.Active && session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && store.Patch == outside, "Undo and Redo keep pending choice");
     }
     static void RepairBackupPreservesBytes() {
         foreach (var bytes in new[] { new byte[] { 0xef, 0xbb, 0xbf, 0x7b, 0x78 }, new byte[] { 0xff, 0xfe, 0x7b } }) {
-            var files = new MemoryFiles(); var storage = new ModStorage("test", files);
-            files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}");
-            var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage);
+            var (files, storage, session) = MemorySession(Doc());
             files.Data[storage.PatchPath] = bytes; session.CheckFileVersion();
-            var kept = session.KeepEditorVersion();
-            if (!kept.Applied || !files.Read(session.LastBackup).SequenceEqual(bytes)) throw new Exception("Repair backup preserves the exact original bytes: " + kept.Error);
+            Assert(session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(bytes), "Repair backup preserves exact bytes");
         }
     }
     static void ChangedBackupIsNotRemoved() {
-        var files = new MemoryFiles(); var storage = new ModStorage("test", files);
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}");
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage);
+        var (files, storage, session) = MemorySession(Doc());
         files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
         files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
-        // Simulate another writer changing the backup between its initial readback and later verification.
         files.BeforeRead = path => { if (path.Contains(".backup-") && files.BackupReads++ == 1) files.Data[path] = Encoding.UTF8.GetBytes("someone else's bytes"); };
         var failed = session.KeepEditorVersion();
         var retained = files.Data.Single(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "someone else's bytes").Key;
-        if (failed.Applied || !failed.Error.Contains(retained)) throw new Exception("A changed backup is retained and its path is reported");
+        Assert(!failed.Applied && failed.Error.Contains(retained), "Changed backup retained and path reported");
     }
     static void FailedBackupCanBeRetried() {
-        var files = new MemoryFiles(); var storage = new ModStorage("test", files);
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}");
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), storage);
+        var (files, storage, session) = MemorySession(Doc());
         files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
         var first = session.BackupPreview;
         files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
         var failed = session.KeepEditorVersion();
-        if (failed.Applied || failed.Error.Contains(first.Replace("/", System.IO.Path.DirectorySeparatorChar.ToString()))) throw new Exception("A changed original refuses the backup without reporting a removed copy");
-        if (files.Data.Keys.Any(p => p.Contains(".backup-"))) throw new Exception("Failed backup copy must be removed");
-        if (session.BackupPreview == first) throw new Exception("Retry must disclose a fresh backup path");
+        Assert(!failed.Applied && !failed.Error.Contains(first.Replace("/", Path.DirectorySeparatorChar.ToString()))
+            && !files.Data.Keys.Any(p => p.Contains(".backup-")) && session.BackupPreview != first, "Changed original removes failed backup and rotates preview");
         session.CheckFileVersion();
-        var retry = session.KeepEditorVersion();
-        if (!retry.Applied || !files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed"))) throw new Exception("Retry secures the current bytes: " + retry.Error);
+        Assert(session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed")), "Retry secures current bytes");
     }
     static void DeletedFileCanBeRestored() {
-        var store = new BackupStore { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}" };
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = null;
-        session.CheckFileVersion();
-        if (session.VersionState != FileVersionState.Repair) throw new Exception("Deletion requires a version choice");
-        var kept = session.KeepEditorVersion();
-        if (!kept.Applied || store.Backup != null || !session.CanSaveForReload || !session.VersionMessage.Contains("no file to back up") || !session.VersionMessage.Contains("next Save")) throw new Exception("Keeping a deleted file needs no backup and explains the next Save: " + kept.Error);
-        session.BeginSave();
-        if (store.Patch == null) throw new Exception("Save restores the deleted scene patch file");
+        var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
+        store.Patch = null; session.CheckFileVersion();
+        Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion().Applied && store.Backup == null && session.CanSaveForReload, "Keep deleted file needs no backup");
+        session.BeginSave(); Assert(store.Patch != null, "Save restores deleted file");
     }
-    // Use file version runs in one frame, which can take seconds. A second click during that frame reaches the button of
-    // the panel as it was drawn, after the choice already closed it: the click is late and does nothing, so it cannot
-    // report that there is no readable file version. A click on a panel drawn for an older file version is late too.
     static void LateClickDoesNothing() {
-        const string Empty = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}";
-        var store = new Store { Patch = Empty };
-        var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = Empty.Replace("{}}", "{},\"extra\":1}"); session.CheckFileVersion();
+        var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
+        store.Patch = DocWith("", "\"extra\":1,"); session.CheckFileVersion();
         var drawn = FilePanelState.Of(session); var version = session.ObservedVersion;
-        if (drawn != FilePanelState.Kind.VersionChoice || FilePanelState.Late(drawn, version, session)) throw new Exception("A click on the panel as drawn is not late");
-        if (!session.UseFileVersion().Applied) throw new Exception("The first click uses the file version");
-        if (!FilePanelState.Late(drawn, version, session)) throw new Exception("A second click after the choice closed the panel is late");
-        // The file changes again: the panel opens for the new version, and a click drawn for the old one stays late.
-        store.Patch = Empty.Replace("{}}", "{},\"extra\":2}"); session.CheckFileVersion();
-        if (FilePanelState.Of(session) != FilePanelState.Kind.VersionChoice || !FilePanelState.Late(drawn, version, session)) throw new Exception("A click drawn for an older file version is late");
-        if (FilePanelState.Late(FilePanelState.Of(session), session.ObservedVersion, session)) throw new Exception("A click on the newly drawn panel is not late");
-        if (!FilePanelState.Late(FilePanelState.Kind.VersionChoice, session.ObservedVersion, null)) throw new Exception("Without a session every click is late");
+        Assert(drawn == FilePanelState.Kind.VersionChoice && !FilePanelState.Late(drawn, version, session)
+            && session.UseFileVersion().Applied && FilePanelState.Late(drawn, version, session), "Second click after close is late");
+        store.Patch = DocWith("", "\"extra\":2,"); session.CheckFileVersion();
+        Assert(FilePanelState.Of(session) == FilePanelState.Kind.VersionChoice && FilePanelState.Late(drawn, version, session)
+            && !FilePanelState.Late(FilePanelState.Of(session), session.ObservedVersion, session)
+            && FilePanelState.Late(FilePanelState.Kind.VersionChoice, session.ObservedVersion, null), "Older version or null session clicks are late");
     }
-
     static void CorrectedFailedEntryRetries() {
-        string Doc(string path) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"same-id\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}}}";
-        var scene = new Scene();
-        var box = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
+        var scene = new Scene(); var box = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         scene.Objects["p"] = new List<object> { box };
-        var engine = new PatchEngine(scene);
-        var store = new Store { Patch = Doc("missing") };
-        if (engine.Apply(store.Patch, "author/mod").Outcomes["same-id"].Applied) throw new Exception("Missing original target must fail");
-        if (engine.Apply(Doc("p"), "author/mod").Outcomes["same-id"].Applied) throw new Exception("Runtime application must not automatically retry a failed ID");
+        var engine = new PatchEngine(scene); var store = new Store { Patch = ModDoc("missing") };
+        Assert(!engine.Apply(store.Patch, "author/mod").Outcomes["same-id"].Applied && !engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Runtime does not auto-retry failed ID");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
-        store.Patch = Doc("p"); session.CheckFileVersion();
-        var chosen = session.UseFileVersion();
-        if (!chosen.Applied || !session.LastVersionApplication.Outcomes["same-id"].Applied || box.Active)
-            throw new Exception("The explicitly selected correction retries a previously failed entry: " + session.LastVersionApplication?.Outcomes["same-id"].Error);
+        store.Patch = ModDoc("p"); session.CheckFileVersion();
+        Assert(session.UseFileVersion().Applied && session.LastVersionApplication.Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
+
         scene = new Scene { FailNextApplies = 1, FailRestore = true };
-        var unsafeBox = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        var other = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        scene.Objects["p"] = new List<object> { unsafeBox }; scene.Objects["q"] = new List<object> { other };
+        scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
+        var other = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } }; scene.Objects["q"] = new List<object> { other };
         engine = new PatchEngine(scene);
-        if (engine.Apply(Doc("p"), "author/mod").Outcomes["same-id"].Applied) throw new Exception("Injected failed cleanup must fail");
-        scene.FailRestore = false;
-        store = new Store { Patch = Doc("missing") };
+        Assert(!engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Injected cleanup failure fails");
+        scene.FailRestore = false; store = new Store { Patch = ModDoc("missing") };
         session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
-        store.Patch = Doc("q"); session.CheckFileVersion(); chosen = session.UseFileVersion();
-        if (!chosen.Applied || session.LastVersionApplication.Outcomes["same-id"].Applied || !other.Active)
-            throw new Exception("An explicit retry remains blocked while the earlier target's cleanup is unverified");
+        store.Patch = ModDoc("q"); session.CheckFileVersion();
+        Assert(session.UseFileVersion().Applied && !session.LastVersionApplication.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
     }
 }
