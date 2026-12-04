@@ -879,10 +879,12 @@ A crossing modification that fails on one peer is reported on that peer only. Th
 
 ## Minimal example
 
+Set `sourceMap.mapId` to the loaded map or one of its layers (for example `rr/bushnell-whittier` for the base-game map, or your own map's ID). The game skips any scene patch file whose `mapId` does not match an active map.
+
 ```json
 {
   "formatVersion": 1,
-  "sourceMap": { "mapId": "example-map-id" },
+  "sourceMap": { "mapId": "rr/bushnell-whittier" },
   "modifications": {
     "place-object": {
       "target": {

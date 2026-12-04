@@ -20,13 +20,13 @@ Save the scene patch file as strict UTF-8 JSON. For `mapId`, use the selected ma
 
 In the native map editor, open **Scene Patcher** and click **Refresh**. Find the location sign in the outliner and select its row. The **Object** tab shows its identity and dependencies. Click **Copy ID** to copy that JSON. **Focus** moves the native map editor camera without changing the inspected selection. Refresh only inspects; it does not apply scene patches. Add a unique modification ID and dependencies to the copied identity fields. See [scene inspection](inspect-scene-objects.md) for stale observations, dependency limits and the wider inspection-only inventory.
 
-Add one member to the `modifications` object for each desired placement. The member's key is the modification ID. This example shows the v1 fields and the supported target identity. Replace the sample map ID and coordinates with values for the selected map.
+Add one member to the `modifications` object for each desired placement. The member's key is the modification ID. This example shows the v1 fields and a base-game target identity. Set `sourceMap.mapId` to the loaded map or one of its layers (such as `rr/bushnell-whittier` for the base-game map, or your own map's ID), because the game skips files whose `mapId` does not match an active map, and replace the sample coordinates with values for your map.
 
 ```json
 {
   "formatVersion": 1,
   "sourceMap": {
-    "mapId": "example-map-id"
+    "mapId": "rr/bushnell-whittier"
   },
   "modifications": {
     "move-example-object": {
