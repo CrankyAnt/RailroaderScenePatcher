@@ -129,6 +129,7 @@ static class PatchEditingTests {
         CopyIdNamesTheScenePatchFilesSceneTargetMap(); ExistingSceneTargetMapsAreKept(); AScenePatchFileNamingAMapPatchIsRefusedInTheEditor();
         AxesAtStoredPrecisionKeepTheirLiteral(); RefusedSaveWritesNothing(); DependencyRefusalsComeBeforeTheClickWrites();
         SaveWritesTheScenePatchFileOnlyWhenItsContentChanged(); PatchOnlyEditsAnnounceTheirOutstandingWork(); SeveralModificationsBlockEveryEditOfAnyObject();
+        HelperMarkerFollowsPlacementPreviewAndIsNeverWritten();
     }
 
     static void SessionDetailsFollowUnsavedRemovalAndUndo() {
@@ -604,5 +605,29 @@ static class PatchEditingTests {
             && (string)item["placement"]["mode"] == "fixed" && (double)item["placement"]["position"][0] == 112 && (double)item["placement"]["rotation"][3] == 1, "Numeric edit updates world and canonical file");
         var replay = new Scene(); var fresh = new Box(); replay.Objects["p"] = new List<object> { fresh };
         Assert(new PatchEngine(replay).Apply(w.Session.ScenePatchFileText).Outcomes.Values.Single().Applied && fresh.X == 12, "Runtime applies saved file");
+    }
+    static void HelperMarkerFollowsPlacementPreviewAndIsNeverWritten() {
+        var view = new ScreenRect(0, 0, 2560, 1440);
+        const double near = .3, far = 20000;
+        ClipPoint Camera(WorldPoint p) =>
+            new ClipPoint(p.X * view.Height / view.Width, p.Y, (far + near) / (far - near) * p.Z - 2 * far * near / (far - near), p.Z);
+        var eye = new WorldPoint(0, 0, 0);
+        bool Near1(double a, double b) => Math.Abs(a - b) < .01;
+        var w = NewWorld();
+        w.Box.Position = new[] { 7.0, 2.0, 3.0 };
+        w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "board", w.Box.Active, w.Scene.Read(w.Box).Placement.Position,
+            w.Box.Rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement") };
+        var inventory = new SceneInventory(w.Scene); inventory.Refresh();
+        HelperMarking Mark() => HelperMarkers.Mark(new WorldPoint(w.Box.Position[0], w.Box.Position[1], w.Box.Position[2] + 50), eye, Array.Empty<ObjectMarkingBox>(), Camera, view);
+        double ScreenX(double x) => 1280 * (1 + x * .5625 / 53);
+        Assert(Near1(Mark().Marker.Value.X, ScreenX(7)), "Helper marker starts at initial placement");
+        var gesture = new PlacementGesture(w.Engine, w.Session, P, inventory.Pin(inventory.Entries[0]));
+        Assert(gesture.Preview(PlacementAt(112)).Applied && Near1(Mark().Marker.Value.X, ScreenX(12)), "Helper marker follows preview");
+        Assert(gesture.Complete().Applied && Near1(Mark().Marker.Value.X, ScreenX(12)), "Helper marker stays on complete");
+        var modification = (JObject)w.ScenePatchFile["modifications"].First.First;
+        Assert(modification.Properties().All(p => p.Name == "target" || p.Name == "placement" || p.Name == "dependsOn")
+            && w.Session.ScenePatchFileText.IndexOf("helper", StringComparison.OrdinalIgnoreCase) < 0, "Helper marker is never written to scene patch file");
+        w.MapEditor.Undo(); Assert(Near1(Mark().Marker.Value.X, ScreenX(7)), "Helper marker returns on Undo");
+        w.MapEditor.Redo(); Assert(Near1(Mark().Marker.Value.X, ScreenX(12)), "Helper marker moves on Redo");
     }
 }

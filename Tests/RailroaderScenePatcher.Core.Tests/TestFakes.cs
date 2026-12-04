@@ -58,6 +58,7 @@ sealed class EditSessionWorld {
     public Box Other = new Box { Position = new[] { -50.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
     public Store Store = new Store();
     public NativeMapEditor MapEditor = new NativeMapEditor();
+    public PatchEngine Engine;
     public PatchEditingSession Session;
     public bool AtUnderlying => Box.X == -93 && Box.Position[1] == 8 && Box.Position[2] == 9 && Box.Rotation.SequenceEqual(new[] { 0.0, 1.0, 0.0, 0.0 }) && Box.Active;
     public EditSessionWorld(string patch = null, string info = null, IStorage files = null, string[] maps = null, string[] mapPatches = null, string scenePatchFileKey = "") {
@@ -68,9 +69,9 @@ sealed class EditSessionWorld {
         Store.Patch = patch;
         if (info != null) Store.Info = info;
         else if (patch != null) Store.Info = Store.Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"");
-        var engine = new PatchEngine(Scene);
-        if (patch != null) engine.Apply(patch, "author/pack");
-        Session = new PatchEditingSession(engine, MapEditor, files ?? Store, scenePatchFileKey: scenePatchFileKey);
+        Engine = new PatchEngine(Scene);
+        if (patch != null) Engine.Apply(patch, "author/pack");
+        Session = new PatchEditingSession(Engine, MapEditor, files ?? Store, scenePatchFileKey: scenePatchFileKey);
         MapEditor.Session = Session;
     }
     public JObject Saved => JObject.Parse(Store.Patch);

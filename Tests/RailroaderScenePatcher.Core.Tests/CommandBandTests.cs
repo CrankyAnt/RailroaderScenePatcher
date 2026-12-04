@@ -18,6 +18,7 @@ static class CommandBandTests {
         WorldInputAndWindowGates();
         GroupVerdictsClassifyEditability();
         RequestQueueLifecycleAndBusyRefusals();
+        FullWindowRecordProtectsSavedBounds();
         Console.WriteLine("PASS: command band gates, state machines, and request queue");
     }
 
@@ -253,5 +254,15 @@ static class CommandBandTests {
         feedback.Inspecting(board); Check(feedback.Messages.Count == 0, "Next inspection clears kept refusal");
         steps.Clear(); Check(!queue.ReleaseInspection(true, () => steps.Add("choice"), () => steps.Add("restore"), "unused") && steps.SequenceEqual(new[] { "choice", "restore" }) && feedback.Messages.Count == 0, "Cancel choice alone");
         steps.Clear(); Check(!queue.ReleaseInspection(false, () => steps.Add("choice"), () => steps.Add("restore"), "unused") && steps.SequenceEqual(new[] { "restore" }) && feedback.Messages.Count == 0, "Restore alone");
+    }
+
+    static void FullWindowRecordProtectsSavedBounds() {
+        var record = new FullWindowRecord();
+        Check(record.Rewrite("compact") == null, "Without a kept record nothing is written");
+        record.Keep("full");
+        Check(record.Rewrite("compact") == "full", "A record changed while compact is written back");
+        Check(record.Rewrite("full") == null, "An unchanged record is not written again");
+        record.Keep(null);
+        Check(record.Rewrite("compact") == null, "An unreadable record is not written");
     }
 }

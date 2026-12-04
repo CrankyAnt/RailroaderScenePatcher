@@ -58,6 +58,8 @@ static class BindingTests {
     public static void Run() {
         SetBindsLocationAndRegistration();
         DependentConsumersFollowTheBinding();
+        DisabledMarkerKeepsBindingAndDetectsReferenceChange();
+        BindingProposalResolvesNearestAndTies();
         OmissionLeavesRelationshipUntouched();
         DetachClearsLocationAndRegistration();
         ReplacementAndRepetitionKeepOneRegistration();
@@ -528,5 +530,39 @@ static class BindingTests {
         Assert(Entry(fresh, freshSign) == "Nnew|b|12.25" && fresh.Buckets.Values.Sum(b => b.Count) == 1, "repeated load keeps one registration");
         var (_, s2, _, reopened, _, _) = Session(store.Patch);
         Assert(reopened.Blocked == null && reopened.Bind(Sign, MarkerBinding.Detached).Applied && s2.Segment == null, "saved file reopens for editing");
+    }
+
+    static void DisabledMarkerKeepsBindingAndDetectsReferenceChange() {
+        const string scene = "BushnellWhittier-MapManager";
+        var fontana = new TargetIdentity(scene, "World/Signs/Speed - Fontana South Curve (3)", "Track.TrackMarker");
+        var stored = new TrackLocation("z5w8si", "b", 78.668);
+        var reg = new MarkerRegistration("S8e0", new TrackLocation("S8e0", "b", 113.109), false, new object(), ownerIdentity: fontana);
+        var graph = new HashSet<string>(StringComparer.Ordinal) { "S8e0" };
+        SceneObservation Scan(ISet<string> ids) {
+            var rows = ObservedReference.MarkerRegistrations(new[] { reg }, ids).ToArray();
+            return new SceneObservation(new object(), new TargetIdentity(scene, "World/Large Scenery/Bryson/Bryson Signs/Yard Limit", "Track.TrackMarker"),
+                "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+                "Track binding", new SceneObservationDetails {
+                    MarkerId = "Mg6m", MarkerLocation = stored, DuplicateMarkerId = true, ConnectionReferences = rows,
+                    DependencyReferences = new[] { ObservedReference.StoredMarkerBinding(stored, ids) }.Concat(rows)
+                });
+        }
+        var yard = Scan(graph);
+        Assert(yard.DependencyReferences[0].Status == ReferenceStatus.Missing && yard.DependencyReferences[1].Status == ReferenceStatus.Observed
+            && yard.Difference(Scan(new HashSet<string>(graph) { "z5w8si" })) == "references"
+            && yard.MarkerId == "Mg6m" && yard.BoundSegmentIds.Single() == "z5w8si"
+            && yard.DuplicateMarkerId && yard.MatchesItself("Mg6m") && yard.Problems.Count == 0, "Disabled marker keeps binding and reports stale reference diff");
+    }
+
+    static void BindingProposalResolvesNearestAndTies() {
+        var replacement = new[] { ("west", 0d, 40d), ("east", 40d, 100d), ("siding", 110d, 130d) };
+        BindingProposal ProposeAt(double x) => BindingProposal.Find(replacement.Select(segment => {
+            var point = Math.Max(segment.Item2, Math.Min(segment.Item3, x));
+            return (new TrackLocation(segment.Item1, "a", point - segment.Item2), Math.Abs(point - x));
+        }));
+        var proposed = ProposeAt(65).Candidates.Single();
+        Assert(proposed.Segment == "east" && proposed.End == "a" && proposed.Distance == 25, "Original track point resolves to east end a at 25 m");
+        Assert(ProposeAt(40).Candidates.Select(at => at.Segment).SequenceEqual(new[] { "east", "west" }), "Tie at split point offers both segments sorted by ID");
+        Assert(ProposeAt(200).Candidates.Count == 0, "Track beyond 25 m radius is not proposed");
     }
 }

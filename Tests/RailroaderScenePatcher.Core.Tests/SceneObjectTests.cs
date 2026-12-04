@@ -440,6 +440,7 @@ static class SceneObjectTests {
         SpanScopeFollowsProvenance();
         EffectsGiveNoPresence();
         ListingDoesNotFollowTheCamera();
+        AnimatedDrivenAndPileExclusionRulesHold();
         Console.WriteLine("PASS: scene object with child objects rule, coverage rules, group placement and activity, refusal, restoration and scene patch editing");
     }
 
@@ -767,5 +768,68 @@ static class SceneObjectTests {
         Assert(At(verdicts, "World/Large Scenery/Bryson/Bryson House Track")?.Disposition == GroupDisposition.Group
             && At(verdicts, "World/Roads Barkers/1932 Chevy Truck LP")?.Disposition == GroupDisposition.Group
             && At(verdicts, "World/Large Scenery/Bryson") == null && At(verdicts, "World/Large Scenery/Bryson/Bryson House Track/Platform") == null && At(verdicts, "World/Large Scenery") == null, "Only top scene objects listed");
+    }
+
+    static void AnimatedDrivenAndPileExclusionRulesHold() {
+        const string animator = "RollingStock.Controls.KeyValueBoolAnimator", toggle = "RollingStock.Controls.KeyValuePickableToggle",
+            lantern = "Effects.LanternController", sync = "Scenery.BulkIndustryStorageSynchronizer";
+        Assert(SceneObjectRules.Animates(new[] { "UnityEngine.Animator", animator }) && !SceneObjectRules.Animates(new[] { "UnityEngine.Animator" })
+            && !SceneObjectRules.Animates(new[] { "UnityEngine.Light" }) && !SceneObjectRules.Animates(null), "KeyValueBoolAnimator marks object animated");
+        Assert(!SceneObjectRules.Exclusions.Any(e => e.Component == "RollingStock.CarContentSwapper" || e.Component == toggle),
+            "Car loader and pickable toggle are not inspection-only exclusions");
+        Assert(SceneObjectRules.DrivenFields.Any(d => d.Component == lantern && d.Field == "filamentRenderer")
+            && SceneObjectRules.DrivenFields.Any(d => d.Component == "RollingStock.GaugeNeedle" && d.Field == "needle"), "DrivenFields names lantern filament and gauge needle");
+
+        var pileCollider = new Node("Pile Collider").With("UnityEngine.MeshCollider").Solid(); pileCollider.Serialized = false;
+        var world = new Node("World", Node.Scenery(
+            new Node("Robinson Gap Mine", new Node("Coal Loader",
+                new Node("Model",
+                    new Node("MineLoader", new Node("Chute").Solid()).With("UnityEngine.Animator", animator),
+                    new Node("Spotlight Outdoor").With("UnityEngine.Light").Solid()).With(SceneObjectRules.SimpleCuller))
+                .With("RollingStock.CarContentSwapper")),
+            new Node("Whittier", new Node("Connelly", new Node("Log Pile L1a", pileCollider).With("Scenery.Pile")).With(sync)),
+            new Node("Dillsboro Turntable", new Node("Roundhouse 3",
+                new Node("Stall (1)", new Node("Roundhouse Modular A Floor").Solid(),
+                    new Node("Roundhouse Modular A Stall", new Node("Door").Solid()).With("UnityEngine.Animator", animator, toggle)),
+                new Node("TrainmanLantern", new Node("Flame").Solid().Driven(), new Node("Globe").Solid()).With(toggle, lantern))
+                .With(SceneObjectRules.RendererCuller))));
+        var verdicts = SceneObjectRules.Classify(world);
+        var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
+        const string loader = "World/Large Scenery/Robinson Gap Mine/Coal Loader", connelly = "World/Large Scenery/Whittier/Connelly",
+            roundhouse = "World/Large Scenery/Dillsboro Turntable/Roundhouse 3";
+        foreach (var (path, category) in new[] {
+            (loader, SceneObjectCategories.IndustryBuilding), (connelly, SceneObjectCategories.StorageDisplay), (roundhouse, SceneObjectCategories.RailroadServiceBuilding)
+        }) Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Category == category, "Group category: " + path);
+        foreach (var (path, disp, reason) in new[] {
+            (loader + "/Model", PartDisposition.NotListed, SceneObjectRules.CullerOnlyChildren),
+            (loader + "/Model/MineLoader", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
+            (loader + "/Model/MineLoader/Chute", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
+            (loader + "/Model/Spotlight Outdoor", PartDisposition.Part, (string)null),
+            (connelly + "/Log Pile L1a", PartDisposition.Part, (string)null),
+            (roundhouse + "/Stall (1)", PartDisposition.Part, (string)null),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Floor", PartDisposition.Part, (string)null),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall/Door", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
+            (roundhouse + "/TrainmanLantern", PartDisposition.Part, (string)null),
+            (roundhouse + "/TrainmanLantern/Flame", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
+            (roundhouse + "/TrainmanLantern/Globe", PartDisposition.Part, (string)null),
+        }) Assert(parts[path].Disposition == disp && (reason == null || parts[path].Reason == reason), "Part verdict: " + path);
+        Assert(!parts.Values.Any(p => p.Disposition == PartDisposition.Part && p.Path.EndsWith("Pile Collider", StringComparison.Ordinal)), "Runtime Pile Collider is excluded");
+
+        var gw = new FakeGroupWorld { GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v), Verdicts = parts };
+        var group = new FakeGroup { Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
+        var mine = group.Add(new FakePart { Id = "MineLoader#1", Offset = new[] { 1.5, 4, -2 }, Animated = true, Empty = true, Active = false });
+        var light = group.Add(new FakePart { Id = "Spotlight Outdoor#2", Offset = new[] { 2.0, 8, 0 } });
+        gw.Objects[loader] = new List<object> { group }; gw.PartsAt[loader + "/Model/MineLoader"] = new List<object> { mine }; gw.PartsAt[loader + "/Model/Spotlight Outdoor"] = new List<object> { light };
+        gw.SetActive(group, true);
+        var holds = new PartHolds(); var cap = new SceneCapabilities(() => gw.Maps, null);
+        cap.Add(new SceneObjects(gw, holds: holds)); cap.Add(new ChildObjects(gw, holds));
+        var engine = new PatchEngine(cap);
+        var refused = engine.Apply(Doc(SceneMod("mine", Scene, loader + "/Model/MineLoader", "UnityEngine.Transform", ChildObjects.Structure, new[] { 1337.0, 10, 20 }))).Outcomes["mine"];
+        Assert(!refused.Applied && refused.Failure == FailureKind.Refused && gw.FindParts(Scene, loader + "/Model/MineLoader").Count == 0, "Animated MineLoader refuses direct part edits");
+        var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store());
+        var loaderId = new TargetIdentity(Scene, loader, SceneObjects.ComponentType, SceneObjects.Structure);
+        Assert(session.Edit(loaderId, new Placement(new[] { 1337.0, 10, 20 }, Turn.Yaw(90)), null).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group move leaves dormant MineLoader inactive");
+        Assert(session.Edit(loaderId, null, false).Applied && session.Edit(loaderId, null, true).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group disable/enable never switches dormant MineLoader on");
     }
 }

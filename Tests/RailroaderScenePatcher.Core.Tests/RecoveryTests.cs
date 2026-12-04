@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -55,6 +56,7 @@ static class RecoveryTests {
         DiagnosticsLocateTheProblem(); RereadAdoptsAnOutsideCorrection(); FreshStartSecuresAVerifiedBackup();
         FreshStartRefusesWhatItCannotSecure(); DependedModificationsCannotLeaveTheScenePatchFile();
         EditsOfIneffectiveModificationsAreRefused(); TargetRefusalsGetTheirOwnGuidance();
+        RetiredStructureIdsFailWithoutOverwritingFile(); LegacyCrossingEquipmentIsRejectedWithoutBlockingOthers();
         Console.WriteLine("PASS: unknown runtime content, format version first, diagnostics, confirmed re-reading, backup-protected fresh start and dependsOn refusals");
     }
 
@@ -276,5 +278,49 @@ static class RecoveryTests {
         Assert(!runtime.Outcomes["move"].Applied && runtime.Outcomes["move"].Error.Contains("gone") && runtime.Outcomes["move"].Target?.Path == "p", "Runtime names missing dependency and target");
         var effective = new World(Doc(Mod("move", "p", Fixed(112), "[\"base\"]") + "," + Mod("base", "q", "\"active\":false")));
         Assert(effective.Session.Edit(P, At(150), null).Applied && effective.Box.X == 50, "Effective dependency allows edit");
+    }
+
+    static void RetiredStructureIdsFailWithoutOverwritingFile() {
+        const string sceneName = "BushnellWhittier-MapManager", mill = "World/Large Scenery/Whittier/Whittier Saw Mill";
+        var f = new ChildObjectTests.Fixture();
+        var boards = new FakeBoardWorld(); var board = boards.Add(); boards.BuildTiles();
+        f.Scene.Add(new LocationSigns(boards));
+        string Entry(string id, string path, string comp, string structure, double x) =>
+            "\"" + id + "\":{\"target\":{\"scene\":\"" + sceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + comp + "\",\"structure\":\"" + structure + "\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",10,20],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+        var text = "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n    " + String.Join(",\n    ", new[] {
+            Entry("sign-old", LocationSigns.SylvaPath, LocationSigns.CullerType, "independent-board-v1", 25772.99),
+            Entry("part-old", mill + "/Jetty", "UnityEngine.Transform", "baked-scenery-part-v1", 1130),
+            Entry("group-old", mill, "UnityEngine.Transform", "baked-scenery-group-v1", 1110),
+            Entry("sign", LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure, 25772.99),
+            Entry("part", mill + "/Ramp", "UnityEngine.Transform", ChildObjects.Structure, 1130),
+            Entry("group", mill, "UnityEngine.Transform", SceneObjects.Structure, 1110),
+        }) + "\n  }\n}\n";
+        var files = new MemoryFiles(); var storage = new ModStorage("C:/Mods/Pack", files);
+        var written = ModStorage.Utf8.GetBytes(text); files.Data[storage.PatchPath] = written.ToArray();
+        var result = f.Engine.Apply(storage.ReadScenePatchFile(), "author/pack");
+        Assert(result.Error == null, "Mixed retired/valid file loads");
+        foreach (var id in new[] { "group-old", "part-old", "sign-old" })
+            Assert(!result.Outcomes[id].Applied && (result.Outcomes[id].Error ?? "").StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), id + " fails cleanly");
+        foreach (var id in new[] { "group", "part", "sign" })
+            Assert(result.Outcomes[id].Applied, id + " applies");
+        Assert(files.Writes == 0 && files.Data[storage.PatchPath].SequenceEqual(written), "Runtime leaves source bytes untouched");
+        foreach (var retired in new[] { "baked-scenery-group-v1", "baked-scenery-part-v1", "independent-board-v1" })
+            Assert(f.Scene.Resolve(new TargetIdentity(sceneName, mill, "UnityEngine.Transform", retired)).Count == 0, retired + " resolves to no object");
+    }
+
+    static void LegacyCrossingEquipmentIsRejectedWithoutBlockingOthers() {
+        var scene = new Scene();
+        Box legacy = new Box { X = 7 }, dependent = new Box { X = 8 }, independent = new Box { X = 9 };
+        scene.Objects["crossing"] = new List<object> { legacy }; scene.Objects["dependent"] = new List<object> { dependent }; scene.Objects["independent"] = new List<object> { independent };
+        var json = Doc(
+            "\"legacy\":{\"target\":{\"scene\":\"s\",\"path\":\"crossing\",\"component\":\"Track.Crossings.GradeCrossingController\"},\"dependsOn\":[],"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[112,0,0],\"rotation\":[0,0,0,1]},"
+            + "\"relationships\":{\"crossingEquipment\":{\"old-bell\":{\"pattern\":\"crossing-bell-v1\",\"source\":{\"definition\":\"sample/bell\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,0,0],\"rotation\":[0,0,0,1]}}}}},"
+            + Mod("dependent", "dependent", Fixed(112), "[\"legacy\"]") + "," + Mod("independent", "independent", Fixed(112)));
+        var result = new PatchEngine(scene).Apply(json);
+        Assert(result.Error == null && !result.Outcomes["legacy"].Applied && result.Outcomes["legacy"].Error.Contains("relationships.crossingEquipment")
+            && legacy.X == 7 && !result.Outcomes["dependent"].Applied && dependent.X == 8
+            && result.Outcomes["independent"].Applied && independent.X == 12, "Legacy crossingEquipment rejected without affecting independent entries");
     }
 }
