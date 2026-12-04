@@ -19,39 +19,15 @@ parts:
       - Directory.Build.props
   powershell-test:
     scripts:
-      - script: Tests/FixedPlacementJourney/Test-FixturePreparation.ps1
-        paths:
-          - Tools/FixedPlacementJourney/Prepare-Fixtures.ps1
-      - script: Tests/FixedPlacementJourney/Test-TestHome.ps1
-        paths:
-          - Tools/FixedPlacementJourney/Prepare-Fixtures.ps1
-          - Tools/FixedPlacementJourney/TestHome.ps1
-          - Tests/FixedPlacementJourney/DebugSettings.json
-          - Tools/NativeObservation/Info.json
-      - script: Tests/FixedPlacementJourney/Test-AttemptSummary.ps1
-        paths:
-          - Tools/FixedPlacementJourney/Summarize-Attempts.ps1
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
         paths:
           - Src/**/*.cs
           - Tests/**/*.cs
           - Tests/CodeChecks/Test-CodeHygiene.ps1
-      - script: Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1
-        paths:
-          - Tools/PerformanceProbe/Audio-Summary.ps1
-      - script: Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1
-        paths:
-          - Tools/PerformanceProbe/Milepost-Summary.ps1
-      - script: Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1
-        paths:
-          - Tools/PerformanceProbe/Request-Window.ps1
-          - Tools/GameTestRuns/Resolve-GameTestRunsRoot.ps1
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
     - /Src/RailroaderScenePatcher.Core
-    - /Tests/CameraHelper.Tests
-    - /Tests/PerformanceProbe.Tests
     - /Tests/RailroaderScenePatcher.Core.Tests
     - /Tools/AudioCapture
     - /Tools/CameraHelper

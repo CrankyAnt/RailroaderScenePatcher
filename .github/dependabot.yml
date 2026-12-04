@@ -4,8 +4,6 @@ updates:
     directories:
       - /Src/RailroaderScenePatcher
       - /Src/RailroaderScenePatcher.Core
-      - /Tests/CameraHelper.Tests
-      - /Tests/PerformanceProbe.Tests
       - /Tests/RailroaderScenePatcher.Core.Tests
       - /Tools/AudioCapture
       - /Tools/CameraHelper

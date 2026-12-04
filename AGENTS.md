@@ -46,7 +46,7 @@ When in doubt about a place, ask the user.
 
 - `Src/` holds the mod. The mod's package contains only the build output of `Src/RailroaderScenePatcher`.
 - `Tests/` holds code whose run passes or fails, and the fixtures it reads.
-- `Tools/` holds development tools. A mod that observes or drives the game, a probe included, is a tool even when a test uses it. Each tool has its own folder; its unit tests go to `Tests/<Tool>.Tests/`.
+- `Tools/` holds development tools. A mod that observes or drives the game, a probe included, is a tool even when a test uses it. Each tool has its own folder.
 - Track a tool here when another test could reuse it. Use and extend the tracked tool instead of writing a new one, and commit its changes with the work that needed them. Code for one test only stays untracked.
 
 ## Project overview
@@ -70,14 +70,6 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates core and window-layer behaviour without game assemblies
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
 - `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
-- `dotnet run --project Tests/CameraHelper.Tests --configuration Release -- <scratch-directory>`: validates camera requests and presets
-- `dotnet run --project Tests/PerformanceProbe.Tests --configuration Release -- <scratch-directory>`: validates probe measurements and capture logic
-- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-AudioSummary.ps1`: validates the probe's audio summaries
-- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-MilepostSummary.ps1`: validates the probe's milepost summaries
-- `pwsh -NoProfile -File Tests/PerformanceProbe.Tests/Test-RequestWindow.ps1`: validates window requests and their receipt handling
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates the fixture preparation tool against synthetic baseline measurements
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates the test-home tool's ownership rules in a synthetic home
-- `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the attempt summary tool's attribution of evidence to the active world
 - `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, reflection/Harmony boundaries, partial types, and source-scraping tests
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write

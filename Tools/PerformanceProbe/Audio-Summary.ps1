@@ -8,7 +8,6 @@
 #   Format-AudioSummary -Summary <summary>                   short text lines
 # A playing interval runs from the first sample where the source plays to the first later sample where it does not, or to the
 # last sample of the capture. Each edge is therefore accurate to one sampling interval.
-# The same interval arithmetic runs in Test-AudioSummary.ps1 on synthetic rows.
 
 function Read-AudioSamples {
     [CmdletBinding()]

@@ -9,7 +9,6 @@
 #   Get-MilePostSummary -Result <result>        cache state before and after, the described milepost, the Origin call
 #   Format-MilePostSummary -Summary <summary>   short text lines
 # A rejected or incomplete result is an error here; the request scripts report the probe's error instead.
-# The same functions run in Test-MilepostSummary.ps1 on synthetic results.
 
 # Numbers are formatted with the invariant culture, so the text does not change with the Windows decimal separator.
 function Format-Number([double]$Value, [string]$Format) {
