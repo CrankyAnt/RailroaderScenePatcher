@@ -153,27 +153,61 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             internal bool SortedStrings;
             internal Shape ArrayItem;
             internal static readonly Shape Unknown = new Shape();
-            static readonly Shape Location = new Shape { Known = new[] { "segment", "end", "distance" } };
+            static readonly Shape Location = new Shape { Known = ScenePatchSchema.Location };
             static readonly Shape PartLocations = new Shape { ArrayItem = Location };
-            static readonly Shape Span = new Shape { Known = new[] { "from", "to" }, Member = name => name == "from" || name == "to" ? Location : Unknown };
-            static readonly Shape Entry = new Shape { Known = new[] { "approachA", "island", "approachB", "detach" }, Member = name => name == "approachA" || name == "island" || name == "approachB" ? Span : Unknown };
+            static readonly Shape Span = new Shape {
+                Known = ScenePatchSchema.Span,
+                Member = name => name == "from" || name == "to" ? Location : Unknown
+            };
+            static readonly Shape Entry = new Shape {
+                Known = ScenePatchSchema.CoverageEntry,
+                Member = name => name == "approachA" || name == "island" || name == "approachB" ? Span : Unknown
+            };
             static readonly Shape Entries = new Shape { Member = name => Entry };
-            static readonly Shape Coverage = new Shape { Known = new[] { "circuits", "additions" }, Member = name => name == "circuits" || name == "additions" ? Entries : Unknown };
-            static readonly Shape Placement = new Shape { Known = new[] { "mode", "position", "track", "offset", "rotation", Runtime.Placement.SeparatePartMember }, Member = name => name == "track" ? Location : Unknown };
+            static readonly Shape Coverage = new Shape {
+                Known = ScenePatchSchema.Coverage,
+                Member = name => name == "circuits" || name == "additions" ? Entries : Unknown
+            };
+            static readonly Shape Placement = new Shape {
+                Known = ScenePatchSchema.Placement,
+                Member = name => name == "track" ? Location : Unknown
+            };
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
-            static readonly Shape ConstructionSegments = new Shape { Known = new[] { "segments", "detach" }, Member = name => name == "segments" ? SegmentIds : Unknown };
-            static readonly Shape Relationships = new Shape { Known = new[] { "trackMarker", "crossingCoverage", "constructionSegments", CrossingBellChoice.Member },
-                Member = name => name == "trackMarker" ? Location : name == "crossingCoverage" ? Coverage : name == "constructionSegments" ? ConstructionSegments : Unknown };
-            static readonly Shape Target = new Shape { Known = new[] { "scene", "path", "component", "structure", TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember } };
-            static readonly Shape ModObjectSource = new Shape { Known = Target.Known.Concat(new[] { ModObjects.BuildMember }).ToArray() };
+            static readonly Shape ConstructionSegments = new Shape {
+                Known = ScenePatchSchema.ConstructionSegments,
+                Member = name => name == "segments" ? SegmentIds : Unknown
+            };
+            static readonly Shape Relationships = new Shape {
+                Known = ScenePatchSchema.Relationships,
+                Member = name => name == "trackMarker" ? Location
+                    : name == "crossingCoverage" ? Coverage
+                    : name == "constructionSegments" ? ConstructionSegments
+                    : Unknown
+            };
+            static readonly Shape Target = new Shape { Known = ScenePatchSchema.Target };
+            static readonly Shape ModObjectSource = new Shape { Known = ScenePatchSchema.ModObjectSource };
             static readonly Shape Dependencies = new Shape { SortedStrings = true };
-            static readonly Shape Starter = new Shape { Known = new[] { "setup", "track", "wreck" }, Member = name => name == "track" ? Location : Unknown };
-            static readonly Shape Modification = new Shape { Known = new[] { "target", ModObjects.SourceMember, ModObjects.DestinationControllerMember, ModObjects.TeleportNameMember, "markerId", ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "relationships", "starterPlacement", CrossingPadScene.LengthMember, "placement", "dependsOn", "active" },
-                Member = name => name == "target" || name == ModObjects.DestinationControllerMember ? Target : name == ModObjects.SourceMember ? ModObjectSource : name == ModObjects.PartTrackLocationsMember ? PartLocations : name == "relationships" ? Relationships : name == "starterPlacement" ? Starter : name == "placement" ? Placement : name == "dependsOn" ? Dependencies : Unknown };
+            static readonly Shape Starter = new Shape {
+                Known = ScenePatchSchema.Starter,
+                Member = name => name == "track" ? Location : Unknown
+            };
+            static readonly Shape Modification = new Shape {
+                Known = ScenePatchSchema.Modification,
+                Member = name => name == "target" || name == ModObjects.DestinationControllerMember ? Target
+                    : name == ModObjects.SourceMember ? ModObjectSource
+                    : name == ModObjects.PartTrackLocationsMember ? PartLocations
+                    : name == "relationships" ? Relationships
+                    : name == "starterPlacement" ? Starter
+                    : name == "placement" ? Placement
+                    : name == "dependsOn" ? Dependencies
+                    : Unknown
+            };
             static readonly Shape Modifications = new Shape { Member = name => Modification };
-            static readonly Shape SceneTargetMap = new Shape { Known = new[] { "mapId" } };
-            internal static readonly Shape ScenePatchFile = new Shape { Known = new[] { "formatVersion", "sourceMap", "modifications" },
-                Member = name => name == "sourceMap" ? SceneTargetMap : name == "modifications" ? Modifications : Unknown };
+            static readonly Shape SceneTargetMap = new Shape { Known = ScenePatchSchema.SourceMap };
+            internal static readonly Shape ScenePatchFile = new Shape {
+                Known = ScenePatchSchema.Document,
+                Member = name => name == "sourceMap" ? SceneTargetMap : name == "modifications" ? Modifications : Unknown
+            };
         }
         static void Write(JsonWriter writer, JToken token, Shape shape) {
             if (token is JObject obj) {

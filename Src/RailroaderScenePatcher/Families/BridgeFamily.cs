@@ -28,7 +28,6 @@ namespace RailroaderScenePatcher.Families {
         readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
 
         public override FamilyId FamilyId => FamilyId.Bridge;
-        public override string Structure => BridgeScene.Structure;
         protected override string DependencyText => BridgeDependency;
         protected override string OperationsText => BridgeOperations;
         protected override bool KeepStructureWhenRefused => true;

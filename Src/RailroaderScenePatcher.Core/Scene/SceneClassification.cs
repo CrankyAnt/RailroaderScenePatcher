@@ -25,28 +25,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             SpawnPoint = SpawnPoints.Family, StarterPlacement = StarterPlacements.Family, StationMapIcon = StationMapIconRules.Family;
         public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan });
         public static string Name(FamilyId family) => family.ToFamilyName();
-        public static FamilyId Parse(string family) {
-            if (String.IsNullOrEmpty(family)) return FamilyId.None;
-            switch (family) {
-                case SceneObject: return FamilyId.SceneObject;
-                case ChildObject: return FamilyId.ChildObject;
-                case TrackMarker: return FamilyId.TrackMarker;
-                case Milepost: return FamilyId.Milepost;
-                case LocationSign: return FamilyId.LocationSign;
-                case CrossingController: return FamilyId.CrossingController;
-                case CrossingPad: return FamilyId.CrossingPad;
-                case CrossingMast: return FamilyId.CrossingMast;
-                case CrossingBell: return FamilyId.CrossingBell;
-                case TrackSpan: return FamilyId.TrackSpan;
-                case Bridge: return FamilyId.Bridge;
-                case BridgeConstruction: return FamilyId.BridgeConstruction;
-                case SpawnPoint: return FamilyId.SpawnPoint;
-                case StarterPlacement: return FamilyId.StarterPlacement;
-                case StationMapIcon: return FamilyId.StationMapIcon;
-                case CrossingObjectScene.Family: return FamilyId.CrossingObject;
-                default: return FamilyId.None;
-            }
-        }
+        public static FamilyId Parse(string family) => FamilyDescriptors.ByName(family)?.Id ?? FamilyId.None;
         // Keep unreadable markers (null type) as Generic track marker so the inventory exposes why they cannot be edited.
         public static string OfMarker(string markerType, bool crossingPad) =>
             crossingPad ? CrossingPad : markerType == null || markerType == "Generic" ? TrackMarker : null;

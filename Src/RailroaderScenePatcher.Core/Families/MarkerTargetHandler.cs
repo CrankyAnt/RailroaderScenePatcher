@@ -308,9 +308,13 @@ namespace RailroaderScenePatcher.Core.Families {
             Capability = capability;
         }
 
-        protected virtual string ComponentType => null;
-        protected abstract string StructureId { get; }
-        protected abstract string MinimumVersion { get; }
+        protected virtual string ComponentType {
+            get {
+                var descriptor = FamilyDescriptors.ById(FamilyId);
+                return descriptor != null && descriptor.MatchesComponentWithoutStructure ? descriptor.Component : null;
+            }
+        }
+        protected string StructureId => FamilyDescriptors.ById(FamilyId).Structure;
 
         public override bool SupportsMarkerId => true;
         public override bool HasPlacementPreflight => true;
@@ -327,8 +331,6 @@ namespace RailroaderScenePatcher.Core.Families {
             ComponentType != null && identity.Component != ComponentType ? Array.Empty<object>() : Relationship.Resolve(identity);
         public override bool StillIdentifies(object target, TargetIdentity identity) =>
             (ComponentType == null || identity.Component == ComponentType) && Relationship.StillIdentifies(target, identity);
-        public override string MinimumPatcherVersion(TargetIdentity target) =>
-            VersionRequirement.For(target, StructureId, ComponentType, MinimumVersion);
 
         public override void Preflight(object target) => Relationship.Preflight(target);
         public override void PreflightPlacement(object target) => Relationship.PreflightPlacement(target);

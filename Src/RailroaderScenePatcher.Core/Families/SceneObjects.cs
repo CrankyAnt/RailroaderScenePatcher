@@ -507,12 +507,14 @@ namespace RailroaderScenePatcher.Core.Families {
             } catch { return false; }
         }
         static Func<object, bool> Fixed(IReadOnlyList<TrackPlacedObjects.Kept> kept) => part => kept != null && kept.Any(one => ReferenceEquals(one.Target, part));
+        public override FamilyId FamilyId => FamilyId.SceneObject;
         public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
     }
     public sealed class ChildObjects : PartTargetHandler {
         public const string Structure = "child-object-v1", ComponentType = SceneObjects.ComponentType, RequiredVersion = "0.5.0";
         public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null)
             : base(world, holds, capability, masks) { }
+        public override FamilyId FamilyId => FamilyId.ChildObject;
         protected override string PartNoun => "part";
         protected override string GroupNoun => "group";
         protected override bool VerifyColliders => true;

@@ -245,8 +245,7 @@ namespace RailroaderScenePatcher.Core.Families {
             starterWorld = world;
         }
 
-        protected override string StructureId => Structure;
-        protected override string MinimumVersion => RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.StarterPlacement;
         public override bool HasPlacementPreflight => false;
         internal override bool UsesPlannedState => true;
         public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => CutPath(target, location);
@@ -266,7 +265,6 @@ namespace RailroaderScenePatcher.Core.Families {
         // Only an identity that names this capability's structure: a starter placement marker is also a track marker.
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Structure == Structure ? Relationship.Resolve(identity) : Array.Empty<object>();
         public override bool StillIdentifies(object target, TargetIdentity identity) => identity.Structure == Structure && Relationship.StillIdentifies(target, identity);
-        public override string MinimumPatcherVersion(TargetIdentity target) => target.Structure == Structure ? RequiredVersion : null;
 
         sealed class Snapshot { internal object Marker; internal bool? Wreck; }
 

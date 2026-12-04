@@ -17,7 +17,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
     // Unprotected crossing roots have no controller component; identified by directly holding a crossing pad.
     internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld {
         public override FamilyId FamilyId => FamilyId.CrossingObject;
-        public override string Structure => CrossingObjectScene.Structure;
         public override bool MovesGroundMasks => false;
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {

@@ -27,7 +27,6 @@ namespace RailroaderScenePatcher.Families {
         internal static SceneObjectFamily Child() => new SceneObjectFamily(isTop: false);
 
         public override FamilyId FamilyId => isTop ? FamilyId.SceneObject : FamilyId.ChildObject;
-        public override string Structure => isTop ? SceneObjects.Structure : ChildObjects.Structure;
         protected override string UnavailableLogKey => "groups and parts";
         public override bool MovesGroundMasks => true;
         public override bool IsTopSceneObject => isTop;

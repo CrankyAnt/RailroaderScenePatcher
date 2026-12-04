@@ -13,7 +13,6 @@ namespace RailroaderScenePatcher.Families {
     // Station map icon family; registers with the map in OnEnable/OnDisable (rules in Core StationMapIconScene).
     internal sealed class StationMapIconFamily : UnityTargetWorld<MapIconObservation> {
         public override FamilyId FamilyId => FamilyId.StationMapIcon;
-        public override string Structure => StationMapIconRules.Structure;
         protected override string DependencyText => StationMapIconRules.Dependency;
         protected override string OperationsText => StationMapIconRules.Operations;
         protected override string MissingTargetMessage => "The station map icon no longer exists.";

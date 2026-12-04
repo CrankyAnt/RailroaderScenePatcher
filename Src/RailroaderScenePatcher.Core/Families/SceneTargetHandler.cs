@@ -6,6 +6,7 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     /// <summary>
@@ -46,8 +47,11 @@ namespace RailroaderScenePatcher.Core.Families {
         /// <summary>Retries stalled dependent output regeneration for <paramref name="target"/>.</summary>
         public virtual void RetryOutput(object target) => Masks.RetryOutput(target);
 
+        /// <summary>Stable family identifier when this handler serves one family, or <see cref="FamilyId.None"/>.</summary>
+        public virtual FamilyId FamilyId => FamilyId.None;
+
         /// <summary>Returns the minimum patcher version required to apply <paramref name="target"/>, or null when unrestricted.</summary>
-        public virtual string MinimumPatcherVersion(TargetIdentity target) => null;
+        public virtual string MinimumPatcherVersion(TargetIdentity target) => FamilyDescriptors.MinimumVersionFor(FamilyId, target);
 
         public virtual bool StillIdentifies(object target, TargetIdentity identity) => false;
         public virtual bool HasPlacementPreflight => false;

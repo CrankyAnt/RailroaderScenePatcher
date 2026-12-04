@@ -107,9 +107,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks masks = null)
             : base(world, capability, masks) { }
 
-        protected override string ComponentType => SpawnPoints.Component;
-        protected override string StructureId => SpawnPoints.Structure;
-        protected override string MinimumVersion => SpawnPoints.RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.SpawnPoint;
         protected override ObjectState RootOf(ObjectState observation) => observation;
 
         protected override void PreflightObserved(object target, ObjectState current) {

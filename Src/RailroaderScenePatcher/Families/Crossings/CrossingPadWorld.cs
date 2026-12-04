@@ -31,7 +31,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
 
         public override FamilyId FamilyId => FamilyId.CrossingPad;
-        public override string Structure => CrossingPadScene.Structure;
         public override bool RegisterEarly => false;
         public override bool MovesGroundMasks => true;
         public override bool IsCrossingPad => true;

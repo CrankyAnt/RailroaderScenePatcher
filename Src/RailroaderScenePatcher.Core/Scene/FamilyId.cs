@@ -27,32 +27,9 @@ namespace RailroaderScenePatcher.Core.Scene {
     }
 
     public static class FamilyIdExtensions {
-        public static string ToFamilyName(this FamilyId family) {
-            switch (family) {
-                case FamilyId.SceneObject: return SceneFamilies.SceneObject;
-                case FamilyId.ChildObject: return SceneFamilies.ChildObject;
-                case FamilyId.TrackMarker: return SceneFamilies.TrackMarker;
-                case FamilyId.Milepost: return SceneFamilies.Milepost;
-                case FamilyId.LocationSign: return SceneFamilies.LocationSign;
-                case FamilyId.CrossingController: return SceneFamilies.CrossingController;
-                case FamilyId.CrossingPad: return SceneFamilies.CrossingPad;
-                case FamilyId.CrossingMast: return SceneFamilies.CrossingMast;
-                case FamilyId.CrossingBell: return SceneFamilies.CrossingBell;
-                case FamilyId.TrackSpan: return SceneFamilies.TrackSpan;
-                case FamilyId.Bridge: return SceneFamilies.Bridge;
-                case FamilyId.BridgeConstruction: return SceneFamilies.BridgeConstruction;
-                case FamilyId.SpawnPoint: return SceneFamilies.SpawnPoint;
-                case FamilyId.StarterPlacement: return SceneFamilies.StarterPlacement;
-                case FamilyId.StationMapIcon: return SceneFamilies.StationMapIcon;
-                case FamilyId.CrossingObject: return CrossingObjectScene.Family;
-                default: return null;
-            }
-        }
-
-        public static bool IsSceneObjectGroup(this FamilyId family) =>
-            family == FamilyId.SceneObject || family == FamilyId.ChildObject;
-
-        public static bool IsCrossingEquipment(this FamilyId family) =>
-            family == FamilyId.CrossingMast || family == FamilyId.CrossingBell || family == FamilyId.CrossingPad;
+        public static FamilyDescriptor Descriptor(this FamilyId family) => FamilyDescriptors.ById(family);
+        public static string ToFamilyName(this FamilyId family) => FamilyDescriptors.ById(family)?.Name;
+        public static bool IsSceneObjectGroup(this FamilyId family) => FamilyDescriptors.ById(family)?.IsSceneObjectGroup == true;
+        public static bool IsCrossingEquipment(this FamilyId family) => FamilyDescriptors.ById(family)?.IsCrossingEquipment == true;
     }
 }

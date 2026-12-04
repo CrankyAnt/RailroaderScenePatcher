@@ -20,9 +20,8 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         protected ITargetWorld<TObservation> World { get; }
-        protected abstract string ComponentType { get; }
-        protected abstract string StructureId { get; }
-        protected virtual string MinimumVersion => null;
+        protected virtual string ComponentType => FamilyDescriptors.ById(FamilyId).Component;
+        protected virtual string StructureId => FamilyDescriptors.ById(FamilyId).Structure;
         protected virtual string VerifyFailurePrefix => "Target did not verify: ";
 
         protected abstract ObjectState RootOf(TObservation observation);
@@ -109,8 +108,5 @@ namespace RailroaderScenePatcher.Core.Families {
                     && VerifyExtra(target, captured, after, restoring: true) == null;
             } catch { return false; }
         }
-
-        public override string MinimumPatcherVersion(TargetIdentity target) =>
-            MinimumVersion == null ? null : VersionRequirement.For(target, StructureId, ComponentType, MinimumVersion);
     }
 }

@@ -209,7 +209,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static CrossingEquipmentFamily Mast() => new CrossingEquipmentFamily(false);
         internal static CrossingEquipmentFamily Bell() => new CrossingEquipmentFamily(true);
         public override FamilyId FamilyId => bells ? FamilyId.CrossingBell : FamilyId.CrossingMast;
-        public override string Structure => bells ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure;
         protected override string UnavailableLogKey => "existing crossing equipment";
         public override bool MovesGroundMasks => false;
         public override bool UsesCulledActivity => true;

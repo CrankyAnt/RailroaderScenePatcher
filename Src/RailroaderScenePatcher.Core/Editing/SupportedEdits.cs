@@ -39,10 +39,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal BridgeKind? Bridge { get; set; }
         }
         internal const string CrossingNoActivity = "Its activity can't be edited";
-        static readonly HashSet<string> MarkerStructures = new HashSet<string>(StringComparer.Ordinal) { CrossingPadScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure };
-        internal static bool EditsBinding(string structure) => structure != null && MarkerStructures.Contains(structure);
-        internal static bool HoldsBinding(FamilyId family) => family == FamilyId.TrackMarker || family == FamilyId.Milepost || family == FamilyId.CrossingPad;
-        internal static bool HoldsBinding(string family) => HoldsBinding(SceneFamilies.Parse(family));
+        internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
+        internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
+        internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
         internal static bool FollowsGroup(SceneObservation entry) => entry != null && entry.Bindings.Any(b => b.IndexOf("follows track group", StringComparison.OrdinalIgnoreCase) >= 0 || b.IndexOf("targetActiveFollowsTrackGroup=True", StringComparison.OrdinalIgnoreCase) >= 0);
         internal static bool HoldsSegments(SceneObservation entry, Live live = null) =>
             entry != null && (entry.Identity.Structure == ConstructionSceneryScene.Structure

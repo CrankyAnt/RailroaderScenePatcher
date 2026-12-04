@@ -5,6 +5,7 @@ using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
     public sealed class MastFacts {
@@ -91,14 +92,22 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string MastFamily = "Crossing mast", BellFamily = "Crossing bell";
         public const string RequiredVersion = "0.5.0";
         public const string NoFollowing = "Existing crossing masts and bells use fixed placement. Track-following placement does not apply to them";
+        readonly FamilyId familyId;
         readonly string component, structure, noun;
-        ExistingEquipmentScene(IGroupWorld world, PartHolds holds, string component, string structure, string noun, Capability capability)
+        ExistingEquipmentScene(IGroupWorld world, PartHolds holds, FamilyId familyId, string noun, Capability capability)
             : base(world, holds, capability) {
-            this.component = component; this.structure = structure; this.noun = noun;
+            var descriptor = FamilyDescriptors.ById(familyId);
+            this.familyId = familyId;
+            component = descriptor.Component;
+            structure = descriptor.Structure;
+            this.noun = noun;
         }
         // Masts and bells share PartHolds so one crossing maintains a single culling plan.
-        public static ExistingEquipmentScene Masts(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) => new ExistingEquipmentScene(world, holds, MastComponent, MastStructure, "mast", capability);
-        public static ExistingEquipmentScene Bells(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) => new ExistingEquipmentScene(world, holds, BellComponent, BellStructure, "bell", capability);
+        public static ExistingEquipmentScene Masts(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) =>
+            new ExistingEquipmentScene(world, holds, FamilyId.CrossingMast, "mast", capability);
+        public static ExistingEquipmentScene Bells(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) =>
+            new ExistingEquipmentScene(world, holds, FamilyId.CrossingBell, "bell", capability);
+        public override FamilyId FamilyId => familyId;
         protected override string PartNoun => noun;
         protected override string GroupNoun => "crossing controller";
         internal override bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
@@ -121,8 +130,5 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.Active == false ? World.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
-        public override string MinimumPatcherVersion(TargetIdentity target) => Requires(target) ? RequiredVersion : null;
-        // Version requirement applies even when the capability is unavailable in this build.
-        public static bool Requires(TargetIdentity target) => target != null && (target.Structure == MastStructure || target.Structure == BellStructure);
     }
 }

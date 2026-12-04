@@ -22,7 +22,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
     // Added circuit sets are tracked by object identity (ConditionalWeakTable) because the native editor does not save them.
     internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld {
         public override FamilyId FamilyId => FamilyId.CrossingController;
-        public override string Structure => CrossingCoverageScene.Structure;
         public override bool MovesGroundMasks => false;
 
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);
@@ -198,7 +197,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
     internal sealed class TrackSpanFamily : ModFamily {
         public override FamilyId FamilyId => FamilyId.TrackSpan;
-        public override string Structure => null;
         public override bool MovesGroundMasks => false;
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) => null;

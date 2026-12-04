@@ -99,7 +99,7 @@ namespace RailroaderScenePatcher.Families {
         /// <summary>Stable family identifier used by <see cref="ModFamilyRegistry"/>.</summary>
         public abstract FamilyId FamilyId { get; }
         /// <summary>Serialized patch structure identifier, or null for inspection-only families.</summary>
-        public abstract string Structure { get; }
+        public virtual string Structure => FamilyId.Descriptor()?.Structure;
         /// <summary>Shared capability-unavailable log key for within-load deduplication.</summary>
         protected virtual string UnavailableLogKey => FamilyId.ToFamilyName();
         /// <summary>When true, registered before world-level terrain and ground-mask setup.</summary>

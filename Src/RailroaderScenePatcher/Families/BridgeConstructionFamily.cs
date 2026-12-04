@@ -48,7 +48,6 @@ namespace RailroaderScenePatcher.Families {
     // Handles standalone construction controllers (e.g. Ela Bridge Scenery); shares dependency line with BridgeFamily.
     internal sealed class BridgeConstructionFamily : UnityTargetWorld<ObjectState>, IConstructionSegmentWorld {
         public override FamilyId FamilyId => FamilyId.BridgeConstruction;
-        public override string Structure => ConstructionSceneryScene.Structure;
         public override bool MovesGroundMasks => false;
         protected override string DependencyText => BridgeFamily.BridgeDependency;
         protected override string OperationsText => CommandBand.ConstructionSceneryOperations;

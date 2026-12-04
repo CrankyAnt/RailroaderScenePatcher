@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     // Edits track-marker binding/registration independently of physical object placement.
@@ -19,9 +20,7 @@ namespace RailroaderScenePatcher.Core.Families {
             this.placed = placed;
         }
 
-        protected override string ComponentType => "Track.TrackMarker";
-        protected override string StructureId => Structure;
-        protected override string MinimumVersion => RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.TrackMarker;
 
         // Groups are wired at world load, after early marker checks may run.
         public void UseGroups(IGroupWorld world, PartHolds partHolds) {

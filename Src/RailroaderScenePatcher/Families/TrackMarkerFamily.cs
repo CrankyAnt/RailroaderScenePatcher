@@ -38,7 +38,6 @@ namespace RailroaderScenePatcher.Families {
         protected virtual bool AllowStarterScope => false;
 
         public override FamilyId FamilyId => FamilyId.TrackMarker;
-        public override string Structure => TrackMarkerScene.Structure;
         public override bool RegisterEarly => true;
         public override bool MovesGroundMasks => true;
 

@@ -251,7 +251,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (identity.Structure != null && identity.Structure != Structure) return Array.Empty<object>();
             return world.Resolve(identity) ?? Array.Empty<object>();
         }
-        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+        public override FamilyId FamilyId => FamilyId.CrossingController;
         public IReadOnlyList<object> OwnedSpans(object target) => baselines.TryGetValue(target, out var b) ? b.Owned.ToArray() : Array.Empty<object>();
         public IReadOnlyList<string> CoveredSegments(object target, string circuit = null) {
             var spans = circuit == null ? world.Circuits(target).SelectMany(world.Spans) : CircuitSpans(target, circuit);

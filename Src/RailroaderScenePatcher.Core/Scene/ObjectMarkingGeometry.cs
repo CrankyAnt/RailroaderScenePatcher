@@ -556,7 +556,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         public const string ControllerFamily = "Grade crossing controller";
         // Whole-framed roots (scene-object groups, crossing controllers, controllerless crossings) aggregate descendant renderers.
-        public static bool FramesWhole(string family) => SceneObjectRules.InFamilies(family) || family == ControllerFamily || family == CrossingObjectScene.Family;
+        public static bool FramesWhole(string family) => FamilyDescriptors.ByName(family)?.FramesWhole == true;
         // Crossing controllers and crossing objects exclude TrackMarker (whistle signs) and TrackSpan (invisible spans) from whole framing.
         public static bool WholeCounts(string family, IEnumerable<string> families) {
             var id = SceneFamilies.Parse(family);

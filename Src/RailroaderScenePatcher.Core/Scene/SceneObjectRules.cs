@@ -236,20 +236,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static SceneClass FamilyClass(string family, bool crossingSpan) {
-            switch (family) {
-                case SceneFamilies.Milepost: return SceneClassification.Class(SceneClassification.Mileposts, null);
-                case SceneFamilies.SpawnPoint: return SceneClassification.Class(SceneClassification.SpawnPoint, null);
-                case SceneFamilies.StationMapIcon: return SceneClassification.Class(SceneClassification.StationMapIcon, null);
-                case SceneFamilies.StarterPlacement: return SceneClassification.Class(SceneClassification.StarterPlacement, null);
-                case SceneFamilies.LocationSign: return SceneClassification.Class(SceneObjectCategories.Sign, SceneClassification.LocationSigns);
-                case SceneFamilies.Bridge: case SceneFamilies.BridgeConstruction: return BridgeClass(BridgeKind.Rail);
-                case SceneFamilies.CrossingController: case SceneFamilies.CrossingMast: case SceneFamilies.CrossingBell:
-                case SceneFamilies.CrossingPad: case CrossingObjectScene.Family:
-                    return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
-                case SceneFamilies.TrackSpan:
-                    return SceneClassification.Class(crossingSpan ? SceneObjectCategories.GradeCrossing : SceneFamilies.TrackSpan, null);
-                default: return null;
-            }
+            var descriptor = FamilyDescriptors.ByName(family);
+            if (descriptor == null) return null;
+            if (descriptor.Id == FamilyId.TrackSpan)
+                return SceneClassification.Class(crossingSpan ? SceneObjectCategories.GradeCrossing : SceneFamilies.TrackSpan, null);
+            return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneSubcategory);
         }
 
         public static SceneClass ClassOf(IHierarchyNode node, string path, string family, bool crossingSpan, Func<string, string> stripPlaces = null) {

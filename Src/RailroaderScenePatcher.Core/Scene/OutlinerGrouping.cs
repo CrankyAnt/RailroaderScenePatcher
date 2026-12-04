@@ -219,7 +219,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
         static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
         // Starter placements and track spans act at their resolved track point, not their transform.
-        static bool UsesTrackPoint(FamilyId family) => family == FamilyId.StarterPlacement || family == FamilyId.TrackSpan;
+        static bool UsesTrackPoint(FamilyId family) => FamilyDescriptors.ById(family)?.UsesTrackPoint == true;
         // Position fallback order: track point (when used) -> scene bounds -> observed transform position.
         static double[] Measure(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
@@ -516,16 +516,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             r != null && !r.SeparatePart && (r.FamilyId.IsCrossingEquipment() || IsCrossbuck(r));
 
         static string MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
-        static int CrossingChildRank(SceneObservation row) {
-            if (row == null) return 99;
-            switch (row.FamilyId) {
-                case FamilyId.CrossingMast: return 0;
-                case FamilyId.CrossingBell: return 2;
-                case FamilyId.CrossingPad: return 4;
-                case FamilyId.TrackSpan: return 6;
-                default: return IsCrossbuck(row) ? 0 : 5;
-            }
-        }
+        static int CrossingChildRank(SceneObservation row) =>
+            row == null ? 99 : IsCrossbuck(row) ? 0 : FamilyDescriptors.ById(row.FamilyId)?.CrossingRank ?? 5;
         // Strip " at <crossing>" suffix when equipment is nested under a crossing node.
         static string CrossingMemberLabel(SceneObservation row, string label) =>
             row != null && !ModObjects.IsPath(row.Identity.Path) && (row.FamilyId == FamilyId.CrossingMast || row.FamilyId == FamilyId.CrossingBell || IsCrossbuck(row)) ? Last(row.Identity.Path) : label;

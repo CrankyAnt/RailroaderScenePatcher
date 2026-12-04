@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         }
         public override string PadMarkerRefusal(TargetIdentity identity) =>
             identity.PadMarkerId == null || (identity.Component == ComponentType && identity.Structure == Structure) ? null : TargetIdentity.PadMarkerNotAccepted;
-        public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, null, RequiredVersion);
+        public override FamilyId FamilyId => FamilyId.CrossingObject;
         public override void Preflight(object target) { }
         Placement Placed(object target) => new Placement(world.Position(target), world.Rotation(target));
         public override void CheckRelationships(object target, ObjectState state) {

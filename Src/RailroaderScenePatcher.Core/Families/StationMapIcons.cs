@@ -40,9 +40,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null)
             : base(world, capability, masks) { }
 
-        protected override string ComponentType => StationMapIconRules.Component;
-        protected override string StructureId => StationMapIconRules.Structure;
-        protected override string MinimumVersion => StationMapIconRules.RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.StationMapIcon;
         protected override string VerifyFailurePrefix => "The station map icon did not verify: ";
         protected override ObjectState RootOf(MapIconObservation observation) => observation.Root;
 
@@ -59,9 +57,5 @@ namespace RailroaderScenePatcher.Core.Families {
             if (after.ActiveInHierarchy && after.Registered == false) return "the map does not have the enabled icon registered";
             return null;
         }
-
-        // Version requirement applies even when the capability is unavailable in this build.
-        public static bool Requires(TargetIdentity target) =>
-            VersionRequirement.For(target, StationMapIconRules.Structure, StationMapIconRules.Component, StationMapIconRules.RequiredVersion) != null;
     }
 }

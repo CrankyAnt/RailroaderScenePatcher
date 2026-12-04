@@ -21,7 +21,6 @@ namespace RailroaderScenePatcher.Families {
         int setupsFrame = -1;
 
         public override FamilyId FamilyId => FamilyId.StarterPlacement;
-        public override string Structure => StarterPlacementScene.Structure;
         public override bool RegisterEarly => true;
         public override bool MovesGroundMasks => false;
         protected override bool AllowStarterScope => true;

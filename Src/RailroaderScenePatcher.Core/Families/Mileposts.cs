@@ -4,6 +4,7 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     // Milepost edits must preserve prefix, origin flag, mileage, display text, model, and prefix origin cache.
@@ -46,9 +47,7 @@ namespace RailroaderScenePatcher.Core.Families {
             this.readMilepost = readMilepost;
         }
 
-        protected override string ComponentType => Component;
-        protected override string StructureId => Structure;
-        protected override string MinimumVersion => RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.Milepost;
 
         public override void Preflight(object target) => Preflight(target, null);
         internal override void PreflightMarkerId(object target, string id) => Preflight(target, id);

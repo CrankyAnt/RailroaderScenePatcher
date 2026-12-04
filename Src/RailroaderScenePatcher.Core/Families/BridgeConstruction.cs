@@ -134,7 +134,6 @@ namespace RailroaderScenePatcher.Core.Families {
             } catch { return false; }
         }
 
-        public override string MinimumPatcherVersion(TargetIdentity target) =>
-            VersionRequirement.For(target, Structure, ComponentType, ConstructionSegmentRule.RequiredVersion);
+        public override FamilyId FamilyId => FamilyId.BridgeConstruction;
     }
 }

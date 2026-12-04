@@ -63,8 +63,7 @@ namespace RailroaderScenePatcher.Core.Families {
             output = new TerrainOutput(terrain ?? world as ITerrainWorld ?? throw new ArgumentException("Location sign world must implement ITerrainWorld.", nameof(world)));
         }
 
-        protected override string ComponentType => CullerType;
-        protected override string StructureId => Structure;
+        public override FamilyId FamilyId => FamilyId.LocationSign;
         protected override ObjectState RootOf(BoardObservation observation) => observation.Root;
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>

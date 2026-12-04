@@ -999,9 +999,12 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         // Allows at most one disambiguator (markerId or mapPosition), never alongside padMarkerId.
         internal static TargetIdentity ParseTarget(JObject target) {
-            if (target == null || !Only(target, "scene", "path", "component", "structure", TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember) || !RequiredString(target,"scene") || !RequiredString(target,"path") || !RequiredString(target,"component") || (target["structure"] != null && target["structure"].Type != JTokenType.String)
+            if (target == null || !ScenePatchSchema.Only(target, ScenePatchSchema.Target)
+                || !RequiredString(target, "scene") || !RequiredString(target, "path") || !RequiredString(target, "component")
+                || (target["structure"] != null && target["structure"].Type != JTokenType.String)
                 || (target[TargetIdentity.PadMarkerMember] != null && !RequiredString(target, TargetIdentity.PadMarkerMember))
-                || (target[TargetIdentity.MarkerIdMember] != null && !RequiredString(target, TargetIdentity.MarkerIdMember))) throw new InvalidOperationException("Invalid or unsupported target");
+                || (target[TargetIdentity.MarkerIdMember] != null && !RequiredString(target, TargetIdentity.MarkerIdMember)))
+                throw new InvalidOperationException("Invalid or unsupported target");
             double[] position = null;
             if (target[TargetIdentity.MapPositionMember] != null) {
                 var values = target[TargetIdentity.MapPositionMember] as JArray;
@@ -1026,7 +1029,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (dependencies == null || dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)x))) throw new InvalidOperationException("Invalid dependencies");
             return dependencies.Select(x => (string)x).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
-        internal static readonly string[] Known = { "target", ModObjects.SourceMember, ModObjects.DestinationControllerMember, ModObjects.TeleportNameMember, ReplacementMarkerIds.Member, ModObjects.PartMarkerIdsMember, ModObjects.PartTrackLocationsMember, "placement", "active", "relationships", "starterPlacement", CrossingPadScene.LengthMember, "dependsOn" };
         // Sorted ordinally by key so execution order is independent of JSON property order.
         internal static SortedDictionary<string, JObject> Entries(JObject modifications) {
             var entries = new SortedDictionary<string, JObject>(StringComparer.Ordinal);
@@ -1036,7 +1038,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Key names the modification; an inner id member belongs to an older format.
         static string UnsupportedContent(string id, JObject item) {
             if (item["id"] != null) return "Unsupported modification content: modification " + id + " carries an id member. Remove the id member: the key of a modification is its ID.";
-            return Only(item, Known) ? null : "Unsupported modification content";
+            return ScenePatchSchema.Only(item, ScenePatchSchema.Modification) ? null : "Unsupported modification content";
         }
         // owner scopes mod-object marks and addition IDs to the supplying file; null skips mark checks for diagnostics.
         internal static Modification Parse(JObject item, string owner = null, string id = null) {
@@ -1084,19 +1086,19 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (item["placement"] != null) {
                 var placement = item["placement"] as JObject;
                 var mode = placement?["mode"]?.Type == JTokenType.String ? (string)placement["mode"] : null;
-                if (mode == "fixed" && Only(placement, "mode", "position", "rotation", Placement.SeparatePartMember)) {
+                if (mode == "fixed" && ScenePatchSchema.Only(placement, ScenePatchSchema.FixedPlacement)) {
                     checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
                     var separate = placement[Placement.SeparatePartMember];
                     if (separate != null && separate.Type != JTokenType.Boolean) throw new InvalidPatchDefinitionException("Separate part must be true or false");
                     checkedPlacement.SeparatePart = (bool?)separate;
                 }
-                else if (mode == TrackFollowingMode && Only(placement, "mode", "track", "offset", "rotation")) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
+                else if (mode == TrackFollowingMode && ScenePatchSchema.Only(placement, ScenePatchSchema.TrackFollowingPlacement)) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
                 else throw new InvalidOperationException("Unsupported placement");
             }
             if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("Invalid activity");
             MarkerBinding marker = null; CrossingCoverage coverage = null; ConstructionSegments segments = null; string crossingBell = null;
             if (item["relationships"] != null) {
-                if (relationships == null || !Only(relationships, "trackMarker", "crossingCoverage", "constructionSegments", CrossingBellChoice.Member) || !relationships.HasValues) throw new InvalidOperationException("Unsupported relationships");
+                if (relationships == null || !ScenePatchSchema.Only(relationships, ScenePatchSchema.Relationships) || !relationships.HasValues) throw new InvalidOperationException("Unsupported relationships");
                 if (relationships[CrossingBellChoice.Member] is JToken choice) {
                     if (choice.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)choice))
                         throw new InvalidPatchDefinitionException("The crossing bell sound must be none, default, or a Bell definition identifier.");
@@ -1143,7 +1145,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (track == null) throw new InvalidOperationException("Invalid track-following placement: track must name a segment location or a node");
             TrackAnchor anchor;
             if (track["node"] != null) {
-                if (!Only(track, "node") || !RequiredString(track, "node")) throw new InvalidOperationException("Invalid track-following placement: node must name a track node and stand alone");
+                if (!ScenePatchSchema.Only(track, ScenePatchSchema.TrackNode) || !RequiredString(track, "node")) throw new InvalidOperationException("Invalid track-following placement: node must name a track node and stand alone");
                 anchor = TrackAnchor.Endpoint((string)track["node"]);
             } else anchor = TrackAnchor.At(ParseLocation(track, "track-following placement"));
             var offset = Numbers(placement["offset"], 3); var rotation = Numbers(placement["rotation"], 4);
@@ -1151,7 +1153,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return new TrackFollowing(anchor, offset, rotation);
         }
         static TrackLocation ParseLocation(JObject marker, string what) {
-            if (!Only(marker, "segment", "end", "distance")) throw new InvalidOperationException("Unsupported " + (what == "relationship" ? "relationship content" : what + " track content"));
+            if (!ScenePatchSchema.Only(marker, ScenePatchSchema.Location)) throw new InvalidOperationException("Unsupported " + (what == "relationship" ? "relationship content" : what + " track content"));
             if (!RequiredString(marker, "segment")) throw new InvalidOperationException("Invalid " + what + ": segment must name a track segment");
             if (marker["end"]?.Type != JTokenType.String || ((string)marker["end"] != "a" && (string)marker["end"] != "b")) throw new InvalidOperationException("Invalid " + what + ": end must be \"a\" or \"b\"");
             if (marker["distance"] == null || (marker["distance"].Type != JTokenType.Integer && marker["distance"].Type != JTokenType.Float)) throw new InvalidOperationException("Invalid " + what + ": distance must be a number");
@@ -1161,7 +1163,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         static bool ParseDetach(JObject obj, string context) {
             if (obj["detach"] == null) return false;
-            if (!Only(obj, "detach") || obj["detach"].Type != JTokenType.Boolean || !(bool)obj["detach"])
+            if (!ScenePatchSchema.Only(obj, ScenePatchSchema.Detach) || obj["detach"].Type != JTokenType.Boolean || !(bool)obj["detach"])
                 throw new InvalidOperationException("Invalid " + context + ": detach must be true and stand alone");
             return true;
         }
@@ -1175,7 +1177,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var value = token as JObject;
             if (value == null) throw new InvalidOperationException("Invalid relationship: constructionSegments must be an object whose segments member lists the IDs of the bridge's track segments.");
             if (ParseDetach(value, "relationship")) return ConstructionSegments.Detached;
-            if (!Only(value, "segments")) throw new InvalidOperationException("Unsupported relationship content");
+            if (!ScenePatchSchema.Only(value, ScenePatchSchema.ConstructionSegmentsList)) throw new InvalidOperationException("Unsupported relationship content");
             var ids = value["segments"] as JArray;
             if (ids == null || ids.Count == 0) throw new InvalidOperationException("Invalid relationship: segments must list at least one track segment ID.");
             if (ids.Any(id => id.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)id))) throw new InvalidOperationException("Invalid relationship: each construction segment must be a track segment ID.");
@@ -1187,7 +1189,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         static StarterSetting ParseStarter(JToken token) {
             var starter = token as JObject;
             if (starter == null) throw new InvalidOperationException("Invalid starter placement: starterPlacement must be an object with setup, and track, wreck or both");
-            if (!Only(starter, "setup", "track", "wreck")) throw new InvalidOperationException("Unsupported starter placement content");
+            if (!ScenePatchSchema.Only(starter, ScenePatchSchema.Starter)) throw new InvalidOperationException("Unsupported starter placement content");
             if (!RequiredString(starter, "setup")) throw new InvalidOperationException("Invalid starter placement: setup must name the setup whose car placement reads the marker");
             bool? wreck = null;
             if (starter.Property("wreck") != null) {
@@ -1207,9 +1209,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
         static CrossingCoverage ParseCoverage(JToken token) {
             var coverage = token as JObject;
             if (coverage == null || !coverage.HasValues) throw new InvalidOperationException("Invalid relationship: crossingCoverage must be an object that contains circuits, additions or both");
-            if (!Only(coverage, "circuits", "additions")) throw new InvalidOperationException("Unsupported relationship content");
+            if (!ScenePatchSchema.Only(coverage, ScenePatchSchema.Coverage)) throw new InvalidOperationException("Unsupported relationship content");
             var parsed = new List<KeyValuePair<string, CircuitCoverage>>();
-            foreach (var name in new[] { "circuits", "additions" }) {
+            foreach (var name in ScenePatchSchema.Coverage) {
                 if (coverage[name] == null) continue;
                 var addition = name == "additions";
                 var entries = coverage[name] as JObject;
@@ -1227,13 +1229,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
                         parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, CircuitCoverage.Detached));
                         continue;
                     }
-                    if (!Only(circuit, "approachA", "island", "approachB")) throw new InvalidOperationException("Unsupported relationship content");
+                    if (!ScenePatchSchema.Only(circuit, ScenePatchSchema.CoverageCircuit)) throw new InvalidOperationException("Unsupported relationship content");
                     var ranges = new SpanRange[3];
                     for (var i = 0; i < 3; i++) {
                         var role = CircuitCoverage.Roles[i];
                         var range = circuit[role] as JObject;
                         if (range == null) throw new InvalidOperationException("Invalid relationship: " + label + " needs approachA, island, and approachB" + (addition ? "" : ", or an explicit detach"));
-                        if (!Only(range, "from", "to")) throw new InvalidOperationException("Unsupported relationship content");
+                        if (!ScenePatchSchema.Only(range, ScenePatchSchema.Span)) throw new InvalidOperationException("Unsupported relationship content");
                         ranges[i] = new SpanRange(RangeEnd(range["from"]), RangeEnd(range["to"]));
                     }
                     parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, addition ? CircuitCoverage.Added(ranges[0], ranges[1], ranges[2]) : CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2])));
@@ -1246,7 +1248,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return ParseLocation(location, "relationship");
         }
         static bool RequiredString(JObject obj, string name) { return obj[name]?.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string)obj[name]); }
-        static bool Only(JObject obj, params string[] allowed) { return obj.Properties().All(p => allowed.Contains(p.Name, StringComparer.Ordinal)); }
         static double[] Numbers(JToken token, int count) {
             var a = token as JArray;
             if (a == null || a.Count != count || a.Any(x => x.Type != JTokenType.Integer && x.Type != JTokenType.Float)) throw new InvalidOperationException("Invalid placement coordinates");

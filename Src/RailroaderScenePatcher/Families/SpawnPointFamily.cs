@@ -17,7 +17,6 @@ namespace RailroaderScenePatcher.Families {
     // Spawn point family (Character.SpawnPoint read on start, rescue, and teleport).
     internal sealed class SpawnPointFamily : UnityTargetWorld<ObjectState>, ISpawnPointPriorities {
         public override FamilyId FamilyId => FamilyId.SpawnPoint;
-        public override string Structure => SpawnPoints.Structure;
         public override bool RegisterEarly => true;
         protected override string DependencyText => null;
         protected override string OperationsText => SpawnPoints.Operations;

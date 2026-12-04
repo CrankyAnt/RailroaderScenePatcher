@@ -392,25 +392,19 @@ namespace RailroaderScenePatcher.Core.Editing {
                     if (item[ModObjects.SourceMember] != null) minimum = Max(minimum, ModObjects.RequiredVersion);
                     if (targetObj?[TargetIdentity.PadMarkerMember] != null) minimum = Max(minimum, SceneObjects.RequiredVersion);
                     if (targetObj?[TargetIdentity.MarkerIdMember] != null || targetObj?[TargetIdentity.MapPositionMember] != null) minimum = Max(minimum, TargetKeys.RequiredVersion);
-                    if (item["active"] != null && structure == TrackMarkerScene.Structure) minimum = Max(minimum, TrackFollowingVersion);
                     if ((item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.TrackFollowingMode) minimum = Max(minimum, TrackFollowingVersion);
-                    if (rels != null || structure == TrackMarkerScene.Structure || component == "Track.TrackMarker") minimum = Max(minimum, TrackMarkerScene.RequiredVersion);
-                    if (rels?["crossingCoverage"] != null || structure == CrossingCoverageScene.Structure || component == CrossingCoverageScene.ComponentType) minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
-                    if (item[ReplacementMarkerIds.Member] != null) minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
+                    if (rels != null) minimum = Max(minimum, TrackMarkerScene.RequiredVersion);
+                    if (rels?["crossingCoverage"] != null) minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
                     if (rels?["constructionSegments"] != null) minimum = Max(minimum, ConstructionSegmentRule.RequiredVersion);
-                    if (structure == BridgeScene.Structure) minimum = Max(minimum, "0.5.0");
-                    if (item["starterPlacement"] != null || structure == StarterPlacementScene.Structure) minimum = Max(minimum, StarterPlacementScene.RequiredVersion);
-                    if (item[CrossingPadScene.LengthMember] != null || structure == CrossingPadScene.Structure) minimum = Max(minimum, CrossingPadScene.RequiredVersion);
-                    if (structure == MilepostScene.Structure || component == MilepostScene.Component) minimum = Max(minimum, MilepostScene.RequiredVersion);
+                    if (item[ReplacementMarkerIds.Member] != null) minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
+                    if (item["starterPlacement"] != null) minimum = Max(minimum, StarterPlacementScene.RequiredVersion);
+                    if (item[CrossingPadScene.LengthMember] != null) minimum = Max(minimum, CrossingPadScene.RequiredVersion);
+                    var familyVersion = FamilyDescriptors.MinimumVersionFor(structure, component);
+                    if (familyVersion != null) minimum = Max(minimum, familyVersion);
                     TargetIdentity target;
                     try { target = PatchEngine.ParseTarget(targetObj); } catch (InvalidOperationException) { continue; }
                     var board = LocationSigns.RequiredVersion(target);
                     if (board != null) minimum = Max(minimum, board);
-                    if (target.Structure == SceneObjects.Structure) minimum = Max(minimum, SceneObjects.RequiredVersion);
-                    if (target.Structure == ChildObjects.Structure) minimum = Max(minimum, ChildObjects.RequiredVersion);
-                    if (target.Structure == SpawnPoints.Structure || (target.Structure == null && target.Component == SpawnPoints.Component)) minimum = Max(minimum, SpawnPoints.RequiredVersion);
-                    if (StationMapIconScene.Requires(target)) minimum = Max(minimum, StationMapIconRules.RequiredVersion);
-                    if (ExistingEquipmentScene.Requires(target)) minimum = Max(minimum, ExistingEquipmentScene.RequiredVersion);
                     var required = scene.MinimumPatcherVersion(target);
                     if (required != null) minimum = Max(minimum, required);
                 }

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
     public sealed class PadGeometry {
@@ -50,8 +51,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             : base(world, Structure, new GeneratedGeometry(world), capability, masks) {
             padWorld = world;
         }
-        protected override string StructureId => Structure;
-        protected override string MinimumVersion => RequiredVersion;
+        public override FamilyId FamilyId => FamilyId.CrossingPad;
         public override bool SupportsPadLength => true;
         internal override bool IsCrossingPad(object target) => true;
         public override TrackLocation StoredBinding(object target, TrackLocation location) => StoredLocation(location);

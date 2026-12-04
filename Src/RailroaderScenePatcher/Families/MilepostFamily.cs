@@ -19,7 +19,6 @@ namespace RailroaderScenePatcher.Families {
     // Native operations and inventory registration for the Milepost family (Helpers.MilePost + Generic TrackMarker + TextSynchronizer).
     internal sealed class MilepostFamily : TrackMarkerWorld {
         public override FamilyId FamilyId => FamilyId.Milepost;
-        public override string Structure => MilepostScene.Structure;
         public override bool RegisterEarly => true;
         public override bool MovesGroundMasks => true;
 

@@ -45,8 +45,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public BridgeScene(ITargetWorld<BridgeObservation> world, Capability capability, GroundMasks masks = null)
             : base(world, capability, masks) { }
 
-        protected override string ComponentType => CullerTypes.RendererCuller;
-        protected override string StructureId => Structure;
+        public override FamilyId FamilyId => FamilyId.Bridge;
         protected override ObjectState RootOf(BridgeObservation observation) => observation.Root;
 
         BridgeObservation Reference(object bridge) {

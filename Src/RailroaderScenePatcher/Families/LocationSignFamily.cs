@@ -19,7 +19,6 @@ namespace RailroaderScenePatcher.Families {
         readonly NativeTerrainWorld terrain;
 
         public override FamilyId FamilyId => FamilyId.LocationSign;
-        public override string Structure => LocationSigns.Structure;
         public override bool MovesGroundMasks => false;
         protected override string DependencyText => null;
         protected override string OperationsText => "Move, rotate, enable, or disable this board.";
