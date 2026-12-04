@@ -5,7 +5,6 @@
 param(
     [Parameter(Mandatory)][string]$GameTestScript,
     [Parameter(Mandatory)][string]$GameTestDataRoot,
-    [Parameter(Mandatory)][string]$BuildDirectory,
     [Parameter(Mandatory)][string]$IdentityDatabase,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit,
     [string]$Worktree = (Join-Path $PSScriptRoot '../..')
@@ -15,7 +14,6 @@ $ErrorActionPreference = 'Stop'
 $launcher = (Resolve-Path -LiteralPath $GameTestScript).ProviderPath
 $camera = Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1'
 $worktree = (Resolve-Path -LiteralPath $Worktree).ProviderPath
-$build = (Resolve-Path -LiteralPath $BuildDirectory).ProviderPath
 $database = (Resolve-Path -LiteralPath $IdentityDatabase).ProviderPath
 $GameTestDataRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($GameTestDataRoot)
 $runsRoot = Join-Path $GameTestDataRoot 'Runs'
@@ -181,7 +179,7 @@ function Get-Dump([string]$Label, [string]$View) {
 function Invoke-SceneFactsRun([string]$Mode, [string]$SavedPlan) {
     $manifestMode = if ($Mode -ceq 'MapEditor') { 'Editor' } else { 'Standard' }
     & $launcher Run -DataRoot $GameTestDataRoot -Baseline -Worktree $worktree -Commit $commit `
-        -Fixture FixedPlacementBaseline -EnableFixture -CameraHelper -SceneFactsDump $build -SceneFactsMode $Mode |
+        -Fixture FixedPlacementBaseline -EnableFixture -CameraHelper -SceneFactsDump -SceneFactsMode $Mode |
         Out-Host
     $current = Read-Json (Join-Path $runsRoot 'current.json')
     $deploy = Read-Json (Join-Path $current.runDirectory 'deploy.json')
@@ -239,7 +237,7 @@ function Invoke-SceneFactsRun([string]$Mode, [string]$SavedPlan) {
     [pscustomobject]@{ PlanPath = $SavedPlan; Failed = ($failed -or $collectFailed) }
 }
 
-foreach ($file in $launcher, $camera, $database, $export, (Join-Path $build 'SceneFactsDump.dll'), (Join-Path $build 'Info.json')) {
+foreach ($file in $launcher, $camera, $database, $export) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required file is missing at $file" }
 }
 $launcherParameters = (Get-Command $launcher).Parameters
