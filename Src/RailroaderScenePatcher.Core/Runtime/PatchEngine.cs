@@ -146,30 +146,19 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public const string Mismatch = "The scene target map is neither the loaded map nor one of its layers";
         // Game's default editor map before a map is chosen (MapIdentifiers.EditorDefault); never offered in New Game.
         public const string EditorDefaultMap = "rr/editor-default-map";
-        public static string[] Valid(IScene scene) {
-            var patches = scene is SceneTargetHandler context ? (context.MapPatchIds ?? Enumerable.Empty<string>()).ToArray() : new string[0];
+        public static string[] Valid(SceneTargetHandler scene) {
+            var patches = (scene.MapPatchIds ?? Enumerable.Empty<string>()).ToArray();
             return scene.MapIds.Where(id => !patches.Contains(id, StringComparer.Ordinal)).ToArray();
         }
         // Map patches only exist in the map editor context; the game skips scene patch files targeting them in play.
-        public static string Problem(IScene scene, string mapId) {
+        public static string Problem(SceneTargetHandler scene, string mapId) {
             var maps = scene.MapIds.ToArray();
             if (!maps.Contains(mapId, StringComparer.Ordinal)) return Mismatch;
-            if (scene is SceneTargetHandler context && (context.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
+            if ((scene.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
                 return mapId + " is a map patch. The scene patch file wasn't applied; bottom map layer: "
                     + PatchEditingSession.SceneTargetMapFor(maps) + ". Use the bottom map layer.";
             return null;
         }
-    }
-    public interface IScene {
-        IEnumerable<string> MapIds { get; }
-        Capability Capability { get; }
-        IReadOnlyList<object> Resolve(TargetIdentity identity);
-        void Preflight(object target);
-        object Capture(object target);
-        // Complete state in map coordinates, independent of current origin.
-        ObjectState Read(object target);
-        void Apply(object target, ObjectState state);
-        bool Restore(object target, object snapshot);
     }
     public sealed class Outcome {
         public bool Applied { get; internal set; }
@@ -206,7 +195,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public string NotApplicable { get; internal set; }
     }
     public sealed class PatchEngine {
-        readonly IScene scene;
+        readonly SceneTargetHandler scene;
         string NotApplicable(string problem, string mapId) {
             if (problem != SceneTargetMapCheck.Mismatch) return problem;
             var maps = scene.MapIds.ToArray();
@@ -230,7 +219,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Removal failed after building a mod object; comparing settings cannot verify cleanup.
         readonly HashSet<object> awaitingRemoval = new HashSet<object>(ByIdentity.Instance);
         HashSet<string> sharedAdditions = new HashSet<string>(StringComparer.Ordinal);
-        internal IScene Scene { get { return scene; } }
+        internal SceneTargetHandler Scene { get { return scene; } }
         public Func<IEnumerable<LoadedMod>> AdditionalMarkerClaimSources { get; set; }
 
         internal Dictionary<string, List<PatchSource>> OtherMarkerIdClaims(string owner) =>
@@ -255,7 +244,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 ["engineRuntimeId"] = RuntimeHelpers.GetHashCode(this)
             }.ToString(Newtonsoft.Json.Formatting.None));
         }
-        public PatchEngine(IScene scene) { this.scene = scene ?? throw new ArgumentNullException(nameof(scene)); }
+        public PatchEngine(SceneTargetHandler scene) { this.scene = scene ?? throw new ArgumentNullException(nameof(scene)); }
         void Track(TargetIdentity identity, object target) {
             if (target == null || identities.ContainsKey(target)) return;
             identities.Add(target, identity); resolutionOrder.Add(target);
@@ -270,7 +259,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var identity = identities[target];
                 var removed = awaitingRelease.Contains(target);
                 bool present;
-                try { present = !removed && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || (scene as SceneTargetHandler)?.Unsettled(target) == true); }
+                try { present = !removed && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || scene.Unsettled(target)); }
                 catch (Exception e) { failures.Add(Describe(identity) + ": the retained object could not be checked, so its state is kept: " + PatcherLog.Reason(e)); retained++; continue; }
                 if (present) { retained++; continue; }
                 try { Forget(target); }
@@ -366,7 +355,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return result;
         }
         internal void Plan(JObject modifications, string owner, IReadOnlyDictionary<string, string> markerConflicts = null) {
-            if (!(scene is SceneTargetHandler planned) || !planned.UsesPlannedState) return;
+            if (!scene.UsesPlannedState) return;
             var desired = new Dictionary<object, ObjectState>(ByIdentity.Instance);
             foreach (var entry in Entries(modifications)) {
                 if (entry.Value["starterPlacement"] == null) continue;
@@ -377,9 +366,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     desired[target] = desired.TryGetValue(target, out var before) ? Overlay(before, parsed.State) : parsed.State;
                 } catch (InvalidOperationException) { }
             }
-            planned.Plan(desired);
+            scene.Plan(desired);
         }
-        internal void Unplan() { (scene as SceneTargetHandler)?.Plan(null); }
+        internal void Unplan() { scene.Plan(null); }
         static bool RelatedMarkerPath(string a, string b) {
             if (a == null || b == null) return false;
             a = ModObjects.Canonical(a); b = ModObjects.Canonical(b);
@@ -450,7 +439,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 foreach (var dep in parsed.Dependencies) Check(dep, false);
                 Preflight(resolved, state.MarkerId);
                 var desired = Evaluate(RecordedState(resolved, state).LeavingActivity());
-                if (renames.Count != 0 && scene is SceneTargetHandler earlyHandler) earlyHandler.CheckEarlyRelationships(resolved, desired, renames);
+                if (renames.Count != 0) scene.CheckEarlyRelationships(resolved, desired, renames);
                 else CheckRelationships(resolved, desired);
                 if (state.MarkerId != null) {
                     if (renames.Values.Contains(state.MarkerId)) throw new InvalidOperationException("The early modifications declare the same marker ID.");
@@ -667,13 +656,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var markerId = parsed.State.MarkerId;
             if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) {
                 if (markerId == null) throw new InvalidPatchDefinitionException(ModObjects.NeedsMarkerId);
-                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, template, markerId);
+                var refused = ReplacementMarkerIds.CheckNewUse(scene, template, markerId);
                 if (refused != null) throw new InvalidPatchDefinitionException(refused);
             }
             var partSources = host?.PartMarkers(template) ?? Array.Empty<object>();
             if (partSources.Count != parsed.PartMarkerIds.Length) throw new InvalidPatchDefinitionException(ModObjects.PartMarkerIdCount(partSources.Count, parsed.PartMarkerIds.Length));
             for (var i = 0; i < partSources.Count; i++) {
-                var refused = ReplacementMarkerIds.CheckNewUse(scene as SceneTargetHandler, partSources[i], parsed.PartMarkerIds[i]);
+                var refused = ReplacementMarkerIds.CheckNewUse(scene, partSources[i], parsed.PartMarkerIds[i]);
                 if (refused != null) throw new InvalidPatchDefinitionException(refused);
             }
             var from = source != null ? parsed.Source.Path : instead.Path;
@@ -785,7 +774,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 "Some owned state of the removed mod object remains. " + WindowGuidance.ReloadMapEditor, failures);
         }
         void Forget(object target) {
-            (scene as SceneTargetHandler)?.Release(target);
+            scene.Release(target);
             awaitingRelease.Remove(target);
             awaitingRemoval.Remove(target);
             identities.Remove(target); resolutionOrder.Remove(target);
@@ -795,8 +784,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal ObjectState Underlying(object target) {
             ObjectState state;
             if (!underlying.TryGetValue(target, out state)) underlying.Add(target, state = scene.Read(target));
-            if (state?.Placement?.Frame == null || !(scene is SceneTargetHandler framed)) return state;
-            var now = framed.FramePlacement(target);
+            if (state?.Placement?.Frame == null) return state;
+            var now = scene.FramePlacement(target);
             return now == null ? state : state.At(state.Placement.InFrame(now));
         }
         // Cached resolver override used during high-frequency reconciliation.
@@ -805,13 +794,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
         IReadOnlyList<object> Matches(TargetIdentity identity) {
             identity = Standing(identity);
             if (identity.PadMarkerId != null) {
-                var refusal = scene is SceneTargetHandler accepting ? accepting.PadMarkerRefusal(identity) : TargetIdentity.PadMarkerNotAccepted;
+                var refusal = scene.PadMarkerRefusal(identity);
                 if (refusal != null) throw new InvalidOperationException(refusal);
             }
             if (!identity.Keyed) return scene.Resolve(identity);
             // Keyed targets match strictly, never nearest.
-            var keys = scene is SceneTargetHandler keyed && keyed.SupportsTargetKeys ? keyed : null;
-            return (scene.Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && keys != null && TargetKeys.Matches(identity, keys.KeyOf(o))).ToArray();
+            if (!scene.SupportsTargetKeys) return Array.Empty<object>();
+            return (scene.Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && TargetKeys.Matches(identity, scene.KeyOf(o))).ToArray();
         }
         public const string TargetMissing = "This target doesn't match any object in the loaded map.";
         public const string TargetMissingAction = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
@@ -839,7 +828,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return matches[0];
         }
         internal void Preflight(object target, string markerId) {
-            if (markerId != null && scene is SceneTargetHandler markers) markers.PreflightMarkerId(target, markerId);
+            if (markerId != null) scene.PreflightMarkerId(target, markerId);
             else scene.Preflight(target);
         }
         // Re-verify target, preflight, map context, and inspected observation immediately before mutating.
@@ -853,17 +842,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
             expected?.Validate(scene, identity, resolved);
         }
         // Rejects unsupported relationships and invalid relationship targets before mutating.
-        internal void CheckRelationships(object target, ObjectState state) {
-            state = RecordedState(target, state);
-            if (scene is SceneTargetHandler handler) { handler.ValidateRelationships(target, state); return; }
-            if (state?.Segments != null) throw new InvalidPatchDefinitionException(ConstructionSegmentRule.NoRelationship);
-            if (state?.MarkerId != null) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotSupported, refusalCode: RefusalCode.Replacement);
-            if (state?.PadLength != null) throw new InvalidPatchDefinitionException(CrossingPadScene.LengthOnlyForPads);
-            if (state?.CrossingBell != null) throw new InvalidPatchDefinitionException(CrossingBellChoice.Unavailable);
-            if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
-            if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
-            if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-        }
+        internal void CheckRelationships(object target, ObjectState state) =>
+            scene.ValidateRelationships(target, RecordedState(target, state));
         internal Outcome Failure(string scenePatchFileKey, string id) =>
             failed.TryGetValue(FailedKey(scenePatchFileKey, id), out var outcome) ? outcome : null;
         internal bool IsUnsafe(object target) {
@@ -906,7 +886,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             : (Exception)new AttemptFailure(FailureKind.Blocked, blocked, Remaining(target));
         internal IReadOnlyList<string> Remaining(object target) => target != null && unsafeTargets.Contains(target) && remainingState.TryGetValue(target, out var lines) ? lines : Array.Empty<string>();
         internal bool AwaitingOutput(object target) { return awaitingOutput.Contains(target); }
-        internal DependentOutput Output(object target) { return target != null && scene is SceneTargetHandler dependent ? dependent.Output(target) ?? DependentOutput.None : DependentOutput.None; }
+        internal DependentOutput Output(object target) => target == null ? DependentOutput.None : scene.Output(target) ?? DependentOutput.None;
         // Keeps target guarded until dependent terrain/mask output settles.
         internal bool AwaitOutput(object target) {
             if (Output(target).Settled) return false;
@@ -951,7 +931,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal MarkerBinding StoredBinding(object target, MarkerBinding binding) {
             var location = binding?.Location;
             if (location?.End != "b") return binding;
-            var stored = scene is SceneTargetHandler handler ? handler.StoredBinding(target, location) : location;
+            var stored = scene.StoredBinding(target, location);
             return ReferenceEquals(stored, location) ? binding : MarkerBinding.At(stored);
         }
         internal static ObjectState Overlay(ObjectState under, ObjectState mod) =>

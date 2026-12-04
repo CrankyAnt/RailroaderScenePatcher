@@ -20,13 +20,11 @@ class Scene : TestSceneBase, IInspectionScene {
     public Func<IEnumerable<SceneObservation>> Observations;
     public virtual IEnumerable<SceneObservation> Discover() => Observations == null ? Array.Empty<SceneObservation>() : Observations();
     public virtual IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
-    public virtual bool CanObserveSingle => false;
-    public virtual SceneObservation Observe(object handle, TargetIdentity identity) => null;
-    public virtual bool CanObserveRelated => false;
+    public virtual SceneObservation Observe(object handle, TargetIdentity identity) =>
+        Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
     public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
     public virtual bool Present(object handle) => false;
     public virtual IEnumerable<string> CheckedObjects() => Array.Empty<string>();
-    public virtual bool SupportsHolders => false;
     public virtual object HolderOf(object handle) => null;
     public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };
@@ -64,18 +62,18 @@ class Scene : TestSceneBase, IInspectionScene {
 class Box { public double[] Position = new double[3], Rotation = new double[4]; public bool Active = true; public double X { get => Position[0]; set => Position[0] = value; } }
 // One peer's world state as the native entry point binds it: an adapter and its engine.
 sealed class PeerWorld : IDisposable {
-    public IScene Scene; public PatchEngine Engine;
+    public SceneTargetHandler Scene; public PatchEngine Engine;
     public void Dispose() { (Scene as IDisposable)?.Dispose(); }
 }
 sealed class LocalPeer : IDisposable {
     readonly LocalWorldBinding<PeerWorld> binding;
     public int Reentries;
     public ReentryResult LastReentry;
-    public LocalPeer(Func<IScene> createScene) {
+    public LocalPeer(Func<SceneTargetHandler> createScene) {
         binding = new LocalWorldBinding<PeerWorld>(() => { var scene = createScene() ?? throw new InvalidOperationException("Scene capability unavailable"); return new PeerWorld { Scene = scene, Engine = new PatchEngine(scene) }; }, w => w.Dispose(),
             w => { Reentries++; LastReentry = w.Engine.Reenter(); });
     }
-    public IScene Scene => binding.State?.Scene;
+    public SceneTargetHandler Scene => binding.State?.Scene;
     public PatchEngine Engine => binding.State?.Engine;
     public string Error => binding.Error;
     public string ReentryError => binding.ReentryError;

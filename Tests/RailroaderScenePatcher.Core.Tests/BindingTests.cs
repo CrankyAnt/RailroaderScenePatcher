@@ -45,7 +45,7 @@ static class BindingTests {
         var session = new PatchEditingSession(engine, mapEditor, new Store()); mapEditor.Session = session;
         return (world, sign, other, capabilities, engine, session, mapEditor);
     }
-    static Outcome ApplyOne(IScene scene, string item) =>
+    static Outcome ApplyOne(SceneTargetHandler scene, string item) =>
         new PatchEngine(scene).Apply(Doc(item)).Outcomes[item.Substring(1, item.IndexOf('"', 1) - 1)];
     static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
     static string Entry(FakeMarkerWorld world, FakeMarker marker) {

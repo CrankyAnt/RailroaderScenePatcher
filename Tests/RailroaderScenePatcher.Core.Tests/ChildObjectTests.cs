@@ -62,9 +62,7 @@ static class ChildObjectTests {
             return new SceneObservation(part, new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure), SceneObjectRules.ChildFamily,
                 active, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "part", groupPath: Mill);
         }
-        public override bool CanObserveSingle => true;
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
-        public override bool CanObserveRelated => true;
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
             var found = new List<SceneObservation> { Of(handle) };
             if (!ObjectOnly) found.AddRange(World.PartsAt.Select(p => p.Value[0]).Where(part => World.Below(part, handle)).Select(Of));

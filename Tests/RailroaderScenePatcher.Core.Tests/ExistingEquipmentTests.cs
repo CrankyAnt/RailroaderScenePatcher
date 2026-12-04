@@ -66,9 +66,7 @@ static class ExistingEquipmentTests {
             return new SceneObservation(part, new TargetIdentity(SceneName, path, bell ? ExistingEquipmentScene.BellComponent : ExistingEquipmentScene.MastComponent, bell ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure),
                 bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "equipment");
         }
-        public override bool CanObserveSingle => true;
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
-        public override bool CanObserveRelated => true;
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
         public override bool Present(object handle) => true;
         public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;

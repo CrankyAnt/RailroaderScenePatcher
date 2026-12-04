@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core.Editing {
     public sealed class PlacementGesture {
         readonly PatchEngine engine;
         readonly PatchEditingSession session;
-        readonly IScene scene;
+        readonly SceneTargetHandler scene;
         readonly TargetIdentity identity;
         readonly object target;
         readonly string[] maps;
@@ -29,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public string CleanupFailure { get; private set; }
         public Placement Initial => Copy(beforeInMap);
         public Placement Current => Copy(desired ?? beforeInMap);
-        Placement Recorded(Placement inMap) => scene is SceneTargetHandler recorded ? recorded.Recorded(target, inMap) : inMap;
+        Placement Recorded(Placement inMap) => scene.Recorded(target, inMap);
         public PlacementGesture(PatchEngine engine, PatchEditingSession session, TargetIdentity identity, InspectedTarget inspected) {
             this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
             this.session = session ?? throw new ArgumentNullException(nameof(session));
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (own.Length > 1) throw new InvalidOperationException(PatchEditingSession.SeveralModifications);
             foreach (var item in own) PatchEngine.Parse(item);
             before = scene.Read(target);
-            beforeInMap = scene is SceneTargetHandler placed ? placed.InMap(target, before.Placement) : before.Placement;
+            beforeInMap = scene.InMap(target, before.Placement);
             // Pre-check relationships (e.g. static-batched lakes) before any preview mutates the target.
             engine.CheckRelationships(target, new ObjectState(before.Placement, null));
             snapshot = scene.Capture(target);
@@ -75,17 +75,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
             return result;
         }
-        // Uses single-object observation when supported so drag previews scale with target rather than scene size.
+        // Observes only the gesture target so drag previews scale with target rather than scene size.
         InspectedTarget Observed() {
-            if (scene is IInspectionScene inspection && inspection.CanObserveSingle) {
-                var observed = inspection.Observe(target, identity);
-                if (observed == null || !ReferenceEquals(observed.Handle, target) || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path || observed.Identity.Component != identity.Component)
-                    throw new InvalidOperationException("The gizmo target is no longer observed");
-                return new InspectedTarget(maps, observed);
-            }
-            var inventory = new SceneInventory((IInspectionScene)scene); inventory.Refresh();
-            var observation = inventory.Entries.Single(o => ReferenceEquals(o.Handle, target) && TargetIdentity.SameObject(o.Identity, identity));
-            return inventory.Pin(observation);
+            var observed = ((IInspectionScene)scene).Observe(target, identity);
+            if (observed == null || !ReferenceEquals(observed.Handle, target) || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path || observed.Identity.Component != identity.Component)
+                throw new InvalidOperationException("The gizmo target is no longer observed");
+            return new InspectedTarget(maps, observed);
         }
         public Outcome Complete() {
             if (!active) return new Outcome { Error = "The gizmo gesture has ended" };

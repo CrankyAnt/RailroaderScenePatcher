@@ -10,10 +10,10 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Families {
     /// <summary>
     /// Base contract for scene target handlers and the composite capability router.
-    /// Subclasses implement the required <see cref="IScene"/> lifecycle and override only
+    /// Subclasses implement the required target lifecycle and override only
     /// the optional capability hooks supported by their family.
     /// </summary>
-    public abstract class SceneTargetHandler : IScene {
+    public abstract class SceneTargetHandler {
         protected SceneTargetHandler(GroundMasks masks = null) {
             Masks = new MaskFollowing(masks);
         }
@@ -23,21 +23,14 @@ namespace RailroaderScenePatcher.Core.Families {
         /// <summary>Attaches ground-mask tracking so edits move and verify terrain masks under the target.</summary>
         public void UseMasks(GroundMasks value) => Masks.Use(value);
 
-        /// <inheritdoc />
         public abstract IEnumerable<string> MapIds { get; }
-        /// <inheritdoc />
         public abstract Capability Capability { get; }
-        /// <inheritdoc />
         public abstract IReadOnlyList<object> Resolve(TargetIdentity identity);
-        /// <inheritdoc />
         public abstract void Preflight(object target);
-        /// <inheritdoc />
         public abstract object Capture(object target);
-        /// <inheritdoc />
+        // Complete state in map coordinates, independent of current origin.
         public abstract ObjectState Read(object target);
-        /// <inheritdoc />
         public abstract void Apply(object target, ObjectState state);
-        /// <inheritdoc />
         public abstract bool Restore(object target, object snapshot);
 
         internal virtual IModObjectScene ModObjectBuilder => this as IModObjectScene;

@@ -36,9 +36,9 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     public sealed class SnapController {
         readonly PatchEditingSession session;
-        readonly IScene scene;
+        readonly SceneTargetHandler scene;
         readonly ISnapScene tracks;
-        public SnapController(PatchEditingSession session, IScene scene, ISnapScene tracks) {
+        public SnapController(PatchEditingSession session, SceneTargetHandler scene, ISnapScene tracks) {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
             this.tracks = tracks ?? throw new ArgumentNullException(nameof(tracks));
@@ -58,8 +58,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (resolved == null || resolved.Count != 1) throw new InvalidOperationException(resolved == null || resolved.Count == 0 ? PatchEngine.TargetMissing : PatchEngine.TargetAmbiguous);
             inspected.Validate(scene, target, resolved[0]);
             // Snap computes in map coordinates; SceneTargetHandler converts from recorded coordinates.
-            var prior = scene.Read(resolved[0]).Placement;
-            if (scene is SceneTargetHandler recorded) prior = recorded.InMap(resolved[0], prior);
+            var prior = scene.InMap(resolved[0], scene.Read(resolved[0]).Placement);
             PatchEngine.CheckPlacement(prior.Position, prior.Rotation);
             var position = TrackSnapGeometry.Position(geometry, prior.Position);
             PatchEngine.CheckPlacement(position, prior.Rotation);

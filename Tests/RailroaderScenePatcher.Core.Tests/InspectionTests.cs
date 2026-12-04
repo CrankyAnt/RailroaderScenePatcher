@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -169,7 +170,6 @@ static class InspectionTests {
             var retry = ++Discoveries > 2; Observations++; yield return retry && Refreshed != null ? Refreshed : Scanned;
             var other = retry ? RetriedOther : Other; if (other != null) { Observations++; yield return other; }
         }
-        public override bool CanObserveSingle => true;
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Current;
     }
 
@@ -463,19 +463,23 @@ static class InspectionTests {
         Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Binding change stale");
     }
 
-    sealed class TargetedScene : FakeInspectionScene, IScene {
+    sealed class TargetedScene : SceneTargetHandler, IInspectionScene {
         public readonly Scene Inner = new Scene(); public int Discoveries, Observations;
         public override IEnumerable<string> MapIds => Inner.MapIds;
-        public override IEnumerable<SceneObservation> Discover() { Discoveries++; return Inner.Discover(); }
-        public override bool CanObserveSingle => true;
-        public override SceneObservation Observe(object handle, TargetIdentity identity) { Observations++; return Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
-        public Capability Capability => Inner.Capability;
-        public IReadOnlyList<object> Resolve(TargetIdentity identity) => Inner.Resolve(identity);
-        public void Preflight(object target) => Inner.Preflight(target);
-        public object Capture(object target) => Inner.Capture(target);
-        public ObjectState Read(object target) => Inner.Read(target);
-        public void Apply(object target, ObjectState state) => Inner.Apply(target, state);
-        public bool Restore(object target, object snapshot) => Inner.Restore(target, snapshot);
+        public IEnumerable<SceneObservation> Discover() { Discoveries++; return Inner.Discover(); }
+        public IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
+        public SceneObservation Observe(object handle, TargetIdentity identity) { Observations++; return Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
+        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
+        public bool Present(object handle) => false;
+        public IEnumerable<string> CheckedObjects() => Array.Empty<string>();
+        public object HolderOf(object handle) => null;
+        public override Capability Capability => Inner.Capability;
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Inner.Resolve(identity);
+        public override void Preflight(object target) => Inner.Preflight(target);
+        public override object Capture(object target) => Inner.Capture(target);
+        public override ObjectState Read(object target) => Inner.Read(target);
+        public override void Apply(object target, ObjectState state) => Inner.Apply(target, state);
+        public override bool Restore(object target, object snapshot) => Inner.Restore(target, snapshot);
     }
 
     static void TheGuardObservesOnlyTheTarget() {
@@ -553,9 +557,7 @@ static class InspectionTests {
     sealed class RelatedScene : FakeInspectionScene {
         public List<SceneObservation> All = new List<SceneObservation>(); public Func<object, IEnumerable<SceneObservation>> Related; public int Discoveries;
         public override IEnumerable<SceneObservation> Discover() { Discoveries++; return All.ToArray(); }
-        public override bool CanObserveSingle => true;
         public override SceneObservation Observe(object handle, TargetIdentity identity) => All.FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
-        public override bool CanObserveRelated => true;
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => Related(handle);
         public override bool Present(object handle) => All.Any(o => ReferenceEquals(o.Handle, handle));
     }
@@ -602,11 +604,6 @@ static class InspectionTests {
         Check(scene.Observations == 1, "Validate observes once");
         box.Position[2] = 50; Check(Refused(() => inv.PinAfterPass(inv.Entries.Single(), passes, true).Validate(scene, inv.Entries.Single().Identity, box)), "Validate refuses change");
         inv.CheckFreshness(); Check(inv.IsStale && Refused(() => inv.PinCompared(inv.Entries.Single())), "Stale refuses PinCompared");
-
-        var plain = new Scene(); var discoveries = 0; var handle = new object();
-        plain.Observations = () => { discoveries++; return new[] { Obs(handle, "p", "Culler", "Board", true, new double[3], ops: "Fixed placement") }; };
-        var whole = new SceneInventory(plain); whole.Refresh(); discoveries = 0; whole.PinCompared(whole.Entries.Single());
-        Check(discoveries == 1, "Fallback whole-scene scan");
     }
 
     static void BindingProblemsFollowTheGame() {

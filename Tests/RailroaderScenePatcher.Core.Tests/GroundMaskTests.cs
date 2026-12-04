@@ -453,8 +453,8 @@ static class GroundMaskTests {
         Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }) == CommandBand.PartDecorative, "No mask keeps text");
     }
 
-    internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, IScene Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {
-        (object Holder, IScene Scene, HeldMaskTerrain Terrain, GroundMasks Masks) Fresh() {
+    internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {
+        (object Holder, SceneTargetHandler Scene, HeldMaskTerrain Terrain, GroundMasks Masks) Fresh() {
             var terrain = new HeldMaskTerrain { HolderName = holderName, Offset = offset ?? new double[3] }; var masks = new GroundMasks(terrain);
             var (holder, scene) = setup(masks);
             terrain.Holder = holder; terrain.Read = () => scene.Read(holder);
@@ -465,10 +465,10 @@ static class GroundMaskTests {
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
         var now = f.Scene.Read(f.Holder).Placement.Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
         Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, authored), family + " carries mask");
-        var output = ((SceneTargetHandler)f.Scene).Output(f.Holder);
+        var output = f.Scene.Output(f.Holder);
         Assert(output.Outstanding.Count == 2 && output.Error == null, family + " reports terrain output");
         f.Terrain.BuildTiles(new[] { authored, now }); f.Masks.Poll();
-        Assert(((SceneTargetHandler)f.Scene).Output(f.Holder).Settled, family + " output settles");
+        Assert(f.Scene.Output(f.Holder).Settled, family + " output settles");
         var g = Fresh(); var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
         g.Terrain.FailRebuild = true;
         var failed = new PatchEngine(g.Scene).Apply(move).Outcomes.Values.Single();

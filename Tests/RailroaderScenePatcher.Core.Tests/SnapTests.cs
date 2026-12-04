@@ -12,13 +12,13 @@ using RailroaderScenePatcher.Core.Scene;
 static class SnapTests {
     static readonly TargetIdentity ObjectId = new TargetIdentity("s", "p", "c");
     sealed class BoundBox : Box { public object LogicalTrack = new object(); public double DependentX = 4; }
-    sealed class SnapObjects : Scene, IScene {
+    sealed class SnapObjects : Scene {
         public int FailAfterDependentUpdate;
-        void IScene.Apply(object target, ObjectState state) {
+        public override void Apply(object target, ObjectState state) {
             base.Apply(target, state); ((BoundBox)target).DependentX = ((BoundBox)target).X;
             if (FailAfterDependentUpdate > 0) { FailAfterDependentUpdate--; throw new InvalidOperationException("dependent update injected"); }
         }
-        bool IScene.Restore(object target, object snapshot) {
+        public override bool Restore(object target, object snapshot) {
             if (!base.Restore(target, snapshot)) return false;
             ((BoundBox)target).DependentX = ((BoundBox)target).X; return true;
         }

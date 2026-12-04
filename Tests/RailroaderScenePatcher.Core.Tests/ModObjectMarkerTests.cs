@@ -101,7 +101,7 @@ static class ModObjectMarkerTests {
             foreach (var m in (original ? new[] { Source, Other, Twin } : new[] { Other, Twin })) { Markers.Load(m); Markers.Relative(m); }
             Markers.MapObjects.Add("water-tower-1");
             Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), Tracks = Lookup };
-            Scene.Add(milepost ? (IScene)new MilepostScene((FakeMilepostWorld)Markers, ((FakeMilepostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
+            Scene.Add(milepost ? (SceneTargetHandler)new MilepostScene((FakeMilepostWorld)Markers, ((FakeMilepostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
             Engine = new PatchEngine(Scene);
             if (original) { Builder.Builds[Source] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(Path, Source)); }
             Builder.Builds[Twin] = Build; Builder.Loaded.Add(new KeyValuePair<string, FakeMarker>(TwinPath, Twin));

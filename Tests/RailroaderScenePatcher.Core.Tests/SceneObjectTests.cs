@@ -561,7 +561,7 @@ static class SceneObjectTests {
         }) Assert(SceneObjectRules.GivesPresence(type, r, c, l) == expected, type);
     }
 
-    static (Store, NativeMapEditor, PatchEditingSession) Session(IScene scene, Store store = null) {
+    static (Store, NativeMapEditor, PatchEditingSession) Session(SceneTargetHandler scene, Store store = null) {
         store = store ?? new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
         return (store, mapEditor, session);

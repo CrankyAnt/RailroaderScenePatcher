@@ -111,10 +111,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             return outcome;
         }
 
-        static string NewMarkerId(IScene scene, object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
-            if (!(scene is SceneTargetHandler markers) || !markers.SupportsMarkerId) throw new RefusalException(RefusalCode.Replacement, ReplacementMarkerIds.NotSupported);
+        static string NewMarkerId(SceneTargetHandler scene, object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
+            if (!scene.SupportsMarkerId) throw new RefusalException(RefusalCode.Replacement, ReplacementMarkerIds.NotSupported);
             var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate)
-                : MarkerIdClaims.Refusal(candidate, file, other) ?? markers.NewMarkerIdRefusal(source, candidate), out var reason);
+                : MarkerIdClaims.Refusal(candidate, file, other) ?? scene.NewMarkerIdRefusal(source, candidate), out var reason);
             if (id == null) throw new InvalidOperationException(reason);
             drawn.Add(id);
             return id;

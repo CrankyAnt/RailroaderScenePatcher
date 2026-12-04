@@ -80,10 +80,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
         internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
         internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
-        internal static IModObjectScene Scene(IScene scene) =>
-            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld : scene as IModObjectScene ?? (scene as SceneTargetHandler)?.ModObjectBuilder;
-        internal static ModObjectHost Host(IScene scene) => Scene(scene) as ModObjectHost;
-        internal static ModObjectHost MastScene(IScene scene) {
+        internal static IModObjectScene Scene(SceneTargetHandler scene) =>
+            scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld : scene?.ModObjectBuilder;
+        internal static ModObjectHost Host(SceneTargetHandler scene) => Scene(scene) as ModObjectHost;
+        internal static ModObjectHost MastScene(SceneTargetHandler scene) {
             var host = Host(scene);
             return host != null && host.SupportsMasts ? host : null;
         }
@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string PartTrackLocationsMember = "partTrackLocations";
         public const string PartTrackLocationsShape = "A crossing copy needs one track location for each of its pad marker IDs.";
         internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
-        internal static ModObjectHost PadScene(IScene scene) {
+        internal static ModObjectHost PadScene(SceneTargetHandler scene) {
             var host = Host(scene);
             return host != null && host.SupportsPads ? host : null;
         }

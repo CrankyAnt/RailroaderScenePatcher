@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -20,7 +21,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (!String.IsNullOrWhiteSpace(id)) yield return id;
         }
 
-        internal static Dictionary<string, List<PatchSource>> Loaded(IScene scene, IEnumerable<LoadedMod> mods) {
+        internal static Dictionary<string, List<PatchSource>> Loaded(SceneTargetHandler scene, IEnumerable<LoadedMod> mods) {
             var claims = new Dictionary<string, List<PatchSource>>(StringComparer.Ordinal);
             foreach (var mod in mods.Where(mod => mod?.Applicable == true).GroupBy(mod => mod.Source.Identifier, StringComparer.Ordinal).Select(group => group.First())) {
                 var file = ScenePatchFile.Load(mod.Json);

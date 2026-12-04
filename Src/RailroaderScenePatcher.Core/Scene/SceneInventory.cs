@@ -15,15 +15,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         IEnumerable<string> MapIds { get; }
         IEnumerable<SceneObservation> Discover();
         IEnumerable<SceneObservation> DiscoverInSteps();
-        // Enables single-object re-observation without rescanning the entire scene.
-        bool CanObserveSingle { get; }
         SceneObservation Observe(object handle, TargetIdentity identity);
-        bool CanObserveRelated { get; }
         IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity);
         bool Present(object handle);
         // Null when listed; otherwise the exclusion reason.
         IEnumerable<string> CheckedObjects();
-        bool SupportsHolders { get; }
         object HolderOf(object handle);
     }
     // Non-registered objects do not shift with the floating origin, so subtracting originOffset would drift their map position.
@@ -296,9 +292,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
             return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
         }
-        // Pin without a whole-scene scan when already compared; falls back to Pin if single-object observation is unsupported.
+        // Pin without a whole-scene scan when already compared.
         public InspectedTarget PinCompared(SceneObservation entry) {
-            if (!scene.CanObserveSingle) return Pin(entry);
             if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
             if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
             return new InspectedTarget(maps, entry);
@@ -340,11 +335,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             return results.AsReadOnly();
         }
         int CrossingObjects(JObject target) {
-            try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene.SupportsHolders ? scene.HolderOf : (Func<object, object>)null); } catch (InvalidOperationException) { return 0; }
+            try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene.HolderOf); } catch (InvalidOperationException) { return 0; }
         }
         // Refreshes one edited entry in place; returns null so callers fall back to full Refresh if missing.
         public SceneObservation Reobserve(SceneObservation entry) {
-            if (entry == null || !scene.CanObserveSingle) return null;
+            if (entry == null) return null;
             var index = -1;
             for (var i = 0; i < Entries.Count; i++) if (ReferenceEquals(Entries[i], entry)) { index = i; break; }
             if (index < 0) return null;
@@ -357,10 +352,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         // Updates an edited object plus its hierarchy/owned objects, dropping removed entries and adding created ones.
         public SceneObservation ReobserveRelated(SceneObservation entry) {
-            if (!scene.CanObserveRelated) return Reobserve(entry);
             if (entry == null || !Entries.Any(e => ReferenceEquals(e, entry))) return null;
             var observed0 = scene.ObserveRelated(entry.Handle, entry.Identity);
-            var current = observed0 == null ? null : Inventoried(observed0).ToArray();
+            if (observed0 == null) return Reobserve(entry);
+            var current = Inventoried(observed0).ToArray();
             var observed = current?.FirstOrDefault(o => SameObject(entry, o));
             if (observed == null) return null;
             CancelFreshnessCheck();
@@ -478,7 +473,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         readonly SceneObservation observed;
         internal InspectedTarget(string[] maps, SceneObservation observed) { this.maps = (string[])maps.Clone(); this.observed = observed; }
         internal bool ComparedNow;
-        public void Validate(IScene scene, TargetIdentity identity, object resolved) {
+        public void Validate(SceneTargetHandler scene, TargetIdentity identity, object resolved) {
             // Surface capability-check failure reasons instead of reporting a generic changed context.
             (scene as SceneCapabilities)?.CheckAvailable(resolved);
             if (!maps.SequenceEqual(scene.MapIds) || !ReferenceEquals(resolved, observed.Handle) ||
@@ -486,14 +481,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 throw new InvalidOperationException("Inspected target context changed. " + WindowGuidance.RefreshAndInspect);
             if (ComparedNow) { ComparedNow = false; return; }
             // Re-observe target immediately before mutating (unless ComparedNow already did).
-            if (inspection.CanObserveSingle) {
-                var current = inspection.Observe(observed.Handle, identity);
-                if (!observed.Matches(current)) throw new InvalidOperationException(Changed(observed, current));
-                return;
-            }
-            var matches = inspection.Discover().Where(e => TargetIdentity.SameObject(e.Identity, identity)).ToArray();
-            if (matches.Length != 1) throw new InvalidOperationException(Changed(matches.Length == 0 ? "missing" : matches.Length + " objects match its identity"));
-            if (!observed.Matches(matches[0])) throw new InvalidOperationException(Changed(observed, matches[0]));
+            var current = inspection.Observe(observed.Handle, identity);
+            if (!observed.Matches(current)) throw new InvalidOperationException(Changed(observed, current));
         }
         // Unified mismatch message formatting for missing, replaced, or mutated targets.
         public static string Changed(SceneObservation observed, SceneObservation now) =>

@@ -24,9 +24,6 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session {
     // Reads serialized bindings and direct references, never runtime getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
-        public bool CanObserveSingle => true;
-        public bool CanObserveRelated => true;
-        public bool SupportsHolders => true;
         // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
         public IEnumerable<string> CheckedObjects() {
             try { return NativeSceneObjects.Checks(); }

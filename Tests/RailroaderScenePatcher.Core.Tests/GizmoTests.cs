@@ -15,18 +15,16 @@ static class GizmoTests {
     static Placement Turned(double degrees) { var h = degrees * Math.PI / 360; return new Placement(new[] { 107.0, 2.0, 3.0 }, new[] { 0.0, Math.Sin(h), 0.0, Math.Cos(h) }); }
     static JToken Mods(Fixture f) => JObject.Parse(f.Session.ScenePatchFileText)["modifications"];
 
-    sealed class GizmoScene : Scene, IScene {
+    sealed class GizmoScene : Scene {
         public string Registration = "original registration";
         public double[] RestoredRotation;
-        public bool SingleObserve;
         public int Discoveries, Targeted;
-        public override bool CanObserveSingle => SingleObserve;
         public override IEnumerable<SceneObservation> Discover() { Discoveries++; return base.Discover(); }
         public override SceneObservation Observe(object handle, TargetIdentity identity) { Targeted++; return base.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
-        object IScene.Capture(object target) => new object[] { Read(target), Registration };
-        void IScene.Apply(object target, ObjectState state) { Apply(target, state); Registration = "preview registration"; }
-        bool IScene.Restore(object target, object snapshot) {
-            var captured = (object[])snapshot; Apply(target, (ObjectState)captured[0]); Registration = (string)captured[1];
+        public override object Capture(object target) => new object[] { Read(target), Registration };
+        public override void Apply(object target, ObjectState state) { base.Apply(target, state); Registration = "preview registration"; }
+        public override bool Restore(object target, object snapshot) {
+            var captured = (object[])snapshot; base.Apply(target, (ObjectState)captured[0]); Registration = (string)captured[1];
             if (RestoredRotation != null) ((Box)target).Rotation = (double[])RestoredRotation.Clone();
             return true;
         }
@@ -39,8 +37,8 @@ static class GizmoTests {
         internal readonly PatchEngine Engine;
         internal readonly PatchEditingSession Session;
         internal readonly SceneInventory Inventory;
-        internal Fixture(string patch = null, bool singleObserve = false) {
-            Store.Patch = patch; Scene.SingleObserve = singleObserve; Scene.Objects["p"] = new List<object> { Box };
+        internal Fixture(string patch = null) {
+            Store.Patch = patch; Scene.Objects["p"] = new List<object> { Box };
             Scene.Observations = () => new[] { new SceneObservation(Box, Target, "board", Box.Active,
                 Scene.Read(Box).Placement.Position, Box.Rotation, new[] { "unchanged-binding" }, Array.Empty<string>(), Array.Empty<string>(), "placement") };
             Engine = new PatchEngine(Scene); Session = new PatchEditingSession(Engine, MapEditor, Store); MapEditor.Session = Session;
@@ -64,7 +62,7 @@ static class GizmoTests {
     }
 
     static void APreviewObservesOnlyTheGestureTarget() {
-        var f = new Fixture(singleObserve: true); var g = f.Begin(compared: true);
+        var f = new Fixture(); var g = f.Begin(compared: true);
         f.Scene.Discoveries = 0; f.Scene.Targeted = 0;
         Assert(g.Preview(At(112)).Applied && g.Preview(At(113)).Applied && g.Preview(At(114)).Applied
             && f.Scene.Discoveries == 0 && f.Scene.Targeted >= 3 && f.Box.X == 14

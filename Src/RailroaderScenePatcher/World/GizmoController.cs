@@ -22,7 +22,7 @@ namespace RailroaderScenePatcher.World {
         PlacementGesture gesture;
         Action<Outcome, string> finished;
         bool holding;
-        IScene scene;
+        SceneTargetHandler scene;
         object target;
         ObjectMarkingGroupPiece groupPiece;
         TrackPlacedObjects trackPlaced;
@@ -80,14 +80,13 @@ namespace RailroaderScenePatcher.World {
         });
 
         Placement ShownPlacement() {
-            var read = scene.Read(target).Placement;
-            var root = scene is SceneTargetHandler recorded ? recorded.InMap(target, read) : read;
+            var root = scene.InMap(target, scene.Read(target).Placement);
             groupPiece = GroupPlacement.Read(target as GameObject, identity, trackPlaced);
             return DisplayPlacement(root);
         }
         Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
 
-        internal void Initialize(PatchEngine engine, IScene scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
+        internal void Initialize(PatchEngine engine, SceneTargetHandler scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
             this.engine = engine; this.scene = scene; this.attachment = attachment; this.identity = identity; this.inspected = inspected; this.finished = finished;
             this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);

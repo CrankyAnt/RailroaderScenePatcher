@@ -148,7 +148,6 @@ static class CrossingObjectMoveTests {
                 new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], CommandBand.PadOperations);
         }
         public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
-        public override bool CanObserveSingle => true;
         public override SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
     }
     internal sealed class Fixture {
