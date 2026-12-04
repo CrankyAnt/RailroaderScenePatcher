@@ -850,32 +850,15 @@ namespace RailroaderScenePatcher.World {
         void DrawChoiceTooltip(Shape row, Texture2D backing) {
             var content = new GUIContent(row.Text);
             var width = Mathf.Min(Screen.width, Mathf.Ceil(choiceStyle.CalcSize(content).x));
-            // Prefer visible world space for tooltips so they do not cover the choice list.
-            var rect = Fit(VisibleWorld(covered.Concat(new[] { ChoiceBounds }).ToArray()))
-                ?? Fit(VisibleWorld(new[] { ChoiceBounds }))
-                ?? Fit(VisibleWorld(new[] { row.Label }))
-                ?? Fit(new[] { new Rect(0, 0, Screen.width, Screen.height) });
-            if (!rect.HasValue) return;
-            GUI.DrawTexture(rect.Value, backing);
-            GUI.Label(rect.Value, content, textStyle);
-
-            Rect? Fit(IEnumerable<Rect> spaces) {
-                Rect? best = null;
-                var distance = float.PositiveInfinity;
-                foreach (var space in spaces) {
-                    var fitWidth = Mathf.Min(width, Mathf.Floor(space.width));
-                    if (fitWidth <= textStyle.padding.horizontal) continue;
-                    var height = Mathf.Ceil(textStyle.CalcHeight(content, fitWidth));
-                    if (height > space.height) continue;
-                    var x = Mathf.Clamp(row.Label.x, space.xMin, space.xMax - fitWidth);
-                    var y = Mathf.Clamp(row.Label.yMax, space.yMin, space.yMax - height);
-                    var delta = (new Vector2(x, y) - row.Label.position).sqrMagnitude;
-                    if (delta >= distance) continue;
-                    best = new Rect(x, y, fitWidth, height);
-                    distance = delta;
-                }
-                return best;
-            }
+            if (width <= textStyle.padding.horizontal) return;
+            var height = Mathf.Ceil(textStyle.CalcHeight(content, width));
+            var x = Mathf.Clamp(row.Label.x, 0f, Mathf.Max(0f, Screen.width - width));
+            var below = ChoiceBounds.yMax + 2f;
+            var above = ChoiceBounds.yMin - height - 2f;
+            var y = below + height <= Screen.height ? below : above >= 0f ? above : Mathf.Clamp(row.Label.yMax, 0f, Mathf.Max(0f, Screen.height - height));
+            var rect = new Rect(x, y, width, height);
+            GUI.DrawTexture(rect, backing);
+            GUI.Label(rect, content, textStyle);
         }
 
         // Camera-invariant object geometry cached on a staggered beat; moving or incomplete objects are not cached.

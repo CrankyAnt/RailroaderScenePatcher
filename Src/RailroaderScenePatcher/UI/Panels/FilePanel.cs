@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
-using TMPro;
 using UI.Builder;
 using UnityEngine.UI;
 using UnityEngine;
@@ -137,124 +136,25 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void LockControls(RectTransform rect, params RectTransform[] except) => LockControls(rect, false, except);
         internal void LockControls(RectTransform rect, bool keepRows, params RectTransform[] except) {
-            if (host.WindowLockReason == null || rect == null) return;
-            var locked = rect.Ensure<UnavailableControls>();
-            locked.Reason = () => host.WindowLockReason;
-            locked.Except = except.Where(e => e != null).ToArray();
-            locked.KeepRows = keepRows;
-            locked.Apply();
-        }
-    }
-
-    internal sealed class UnavailableControls : MonoBehaviour {
-        internal Func<string> Reason = () => null;
-        internal RectTransform[] Except = Array.Empty<RectTransform>();
-        internal bool KeepRows;
-        int nextFrame;
-        static readonly int UiLayer = LayerMask.NameToLayer("UI");
-
-        void LateUpdate() {
-            string reason = null;
-            try { reason = Reason(); } catch { }
-            if (reason == null) { Release(); return; }
-            LockRows();
-            if (Time.frameCount >= nextFrame) Apply();
-        }
-
-        static string RowTitle(OutlineRowClickHandler row) {
-            var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-            string tooltip = null;
-            try { tooltip = provider?.Title; } catch { }
-            var label = row.GetComponentsInChildren<TMP_Text>(true).Select(t => System.Text.RegularExpressions.Regex.Replace(t.text ?? "", "<[^>]*>", "").Trim()).FirstOrDefault(t => t.Length != 0);
-            return FilePanelState.RowTitle(tooltip, label);
-        }
-
-        void LockRows() {
-            if (KeepRows) return;
-            foreach (var clicks in GetComponentsInChildren<OutlineRowClickHandler>(true)) {
-                if (Except.Any(e => e != null && clicks.transform.IsChildOf(e))) continue;
-                var saved = clicks.GetComponent<UnavailableRow>();
-                if (saved == null) {
-                    saved = clicks.gameObject.AddComponent<UnavailableRow>();
-                    saved.Alphas = clicks.GetComponentsInChildren<TMP_Text>(true).Select(t => Tuple.Create(t, t.alpha)).ToArray();
-                    var row = clicks; var source = Reason;
-                    var provider = clicks.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-                    if (provider != null) provider.DynamicTooltipInfo = () => new TooltipInfo(RowTitle(row), CommandBand.Tooltip(null, source()));
-                }
-                if (clicks.enabled) clicks.enabled = false;
-                foreach (var text in clicks.GetComponentsInChildren<TMP_Text>(true)) if (text.alpha != CommandBand.InactiveAlpha) text.alpha = CommandBand.InactiveAlpha;
-                foreach (var disclosure in clicks.GetComponentsInChildren<Button>(true)) {
-                    if (UiLayer < 0 || disclosure.gameObject.layer == UiLayer) continue;
-                    saved.Layers.Add(Tuple.Create(disclosure.gameObject, disclosure.gameObject.layer));
-                    disclosure.gameObject.layer = UiLayer;
-                }
+            var reason = host.WindowLockReason;
+            if (reason == null || rect == null) return;
+            var exempt = except.Where(e => e != null).ToArray();
+            if (!keepRows) {
+                var group = rect.Ensure<CanvasGroup>();
+                group.interactable = false;
+                group.alpha = CommandBand.InactiveAlpha;
+                foreach (var keep in exempt) keep.Ensure<CanvasGroup>().ignoreParentGroups = true;
             }
-        }
-
-        internal void Apply() {
-            nextFrame = Time.frameCount + 15;
-            foreach (var selectable in GetComponentsInChildren<Selectable>(true)) {
-                if (Except.Any(e => e != null && selectable.transform.IsChildOf(e))) continue;
-                if (selectable is Scrollbar) continue;
-                if (KeepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
-                var saved = selectable.GetComponent<UnavailableTooltip>();
-                if (saved == null) {
-                    var provider = selectable.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-                    string title = null;
-                    try { title = provider?.Title; } catch { }
-                    if (String.IsNullOrEmpty(title)) title = selectable.GetComponentsInChildren<TMP_Text>(true).Select(t => System.Text.RegularExpressions.Regex.Replace(t.text ?? "", "<[^>]*>", "").Trim()).FirstOrDefault(t => t.Length != 0) ?? "Unavailable";
-                    saved = selectable.gameObject.AddComponent<UnavailableTooltip>();
-                    saved.Title = title; saved.Interactable = selectable.interactable; saved.HadProvider = provider != null;
-                    saved.Dynamic = provider?.DynamicTooltipInfo;
-                    saved.Alphas = selectable.GetComponentsInChildren<TMP_Text>(true).Select(t => Tuple.Create(t, t.alpha)).ToArray();
-                }
+            var tip = CommandBand.Tooltip(null, reason);
+            foreach (var selectable in rect.GetComponentsInChildren<Selectable>(true)) {
+                if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
+                if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
                 selectable.interactable = false;
-                foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-                var tooltip = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
-                var shown = saved.Title; var source = Reason;
-                var owner = selectable.GetComponentInParent<OutlineRowClickHandler>(true);
-                tooltip.DynamicTooltipInfo = owner != null ? (Func<TooltipInfo>)(() => new TooltipInfo(RowTitle(owner), CommandBand.Tooltip(null, source())))
-                    : () => new TooltipInfo(shown, CommandBand.Tooltip(null, source()));
+                var provider = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
+                var title = provider.Title;
+                if (String.IsNullOrEmpty(title)) title = "Unavailable";
+                provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
             }
-            LockRows();
         }
-
-        internal void Release() {
-            foreach (var saved in GetComponentsInChildren<UnavailableTooltip>(true)) {
-                var selectable = saved.GetComponent<Selectable>();
-                if (selectable != null) selectable.interactable = saved.Interactable;
-                foreach (var pair in saved.Alphas) if (pair.Item1 != null) pair.Item1.alpha = pair.Item2;
-                var tooltip = saved.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-                if (tooltip != null) {
-                    if (saved.HadProvider) tooltip.DynamicTooltipInfo = saved.Dynamic;
-                    else Destroy(tooltip);
-                }
-                Destroy(saved);
-            }
-            foreach (var row in GetComponentsInChildren<UnavailableRow>(true)) {
-                var clicks = row.GetComponent<OutlineRowClickHandler>();
-                if (clicks != null) clicks.enabled = true;
-                foreach (var pair in row.Alphas) if (pair.Item1 != null) pair.Item1.alpha = pair.Item2;
-                foreach (var pair in row.Layers) if (pair.Item1 != null) pair.Item1.layer = pair.Item2;
-                var tooltip = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-                if (tooltip != null) tooltip.DynamicTooltipInfo = null;
-                Destroy(row);
-            }
-            var group = GetComponent<CanvasGroup>();
-            if (group != null) group.interactable = true;
-            Destroy(this);
-        }
-    }
-
-    internal sealed class UnavailableRow : MonoBehaviour {
-        internal Tuple<TMP_Text, float>[] Alphas = Array.Empty<Tuple<TMP_Text, float>>();
-        internal readonly List<Tuple<GameObject, int>> Layers = new List<Tuple<GameObject, int>>();
-    }
-
-    internal sealed class UnavailableTooltip : MonoBehaviour {
-        internal string Title;
-        internal bool Interactable, HadProvider;
-        internal Func<TooltipInfo> Dynamic;
-        internal Tuple<TMP_Text, float>[] Alphas = Array.Empty<Tuple<TMP_Text, float>>();
     }
 }

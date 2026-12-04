@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (ui.Presentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; host.Outliner.ResetWidth(); }
                 var width = Mathf.Clamp(host.Outliner.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
                 var outlinerRect = row.VStack(col => DrawOutlinerColumn(col, width));
-                if (host.FilePanel.Locked) { ScenePatcherUi.DisableDuringRepair(outlinerRect); host.FilePanel.LockControls(outlinerRect, refreshButton); }
+                if (host.FilePanel.Locked) host.FilePanel.LockControls(outlinerRect, refreshButton);
                 else if (host.Duplicate.Open) host.FilePanel.LockControls(outlinerRect, true);
                 var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
                 outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;

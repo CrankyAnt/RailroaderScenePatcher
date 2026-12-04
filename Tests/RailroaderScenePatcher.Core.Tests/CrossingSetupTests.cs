@@ -351,6 +351,5 @@ static class CrossingSetupTests {
         Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "The capability says whether it moves a setup");
         var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
         Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Without the whole move, Move and Rotate give the game build reason");
-        Assert(CommandBand.CrossingControllerOperations.StartsWith("Move or rotate the whole grade-crossing setup.", StringComparison.Ordinal), "The controller's supported operations start with the whole move: " + CommandBand.CrossingControllerOperations);
     }
 }

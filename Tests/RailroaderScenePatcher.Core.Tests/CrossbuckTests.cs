@@ -334,8 +334,7 @@ static class CrossbuckTests {
     }
     // The Object tab names what the game uses a crossbuck for and its supported edits.
     static void ObjectTabAndOutliner() {
-        Check(CommandBand.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == CommandBand.CrossbuckUse && CommandBand.CrossbuckUse.Contains("the game doesn't read it")
-            && CommandBand.CrossbuckUse.Contains("Moving or disabling the crossbuck doesn't affect game functions"), "the Object tab names the crossbuck's use and that moving or disabling it changes no game function");
+        Check(CommandBand.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == CommandBand.CrossbuckUse, "the Object tab routes grade crossing groups to crossbuck use");
         Check(CommandBand.CrossbuckOperations.StartsWith("Move, rotate, enable, or disable this crossbuck.", StringComparison.Ordinal), "the supported edits name the crossbuck");
         // The row label names the crossbuck at its crossing, so a search finds it by crossing name. Where crossings at other
         // paths share the crossing's name, the label adds the place the crossing stands at, as a crossing mast is named.

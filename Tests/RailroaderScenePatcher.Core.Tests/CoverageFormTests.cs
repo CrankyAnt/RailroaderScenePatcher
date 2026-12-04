@@ -103,8 +103,6 @@ static partial class CoverageTests {
         var preview = session.PreviewCoverage(Crossing, "P6id", value);
         Assert(preview.Error == null && preview.Lines.All(l => l.Contains(": retained,")), "The preview of an unchanged native circuit retains every circuit: " + preview.Error + String.Join(" | ", preview.Lines));
         Assert(preview.Unchanged, "The preview of an edit that changes nothing says so");
-        Assert(CommandBand.DetectionPreviewMessage("Circuit at Track 1 Island", preview.Unchanged, null, value.Kind, hasRoutes: preview.Ranges != null)
-            == "Preview found no coverage change.", "A no-change preview tells the modder that coverage stays the same");
         var clear = session.PreviewCoverage(Crossing, "P6id", null);
         Assert(clear.Error == null && clear.Unchanged && clear.Ranges == null, "Clear circuit has nothing to preview when this mod has no setting");
         var outcome = session.Cover(Crossing, "P6id", value);

@@ -238,7 +238,7 @@ static class ObjectMarkingGeometryTests {
         Check(joined.Frame.HasValue && joined.Frame.Value.Height > shed.Frame.Value.Height && joined.Frame.Value.Height < 2.5 * shed.Frame.Value.Height,
             "the roof joins the walls and the proxy does not stretch the frame");
         Check(joined.Frame.Value.Right < 1280 + 400, "the sign 40 m away stays outside the frame");
-        foreach (var expected in new[] { "walls: Used for the frame.", "roof: Used for the frame.", "proxy: Not used for the frame because its box is much larger than the box at the marker.",
+        foreach (var expected in new[] { "walls: used", "roof: used", "proxy: Not used for the frame because its box is much larger than the box at the marker.",
             "sign: Not used for the frame because its box is too far from the boxes at the marker.", "smoke: Not used for the frame because it is an effect.", "shadow: Not used for the frame because it draws only shadows.", "lod1: Not used for the frame because it is a lower level of detail." })
             Check(decisions.Contains(expected), "decision recorded: " + expected + " in " + String.Join("; ", decisions));
         Check(Frame(new WorldPoint(0, -5, 100), Box("walls", 0, 0, 100, 5, 5, 5), Box("porch", 0, -5.5, 106, 3, 1, 1.5f)).Frame.Value.Bottom >
@@ -641,7 +641,7 @@ static class ObjectMarkingGeometryTests {
             new[] { new ObjectMarkingBox("Sign-Whistle", new WorldPoint(4192.8, 529.575, 5302.4), new WorldPoint(.114, 1.275, .278)) },
             Strategy(new WorldPoint(4486.1, 582.5, 5315.7), 30, 60), View, signDecisions);
         Check(Math.Abs(sign.Distance - 298) < 1, "the sign is about 298 m from the camera: " + sign.Distance);
-        Check(!sign.Frame.HasValue && signDecisions.Contains("Sign-Whistle: Selected for the frame, but outside the view."),
+        Check(!sign.Frame.HasValue && signDecisions.Contains("Sign-Whistle: outside view"),
             "an object outside the view has no frame: " + String.Join("; ", signDecisions));
         // A box partly in view is cut at the view's edges: its frame reaches at most the margin past them.
         var wall = Frame(new WorldPoint(0, -5, 100), Box("wall", -300, 0, 100, 300, 5, 1));
@@ -697,7 +697,7 @@ static class ObjectMarkingGeometryTests {
         var decisions = new List<string>();
         var both = ObjectMarkingGeometry.Frame(anchor, Eye, new[] { wall, tower }, Camera, View, decisions);
         var whole = Frame(anchor, Box("whole", 0, 5, 100, 5, 5, 1));
-        Check(decisions.Contains("wall: Used for the frame.") && decisions.Contains("tower: Used for the frame."), "both boxes belong to the framed piece: " + String.Join("; ", decisions));
+        Check(decisions.Contains("wall: used") && decisions.Contains("tower: used"), "both boxes belong to the framed piece: " + String.Join("; ", decisions));
         Check(Math.Abs(both.Frame.Value.X - whole.Frame.Value.X) < 1e-6 && Math.Abs(both.Frame.Value.Right - whole.Frame.Value.Right) < 1e-6 && Math.Abs(both.Frame.Value.Y - whole.Frame.Value.Y) < 1e-6 && Math.Abs(both.Frame.Value.Bottom - whole.Frame.Value.Bottom) < 1e-6,
             "an object of several boxes is framed by one box around all its boxes");
         Check(Math.Abs(Shoelace(both.Outline) - Shoelace(whole.Outline)) < 1e-3, "the outline of that box is the outline of one box of its size");
@@ -772,7 +772,7 @@ static class ObjectMarkingGeometryTests {
         Check(depot.Frame.HasValue && Math.Abs(depot.Frame.Value.X - hull.Frame.Value.X) < 1e-6 && Math.Abs(depot.Frame.Value.Right - hull.Frame.Value.Right) < 1e-6 &&
             Math.Abs(depot.Frame.Value.Y - hull.Frame.Value.Y) < 1e-6 && Math.Abs(depot.Frame.Value.Bottom - hull.Frame.Value.Bottom) < 1e-6,
             "an object that stands for everything below it is framed by one box around all its boxes");
-        foreach (var expected in new[] { "lamp: Used for the frame.", "hall: Used for the frame.", "platform: Used for the frame.", "far sign: Used for the frame.", "smoke: Not used for the frame because it is an effect." })
+        foreach (var expected in new[] { "lamp: used", "hall: used", "platform: used", "far sign: used", "smoke: Not used for the frame because it is an effect." })
             Check(all.Contains(expected), "framed whole, decision recorded: " + expected + " in " + String.Join("; ", all));
         Check(Math.Abs(depot.Distance - 95) < 1e-9 && depot.Bounds.Value.Min.X == -60.5 && depot.Bounds.Value.Max.X == 22, "its distance runs to the bounds of all its boxes");
         Check(depot.Frame.Value.Width > 10 * lampOnly.Frame.Value.Width, "the whole frame is the building's, not the lamp's");

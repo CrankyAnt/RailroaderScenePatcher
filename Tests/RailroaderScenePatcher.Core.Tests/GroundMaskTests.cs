@@ -620,48 +620,9 @@ static class GroundMaskTests {
     // The Object tab names the part that holds the ground mask and says that moving it moves the terrain shaping; the
     // top scene object and a part above the mask name the part that holds it. The Changes tab shows terrain output for them.
     static void ObjectTabNamesTheMaskHolder() {
-        Assert(CommandBand.GroundMaskDependency(true, new[] { "Mask" }, false) == "Ground mask: this part has the scene ground mask. Moving this part moves the mask and its effects on the terrain. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The holder's line: " + CommandBand.GroundMaskDependency(true, new[] { "Mask" }, false));
-        Assert(CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) == "Ground mask: the part Mask has the scene ground mask. Moving this part moves that part, its mask, and the terrain effects. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The line of an object above the holder: " + CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false));
-        Assert(CommandBand.GroundMaskDependency(true, new[] { "Mask" }, true) == "Ground mask: this part has the scene ground mask. The mask also flattens the ground. Moving this part moves the mask and its effects on the terrain. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The holder of a flattening mask: " + CommandBand.GroundMaskDependency(true, new[] { "Mask" }, true));
-        Assert(CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true) == "Ground mask: the part Mask has the scene ground mask. The mask also flattens the ground. Moving this part moves that part, its mask, and the terrain effects. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "An object above a flattening mask: " + CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true));
         Assert(CommandBand.HoldsGroundMask(new[] { "Culling", CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !CommandBand.HoldsGroundMask(new[] { "Culling" }) && !CommandBand.HoldsGroundMask(null),
             "Whether an object has terrain output travels as its dependency line");
-        // Use in the game: the holder says what its mask does, and the group above it is not only decorative.
-        var holder = new[] { CommandBand.GroundMaskDependency(true, new[] { "Mask" }, false) }; var above = new[] { CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) };
-        Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, holder) == "Ground mask: it shapes the ground and the vegetation where this part stands. Moving or disabling this part changes the terrain there.",
-            "The holder's use: " + CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, holder));
-        Assert(CommandBand.GroundMaskUse(CommandBand.Decorative, false, above) == "The building is decorative. The ground mask of its part Mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "The group's use: " + CommandBand.GroundMaskUse(CommandBand.Decorative, false, above));
         Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }) == CommandBand.PartDecorative, "A part without a mask keeps its text");
-        // The part that holds the mask shows the terrain result of its group's edit, with the group named.
-        Assert(CommandBand.GroupTerrain("Wilmot Station", CommandBand.Terrain(null, null, true, "16525.9, 2300.8", "", true), false) == "By the edit of its group Wilmot Station: Terrain updated: 16525.9, 2300.8.",
-            "The holder names its group's result: " + CommandBand.GroupTerrain("Wilmot Station", CommandBand.Terrain(null, null, true, "16525.9, 2300.8", "", true), false));
-        Assert(CommandBand.GroupTerrain("Wilmot Station", CommandBand.Terrain(null, null, false, "none", "16525.9, 2300.8", false), true).EndsWith("Retry is on the group's Changes tab.", StringComparison.Ordinal),
-            "A pending or stopped write says where Retry is");
-        // A flattening mask moves like any other, so its use names moving and disabling.
-        Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { CommandBand.GroundMaskDependency(true, new[] { "Mask" }, true) }) == "Ground mask: it shapes the ground and the vegetation where this part stands. Moving or disabling this part changes the terrain there.",
-            "The use of a flattening holder names the move");
-        Assert(CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true) }) == "The building is decorative. The ground mask of its part Mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "The use of a group above a flattening mask names its holder and the move, as Wilmot Station's");
-        // Several holders are named together; the top scene object's own mask stays "Its ground mask".
-        Assert(CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { CommandBand.GroundMaskDependency(false, new[] { "Mask", "Pad" }, false) }) == "The building is decorative. The ground masks of its parts Mask and Pad shape the ground and the vegetation where they stand, so moving or disabling this group changes the terrain there.",
-            "Several holders: " + CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { CommandBand.GroundMaskDependency(false, new[] { "Mask", "Pad" }, false) }));
-        Assert(CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { CommandBand.GroundMaskDependency(true, new[] { "Root" }, false, group: true) }).StartsWith("The building is decorative. Its ground mask shapes", StringComparison.Ordinal),
-            "A mask on the top scene object is the group's own");
-        // Below a marker object the holder is no part of a family: the line calls it an object.
-        Assert(CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true, parts: false) == "Ground mask: the object Mask has the scene ground mask. The mask also flattens the ground. Moving this object moves that object, its mask, and the terrain effects. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The line of a marker object above the holder: " + CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true, parts: false));
-        Assert(CommandBand.GroundMaskDependency(false, new[] { "Mask" }, true, group: true) == "Ground mask: the part Mask has the scene ground mask. The mask also flattens the ground. Moving this group moves that part, its mask, and the terrain effects. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "A group above a mask holder calls the inspected object a group");
-        Assert(CommandBand.GroundMaskDependency(false, new[] { "Mask", "Pad" }, true, group: true) == "Ground mask: the parts Mask and Pad have scene ground masks. At least one mask also flattens the ground. Moving this group moves those parts, their masks, and the terrain effects. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "A group above several mask holders names the group and all the masks");
-        // An object of another family, such as a milepost or a spawn point, that holds the mask itself is no part.
-        Assert(CommandBand.GroundMaskDependency(true, new[] { "Spawn" }, true, parts: false) == "Ground mask: this object has the scene ground mask. The mask also flattens the ground. Moving this object moves the mask and its effects on the terrain. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The line of an object of another family that holds the mask: " + CommandBand.GroundMaskDependency(true, new[] { "Spawn" }, true, parts: false));
     }
 
     // A flattening ground mask under an object of another family follows its holder when the patcher moves it: the

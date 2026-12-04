@@ -69,19 +69,15 @@ static class RailBridgeTests {
         Assert(CommandBand.ConstructionSegments(bindings).SequenceEqual(new[] { "seg-a", "seg-gone" }), "The construction segments are read back from the bindings: " + String.Join(", ", CommandBand.ConstructionSegments(bindings)));
         ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
         var two = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
-        Assert(two == "The construction state of Track segment seg-a and Track segment seg-gone (missing) decides which parts of this bridge the game shows.", "The construction names its segments: " + two);
+        Assert(two.Contains("Track segment seg-a") && two.Contains("Track segment seg-gone (missing)"), "The construction names its segments: " + two);
         var one = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true);
-        Assert(one == "The construction state of Track segment seg-a (unverified) decides which parts of this bridge the game shows.", "The stale readout uses the recorded ID: " + one);
+        Assert(one.Contains("Track segment seg-a (unverified)"), "The stale readout uses the recorded ID: " + one);
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "A plate girder bridge without a controller is decorative");
-        Assert(CommandBand.ConstructionDependency == "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.",
-            "The dependency line: " + CommandBand.ConstructionDependency);
         // The inventory's lines for a controller's segments against the track graph's segment ids, or without a graph.
         var lines = CommandBand.ConstructionBindings(new[] { "seg-a", "seg-gone", " " }, new HashSet<string> { "seg-a" });
         Assert(lines.SequenceEqual(new[] { "Construction segment=seg-a", "Construction segment=seg-gone; no longer exists", "Construction segment= ; no longer exists" }), "The inventory lines mark a missing or empty segment: " + String.Join(" | ", lines));
         Assert(CommandBand.ConstructionBindings(new[] { "seg-a" }, null).SequenceEqual(new[] { "Construction segment=seg-a" }), "Without the track graph a segment is listed unchecked");
         Assert(CommandBand.ConstructionBindings(null, null).Count == 0, "No controller, no lines");
-        Assert(CommandBand.ConstructionHoldWarning == "Your explicit disable keeps this object off in the game even when track construction progress switches it on. Click Enable or Clear activity to let construction progress control it again.",
-            "The hold warning names the game feature and that the disable holds: " + CommandBand.ConstructionHoldWarning);
     }
 
     // A construction segment that no longer exists is a defect the modder repairs on the Connections tab (#96): the

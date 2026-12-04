@@ -95,7 +95,6 @@ namespace RailroaderScenePatcher.UI.Window {
             if (text != null) text.alignment = TextAlignmentOptions.Right;
         }
 
-        internal static void DisableDuringRepair(RectTransform rect) { rect.Ensure<CanvasGroup>().interactable = false; }
         internal static void AllowDuringRepair(RectTransform rect) { rect.Ensure<CanvasGroup>().ignoreParentGroups = true; }
 
         internal IConfigurableElement Button(UIPanelBuilder builder, string label, Action action) {

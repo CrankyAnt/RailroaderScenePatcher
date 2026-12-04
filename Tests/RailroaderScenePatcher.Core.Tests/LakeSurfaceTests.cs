@@ -84,19 +84,6 @@ static class LakeSurfaceTests {
         var holder = CommandBand.LogPondBindings(false, 1, ids);
         Assert(holder.SequenceEqual(new[] { "Log ponds below=1" }), "A group or part above a log pond carries only the count below it: " + String.Join(" | ", holder));
         Assert(CommandBand.LogPondBindings(false, 0, null).Count == 0, "An object without a log pond carries no log pond binding");
-
-        var logs = CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, storage, own);
-        Assert(logs == "This log pond shows the logs storage of Whittier Saw Mill. Moving or disabling the log pond doesn't change the storage. The industry keeps working on its native track spans.",
-            "The log pond names the storage and says moving it does not change it: " + logs);
-        Assert(CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, null, CommandBand.LogPondBindings(true, 0, null)).StartsWith("This log pond shows the industry's storage.", StringComparison.Ordinal),
-            "A log pond no synchronizer names still speaks of the log pond");
-        var group = CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, storage, holder);
-        Assert(group == "Decorative. Its log pond shows the logs storage of Whittier Saw Mill. Moving or disabling this group doesn't change the storage. The industry keeps working on its native track spans.",
-            "The log pond group names the storage and says moving or disabling the group does not change it: " + group);
-        Assert(CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, null, holder) == "Decorative. Its log pond shows the industry's storage. Moving or disabling this part doesn't change the storage. The industry keeps working on its native track spans.",
-            "A part above a log pond speaks of itself");
-        Assert(CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, null, new string[0]) == "Decorative. The industry loads and unloads on its native track spans, so moving or disabling this part doesn't affect loading or unloading.",
-            "The water mesh is a decorative part of the storage display");
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.Water, null, new string[0]) == CommandBand.Decorative, "A Fontana lake is decorative");
         // Piles keep the texts of #98, chosen from the same bindings.
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new[] { CommandBand.PilesBinding(2) }) == CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)

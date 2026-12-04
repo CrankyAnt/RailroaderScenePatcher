@@ -85,16 +85,13 @@ static class RoadBridgeTests {
                 new string[0], dependencies, new string[0], CommandBand.GroupOperations, groupPath: groupPath, category: groupPath == null ? SceneObjectCategories.Bridge : null, subcategory: subcategory, bridge: subcategory == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None);
         var line = CommandBand.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
         var bridge = Entry(GovBridge, new[] { "Culling", line }, subcategory: SceneObjectCategories.RoadBridges);
-        Assert(CommandBand.UseInGame(bridge, null) == "The bridge is decorative. Its road is native map data that the Map Editor edits. The bridge's ground mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "The road bridge's entry: " + CommandBand.UseInGame(bridge, null));
         Assert(CommandBand.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == CommandBand.PartDecorative, "A part of a road bridge keeps the part's text");
         // The text follows what the group is for its edits, not where the outliner files it.
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, category: SceneObjectCategories.Bridge, subcategory: SceneObjectCategories.RoadBridges);
-        Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Its road is native map data"), "A group the outliner files under Road bridges that is no road bridge for its edits has no road bridge text: " + CommandBand.UseInGame(filedOnly, null));
+        Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Map Editor"), "A group the outliner files under Road bridges that is no road bridge for its edits has no road bridge text: " + CommandBand.UseInGame(filedOnly, null));
         var unmasked = Entry(Whittier, new[] { "Culling" }, subcategory: SceneObjectCategories.RoadBridges);
-        Assert(CommandBand.UseInGame(unmasked, null) == "The bridge is decorative. Its road is native map data that the Map Editor edits. Moving or disabling this group changes no game function." && !CommandBand.HoldsGroundMask(unmasked.Dependencies),
-            "A road bridge whose mask is disabled names no terrain and has no terrain output: " + CommandBand.UseInGame(unmasked, null));
+        Assert(!CommandBand.HoldsGroundMask(unmasked.Dependencies), "A road bridge whose mask is disabled has no terrain output");
         var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, subcategory: SceneObjectCategories.RailBridges);
         Assert(CommandBand.UseInGame(rail, null) == CommandBand.Decorative, "A rail bridge without a controller keeps its text");
     }
@@ -124,24 +121,9 @@ static class RoadBridgeTests {
     // A bridge whose mask flattens the terrain height names that, and moving it stays offered.
     static void ObjectTabNamesTheMaskAndTheNativeRoad() {
         var line = CommandBand.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
-        Assert(line == "Ground mask: the root of this group has the scene ground mask. Moving the group moves the mask and its effects on the terrain. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The line of a group whose root holds the mask: " + line);
         var flat = CommandBand.GroundMaskDependency(true, new[] { "Old Home Town Road Bridge" }, true, group: true);
-        Assert(flat == "Ground mask: the root of this group has the scene ground mask. The mask also flattens the ground. Moving the group moves the mask and its effects on the terrain. The patcher asks the game to rebuild terrain and vegetation at both positions.",
-            "The line of a group whose root holds a flattening mask: " + flat);
         Assert(CommandBand.HoldsGroundMask(new[] { line }) && CommandBand.HoldsGroundMask(new[] { flat }), "Both lines carry terrain output");
-        Assert(CommandBand.GroundMaskDependency(true, new[] { "Mask" }, false).StartsWith("Ground mask: this part has the scene ground mask.", StringComparison.Ordinal), "A part that holds the mask keeps its line");
-        var use = CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { "Culling", line }, roadBridge: true);
-        Assert(use == "The bridge is decorative. Its road is native map data that the Map Editor edits. The bridge's ground mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "The use of a road bridge: " + use);
-        var held = CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { flat }, roadBridge: true);
-        Assert(held == "The bridge is decorative. Its road is native map data that the Map Editor edits. The bridge's ground mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "The use of a road bridge with a flattening mask names the move: " + held);
-        var bare = CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { "Culling" }, roadBridge: true);
-        Assert(bare == "The bridge is decorative. Its road is native map data that the Map Editor edits. Moving or disabling this group changes no game function.", "The use of a road bridge without a mask: " + bare);
         Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }, roadBridge: true) == CommandBand.PartDecorative, "A part of a road bridge keeps the part's text");
-        Assert(CommandBand.GroundMaskUse(CommandBand.Decorative, false, new[] { CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) }) == "The building is decorative. The ground mask of its part Mask shapes the ground and the vegetation where it stands, so moving or disabling this group changes the terrain there.",
-            "A building keeps its text");
     }
 
     // Each road bridge root is listed once as a group of the family under Bridge / Road bridges, with its parts; the

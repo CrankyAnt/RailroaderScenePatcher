@@ -342,7 +342,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return new ObjectMarkingFrame(MarginRect(points), distance, Grown(points, Margin), bounds, piece, marker, enclosing, standing.Count);
         }
         static string FrameDecision(string name, bool hasPoints, bool finite) =>
-            name + (hasPoints ? ": Used for the frame." : finite ? ": Selected for the frame, but outside the view." : ": Selected for the frame, but its screen position is invalid.");
+            name + (hasPoints ? ": used" : finite ? ": outside view" : ": invalid screen position");
         static List<Piece> Drawn(IReadOnlyList<WorldPoint> box, Func<double, double, double?> ground, bool stands) {
             var pieces = Pieces(box, ground);
             return stands && pieces.Any(q => q.Above && !q.Whole) ? Standing(pieces) : Whole(pieces);

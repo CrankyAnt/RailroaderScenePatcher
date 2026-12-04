@@ -279,6 +279,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
                 var outlineSelection = new UIState<string>(next.ScrollToSelection ? selectedKey : null);
                 var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
+                    if (host.FilePanel.Locked) return;
                     if (!byKey.TryGetValue(key, out var observation)) {
                         if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
                             ui.Presentation.Action(() => { if (!host.Duplicate.AskBeforeOutlinerSelection(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
