@@ -216,9 +216,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             var mastWorld = context.RequireMastWorld();
-            return !bells ? ExistingEquipmentScene.Masts(mastWorld, context.CrossingHolds)
-                : ExistingEquipmentScene.Bells(new CrossingDeviceWorld(context.GroupWorld, true, context.BellChoiceWorld?.ReconfigureBell,
-                    context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
+            if (!bells) return ExistingEquipmentScene.Masts(mastWorld, context.CrossingHolds);
+            var groups = context.GroupWorld ?? throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
+            return ExistingEquipmentScene.Bells(new CrossingDeviceWorld(groups, true, context.BellChoiceWorld?.ReconfigureBell,
+                context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
         }
 
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {

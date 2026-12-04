@@ -8,6 +8,7 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
+using TMPro;
 using UI.Builder;
 using UnityEngine.UI;
 using UnityEngine;
@@ -134,25 +135,34 @@ namespace RailroaderScenePatcher.UI.Panels {
             return import == null ? "" : import.GetHashCode() + ":" + String.Join(",", import.Conflicts.Select(c => c.UseFile));
         }
 
+        static string SafeTitle(global::UI.Tooltips.UITooltipProvider provider) {
+            try { return String.IsNullOrEmpty(provider?.Title) ? "Unavailable" : provider.Title; }
+            catch { return "Unavailable"; }
+        }
+
         internal void LockControls(RectTransform rect, params RectTransform[] except) => LockControls(rect, false, except);
         internal void LockControls(RectTransform rect, bool keepRows, params RectTransform[] except) {
             var reason = host.WindowLockReason;
             if (reason == null || rect == null) return;
             var exempt = except.Where(e => e != null).ToArray();
-            if (!keepRows) {
-                var group = rect.Ensure<CanvasGroup>();
-                group.interactable = false;
-                group.alpha = CommandBand.InactiveAlpha;
-                foreach (var keep in exempt) keep.Ensure<CanvasGroup>().ignoreParentGroups = true;
-            }
             var tip = CommandBand.Tooltip(null, reason);
             foreach (var selectable in rect.GetComponentsInChildren<Selectable>(true)) {
                 if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
                 if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
                 selectable.interactable = false;
+                foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
                 var provider = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
-                var title = provider.Title;
-                if (String.IsNullOrEmpty(title)) title = "Unavailable";
+                var title = SafeTitle(provider);
+                provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
+            }
+            if (keepRows) return;
+            foreach (var row in rect.GetComponentsInChildren<OutlineRowClickHandler>(true)) {
+                if (exempt.Any(e => row.transform.IsChildOf(e))) continue;
+                row.enabled = false;
+                foreach (var text in row.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
+                var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
+                if (provider == null) continue;
+                var title = SafeTitle(provider);
                 provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
             }
         }
