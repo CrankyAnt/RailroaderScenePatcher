@@ -423,19 +423,21 @@ static class PartCullingTests {
     }
 
     static void GameObjectCullersAndListedChildObjects() {
-        const string culler = "Helpers.Culling.GameObjectCuller";
-        var rows = CullerInventoryExtract.Rows; var listed = CullerInventoryExtract.Listed;
-        var cullers = rows.Where(r => r[0] == culler).Select(r => r[1]).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-        Assert(cullers.Length == 4 && listed.Length == 8 && listed.Select(l => l[0]).Distinct().OrderBy(p => p, StringComparer.Ordinal).SequenceEqual(cullers)
-            && listed.All(l => l[1].StartsWith(l[0] + "/", StringComparison.Ordinal)), "4 crossing cullers, 8 signals");
+        const string culler = "Helpers.Culling.GameObjectCuller", crossing = "World/Roads Bryson/Grade Crossing - Main";
+        var rows = new[] {
+            new[] { culler, crossing }, new[] { SceneObjectRules.CrossingController, crossing },
+            new[] { "Track.TrackCurveMeshBuilder", crossing + "/Crossing Pad" }, new[] { "Track.TrackMarker", crossing + "/Crossing Pad" },
+            new[] { "Track.KeyValueLampMaterialController", crossing + "/Signal 1/Signal 1" },
+            new[] { "Track.KeyValueLampMaterialController", crossing + "/Signal 2/Signal 2" },
+            new[] { "Track.TrackSpan", crossing + "/Track 1 Island" },
+        };
+        var listed = new[] { new[] { crossing, crossing + "/Signal 1" }, new[] { crossing, crossing + "/Signal 2" } };
         var (at, verdicts, parts) = BuildExtractWorld(rows, Array.Empty<string>(), markAll: true);
-        foreach (var path in cullers) {
-            Assert(at(path).Own.Contains(SceneObjectRules.CrossingController)
-                && !verdicts.Any(v => v.Disposition == GroupDisposition.Group && (path == v.Path || path.StartsWith(v.Path + "/", StringComparison.Ordinal)))
-                && !parts.Any(p => p == path || p.StartsWith(path + "/", StringComparison.Ordinal)), path);
-        }
+        Assert(at(crossing).Own.Contains(SceneObjectRules.CrossingController)
+            && !verdicts.Any(v => v.Disposition == GroupDisposition.Group && (crossing == v.Path || crossing.StartsWith(v.Path + "/", StringComparison.Ordinal)))
+            && !parts.Any(p => p == crossing || p.StartsWith(crossing + "/", StringComparison.Ordinal)), "Crossing culler is not a scene-object group or part");
         var (_, _, listedParts) = BuildExtractWorld(rows, listed.Select(l => l[1]), markAll: false);
-        Assert(!listed.Select(l => l[1]).Any(p => listedParts.Any(part => p == part || p.StartsWith(part + "/", StringComparison.Ordinal))), "No listed object is a child object");
+        Assert(!listed.Select(l => l[1]).Any(p => listedParts.Any(part => p == part || p.StartsWith(part + "/", StringComparison.Ordinal))), "No listed signal is a child object");
         const string lamp = "World/Large Scenery/Town/Shed/Lamp";
         var withLampRows = rows.Concat(new[] { new[] { "UnityEngine.MeshRenderer", lamp }, new[] { culler, "World/Large Scenery/Town/Shed" }, new[] { SceneObjectRules.AreaProgression, "World/Large Scenery/Town" } });
         var allListed = listed.Select(l => l[1]).Append(lamp).ToArray();

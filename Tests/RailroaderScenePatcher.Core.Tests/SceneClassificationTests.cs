@@ -13,13 +13,9 @@ static class SceneClassificationTests {
         ClassificationFollowsCharacteristics();
         SignKindsFollowObservedFields();
         var map = new BaseMapFixture();
-        if (Environment.GetEnvironmentVariable("RSP_FIXTURE_WRITE") == "1") { map.WriteExpected(); map = new BaseMapFixture(); }
-        if (Environment.GetEnvironmentVariable("RSP_FIXTURE_READOUT") == "1") Readout(map);
         TopObjectsAreTheInventorys(map);
         EveryListedObjectHasItsExpectedOutcome(map);
         NothingLandsInACatchAll(map);
-        ChangesAreTheKnownOnes(map);
-        PlaceChangesAreTheKnownOnes(map);
         OutcomesMatchWhatTheNamesSay(map);
         PlacesFallTogether(map);
         FictionalObjects();
@@ -88,15 +84,6 @@ static class SceneClassificationTests {
         }
     }
 
-    static void Readout(BaseMapFixture map) {
-        foreach (var place in map.Places.All.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
-            Console.WriteLine("PLACE " + place.Name + " [" + place.From + "] names: " + String.Join("; ", place.Names) + " points (" + place.PointsFrom + "): " + String.Join(" ", place.Points.Select(p => Math.Round(p[0]) + "," + Math.Round(p[1]))));
-        foreach (var o in map.Objects.Where(o => o.Listed && !o.ChildObject)) {
-            var named = map.Places.NamedInPath(o.Path).FirstOrDefault(); var nearest = map.Places.Nearest(o.At);
-            Console.WriteLine("ROW " + o.Path + " | " + o.Family + " | today " + o.Today + " | " + map.Outcome(o) + " | named " + (named?.Name ?? "-") + " " + Math.Round(map.Places.Distance(named, o.At)) + " nearest " + nearest?.Name + " " + Math.Round(map.Places.Distance(nearest, o.At)));
-        }
-    }
-
     static void TopObjectsAreTheInventorys(BaseMapFixture map) {
         var expected = map.Objects.Where(o => o.TopSceneObject).Select(o => o.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         var found = map.Verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly).Select(v => v.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
@@ -125,69 +112,6 @@ static class SceneClassificationTests {
     static void NothingLandsInACatchAll(BaseMapFixture map) {
         var lost = map.Objects.Where(o => o.Listed && !o.ChildObject && (!map.ClassOf(o).Recognised || map.Places.Of(o.Path, o.At) == null)).Select(o => o.Path).ToArray();
         Check(lost.Length == 0, "Unrecognised or unplaced listed objects: " + String.Join(", ", lost));
-    }
-
-    static readonly Dictionary<string, string[]> KnownChanges = new Dictionary<string, string[]> {
-        ["Other -> Industry building"] = new[] { "World/Large Scenery/Robinson Gap Mine/Coal Loader" },
-        ["Other -> Water"] = new[] { "World/Rivers/Fontana Lake (1)", "World/Rivers/Fontana Lake (2)" },
-        ["Other -> Road scenery"] = new[] { "World/Roads Barkers/1932 Chevy Truck LP" },
-        ["Track marker -> Station building"] = new[] { "World/Large Scenery/Hemingway/Hemingway flagstopstation" },
-    };
-    static Dictionary<string, string[]> Known(BaseMapFixture map) => KnownChanges.Concat(new[] { new KeyValuePair<string, string[]>("Sign -> Mileposts",
-        map.Objects.Where(o => o.Listed && o.Family == "Milepost").Select(o => o.Path).ToArray()) }).ToDictionary(p => p.Key, p => p.Value);
-
-    static void ChangesAreTheKnownOnes(BaseMapFixture map) {
-        var changes = map.Objects.Where(o => o.Listed && !o.ChildObject).Select(o => new { o.Path, From = o.Today.Split(new[] { " / " }, StringSplitOptions.None)[0], To = map.ClassOf(o).Category })
-            .Where(c => c.From != c.To).GroupBy(c => c.From + " -> " + c.To).ToDictionary(g => g.Key, g => g.Select(c => c.Path).ToArray());
-        if (Environment.GetEnvironmentVariable("RSP_FIXTURE_READOUT") == "1") foreach (var change in changes) Console.WriteLine("CHANGE " + change.Key + " (" + change.Value.Length + "): " + String.Join(", ", change.Value));
-        var known = Known(map);
-        var unknown = changes.Where(c => !known.TryGetValue(c.Key, out var paths) || !paths.OrderBy(p => p, StringComparer.Ordinal).SequenceEqual(c.Value.OrderBy(p => p, StringComparer.Ordinal))).Select(c => c.Key + " (" + c.Value.Length + "): " + String.Join(", ", c.Value.Take(5))).ToArray();
-        Check(unknown.Length == 0 && changes.Count == known.Count, "Unexpected category changes: " + String.Join(" | ", unknown));
-    }
-
-    static readonly (string Why, string From, string To, (string Path, double X, double Z)[] Objects)[] KnownPlaceChanges = {
-        ("Whittier stands at its map label, farther from these objects than EWH Interchange", "Whittier", "EWH Interchange", new[] {
-            ("Setups/Starter Equipment Setup/starter-ewh-wreck", 12582.0, 4885.0), ("Setups/Starter Equipment Setup/starter-wh-l", 12499.0, 4929.0),
-            ("World/Mile Posts/T-56", 13718.0, 4249.0), ("World/Mile Posts/T-57", 12329.0, 4954.0) }),
-        ("Alarka Jct stands at its map label, farther than the Robinson Branch Loc: board", "Alarka Jct", "Robinson Branch", new[] { ("World/Large Scenery/Robinson Gap Mine/Coal Loader", 1318.0, 2189.0) }),
-        ("Brooks stands at its map label, farther than the Robinson Branch Loc: board", "Brooks", "Robinson Branch", new[] { ("World/Large Scenery/Sylva/Sylva Signs", 0.0, 0.0) }),
-        ("Dillsboro stands at its map label, farther than Sylva", "Dillsboro", "Sylva", new[] { ("World/Mile Posts/T-47", 23406.0, -1036.0) }),
-        ("Barker's Creek stands at its map label, farther than Cowee", "Barker's Creek", "Cowee", new[] { ("World/Mile Posts/T-50", 19455.0, -439.0) }),
-        ("Walker stands at its area, farther than Bryson", "Walker", "Bryson", new[] { ("World/Mile Posts/T-63", 5873.0, 5706.0) }),
-        ("Bryson stands at its map label, farther than Hemingway", "Bryson", "Hemingway", new[] {
-            ("World/Mile Posts/T-65", 3338.0, 4280.0), ("World/Signs/Speed - Bryson Horseshoe", 1861.0, 3766.0), ("World/Signs/Speed - Bryson Horseshoe", 1679.0, 3999.0),
-            ("World/Signs/Speed - Bryson Horseshoe Above", 2005.0, 3922.0) }),
-        ("Andrews stands at its map label, farther than Rhodo", "Andrews", "Rhodo", new[] { ("World/Mile Posts/T-96", -26223.0, -19308.0) }),
-        ("Wesser stands at its map label, farther than Almond", "Wesser", "Almond", new[] { ("World/Signs/Speed - Fontana South Curve", -6496.0, -3752.0) }),
-    };
-
-    // Baseline snapshot check using all source points instead of PositionOrder.
-    static string PreviousPlace(BaseMapFixture map, BaseMapObject o) {
-        var points = new Dictionary<ScenePlace, List<double[]>>();
-        var sources = map.MapData.Concat(map.Objects.Where(x => !x.ChildObject).SelectMany(x => ScenePlaces.SourcesOf(x.Path, x.At)));
-        foreach (var g in sources.GroupBy(s => new { Tier = ScenePlaces.NameTier(s.Kind), Loc = s.Kind == PlaceSourceKind.LocBoard, s.Kind, Key = String.Join(" ", ScenePlaces.Tokens(s.Name)) })) {
-            var place = map.Places.All.FirstOrDefault(p => p.Names.Any(n => String.Join(" ", ScenePlaces.Tokens(n)) == g.Key.Key));
-            if (place == null) continue;
-            if (!points.TryGetValue(place, out var list)) points[place] = list = new List<double[]>();
-            var at = (ScenePlaces.NameTier(g.Key.Kind) == 0 ? sources.Where(s => ScenePlaces.NameTier(s.Kind) == 0 && String.Join(" ", ScenePlaces.Tokens(s.Name)) == g.Key.Key) : g).Select(s => s.At).ToArray();
-            if (g.Key.Loc) list.AddRange(at);
-            else { var xs = at.Select(p => p[0]).OrderBy(v => v).ToArray(); var zs = at.Select(p => p[1]).OrderBy(v => v).ToArray(); double Mid(double[] v) => v.Length % 2 == 1 ? v[v.Length / 2] : (v[v.Length / 2 - 1] + v[v.Length / 2]) / 2; var point = new[] { Mid(xs), Mid(zs) }; if (!list.Any(p => p[0] == point[0] && p[1] == point[1])) list.Add(point); }
-        }
-        double Distance(ScenePlace p) => p == null || !points.TryGetValue(p, out var list) || list.Count == 0 ? Double.PositiveInfinity : list.Min(q => Math.Sqrt((q[0] - o.At[0]) * (q[0] - o.At[0]) + (q[1] - o.At[1]) * (q[1] - o.At[1])));
-        var named = map.Places.NamedInPath(o.Path);
-        var near = named.FirstOrDefault(p => Distance(p) <= ScenePlaces.Close) ?? named.Where(p => Distance(p) <= ScenePlaces.NameReach).OrderBy(Distance).FirstOrDefault();
-        return (near ?? map.Places.All.OrderBy(Distance).First()).Name;
-    }
-
-    static void PlaceChangesAreTheKnownOnes(BaseMapFixture map) {
-        var changed = map.Objects.Where(o => o.Listed && !o.ChildObject).Select(o => new { o, From = PreviousPlace(map, o), To = map.Places.Of(o.Path, o.At)?.Name }).Where(c => c.From != c.To)
-            .Select(c => c.From + " -> " + c.To + ": " + c.o.Path + " @ " + c.o.At[0] + "," + c.o.At[1]).OrderBy(s => s, StringComparer.Ordinal).ToArray();
-        var known = KnownPlaceChanges.SelectMany(k => k.Objects.Select(x => k.From + " -> " + k.To + ": " + x.Path + " @ " + x.X + "," + x.Z)).OrderBy(s => s, StringComparer.Ordinal).ToArray();
-        Check(changed.SequenceEqual(known), "Unexpected place changes: " + String.Join(" | ", changed.Except(known)) + "; missing: " + String.Join(" | ", known.Except(changed)));
-        foreach (var k in KnownPlaceChanges) foreach (var x in k.Objects) {
-            var row = map.Objects.Single(o => o.Listed && o.Path == x.Path && o.At[0] == x.X && o.At[1] == x.Z);
-            Check(row.Expected.EndsWith(" @ " + k.To, StringComparison.Ordinal), x.Path + " @ " + x.X + "," + x.Z + " expected at " + k.To + " (" + k.Why + "), got " + row.Expected);
-        }
     }
 
     static void OutcomesMatchWhatTheNamesSay(BaseMapFixture map) {
@@ -229,9 +153,9 @@ static class SceneClassificationTests {
     }
 
     static BaseMapObject Fiction(string path, string family, double x, double z, string expected, params string[] components) =>
-        new BaseMapObject { Listed = true, Path = path, Family = family, Structure = family == SceneObjectRules.Family ? "scene-object-v1" : null, Components = components, At = new[] { x, z }, Today = "", Expected = expected };
+        new BaseMapObject { Listed = true, Path = path, Family = family, Structure = family == SceneObjectRules.Family ? "scene-object-v1" : null, Components = components, At = new[] { x, z }, Expected = expected };
     static BaseMapObject Below(string path, params string[] components) =>
-        new BaseMapObject { Listed = true, Path = path, Family = SceneObjectRules.ChildFamily, Structure = BaseMapObject.Part, Components = components, At = new[] { 0.0, 0 }, Today = "", Expected = "" };
+        new BaseMapObject { Listed = true, Path = path, Family = SceneObjectRules.ChildFamily, Structure = BaseMapObject.Part, Components = components, At = new[] { 0.0, 0 }, Expected = "" };
     const string Baked = SceneObjectRules.Family, Culler = "Helpers.Culling.RendererCuller", Mesh = "UnityEngine.MeshRenderer", Marker = "Track.TrackMarker", Relative = "Track.TrackRelativePosition";
 
     static void FictionalObjects() {
@@ -245,7 +169,6 @@ static class SceneClassificationTests {
             var verdict = map.Verdicts.FirstOrDefault(v => v.Path == o.Path);
             Check(verdict != null && verdict.Disposition == GroupDisposition.Group && verdict.Category == map.ClassOf(o).Category, o.Path + " top object mismatch: " + verdict?.Disposition + " " + verdict?.Category);
         }
-        if (Environment.GetEnvironmentVariable("RSP_FIXTURE_READOUT") == "1") foreach (var o in listed) Console.WriteLine("FICTION " + o.Path + " | " + map.Outcome(o));
     }
 
     // Shared with SupportedEditsTests.

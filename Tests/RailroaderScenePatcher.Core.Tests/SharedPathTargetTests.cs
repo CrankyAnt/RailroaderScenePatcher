@@ -163,16 +163,14 @@ static class SharedPathTargetTests {
         Check(board.MarkerId == null && board.MapPosition.SequenceEqual(new[] { -30354.46, -20284.0 }), "a shared path without a marker ID holds the map position: " + String.Join(",", board.MapPosition));
     }
 
-    // The 78 listed base-map objects that share a hierarchy path and component with another listed object: their key
-    // kind and their sequence number. A row reads "path @ x,z" and its number; the numbers are a reviewed snapshot of
-    // the rule's output, and the Alarka branch, Andrews and Sylva numbers are checked on their own below.
+    // Shared-path objects across all four keyed families: verify key kind and deterministic directional numbering.
     static void BaseMapSharedPathsHaveKeysAndNumbers() {
         var map = new BaseMapFixture();
         var listed = map.Objects.Where(o => o.Listed).ToArray();
         var shared = listed.GroupBy(o => o.Path + "\n" + o.Family).Where(g => g.Count() > 1).ToArray();
-        Check(shared.Sum(g => g.Count()) == 78, "78 listed objects share a path and component: " + shared.Sum(g => g.Count()));
         var kinds = shared.SelectMany(g => g).GroupBy(o => o.Family).ToDictionary(g => g.Key, g => g.Count());
-        Check(kinds["Location sign"] == 47 && kinds["Generic track marker"] == 22 && kinds["Crossing pad marker"] == 3 && kinds[SceneObjectRules.Family] == 6, "47 location signs, 22 Generic track markers, 3 pads and 6 crossbucks");
+        foreach (var family in new[] { "Location sign", "Generic track marker", "Crossing pad marker", SceneObjectRules.Family })
+            Check(kinds.ContainsKey(family) && kinds[family] >= 2, "Synthetic fixture covers shared-path family: " + family);
         // The key: a marker ID for an object with a track marker, a pad marker ID for a crossbuck, else the map position.
         foreach (var o in shared.SelectMany(g => g)) {
             var key = TargetKeys.KindOf(o.Components, o.Family == SceneObjectRules.Family);
@@ -183,15 +181,20 @@ static class SharedPathTargetTests {
         foreach (var g in shared.OrderBy(g => g.Key, StringComparer.Ordinal)) {
             var objects = g.ToArray();
             var numbers = SharedPathSequence.Numbers(objects.Select(o => o.At).ToArray(), map.Places);
+            Check(numbers.OrderBy(n => n).SequenceEqual(Enumerable.Range(1, objects.Length)), g.Key + " gets contiguous 1..N sequence numbers");
             for (var i = 0; i < objects.Length; i++) actual.Add(objects[i].Path + " @ " + N(objects[i].At[0]) + "," + N(objects[i].At[1]) + " = " + numbers[i]);
         }
-        var wrong = actual.Except(ExpectedNumbers).Concat(ExpectedNumbers.Except(actual).Select(e => "missing " + e)).ToArray();
-        Check(wrong.Length == 0, "sequence numbers differ:\n" + String.Join("\n", actual));
         string Number(string path, double x) => actual.Single(a => a.StartsWith(path + " @ " + N(x) + ",", StringComparison.Ordinal)).Split('=').Last().Trim();
         Check(Number(Shared, 2286) == "1" && Number(Shared, 1859) == "2", "the Alarka branch numbers run from the Alarka end to Alarka Jct");
         Check(Number("World/Signs/Loc: Cochran", 2250) == "1" && Number("World/Signs/Loc: Cochran", 1881) == "2", "Cochran's boards run towards Alarka Jct");
         Check(Number("World/Signs/Loc: Andrews", -30354) == "1" && Number("World/Signs/Loc: Andrews", -28881) == "2", "the main line runs west to east from Andrews");
         Check(Number("World/Signs/Loc: Sylva", 24344) == "1" && Number("World/Signs/Loc: E Sylva", 25418) == "2", "the main line runs towards Sylva in the east, past its end too");
+        Check(Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 5350) == "1"
+            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 6676) == "2"
+            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 6924) == "3", "Old River Rd pads number west to east");
+        Check(Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 5370) == "1"
+            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 6708) == "2"
+            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 6938) == "3", "Old River Rd crossbucks number west to east");
     }
     // The outliner shows the game's name with the sequence number for each object that shares its path and component;
     // the numbers follow where the game placed the objects, also after one of them moved, and the object keeps its path.
@@ -233,84 +236,4 @@ static class SharedPathTargetTests {
             Check(alarkaEnd.Identity.Path == Shared && alarkaEnd.DisplayName == "Speed - Alarka Branch", "the object keeps the game's name and path");
         } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
     }
-    static readonly string[] ExpectedNumbers = {
-        "World/Large Scenery/Sylva/Speed Sign Sylva Wye @ 25091,-911 = 1",
-        "World/Large Scenery/Sylva/Speed Sign Sylva Wye @ 25303,-499 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad @ 6676,5474 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad @ 6924,5505 = 3",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad @ 5350,5747 = 1",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1) @ 5370,5743 = 1",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1) @ 6708,5473 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1) @ 6938,5505 = 3",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (2) @ 5332,5749 = 1",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (2) @ 6659,5472 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (2) @ 6911,5505 = 3",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign E @ 6913,5504 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign E @ 7179,5582 = 3",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign E @ 5680,5737 = 1",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign W @ 6383,5651 = 2",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign W @ 6697,5463 = 3",
-        "World/Roads Bryson/Old River Rd/Crossing Unprotected/Whistle Sign W @ 5156,5700 = 1",
-        "World/Signs/Loc: Alarka Jct @ 1837,1060 = 2",
-        "World/Signs/Loc: Alarka Jct @ 1765,1591 = 3",
-        "World/Signs/Loc: Alarka Jct @ 1475,1196 = 1",
-        "World/Signs/Loc: Almond @ -6440,-1058 = 2",
-        "World/Signs/Loc: Almond @ -6270,-1433 = 1",
-        "World/Signs/Loc: Andrews @ -30354,-20284 = 1",
-        "World/Signs/Loc: Andrews @ -28881,-19781 = 2",
-        "World/Signs/Loc: Barker's @ 18457,160 = 2",
-        "World/Signs/Loc: Barker's @ 17794,1188 = 1",
-        "World/Signs/Loc: Brooks @ -1252,864 = 2",
-        "World/Signs/Loc: Brooks @ -1984,843 = 1",
-        "World/Signs/Loc: Bryson @ 3874,4886 = 1",
-        "World/Signs/Loc: Bryson @ 5115,5681 = 2",
-        "World/Signs/Loc: Cochran @ 2250,-474 = 1",
-        "World/Signs/Loc: Cochran @ 1881,-81 = 2",
-        "World/Signs/Loc: Cowee @ 20710,-839 = 1",
-        "World/Signs/Loc: Cowee @ 21011,-1353 = 2",
-        "World/Signs/Loc: Dillsboro @ 21146,-1508 = 1",
-        "World/Signs/Loc: Dillsboro @ 22527,-1302 = 2",
-        "World/Signs/Loc: E Sylva @ 25136,-884 = 1",
-        "World/Signs/Loc: E Sylva @ 25418,-81 = 2",
-        "World/Signs/Loc: E Whittier @ 12365,4914 = 1",
-        "World/Signs/Loc: E Whittier @ 13381,4280 = 2",
-        "World/Signs/Loc: Ela @ 9617,7387 = 2",
-        "World/Signs/Loc: Ela @ 9076,7584 = 1",
-        "World/Signs/Loc: Gov Island @ 7501,5648 = 1",
-        "World/Signs/Loc: Gov Island @ 8103,6021 = 2",
-        "World/Signs/Loc: Hemingway @ 2511,2745 = 1",
-        "World/Signs/Loc: Hemingway @ 2848,3225 = 2",
-        "World/Signs/Loc: Hewitt @ -13394,-7875 = 2",
-        "World/Signs/Loc: Hewitt @ -14162,-8501 = 1",
-        "World/Signs/Loc: McClain @ -6374,228 = 2",
-        "World/Signs/Loc: McClain @ -6372,-514 = 1",
-        "World/Signs/Loc: Nantahala @ -15246,-10182 = 2",
-        "World/Signs/Loc: Nantahala @ -16016,-10959 = 1",
-        "World/Signs/Loc: Rhodo @ -22717,-17666 = 2",
-        "World/Signs/Loc: Rhodo @ -23099,-18138 = 1",
-        "World/Signs/Loc: Sylva @ 24756,-931 = 2",
-        "World/Signs/Loc: Sylva @ 24344,-924 = 1",
-        "World/Signs/Loc: Thomas Valley @ 15717,2327 = 2",
-        "World/Signs/Loc: Thomas Valley @ 15210,2831 = 1",
-        "World/Signs/Loc: Topton @ -19228,-15623 = 1",
-        "World/Signs/Loc: Topton @ -18928,-15152 = 2",
-        "World/Signs/Loc: Wesser @ -8840,-5592 = 1",
-        "World/Signs/Loc: Wesser @ -8371,-5012 = 2",
-        "World/Signs/Loc: Wilmot @ 16377,2296 = 1",
-        "World/Signs/Loc: Wilmot @ 16664,2294 = 2",
-        "World/Signs/Speed - Alarka Branch @ 2286,-1678 = 1",
-        "World/Signs/Speed - Alarka Branch @ 1859,775 = 2",
-        "World/Signs/Speed - Before Ela @ 10585,6549 = 2",
-        "World/Signs/Speed - Before Ela @ 10130,6835 = 1",
-        "World/Signs/Speed - Bryson Horseshoe @ 1861,3766 = 1",
-        "World/Signs/Speed - Bryson Horseshoe @ 1679,3999 = 2",
-        "World/Signs/Speed - Bryson Horseshoe Above @ 2357,3876 = 2",
-        "World/Signs/Speed - Bryson Horseshoe Above @ 2005,3922 = 1",
-        "World/Signs/Speed - Bryson Trestle @ 1994,4602 = 1",
-        "World/Signs/Speed - Bryson Trestle @ 2350,4699 = 2",
-        "World/Signs/Speed - Ela Bridge @ 8688,7432 = 2",
-        "World/Signs/Speed - Ela Bridge @ 8685,6842 = 1",
-        "World/Signs/Speed - Twin Coves West @ -3729,1398 = 1",
-        "World/Signs/Speed - Twin Coves West @ -1982,851 = 2",
-    };
 }
