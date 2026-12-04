@@ -135,7 +135,7 @@ static class FailureRecoveryTests {
         var blocked = w.Session.Edit(P, At(72), null);
         Assert(blocked.Failure == FailureKind.Blocked && blocked.Remaining.SequenceEqual(incomplete.Remaining) && w.Scene.MutationCalls == calls, "A further edit is blocked until cleanup verifies");
         Assert(w.Session.Edit(Q, At(41), null).Applied && w.Q.X == 41, "Unrelated work stays available");
-        Assert(new[] { refused, restored, incomplete, blocked }.Select(o => RecoveryGuidance.For(o, "Placement", "Placement", null).Heading).Distinct().Count() == 4, "Refusal, restored failure, incomplete cleanup and a blocked retry read differently");
+        Assert(new[] { refused, restored, incomplete, blocked }.Select(o => RecoveryGuidance.For(o).Heading).Distinct().Count() == 4, "Refusal, restored failure, incomplete cleanup and a blocked retry read differently");
     }
     static void RecheckRunsFreshChecksAndRefreshDoesNotMutate() {
         var w = new EditWorld();
@@ -176,41 +176,19 @@ static class FailureRecoveryTests {
     }
     static void GuidanceNamesCorrectionAndOperationGuide() {
         var w = new EditWorld();
-        Assert(RecoveryGuidance.For(w.Session.Edit(Q, At(40), null), "Placement", "Placement", null) == null, "An applied outcome needs no guidance");
+        Assert(RecoveryGuidance.For(w.Session.Edit(Q, At(40), null)) == null, "An applied outcome needs no guidance");
         w.Scene.FailNextApplies = 1;
-        var restored = RecoveryGuidance.For(w.Session.Edit(P, At(70), null), "Placement", "Placement", LocationSigns.Structure);
-        Assert(restored.Kind == FailureKind.Restored && restored.Guide == "editing-placement-in-the-map-editor.md#set-a-numeric-placement" && restored.Line("Placement").Contains("was undone") && restored.Correction == "The scene patch file is unchanged. Correct the cause and try again.", "A restored placement failure links the placement guide");
+        var restored = RecoveryGuidance.For(w.Session.Edit(P, At(70), null));
+        Assert(restored.Kind == FailureKind.Restored && restored.Line("Placement").Contains("was undone") && restored.Correction == "The scene patch file is unchanged. Correct the cause and try again.", "A restored placement failure reports the correction");
         var pin = w.Pin(P); w.P.X = 5;
-        var stale = RecoveryGuidance.For(w.Session.Edit(P, At(71), null, pin), "Modification", "Removal", BridgeScene.Structure);
+        var stale = RecoveryGuidance.For(w.Session.Edit(P, At(71), null, pin));
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null), "Track binding", "Set binding", CrossingPadScene.Structure);
+        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null));
         w.Scene.RefuseState = null;
-        Assert(incomplete.Kind == FailureKind.IncompleteCleanup && incomplete.Guide == "rebinding-crossing-pads.md" && incomplete.Correction == "Cleanup remains unverified. Click Recheck or reload the Map Editor." && incomplete.Line("Track binding").Contains("What remains: Position: now 80, 2, 3, before 5, 2, 3."), "An incomplete cleanup names what remains and Recheck: " + incomplete.Line("Track binding"));
-        Assert(stale.Kind == FailureKind.Refused && stale.Guide == "placing-bridges.md" && stale.Correction.StartsWith("Nothing changed. Click Refresh", StringComparison.Ordinal), "A stale target asks for a refresh and links the capability guide");
+        Assert(incomplete.Kind == FailureKind.IncompleteCleanup && incomplete.Correction == "Cleanup remains unverified. Click Recheck or reload the Map Editor." && incomplete.Line("Track binding").Contains("What remains: Position: now 80, 2, 3, before 5, 2, 3."), "An incomplete cleanup names what remains and Recheck: " + incomplete.Line("Track binding"));
+        Assert(stale.Kind == FailureKind.Refused && stale.Correction.StartsWith("Nothing changed. Click Refresh", StringComparison.Ordinal), "A stale target asks for a refresh");
         foreach (var guidance in new[] { restored, incomplete, stale })
             Assert(!guidance.Correction.Contains("JSON") && !guidance.Correction.Contains("scene-patches.json"), "Scene patch editing guidance corrects through the editor, not the file: " + guidance.Correction);
-        // Each panel action opens the guide of the operation it ran: the place, the action and the target's capability decide.
-        var routes = new[] {
-            new[] { "Placement", "Placement", LocationSigns.Structure, "editing-placement-in-the-map-editor.md#set-a-numeric-placement" },
-            new[] { "Gizmo", "Gizmo drag", LocationSigns.Structure, "using-transform-gizmos.md" },
-            new[] { "Snap", "Physical snap", LocationSigns.Structure, "snapping-to-track.md" },
-            new[] { "Follow", "Track following", TrackMarkerScene.Structure, "following-track.md" },
-            new[] { "Track binding", "Set binding", TrackMarkerScene.Structure, "repairing-track-bindings.md" },
-            new[] { "Track binding", "Set binding", CrossingPadScene.Structure, "rebinding-crossing-pads.md" },
-            new[] { "Track binding", "Place starter", StarterPlacementScene.Structure, "placing-starter-markers.md" },
-            new[] { "Track binding", "Set binding", MilepostScene.Structure, "repositioning-mileposts.md" },
-            new[] { "Start derailed", "Start derailed: Yes", StarterPlacementScene.Structure, "placing-starter-markers.md" },
-            new[] { "Crossing coverage", "Crossing coverage", CrossingCoverageScene.Structure, "correcting-crossing-coverage.md" },
-            new[] { "Crossing coverage", RecoveryGuidance.DetectionAddition, CrossingCoverageScene.Structure, "adding-crossing-detection.md" },
-            new[] { "Modification", "Removal", ExistingEquipmentScene.MastStructure, "moving-crossing-equipment.md" },
-            new[] { "Modification", "Removal", ChildObjects.Structure, "moving-scene-objects.md" },
-            new[] { "Modification", "Recheck", BridgeScene.Structure, "placing-bridges.md" },
-            new[] { "Modification", "Removal", LocationSigns.Structure, "moving-location-signs.md" },
-            new[] { "Modification", "Recheck", null, RecoveryGuidance.EditingGuide } };
-        foreach (var route in routes) {
-            var guide = RecoveryGuidance.Guide(route[0], route[1], route[2]).Value;
-            Assert(guide == route[3], route[0] + " / " + route[1] + " opens " + route[3] + ", not " + guide);
-        }
     }
     // The message area's result for each outcome, through the panel's own feedback route.
     static void PanelResultsDistinguishOutcomesAndKeepTheGuide() {
@@ -223,7 +201,6 @@ static class FailureRecoveryTests {
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
         Assert(!Run(inspection => w.Session.Edit(P, At(80), null, inspection)) && feedback.Result.StartsWith("Placement failed; cleanup is incomplete. ", StringComparison.Ordinal) && feedback.Result.Contains("What remains: Position: now 80") && feedback.Result.Contains("Cleanup remains unverified. Click Recheck"), "An incomplete cleanup names what remains and Recheck: " + feedback.Result);
         w.Scene.RefuseState = null;
-        Assert(feedback.Recovery.Guide == "editing-placement-in-the-map-editor.md#set-a-numeric-placement" && feedback.Recovery.GuideTitle == "Fixed placement", "The result keeps the operation's guide for the footer");
         Assert(!Run(inspection => w.Session.Edit(P, At(81), null, inspection)) && feedback.Result.StartsWith("Placement is blocked by incomplete cleanup. ", StringComparison.Ordinal), "A blocked retry says why: " + feedback.Result);
         Assert(Run(inspection => w.Session.Recheck(P, inspection)) && feedback.Recovery == null, "A completed action replaces the guidance with its result");
     }
@@ -259,13 +236,13 @@ static class FailureRecoveryTests {
         var failed = session.Edit(P, At(70), null);
         Assert(failed.Failure == FailureKind.AwaitingOutput && p.X == 4, "A restored edit with pending output waits for it: " + failed.Error);
         var waiting = session.Edit(P, At(71), null);
-        var guidance = RecoveryGuidance.For(waiting, "Placement", "Placement", LocationSigns.Structure);
+        var guidance = RecoveryGuidance.For(waiting);
         Assert(waiting.Failure == FailureKind.AwaitingOutput && waiting.Remaining.Count == 0 && p.X == 4, "An edit while the restored output is pending is refused as waiting, not blocked: " + waiting.Failure + " " + waiting.Error);
         Assert(guidance.Heading == "is waiting for terrain" && guidance.Correction == "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab."
             && guidance.Line("Placement").Contains("The game is still regenerating terrain after an earlier edit.")
             && !guidance.Line("Placement").Contains("was undone"), "The second edit reports the pending terrain without claiming it was undone: " + guidance.Line("Placement"));
         Assert(!session.CleanupUnverified(P), "Pending output is not an unverified cleanup");
-        var guard = RecoveryGuidance.For(session.GuardOutcome(P), "Placement", "Placement", LocationSigns.Structure);
+        var guard = RecoveryGuidance.For(session.GuardOutcome(P));
         Assert(guard?.Kind == FailureKind.AwaitingOutput && guard.Heading == "is waiting for terrain", "The guard the panel checks first also reports that the edit is waiting.");
         scene.Pending = false;
         Assert(session.Edit(P, At(72), null).Applied && p.X == 72, "Once the output completes the object accepts edits");
@@ -291,7 +268,7 @@ static class FailureRecoveryTests {
         var calls = w.Scene.MutationCalls;
         Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, inspection => w.Session.Edit(P, At(81), null, inspection), guard: () => w.Session.GuardOutcome(P)), "The retry does not run");
         Assert(feedback.Result.StartsWith("Placement is blocked by incomplete cleanup. ", StringComparison.Ordinal) && feedback.Result.Contains("What remains: Position: now 80") && !feedback.Result.Contains("stale"), "The retry is refused for the incomplete cleanup, not as stale: " + feedback.Result);
-        Assert(feedback.Recovery.Kind == FailureKind.Blocked && feedback.Recovery.Guide == "editing-placement-in-the-map-editor.md#set-a-numeric-placement" && w.Scene.MutationCalls == calls && w.P.X == 80, "Guide stays available and nothing changed");
+        Assert(feedback.Recovery.Kind == FailureKind.Blocked && w.Scene.MutationCalls == calls && w.P.X == 80, "Recovery stays blocked and nothing changed");
         Assert(w.Session.GuardOutcome(Q) == null, "Another object has no guard");
     }
     static void FailureColourFollowsTheFailureKind() {

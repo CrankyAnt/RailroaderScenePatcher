@@ -7,8 +7,6 @@ using Newtonsoft.Json;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
     public sealed class ScenePatchFileDiagnostic {
-        public const string FormatReference = "https://github.com/CrankyAnt/RailroaderScenePatcher/blob/main/docs/guides/scene-patches/scene-patch-file-v1.md";
-        public const string RecoveryReference = "https://github.com/CrankyAnt/RailroaderScenePatcher/blob/main/docs/guides/scene-patches/recover-scene-patch-files.md";
         public const int FragmentLines = 8, FragmentCharacters = 1200;
         public const string EndOfFile = "(The file ends here.)";
         public string Path { get; private set; }
@@ -19,8 +17,6 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public string Message { get; private set; }
         public string Expected { get; private set; }
         public string TechnicalDetail { get; private set; }
-        public string Reference => FormatReference;
-        public string Corrections => RecoveryReference;
         // unreadable appends EndOfFile when reading stopped at the last line of the file.
         internal static ScenePatchFileDiagnostic Create(string text, string path, string message, string expected, JToken token = null, int line = 0, string technicalDetail = null, bool unreadable = false) {
             var start = (token as IJsonLineInfo)?.HasLineInfo() == true ? ((IJsonLineInfo)token).LineNumber : line;

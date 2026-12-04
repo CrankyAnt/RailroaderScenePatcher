@@ -502,10 +502,10 @@ static class ReplacementMarkerIdTests {
         // Every replacement ID refusal already says what to enter instead, so its correction adds no second instruction.
         foreach (var id in new[] { "Mown", "water-tower-1", "flare:1", " Mx", "" }) {
             var outcome = w.Session.SetMarkerId(yard, id, null);
-            var recovery = RecoveryGuidance.For(outcome, "Marker ID", "Set marker ID " + id, TrackMarkerScene.Structure);
+            var recovery = RecoveryGuidance.For(outcome);
             Assert(!outcome.Applied && recovery.Correction == "Nothing changed.", "\"" + id + "\": the correction adds no second instruction: " + outcome.Error + " / " + recovery.Correction);
         }
-        var other = RecoveryGuidance.For(w.Session.SetMarkerId(new TargetIdentity(Scene, "World/Missing", "Track.TrackMarker", TrackMarkerScene.Structure), "Mfree", null), "Marker ID", "Set marker ID", TrackMarkerScene.Structure);
+        var other = RecoveryGuidance.For(w.Session.SetMarkerId(new TargetIdentity(Scene, "World/Missing", "Track.TrackMarker", TrackMarkerScene.Structure), "Mfree", null));
         Assert(other != null && other.Correction.StartsWith("Nothing changed.", StringComparison.Ordinal) && other.Correction != "Nothing changed.", "Another refusal keeps its correction: " + other?.Correction);
     }
     // Clear binding of a marker or crossing pad is available only while this mod sets its track binding; otherwise it

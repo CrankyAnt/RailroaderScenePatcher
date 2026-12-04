@@ -82,7 +82,6 @@ static class StationMapIconTests {
         Assert(spot.Disposition == GroupDisposition.InspectionOnly && CommandBand.GroupInspectionOnlyRefusal(spot, SceneObjectRules.Family)?.Code == RefusalCode.StationClickSpots,
             "A group with a station click spot is inspection only with StationClickSpots");
         Assert(CommandBand.InspectionOnlyRefusal(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
-        Assert(RecoveryGuidance.Guide("Object", null, StationMapIconRules.Structure).Value == "moving-station-map-icons.md", "A failed icon edit opens the station map icon guide");
     }
 
     // A preflight refusal in scene patch editing changes neither the icon nor the scene patch file, and nothing waits to be saved.

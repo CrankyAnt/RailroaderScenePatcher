@@ -567,7 +567,6 @@ static class ExistingEquipmentTests {
         NonconformingEquipmentHasItsOperationsDisabled();
         Assert(CommandBand.RotationBlock(ExistingEquipmentScene.BellStructure) != null && CommandBand.RotationBlock(ExistingEquipmentScene.MastStructure) == null && CommandBand.RotationBlock(null) == null,
             "Rotation does not apply to a bell and applies to a mast");
-        Assert(CommandBand.EquipmentGuide[1] == "moving-crossing-equipment.md#refusal-reasons" && CommandBand.EquipmentGuide[0].Length != 0, "The refusal links to the operation guidance");
         TrackBindingWithoutBindingShowsItsReason();
     }
 

@@ -581,7 +581,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string DetectionSpanNoBinding = EditReasons.Crossing;
         internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
         internal static string NoBindingReason(SceneObservation entry) => entry?.HolderPath != null ? DetectionSpanNoBinding : NoTrackBinding;
-        internal static readonly string[] EquipmentGuide = { "Why this equipment cannot be edited", "moving-crossing-equipment.md#refusal-reasons" };
         internal static bool RefusedEquipment(FamilyId family, string operations) =>
             (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
         internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);

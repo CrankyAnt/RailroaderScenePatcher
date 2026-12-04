@@ -131,8 +131,8 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void DrawReferenceButtons(UIPanelBuilder builder) => ui.HRow(builder, row => {
-            ui.Button(row, "Format reference", () => Application.OpenURL(ScenePatchFileDiagnostic.FormatReference)).Tooltip("Format reference", "Open in your browser the scene patch file reference. It describes each field and its values.");
-            ui.Button(row, "Recovery guide", () => Application.OpenURL(ScenePatchFileDiagnostic.RecoveryReference)).Tooltip("Recovery guide", "Open in your browser the guide to correcting a protected scene patch file.");
+            ui.Button(row, "Format reference", () => GuideLinks.Open(GuideLinks.FormatReference)).Tooltip("Format reference", "Open in your browser the scene patch file reference. It describes each field and its values.");
+            ui.Button(row, "Recovery guide", () => GuideLinks.Open(GuideLinks.Recovery)).Tooltip("Recovery guide", "Open in your browser the guide to correcting a protected scene patch file.");
         }, spacer: true);
 
         void DrawConfirmation(UIPanelBuilder builder, string label, string tooltip, Action confirm) => ui.HRow(builder, row => {

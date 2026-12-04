@@ -333,7 +333,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.FieldLabel(builder, "Supported edits");
             foreach (var line in SupportedEdits.Lines(InspectedEdits())) ui.PlainLabel(builder, line);
             if (host.IsRefusedEquipment)
-                ui.Button(builder, CommandBand.EquipmentGuide[0], () => Application.OpenURL(ScenePatcherUi.GuideRoot + CommandBand.EquipmentGuide[1])).Tooltip(CommandBand.EquipmentGuide[0], "Open the guide's refusal reasons in your browser.");
+                ui.Button(builder, "Why this equipment cannot be edited", () => GuideLinks.Open(GuideLinks.EquipmentRefusal)).Tooltip("Why this equipment cannot be edited", "Open the guide's refusal reasons in your browser.");
             if (selected.Family == StarterPlacements.Family) {
                 ui.Section(builder, "Used by");
                 var readers = selected.Bindings.Where(IsReader).ToArray();
@@ -874,8 +874,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal UiAct GuideAct() {
             var recovery = host.Feedback.Recovery;
-            return ScenePatcherUi.Slot("Guide", recovery == null ? "Open the guide for the failed action." : "Open the guide for the failed action: " + recovery.GuideTitle + ".",
-                recovery == null ? "There is no failed action to show a guide for." : null, () => { var shown = host.Feedback.Recovery; if (shown != null) Application.OpenURL(ScenePatcherUi.GuideRoot + shown.Guide); }, "Guide for the failed action");
+            return ScenePatcherUi.Slot("Guide", "Open the guide for the failed action.",
+                recovery == null ? "There is no failed action to show a guide for." : null, () => { if (host.Feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
         }
 
         internal UiAct[] TabActs(string id) {

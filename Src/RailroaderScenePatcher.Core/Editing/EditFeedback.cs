@@ -144,7 +144,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return true;
         }
         void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {
-            var recovery = RecoveryGuidance.For(outcome, place, action, selected.Identity?.Structure);
+            var recovery = RecoveryGuidance.For(outcome);
             var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
             var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
             Report(place, recovery.Line(action, reason));

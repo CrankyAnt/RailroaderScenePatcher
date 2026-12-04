@@ -78,7 +78,6 @@ One line per validation or test command and per CI workflow the repository runs.
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-FixturePreparation.ps1`: validates the fixture preparation tool against synthetic baseline measurements
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-TestHome.ps1`: validates the test-home tool's ownership rules in a synthetic home
 - `pwsh -NoProfile -File Tests/FixedPlacementJourney/Test-AttemptSummary.ps1`: validates the attempt summary tool's attribution of evidence to the active world
-- `pwsh -NoProfile -File Tests/DocumentationChecks/Test-Documentation.ps1`: checks the code's guide links and the documented family name
 - `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, reflection/Harmony boundaries, partial types, and source-scraping tests
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write

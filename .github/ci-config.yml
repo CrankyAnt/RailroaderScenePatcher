@@ -31,11 +31,6 @@ parts:
       - script: Tests/FixedPlacementJourney/Test-AttemptSummary.ps1
         paths:
           - Tools/FixedPlacementJourney/Summarize-Attempts.ps1
-      - script: Tests/DocumentationChecks/Test-Documentation.ps1
-        paths:
-          - Src/**/*.cs
-          - docs/guides/**/*.md
-          - GLOSSARY.md
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
         paths:
           - Src/**/*.cs

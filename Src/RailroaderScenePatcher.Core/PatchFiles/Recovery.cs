@@ -122,14 +122,12 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
     }
     public sealed class Recovery {
         readonly bool wasGuarded;
-        internal Recovery(FailureKind kind, string problem, string correction, string guide, string guideTitle, IReadOnlyList<string> remaining, bool wasGuarded) {
-            Kind = kind; Problem = problem; Correction = correction; Guide = guide; GuideTitle = guideTitle; Remaining = remaining; this.wasGuarded = wasGuarded;
+        internal Recovery(FailureKind kind, string problem, string correction, IReadOnlyList<string> remaining, bool wasGuarded) {
+            Kind = kind; Problem = problem; Correction = correction; Remaining = remaining; this.wasGuarded = wasGuarded;
         }
         public FailureKind Kind { get; }
         public string Problem { get; }
         public string Correction { get; }
-        public string Guide { get; }
-        public string GuideTitle { get; }
         public IReadOnlyList<string> Remaining { get; }
         public string Heading {
             get {
@@ -162,48 +160,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
     }
     public static class RecoveryGuidance {
-        public const string EditingGuide = "editing-placement-in-the-map-editor.md";
-        public const string NumericPlacementGuide = EditingGuide + "#set-a-numeric-placement";
-        public static KeyValuePair<string, string> Guide(string place, string action, string structure) {
-            if (action == DetectionAddition) return Pair("Crossing detection", "adding-crossing-detection.md");
-            switch (place) {
-                case "Placement": return Pair("Fixed placement", NumericPlacementGuide);
-                case "Gizmo": return Pair("Transform gizmos", "using-transform-gizmos.md");
-                case "Snap": return Pair("Snapping", "snapping-to-track.md");
-                case "Follow": return Pair("Following a track", "following-track.md");
-                case "Track binding":
-                    if (structure == CrossingPadScene.Structure) return Pair("Crossing pads", "rebinding-crossing-pads.md");
-                    if (structure == StarterPlacementScene.Structure) return Pair("Starter placement", "placing-starter-markers.md");
-                    if (structure == MilepostScene.Structure) return Pair("Mileposts", "repositioning-mileposts.md");
-                    return Pair("Track bindings", "repairing-track-bindings.md");
-                case "Start derailed": return Pair("Starter placement", "placing-starter-markers.md");
-                case "Crossing coverage": return Pair("Crossing coverage", "correcting-crossing-coverage.md");
-                case "Construction segments": return Pair("Construction segments", "repairing-construction-segments.md");
-                case "Marker ID": return Pair("Marker IDs", "repairing-duplicate-marker-ids.md");
-            }
-            if (structure == ConstructionSceneryScene.Structure) return Pair("Construction segments", "repairing-construction-segments.md");
-            if (structure == LocationSigns.Structure) return Pair("Location signs", "moving-location-signs.md");
-            if (structure == BridgeScene.Structure) return Pair("Bridges", "placing-bridges.md");
-            if (structure == StationMapIconRules.Structure) return Pair("Station map icons", "moving-station-map-icons.md");
-            if (structure == TrackMarkerScene.Structure) return Pair("Track bindings", "repairing-track-bindings.md");
-            if (structure == CrossingPadScene.Structure) return Pair("Crossing pads", "rebinding-crossing-pads.md");
-            if (structure == CrossingCoverageScene.Structure) return Pair("Crossing coverage", "correcting-crossing-coverage.md");
-            if (structure == SpawnPoints.Structure) return Pair("Spawn points", "moving-spawn-points.md");
-            if (structure == StarterPlacementScene.Structure) return Pair("Starter placement", "placing-starter-markers.md");
-            if (structure == MilepostScene.Structure) return Pair("Mileposts", "repositioning-mileposts.md");
-            if (structure == ExistingEquipmentScene.MastStructure || structure == ExistingEquipmentScene.BellStructure)
-                return Pair("Existing crossing equipment", "moving-crossing-equipment.md");
-            if (structure == SceneObjects.Structure || structure == ChildObjects.Structure)
-                return Pair("Groups and parts", "moving-scene-objects.md");
-            return Pair("Editing in the Map Editor", EditingGuide);
-        }
-        static KeyValuePair<string, string> Pair(string title, string file) => new KeyValuePair<string, string>(title, file);
         public const string DetectionAddition = "Detection addition";
-        public static Recovery For(Outcome outcome, string place, string action, string structure) {
+        public static Recovery For(Outcome outcome) {
             if (outcome == null || outcome.Applied) return null;
-            var guide = Guide(place, action, structure);
             var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "no reason was reported for the failure" : outcome.Error;
-            return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), guide.Value, guide.Key, outcome.Remaining, outcome.WasGuarded);
+            return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), outcome.Remaining, outcome.WasGuarded);
         }
         // Maps FailureKind and known refusal patterns to the matching WindowGuidance action.
         static string Correction(FailureKind kind, string problem) {

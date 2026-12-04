@@ -162,8 +162,6 @@ static class RecoveryTests {
         var d = ScenePatchFile.Load(text).Diagnostics.Single();
         Assert(d.Path == "sourceMap.mapId" && d.StartLine == 4 && d.EndLine == 4 && d.Fragment == "    \"mapId\": \"\"" && d.Expected.Contains("mapId") && d.Message == "The scene patch file needs a map ID",
             "A wrong value is located by path, line and fragment with the expected value: " + d.Path + " " + d.StartLine + " " + d.Fragment);
-        Assert(d.Reference == ScenePatchFileDiagnostic.FormatReference && d.Reference.EndsWith("scene-patch-file-v1.md", StringComparison.Ordinal) && d.Corrections.EndsWith("recover-scene-patch-files.md", StringComparison.Ordinal),
-            "A diagnostic links the format reference and the corrections guide");
         var missing = ScenePatchFile.Load("{\"formatVersion\":1,\"modifications\":{}}").Diagnostics.Single();
         Assert(missing.Path == "sourceMap.mapId" && missing.StartLine == 0 && missing.Fragment.Contains("no line"), "A missing field has no line: " + missing.StartLine);
         var broken = ScenePatchFile.Load("{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n").Diagnostics.Single();
@@ -334,13 +332,13 @@ static class RecoveryTests {
         var gone = new World(Doc(""));
         gone.Scene.Objects["p"] = new List<object>();
         var missing = gone.Session.Edit(P, At(150), null);
-        var none = RecoveryGuidance.For(missing, "Placement", "Placement", null);
+        var none = RecoveryGuidance.For(missing);
         Assert(!missing.Applied && missing.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && none.Correction == "Nothing changed. Click Refresh, then inspect the object again.",
             "A target without a match asks for a refresh: " + missing.Error + " | " + none?.Correction);
         var twin = new World(Doc(""));
         twin.Scene.Objects["p"].Add(new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } });
         var ambiguous = twin.Session.Edit(P, At(150), null);
-        var several = RecoveryGuidance.For(ambiguous, "Placement", "Placement", null);
+        var several = RecoveryGuidance.For(ambiguous);
         Assert(!ambiguous.Applied && ambiguous.Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal) && several.Correction == "Nothing changed. Use a more specific path or component so the target matches only one object.",
             "A target with several matches asks for a target that names one object: " + ambiguous.Error + " | " + several?.Correction);
     }

@@ -51,7 +51,6 @@ namespace RailroaderScenePatcher.UI.Window {
         internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
             InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4;
         internal const string Red = "#FF8080", Amber = "#E8A33D", Green = "#7FB86B", Blue = "#4DCCFF";
-        internal const string GuideRoot = "https://github.com/CrankyAnt/RailroaderScenePatcher/blob/main/docs/guides/scene-patches/";
 
         static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
         static Sprite lampSprite;
