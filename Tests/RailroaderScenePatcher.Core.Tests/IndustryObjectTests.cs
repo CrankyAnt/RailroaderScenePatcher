@@ -67,10 +67,10 @@ static class IndustryObjectTests {
     static void ObjectTabNamesThePileStorage() {
         SceneObservation Pile(string storage) => new SceneObservation(new object(), new TargetIdentity("s", Connelly + "/Log Pile L1a", ChildObjects.ComponentType, ChildObjects.Structure),
             SceneObjectRules.ChildFamily, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { CommandBand.StorageBinding("connelly.logs", "logs") }, new string[0], new string[0], "part",
-            groupPath: Connelly, storage: storage);
+            new SceneObservationDetails { GroupPath = Connelly, Storage = storage });
         var byIds = Pile(CommandBand.StorageName(null, null, "connelly.logs", "logs")); var byNames = Pile(CommandBand.StorageName("Connelly", "Logs", "connelly.logs", "logs"));
         var same = new SceneObservation(byIds.Handle, byIds.Identity, byIds.Family, byIds.Active, byIds.Position, byIds.Rotation, byIds.Bindings, byIds.Dependencies, byIds.Problems, byIds.Operations,
-            groupPath: Connelly, storage: byNames.Storage);
+            new SceneObservationDetails { GroupPath = Connelly, Storage = byNames.Storage });
         Assert(byIds.Matches(same), "A storage name that resolves later leaves the entry current");
         Assert(byIds.Bindings.Single() == "Industry storage=connelly.logs, load logs", "The binding holds the ids the game reads: " + byIds.Bindings.Single());
         Assert(byNames.Storage.Contains("Connelly") && byNames.Storage.Contains("logs") && byIds.Storage.Contains("connelly.logs")

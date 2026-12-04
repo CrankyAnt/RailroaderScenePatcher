@@ -20,8 +20,9 @@ static class OutlinerGroupingTests {
         string subcategory = null, bool crossbuck = false) =>
         new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform", padMarkerId: padMarkerId),
             family, true, new[] { x, 10, z }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(),
-            problems ?? Array.Empty<string>(), only ?? "Placement", inspectionOnly: only, displayName: displayName,
-            groupPath: groupPath, category: category, subcategory: subcategory, holderPath: holderPath, crossbuck: crossbuck);
+            problems ?? Array.Empty<string>(), only ?? "Placement", new SceneObservationDetails {
+                InspectionOnly = only, DisplayName = displayName, GroupPath = groupPath, Category = category, Subcategory = subcategory, HolderPath = holderPath, Crossbuck = crossbuck
+            });
 
     sealed class World : IOutlinerScene {
         public string WorldKey => "world";

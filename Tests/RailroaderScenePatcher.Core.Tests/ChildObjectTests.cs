@@ -60,7 +60,7 @@ static class ChildObjectTests {
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key;
             var active = observed.Root.Active == true; for (var p = part; p != null; p = p.Parent) active &= observed.Parts.Single(o => ReferenceEquals(o.Handle, p)).ActiveSelf;
             return new SceneObservation(part, new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure), SceneObjectRules.ChildFamily,
-                active, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "part", groupPath: Mill);
+                active, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "part", new SceneObservationDetails { GroupPath = Mill });
         }
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {

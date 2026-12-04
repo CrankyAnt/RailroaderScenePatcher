@@ -211,7 +211,7 @@ static class SpawnPointTests {
     static SceneObservation Row(string name, bool enabled, int? priority = null, string family = SpawnPoints.Family) =>
         new SceneObservation(name, new TargetIdentity("level4", "World/POIs/" + name, SpawnPoints.Component, SpawnPoints.Structure), family, enabled,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, priority == null ? new[] { SpawnPoints.NameBinding(name) } : new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority.Value) }, new[] { SpawnPoints.Dependency }, BindingRules.Problems(enabled, new string[0], new string[0]),
-            SpawnPoints.Operations, new string[0], enabled, new string[0], null);
+            SpawnPoints.Operations, new SceneObservationDetails { RuntimeState = new string[0], Enabled = enabled, Notes = new string[0], InspectionOnly = null });
     static void InventoryListsEachSpawnPointOnceWithoutProblems() {
         var rows = new[] { Row("Bryson", true), Row("Alarka", false), Row("Whittier", true) };
         Assert(rows.All(r => r.Problems.Count == 0 && r.InspectionOnly == null), "Inactive spawn point shows no problem and none is inspection only");

@@ -210,7 +210,8 @@ Wilmot | Wilmot Station | Group | Station building";
 
     static SceneObservation Entry(string path, string category = null, string subcategory = null, string groupPath = null, string only = null, string family = SceneObjectRules.Family, string[] dependencies = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", path, "UnityEngine.Transform"), groupPath != null && family == SceneObjectRules.Family ? SceneObjectRules.ChildFamily : family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], dependencies ?? new string[0], new string[0], only ?? "Placement", inspectionOnly: only, groupPath: groupPath, category: category, subcategory: subcategory);
+            new string[0], dependencies ?? new string[0], new string[0], only ?? "Placement",
+            new SceneObservationDetails { InspectionOnly = only, GroupPath = groupPath, Category = category, Subcategory = subcategory });
 
     static void OutlinerNestsAndSelectsGroups() {
         const string Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer";

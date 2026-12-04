@@ -1130,7 +1130,22 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 partTrackLocations = locations.Cast<JObject>().Select(location => ParseLocation(location, "crossing pad track location")).ToArray();
             }
             if (checkedPlacement == null && item["active"] == null && marker == null && coverage == null && starter == null && segments == null && markerId == null && padLength == null && crossingBell == null) throw new InvalidOperationException("Unsupported placement");
-            return new Modification { Id = id, Identity = identity, State = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength), Dependencies = dependencies, Source = source, DestinationController = destinationController, SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations };
+            var state = new ObjectState(checkedPlacement, (bool?)item["active"], marker, coverage, starter, crossingBell)
+                .WithSegments(segments)
+                .WithMarkerId(markerId)
+                .WithPadLength(padLength);
+            return new Modification {
+                Id = id,
+                Identity = identity,
+                State = state,
+                Dependencies = dependencies,
+                Source = source,
+                DestinationController = destinationController,
+                SourceBuild = build,
+                TeleportName = teleportName,
+                PartMarkerIds = partMarkerIds,
+                PartTrackLocations = partTrackLocations
+            };
         }
         static string ParseMarkerId(JToken token) {
             if (token.Type != JTokenType.String) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.NotAString);

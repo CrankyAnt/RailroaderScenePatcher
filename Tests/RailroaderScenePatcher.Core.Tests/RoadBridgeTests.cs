@@ -75,12 +75,14 @@ static class RoadBridgeTests {
     static void UseInGameReadsTheRoadBridgeSubgroup() {
         SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string subcategory = null) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-                new string[0], dependencies, new string[0], CommandBand.GroupOperations, groupPath: groupPath, category: groupPath == null ? SceneObjectCategories.Bridge : null, subcategory: subcategory, bridge: subcategory == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None);
+                new string[0], dependencies, new string[0], CommandBand.GroupOperations, new SceneObservationDetails {
+                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Subcategory = subcategory, Bridge = subcategory == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None
+                });
         var line = CommandBand.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
         var bridge = Entry(GovBridge, new[] { "Culling", line }, subcategory: SceneObjectCategories.RoadBridges);
         Assert(CommandBand.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == CommandBand.PartDecorative, "A part of a road bridge keeps the part's text");
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, category: SceneObjectCategories.Bridge, subcategory: SceneObjectCategories.RoadBridges);
+            new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Subcategory = SceneObjectCategories.RoadBridges });
         Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
         var unmasked = Entry(Whittier, new[] { "Culling" }, subcategory: SceneObjectCategories.RoadBridges);
         Assert(!CommandBand.HoldsGroundMask(unmasked.Dependencies), "A road bridge whose mask is disabled has no terrain output");

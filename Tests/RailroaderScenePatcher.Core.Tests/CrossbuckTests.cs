@@ -268,7 +268,8 @@ static class CrossbuckTests {
         }) Check(SceneObjectRules.CrossbuckName(path, pad, shared) == expected, "Crossbuck name mismatch: " + expected);
         Check(SceneObjectRules.CrossbuckName(Andrews + "/Sign-Crossing0 (1)") == "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville", "Unshared crossbuck name");
         SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
-            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations, displayName: SceneObjectRules.CrossbuckName(path, pad, shared), category: SceneObjectCategories.GradeCrossing, crossbuck: true);
+            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations,
+            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path, pad, shared), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         var listed = new FakeInspectionScene();
         listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"), Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
         var inventory = new SceneInventory(listed); inventory.Refresh();
@@ -285,9 +286,10 @@ static class CrossbuckTests {
         var position = new double[] { 1, 2, 3 }; var rotation = new double[] { 0, 0, 0, 1 };
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
             SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), CommandBand.CrossbuckOperations,
-            displayName: SceneObjectRules.CrossbuckName(path), category: SceneObjectCategories.GradeCrossing, crossbuck: true);
+            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         void AddCrossing(string crossing) {
-            listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move", category: SceneObjectCategories.GradeCrossing));
+            listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move",
+                new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing }));
             listed.Objects.Add(BuckAt(crossing + sign)); listed.Objects.Add(BuckAt(crossing + "/Sign-Crossing0 (2)"));
         }
         foreach (var crossing in new[] { original, original + " (1)", copy }) AddCrossing(crossing);

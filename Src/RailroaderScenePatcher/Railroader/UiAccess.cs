@@ -51,6 +51,14 @@ namespace RailroaderScenePatcher.Railroader {
             return state._startedThisFrame && state._pressClaimed;
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void RegisterTransientEscapeHandler(Func<bool> handler) =>
+            GameInput.RegisterEscapeHandler(GameInput.EscapeHandler.Transient, handler);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void UnregisterTransientEscapeHandler() =>
+            GameInput.UnregisterEscapeHandler(GameInput.EscapeHandler.Transient);
+
         internal static bool HasWindowPrefabWiring(Window template) =>
             template != null && hasWindowWiring && template.contentRectTransform != null && ReadWindowWiringPresent(template);
         [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;

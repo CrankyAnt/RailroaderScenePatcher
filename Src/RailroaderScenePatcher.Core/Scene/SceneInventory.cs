@@ -87,6 +87,43 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
     }
     // Value-copied snapshot of a scene object; Handle binds it to the current load.
+    public sealed class SceneObservationDetails {
+        public IEnumerable<string> RuntimeState { get; set; }
+        public bool? Enabled { get; set; }
+        public IEnumerable<string> Notes { get; set; }
+        public string InspectionOnly { get; set; }
+        public string DisplayName { get; set; }
+        public string GroupPath { get; set; }
+        public string Category { get; set; }
+        public string Subcategory { get; set; }
+        public string HolderPath { get; set; }
+        public string Storage { get; set; }
+        public BridgeKind Bridge { get; set; }
+        public IEnumerable<string> Information { get; set; }
+        public IEnumerable<double> GamePosition { get; set; }
+        public TrackLocation MarkerLocation { get; set; }
+        public string MarkerType { get; set; }
+        public ReferenceStatus MarkerLocationStatus { get; set; } = ReferenceStatus.Unverified;
+        public IEnumerable<ObservedReference> ConnectionReferences { get; set; }
+        public IEnumerable<ObservedReference> DependencyReferences { get; set; }
+        public bool DuplicateMarkerId { get; set; }
+        public string MarkerId { get; set; }
+        public IEnumerable<HierarchyReference> HierarchyDependencies { get; set; }
+        public IEnumerable<HierarchyReference> RuntimeReferences { get; set; }
+        public IEnumerable<ObservedReference> CoverageReferences { get; set; }
+        public string MarkerIdNote { get; set; }
+        public ReferenceStatus MarkerIdStatus { get; set; } = ReferenceStatus.Observed;
+        public IEnumerable<InspectionProblem> ProblemDetails { get; set; }
+        public double? MarkerSegmentLength { get; set; }
+        public double? PadLength { get; set; }
+        public string OriginalPadMarkerId { get; set; }
+        public bool HoldsTrackMarkers { get; set; }
+        public bool PatcherOwnedSpan { get; set; }
+        public bool Crossbuck { get; set; }
+        public bool SeparatePart { get; set; }
+        public Refusal Refusal { get; set; }
+    }
+
     public sealed class SceneObservation {
         public object Handle { get; }
         public TargetIdentity Identity { get; }
@@ -163,54 +200,71 @@ namespace RailroaderScenePatcher.Core.Scene {
                 return id.Length == 0 ? null : id;
             }
         }
-        public SceneObservation(object handle, TargetIdentity identity, string family, bool active, IEnumerable<double> position,
-            IEnumerable<double> rotation, IEnumerable<string> bindings, IEnumerable<string> dependencies, IEnumerable<string> problems, string operations,
-            IEnumerable<string> runtimeState = null, bool? enabled = null, IEnumerable<string> notes = null, string inspectionOnly = null, string displayName = null, string groupPath = null, string category = null, string subcategory = null, string holderPath = null, string storage = null, BridgeKind bridge = BridgeKind.None, IEnumerable<string> information = null, IEnumerable<double> gamePosition = null, TrackLocation markerLocation = null,
-            string markerType = null, ReferenceStatus markerLocationStatus = ReferenceStatus.Unverified, IEnumerable<ObservedReference> connectionReferences = null,
-            IEnumerable<ObservedReference> dependencyReferences = null, bool duplicateMarkerId = false, string markerId = null,
-            IEnumerable<HierarchyReference> hierarchyDependencies = null, IEnumerable<HierarchyReference> runtimeReferences = null,
-            IEnumerable<ObservedReference> coverageReferences = null, string markerIdNote = null, ReferenceStatus markerIdStatus = ReferenceStatus.Observed,
-            IEnumerable<InspectionProblem> problemDetails = null, double? markerSegmentLength = null, double? padLength = null, string originalPadMarkerId = null,
-            bool holdsTrackMarkers = false, bool patcherOwnedSpan = false, bool crossbuck = false, bool separatePart = false, Refusal refusal = null) {
-            MarkerLocation = markerLocation;
-            PadLength = padLength;
-            OriginalPadMarkerId = originalPadMarkerId;
-            MarkerType = markerType;
-            MarkerLocationStatus = markerLocationStatus;
-            MarkerSegmentLength = markerSegmentLength;
-            ConnectionReferences = Array.AsReadOnly((connectionReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
-            DependencyReferences = Array.AsReadOnly((dependencyReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
-            HierarchyDependencies = Array.AsReadOnly((hierarchyDependencies ?? Enumerable.Empty<HierarchyReference>()).ToArray());
-            RuntimeReferences = Array.AsReadOnly((runtimeReferences ?? Enumerable.Empty<HierarchyReference>()).ToArray());
-            this.coverageReferences = Array.AsReadOnly((coverageReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
-            MarkerIdNote = markerIdNote;
-            DuplicateMarkerId = duplicateMarkerId;
-            MarkerIdStatus = duplicateMarkerId ? ReferenceStatus.Ambiguous : markerIdStatus;
-            this.markerId = markerId;
-            GamePosition = gamePosition == null ? null : Array.AsReadOnly(gamePosition.ToArray());
-            Enabled = enabled ?? active; HolderPath = holderPath; Storage = storage; GroupPath = groupPath; Category = category; Subcategory = subcategory; Bridge = bridge;
-            HoldsTrackMarkers = holdsTrackMarkers;
-            PatcherOwnedSpan = patcherOwnedSpan;
-            Crossbuck = crossbuck;
-            SeparatePart = separatePart;
-            Information = Array.AsReadOnly((information ?? Array.Empty<string>()).ToArray());
-            InspectionOnly = inspectionOnly;
-            var noted = (notes ?? Array.Empty<string>()).ToArray();
+        public SceneObservation(
+            object handle,
+            TargetIdentity identity,
+            string family,
+            bool active,
+            IEnumerable<double> position,
+            IEnumerable<double> rotation,
+            IEnumerable<string> bindings,
+            IEnumerable<string> dependencies,
+            IEnumerable<string> problems,
+            string operations,
+            SceneObservationDetails details = null) {
+            var d = details ?? new SceneObservationDetails();
+            MarkerLocation = d.MarkerLocation;
+            PadLength = d.PadLength;
+            OriginalPadMarkerId = d.OriginalPadMarkerId;
+            MarkerType = d.MarkerType;
+            MarkerLocationStatus = d.MarkerLocationStatus;
+            MarkerSegmentLength = d.MarkerSegmentLength;
+            ConnectionReferences = Array.AsReadOnly((d.ConnectionReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            DependencyReferences = Array.AsReadOnly((d.DependencyReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            HierarchyDependencies = Array.AsReadOnly((d.HierarchyDependencies ?? Enumerable.Empty<HierarchyReference>()).ToArray());
+            RuntimeReferences = Array.AsReadOnly((d.RuntimeReferences ?? Enumerable.Empty<HierarchyReference>()).ToArray());
+            coverageReferences = Array.AsReadOnly((d.CoverageReferences ?? Enumerable.Empty<ObservedReference>()).ToArray());
+            MarkerIdNote = d.MarkerIdNote;
+            DuplicateMarkerId = d.DuplicateMarkerId;
+            MarkerIdStatus = d.DuplicateMarkerId ? ReferenceStatus.Ambiguous : d.MarkerIdStatus;
+            markerId = d.MarkerId;
+            GamePosition = d.GamePosition == null ? null : Array.AsReadOnly(d.GamePosition.ToArray());
+            Enabled = d.Enabled ?? active;
+            HolderPath = d.HolderPath;
+            Storage = d.Storage;
+            GroupPath = d.GroupPath;
+            Category = d.Category;
+            Subcategory = d.Subcategory;
+            Bridge = d.Bridge;
+            HoldsTrackMarkers = d.HoldsTrackMarkers;
+            PatcherOwnedSpan = d.PatcherOwnedSpan;
+            Crossbuck = d.Crossbuck;
+            SeparatePart = d.SeparatePart;
+            Information = Array.AsReadOnly((d.Information ?? Array.Empty<string>()).ToArray());
+            InspectionOnly = d.InspectionOnly;
+            var noted = (d.Notes ?? Array.Empty<string>()).ToArray();
             var findings = problems.Select(text => new InspectionProblem(text))
-                .Concat((problemDetails ?? Enumerable.Empty<InspectionProblem>()).Where(problem => Enabled || problem.ReadsWhenDisabled)).ToArray();
-            if (inspectionOnly != null) {
+                .Concat((d.ProblemDetails ?? Enumerable.Empty<InspectionProblem>()).Where(problem => Enabled || problem.ReadsWhenDisabled)).ToArray();
+            if (d.InspectionOnly != null) {
                 noted = noted.Concat(findings.Select(problem => problem.Text)).ToArray();
                 findings = Array.Empty<InspectionProblem>();
             }
             Notes = Array.AsReadOnly(noted);
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
-            Identity = identity ?? throw new ArgumentNullException(nameof(identity)); Family = family; FamilyId = SceneFamilies.Parse(family); Active = active;
-            DisplayName = displayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
-            Position = Array.AsReadOnly(position.ToArray()); Rotation = Array.AsReadOnly(rotation.ToArray());
-            Bindings = Array.AsReadOnly(bindings.ToArray()); Dependencies = Array.AsReadOnly(dependencies.ToArray());
+            Identity = identity ?? throw new ArgumentNullException(nameof(identity));
+            Family = family;
+            FamilyId = SceneFamilies.Parse(family);
+            Active = active;
+            DisplayName = d.DisplayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
+            Position = Array.AsReadOnly(position.ToArray());
+            Rotation = Array.AsReadOnly(rotation.ToArray());
+            Bindings = Array.AsReadOnly(bindings.ToArray());
+            Dependencies = Array.AsReadOnly(dependencies.ToArray());
             ProblemDetails = Array.AsReadOnly(findings);
-            Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray()); Operations = operations; Refusal = refusal;
-            RuntimeState = Array.AsReadOnly((runtimeState ?? Array.Empty<string>()).ToArray());
+            Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray());
+            Operations = operations;
+            Refusal = d.Refusal;
+            RuntimeState = Array.AsReadOnly((d.RuntimeState ?? Array.Empty<string>()).ToArray());
         }
         // Floating origin stores positions in single precision, causing a few mm drift across tile shifts.
         public const double PositionTolerance = 0.02;

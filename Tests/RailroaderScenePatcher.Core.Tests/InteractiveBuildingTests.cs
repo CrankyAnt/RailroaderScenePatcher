@@ -112,8 +112,8 @@ static class InteractiveBuildingTests {
         // The Object tab passes the selected entry's bindings; the group's bindings do not change a part's text.
         SceneObservation Entry(string path, string groupPath, params string[] bindings) =>
             new SceneObservation(new object(), new TargetIdentity("s", path, SceneObjects.ComponentType, groupPath == null ? SceneObjects.Structure : ChildObjects.Structure),
-                groupPath == null ? SceneObjectRules.Family : SceneObjectRules.ChildFamily, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], new string[0], "edit", groupPath: groupPath,
-                category: groupPath == null ? SceneObjectCategories.RailroadServiceBuilding : null);
+                groupPath == null ? SceneObjectRules.Family : SceneObjectRules.ChildFamily, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], new string[0], "edit",
+                new SceneObservationDetails { GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.RailroadServiceBuilding : null });
         var root = Entry(SectionHouse, null, holder, CommandBand.TogglesBelowBinding(1));
         var shed = Entry(SectionHouse + "/Common Standard Tool House", SectionHouse);
         Assert(CommandBand.UseInGame(Entry(SectionHouse + "/TrainmanLantern", SectionHouse, lantern), root) == Use(true, lantern) && CommandBand.UseInGame(shed, root) == CommandBand.PartDecorative,

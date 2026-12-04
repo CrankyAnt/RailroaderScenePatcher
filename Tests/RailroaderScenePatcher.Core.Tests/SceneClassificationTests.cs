@@ -47,7 +47,7 @@ static class SceneClassificationTests {
             foreach (var name in new[] { "Loc: Crossing Bridge", "Renamed object" }) {
                 var row = new SceneObservation(new object(), new TargetIdentity("Map", "World/Objects/" + name, "UnityEngine.Transform"),
                     family, true, new double[3], new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
-                    "Placement", holderPath: family == SceneFamilies.TrackSpan ? "World/Objects/Holder" : null);
+                    "Placement", new SceneObservationDetails { HolderPath = family == SceneFamilies.TrackSpan ? "World/Objects/Holder" : null });
                 var found = SceneObjectRules.ClassOf(row, new Node(name).With(own));
                 Check(found.Category == category && found.Kind == kind, family + " named " + name + " -> " + category + " / " + kind + " (got " + found + ")");
             }

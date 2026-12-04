@@ -20,7 +20,7 @@ static class InspectionTests {
         string[] runtime = null, bool? enabled = null, string[] notes = null, string only = null, string displayName = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, comp), family, active,
             pos?.ToArray() ?? new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), deps ?? Array.Empty<string>(),
-            problems ?? Array.Empty<string>(), ops, runtime, enabled, notes, only, displayName);
+            problems ?? Array.Empty<string>(), ops, new SceneObservationDetails { RuntimeState = runtime, Enabled = enabled, Notes = notes, InspectionOnly = only, DisplayName = displayName });
     static SceneObservation Thing(object handle, string path, bool active = true) => Obs(handle, path, "Marker", "Generic track marker", active, null);
     static SceneObservation Changed(SceneObservation o) => Thing(o.Handle, o.Identity.Path, !o.Active);
     static bool Refused(Action action) { try { action(); return false; } catch (InvalidOperationException) { return true; } }
@@ -176,7 +176,7 @@ static class InspectionTests {
     static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad", double? length = null) =>
         new SceneObservation(handle, new TargetIdentity("BushnellWhittier-MapManager", path, "Track.TrackMarker", CrossingPadScene.Structure),
             SceneFamilies.CrossingPad, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new[] { location },
-            Array.Empty<string>(), Array.Empty<string>(), "Bind", markerLocation: new TrackLocation(segment, "a", distance), markerSegmentLength: length);
+            Array.Empty<string>(), Array.Empty<string>(), "Bind", new SceneObservationDetails { MarkerLocation = new TrackLocation(segment, "a", distance), MarkerSegmentLength = length });
 
     static void FreshnessConfirmsAChangedPadBinding() {
         var handle = new object();

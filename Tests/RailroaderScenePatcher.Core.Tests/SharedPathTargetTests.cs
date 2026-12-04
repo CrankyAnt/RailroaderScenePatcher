@@ -207,7 +207,7 @@ static class SharedPathTargetTests {
     }
     static SceneObservation Marker(string path, double x, double z, double[] game = null, string markerId = null) =>
         new SceneObservation(new object(), new TargetIdentity("s", path, TargetKeys.MarkerComponent, TrackMarkerScene.Structure) { MarkerId = markerId }, "Generic track marker", true, new[] { x, 600, z }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], new string[0], "Placement", gamePosition: game ?? new[] { x, z });
+            new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { GamePosition = game ?? new[] { x, z } });
     static void OutlinerNumbersObjectsThatShareAPath() {
         var listing = new FakeInspectionScene();
         // The Alarka end sign moved by this mod far north: its number stays where the game placed it.

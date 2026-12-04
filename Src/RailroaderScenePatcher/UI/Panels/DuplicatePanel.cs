@@ -80,8 +80,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (node?.Identity == null || !(node.Member?.Handle is GameObject member) || member == null || member.transform.parent == null) return null;
             var crossing = member.transform.parent.gameObject;
             var at = NativeInventory.MapPosition(crossing.transform); var turn = crossing.transform.rotation;
-            return new SceneObservation(crossing, node.Identity, CrossingObjectScene.Family, crossing.activeInHierarchy, new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w },
-                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null, displayName: node.Label);
+            return new SceneObservation(
+                crossing, node.Identity, CrossingObjectScene.Family, crossing.activeInHierarchy,
+                new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w },
+                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null,
+                new SceneObservationDetails { DisplayName = node.Label });
         }
 
         internal SpatialCandidate CrossingNodeFrame() {

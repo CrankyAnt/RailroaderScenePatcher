@@ -402,7 +402,7 @@ static class ExistingEquipmentTests {
 
     static SceneObservation Entry(string path, string component, string family, string operations = "x", string inspectionOnly = null, string holder = null, string displayName = null, string structure = null, Refusal refusal = null) =>
         new SceneObservation(new object(), new TargetIdentity(SceneName, path, component, structure), family, true, new double[] { 1, 2, 3 }, Identity, new string[0], new string[0], new string[0], operations,
-            inspectionOnly: inspectionOnly, displayName: displayName, holderPath: holder, refusal: refusal);
+            new SceneObservationDetails { InspectionOnly = inspectionOnly, DisplayName = displayName, HolderPath = holder, Refusal = refusal });
 
     static void DetectionSpansNameTheirController() {
         var controller = Entry(Crossing, CrossingCoverageScene.ComponentType, "Grade crossing controller", structure: CrossingCoverageScene.Structure);
@@ -429,7 +429,8 @@ static class ExistingEquipmentTests {
 
     static void TrackBindingWithoutBindingShowsItsReason() {
         SceneObservation Row(string path, string family, string holder = null, string operations = "x", params string[] bindings) =>
-            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, bindings, new string[0], new string[0], operations, holderPath: holder);
+            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, bindings, new string[0], new string[0], operations,
+                new SceneObservationDetails { HolderPath = holder });
         var span = Row(Crossing + "/Track 1 East", "Track span", Crossing, "x", "Span ID: Pcyi", "Lower segment: S8rj", "Upper segment: Sx88");
         var looseSpan = Row("World/Loose Span", "Track span");
         var controller = Row(Crossing, "Grade crossing controller");

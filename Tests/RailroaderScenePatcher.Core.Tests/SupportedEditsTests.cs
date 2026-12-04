@@ -16,8 +16,9 @@ static class SupportedEditsTests {
         string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active,
             new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), dependencies ?? Array.Empty<string>(),
-            Array.Empty<string>(), only ?? operations, inspectionOnly: only, groupPath: groupPath, holderPath: holderPath,
-            bridge: bridge, connectionReferences: references, refusal: refusal);
+            Array.Empty<string>(), only ?? operations, new SceneObservationDetails {
+                InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal
+            });
 
     static string Signature(SceneObservation entry, SupportedEdits.Live live = null) {
         var edits = SupportedEdits.Of(entry, live);
@@ -272,5 +273,5 @@ static class SupportedEditsTests {
 static class EditEntries {
     public static SceneObservation Of(string family, string structure, string operations, BridgeKind bridge = BridgeKind.None, Refusal refusal = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", "World/Edit", "UnityEngine.Transform", structure), family, true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], new string[0], operations, bridge: bridge, refusal: refusal);
+            new string[0], new string[0], new string[0], operations, new SceneObservationDetails { Bridge = bridge, Refusal = refusal });
 }

@@ -482,20 +482,55 @@ namespace RailroaderScenePatcher.Session {
                 }
             });
             if (modFamily != null) modFamily.ObserveAfterSharedPath(go, structure, Read, details);
-            return new SceneObservation(go, keyed ?? new TargetIdentity(go.scene.name, SceneHierarchy.PathOf(go.transform), TypeName(c), structure, padMarkerId), family,
-                active, coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(), new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
-                bindings, dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal), Array.Empty<string>(), operations, runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal), enabled, notes, only, displayName: displayName, groupPath: groupPath,
-                category: details?.Category, subcategory: details?.Subcategory, bridge: details?.Bridge ?? BridgeKind.None,
-                holderPath: details?.HolderPath, storage: details?.StorageName, information: information, gamePosition: gamePosition, markerLocation: markerLocation,
-                markerId: markerId, markerType: markerType, markerLocationStatus: markerStatus, connectionReferences: connectionReferences, dependencyReferences: dependencyReferences,
-                duplicateMarkerId: markerHolders?.Duplicate == true,
-                hierarchyDependencies: OrderedReferences(hierarchyDependencies), runtimeReferences: OrderedReferences(runtimeReferences),
-                coverageReferences: CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds), markerIdNote: markerIdNote,
-                markerIdStatus: markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
-                problemDetails: problems, markerSegmentLength: markerSegmentLength, padLength: details?.PadLength,
-                originalPadMarkerId: details?.OriginalPadMarkerId,
-                holdsTrackMarkers: details?.HoldsTrackMarkers == true, patcherOwnedSpan: details?.PatcherOwnedSpan == true, crossbuck: details?.Crossbuck == true,
-                separatePart: separatePart, refusal: observationRefusal);
+            var observationIdentity = keyed ?? new TargetIdentity(
+                go.scene.name, SceneHierarchy.PathOf(go.transform), TypeName(c), structure, padMarkerId);
+            return new SceneObservation(
+                go,
+                observationIdentity,
+                family,
+                active,
+                coordinatesAvailable ? new double[] { position.x, position.y, position.z } : Array.Empty<double>(),
+                new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
+                bindings,
+                dependencies.Distinct().OrderBy(x => x, StringComparer.Ordinal),
+                Array.Empty<string>(),
+                operations,
+                new SceneObservationDetails {
+                    RuntimeState = runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal),
+                    Enabled = enabled,
+                    Notes = notes,
+                    InspectionOnly = only,
+                    DisplayName = displayName,
+                    GroupPath = groupPath,
+                    Category = details?.Category,
+                    Subcategory = details?.Subcategory,
+                    Bridge = details?.Bridge ?? BridgeKind.None,
+                    HolderPath = details?.HolderPath,
+                    Storage = details?.StorageName,
+                    Information = information,
+                    GamePosition = gamePosition,
+                    MarkerLocation = markerLocation,
+                    MarkerId = markerId,
+                    MarkerType = markerType,
+                    MarkerLocationStatus = markerStatus,
+                    ConnectionReferences = connectionReferences,
+                    DependencyReferences = dependencyReferences,
+                    DuplicateMarkerId = markerHolders?.Duplicate == true,
+                    HierarchyDependencies = OrderedReferences(hierarchyDependencies),
+                    RuntimeReferences = OrderedReferences(runtimeReferences),
+                    CoverageReferences = CoverageReferences(detection.SelectMany(circuit => circuit.Item3), segmentIds),
+                    MarkerIdNote = markerIdNote,
+                    MarkerIdStatus = markerHolders == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
+                    ProblemDetails = problems,
+                    MarkerSegmentLength = markerSegmentLength,
+                    PadLength = details?.PadLength,
+                    OriginalPadMarkerId = details?.OriginalPadMarkerId,
+                    HoldsTrackMarkers = details?.HoldsTrackMarkers == true,
+                    PatcherOwnedSpan = details?.PatcherOwnedSpan == true,
+                    Crossbuck = details?.Crossbuck == true,
+                    SeparatePart = separatePart,
+                    Refusal = observationRefusal
+                });
         }
         static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan> spans, ISet<string> segmentIds) {
             var read = spans.Where(span => span != null).ToArray();

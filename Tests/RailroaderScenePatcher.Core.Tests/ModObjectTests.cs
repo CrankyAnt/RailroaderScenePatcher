@@ -589,7 +589,7 @@ static class ModObjectTests {
                 var path = ModObjects.Path(crossing + "/Signal 1", "author/pack", key);
                 var identity = new TargetIdentity(masts[0].Identity.Scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
                 var copy = new SceneObservation(path, identity, SceneFamilies.CrossingMast, true, new[] { x, 529, 5371 }, Upright,
-                    Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", holderPath: crossing);
+                    Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails { HolderPath = crossing });
                 facts[copy] = facts[masts[0]];
                 return copy;
             }

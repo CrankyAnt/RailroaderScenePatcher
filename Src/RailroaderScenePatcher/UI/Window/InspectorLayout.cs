@@ -576,9 +576,11 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.Section(builder, "Replacement targets");
                 ReplacementRow(builder);
                 ui.Section(builder, pad ? "Crossing pad binding" : "Track binding");
+                var locationTip = pad
+                    ? "This is where the pad's marker is registered on the track. Set a location to rebuild the pad there. The pad object stays in place. Enter a or b in End and a value in Distance. The distance counts in meters from that end along the segment. The patcher stores the same location from End a even if you enter End b. Drag the gizmo to move the pad along the segment."
+                    : "The track location this marker is registered at. A binding edit does not move the object. End is a or b.";
                 ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, host.BindingFields, 0, block,
-                    pad ? "This is where the pad's marker is registered on the track. Set a location to rebuild the pad there. The pad object stays in place. Enter a or b in End and a value in Distance. The distance counts in meters from that end along the segment. The patcher stores the same location from End a even if you enter End b. Drag the gizmo to move the pad along the segment." : "The track location this marker is registered at. A binding edit does not move the object. End is a or b.",
-                    column => column == 2, pad ? SegmentLengthLabel : (Action<UIPanelBuilder>)null);
+                    locationTip, column => column == 2, pad ? SegmentLengthLabel : (Action<UIPanelBuilder>)null);
                 if (pad) host.PadBinding.SetPadEndNote(ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(host.PadBinding.PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true));
                 if (pad && host.PadBinding.Shown) ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(CommandBand.PadGizmoState(false)) + "</style>", null, null);
                 ui.DrawBindingProposal(builder, host.BindingFields, block);
@@ -768,16 +770,36 @@ namespace RailroaderScenePatcher.UI.Window {
             else if (primary == EditFeedback.PrimaryMessage.WorldChoice) {
                 var candidate = host.Selection.Find(pending.Candidate);
                 source = "World choice";
-                var purpose = host.CrossingConnections.ChoosingRole.HasValue ? pending.Purpose : host.ChoosingSnap ? "Choose the snap target" : pending.Kind == SelectionKind.SceneObject ? "Choose an object" : pending.Kind == SelectionKind.TrackSegment ? "Choose a track" : "Choose an endpoint";
-                state = (pending.ListOpen ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ") + ScenePatcherUi.Literal(pending.OfferListInstruction) : ScenePatcherUi.Literal(purpose + " in the world.")) +
-                    (pending.InspectOnly ? "" : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.")) +
-                    (pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? "" : " " + (PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem))) +
-                    (host.InputBlocker.WorldInputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.InputBlocker.WorldInputProblem)) +
-                    (host.SelectionProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem)) +
-                    (candidate == null ? "" : "\n" + ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(CommandBand.ChoiceLine(pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate", pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity))) + ScenePatcherUi.Literal(host.ChoosingSnap ? host.Guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object." : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.")) +
-                    (candidate == null || !candidateDetails ? "" :
-                        (candidate.Observation == null ? "" : "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation) + (candidate.Observation.Active ? "" : " (inactive)"))) +
-                        (String.IsNullOrEmpty(candidate.Details) ? "" : "\n" + ScenePatcherUi.Literal(candidate.Details)));
+                var purpose = host.CrossingConnections.ChoosingRole.HasValue ? pending.Purpose
+                    : host.ChoosingSnap ? "Choose the snap target"
+                    : pending.Kind == SelectionKind.SceneObject ? "Choose an object"
+                    : pending.Kind == SelectionKind.TrackSegment ? "Choose a track"
+                    : "Choose an endpoint";
+                var intro = pending.ListOpen
+                    ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ") + ScenePatcherUi.Literal(pending.OfferListInstruction)
+                    : ScenePatcherUi.Literal(purpose + " in the world.");
+                var paused = pending.InspectOnly ? "" : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.");
+                var problem = pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? ""
+                    : " " + (PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem));
+                var blocker = host.InputBlocker.WorldInputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.InputBlocker.WorldInputProblem);
+                var selectionError = host.SelectionProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem);
+                var candidateLine = "";
+                if (candidate != null) {
+                    var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
+                    var choice = CommandBand.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
+                    var action = host.ChoosingSnap
+                        ? (host.Guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object.")
+                        : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.";
+                    candidateLine = "\n" + ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(choice)) + ScenePatcherUi.Literal(action);
+                }
+                var details = "";
+                if (candidate != null && candidateDetails) {
+                    if (candidate.Observation != null)
+                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation) + (candidate.Observation.Active ? "" : " (inactive)"));
+                    if (!String.IsNullOrEmpty(candidate.Details))
+                        details += "\n" + ScenePatcherUi.Literal(candidate.Details);
+                }
+                state = intro + paused + problem + blocker + selectionError + candidateLine + details;
             } else if (host.Guided.Enabled && !String.IsNullOrEmpty(host.Guided.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(host.Guided.Recovery); }
             else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(session)); }
             else if (host.SelectionProblem != null) { source = host.SelectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem); }
@@ -844,7 +866,11 @@ namespace RailroaderScenePatcher.UI.Window {
             var unchanged = ModificationBlock() ?? (IsChanged(inspected) ? null : "This mod does not change this object.") ?? host.SeveralModificationsText;
             var modObject = false;
             try { modObject = identity != null && host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
-            return ScenePatcherUi.Slot(CommandBand.RemoveModification, modObject ? DuplicateState.RemoveTip : inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted." : "Remove this mod's modification. The object returns to its underlying state.", unchanged,
+            var removeTip = modObject ? DuplicateState.RemoveTip
+                : inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure
+                    ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted."
+                    : "Remove this mod's modification. The object returns to its underlying state.";
+            return ScenePatcherUi.Slot(CommandBand.RemoveModification, removeTip, unchanged,
                 () => host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(identity, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, host.Selected),
                     (choice, validateReview) => host.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
                         validateReview?.Invoke();
@@ -1089,7 +1115,16 @@ namespace RailroaderScenePatcher.UI.Window {
                 host.EmptyFileCleanup.Draw(builder, session);
                 if (host.ReloadRequirement != null) ui.PlainLabel(builder, "Reload required: " + host.ReloadRequirement);
                 DrawReloadButton(builder);
-                if (session.LastSave != null && session.LastSave.Error != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, "Last Save failed: " + session.LastSave.Error + " Completed: " + (session.LastSave.Completed.Count == 0 ? "none" : String.Join(", ", session.LastSave.Completed.Select(PatchEditingSession.DisplayItem))) + ". Outstanding: " + String.Join(", ", session.LastSave.Outstanding.Select(PatchEditingSession.DisplayItem)) + ". Edits remain in memory; correct the cause and Save again."));
+                if (session.LastSave != null && session.LastSave.Error != null) {
+                    var completed = session.LastSave.Completed.Count == 0
+                        ? "none"
+                        : String.Join(", ", session.LastSave.Completed.Select(PatchEditingSession.DisplayItem));
+                    var outstanding = String.Join(", ", session.LastSave.Outstanding.Select(PatchEditingSession.DisplayItem));
+                    builder.AddLabel(ScenePatcherUi.Tint(
+                        ScenePatcherUi.Red,
+                        "Last Save failed: " + session.LastSave.Error + " Completed: " + completed
+                            + ". Outstanding: " + outstanding + ". Edits remain in memory; correct the cause and Save again."));
+                }
                 if (session.IncompleteOperation != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, "Incomplete operation: " + session.IncompleteOperation));
                 if (host.Attachment.Fault.Text != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, host.Attachment.Fault.Text));
             }

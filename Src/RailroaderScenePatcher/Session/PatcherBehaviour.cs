@@ -650,27 +650,18 @@ namespace RailroaderScenePatcher.Session {
             if (!filled && attachment != null && inventory != null && presentation != null && presentation.IsOpen && inventory.Entries.Count == 0 && refreshFrame == 0) {
                 filled = true; fullRefresh = true; refreshFrame = Time.frameCount + 30;
             }
-            var escapable = Requests.Busy || !(presentation != null && presentation.FieldFocused) && (selection?.Pending != null || gizmo?.Active == true || PadBinding.Dragging || Time.frameCount <= gizmoEnded + 1 || EscapeGizmo() || EscapeSnap() || Duplicate.Placing);
+            var fieldFocused = presentation != null && presentation.FieldFocused;
+            var escapable = Requests.Busy || !fieldFocused && (selection?.Pending != null
+                || gizmo?.Active == true || PadBinding.Dragging || Time.frameCount <= gizmoEnded + 1
+                || EscapeGizmo() || EscapeSnap() || Duplicate.Placing);
             if (escapable != escapeHeld) try {
-                if (escapable) global::UI.GameInput.RegisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient, () => {
-                    if (Requests.Busy) { CancelRequest("you cancelled before the edit ran"); return true; }
-                    if (Duplicate.ReleasePlacing()) { presentation?.RequestRefresh(); return true; }
-                    var escape = CommandBand.Escape(presentation != null && presentation.FieldFocused, selection?.Pending?.ListOpen == true, selection?.Pending != null, gizmo?.Active == true || PadBinding.Dragging, EscapeGizmo(), EscapeSnap());
-                    if (CommandBand.HandleEscapeChoice(escape, () => selection.Pending.CloseList(), CancelSelection)) {
-                        selectionProblem = null; presentation?.RequestRefresh(); return true;
-                    }
-                    switch (escape) {
-                        case CommandBand.EscapeStep.CancelDrag: if (PadBinding.Dragging) PadBinding.CancelDrag(); else gizmo.Cancel(); presentation?.RequestRefresh(); return true;
-                        case CommandBand.EscapeStep.CancelGizmo:
-                            if (Requests.Place == GizmoPlace) CancelRequest("you cancelled the gizmo before the action could run");
-                            CancelGizmo(); presentation?.RequestRefresh(); return true;
-                        case CommandBand.EscapeStep.CancelSnap: DiscardSnap(); presentation?.RequestRefresh(); return true;
-                    }
-                    return Time.frameCount <= gizmoEnded + 1;
-                });
-                else global::UI.GameInput.UnregisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient);
+                if (escapable) UiAccess.RegisterTransientEscapeHandler(HandleEscape);
+                else UiAccess.UnregisterTransientEscapeHandler();
                 escapeHeld = escapable;
-            } catch (Exception e) { escapeHeld = escapable; PatcherLog.Debug("Escape handling for the world choice and the gizmo is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) {
+                escapeHeld = escapable;
+                PatcherLog.Debug("Escape handling for the world choice and the gizmo is unavailable: " + PatcherLog.Reason(e, useBaseException: true));
+            }
             try { Attach(); } catch (Exception e) { editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
             if (fileCheckAfterFocus && applicationFocused && attachment != null) { fileCheckAfterFocus = false; CheckFileVersion(); }
             if (attachment != null && Time.unscaledTime >= nextFileVersionCheck) { nextFileVersionCheck = Time.unscaledTime + 2f; CheckFileVersion(); }
@@ -856,8 +847,44 @@ namespace RailroaderScenePatcher.Session {
             Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
             replayed.Clear(); moved.Clear();
             inventory?.CancelFreshnessCheck();
-            if (escapeHeld) { try { global::UI.GameInput.UnregisterEscapeHandler(global::UI.GameInput.EscapeHandler.Transient); } catch { } escapeHeld = false; }
+            if (escapeHeld) {
+                try { UiAccess.UnregisterTransientEscapeHandler(); } catch { }
+                escapeHeld = false;
+            }
             rows?.Abandon();
+        }
+
+        bool HandleEscape() {
+            if (Requests.Busy) { CancelRequest("you cancelled before the edit ran"); return true; }
+            if (Duplicate.ReleasePlacing()) { presentation?.RequestRefresh(); return true; }
+            var escape = CommandBand.Escape(
+                presentation != null && presentation.FieldFocused,
+                selection?.Pending?.ListOpen == true,
+                selection?.Pending != null,
+                gizmo?.Active == true || PadBinding.Dragging,
+                EscapeGizmo(),
+                EscapeSnap());
+            if (CommandBand.HandleEscapeChoice(escape, () => selection.Pending.CloseList(), CancelSelection)) {
+                selectionProblem = null;
+                presentation?.RequestRefresh();
+                return true;
+            }
+            switch (escape) {
+                case CommandBand.EscapeStep.CancelDrag:
+                    if (PadBinding.Dragging) PadBinding.CancelDrag(); else gizmo.Cancel();
+                    presentation?.RequestRefresh();
+                    return true;
+                case CommandBand.EscapeStep.CancelGizmo:
+                    if (Requests.Place == GizmoPlace) CancelRequest("you cancelled the gizmo before the action could run");
+                    CancelGizmo();
+                    presentation?.RequestRefresh();
+                    return true;
+                case CommandBand.EscapeStep.CancelSnap:
+                    DiscardSnap();
+                    presentation?.RequestRefresh();
+                    return true;
+            }
+            return Time.frameCount <= gizmoEnded + 1;
         }
 
         internal void Release() { if (released) return; released = true; ReleaseParts(); }

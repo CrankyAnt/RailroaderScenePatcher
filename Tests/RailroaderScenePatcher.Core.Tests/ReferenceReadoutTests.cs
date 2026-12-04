@@ -15,8 +15,10 @@ static class ReferenceReadoutTests {
         IEnumerable<ObservedReference> conns = null, IEnumerable<ObservedReference> deps = null, IEnumerable<InspectionProblem> problems = null) =>
         new SceneObservation(new object(), new TargetIdentity("Map", path, comp, structure), family, enabled,
             Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
-            "Track binding", inspectionOnly: only, markerId: markerId, markerLocation: loc, duplicateMarkerId: dup,
-            connectionReferences: conns, dependencyReferences: deps, problemDetails: problems);
+            "Track binding", new SceneObservationDetails {
+                InspectionOnly = only, MarkerId = markerId, MarkerLocation = loc, DuplicateMarkerId = dup,
+                ConnectionReferences = conns, DependencyReferences = deps, ProblemDetails = problems
+            });
 
     internal static void Run() {
         var binding = new TrackLocation("Sfgr", "a", 65.229);
@@ -57,8 +59,10 @@ static class ReferenceReadoutTests {
             var rows = ObservedReference.MarkerRegistrations(new[] { reg }, ids).ToArray();
             return new SceneObservation(new object(), new TargetIdentity(scene, "World/Large Scenery/Bryson/Bryson Signs/Yard Limit", "Track.TrackMarker"),
                 "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
-                "Track binding", markerId: "Mg6m", markerLocation: stored, duplicateMarkerId: true, connectionReferences: rows,
-                dependencyReferences: new[] { ObservedReference.StoredMarkerBinding(stored, ids) }.Concat(rows));
+                "Track binding", new SceneObservationDetails {
+                    MarkerId = "Mg6m", MarkerLocation = stored, DuplicateMarkerId = true, ConnectionReferences = rows,
+                    DependencyReferences = new[] { ObservedReference.StoredMarkerBinding(stored, ids) }.Concat(rows)
+                });
         }
         var yard = Scan(graph);
         Check(yard.DependencyReferences[0].Status == ReferenceStatus.Missing && yard.DependencyReferences[1].Status == ReferenceStatus.Observed
