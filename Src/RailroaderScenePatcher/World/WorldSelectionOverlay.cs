@@ -14,13 +14,14 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World.Overlay;
 using Scenery;
 using UnityEngine.Rendering;
 using UnityEngine;
 using MarkingPoint = RailroaderScenePatcher.Core.Scene.ScreenPoint;
 
 namespace RailroaderScenePatcher.World {
-    // Shares projected screen shapes between Repaint and Pick, including labels and track ribbons.
+    // Shares projected screen shapes between the overlay canvas and Pick, including labels and track ribbons.
     internal sealed class WorldSelectionOverlay {
         const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
         const float TrackMinimumRadius = 10f;
@@ -53,7 +54,6 @@ namespace RailroaderScenePatcher.World {
         readonly GUIContent measureContent = new GUIContent();
         readonly Dictionary<(string, float), string> fittedChoiceLabels = new Dictionary<(string, float), string>();
         float trackRadius;
-        Material trackMaterial;
         // Cached per renderer because its components, shadow mode, and LOD never change at runtime.
         readonly Dictionary<Renderer, ObjectMarkingBoxKind> kinds = new Dictionary<Renderer, ObjectMarkingBoxKind>();
 
@@ -307,8 +307,6 @@ namespace RailroaderScenePatcher.World {
             frameChecks.Clear(); writtenCameraLine = null;
             keptBoxes.Clear();
             rendererBoxes?.Clear();
-            if (trackMaterial != null) UnityEngine.Object.Destroy(trackMaterial);
-            trackMaterial = null;
             ClearInteraction();
             kinds.Clear();
             grounds.Clear();
@@ -321,6 +319,7 @@ namespace RailroaderScenePatcher.World {
         internal void ClearInteraction() {
             inspectedMark = null;
             labels.Clear();
+            listedRows = null;
             ResetChoiceList();
         }
 
@@ -699,9 +698,10 @@ namespace RailroaderScenePatcher.World {
         }
         static void Unmark(Shape shape) { shape.Text = null; shape.Label = default; shape.Listed = false; shape.Strong = false; shape.Detailed = false; }
         internal void Draw(SpatialCandidate[] candidates, PendingSelection pending, SpatialCandidate source, bool hasSource, SpatialCandidate confirmed, SpatialCandidate followed,
-            IReadOnlyList<SpatialCandidate> bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, Texture2D backing, SpatialCandidate trackPoint = null,
+            IReadOnlyList<SpatialCandidate> bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, OverlayCanvas canvas, SpatialCandidate trackPoint = null,
             SpatialCandidate entered = null, IReadOnlyList<SpatialCandidate> ends = null, CoverageRoutes routes = null, bool quietBound = false) {
             covered = uiBounds;
+            surface = canvas;
             inspectedMark = source;
             budget.Begin();
             Prune();
@@ -710,21 +710,8 @@ namespace RailroaderScenePatcher.World {
             FillViewKey(camera, origin, snapshot?.Count ?? -1);
             BeginObservation(pending, source, camera, candidates);
             try {
-            if (textStyle == null) {
-                // Unconstrained style avoids skin single-line height/offset clamps on wrapped labels.
-                textStyle = new GUIStyle {
-                    font = CachedNativeFont() ?? GUI.skin.label.font,
-                    fontSize = 16, wordWrap = true, richText = false,
-                    fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
-                    clipping = TextClipping.Clip,
-                    padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
-                };
-                textStyle.normal.textColor = new Color(.8156863f, .7950737f, .746353f, 1f);
-                choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
-                ellipsis = textStyle.font != null && !textStyle.font.HasCharacter('…') ? "..." : "…";
-            }
             var shapes = new List<Shape>();
-            // Match world-click screen coordinates regardless of the active IMGUI event.
+            // Match world-click screen coordinates.
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
             var overUi = covered.Any(r => r.Contains(pointer));
@@ -847,29 +834,60 @@ namespace RailroaderScenePatcher.World {
                 shape.Label = PlaceLabel(shape, shapes, uiBounds, zones);
                 if (shape.Label.width > 0) labels.Add(shape);
             }
+            DrawTracks(shapes, canvas.Layer(OverlayLayerId.Ribbons), routes, origin);
+            DrawOutlines(shapes, canvas.Layer(OverlayLayerId.Frames));
+            var markers = canvas.Layer(OverlayLayerId.Markers);
+            markers.Show();
+            markers.Shapes.Clear();
+            for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (CommandBand.DrawRank(shape.Detailed, shape.Strong) == rank) DrawShape(shape, markers.Shapes);
+            markers.Shapes.Apply();
+            var labelLayer = canvas.Layer(OverlayLayerId.Labels);
+            if (!ReferenceEquals(labelViewsOn, canvas)) { labelViewsOn = canvas; labelViews = labelLayer.Pool((host, parent) => new OverlayLabel(host, parent)); }
+            labelLayer.Show();
+            labelViews.Begin();
+            foreach (var label in labels) labelViews.Next().Set(label.Label, label.Color, label.Text);
+            labelViews.End();
+            // The choice list still paints in IMGUI, over the canvas and inside the world left visible by native UI.
+            if (listed.Length == 0 || zones.Count == 0) { listedRows = null; ResetChoiceList(); }
+            else { listedRows = listed; listedZones = zones; listedFrame = Time.frameCount; }
+            } finally { observing = false; }
+        }
+
+        OverlayCanvas surface, labelViewsOn;
+        OverlayPool<OverlayLabel> labelViews;
+        Shape[] listedRows;
+        List<Rect> listedZones;
+        int listedFrame = -1;
+        internal static void Hide(OverlayCanvas canvas) {
+            foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.Markers, OverlayLayerId.Labels }) canvas.Layer(id).Hide();
+        }
+
+        // Paints the choice list that Draw laid out this frame. Call during IMGUI Repaint.
+        internal void DrawChoiceList(Texture2D backing) {
+            if (listedRows == null || listedFrame != Time.frameCount) return;
+            if (textStyle == null) {
+                // Unconstrained style avoids skin single-line height/offset clamps on wrapped labels.
+                textStyle = new GUIStyle {
+                    font = CachedNativeFont() ?? GUI.skin.label.font,
+                    fontSize = 16, wordWrap = true, richText = false,
+                    fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
+                    clipping = TextClipping.Clip,
+                    padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
+                };
+                textStyle.normal.textColor = new Color(.8156863f, .7950737f, .746353f, 1f);
+                choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
+                ellipsis = textStyle.font != null && !textStyle.font.HasCharacter('…') ? "..." : "…";
+            }
+            var mouse = Input.mousePosition;
             var oldColor = GUI.color;
             var oldContent = GUI.contentColor;
             try {
                 GUI.contentColor = Color.white;
-                DrawTracks(shapes, zones, routes, origin);
-                DrawOutlines(shapes, zones);
-                var ordered = new List<Shape>(shapes.Count);
-                for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (CommandBand.DrawRank(shape.Detailed, shape.Strong) == rank) ordered.Add(shape);
-                foreach (var zone in zones) {
-                    // Repaint-only clipping must not allocate control IDs before the scrollbar.
-                    GUI.BeginClip(zone);
-                    try {
-                        foreach (var shape in ordered) if (shape.Marker.width > 0 && zone.Overlaps(MarkerReach(shape))) DrawShape(shape, zone.position);
-                        foreach (var label in labels) if (zone.Overlaps(label.Label)) DrawStripedLabel(Offset(label.Label, zone.position), backing, label.Color, label.Text, textStyle);
-                    } finally { GUI.EndClip(); }
-                }
-                if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
-                else DrawChoiceList(listed, zones, pointer, backing);
+                DrawChoiceList(listedRows, listedZones, new Vector2(mouse.x, Screen.height - mouse.y), backing);
             } finally { GUI.color = oldColor; GUI.contentColor = oldContent; }
-            } finally { observing = false; }
         }
 
-        // One-time IMGUI TextCore initialization on Map Editor entry so first hover or choice list never stalls.
+        // One-time IMGUI TextCore initialization on Map Editor entry so the first choice list never stalls.
         internal static void WarmTextEngine() {
             if (textEngineWarmed) return;
             textEngineWarmed = true;
@@ -1311,7 +1329,6 @@ namespace RailroaderScenePatcher.World {
         static string Number(double value) => ShownNumber.Text(value);
         static string Vector(Vector3 v) => Number(v.x) + "/" + Number(v.y) + "/" + Number(v.z);
         static bool InFront(Camera camera, Vector3 point) => point.z >= camera.nearClipPlane && point.z <= camera.farClipPlane;
-        static Rect Offset(Rect rect, Vector2 origin) => new Rect(rect.position - origin, rect.size);
 
         static List<Rect> VisibleWorld(IReadOnlyList<Rect> exclusions) {
             var zones = new List<Rect> { new Rect(0, 0, Screen.width, Screen.height) };
@@ -1342,90 +1359,56 @@ namespace RailroaderScenePatcher.World {
         }
 
         static float LabelMaximumWidth => Mathf.Min(480, Screen.width);
-        Vector2 LabelSize(string text) {
-            var content = new GUIContent(text);
-            float width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(textStyle.CalcSize(content).x));
-            return new Vector2(width, Mathf.Ceil(textStyle.CalcHeight(content, width)));
-        }
+        Vector2 LabelSize(string text) => OverlayLabel.Size(surface, text, LabelMaximumWidth);
 
-        Material StrokeMaterial() {
-            if (trackMaterial == null) {
-                var shader = Shader.Find("Hidden/Internal-Colored");
-                if (shader == null || !shader.isSupported)
-                    throw new InvalidOperationException("World track marking shader unavailable");
-                trackMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-                trackMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                trackMaterial.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                trackMaterial.SetInt("_Cull", (int)CullMode.Off);
-                trackMaterial.SetInt("_ZWrite", 0);
-                trackMaterial.SetInt("_ZTest", (int)CompareFunction.Always);
-            }
-            return trackMaterial;
-        }
-        void DrawGlTriangles(List<Rect> zones, string passError, Action<ScreenRect[]> emit) {
-            var material = StrokeMaterial();
-            var visible = zones.Select(ToScreenRect).ToArray();
-            GL.PushMatrix();
-            try {
-                if (!material.SetPass(0)) throw new InvalidOperationException(passError);
-                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
-                GL.Begin(GL.TRIANGLES);
-                try { emit(visible); } finally { GL.End(); }
-            } finally { GL.PopMatrix(); GL.InvalidateState(); }
-        }
-        void DrawOutlines(List<Shape> shapes, List<Rect> zones) {
+        static ScreenRect[] WholeScreen() => new[] { ScreenRect.FromEdges(0, 0, Screen.width, Screen.height) };
+        void DrawOutlines(List<Shape> shapes, OverlayLayer layer) {
             var framed = shapes.Where(shape => shape.Detailed && shape.Outline != null && shape.Outline.Count >= 3 && shape.Outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X) && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)))
                 .OrderBy(shape => shape.Strong ? 1 : 0).ToArray();
-            if (zones.Count == 0 || framed.Length == 0) return;
-            DrawGlTriangles(zones, "World marking shader pass unavailable", visible => {
-                foreach (var shape in framed)
-                    DrawTriangles(WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(shape.Outline, shape.Strong ? 5 : 2), visible), shape.Color);
-            });
+            if (framed.Length == 0) return;
+            var visible = WholeScreen();
+            layer.Show();
+            layer.Shapes.Clear();
+            foreach (var shape in framed)
+                DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(shape.Outline, shape.Strong ? 5 : 2), visible), shape.Color);
+            layer.Shapes.Apply();
         }
 
-        void DrawTracks(List<Shape> shapes, List<Rect> zones, CoverageRoutes routes, Vector3 origin) {
-            if (zones.Count == 0 || (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0))) return;
-            IReadOnlyList<ScreenTriangle> routeTriangles = null;
-            DrawGlTriangles(zones, "World track marking shader pass unavailable", visible => {
-                if (routes != null)
-                    routeTriangles = WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
-                        WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
-                foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
-                    GL.Color(new Color(shape.Color.r, shape.Color.g, shape.Color.b, CommandBand.WorldFill));
-                    foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible))) {
-                        float left = (float)span.X, right = (float)span.Right, top = (float)span.Y, bottom = (float)span.Bottom;
-                        GL.Vertex3(left, top, 0); GL.Vertex3(right, top, 0); GL.Vertex3(right, bottom, 0);
-                        GL.Vertex3(left, top, 0); GL.Vertex3(right, bottom, 0); GL.Vertex3(left, bottom, 0);
-                    }
-                    DrawTriangles(WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
-                }
-                if (routeTriangles != null) DrawTriangles(routeTriangles, routes.Color);
-            });
+        void DrawTracks(List<Shape> shapes, OverlayLayer layer, CoverageRoutes routes, Vector3 origin) {
+            if (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0)) return;
+            var visible = WholeScreen();
+            var routeTriangles = routes == null ? null : WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
+                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
+            layer.Show();
+            layer.Shapes.Clear();
+            foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
+                var fill = new Color(shape.Color.r, shape.Color.g, shape.Color.b, CommandBand.WorldFill);
+                foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible)))
+                    layer.Shapes.Quad(ToUnityRect(span), fill);
+                DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
+            }
+            if (routeTriangles != null) DrawTriangles(layer.Shapes, routeTriangles, routes.Color);
+            layer.Shapes.Apply();
             if (routeTriangles != null) routes.LogDraw(routeTriangles.Count);
         }
 
-        static void DrawTriangles(IReadOnlyList<ScreenTriangle> triangles, Color color) {
-            GL.Color(color);
-            foreach (var triangle in triangles) {
-                GL.Vertex3((float)triangle.A.X, (float)triangle.A.Y, 0);
-                GL.Vertex3((float)triangle.B.X, (float)triangle.B.Y, 0);
-                GL.Vertex3((float)triangle.C.X, (float)triangle.C.Y, 0);
-            }
+        static void DrawTriangles(OverlayShapes mesh, IReadOnlyList<ScreenTriangle> triangles, Color color) {
+            foreach (var triangle in triangles)
+                mesh.Triangle(new Vector2((float)triangle.A.X, (float)triangle.A.Y), new Vector2((float)triangle.B.X, (float)triangle.B.Y),
+                    new Vector2((float)triangle.C.X, (float)triangle.C.Y), color);
         }
 
-        static Rect MarkerReach(Shape shape) => shape.Strong ? new Rect(shape.Marker.x - 6, shape.Marker.y - 6, shape.Marker.width + 12, shape.Marker.height + 12) : shape.Marker;
         const float MarkerEdge = 2f;
-        static void DrawShape(Shape shape, Vector2 origin) {
-            var marker = Offset(shape.Marker, origin);
+        static readonly Color MarkerDark = new Color(.08f, .08f, .08f, 1f);
+        static void DrawShape(Shape shape, OverlayShapes mesh) {
+            var marker = shape.Marker;
             if (marker.width == 0) return;
             if (shape.Strong) marker = new Rect(marker.x - 6, marker.y - 6, marker.width + 12, marker.height + 12);
-            GUI.color = shape.Strong ? Color.white : shape.Color;
-            GUI.DrawTexture(marker, Texture2D.whiteTexture);
-            GUI.color = shape.Strong ? shape.Color : new Color(.08f, .08f, .08f, 1f);
-            GUI.DrawTexture(new Rect(marker.x + MarkerEdge, marker.y + MarkerEdge, marker.width - 2 * MarkerEdge, marker.height - 2 * MarkerEdge), Texture2D.whiteTexture);
-            GUI.color = shape.Strong ? new Color(.08f, .08f, .08f, 1f) : shape.Color;
+            mesh.Quad(marker, shape.Strong ? Color.white : shape.Color);
+            mesh.Quad(new Rect(marker.x + MarkerEdge, marker.y + MarkerEdge, marker.width - 2 * MarkerEdge, marker.height - 2 * MarkerEdge), shape.Strong ? shape.Color : MarkerDark);
+            var symbol = shape.Strong ? MarkerDark : shape.Color;
             foreach (var bar in ObjectMarkingGeometry.MarkerSymbol(shape.Group))
-                GUI.DrawTexture(new Rect(marker.center.x + (float)bar.X, marker.center.y + (float)bar.Y, (float)bar.Width, (float)bar.Height), Texture2D.whiteTexture);
+                mesh.Quad(new Rect(marker.center.x + (float)bar.X, marker.center.y + (float)bar.Y, (float)bar.Width, (float)bar.Height), symbol);
         }
     }
 }

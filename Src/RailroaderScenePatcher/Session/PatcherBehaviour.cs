@@ -16,6 +16,7 @@ using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.UI.Outliner;
 using RailroaderScenePatcher.UI.Panels;
 using RailroaderScenePatcher.UI.Window;
+using RailroaderScenePatcher.World.Overlay;
 using RailroaderScenePatcher.World;
 using TMPro;
 using UnityEngine;
@@ -62,6 +63,8 @@ namespace RailroaderScenePatcher.Session {
         bool markerChecksFinished;
         TrackMarkerScene markerScene;
         InspectionInputBlocker inputBlocker;
+        OverlayCanvas worldOverlay;
+        bool marksFailed, choiceListFailed;
         SpatialSelection selection;
         SnapController snap;
         SnapRequest preparedSnap;
@@ -230,6 +233,10 @@ namespace RailroaderScenePatcher.Session {
                     } catch (Exception e) {
                         inputBlocker?.Release(); inputBlocker = null;
                         Report("inspection-input", "Scene inspection input setup failed: " + PatcherLog.Reason(e, useBaseException: true) + ". " + PatcherLog.ReportToAuthor);
+                    }
+                    try { worldOverlay = OverlayCanvas.Create(transform, DrawWorldOverlay); }
+                    catch (Exception e) {
+                        Report("world-overlay", "World marking setup failed: " + PatcherLog.Reason(e, useBaseException: true) + ". " + PatcherLog.ReportToAuthor);
                     }
                 }
                 capabilities.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
@@ -900,6 +907,7 @@ namespace RailroaderScenePatcher.Session {
         internal void Release() { if (released) return; released = true; ReleaseParts(); }
         void ReleaseParts() {
             if (worldLabelBacking != null) Destroy(worldLabelBacking); worldLabelBacking = null;
+            worldOverlay?.Release(); worldOverlay = null;
             presentation?.Dispose(); presentation = null; attachedMapEditor = null;
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
             capabilities?.Dispose();
@@ -923,20 +931,41 @@ namespace RailroaderScenePatcher.Session {
                     worldLabelBacking = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     worldLabelBacking.SetPixel(0, 0, new Color(.106f, .098f, .086f, 1)); worldLabelBacking.Apply();
                 }
-                var covered = presentation.WorldUiBounds();
                 if (mapIcon != null)
-                    WorldMapIcon.Draw(mapIcon, mapIcon.transform.position, covered);
-                selection.Draw(Selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                    WorldMapIcon.Draw(mapIcon, mapIcon.transform.position, presentation.WorldUiBounds());
+                selection.DrawChoiceList(worldLabelBacking);
                 selection.DrawChoiceScrollbar();
+                WorldMarkingDrawn(ref choiceListFailed, null);
+            } catch (Exception e) { WorldMarkingDrawn(ref choiceListFailed, e); }
+        }
+
+        // Fills the overlay canvas with this frame's markers, labels, frames and ribbons; the canvas hides what a frame leaves out.
+        void DrawWorldOverlay() {
+            if (!isActiveAndEnabled || presentation == null || !presentation.IsOpen || selection == null) return;
+            try {
+                var crossingNodeFrame = Duplicate.CrossingNodeFrame();
+                if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
+                selection.Draw(Selected, presentation.WorldUiBounds(), worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                WorldMarkingDrawn(ref marksFailed, null);
+            } catch (Exception e) {
+                SpatialSelection.HideMarks(worldOverlay);
+                WorldMarkingDrawn(ref marksFailed, e);
+            }
+        }
+
+        // The canvas pass and the IMGUI pass share one status; it clears once both passes draw again.
+        void WorldMarkingDrawn(ref bool failed, Exception e) {
+            failed = e != null;
+            if (e == null) {
+                if (marksFailed || choiceListFailed) return;
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
-            } catch (Exception e) {
-                selectionProblem = WorldMarkingDiagnostics.DrawFailed;
-                if (PatcherLog.DebugEnabled) {
-                    var detail = e.ToString();
-                    if (detail != lastWorldMarkingException) { lastWorldMarkingException = detail; PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail); }
-                }
+                return;
             }
+            selectionProblem = WorldMarkingDiagnostics.DrawFailed;
+            if (!PatcherLog.DebugEnabled) return;
+            var detail = e.ToString();
+            if (detail != lastWorldMarkingException) { lastWorldMarkingException = detail; PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail); }
         }
 
         internal void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other, bool coverageTo = false) {

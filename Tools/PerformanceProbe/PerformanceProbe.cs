@@ -105,6 +105,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // candidate, ground place or marker each frame (WorldSelectionOverlay.Project, GroundAt, DrawShape) are left
         // out: the timing of thousands of calls a frame would itself slow the frames it measures.
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","OnGUI","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","DrawWorldOverlay","0","","optional"},
         new[]{"RailroaderScenePatcher.World.SpatialSelection","Draw","8","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Draw","16","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","ProjectAll","7","","optional"},

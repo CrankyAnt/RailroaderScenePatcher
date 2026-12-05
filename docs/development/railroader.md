@@ -27,6 +27,7 @@
 - `Window` needs `windowPrefab` fields and stays in `WindowManager` on close; `ScrollRectSettingsApplicator` runs only in `Start`.
 - Never store UI bounds in `PlayerPrefs` (shared with normal play).
 - Static batches hide per-part bounds; cullers toggle visibility by distance.
+- IMGUI and `GL` calls in `OnGUI` paint over every canvas; the game renders with URP, so `OnPostRender` never runs.
 
 ## Logging and Preferences conventions
 

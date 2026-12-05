@@ -11,6 +11,7 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World.Overlay;
 using Track;
 using UnityEngine;
 
@@ -378,9 +379,15 @@ namespace RailroaderScenePatcher.World {
         internal void DrawChoiceScrollbar() {
             if (Pending?.ListOpen == true) overlay.DrawChoiceScrollbar();
         }
+        // IMGUI Repaint part of the marks: the choice list that Draw laid out this frame.
+        internal void DrawChoiceList(Texture2D backing) {
+            if (Pending?.ListOpen == true) overlay.DrawChoiceList(backing);
+        }
+        internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
 
-        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, Texture2D backing, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null, CoverageRoutes routes = null) {
-            if (Event.current.type != EventType.Repaint || (Pending == null && inspected == null && node == null)) return;
+        // Fills the overlay canvas for this frame. Call once the camera has moved.
+        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null, CoverageRoutes routes = null) {
+            if (Pending == null && inspected == null && node == null) return;
             var camera = Camera.main;
             if (camera == null) return;
             var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
@@ -395,7 +402,7 @@ namespace RailroaderScenePatcher.World {
                     new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, null,
                     path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
                 : null;
-            overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, SceneCoordinates.Offset(), covered, backing, point,
+            overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, SceneCoordinates.Offset(), covered, canvas, point,
                 inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes,
                 quietBound: CommandBand.EditsCoverage(inspected?.Identity));
         }
