@@ -23,7 +23,7 @@ Default to `merge`: the builder merges after independent receipt and the pre-mer
 
 **Delivery path:** dedicated-branch
 **Publish boundary:** merge
-**Required validation:** the relevant commands and workflows under `## Testing instructions` in `AGENTS.md`, scoped by `## Testing policy` and `### Repository specifics`
+**Required validation:** the relevant commands and workflows under `## Testing instructions` in `AGENTS.md`, scoped by `## Testing policy`
 **Reason:** branch-based delivery provides independent review and CI before changes reach the default branch.
 
 Changes follow `## Code style` in `AGENTS.md`.
