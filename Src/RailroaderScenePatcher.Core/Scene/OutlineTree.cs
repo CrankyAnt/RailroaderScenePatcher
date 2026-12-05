@@ -73,17 +73,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             Sorted(entries.GroupBy(e => e.Category, StringComparer.Ordinal))
                 .Select(category => Folder(CategoryKey + category.Key, category.Key, Kinds(CategoryKey + category.Key, category.Key, category, kindCategories, Places))).ToList();
 
-        // Non-null places include empty place folders in unfiltered Place view.
-        internal static List<OutlineNode> ByPlace(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories, IEnumerable<string> places) {
-            var byPlace = entries.GroupBy(e => e.Place ?? NoPlace, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
-            var names = (places ?? Enumerable.Empty<string>()).Concat(byPlace.Values.Select(g => g[0].Place ?? NoPlace)).Distinct(StringComparer.OrdinalIgnoreCase);
-            return names.OrderBy(n => n == NoPlace ? 1 : 0).ThenBy(n => n, NaturalComparer.Instance).Select(name => {
-                var key = PlaceKey + name;
-                byPlace.TryGetValue(name, out var members);
-                return Folder(key, name, Sorted((members ?? new OutlineEntry[0]).GroupBy(e => e.Category, StringComparer.Ordinal))
-                    .Select(category => Folder(key + "/" + CategoryKey + category.Key, category.Key, Kinds(key + "/" + CategoryKey + category.Key, category.Key, category, kindCategories, (k, list) => Rows(list)))));
-            }).ToList();
-        }
+        // Build place folders from the objects shown in the tree.
+        internal static List<OutlineNode> ByPlace(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories) =>
+            entries.GroupBy(e => e.Place ?? NoPlace, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(place => place.Key == NoPlace ? 1 : 0).ThenBy(place => place.Key, NaturalComparer.Instance)
+                .Select(place => {
+                    var key = PlaceKey + place.Key;
+                    return Folder(key, place.Key, Sorted(place.GroupBy(e => e.Category, StringComparer.Ordinal))
+                        .Select(category => Folder(key + "/" + CategoryKey + category.Key, category.Key, Kinds(key + "/" + CategoryKey + category.Key, category.Key, category, kindCategories, (k, list) => Rows(list)))));
+                }).Where(folder => folder.Count > 0).ToList();
 
         // Diagnostic check for mixed folder levels, sort order, repeated parent labels, or nested places.
         internal static List<string> Violations(IReadOnlyList<OutlineNode> tops, bool byPlace, IEnumerable<string> placeNames) {

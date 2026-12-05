@@ -384,7 +384,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 result = shaped.Result;
             }
             var shown = units.Select(Entry).ToArray();
-            var tops = placeView ? OutlineTree.ByPlace(shown, kindCategories, narrowed ? null : places.All.Select(p => p.Name)) : OutlineTree.ByCategory(shown, kindCategories);
+            var tops = placeView ? OutlineTree.ByPlace(shown, kindCategories) : OutlineTree.ByCategory(shown, kindCategories);
             foreach (var u in units) {
                 Remember(result, u.Node, u);
                 if (u.Row == null && u.CrossingPath != null) result.GroupNodes[u.Node.Key] = new GroupNode { Label = u.Node.Label, Point = Centre(u),
