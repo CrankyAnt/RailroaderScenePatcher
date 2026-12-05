@@ -347,8 +347,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                 row.ConfigureLayout(spacing);
                 row.Spacer(directionWidth);
                 row.AddLabel(CoverageFormFields.EndLabels[0], ColumnHeading).EqualFlexibleWidth(segmentMinWidth).Height(headerHeight);
-                row.AddLabel(CoverageFormFields.EndLabels[1], ColumnHeading).Width(endWidth).Height(headerHeight);
-                row.AddLabel(CoverageFormFields.EndLabels[2], ColumnHeading).Width(distanceWidth).Height(headerHeight);
+                row.AddLabel(CoverageFormFields.EndLabels[1].Replace(' ', '\n'), ColumnHeading).Width(endWidth).Height(headerHeight);
+                row.AddLabel(CoverageFormFields.EndLabels[2].Replace(' ', '\n'), ColumnHeading).Width(distanceWidth).Height(headerHeight);
                 row.Spacer(pickWidth);
             }).Height(headerHeight);
             for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
@@ -357,7 +357,10 @@ namespace RailroaderScenePatcher.UI.Panels {
                 DrawEndpoint(role, true);
             }
 
-            void ColumnHeading(TMP_Text text) { text.textWrappingMode = TextWrappingModes.Normal; text.alignment = TextAlignmentOptions.TopLeft; }
+            void ColumnHeading(TMP_Text text) {
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.alignment = TextAlignmentOptions.TopLeft;
+            }
 
             void DrawEndpoint(int role, bool to) {
                 var caption = CoverageFormFields.EndCaption(to);

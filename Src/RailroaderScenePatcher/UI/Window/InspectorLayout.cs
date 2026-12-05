@@ -1186,7 +1186,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             host.Recovery.Draw(builder);
             ui.Section(builder, "Supplied definitions");
-            if (String.IsNullOrEmpty(host.ScenePatchFileInspection)) ui.Line(builder, host.DefinitionsStale ? "Not read yet. Click Refresh." : "None", null, null);
+            if (String.IsNullOrEmpty(host.ScenePatchFileInspection)) ui.Line(builder, host.DefinitionsStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
             else ui.PlainLabel(builder, host.ScenePatchFileInspection);
             ui.Section(builder, "Diagnostics");
             if (host.Diagnostics.Count == 0 && ui.Presentation.EntryProblem == null) ui.Line(builder, "None", null, null);

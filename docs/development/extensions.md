@@ -6,7 +6,7 @@
 
 - Shipped mod files: `RailroaderScenePatcher.dll`, `RailroaderScenePatcher.Core.dll`, `0Harmony.dll`, `Info.json`, and `Icons/SceneWrench.png`.
 - Railroader provides `Newtonsoft.Json` at runtime (`<Private>false</Private>`).
-- Build outputs default to `%TEMP%/RailroaderScenePatcherBuild`; override with `-p:BuildArtifactsRoot=<abs-path>`.
+- Each checkout builds under `%TEMP%/RailroaderScenePatcherBuild/<checkout-path-hash>`. Override the root with `-p:BuildArtifactsRoot=<abs-path>`.
 - `sourceMap.mapId` names a non-`Patch` map layer (defaulting to the base layer).
 
 ## Out-of-inventory scope exclusions

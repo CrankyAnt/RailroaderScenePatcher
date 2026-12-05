@@ -420,7 +420,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             ? "None while inactive. Repair the duplicate marker ID before editing activity, binding, or track following."
             : "None detected";
         internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
-        internal const string StaleProblems = "Problems may be out of date. Click Refresh.";
+        internal const string StaleProblems = "Problems may be out of date. " + WindowGuidance.ClickRefresh;
         internal static string ProblemText(InspectionProblem problem, string repairedId, string segment) {
             if (repairedId == null || problem.Kind != InspectionProblemKind.MarkerBinding) return problem.Text;
             return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Unverified) + " was the duplicate ID before the repair. "

@@ -5,7 +5,8 @@
     <Deterministic>true</Deterministic>
     <Authors>CrankyAnt</Authors>
     <Version>0.5.0</Version>
-    <BuildArtifactsRoot Condition="'$(BuildArtifactsRoot)' == ''">$([System.IO.Path]::Combine($([System.IO.Path]::GetTempPath()), 'RailroaderScenePatcherBuild'))</BuildArtifactsRoot>
+    <_CheckoutPathHash Condition="'$(BuildArtifactsRoot)' == ''">$([MSBuild]::StableStringHash('$(MSBuildThisFileDirectory)', 'Sha256'))</_CheckoutPathHash>
+    <BuildArtifactsRoot Condition="'$(BuildArtifactsRoot)' == ''">$([System.IO.Path]::Combine($([System.IO.Path]::GetTempPath()), 'RailroaderScenePatcherBuild', '$(_CheckoutPathHash)'))</BuildArtifactsRoot>
     <BaseOutputPath>$(BuildArtifactsRoot)/$(MSBuildProjectName)/bin/</BaseOutputPath>
     <BaseIntermediateOutputPath>$(BuildArtifactsRoot)/$(MSBuildProjectName)/obj/</BaseIntermediateOutputPath>
     <!-- Test-only fault injection: only a build with -p:SceneFaults=true compiles the hooks and the FaultInjection switch.
