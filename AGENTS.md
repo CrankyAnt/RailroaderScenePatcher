@@ -83,4 +83,4 @@ A bug that returns after a fix moves up one tier. Do not prune existing tests pr
 
 ## Code style
 
-Keep `README.md` user-facing. Describe the product, its audience and its availability; keep development plans, implementation decisions and unresolved development choices at their appropriate owners. Add usage instructions only when they describe established behavior.
+Keep `README.md` user-facing: describe the product, its audience, and established usage; keep development plans, implementation decisions, and unresolved choices at their proper owners. Follow the repository's existing idioms, keep modules cohesive and legible, and surface bad local patterns as findings instead of duplicating them silently. Add repository-specific style, naming, or placement rules here as they emerge.
