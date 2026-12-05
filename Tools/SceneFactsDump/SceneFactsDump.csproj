@@ -1,0 +1,18 @@
+<!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Railroader.Modding;UnityEngine.CoreModule;UnityEngine.PhysicsModule;Newtonsoft.Json">
+      <HintPath>$(GameManaged)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
+  </Target>
+</Project>

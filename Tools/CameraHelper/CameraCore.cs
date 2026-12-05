@@ -1,0 +1,338 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+// Unity-free core of the GameTest camera helper: the view model, view operations, preset storage and the
+// request/response file protocol. Compiled into the helper DLL and into the offline tests.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace GameTestCamera {
+    // A strategy-camera view in game coordinates: the ground target point, yaw (AngleY), pitch (AngleX) and distance.
+    public struct CameraView {
+        public double X, Y, Z, Yaw, Pitch, Distance;
+        public CameraView(double x, double y, double z, double yaw, double pitch, double distance) { X = x; Y = y; Z = z; Yaw = yaw; Pitch = pitch; Distance = distance; }
+        public JObject ToJson() => new JObject { ["x"] = X, ["y"] = Y, ["z"] = Z, ["yaw"] = Yaw, ["pitch"] = Pitch, ["distance"] = Distance };
+    }
+
+    // What the game reports: the active camera, the strategy camera's own view (also when another camera is active),
+    // the car it follows (if any) and the eye position and angles of the active camera.
+    public sealed class CameraReading {
+        public string Active;
+        public CameraView Strategy;
+        public string FollowCar;
+        public double[] Eye;
+        public double EyeYaw, EyePitch;
+    }
+
+    public interface ICameraBridge {
+        // Throws InvalidOperationException when no world camera is available.
+        CameraReading Read();
+        // Selects the strategy camera if needed and sets the view exactly; throws when the game refuses.
+        void Apply(CameraView view);
+    }
+
+    public static class CameraMath {
+        // StrategyCameraController clamps these every physics step (Mathf.Clamp in UpdateCameraPosition).
+        public const double MinDistance = 1, MaxDistance = 500, MinPitch = -30, MaxPitch = 90;
+        public static double NormalizeYaw(double yaw) { var y = yaw % 360; if (y < 0) y += 360; return y == 360 ? 0 : y; }
+        // Returns the view the game will actually hold, and the names of the fields that had to change.
+        public static CameraView Normalize(CameraView v, List<string> adjusted) {
+            var r = v;
+            r.Yaw = NormalizeYaw(v.Yaw);
+            r.Pitch = Math.Min(MaxPitch, Math.Max(MinPitch, v.Pitch));
+            r.Distance = Math.Min(MaxDistance, Math.Max(MinDistance, v.Distance));
+            if (r.Pitch != v.Pitch) adjusted?.Add("pitch clamped to " + MinPitch.ToString(CultureInfo.InvariantCulture) + ".." + MaxPitch.ToString(CultureInfo.InvariantCulture));
+            if (r.Distance != v.Distance) adjusted?.Add("distance clamped to " + MinDistance.ToString(CultureInfo.InvariantCulture) + ".." + MaxDistance.ToString(CultureInfo.InvariantCulture));
+            return r;
+        }
+        public static CameraView Rotate(CameraView v, double degrees) { v.Yaw += degrees; return v; }
+        public static CameraView Tilt(CameraView v, double degrees) { v.Pitch += degrees; return v; }
+        public static CameraView Zoom(CameraView v, double factor) { v.Distance *= factor; return v; }
+        // Moves the target horizontally along the view direction (Quaternion.Euler(0, yaw, 0) * forward).
+        public static CameraView Move(CameraView v, double distance) {
+            var a = v.Yaw * Math.PI / 180;
+            v.X += Math.Sin(a) * distance; v.Z += Math.Cos(a) * distance; return v;
+        }
+        static string N(double d, string format) => d.ToString(format, CultureInfo.InvariantCulture);
+        // One line for a brief; Request-Camera.ps1 -View accepts it back.
+        public static string Line(CameraView v) => "camera x=" + N(v.X, "0.###") + " y=" + N(v.Y, "0.###") + " z=" + N(v.Z, "0.###") + " yaw=" + N(v.Yaw, "0.##") + " pitch=" + N(v.Pitch, "0.##") + " distance=" + N(v.Distance, "0.##");
+        public static bool Finite(params double[] values) => values.All(d => !double.IsNaN(d) && !double.IsInfinity(d));
+        // The fixed lag-check path from a start view: rotateSteps equal yaw steps over rotateDegrees, then zoomSteps
+        // steps zooming to distance*zoomFactor and zoomSteps steps back to the start distance.
+        public static List<CameraView> Path(CameraView start, double rotateDegrees, int rotateSteps, double zoomFactor, int zoomSteps) {
+            var steps = new List<CameraView>();
+            for (int i = 1; i <= rotateSteps; i++) steps.Add(Rotate(start, rotateDegrees * i / rotateSteps));
+            var turned = Rotate(start, rotateDegrees);
+            for (int j = 1; j <= zoomSteps; j++) { var v = turned; v.Distance = start.Distance * Math.Pow(zoomFactor, (double)j / zoomSteps); steps.Add(v); }
+            for (int j = 1; j <= zoomSteps; j++) { var v = turned; v.Distance = start.Distance * Math.Pow(zoomFactor, (double)(zoomSteps - j) / zoomSteps); steps.Add(v); }
+            return steps;
+        }
+    }
+
+    // Presets in one JSON file: {"schemaVersion":1,"presets":{"<name>":{x,y,z,yaw,pitch,distance,savedUtc}}}.
+    // A corrupt file is reported and never overwritten.
+    public sealed class PresetStore {
+        static readonly Regex NamePattern = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}\z");
+        readonly string path;
+        public PresetStore(string path) { this.path = path; }
+        public string Path => path;
+        public static void CheckName(string name) { if (name == null || !NamePattern.IsMatch(name)) throw new InvalidDataException("preset name must be 1-64 letters, digits, space, '_', '.' or '-', starting with a letter or digit"); }
+        SortedDictionary<string, JObject> Load() {
+            var result = new SortedDictionary<string, JObject>(StringComparer.Ordinal);
+            if (!File.Exists(path)) return result;
+            JObject root;
+            try {
+                using (var reader = new JsonTextReader(new StringReader(File.ReadAllText(path, Encoding.UTF8))) { DateParseHandling = DateParseHandling.None }) {
+                    root = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                    while (reader.Read()) if (reader.TokenType != JsonToken.Comment) throw new JsonReaderException("trailing content");
+                }
+            }
+            catch (JsonException e) { throw new InvalidDataException("preset file is not valid JSON and is left untouched: " + path + " (" + e.Message + ")"); }
+            if ((int?)root["schemaVersion"] != 1 || !(root["presets"] is JObject presets)) throw new InvalidDataException("preset file has an unknown layout and is left untouched: " + path);
+            foreach (var p in presets.Properties()) {
+                if (!(p.Value is JObject o)) throw new InvalidDataException("preset '" + p.Name + "' is not an object: " + path);
+                result[p.Name] = o;
+            }
+            return result;
+        }
+        public IReadOnlyList<string> Names() => Load().Keys.ToList();
+        public CameraView Get(string name) {
+            CheckName(name);
+            if (!Load().TryGetValue(name, out var o)) throw new KeyNotFoundException("no preset named '" + name + "'");
+            try {
+                var v = new CameraView((double)o["x"], (double)o["y"], (double)o["z"], (double)o["yaw"], (double)o["pitch"], (double)o["distance"]);
+                if (!CameraMath.Finite(v.X, v.Y, v.Z, v.Yaw, v.Pitch, v.Distance)) throw new InvalidDataException("non-finite value");
+                return v;
+            } catch (Exception e) when (e is ArgumentException || e is InvalidCastException || e is NullReferenceException || e is InvalidDataException) {
+                throw new InvalidDataException("preset '" + name + "' is incomplete or invalid in " + path);
+            }
+        }
+        public void Save(string name, CameraView view, DateTime utc) {
+            CheckName(name);
+            var all = Load();
+            var entry = view.ToJson(); entry["savedUtc"] = utc.ToString("o", CultureInfo.InvariantCulture);
+            all[name] = entry;
+            var presets = new JObject(); foreach (var kv in all) presets[kv.Key] = kv.Value;
+            var text = new JObject { ["schemaVersion"] = 1, ["presets"] = presets }.ToString(Formatting.Indented).Replace("\r\n", "\n") + "\n";
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, text, new UTF8Encoding(false));
+            ReplaceFile(temp, path);
+        }
+        // A scanner or indexer can hold the target briefly (ERROR_UNABLE_TO_REMOVE_REPLACED); retry, then overwrite.
+        static void ReplaceFile(string temp, string target) {
+            for (int attempt = 0; ; attempt++) {
+                try { if (File.Exists(target)) File.Replace(temp, target, null, true); else File.Move(temp, target); return; }
+                catch (IOException) when (attempt < 10) { System.Threading.Thread.Sleep(50); }
+                catch (IOException) { File.Copy(temp, target, true); File.Delete(temp); return; }
+            }
+        }
+    }
+
+    // Executes one camera command against the bridge and describes the result. Shared by the panel and the file protocol.
+    public sealed class CameraCommands {
+        readonly ICameraBridge bridge; readonly PresetStore presets; readonly Func<DateTime> clock;
+        public CameraCommands(ICameraBridge bridge, PresetStore presets, Func<DateTime> clock) { this.bridge = bridge; this.presets = presets; this.clock = clock; }
+        public PresetStore Presets => presets;
+        public CameraReading Read() => bridge.Read();
+        // Applies a view within the game's limits without describing it (used per step by a camera path).
+        public void ApplyNormalized(CameraView v, ICollection<string> adjusted) {
+            var notes = new List<string>(); var applied = CameraMath.Normalize(v, notes);
+            foreach (var n in notes) if (!adjusted.Contains(n)) adjusted.Add(n);
+            bridge.Apply(applied);
+        }
+        public JObject Get() => Describe("get", bridge.Read(), null, null, null);
+        public JObject Set(CameraView target) => Apply("set", target);
+        public JObject Rotate(double degrees) => Apply("rotate", CameraMath.Rotate(bridge.Read().Strategy, degrees));
+        public JObject Tilt(double degrees) => Apply("tilt", CameraMath.Tilt(bridge.Read().Strategy, degrees));
+        public JObject Zoom(double factor) {
+            if (!(factor > 0) || factor > 100 || !CameraMath.Finite(factor)) throw new InvalidDataException("zoom factor must be greater than 0 and at most 100");
+            return Apply("zoom", CameraMath.Zoom(bridge.Read().Strategy, factor));
+        }
+        public JObject Move(double distance) => Apply("move", CameraMath.Move(bridge.Read().Strategy, distance));
+        public JObject Preset(string name) => Apply("preset", presets.Get(name), name);
+        public JObject SavePreset(string name) {
+            PresetStore.CheckName(name);
+            var reading = bridge.Read();
+            presets.Save(name, reading.Strategy, clock());
+            var r = Describe("save-preset", reading, null, null, null); r["preset"] = name; return r;
+        }
+        JObject Apply(string action, CameraView requested, string preset = null) {
+            if (!CameraMath.Finite(requested.X, requested.Y, requested.Z, requested.Yaw, requested.Pitch, requested.Distance)) throw new InvalidDataException("view values must be finite numbers");
+            var adjusted = new List<string>();
+            var applied = CameraMath.Normalize(requested, adjusted);
+            bridge.Apply(applied);
+            var r = Describe(action, bridge.Read(), requested, applied, adjusted);
+            if (preset != null) r["preset"] = preset;
+            return r;
+        }
+        static JObject Describe(string action, CameraReading reading, CameraView? requested, CameraView? applied, List<string> adjusted) {
+            var r = new JObject {
+                ["action"] = action,
+                ["camera"] = reading.Active,
+                ["followCar"] = reading.FollowCar,
+                ["view"] = reading.Strategy.ToJson(),
+                ["line"] = CameraMath.Line(reading.Strategy),
+                ["eye"] = reading.Eye == null ? null : new JArray(reading.Eye),
+                ["eyeYaw"] = reading.EyeYaw,
+                ["eyePitch"] = reading.EyePitch,
+            };
+            if (requested.HasValue) { r["requested"] = requested.Value.ToJson(); r["applied"] = applied.Value.ToJson(); r["adjusted"] = new JArray(adjusted); }
+            return r;
+        }
+    }
+
+    // Camera-<id>.request.json -> Camera-<id>.result.json in one directory, like the GameTest probe.
+    // Fields: schemaVersion 1, id (32 lowercase hex, equal to the file name), issuedUtc (ISO UTC, at most
+    // MaxAgeSeconds old), action and exactly the action's arguments.
+    public sealed class RequestProcessor {
+        public const double MaxAgeSeconds = 10;
+        static readonly Dictionary<string, string[]> Arguments = new Dictionary<string, string[]>(StringComparer.Ordinal) {
+            ["get"] = new string[0],
+            ["set"] = new[] { "distance", "pitch", "x", "y", "yaw", "z" },
+            ["preset"] = new[] { "name" },
+            ["save-preset"] = new[] { "name" },
+            ["rotate"] = new[] { "degrees" },
+            ["tilt"] = new[] { "degrees" },
+            ["zoom"] = new[] { "factor" },
+            ["move"] = new[] { "distance" },
+            ["path"] = new[] { "rotateDegrees", "rotateSteps", "stepSeconds", "zoomFactor", "zoomSteps" },
+        };
+        // A running camera path: steps applied on a fixed schedule by Tick, one per stepSeconds.
+        sealed class PathRun {
+            public string Id; public JObject Request; public CameraView Start; public List<CameraView> Steps; public double StepSeconds;
+            public DateTime T0; public int Next, Skipped; public double MaxLateMs, SumLateMs; public int Applied;
+            public readonly JArray Schedule = new JArray(); public readonly List<string> Adjusted = new List<string>();
+        }
+        PathRun path;
+        public bool PathRunning => path != null;
+        // Applies the latest due step of a running path (earlier due steps in the same frame count as skipped);
+        // after the last step it restores the start view and writes the result. Call once per frame.
+        public void Tick(int frame) {
+            var p = path; if (p == null) return;
+            try {
+                var now = clock(); var elapsed = (now - p.T0).TotalSeconds;
+                int due = Math.Min(p.Steps.Count, (int)Math.Floor(elapsed / p.StepSeconds + 1e-9));
+                if (due <= p.Next) return;
+                p.Skipped += due - p.Next - 1;
+                commands.ApplyNormalized(p.Steps[due - 1], p.Adjusted);
+                var lateMs = (elapsed - due * p.StepSeconds) * 1000; p.MaxLateMs = Math.Max(p.MaxLateMs, lateMs); p.SumLateMs += lateMs; p.Applied++;
+                p.Schedule.Add(new JArray(due, Math.Round(due * p.StepSeconds * 1000, 3), Math.Round(elapsed * 1000, 3), frame));
+                p.Next = due;
+                if (due == p.Steps.Count) {
+                    commands.ApplyNormalized(p.Start, p.Adjusted);
+                    FinishPath("ok", null);
+                }
+            } catch (Exception e) { Abort("path step failed: " + e.Message); }
+        }
+        // Ends a running path early (world unload, failure); its result has status incomplete.
+        public void Abort(string reason) { if (path != null) FinishPath("incomplete", reason); }
+        void FinishPath(string status, string error) {
+            var p = path; path = null;
+            var end = clock();
+            var result = new JObject {
+                ["schemaVersion"] = 1, ["status"] = status, ["id"] = p.Id, ["action"] = "path", ["request"] = p.Request,
+                ["startUtc"] = p.T0.ToString("o", CultureInfo.InvariantCulture), ["endUtc"] = end.ToString("o", CultureInfo.InvariantCulture),
+                ["plannedSeconds"] = p.Steps.Count * p.StepSeconds, ["durationSeconds"] = Math.Round((end - p.T0).TotalSeconds, 4),
+                ["steps"] = p.Steps.Count, ["applied"] = p.Applied, ["skipped"] = p.Skipped,
+                ["maxLateMs"] = Math.Round(p.MaxLateMs, 3), ["meanLateMs"] = p.Applied == 0 ? 0 : Math.Round(p.SumLateMs / p.Applied, 3),
+                ["startView"] = p.Start.ToJson(), ["adjusted"] = new JArray(p.Adjusted), ["schedule"] = p.Schedule,
+                ["utc"] = end.ToString("o", CultureInfo.InvariantCulture),
+            };
+            if (error != null) result["error"] = error;
+            try { var r = commands.Read(); result["camera"] = r.Active; result["view"] = r.Strategy.ToJson(); result["line"] = CameraMath.Line(r.Strategy); }
+            catch (Exception e) { result["camera"] = null; result["readError"] = e.Message; }
+            try { Write(p.Id, result); } catch (Exception w) { log("could not write path result " + p.Id + ": " + w.Message); }
+            log("path " + p.Id + " " + status + "; " + p.Applied + "/" + p.Steps.Count + " steps, " + p.Skipped + " skipped, max late " + Math.Round(p.MaxLateMs, 1) + " ms" + (error == null ? "" : "; " + error));
+        }
+        static int Integer(JObject q, string name, int min, int max) {
+            var t = q[name];
+            if (t == null || t.Type != JTokenType.Integer || (long)t < min || (long)t > max) throw new InvalidDataException(name + " must be an integer from " + min + " to " + max);
+            return (int)(long)t;
+        }
+        void StartPath(string id, JObject q) {
+            var degrees = Number(q, "rotateDegrees"); var steps = Integer(q, "rotateSteps", 1, 720);
+            var factor = Number(q, "zoomFactor"); var zoomSteps = Integer(q, "zoomSteps", 0, 100); var stepSeconds = Number(q, "stepSeconds");
+            if (Math.Abs(degrees) > 1440) throw new InvalidDataException("rotateDegrees must be within -1440..1440");
+            if (!(factor > 0) || factor > 100) throw new InvalidDataException("zoomFactor must be greater than 0 and at most 100");
+            if (stepSeconds < 0.02 || stepSeconds > 5) throw new InvalidDataException("stepSeconds must be from 0.02 to 5");
+            var start = commands.Read().Strategy;
+            path = new PathRun { Id = id, Request = (JObject)q.DeepClone(), Start = start, Steps = CameraMath.Path(start, degrees, steps, factor, zoomSteps), StepSeconds = stepSeconds, T0 = clock() };
+            log("path " + id + " started: " + path.Steps.Count + " steps every " + stepSeconds.ToString(CultureInfo.InvariantCulture) + " s from " + CameraMath.Line(start));
+        }
+        readonly string dir; readonly CameraCommands commands; readonly Func<DateTime> clock; readonly Action<string> log;
+        public RequestProcessor(string directory, CameraCommands commands, Func<DateTime> clock, Action<string> log) { dir = directory; this.commands = commands; this.clock = clock; this.log = log; }
+        public string ResultPath(string id) => System.IO.Path.Combine(dir, "Camera-" + id + ".result.json");
+        public int Poll() {
+            if (dir == null || !Directory.Exists(dir)) return 0;
+            var files = Directory.GetFiles(dir, "Camera-*.request.json").OrderBy(File.GetCreationTimeUtc).ThenBy(f => f, StringComparer.Ordinal).ToArray();
+            foreach (var f in files) Handle(f);
+            return files.Length;
+        }
+        void Handle(string file) {
+            string id = null;
+            try {
+                JObject q;
+                try {
+                    using (var reader = new JsonTextReader(new StreamReader(file, Encoding.UTF8)) { DateParseHandling = DateParseHandling.None }) {
+                        q = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                        while (reader.Read()) if (reader.TokenType != JsonToken.Comment) throw new InvalidDataException("trailing request content");
+                    }
+                    id = q["id"]?.Type == JTokenType.String ? (string)q["id"] : null;
+                } finally { File.Delete(file); }
+                if (id == null || !Regex.IsMatch(id, "\\A[a-f0-9]{32}\\z") || System.IO.Path.GetFileName(file) != "Camera-" + id + ".request.json") { id = null; throw new InvalidDataException("request id must be 32 lowercase hex digits and match the file name"); }
+                if (File.Exists(ResultPath(id))) { var replay = id; id = null; throw new InvalidDataException("replayed request " + replay); }
+                var action = q["action"]?.Type == JTokenType.String ? (string)q["action"] : null;
+                if (action == null || !Arguments.TryGetValue(action, out var args)) throw new InvalidDataException("unknown action; use " + string.Join(", ", Arguments.Keys));
+                var expected = new[] { "action", "id", "issuedUtc", "schemaVersion" }.Concat(args).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var actual = q.Properties().Select(p => p.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                if (!actual.SequenceEqual(expected)) throw new InvalidDataException("fields for '" + action + "' must be exactly " + string.Join(", ", expected));
+                if (q["schemaVersion"].Type != JTokenType.Integer || (int)q["schemaVersion"] != 1) throw new InvalidDataException("schemaVersion must be 1");
+                if (q["issuedUtc"].Type != JTokenType.String || !DateTime.TryParseExact((string)q["issuedUtc"], "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issued)) throw new InvalidDataException("issuedUtc must be an ISO 8601 UTC time ending in Z");
+                if (Math.Abs((clock() - issued).TotalSeconds) > MaxAgeSeconds) throw new InvalidDataException("stale request (issued " + (string)q["issuedUtc"] + ")");
+                if (path != null) throw new InvalidOperationException("busy: camera path " + path.Id + " is running");
+                if (action == "path") { StartPath(id, q); return; }
+                var result = Execute(action, q);
+                result["schemaVersion"] = 1; result["status"] = "ok"; result["id"] = id; result["utc"] = clock().ToString("o", CultureInfo.InvariantCulture);
+                Write(id, result);
+                log("request " + id + " " + action + " -> " + (string)result["line"]);
+            } catch (Exception e) {
+                var message = e is System.Reflection.TargetInvocationException t && t.InnerException != null ? t.InnerException.Message : e.Message;
+                log("request " + (id ?? System.IO.Path.GetFileName(file)) + " rejected: " + message);
+                if (id != null && !File.Exists(ResultPath(id))) {
+                    try { Write(id, new JObject { ["schemaVersion"] = 1, ["status"] = "rejected", ["id"] = id, ["error"] = message, ["utc"] = clock().ToString("o", CultureInfo.InvariantCulture) }); }
+                    catch (Exception w) { log("could not write rejection for " + id + ": " + w.Message); }
+                }
+            }
+        }
+        static double Number(JObject q, string name) {
+            var t = q[name];
+            if (t == null || (t.Type != JTokenType.Float && t.Type != JTokenType.Integer)) throw new InvalidDataException(name + " must be a number");
+            var d = (double)t; if (!CameraMath.Finite(d)) throw new InvalidDataException(name + " must be finite");
+            return d;
+        }
+        static string Text(JObject q, string name) { var t = q[name]; if (t == null || t.Type != JTokenType.String) throw new InvalidDataException(name + " must be a string"); return (string)t; }
+        JObject Execute(string action, JObject q) {
+            switch (action) {
+                case "get": return commands.Get();
+                case "set": return commands.Set(new CameraView(Number(q, "x"), Number(q, "y"), Number(q, "z"), Number(q, "yaw"), Number(q, "pitch"), Number(q, "distance")));
+                case "preset": return commands.Preset(Text(q, "name"));
+                case "save-preset": return commands.SavePreset(Text(q, "name"));
+                case "rotate": return commands.Rotate(Number(q, "degrees"));
+                case "tilt": return commands.Tilt(Number(q, "degrees"));
+                case "zoom": return commands.Zoom(Number(q, "factor"));
+                case "move": return commands.Move(Number(q, "distance"));
+                default: throw new InvalidDataException("unknown action");
+            }
+        }
+        void Write(string id, JObject value) {
+            using (var f = new FileStream(ResultPath(id), FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            using (var w = new StreamWriter(f, new UTF8Encoding(false))) w.Write(value.ToString(Formatting.None));
+        }
+    }
+}

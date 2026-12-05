@@ -1,0 +1,281 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+
+static class CanonicalSaveTests {
+    static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
+    static Placement PlacementAt(double x, double y = 2, double z = 3) => new Placement(new[] { x, y, z }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static string Mod(string id, string path, string position, string deps = "[]") =>
+        "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":" + position + ",\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + "}";
+    sealed class World {
+        public Scene Scene = new Scene(); public Box Box = new Box { Position = new[] { -93.0, 8.0, 9.0 }, Rotation = new[] { 0.0, 1.0, 0.0, 0.0 } };
+        public Box Other = new Box { Position = new[] { -50.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
+        public Box Third = new Box { Position = new[] { -20.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
+        public Store Store = new Store(); public NativeMapEditor MapEditor = new NativeMapEditor(); public PatchEditingSession Session;
+        public ScenePatchFileResult Applied;
+        public World(string patch) {
+            Scene.Objects["p"] = new List<object> { Box }; Scene.Objects["q"] = new List<object> { Other }; Scene.Objects["r"] = new List<object> { Third };
+            Store.Patch = patch;
+            if (patch != null) Store.Info = Store.Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"");
+            var engine = new PatchEngine(Scene);
+            if (patch != null) Applied = engine.Apply(patch, "author/pack");
+            Session = new PatchEditingSession(engine, MapEditor, Store); MapEditor.Session = Session;
+        }
+        public bool PatchOutstanding => Session.Outstanding(MapEditor.NativeDirty).Contains(PatchEditingSession.PatchData);
+    }
+    public static void Run() {
+        ReadWithoutEditIsSaved(); EqualValueInAnotherLiteralIsSaved(); EditAndInverseAreSavedAndAnEditIsOutstanding();
+        WithoutScenePatchFileSavedWhileEmpty(); CanonicalOrderRoundTrips(); UnchangedNumbersKeepTheirLiteralInsideAnEditedMember();
+        EngineOrderIsIndependentOfTextOrder(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile();
+        EmptyFileCleanupNamesUnknownContent(); OutsideChangesProtectEachFile(); CleanupChecksDocumentAgainOnSave();
+        CleanupReportsPartialSaveAndCanRetry(); DependenciesCompareAsSortedLists(); EqualContentOfTexts(); SurrogatePairsSortByTheirCodeUnits();
+        Console.WriteLine("PASS: Saved rule, canonical Save byte for byte, order-independent application and the external-change guard");
+    }
+    static void RemoveLastWithCleanup() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var w = new World(text);
+        Assert(w.Session.CleanupForRemoval(P) != null, "Removing last entry offers cleanup");
+        w.Session.Remove(P, null, EmptyFileChoice.Cancel);
+        Assert(w.Box.X == 12 && !w.MapEditor.CanUndo && !w.PatchOutstanding, "Cancel keeps scene and saved state");
+        Assert(w.Session.Remove(P, null, EmptyFileChoice.Remove).Applied && w.PatchOutstanding && w.Box.X == -93 && w.Store.Patch == text && w.Store.Info.Contains("crankyant/scene-patcher"), "Confirmed removal stages cleanup");
+        w.MapEditor.Undo(); Assert(!w.PatchOutstanding && w.Box.X == 12, "Undo cancels cleanup");
+        w.MapEditor.Redo();
+        Assert(w.MapEditor.Save() == null && w.Store.Patch == null && JArray.Parse(JObject.Parse(w.Store.Info)["dependencies"]["required"].ToString()).Values<string>().SequenceEqual(new[] { "rr/game >=0.6.2" }), "Save deletes file and dependency");
+        w.MapEditor.Undo();
+        Assert(w.MapEditor.Save() == null && JObject.Parse(w.Store.Patch)["modifications"]["move-p"] != null && w.Store.Info.Contains("crankyant/scene-patcher"), "Undo after Save restores entry and dependency");
+    }
+    static void RemoveAllAndKeepEmptyFile() {
+        var w = new World(Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]", "[\"move-p\"]")));
+        var info = w.Store.Info;
+        Assert(w.Session.ModificationCount == 2 && w.Session.CleanupForRemoval(P) == null, "Single removal leaving another entry offers no cleanup");
+        Assert(w.Session.RemoveAll(EmptyFileChoice.Keep).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "RemoveAll restores dependent and prerequisite");
+        Assert(w.MapEditor.Save() == null && ((JObject)JObject.Parse(w.Store.Patch)["modifications"]).Count == 0 && w.Store.Info == info, "Keep writes empty file and keeps dependency");
+        w.MapEditor.Undo(); Assert(w.Session.ModificationCount == 2 && w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.CanUndo, "One Undo restores all");
+        w.MapEditor.Redo(); Assert(w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "One Redo removes all");
+    }
+    static void EmptyFileCleanupNamesUnknownContent() {
+        var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\",\"futureMap\":true},\"modifications\":{},\"futureRoot\":7}";
+        var w = new World(text); var info = JObject.Parse(w.Store.Info);
+        Assert(w.Session.CanOfferEmptyFileCleanup && w.Session.ModificationCount == 0 && !w.MapEditor.IsDirty && w.Session.CleanupUnknownContent.SequenceEqual(new[] { "futureRoot", "sourceMap.futureMap" }), "Empty file offers cleanup naming unknown fields");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep leaves empty file untouched");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Standalone cleanup is unsaved");
+        w.MapEditor.Undo(); Assert(w.Store.Patch == text && !w.Session.HasPendingEmptyFileCleanup && !w.PatchOutstanding, "Undo cancels standalone cleanup");
+        w.MapEditor.Redo(); Assert(w.MapEditor.Save() == null && w.Store.Patch == null, "Redo and Save delete empty file");
+        w.MapEditor.Undo(); Assert(w.MapEditor.Save() == null && ScenePatchFile.SameContent(w.Store.Patch, text) && JToken.DeepEquals(JObject.Parse(w.Store.Info), info), "Undo after Save restores empty file and unknown fields");
+    }
+    static void OutsideChangesProtectEachFile() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var patchChanged = new World(text);
+        Assert(patchChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        var otherPatch = text.Replace("112", "120"); var info = patchChanged.Store.Info;
+        patchChanged.Store.Patch = otherPatch;
+        Assert(patchChanged.MapEditor.ClickSave() != null && !patchChanged.Session.HasPendingEmptyFileCleanup && patchChanged.Store.Patch == otherPatch && patchChanged.Store.Info == info, "Outside patch change cancels cleanup and keeps files");
+        Assert(patchChanged.Session.KeepEditorVersion().Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "Explicit keep writes empty file");
+
+        var infoChanged = new World(text);
+        Assert(infoChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        var outsideInfo = infoChanged.Store.Info.Replace("0.5.0", "0.5.1").Replace("1.0.0", "1.2.0");
+        infoChanged.Store.Info = outsideInfo;
+        Assert(infoChanged.MapEditor.Save() == null && infoChanged.Store.Patch == null && infoChanged.Store.Info == outsideInfo && infoChanged.Store.InfoWrites == 0, "Outside Info.json change keeps its bytes while deleting patch");
+
+        var reformatted = new World(text);
+        Assert(reformatted.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        reformatted.Store.Patch = JObject.Parse(text).ToString();
+        Assert(reformatted.MapEditor.Save() == null && reformatted.Store.Patch == null, "Equal-content reformatting does not cancel cleanup");
+    }
+    static void CleanupChecksDocumentAgainOnSave() {
+        var w = new World(Doc(""));
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.Session.Edit(P, PlacementAt(112), null).Applied, "New edit makes file nonempty");
+        Assert(w.MapEditor.Save() == null && JObject.Parse(w.Store.Patch)["modifications"].HasValues && w.Store.Info.Contains("crankyant/scene-patcher"), "Save writes nonempty file and keeps dependency");
+        w.MapEditor.Undo(); Assert(!w.Session.HasPendingEmptyFileCleanup && w.MapEditor.Save() == null && w.Store.Patch != null, "Undo after Save does not revive older deletion");
+    }
+    static void CleanupReportsPartialSaveAndCanRetry() {
+        var w = new World(Doc(""));
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup");
+        w.Store.FailInfo = true;
+        Assert(w.MapEditor.Save() != null && w.Store.Patch == null && w.Store.Info.Contains("crankyant/scene-patcher")
+            && w.Session.LastSave.Completed.Contains(PatchEditingSession.PatchData) && w.Session.LastSave.Outstanding.Contains(PatchEditingSession.Metadata), "Failed metadata write reports completed deletion");
+        w.Store.FailInfo = false;
+        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher"), "Retry completes remaining metadata removal");
+    }
+    static void ReadWithoutEditIsSaved() {
+        var text = "{ \"modifications\" : {\n\t\"z\":{\"dependsOn\":[],  \"placement\":{\"rotation\":[0,0,0,1],\"position\":[160,2,3],\"mode\":\"fixed\"},\"target\":{\"component\":\"c\",\"path\":\"q\",\"scene\":\"s\"}},\n"
+            + "\t\"a\":{\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[],\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}} },\n \"sourceMap\":{\"mapId\":\"map\"}, \"formatVersion\":1 }";
+        var w = new World(text);
+        Assert(w.Session.Blocked == null && w.Box.X == 12 && w.Other.X == 60 && !w.PatchOutstanding && !w.MapEditor.IsDirty && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Reordered file applies, is Saved, and writes nothing");
+    }
+    static void EqualValueInAnotherLiteralIsSaved() {
+        var text = Doc(Mod("move-p", "p", "[112,12,3]"));
+        var w = new World(text);
+        Assert(w.Session.Edit(P, PlacementAt(112.0, 12.0, 3.0), null).Applied && !w.PatchOutstanding && w.Box.Position[1] == 12 && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Equal value in another literal stays Saved");
+        var literal = new World(Doc(Mod("move-p", "p", "[112,1.20E1,3.0]")));
+        Assert(literal.Session.Edit(P, PlacementAt(130, 12, 3), null).Applied && literal.PatchOutstanding && literal.MapEditor.Save() == null && literal.Store.PatchWrites == 1, "Changed coordinate saves");
+        Assert(literal.Store.Patch.Substring(literal.Store.Patch.IndexOf("\"position\"", StringComparison.Ordinal)).StartsWith("\"position\": [\n          130.0,\n          1.20E1,\n          3.0\n        ]", StringComparison.Ordinal), "Untouched coordinates keep source literals");
+    }
+    static void EditAndInverseAreSavedAndAnEditIsOutstanding() {
+        var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var w = new World(text);
+        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.PatchOutstanding && w.MapEditor.IsDirty, "Edit is outstanding");
+        Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text) && !w.MapEditor.IsDirty, "Edit and inverse stay Saved");
+        Assert(w.Session.Edit(P, PlacementAt(140), null).Applied && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.PatchOutstanding && !w.MapEditor.IsDirty, "Outstanding edit saves and clears dirty");
+        var two = new World(Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]")));
+        Assert(two.Session.Remove(P).Applied && two.PatchOutstanding, "Removal is outstanding");
+        two.MapEditor.Undo(); Assert(!two.PatchOutstanding && two.Box.X == 12, "Undo of removal is Saved");
+    }
+    static void WithoutScenePatchFileSavedWhileEmpty() {
+        var w = new World(null);
+        Assert(!w.PatchOutstanding && !w.MapEditor.IsDirty && w.Session.Edit(P, PlacementAt(112), null).Applied && w.PatchOutstanding, "First edit on empty session is outstanding");
+        Assert(w.Session.Remove(P).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.Patch == null, "Removing back to empty writes no file");
+    }
+
+    static string JsonArr(int indent, params string[] items) =>
+        items.Length == 0 ? "[]" : "[\n" + String.Join(",\n", items.Select(i => new string(' ', indent + 2) + i)) + "\n" + new string(' ', indent) + "]";
+    static string CanonTarget(string path, string structure = null) =>
+        "      \"target\": {\n        \"scene\": \"s\",\n        \"path\": \"" + path + "\",\n        \"component\": \"c\"" + (structure == null ? "" : ",\n        \"structure\": \"" + structure + "\"") + "\n      }";
+    static string CanonFixed(string x, string y, string z) =>
+        "      \"placement\": {\n        \"mode\": \"fixed\",\n        \"position\": " + JsonArr(8, x, y, z) + ",\n        \"rotation\": " + JsonArr(8, "0", "0", "0", "1") + "\n      }";
+
+    static void CanonicalOrderRoundTrips() {
+        var fixedSource =
+            "{\n  \"zeta\": { \"b\": 1, \"a\": { \"y\": 2.0, \"x\": [ 3, { \"q\": 1e0, \"p\": 2 } ] } },\n  \"modifications\": {\n"
+            + "    \"move-q\": { \"dependsOn\": [], \"placement\": { \"rotation\": [0, 0, 0, 1], \"position\": [160, 2, 3], \"mode\": \"fixed\" }, \"target\": { \"component\": \"c\", \"path\": \"q\", \"scene\": \"s\" } },\n"
+            + "    \"move-p\": { \"active\": true, \"dependsOn\": [\"move-q\", \"Base\"], \"placement\": { \"rotation\": [0, 0, 0, 1], \"position\": [112, 12.50, 3], \"mode\": \"fixed\" }, \"target\": { \"component\": \"c\", \"path\": \"p\", \"scene\": \"s\" } },\n"
+            + "    \"Base\": { \"placement\": { \"position\": [80, 0, 0], \"mode\": \"fixed\", \"rotation\": [0, 0, 0, 1] }, \"dependsOn\": [], \"target\": { \"path\": \"r\", \"scene\": \"s\", \"component\": \"c\" } }\n"
+            + "  },\n  \"sourceMap\": { \"futureMap\": true, \"mapId\": \"map\" },\n  \"formatVersion\": 1\n}";
+        var fixedExpected =
+            "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\n    \"mapId\": \"map\",\n    \"futureMap\": true\n  },\n  \"modifications\": {\n"
+            + "    \"Base\": {\n" + CanonTarget("r") + ",\n" + CanonFixed("80", "0", "0") + ",\n      \"dependsOn\": []\n    },\n"
+            + "    \"move-p\": {\n" + CanonTarget("p") + ",\n" + CanonFixed("112", "12.50", "3") + ",\n      \"dependsOn\": " + JsonArr(6, "\"Base\"", "\"move-q\"") + ",\n      \"active\": false\n    },\n"
+            + "    \"move-q\": {\n" + CanonTarget("q") + ",\n" + CanonFixed("160", "2", "3") + ",\n      \"dependsOn\": []\n    }\n"
+            + "  },\n  \"zeta\": {\n    \"a\": {\n      \"x\": [\n        3,\n        {\n          \"p\": 2,\n          \"q\": 1e0\n        }\n      ],\n      \"y\": 2.0\n    },\n    \"b\": 1\n  }\n}\n";
+
+        var allObjectsSource =
+            "{\n  \"modifications\": {\n"
+            + "    \"wide\": {\n      \"active\": false,\n      \"dependsOn\": [\"move-p\"],\n      \"placement\": { \"rotation\": [0, 0, 0, 1], \"offset\": [1, 2, 3], \"track\": { \"distance\": 5.0, \"end\": \"a\", \"segment\": \"S1\" }, \"mode\": \"trackFollowing\" },\n"
+            + "      \"relationships\": {\n        \"crossingSignal\": { \"z\": 1 },\n        \"crossingCoverage\": {\n"
+            + "          \"additions\": { \"siding\": { \"island\": {}, \"approachB\": {}, \"approachA\": { \"to\": { \"distance\": 2, \"end\": \"a\", \"segment\": \"S\" }, \"from\": { \"distance\": 1, \"end\": \"a\", \"segment\": \"S\" } } } },\n"
+            + "          \"circuits\": { \"Pzz\": { \"detach\": true }, \"Paa\": { \"detach\": true, \"island\": {}, \"bell\": { \"to\": 1, \"from\": 2, \"a\": 3 } } }\n        },\n"
+            + "        \"trackMarker\": { \"distance\": 1, \"end\": \"b\", \"segment\": \"S2\" }\n      },\n"
+            + "      \"target\": { \"structure\": \"x-v1\", \"component\": \"c\", \"path\": \"absent\", \"scene\": \"s\" }\n    },\n"
+            + "    \"odd\": { \"dependsOn\": [{ \"z\": 1, \"a\": 2 }, \"wide\", \"move-p\"], \"target\": { \"scene\": \"s\", \"path\": \"absent\", \"component\": \"c\" }, \"active\": true },\n"
+            + "    \"move-p\": { \"dependsOn\": [], \"placement\": { \"rotation\": [0, 0, 0, 1], \"position\": [112, 2, 3], \"mode\": \"fixed\" }, \"target\": { \"component\": \"c\", \"path\": \"p\", \"scene\": \"s\" } }\n"
+            + "  },\n  \"sourceMap\": { \"mapId\": \"map\" },\n  \"formatVersion\": 1\n}";
+        var allObjectsExpected =
+            "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\n    \"mapId\": \"map\"\n  },\n  \"modifications\": {\n"
+            + "    \"move-p\": {\n" + CanonTarget("p") + ",\n" + CanonFixed("130.0", "2", "3") + ",\n      \"dependsOn\": []\n    },\n"
+            + "    \"odd\": {\n" + CanonTarget("absent") + ",\n      \"dependsOn\": " + JsonArr(6, "{\n          \"z\": 1,\n          \"a\": 2\n        }", "\"wide\"", "\"move-p\"") + ",\n      \"active\": true\n    },\n"
+            + "    \"wide\": {\n" + CanonTarget("absent", "x-v1") + ",\n      \"relationships\": {\n"
+            + "        \"trackMarker\": {\n          \"segment\": \"S2\",\n          \"end\": \"b\",\n          \"distance\": 1\n        },\n"
+            + "        \"crossingCoverage\": {\n          \"circuits\": {\n            \"Paa\": {\n              \"island\": {},\n              \"detach\": true,\n              \"bell\": {\n                \"a\": 3,\n                \"from\": 2,\n                \"to\": 1\n              }\n            },\n            \"Pzz\": {\n              \"detach\": true\n            }\n          },\n          \"additions\": {\n            \"siding\": {\n              \"approachA\": {\n                \"from\": {\n                  \"segment\": \"S\",\n                  \"end\": \"a\",\n                  \"distance\": 1\n                },\n                \"to\": {\n                  \"segment\": \"S\",\n                  \"end\": \"a\",\n                  \"distance\": 2\n                }\n              },\n              \"island\": {},\n              \"approachB\": {}\n            }\n          }\n        },\n        \"crossingSignal\": {\n          \"z\": 1\n        }\n      },\n"
+            + "      \"placement\": {\n        \"mode\": \"trackFollowing\",\n        \"track\": {\n          \"segment\": \"S1\",\n          \"end\": \"a\",\n          \"distance\": 5.0\n        },\n        \"offset\": " + JsonArr(8, "1", "2", "3") + ",\n        \"rotation\": " + JsonArr(8, "0", "0", "0", "1") + "\n      },\n      \"dependsOn\": " + JsonArr(6, "\"move-p\"") + ",\n      \"active\": false\n    }\n  }\n}\n";
+
+        var cases = new (string name, string source, string expected, Action<World> check)[] {
+            ("reverse-order", fixedSource, fixedExpected, w => {
+                Assert(w.Session.Blocked == null && w.Applied.Outcomes.Values.All(o => o.Applied) && w.Box.X == 12 && w.Other.X == 60 && w.Third.X == -20
+                    && !w.PatchOutstanding && w.MapEditor.Save() == null && ReferenceEquals(w.Store.Patch, fixedSource), "Reverse order applies without rewrite");
+                Assert(w.Session.Edit(P, null, false).Applied && !w.Box.Active && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Edit and Save write file");
+            }),
+            ("every-known-object", allObjectsSource, allObjectsExpected, w => {
+                Assert(w.Session.Blocked == null && w.Applied.Outcomes["move-p"].Applied && !w.Applied.Outcomes["wide"].Applied && w.Applied.Outcomes["wide"].MapEditorOnly, "Unsupported entry is not executed");
+                Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Neighbor edit saves");
+            }),
+        };
+        foreach (var (name, source, expected, check) in cases) {
+            var w = new World(source); check(w);
+            Assert(w.Store.Patch == expected && Encoding.UTF8.GetBytes(w.Store.Patch).SequenceEqual(Encoding.UTF8.GetBytes(expected)), name + ": canonical byte-for-byte match");
+        }
+        var again = new World(fixedExpected);
+        Assert(again.Session.Edit(P, null, true).Applied && again.Session.Edit(P, null, false).Applied && !again.PatchOutstanding, "Canonical fixed point stays Saved");
+        Assert(again.Session.Edit(Q, PlacementAt(160, 2, 4), null).Applied && again.Session.Edit(Q, PlacementAt(160, 2, 3), null).Applied && again.MapEditor.Save() == null && again.Store.PatchWrites == 0, "No further write follows");
+    }
+
+    static void UnchangedNumbersKeepTheirLiteralInsideAnEditedMember() {
+        var w = new World(Doc(Mod("b", "q", "[1.600E2,2,3]") + "," + Mod("a", "p", "[112,2,3]", "[\"b\"]")));
+        Assert(w.Session.Edit(P, PlacementAt(112, 2, 5), null).Applied && w.MapEditor.Save() == null
+            && w.Store.Patch.Contains("1.600E2") && w.Store.Patch.IndexOf("\"a\":", StringComparison.Ordinal) < w.Store.Patch.IndexOf("\"b\":", StringComparison.Ordinal), "Untouched literal kept and keys ordinal");
+    }
+    static void EngineOrderIsIndependentOfTextOrder() {
+        string Item(string id, string path, double x, string deps, bool reversed) {
+            var members = new[] {
+                "\"target\":" + (reversed ? "{\"component\":\"c\",\"path\":\"" + path + "\",\"scene\":\"s\"}" : "{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}"),
+                "\"placement\":" + (reversed ? "{\"rotation\":[0,0,0,1],\"position\":[" + x + ",2,3],\"mode\":\"fixed\"}" : "{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]}"),
+                "\"dependsOn\":" + deps
+            };
+            return "\"" + id + "\":{" + String.Join(",", reversed ? members.Reverse() : members) + "}";
+        }
+        string FileText(bool reversed) {
+            var items = new[] { Item("B-upper", "r", 190, "[]", reversed), Item("a-pose", "p", 112, "[]", reversed), Item("b-pose", "p", 150, "[]", reversed),
+                Item("c-dependent", "q", 160, reversed ? "[\"z-base\",\"a-pose\"]" : "[\"a-pose\",\"z-base\"]", reversed), Item("z-base", "r", 180, "[]", reversed) };
+            var mods = "\"modifications\":{" + String.Join(",", reversed ? items.Reverse() : items) + "}";
+            return reversed ? "{" + mods + ",\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}" : "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"}," + mods + "}";
+        }
+        var runs = new[] { false, true }.Select(reversed => {
+            var w = new World(null);
+            var res = new PatchEngine(w.Scene).Apply(FileText(reversed));
+            Assert(res.Error == null && res.Outcomes.Count == 5 && res.Outcomes.Values.All(o => o.Applied), "All modifications apply");
+            return (String.Join(",", w.Scene.MutationLog.Select(t => ReferenceEquals(t, w.Box) ? "p" : ReferenceEquals(t, w.Other) ? "q" : "r")), w.Box.X + "|" + w.Other.X + "|" + w.Third.X);
+        }).ToArray();
+        Assert(runs[0] == ("r,p,p,r,q", "50|60|80") && runs[1] == runs[0], "Canonical and reordered files apply in same ordinal+dependency order");
+    }
+    static void ExternalChangeGuard() {
+        var canonical = Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("z", "q", "[160,2,3]"));
+        var w = new World(canonical);
+        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
+        w.Store.Patch = "{\n  \"modifications\": {\n    " + Mod("z", "q", "[1.6E2,2.0,3]") + ",\n    " + Mod("a", "p", "[112,2,3]") + "\n  },\n  \"formatVersion\": 1,\n  \"sourceMap\": { \"mapId\": \"map\" }\n}\n";
+        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && (double)JObject.Parse(w.Store.Patch)["modifications"]["a"]["placement"]["position"][0] == 130 && !w.MapEditor.IsDirty, "Reordered file does not block Save");
+        foreach (var (scenario, load, outside, expectedState) in new (string, string, string, FileVersionState)[] {
+            ("changed value", canonical, canonical.Replace("[160,2,3]", "[161,2,3]"), FileVersionState.Changed),
+            ("removed entry", canonical, Doc(Mod("a", "p", "[112,2,3]")), FileVersionState.Changed),
+            ("unparseable", canonical, canonical.Substring(0, canonical.Length - 3), FileVersionState.Repair),
+            ("repeated property", canonical, canonical.Replace("\"formatVersion\":1", "\"formatVersion\":1,\"formatVersion\":1"), FileVersionState.Repair),
+            ("deleted", canonical, null, FileVersionState.Repair),
+            ("created", null, canonical, FileVersionState.Changed),
+        }) {
+            var g = new World(load);
+            Assert(g.Session.Edit(P, PlacementAt(130), null).Applied, scenario + ": edit pending");
+            g.Store.Patch = outside;
+            var message = g.MapEditor.Save();
+            Assert(message != null && g.Session.VersionState == expectedState && message.Contains(PatchEditingSession.PatchData)
+                && ReferenceEquals(g.Store.Patch, outside) && g.Store.PatchWrites == 0 && g.MapEditor.IsDirty && g.Box.X == 30, scenario + ": Save refuses without overwriting");
+        }
+    }
+    static void EqualContentOfTexts() {
+        string Text(string members) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}," + members + "}";
+        bool Same(string a, string b) => ScenePatchFile.SameContent(Text(a), Text(b)) && ScenePatchFile.SameContent(Text(b), Text(a));
+        Assert(Same("\"n\":1e2", "\"n\":100") && Same("\"n\":1E+2", "\"n\":100.0") && Same("\"n\":-0", "\"n\":0") && Same("\"n\":-0.0", "\"n\":0"), "Equivalent numbers match");
+        Assert(Same("\"n\":9007199254740993", "\"n\":9007199254740992")
+            && Same("\"n\":123456789012345678901234567890", "\"n\":123456789012345678901234567891")
+            && Same("\"n\":123456789012345678901234567890", "\"n\":1.2345678901234568e29"), "Numbers compare at double precision");
+        Assert(!Same("\"n\":9007199254740992", "\"n\":9007199254740994") && !Same("\"n\":100", "\"n\":101")
+            && !Same("\"n\":1", "\"n\":\"1\"") && !Same("\"n\":0", "\"n\":false") && !Same("\"n\":0", "\"n\":null"), "Distinct values or JSON types differ");
+        Assert(Same("\"\uD83D\uDE00\":1,\"\uE000\":2", "\"\uE000\":2,\"\uD83D\uDE00\":1") && !Same("\"\uD83D\uDE00\":1,\"\uE000\":2", "\"\uD83D\uDE00\":2,\"\uE000\":1"), "Member order ignored");
+        Assert(Same("\"list\":[1,2]", "\"list\":[1.0,2e0]") && !Same("\"list\":[1,2]", "\"list\":[2,1]") && !Same("\"dependsOn\":[\"a\",\"b\"]", "\"dependsOn\":[\"b\",\"a\"]"), "Arrays compare in order");
+        Assert(ScenePatchFile.SameContent(null, null) && !ScenePatchFile.SameContent(null, Text("\"n\":1")) && ScenePatchFile.SameContent("{broken", "{broken") && !ScenePatchFile.SameContent("{broken", "{ broken"), "Null and unparseable comparison");
+    }
+    static void SurrogatePairsSortByTheirCodeUnits() {
+        var w = new World("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"\uFFFD\":3,\"\uE000\":2,\"\uD83D\uDE00\":1,\"_\":0,\"Z\":0,\"a\":0,\"B\":0,\"ab\":0,\"modifications\":{" + Mod("move-p", "p", "[112,2,3]") + "}}");
+        Assert(w.Session.Blocked == null && w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Unknown root members save");
+        Assert(JObject.Parse(w.Store.Patch).Properties().Select(p => p.Name).SequenceEqual(new[] { "formatVersion", "sourceMap", "modifications", "B", "Z", "_", "a", "ab", "\uD83D\uDE00", "\uE000", "\uFFFD" }), "Unknown members sort by UTF-16 ordinal order");
+    }
+    static void DependenciesCompareAsSortedLists() {
+        string With(string deps) => Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("b", "q", "[160,2,3]") + "," + Mod("c", "r", "[80,2,3]", deps));
+        var w = new World(With("[\"a\",\"b\"]"));
+        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
+        w.Store.Patch = With("[\"b\",\"a\"]");
+        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Reordered dependencies equal");
+        var g = new World(With("[\"a\",\"a\"]"));
+        Assert(g.Third.X == -20 && g.Applied.Outcomes["c"].Applied && g.Session.Edit(P, PlacementAt(130), null).Applied, "Repeated dependency applies");
+        var single = With("[\"a\"]"); g.Store.Patch = single;
+        Assert(g.MapEditor.Save() != null && g.Session.VersionState == FileVersionState.Changed && ReferenceEquals(g.Store.Patch, single), "Missing duplicate dependency is external change");
+        var kept = new World(With("[\"b\",\"a\",\"b\"]"));
+        Assert(kept.Session.Edit(P, PlacementAt(130), null).Applied && kept.MapEditor.Save() == null
+            && String.Join(",", JObject.Parse(kept.Store.Patch)["modifications"]["c"]["dependsOn"].Select(d => (string)d)) == "a,b,b", "Save sorts dependencies and keeps duplicates");
+    }
+}
