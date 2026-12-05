@@ -11,7 +11,6 @@ Developer notes for the main mod (`Src/`). Helper-mod workflows live in `Tools/R
 
 ## Rules
 
-- Record only external constraints or extension contracts that clear code cannot show.
 - Never write code walkthroughs, class/method lists, test lists, or one-off build measurements.
 - Keep every file under 60 lines and 450 words, using short bullets (~20 words per sentence).
 - On every update, rewrite the whole file to weave in new facts, keep still-valid facts, and cut obsolete ones.
