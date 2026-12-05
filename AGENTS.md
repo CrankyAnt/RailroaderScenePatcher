@@ -23,7 +23,7 @@ Research, delivery paths including direct-main, publication rules and CI: see `d
 Documentation goes to one of three places:
 
 - `docs/guides/`: for the people who use the product.
-- `docs/development/`: short developer notes on external game behavior and extension contracts that clear code cannot show; follow `docs/development/README.md`.
+- `docs/development/`: for whoever develops or extends the product, agents included: how a part works, how a developer uses it, how to extend it.
 - `docs/sources/`: for the same readers, material from outside the repository, kept as `docs/agents/research.md` says.
 
 The product's own technical reference, such as its APIs, commands, configuration or data model, lives with its audience in `docs/guides/` or `docs/development/`.
@@ -42,13 +42,6 @@ When in doubt about a place, ask the user.
 
 ### Exceptions
 
-## Code placement
-
-- `Src/` holds the mod. The mod's package contains only the build output of `Src/RailroaderScenePatcher`.
-- `Tests/` holds code whose run passes or fails, and the fixtures it reads.
-- `Tools/` holds development tools. A mod that observes or drives the game, a probe included, is a tool even when a test uses it. Each tool has its own folder.
-- Track a tool here when another test could reuse it. Use and extend the tracked tool instead of writing a new one, and commit its changes with the work that needed them. Code for one test only stays untracked.
-
 ## Project overview
 
 Every tracked top-level folder whose name does not start with a dot gets one line: the path and at most one short clause that names the folder's purpose, not its contents. No explanation, rules, status, subfolders, nested lists or file pointers. A new top-level folder adds its line; a removed one removes its line; a change that makes a clause untrue rewrites it in the same change.
@@ -61,19 +54,19 @@ Every tracked top-level folder whose name does not start with a dot gets one lin
 
 ## Testing instructions
 
-One line per validation or test command and per CI workflow the repository runs. A change that adds, removes or renames a command or workflow, or gives it a different purpose, adds, removes or rewrites its line in the same change. Each line states that purpose in one short clause; new cases, rules or fixtures under the same purpose change no line.
+One line per validation or test command and per CI workflow the repository runs. A change that adds, removes or renames a command or workflow, or changes what it validates or tests, adds, removes or rewrites its line in the same change.
 
 - `reuse --no-multiprocessing lint`: validates file-level copyright and license information
 - `git diff --check`: checks changes for whitespace errors
 - `actionlint`: validates GitHub Actions workflow definitions
 - `dotnet build Src/RailroaderScenePatcher --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the DLL mod against the installed game assemblies
-- `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates core and window-layer behaviour without game assemblies
+- `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates core and window-layer behaviour without game assemblies; append `-- --suite <test-class>` to run one test class
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
 - `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
 - `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, reflection/Harmony boundaries, partial types, and source-scraping tests
-- `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the required check `ci / verdict`
-- `automation` (shared, `v1`): runs the configured parts that write
-- `release` (shared, `v1`): runs the configured release part
+- `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the one required check `ci / verdict`
+- `automation` (shared, `v1`): runs the configured parts that write, including Dependabot auto-merge, additions, full recording and issue-title normalisation
+- `release` (shared, `v1`): runs the configured release part on a pushed tag or a start by hand and publishes nothing without release configuration
 
 ## Testing policy
 
@@ -100,10 +93,11 @@ A bug that returns after a fix moves up one tier. Do not prune existing tests pr
 
 Keep `README.md` user-facing: describe the product, its audience, and established usage; keep development plans, implementation decisions, and unresolved choices at their proper owners. Follow the repository's existing idioms, keep modules cohesive and legible, and surface bad local patterns as findings instead of duplicating them silently. Add repository-specific style, naming, or placement rules here as they emerge.
 
-- Prefer shared, general abstractions over per-family copies and narrow single-use interfaces.
 - Keep all game-internal access (reflection, Harmony, publicized members) in `Src/RailroaderScenePatcher/Railroader/`, checked per capability.
 - Keep namespaces aligned with folders, keep entry points thin, and avoid handwritten `partial` types.
-- Write comments only to explain why code exists or to note game and Unity quirks; let clear code speak for itself.
+- Package only the build output of `Src/RailroaderScenePatcher` in the mod.
+- Keep `Tests/` to code whose run passes or fails and the fixtures it reads; a mod or probe that observes or drives the game belongs in its own folder under `Tools/`, even when a test uses it.
+- Track reusable tools under `Tools/` and extend existing ones instead of writing duplicates, committing changes with the work that needed them; keep single-test code untracked.
 
 ## Writing style
 

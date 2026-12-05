@@ -29,4 +29,3 @@
 - Players share `Player.log` publicly; never emit absolute filesystem paths.
 - Keep `Attempt trace: ` plus its JSON payload unchanged; `Tools/NativeObservation` parses it via `Application.logMessageReceived`.
 - Keep feature logic out of per-frame UI snapshots; never run synchronous whole-scene scans inside UI ticks.
-- Verify UI layout, hit targets, input routing, and reload behavior in live Railroader runs.
