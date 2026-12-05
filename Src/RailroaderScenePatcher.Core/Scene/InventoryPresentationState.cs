@@ -13,7 +13,11 @@ namespace RailroaderScenePatcher.Core.Scene {
 
     // Search expands the current results without recording those branches as manually open.
     internal sealed class OutlinerExpansion {
+        bool initialized;
         bool searching;
+        string lastSearch = "";
+        OutlinerFilter lastFilter;
+        bool lastByPlace;
         string revealed;
         string pendingScroll;
         IReadOnlyList<string> revealedPath = Array.Empty<string>();
@@ -25,17 +29,34 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         internal void FinishScroll() => pendingScroll = null;
 
-        internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection) Update(string search, string selected, IReadOnlyList<string> ancestors) {
-            var cleared = searching && String.IsNullOrEmpty(search);
-            searching = !String.IsNullOrEmpty(search);
-            if (cleared) pendingScroll = selected;
-            else if (searching || pendingScroll != selected) pendingScroll = null;
-            if (searching) return (true, Array.Empty<string>(), false);
+        internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection, bool ResetScroll) Update(
+            string search, string selected, IReadOnlyList<string> ancestors,
+            OutlinerFilter filter = OutlinerFilter.All, bool byPlace = false) {
+            var normalized = search ?? "";
+            var wasSearching = searching;
+            var searchChanged = initialized && normalized != lastSearch;
+            var viewChanged = initialized && (filter != lastFilter || byPlace != lastByPlace);
+            var cleared = wasSearching && normalized.Length == 0;
 
-            var reveal = selected != null && (cleared || revealed != selected || !revealedPath.SequenceEqual(ancestors));
+            initialized = true;
+            lastSearch = normalized;
+            lastFilter = filter;
+            lastByPlace = byPlace;
+            searching = normalized.Length != 0;
+
+            if (searching) {
+                pendingScroll = null;
+                return (true, Array.Empty<string>(), false, searchChanged || viewChanged);
+            }
+
+            if (cleared || viewChanged) pendingScroll = selected;
+            else if (pendingScroll != selected) pendingScroll = null;
+
+            var resetScroll = (cleared || viewChanged) && selected == null;
+            var reveal = selected != null && (cleared || viewChanged || revealed != selected || !revealedPath.SequenceEqual(ancestors));
             revealed = selected;
             revealedPath = ancestors;
-            return (false, reveal ? ancestors : Array.Empty<string>(), pendingScroll != null);
+            return (false, reveal ? ancestors : Array.Empty<string>(), pendingScroll != null, resetScroll);
         }
     }
 

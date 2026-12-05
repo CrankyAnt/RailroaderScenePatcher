@@ -97,7 +97,7 @@ static class InspectionTests {
         TheGuardObservesOnlyTheTarget(); AnObjectOutsideTheMovingOriginDoesNotMarkStale(); APlacementOutsideTheMovingOriginKeepsItsMapPosition();
         RecordedPositionsKeepTheirCoordinates(); FocusLandsOnTheObject(); CullerDrivenActivityDoesNotMarkStale(); AnOwnEditTakesItsRelatedObservations();
         AComparedSnapshotPinsWithoutAScan(); AutoFitSizesTheOutlinerToMostNames(); FeedbackLifecycleAndScope();
-        MatchesAgreesWithFingerprint(); SteppedRefreshCommitsAtomically();
+        MatchesAgreesWithFingerprint(); SteppedRefreshCommitsAtomically(); OutlinerScrollResetsOnSearchAndViewChanges();
         Console.WriteLine("PASS: inventory classification and dependencies");
     }
 
@@ -846,5 +846,40 @@ static class InspectionTests {
         inv.BeginSteppedRefresh();
         inv.FinishSteppedRefresh();
         Check(!inv.RefreshInProgress && inv.Entries.Count == 3 && !inv.IsStale, "FinishSteppedRefresh completes remaining steps");
+    }
+
+    static void OutlinerScrollResetsOnSearchAndViewChanges() {
+        var exp = new OutlinerExpansion();
+        var brysonPath = new[] { "cat/Station", "cat/Station/Bryson" };
+        var placePath = new[] { "place/Bryson", "place/Bryson/Station" };
+        var empty = Array.Empty<string>();
+
+        var steps = new (string Label, string Search, string Selected, string[] Path, OutlinerFilter Filter, bool ByPlace, bool FinishScroll,
+            bool ForceExpand, bool HasOpenPath, bool ScrollToSelection, bool ResetScroll)[] {
+            ("initial open keeps scroll", "", null, empty, OutlinerFilter.All, false, false, false, false, false, false),
+            ("entering search resets scroll", "Bryson", null, empty, OutlinerFilter.All, false, false, true, false, false, true),
+            ("selecting within same search keeps scroll", "Bryson", "row/bryson", brysonPath, OutlinerFilter.All, false, false, true, false, false, false),
+            ("clearing search with selection scrolls to selection", "", "row/bryson", brysonPath, OutlinerFilter.All, false, true, false, true, true, false),
+            ("starting new search after selection resets scroll", "Gov Island", null, empty, OutlinerFilter.All, false, false, true, false, false, true),
+            ("changing search term resets scroll", "Grade Crossing", null, empty, OutlinerFilter.All, false, false, true, false, false, true),
+            ("selecting within new search keeps scroll", "Grade Crossing", "row/sig1", empty, OutlinerFilter.All, false, false, true, false, false, false),
+            ("clearing inspection during search keeps search scroll", "Grade Crossing", null, empty, OutlinerFilter.All, false, false, true, false, false, false),
+            ("clearing search with no selection resets scroll to top", "", null, empty, OutlinerFilter.All, false, false, false, false, false, true),
+            ("same full list rebuild keeps scroll", "", null, empty, OutlinerFilter.All, false, false, false, false, false, false),
+            ("switching filter with no selection resets scroll", "", null, empty, OutlinerFilter.Changed, false, false, false, false, false, true),
+            ("switching back to All with selection scrolls to selection", "", "row/bryson", brysonPath, OutlinerFilter.All, false, true, false, true, true, false),
+            ("switching to ByPlace with selection scrolls to selection", "", "row/bryson", placePath, OutlinerFilter.All, true, true, false, true, true, false),
+            ("clearing inspection in full list keeps scroll", "", null, empty, OutlinerFilter.All, true, false, false, false, false, false),
+            ("switching ByPlace back with no selection resets scroll", "", null, empty, OutlinerFilter.All, false, false, false, false, false, true),
+        };
+        foreach (var s in steps) {
+            var r = exp.Update(s.Search, s.Selected, s.Path, s.Filter, s.ByPlace);
+            Check(r.ForceExpand == s.ForceExpand
+                && (r.OpenPath.Count != 0) == s.HasOpenPath
+                && r.ScrollToSelection == s.ScrollToSelection
+                && r.ResetScroll == s.ResetScroll,
+                "OutlinerExpansion: " + s.Label);
+            if (s.FinishScroll) exp.FinishScroll();
+        }
     }
 }

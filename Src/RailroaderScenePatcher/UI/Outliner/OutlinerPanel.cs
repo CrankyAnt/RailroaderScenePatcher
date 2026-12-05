@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             || (selected == null && currentCrossingKey != null && currentCrossingKey == clickedCrossingNodeKey);
 
         internal void ClearCrossingNode() { crossingNodeKey = null; crossingNode = null; }
-        internal void ForgetSelection() => expansion.ForgetSelection();
+        internal void ForgetSelection() { expansion.ForgetSelection(); state.ScrollOffset = 0f; }
         internal void LoadStoredWidth() { width = ReadWidth(); }
         internal void ResetWidth() { width = DefaultWidth; ForgetWidth(); }
 
@@ -258,7 +258,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     return;
                 }
                 if (tree != null) foreach (var top in tree.Tops) Nest(null, top, new string[0]);
-                var next = expansion.Update(filter, selectedKey, selectedPath);
+                var next = expansion.Update(filter, selectedKey, selectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
+                if (next.ResetScroll) state.ScrollOffset = 0f;
                 foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
                 var outlineSelection = new UIState<string>(next.ScrollToSelection ? selectedKey : null);
                 var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
