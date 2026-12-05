@@ -103,10 +103,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
     }
     public sealed class ReferenceField {
+        readonly System.Reflection.FieldInfo field;
         public ReferenceField(string name, bool relevant, Func<object> read, bool authored = true) { Authored = authored; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
+        ReferenceField(string name, bool relevant, System.Reflection.FieldInfo field, bool authored) { Authored = authored; Name = name; Relevant = relevant; this.field = field ?? throw new ArgumentNullException(nameof(field)); }
+        public static ReferenceField ForField(string name, bool relevant, System.Reflection.FieldInfo field, bool authored = true) => new ReferenceField(name, relevant, field, authored);
         public string Name { get; }
         public bool Relevant { get; }
         public Func<object> Read { get; }
+        internal object ReadValue(object owner) => field != null ? field.GetValue(owner) : Read();
         // Unity-serialized fields hold authored state; non-serialized fields hold runtime state.
         public bool Authored { get; }
     }
@@ -138,35 +142,55 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
             public void Add(object owner) {
                 if (scan == null) throw new InvalidOperationException("The reference walk is finished");
-                IEnumerable<ReferenceField> ownerFields;
-                try { ownerFields = fields(owner).ToList(); }
-                catch (Exception e) { scan.unreadable.Add(label(owner) + ": fields unavailable: " + PatcherLog.Reason(e, useBaseException: true)); return; }
-                foreach (var field in ownerFields) {
+                IReadOnlyList<ReferenceField> ownerFields;
+                try {
+                    var raw = fields(owner);
+                    if (raw == null) throw new InvalidOperationException("Fields enumerable was null");
+                    ownerFields = raw as IReadOnlyList<ReferenceField> ?? raw.ToList();
+                } catch (Exception e) { scan.unreadable.Add(label(owner) + ": fields unavailable: " + PatcherLog.Reason(e, useBaseException: true)); return; }
+                for (var fi = 0; fi < ownerFields.Count; fi++) {
+                    var field = ownerFields[fi];
                     if (!field.Relevant && observe == null) continue;
                     object value;
-                    try { value = field.Read(); }
+                    try { value = field.ReadValue(owner); }
                     catch (Exception e) {
                         observe?.Invoke(owner, field, null, e);
                         if (field.Relevant) scan.unreadable.Add(label(owner) + "." + field.Name + ": " + PatcherLog.Reason(e, useBaseException: true));
                         continue;
                     }
                     observe?.Invoke(owner, field, value, null);
-                    if (!field.Relevant) continue;
+                    if (!field.Relevant || value == null) continue;
                     try {
-                        var items = value != null && IsList(value.GetType()) ? ((System.Collections.IEnumerable)value).Cast<object>().ToList() : new List<object> { value };
-                        foreach (var item in items)
-                            if (item != null && isTarget(item)) {
-                                if (!scan.holders.TryGetValue(item, out var refs)) scan.holders.Add(item, refs = new List<KeyValuePair<object, string>>());
-                                refs.Add(new KeyValuePair<object, string>(owner, field.Name));
+                        if (value is System.Collections.IList list) {
+                            for (var i = 0; i < list.Count; i++) {
+                                var item = list[i];
+                                if (item != null && isTarget(item)) RecordHolder(item, owner, field.Name);
                             }
+                        } else if (IsListCached(value.GetType())) {
+                            foreach (var item in (System.Collections.IEnumerable)value)
+                                if (item != null && isTarget(item)) RecordHolder(item, owner, field.Name);
+                        } else if (isTarget(value)) {
+                            RecordHolder(value, owner, field.Name);
+                        }
                     } catch (Exception e) { scan.unreadable.Add(label(owner) + "." + field.Name + ": " + PatcherLog.Reason(e, useBaseException: true)); }
                 }
+            }
+            void RecordHolder(object item, object owner, string fieldName) {
+                if (!scan.holders.TryGetValue(item, out var refs)) scan.holders.Add(item, refs = new List<KeyValuePair<object, string>>());
+                refs.Add(new KeyValuePair<object, string>(owner, fieldName));
             }
             public ReferenceScan Finish() {
                 var finished = scan ?? throw new InvalidOperationException("The reference walk is finished");
                 scan = null;
                 return finished;
             }
+        }
+        static readonly Dictionary<Type, bool> listTypes = new Dictionary<Type, bool>();
+        static bool IsListCached(Type type) {
+            if (listTypes.TryGetValue(type, out var known)) return known;
+            known = IsList(type);
+            listTypes[type] = known;
+            return known;
         }
         static bool IsList(Type type) => typeof(System.Collections.IList).IsAssignableFrom(type) || ListElement(type) != null;
         static Type ListElement(Type type) => type.IsArray ? type.GetElementType()

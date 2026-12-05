@@ -180,12 +180,14 @@ namespace RailroaderScenePatcher.Families.Crossings {
             set.approachA = a;
             set.island = mid;
             set.approachB = b;
+            CrossingDeviceWorld.InvalidateHolders();
         }
         // Mutate the controller's existing list instance because its loop indexes it directly.
         public void SetCircuits(object target, IReadOnlyList<object> circuits) {
             var sets = Sets(target);
             sets.Clear();
             foreach (var circuit in circuits) sets.Add((GradeCrossingController.CircuitSet)circuit);
+            CrossingDeviceWorld.InvalidateHolders();
         }
         public double[] Position(object target) {
             SceneCoordinates.RequireShared();

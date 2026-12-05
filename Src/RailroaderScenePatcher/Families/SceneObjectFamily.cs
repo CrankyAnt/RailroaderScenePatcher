@@ -51,14 +51,14 @@ namespace RailroaderScenePatcher.Families {
             ObserveHierarchy(go, context, details);
             if (!isTop) {
                 Refusal partRefusal = null;
-                context.Read(() => partRefusal = GroupWorld.PartProblemRefusal(go));
+                context.Read(() => partRefusal = GroupWorld.PartProblemRefusal(go, context.GroupRefusal));
                 details.Refusal = partRefusal;
                 details.Structure = partRefusal == null ? Structure : null;
                 details.Operations = partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail);
                 return;
             }
             Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
-            context.Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = GroupWorld.ProblemRefusal(go); });
+            context.Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = context.GroupRefusal != null ? context.GroupRefusal(go) : GroupWorld.ProblemRefusal(go); });
             details.InspectionOnly = CommandBand.GroupInspectionOnlyRefusal(verdict, context.Family);
             details.Refusal = groupRefusal;
             details.Structure = details.InspectionOnly == null && groupRefusal == null ? Structure : null;
@@ -79,26 +79,40 @@ namespace RailroaderScenePatcher.Families {
         void ObserveHierarchy(GameObject go, FamilyObservationContext context, FamilyObservationDetails details) {
             var components = context.Components;
             details.Dependencies.Add(isTop ? "Culling and colliders of every part follow the group." : SceneObjectRules.PartCullingDependency);
-            var hasPile = SceneHierarchy.Get(go, Pile) != null;
+            var hasPile = false;
+            var pileCount = 0;
+            Component firstPond = null;
+            var pondCount = 0;
+            var hasLakeSurface = false;
+            for (var i = 0; i < components.Length; i++) {
+                var component = components[i];
+                if (component == null) continue;
+                var type = component.GetType();
+                if (type == typeof(Pile)) {
+                    pileCount++;
+                    if (component.gameObject == go) hasPile = true;
+                } else if (type == typeof(LogPond)) {
+                    if (firstPond == null) firstPond = component;
+                    pondCount++;
+                } else if (!hasLakeSurface && type.FullName == LakeSurface) {
+                    hasLakeSurface = true;
+                }
+            }
             if (!isTop && hasPile) context.Read(() => {
                 var storage = PileStorage(go);
                 if (storage != null) { details.Bindings.Add(storage.Item1); details.StorageName = storage.Item2; details.Dependencies.Add("Industry storage display: the pile rebuilds its logs and collider at its current position."); }
             });
-            if (!hasPile) context.Read(() => {
-                var ponds = components.Where(c => c != null && c.GetType().FullName == LogPond).ToArray();
-                if (ponds.Length == 0) return;
-                var self = ponds[0].gameObject == go;
-                var storage = PileStorage(ponds[0].gameObject);
+            if (!hasPile && pondCount != 0) context.Read(() => {
+                var self = firstPond.gameObject == go;
+                var storage = PileStorage(firstPond.gameObject);
                 details.StorageName = storage?.Item2;
-                details.Bindings.AddRange(CommandBand.LogPondBindings(self, self ? 0 : ponds.Length, storage?.Item1));
+                details.Bindings.AddRange(CommandBand.LogPondBindings(self, self ? 0 : pondCount, storage?.Item1));
                 if (self) details.Dependencies.Add("Industry storage display: the log pond lays out its logs at its current position.");
             });
-            if (components.Any(c => c != null && c.GetType().FullName == LakeSurface))
+            if (hasLakeSurface)
                 details.Dependencies.Add(CommandBand.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
-            if (!hasPile) context.Read(() => {
-                var piles = components.Count(c => c != null && c.GetType().FullName == Pile);
-                if (piles != 0) details.Bindings.Add(CommandBand.PilesBinding(piles));
-            });
+            if (!hasPile && pileCount != 0)
+                details.Bindings.Add(CommandBand.PilesBinding(pileCount));
             context.Read(() => {
                 var ids = GroupWorld.ConstructionSegmentsOf(go);
                 if (ids == null) return;
@@ -135,21 +149,36 @@ namespace RailroaderScenePatcher.Families {
             if (below > 0) bindings.Add(CommandBand.TogglesBelowBinding(below));
         }
 
+        // Cached once per discovery so each Pile/LogPond does not re-scan all BulkIndustryStorageSynchronizers.
+        static Dictionary<BulkScenery, Tuple<string, string>> storageByScenery;
+        internal static void InvalidateStorage() { storageByScenery = null; }
+
         static Tuple<string, string> PileStorage(GameObject pile) {
             var scenery = pile == null ? null : (BulkScenery)pile.GetComponent<Pile>() ?? pile.GetComponent<LogPond>();
             if (scenery == null) return null;
-            foreach (var storage in Resources.FindObjectsOfTypeAll<BulkIndustryStorageSynchronizer>().Where(c => c != null && SceneHierarchy.Loaded(c)).OrderBy(c => c.GetInstanceID())) {
-                if (!SceneryAccess.TryStorageSync(storage, out var filled, out var componentId, out var loadId) || filled == null || !filled.Any(item => ReferenceEquals(item, scenery))) continue;
-                string industry = null, load = null;
-                try {
-                    var ops = OpsController.Shared; var dot = componentId?.IndexOf('.') ?? -1;
-                    var found = ops == null || dot <= 0 ? null : ops.IndustryForId(componentId.Substring(0, dot));
-                    industry = found == null ? null : found.name;
-                } catch { }
-                try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; } catch { }
-                return Tuple.Create(CommandBand.StorageBinding(componentId, loadId), CommandBand.StorageName(industry, load, componentId, loadId));
+            if (storageByScenery == null) {
+                var map = new Dictionary<BulkScenery, Tuple<string, string>>();
+                foreach (var storage in Resources.FindObjectsOfTypeAll<BulkIndustryStorageSynchronizer>().Where(c => c != null && SceneHierarchy.Loaded(c)).OrderBy(c => c.GetInstanceID())) {
+                    if (!SceneryAccess.TryStorageSync(storage, out var filled, out var componentId, out var loadId) || filled == null) continue;
+                    Tuple<string, string> info = null;
+                    foreach (var item in filled) {
+                        if (!(item is BulkScenery bulk) || bulk == null || map.ContainsKey(bulk)) continue;
+                        if (info == null) {
+                            string industry = null, load = null;
+                            try {
+                                var ops = OpsController.Shared; var dot = componentId?.IndexOf('.') ?? -1;
+                                var found = ops == null || dot <= 0 ? null : ops.IndustryForId(componentId.Substring(0, dot));
+                                industry = found == null ? null : found.name;
+                            } catch { }
+                            try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; } catch { }
+                            info = Tuple.Create(CommandBand.StorageBinding(componentId, loadId), CommandBand.StorageName(industry, load, componentId, loadId));
+                        }
+                        map[bulk] = info;
+                    }
+                }
+                storageByScenery = map;
             }
-            return null;
+            return storageByScenery.TryGetValue(scenery, out var result) ? result : null;
         }
     }
 }

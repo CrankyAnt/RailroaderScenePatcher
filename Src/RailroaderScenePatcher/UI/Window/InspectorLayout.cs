@@ -44,8 +44,46 @@ namespace RailroaderScenePatcher.UI.Window {
         TargetIdentity teleportNameFor;
         TMP_Text[] gizmoPlacement;
         GameObject gizmoDragMessage, padDragMessage;
+        UIPanel leftBandSection, inspectorSection;
+        bool builtCompact, builtLocked, builtDuplicate, builtOutlinerByPlace;
+        IReadOnlyList<SceneObservation> builtOutlinerEntries;
+        int builtOutlinerCount;
+        string builtOutlinerEmptyReason, builtOutlinerChangeKey, builtOutlinerCrossingKey;
+        OutlinerFilter builtOutlinerFilter;
+        SceneObservation builtOutlinerSelected;
 
         internal InspectorLayout(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
+
+        string OutlinerChangeKey() => (host.ChangeStamp() ?? "") + "|" + (host.Attachment?.Session.ModificationCount ?? 0);
+
+        internal bool TryPartialRefresh() {
+            var compact = ui.Presentation.Compact && !host.FilePanel.Locked;
+            if (compact || builtCompact || host.FilePanel.Locked || builtLocked || host.Duplicate.Open || builtDuplicate) return false;
+            if (leftBandSection == null || inspectorSection == null) return false;
+            var entries = host.Inventory?.Entries;
+            if (!ReferenceEquals(builtOutlinerEntries, entries) || builtOutlinerCount != (entries?.Count ?? 0)) return false;
+            if (builtOutlinerEmptyReason != InventoryPresentationState.EmptyListReason(host.Inventory)) return false;
+            if (builtOutlinerFilter != host.Outliner.Filter || builtOutlinerByPlace != OutlinerGrouping.ByPlace) return false;
+            if (builtOutlinerChangeKey != OutlinerChangeKey()) return false;
+            if ((host.Outliner.SearchText ?? "") != (host.Outliner.DrawnSearch ?? "")) return false;
+            var sameSelection = ReferenceEquals(builtOutlinerSelected, host.Selected) && builtOutlinerCrossingKey == host.Outliner.CrossingNodeKey;
+            if (!sameSelection) {
+                if (!host.Outliner.SelectionMatchesOutlinerClick(host.Selected, host.Outliner.CrossingNodeKey)) return false;
+                builtOutlinerSelected = host.Selected;
+                builtOutlinerCrossingKey = host.Outliner.CrossingNodeKey;
+            }
+            ui.Presentation.ClearInspectorScroll();
+            leftBandSection.SetNeedsRebuild();
+            inspectorSection.SetNeedsRebuild();
+            return true;
+        }
+
+        internal void DrawLeftBandSection(UIPanelBuilder builder) {
+            leftBandSection = builder.AddRebuildableSection(section => {
+                section.ConfigureLayout(0f);
+                DrawLeftBand(section, Mathf.Clamp(host.Outliner.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum()));
+            });
+        }
 
         internal string ActiveTab { get => inspectorTab.Value; set => inspectorTab.Value = value; }
         internal int PlacementMode { get => placementMode; set => placementMode = value; }
@@ -56,7 +94,19 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void ResetLiveDragVisuals() { gizmoPlacement = null; gizmoDragMessage = null; padDragMessage = null; }
 
         internal void DrawWindow(UIPanelBuilder builder) {
-            if (ui.Presentation.Compact && !host.FilePanel.Locked) { host.CompactRail.Draw(builder); return; }
+            leftBandSection = null; inspectorSection = null;
+            if (ui.Presentation.Compact && !host.FilePanel.Locked) { builtCompact = true; host.CompactRail.Draw(builder); return; }
+            builtCompact = false;
+            builtLocked = host.FilePanel.Locked;
+            builtDuplicate = host.Duplicate.Open;
+            builtOutlinerEntries = host.Inventory?.Entries;
+            builtOutlinerCount = builtOutlinerEntries?.Count ?? 0;
+            builtOutlinerEmptyReason = InventoryPresentationState.EmptyListReason(host.Inventory);
+            builtOutlinerFilter = host.Outliner.Filter;
+            builtOutlinerByPlace = OutlinerGrouping.ByPlace;
+            builtOutlinerChangeKey = OutlinerChangeKey();
+            builtOutlinerSelected = host.Selected;
+            builtOutlinerCrossingKey = host.Outliner.CrossingNodeKey;
             ui.ClearTyped();
             builder.ConfigureLayout(4f);
             var columns = builder.HStack(row => {
@@ -68,7 +118,13 @@ namespace RailroaderScenePatcher.UI.Window {
                 var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
                 outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
                 ui.Presentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => host.Outliner.Width, w => host.Outliner.Width = w);
-                var inspectorRect = row.VStack(DrawInspector);
+                var inspectorRect = row.VStack(col => {
+                    col.ConfigureLayout(0f);
+                    inspectorSection = col.AddRebuildableSection(section => {
+                        ui.ClearTyped();
+                        DrawInspector(section);
+                    });
+                });
                 var inspector = inspectorRect.gameObject.AddComponent<LayoutElement>();
                 inspector.minWidth = ScenePatcherUi.InspectorMinimumWidth; inspector.preferredWidth = ScenePatcherUi.InspectorMinimumWidth;
                 inspector.flexibleWidth = 10000; inspector.flexibleHeight = 10000;
@@ -90,7 +146,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var unsaved = Unsaved(out var saveText);
             builder.HStack(row => {
                 row.ConfigureLayout(4f);
-                var refresh = ui.Button(row, "Refresh", () => { host.CheckFileVersion(); if (!host.FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); host.Inspect(); } });
+                var refresh = ui.Button(row, "Refresh", () => { host.CheckFileVersion(); if (!host.FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); host.BeginInspectRefresh(); } });
                 refreshButton = refresh.RectTransform;
                 if (host.FilePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
                 refresh.Tooltip("Refresh", "Read the scene, scene patch file, and supplied definitions again without applying changes.");

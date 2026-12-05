@@ -65,7 +65,8 @@ namespace RailroaderScenePatcher.Session {
         SpatialSelection selection;
         SnapController snap;
         SnapRequest preparedSnap;
-        bool choosingSnap, worldEditActionOpen, urgentCheck, inMapEditor, staleLogged = true, presentationFailed, fullRefresh, filled, escapeHeld, running, applicationFocused, fileCheckAfterFocus, released;
+        bool choosingSnap, worldEditActionOpen, urgentCheck, inMapEditor, staleLogged = true, presentationFailed, fullRefresh, filled, initialSteppedRefresh, escapeHeld, running, applicationFocused, fileCheckAfterFocus, released;
+        Action afterSteppedRefresh;
         string worldEditActionTab, selectionProblem, scenePatchFileInspection = "", status = "Initializing", presentationSnapshot, reloadRequirement, editingStatus = "", severalModifications;
         string loadId = Guid.NewGuid().ToString("N"), idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, terrainState, lastWorldMarkingException, gizmoArmKey, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
         int worldEditActionMode, numericEditFocusFrame, refreshFrame, replayFrame, queuedPasses, gizmoEnded = -10, trackPointFrame = -1, cutFrame = -100, wreckFrame = -100;
@@ -393,6 +394,7 @@ namespace RailroaderScenePatcher.Session {
             if (!CommandBand.BuildsPresentation(presentation != null, inputBlocker.Available, presentationFailed)) return;
             try {
                 presentation = new NativePresentation(Inspector.DrawWindow, WindowClosed);
+                presentation.PartialRefresh = Inspector.TryPartialRefresh;
                 presentation.ResetRequested = ResetLayout;
                 presentation.CancelEdit = () => CancelRequest("you cancelled before the edit ran");
                 presentation.CompactSwitched = CompactRail.LogSwitch;
@@ -411,6 +413,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void WindowClosed() {
+            CancelSteppedRefresh();
             Guided.Cancel();
             CancelGizmo();
             CancelSelection(windowClosed: true);
@@ -423,6 +426,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void Detach() {
+            CancelSteppedRefresh();
             reloadRequirement = null;
             Duplicate.Detach();
             presentation?.SetFileLock(null);
@@ -647,8 +651,13 @@ namespace RailroaderScenePatcher.Session {
                 if (replayRefreshedSelection) CrossingConnections.ReadOpenAfterReplay();
                 replayed.Clear(); moved.Clear(); presentation?.RequestRefresh();
             }
-            if (!filled && attachment != null && inventory != null && presentation != null && presentation.IsOpen && inventory.Entries.Count == 0 && refreshFrame == 0) {
-                filled = true; fullRefresh = true; refreshFrame = Time.frameCount + 30;
+            if (inventory != null && inventory.RefreshInProgress) {
+                if (presentation == null || !presentation.IsOpen) CancelSteppedRefresh();
+                else if (!Requests.Pending && gizmo?.Active != true && !PadBinding.Dragging) StepRefresh(EditCheckBudgetMs);
+            }
+            if (!filled && attachment != null && inventory != null && presentation != null && presentation.IsOpen && inventory.Entries.Count == 0 && refreshFrame == 0 && !inventory.RefreshInProgress) {
+                filled = true;
+                BeginInspectRefresh(preserveFeedback: false, after: () => { Duplicate.InspectPlaced(); ReadPlacement(); }, initial: true);
             }
             var fieldFocused = presentation != null && presentation.FieldFocused;
             var escapable = Requests.Busy || !fieldFocused && (selection?.Pending != null
@@ -692,7 +701,7 @@ namespace RailroaderScenePatcher.Session {
                 feedback.FlushHistoryNotice();
                 var previewing = gizmo?.Active == true || PadBinding.Dragging;
                 if (previewing) inventory.CancelFreshnessCheck();
-                if (!Requests.Pending && !previewing && refreshFrame == 0 && replayFrame == 0 && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
+                if (!Requests.Pending && !previewing && refreshFrame == 0 && replayFrame == 0 && !inventory.RefreshInProgress && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
                     Step(urgentCheck ? EditCheckBudgetMs : InventoryCheckBudgetMs);
                     if (!inventory.CheckInProgress) { nextInventoryCheck = Time.unscaledTime + 5f; urgentCheck = false; }
                 }
@@ -846,6 +855,7 @@ namespace RailroaderScenePatcher.Session {
             Detach(); selection?.Cancel();
             Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
             replayed.Clear(); moved.Clear();
+            CancelSteppedRefresh();
             inventory?.CancelFreshnessCheck();
             if (escapeHeld) {
                 try { UiAccess.UnregisterTransientEscapeHandler(); } catch { }
@@ -901,18 +911,22 @@ namespace RailroaderScenePatcher.Session {
         void OnDestroy() { Release(); }
 
         void OnGUI() {
+            if (inMapEditor && Event.current.type == EventType.Repaint) WorldSelectionOverlay.WarmTextEngine();
             try { Duplicate.DrawPlacingMark(); } catch (Exception e) { PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (presentation == null || !presentation.IsOpen || selection == null) return;
             try {
                 if (Event.current.type != EventType.Repaint) { selection.DrawChoiceScrollbar(); return; }
+                var mapIcon = StationMapIconRules.ShowsMapIcon(Selected) && Selected.Handle is GameObject icon && icon != null ? icon : null;
+                var crossingNodeFrame = Duplicate.CrossingNodeFrame();
+                if (mapIcon == null && selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
                 if (worldLabelBacking == null) {
                     worldLabelBacking = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     worldLabelBacking.SetPixel(0, 0, new Color(.106f, .098f, .086f, 1)); worldLabelBacking.Apply();
                 }
                 var covered = presentation.WorldUiBounds();
-                if (StationMapIconRules.ShowsMapIcon(Selected) && Selected.Handle is GameObject icon && icon != null)
-                    WorldMapIcon.Draw(icon, icon.transform.position, covered);
-                selection.Draw(Selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), Duplicate.CrossingNodeFrame(), PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                if (mapIcon != null)
+                    WorldMapIcon.Draw(mapIcon, mapIcon.transform.position, covered);
+                selection.Draw(Selected, covered, worldLabelBacking, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
                 selection.DrawChoiceScrollbar();
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
@@ -926,6 +940,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         internal void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other, bool coverageTo = false) {
+            CompleteSteppedRefresh();
             if (selection?.Pending != null) return;
             CancelGizmo(); ClearSnap();
             try {
@@ -1009,7 +1024,7 @@ namespace RailroaderScenePatcher.Session {
                 if (key == gizmoArmKey) { if (gizmo.Holding && !Requests.Pending) CancelPlacementGizmo(); return; }
                 if (ReferenceEquals(gizmoHandle, Selected.Handle)) gizmo.Hold(); else CancelPlacementGizmo();
             } else if (key == gizmoArmKey) return;
-            if (Requests.Busy || refreshFrame != 0 || replayFrame != 0) return;
+            if (Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true) return;
             gizmoArmKey = key; gizmoHandle = Selected.Handle;
             BeginGizmo(CommandBand.RotationBlock(Selected.Identity.Structure) != null ? global::UI.Gizmos.TransformGizmoMode.Move : Inspector.GizmoTool);
         }
@@ -1210,6 +1225,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         internal void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, bool retryOnHistoryChange = false) {
+            CompleteSteppedRefresh();
             void Refuse(string reason) { feedback.Refuse(place, action, reason); refused?.Invoke(); }
             if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
             var blocked = selection?.Pending != null ? "a world selection is pending. Confirm or cancel it first."
@@ -1305,26 +1321,81 @@ namespace RailroaderScenePatcher.Session {
             catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
+        internal void BeginInspectRefresh(bool preserveFeedback = false, Action after = null, bool initial = false) {
+            if (!preserveFeedback) feedback.Refreshed();
+            ClearSnap();
+            if (inventory == null) { AddMapEditorDiagnostic("Inspection is unavailable"); return; }
+            NativeSceneObjects.Invalidate();
+            Families.Crossings.CrossingDetectionTrack.Invalidate();
+            afterSteppedRefresh = after;
+            initialSteppedRefresh = initial;
+            inventory.BeginSteppedRefresh();
+        }
+
+        void StepRefresh(double budget) {
+            if (inventory == null || !inventory.RefreshInProgress) return;
+            try {
+                inventoryCheckClock.Restart();
+                if (!inventory.AdvanceRefresh(() => inventoryCheckClock.Elapsed.TotalMilliseconds < budget)) return;
+                var after = afterSteppedRefresh; afterSteppedRefresh = null; initialSteppedRefresh = false;
+                FinishInspectPostSteps();
+                after?.Invoke();
+                presentation?.RequestRefresh();
+            } catch (Exception e) {
+                afterSteppedRefresh = null; initialSteppedRefresh = false;
+                AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
+                presentation?.RequestRefresh();
+            }
+        }
+
+        void CompleteSteppedRefresh() {
+            if (inventory == null || !inventory.RefreshInProgress) return;
+            try {
+                inventory.FinishSteppedRefresh();
+                var after = afterSteppedRefresh; afterSteppedRefresh = null; initialSteppedRefresh = false;
+                FinishInspectPostSteps();
+                after?.Invoke();
+                presentation?.RequestRefresh();
+            } catch (Exception e) {
+                afterSteppedRefresh = null; initialSteppedRefresh = false;
+                AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
+                presentation?.RequestRefresh();
+            }
+        }
+
+        void CancelSteppedRefresh() {
+            if (initialSteppedRefresh) filled = false;
+            initialSteppedRefresh = false;
+            afterSteppedRefresh = null;
+            inventory?.CancelRefresh();
+        }
+
+        void FinishInspectPostSteps() {
+            feedback.InventoryCurrent();
+            LogGroupVerdicts();
+            comparedKey = idleKey = ChangeStamp(); comparedAt = Time.unscaledTime;
+            urgentCheck = false; nextInventoryCheck = Time.unscaledTime + 5f;
+            var inspectedBefore = Selected != null;
+            if (Selected != null) Selected = inventoryPresentation.CurrentSelection(inventory, Selected);
+            definitions.Read(ModScenePatchFiles.Discover());
+            scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session);
+            if (NativeSceneObjects.StartersError != null) AddMapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
+            status = CommandBand.InventoryRead(inspectedBefore && Selected == null);
+        }
+
         internal void Inspect(bool preserveFeedback = false) {
+            CancelSteppedRefresh();
             if (!preserveFeedback) feedback.Refreshed();
             ClearSnap();
             try {
                 if (inventory == null) throw new InvalidOperationException("Inspection is unavailable");
                 inventory.Refresh();
-                feedback.InventoryCurrent();
-                LogGroupVerdicts();
-                comparedKey = idleKey = ChangeStamp(); comparedAt = Time.unscaledTime;
-                var inspectedBefore = Selected != null;
-                if (Selected != null) Selected = inventoryPresentation.CurrentSelection(inventory, Selected);
-                definitions.Read(ModScenePatchFiles.Discover());
-                scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session);
-                if (NativeSceneObjects.StartersError != null) AddMapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
-                status = CommandBand.InventoryRead(inspectedBefore && Selected == null);
+                FinishInspectPostSteps();
             } catch (Exception e) { AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         void UpdateShownDefinitions() {
-            if (!definitions.ShownOutdated || inventory == null || refreshFrame != 0 || replayFrame != 0) return;
+            if (!definitions.ShownOutdated || inventory == null || refreshFrame != 0 || replayFrame != 0 || inventory.RefreshInProgress) return;
             definitions.Shown();
             try { scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session); }
             catch (Exception e) { AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true)); }

@@ -137,25 +137,36 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (lines.Count == 0) lines.Add("Culling membership: no game culler enables or disables this object or an object above it");
             return lines;
         }
-        // Per-frame span-to-controller map, invalidated after coverage edits (InvalidateHolders).
+        // Span-to-controller map, invalidated on discovery, scene changes, and coverage edits (InvalidateHolders).
         static Dictionary<Component, GameObject> holders;
-        static int holdersFrame = -1;
+        static ulong holdersScenes;
         internal static void InvalidateHolders() { holders = null; }
+        static ulong SceneSignature() {
+            ulong hash = 14695981039346656037UL;
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                hash = (hash ^ (uint)scene.handle) * 1099511628211UL;
+                hash = (hash ^ (scene.isLoaded ? 1U : 0U)) * 1099511628211UL;
+            }
+            return hash;
+        }
         internal static GameObject HolderOf(Component heldSpan) {
             if (Unavailable != null || heldSpan == null) return null;
-            if (holders == null || holdersFrame != Time.frameCount) {
+            var scenes = SceneSignature();
+            if (holders == null || holdersScenes != scenes) {
                 var found = new Dictionary<Component, GameObject>();
                 foreach (var owner in Resources.FindObjectsOfTypeAll<GradeCrossingController>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
                     if (owner.circuitSets == null) continue;
                     foreach (var set in owner.circuitSets) {
                         if (set == null) continue;
-                        foreach (var member in new[] { set.approachA, set.island, set.approachB })
-                            if (member != null && !found.ContainsKey(member)) found[member] = owner.gameObject;
+                        if (set.approachA != null && !found.ContainsKey(set.approachA)) found[set.approachA] = owner.gameObject;
+                        if (set.island != null && !found.ContainsKey(set.island)) found[set.island] = owner.gameObject;
+                        if (set.approachB != null && !found.ContainsKey(set.approachB)) found[set.approachB] = owner.gameObject;
                     }
                 }
-                holders = found; holdersFrame = Time.frameCount;
+                holders = found; holdersScenes = scenes;
             }
-            return holders.TryGetValue(heldSpan, out var holder) ? holder : null;
+            return holders.TryGetValue(heldSpan, out var holder) && holder != null ? holder : null;
         }
 
         protected override GameObject RequireGroup(object group) => Device(group, "crossing controller");

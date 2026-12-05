@@ -272,6 +272,19 @@ namespace RailroaderScenePatcher.Core.Scene {
         const double ReachSlack = 1.75;
         static bool OutsideView(WorldBox box, Func<WorldPoint, ClipPoint> project) =>
             WorldRibbonGeometry.OutsideBox(box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z, project);
+        static bool OutsideCorners(IReadOnlyList<WorldPoint> corners, Func<WorldPoint, ClipPoint> project) {
+            if (corners == null || corners.Count == 0) return false;
+            double minX = Double.PositiveInfinity, minY = Double.PositiveInfinity, minZ = Double.PositiveInfinity;
+            double maxX = Double.NegativeInfinity, maxY = Double.NegativeInfinity, maxZ = Double.NegativeInfinity;
+            for (var i = 0; i < corners.Count; i++) {
+                var c = corners[i];
+                if (!Valid(c)) return false;
+                if (c.X < minX) minX = c.X; if (c.X > maxX) maxX = c.X;
+                if (c.Y < minY) minY = c.Y; if (c.Y > maxY) maxY = c.Y;
+                if (c.Z < minZ) minZ = c.Z; if (c.Z > maxZ) maxZ = c.Z;
+            }
+            return minX <= maxX && WorldRibbonGeometry.OutsideBox(minX, minY, minZ, maxX, maxY, maxZ, project);
+        }
         // Skips ground rays and projection when outside view unless diagnostic decisions are requested.
         public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions,
             double frameDistance = FrameDistance) {
@@ -526,6 +539,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (!showDetails && shows == GroupShows.Objects) return new GroupMarking(distance, center, null, null);
             // Beyond FrameDistance, groups show only their marker at the uncut box center.
             if (!showDetails && shows != GroupShows.MarkerAndFrame) return new GroupMarking(distance, center, null, null, center);
+            if (OutsideCorners(box, project)) return new GroupMarking(distance, center, null, null, center);
             var drawn = Drawn(box, ground, stands: true);
             var marker = kept.HasFixedMiddle ? center : CenterOf(drawn);
             var points = Project(drawn, false, project, view, out _);

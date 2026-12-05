@@ -144,6 +144,9 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Empty for an ordinary component; null for a reference that keeps its own line.
         public string ComponentState { get; }
         internal JArray Fingerprint => new JArray(Target.Text, Before, After, Field, ComponentState);
+        internal bool SameFingerprint(HierarchyReference other) =>
+            other != null && TargetIdentity.SameText(Target, other.Target)
+            && Before == other.Before && After == other.After && Field == other.Field && ComponentState == other.ComponentState;
 
         string RelativeTo(TargetIdentity root) {
             if (Target.Scene != root.Scene) return null;
@@ -202,6 +205,15 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         internal JArray Fingerprint => new JArray(Caption, (int)Status, (int)Kind, Id, Location?.ToString(), Target?.Text, Empty, IsBinding);
+        internal bool SameFingerprint(ObservedReference other) =>
+            other != null && Caption == other.Caption && Status == other.Status && Kind == other.Kind
+            && Id == other.Id && Empty == other.Empty && IsBinding == other.IsBinding
+            && SameLocation(Location, other.Location) && TargetIdentity.SameText(Target, other.Target);
+        internal static bool SameLocation(TrackLocation a, TrackLocation b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return (a.Segment ?? "") == (b.Segment ?? "") && (a.End ?? "") == (b.End ?? "") && a.Distance.Equals(b.Distance);
+        }
         internal string SearchText => Id ?? Location?.Segment ?? Target?.Path;
 
         public static ObservedReference StoredMarkerBinding(TrackLocation location, ISet<string> loadedSegments) =>

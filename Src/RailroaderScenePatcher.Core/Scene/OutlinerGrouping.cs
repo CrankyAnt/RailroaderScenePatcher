@@ -87,6 +87,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         static IReadOnlyList<OutlineNode> lastTops;
         static HashSet<string> kindCategories = new HashSet<string>(StringComparer.Ordinal);
         static IReadOnlyList<SceneObservation> wholeFrom;
+        static BuildContext wholeContext;
+        static bool wholeDiagnostics;
         static IReadOnlyDictionary<string, string> crossingNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
         static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
@@ -171,16 +173,31 @@ namespace RailroaderScenePatcher.Core.Scene {
         static SignGroups SignGroupsFor(IReadOnlyList<SceneObservation> entries) {
             if (ReferenceEquals(signsFrom, entries)) return signs;
             var groups = new SignGroups();
-            var markers = entries.Where(e => e.FamilyId == FamilyId.TrackMarker).ToArray();
-            foreach (var group in entries.Where(e => e.FamilyId == FamilyId.SceneObject && e.GroupPath == null)) {
-                var below = group.Identity.Path + "/";
-                if (!markers.Any(e => e.Identity.Scene == group.Identity.Scene && e.Identity.Path.StartsWith(below, StringComparison.Ordinal))) continue;
-                if (group.Identity.Structure == SceneObjects.Structure) {
-                    groups.Movable.Add(new ScenePath(group.Identity.Scene, group.Identity.Path));
-                    continue;
+            var markers = new List<SceneObservation>();
+            var groupsWithParts = new HashSet<ScenePath>();
+            for (var i = 0; i < entries.Count; i++) {
+                var e = entries[i];
+                if (e.FamilyId == FamilyId.TrackMarker) markers.Add(e);
+                if (e.GroupPath != null) groupsWithParts.Add(new ScenePath(e.Identity.Scene, e.GroupPath));
+            }
+            if (markers.Count != 0) {
+                for (var i = 0; i < entries.Count; i++) {
+                    var group = entries[i];
+                    if (group.FamilyId != FamilyId.SceneObject || group.GroupPath != null) continue;
+                    var below = group.Identity.Path + "/";
+                    var hasMarker = false;
+                    for (var m = 0; m < markers.Count; m++) {
+                        var marker = markers[m];
+                        if (marker.Identity.Scene == group.Identity.Scene && marker.Identity.Path.StartsWith(below, StringComparison.Ordinal)) { hasMarker = true; break; }
+                    }
+                    if (!hasMarker) continue;
+                    if (group.Identity.Structure == SceneObjects.Structure) {
+                        groups.Movable.Add(new ScenePath(group.Identity.Scene, group.Identity.Path));
+                        continue;
+                    }
+                    if (group.Identity.Structure != null) continue;
+                    if (!groupsWithParts.Contains(new ScenePath(group.Identity.Scene, group.Identity.Path))) groups.Hidden.Add(group);
                 }
-                if (group.Identity.Structure != null) continue;
-                if (!entries.Any(e => e.GroupPath == group.Identity.Path && e.Identity.Scene == group.Identity.Scene)) groups.Hidden.Add(group);
             }
             signsFrom = entries;
             signs = groups;
@@ -214,7 +231,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Reset all world- and observation-level caches on refresh.
         internal static void InvalidatePlaces() {
             cachedWorldKey = null; placesBuiltWithEntries = false; preparedEntries = null;
-            places = null; placeCache = null; measured = null; placed = null; classCache = null; searchTags = null; wholeFrom = null; signsFrom = null; signs = new SignGroups();
+            places = null; placeCache = null; measured = null; placed = null; classCache = null; searchTags = null; wholeFrom = null; wholeContext = null; wholeDiagnostics = false; signsFrom = null; signs = new SignGroups();
         }
         static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
         static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
@@ -286,7 +303,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             classCache = new Dictionary<SceneObservation, SceneClass>(); searchTags = new Dictionary<SceneObservation, string>();
             var notes = new List<string>();
             var sources = new List<PlaceSource>();
-            if (Scene != null) {
+            if (hasEntries && Scene != null) {
                 try { sources.AddRange(Scene.PlaceSources(entries, notes)); }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("The patcher couldn't read the world's places: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
@@ -332,10 +349,13 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
         static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
-            if (ReferenceEquals(wholeFrom, entries)) return;
-            var whole = Shape(new BuildContext { Rows = entries, Entries = entries, Signs = SignGroupsFor(entries), Search = "", TrackPoint = trackPoint });
+            if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
+            var diagnostics = LogPending;
+            var whole = Shape(new BuildContext { Rows = entries, Entries = entries, Signs = SignGroupsFor(entries), Search = "", Diagnostics = diagnostics, TrackPoint = trackPoint });
             kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
             crossingNames = whole.Units.Where(u => ModObjects.IsPath(u.CrossingPath)).ToDictionary(u => u.Node.Key, u => u.Node.Label, StringComparer.Ordinal);
+            wholeContext = whole;
+            wholeDiagnostics = diagnostics;
             wholeFrom = entries;
         }
 
@@ -346,23 +366,39 @@ namespace RailroaderScenePatcher.Core.Scene {
             Prepare(entries, trackPoint);
             var signGroups = SignGroupsFor(entries);
             PrepareWhole(entries, trackPoint);
-            var b = Shape(new BuildContext { Rows = rows ?? Array.Empty<SceneObservation>(), Entries = entries, Signs = signGroups, Search = search, Narrowed = narrowed, PlaceView = ByPlace, Diagnostics = LogPending, TrackPoint = trackPoint }, crossingNames);
-            var shown = b.Units.Select(Entry).ToArray();
-            var tops = b.PlaceView ? OutlineTree.ByPlace(shown, kindCategories, narrowed ? null : places.All.Select(p => p.Name)) : OutlineTree.ByCategory(shown, kindCategories);
-            foreach (var u in b.Units) {
-                Remember(b, u.Node, u);
-                if (u.Row == null && u.CrossingPath != null) b.Result.GroupNodes[u.Node.Key] = new GroupNode { Label = u.Node.Label, Point = Centre(u),
+            var diagnostics = LogPending;
+            var placeView = ByPlace;
+            List<Unit> units;
+            Result result;
+            if (!narrowed && rows != null && rows.Count == entries.Count && wholeContext != null) {
+                units = wholeContext.Units;
+                result = new Result();
+                if (diagnostics) {
+                    result.Hidden.AddRange(wholeContext.Result.Hidden);
+                    result.Crossings.AddRange(wholeContext.Result.Crossings);
+                    result.InspectionOnlyRows.AddRange(wholeContext.Result.InspectionOnlyRows);
+                }
+            } else {
+                var shaped = Shape(new BuildContext { Rows = rows ?? Array.Empty<SceneObservation>(), Entries = entries, Signs = signGroups, Search = search, Narrowed = narrowed, PlaceView = placeView, Diagnostics = diagnostics, TrackPoint = trackPoint }, crossingNames);
+                units = shaped.Units;
+                result = shaped.Result;
+            }
+            var shown = units.Select(Entry).ToArray();
+            var tops = placeView ? OutlineTree.ByPlace(shown, kindCategories, narrowed ? null : places.All.Select(p => p.Name)) : OutlineTree.ByCategory(shown, kindCategories);
+            foreach (var u in units) {
+                Remember(result, u.Node, u);
+                if (u.Row == null && u.CrossingPath != null) result.GroupNodes[u.Node.Key] = new GroupNode { Label = u.Node.Label, Point = Centre(u),
                     Identity = u.CrossingScene == null ? null : CrossingObjectScene.Identity(u.CrossingScene, u.CrossingPath, u.CrossingPadMarkerId), Member = u.Members.Select(m => m.Row).FirstOrDefault(r => r != null), Members = u.Members.Select(m => m.Row).Where(r => r != null).ToArray() };
             }
-            b.Result.Tops = lastTops = tops;
-            b.Result.Signs = signGroups;
-            b.Result.Listed = tops.Sum(t => t.Count);
-            b.Result.Unplaced = tops.Where(t => t.Label == OutlineTree.NoPlace || t.Label == SceneObjectCategories.Unclassified).Sum(t => t.Count);
-            if (b.Diagnostics) {
-                b.Result.CatchAll.AddRange(b.Units.Where(u => u.Place == null || u.Category == SceneObjectCategories.Unclassified).Select(Describe));
-                b.Result.Violations.AddRange(OutlineTree.Violations(tops, b.PlaceView, places.All.Select(p => p.Name)));
+            result.Tops = lastTops = tops;
+            result.Signs = signGroups;
+            result.Listed = tops.Sum(t => t.Count);
+            result.Unplaced = tops.Where(t => t.Label == OutlineTree.NoPlace || t.Label == SceneObjectCategories.Unclassified).Sum(t => t.Count);
+            if (diagnostics) {
+                result.CatchAll.AddRange(units.Where(u => u.Place == null || u.Category == SceneObjectCategories.Unclassified).Select(Describe));
+                result.Violations.AddRange(OutlineTree.Violations(tops, placeView, places.All.Select(p => p.Name)));
             }
-            return b.Result;
+            return result;
         }
         // Pipeline: hide containers/native spans -> build units -> group protected -> group unprotected -> assign places.
         static BuildContext Shape(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings = null) {
@@ -374,10 +410,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             return b;
         }
         static OutlineEntry Entry(Unit u) => new OutlineEntry { Node = u.Node, Category = u.Category, Kind = u.Kind, Place = u.Place };
-        static void Remember(BuildContext b, OutlineNode node, Unit unit) {
+        static void Remember(Result result, OutlineNode node, Unit unit) {
             // Omit Kind when the category suppresses kind subfolders in the tree.
-            if (node.Row != null) b.Result.Shown[node.Row] = new[] { unit.Category, kindCategories.Contains(unit.Category) ? unit.Kind : null, unit.Place };
-            foreach (var child in node.Children) Remember(b, child, unit);
+            if (node.Row != null) result.Shown[node.Row] = new[] { unit.Category, kindCategories.Contains(unit.Category) ? unit.Kind : null, unit.Place };
+            foreach (var child in node.Children) Remember(result, child, unit);
         }
         // Focus target in map coordinates: mean position of crossing members.
         static double[] Centre(Unit u) {

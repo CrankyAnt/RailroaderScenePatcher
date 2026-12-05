@@ -80,6 +80,7 @@ namespace RailroaderScenePatcher.UI.Window {
         Func<float> dividerWidth;
 
         internal Action ResetRequested, CancelEdit;
+        internal Func<bool> PartialRefresh;
         internal Action<UIPanelBuilder, string> Help;
         internal Action<UIPanelBuilder> Details;
         internal Func<bool> AutoOpenReady;
@@ -632,6 +633,7 @@ namespace RailroaderScenePatcher.UI.Window {
             return view;
         }
 
+        internal void ClearInspectorScroll() { scroll = null; }
         internal void ResetTabScroll() {
             if (scroll != null) scroll.verticalNormalizedPosition = 1;
             restoreScroll = null;
@@ -775,7 +777,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (Input.GetMouseButton(0) || Input.GetMouseButtonUp(0) || Input.GetMouseButtonDown(0)) pointerFrame = Time.frameCount;
             if (dirty && IsOpen && !editBusy && !Input.GetMouseButton(0) && Time.frameCount > pointerFrame + 1 && !window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused)) {
                 restoreScroll = scroll == null ? (float?)null : scroll.content.anchoredPosition.y;
-                dirty = false; window.Refresh();
+                dirty = false;
+                if (PartialRefresh == null || !PartialRefresh()) window.Refresh();
                 ApplyScrollStep(); scrollStepFrame = Time.frameCount + 3;
                 if (DetailsOpen) {
                     var detailsScroll = details.GetComponentInChildren<ScrollRect>();
@@ -804,11 +807,11 @@ namespace RailroaderScenePatcher.UI.Window {
         internal IReadOnlyList<Rect> WorldUiBounds() {
             var frame = Time.frameCount;
             if (frame == boundsFrame) return worldUiBounds;
-            var pointerActive = Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2) || Input.GetMouseButtonUp(0);
-            if (boundsFrame >= 0 && !pointerActive && Time.unscaledTime < boundsUntil) return worldUiBounds;
+            var clickEdge = Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0);
+            if (boundsFrame >= 0 && !clickEdge && Time.unscaledTime < boundsUntil) return worldUiBounds;
             worldUiBounds.Clear();
             CollectVisibleUi(worldUiBounds, true);
-            boundsFrame = frame; boundsUntil = Time.unscaledTime + 0.1f;
+            boundsFrame = frame; boundsUntil = Time.unscaledTime + 0.15f;
             return worldUiBounds;
         }
 
@@ -824,21 +827,31 @@ namespace RailroaderScenePatcher.UI.Window {
                     native.GetComponentsInParent<CanvasGroup>().Any(group => group.alpha == 0)) continue;
                 WindowGeometry.AddBounds(bounds, WindowGeometry.Bounds((RectTransform)native.transform));
             }
-            foreach (var graphic in UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsSortMode.InstanceID)) {
-                if (graphic.GetComponentInParent<global::UI.Windows.Window>() != null) continue;
-                var rootCanvas = graphic.canvas == null ? null : graphic.canvas.rootCanvas;
-                if (!graphic.raycastTarget ||
-                    (!includeOwned && Owns(graphic.gameObject)) || graphic.GetComponentInParent<InspectionInputBlocker>() != null ||
-                    rootCanvas == null) continue;
-                var rect = WindowGeometry.PaintBounds(graphic);
-                if (rect.width <= 0 || rect.height <= 0) continue;
-                if (!includeOwned) {
-                    var camera = rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : rootCanvas.worldCamera;
-                    var point = new Vector2(rect.center.x, Screen.height - rect.center.y);
-                    if (!graphic.Raycast(point, camera)) continue;
-                }
-                if (rect.width * rect.height < Screen.width * Screen.height * 0.5f) WindowGeometry.AddBounds(bounds, rect);
+            // Walk root canvases while pruning Window subtrees so thousands of outliner graphics are never visited.
+            foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
+                if (canvas == null || !canvas.isActiveAndEnabled || !canvas.isRootCanvas) continue;
+                CollectNonWindowGraphics(canvas.transform, canvas, bounds, includeOwned);
             }
+        }
+
+        void CollectNonWindowGraphics(Transform node, Canvas rootCanvas, List<Rect> bounds, bool includeOwned) {
+            if (!node.gameObject.activeSelf) return;
+            if (node.GetComponent<global::UI.Windows.Window>() != null || node.GetComponent<InspectionInputBlocker>() != null) return;
+            if (!includeOwned && Owns(node.gameObject)) return;
+            var graphic = node.GetComponent<Graphic>();
+            if (graphic != null && graphic.enabled && graphic.raycastTarget) {
+                var rect = WindowGeometry.PaintBounds(graphic);
+                if (rect.width > 0 && rect.height > 0 && rect.width * rect.height < Screen.width * Screen.height * 0.5f) {
+                    var ok = true;
+                    if (!includeOwned) {
+                        var camera = rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : rootCanvas.worldCamera;
+                        var point = new Vector2(rect.center.x, Screen.height - rect.center.y);
+                        ok = graphic.Raycast(point, camera);
+                    }
+                    if (ok) WindowGeometry.AddBounds(bounds, rect);
+                }
+            }
+            for (var i = 0; i < node.childCount; i++) CollectNonWindowGraphics(node.GetChild(i), rootCanvas, bounds, includeOwned);
         }
 
         void Layout(bool force) {

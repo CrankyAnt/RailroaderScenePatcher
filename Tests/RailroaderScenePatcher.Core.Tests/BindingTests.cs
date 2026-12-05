@@ -287,6 +287,20 @@ static class BindingTests {
         var failing = ReferenceScan.Of(owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name, (_, field, _, error) => seen.Add(field.Name + (error == null ? "" : "!")));
         Assert(!failing.Complete && failing.Unreadable.Single() == "C.cached: relevant read injected" && seen.Last() == "cached!"
             && failing.RefusalDetail(marker, (_, _) => false, o => ((FakeOwner)o).Name)?.Code == RefusalCode.References, "relevant read failure makes scan incomplete with References refusal");
+        var typedA = new DirectFieldOwner { Marker = marker, Markers = new List<object> { marker } };
+        var typedB = new DirectFieldOwner { Marker = null, Markers = new List<object>() };
+        var directFields = new[] {
+            ReferenceField.ForField("Marker", true, typeof(DirectFieldOwner).GetField(nameof(DirectFieldOwner.Marker))),
+            ReferenceField.ForField("Markers", true, typeof(DirectFieldOwner).GetField(nameof(DirectFieldOwner.Markers)))
+        };
+        var directScan = ReferenceScan.Of(new object[] { typedA, typedB }, _ => directFields, i => i is FakeMarker, _ => "Direct");
+        Assert(directScan.Complete && directScan.HoldersOf(marker).Count == 2
+            && directScan.HoldersOf(marker).All(h => ReferenceEquals(h.Key, typedA)), "ForField reads each owner instance without per-owner closures");
+    }
+
+    sealed class DirectFieldOwner {
+        public FakeMarker Marker;
+        public List<object> Markers;
     }
 
     static void ReferenceWalkPausesBetweenOwners() {

@@ -15,8 +15,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             Node = node ?? throw new ArgumentNullException(nameof(node));
             Above = above ?? Enumerable.Empty<object>();
             CrossingController = crossingController; TrackMarker = trackMarker; TrackSpan = trackSpan; TopSceneObject = topSceneObject;
-            ChildObject = childObject; ConstructionController = constructionController; Targets = (targets ?? Enumerable.Empty<object>()).Where(target => target != null).ToArray();
-            TargetsAbove = (targetsAbove ?? Enumerable.Empty<IEnumerable<object>>()).Select(above => (IReadOnlyList<object>)(above ?? Enumerable.Empty<object>()).ToArray()).ToArray();
+            ChildObject = childObject; ConstructionController = constructionController;
+            Targets = targets == null ? Array.Empty<object>() : targets.Where(target => target != null).ToArray();
+            TargetsAbove = targetsAbove == null ? Array.Empty<IReadOnlyList<object>>() : targetsAbove.Select(a => (IReadOnlyList<object>)(a == null ? Array.Empty<object>() : a.ToArray())).ToArray();
             Crossing = crossing;
         }
         // Crossing anchor for a crossbuck/pad without a controller (shared parents include pad marker ID); null otherwise.
@@ -78,7 +79,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                     if (controller != null) key = new KeyValuePair<ComplexKind, object>(ComplexKind.RailBridgeConstruction, controller);
                 }
                 // Controllerless crossings group only when no crossing controller sits above them.
-                if (key == null && item.Crossing != null && !item.Above.Any(node => node != null && crossings.Contains(node)))
+                if (key == null && item.Crossing != null && !ContainsAny(item.Above, crossings))
                     key = new KeyValuePair<ComplexKind, object>(ComplexKind.GradeCrossingSetup, item.Crossing);
                 if (key == null) {
                     object root = crossings.Contains(item.Node) || tops.Contains(item.Node) ? item.Node : null;
@@ -96,6 +97,10 @@ namespace RailroaderScenePatcher.Core.Scene {
                 var root = key.Key == ComplexKind.SceneObject && held.Any(i => objects[i].ChildObject) ? held.Cast<int?>().FirstOrDefault(i => ReferenceEquals(objects[i.Value].Node, key.Value) || Equals(objects[i.Value].Node, key.Value)) ?? -1 : -1;
                 return new Complex(key.Key, key.Value, held.AsReadOnly(), held.Where(i => !objects[i].TrackSpan).ToArray(), root);
             }).ToArray();
+        }
+        static bool ContainsAny(IEnumerable<object> nodes, HashSet<object> set) {
+            foreach (var node in nodes) if (node != null && set.Contains(node)) return true;
+            return false;
         }
         public static string SkippedLine(string root, string reason) => "The patcher couldn't finish preparing a group of scene objects at " + (root ?? "an unknown path") + ": " + (reason ?? "no reason given");
 

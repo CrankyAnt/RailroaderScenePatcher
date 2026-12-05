@@ -81,17 +81,25 @@ namespace RailroaderScenePatcher.UI.Outliner {
         readonly OutlinerExpansion expansion = new OutlinerExpansion();
         OutlinerFilter outlinerFilter;
         string filter = "";
+        string drawnSearch = "";
         float width = DefaultWidth;
         string crossingNodeKey;
         OutlinerGrouping.GroupNode crossingNode;
+        SceneObservation clickedSelection;
+        string clickedCrossingNodeKey;
 
         internal OutlinerPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
         internal OutlinerFilter Filter => outlinerFilter;
         internal string SearchText => filter;
+        internal string DrawnSearch => drawnSearch;
         internal float Width { get => width; set { width = value; StoreWidth(value); } }
         internal string CrossingNodeKey { get => crossingNodeKey; set => crossingNodeKey = value; }
         internal OutlinerGrouping.GroupNode CrossingNode { get => crossingNode; set => crossingNode = value; }
+
+        internal bool SelectionMatchesOutlinerClick(SceneObservation selected, string currentCrossingKey) =>
+            (selected != null && ReferenceEquals(selected, clickedSelection) && currentCrossingKey == null)
+            || (selected == null && currentCrossingKey != null && currentCrossingKey == clickedCrossingNodeKey);
 
         internal void ClearCrossingNode() { crossingNodeKey = null; crossingNode = null; }
         internal void ForgetSelection() => expansion.ForgetSelection();
@@ -114,6 +122,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (host.Selected != null) host.ClearInspection();
             if (host.Selected != null) return;
             crossingNodeKey = key; crossingNode = node;
+            clickedSelection = null; clickedCrossingNodeKey = key;
         });
 
         internal void FocusCrossingNode() {
@@ -125,7 +134,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         internal void Draw(UIPanelBuilder builder) {
             builder.ConfigureLayout(4f);
-            host.Inspector.DrawLeftBand(builder);
+            host.Inspector.DrawLeftBandSection(builder);
             UIPanel results = null;
             builder.HStack(row => {
                 var search = row.AddFilterField(filter, value => { filter = value; results?.SetNeedsRebuild(); }, null, true);
@@ -182,6 +191,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text countLine, Func<string, string> countMarkup) {
             return builder.AddRebuildableSection(items => {
+                drawnSearch = filter ?? "";
                 items.ConfigureLayout(4f);
                 var rows = new List<UIOutlineItem>();
                 var byKey = new Dictionary<string, SceneObservation>();
@@ -232,7 +242,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
                         made = Row(key, item, node.Label, node.Context);
                     }
                     if (holder == null) rows.Add(made); else holder.AddChild(made);
-                    var below = above.Concat(new[] { key }).ToArray();
+                    if (node.Children.Count == 0) return;
+                    var below = new string[above.Length + 1];
+                    if (above.Length != 0) Array.Copy(above, below, above.Length);
+                    below[above.Length] = key;
                     foreach (var child in node.Children) Nest(made, child, below);
                 }
                 var emptyReason = InventoryPresentationState.EmptyListReason(host.Inventory);
@@ -283,6 +296,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 if (CommandBand.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.ClearInspection(); return; }
                 host.CancelGizmo(); host.ClearSnap();
                 host.Selected = host.InventoryPresentation.CurrentSelection(host.Inventory, observation);
+                clickedSelection = host.Selected; clickedCrossingNodeKey = null;
                 host.ReadPlacement();
             });
         }

@@ -51,6 +51,17 @@ namespace RailroaderScenePatcher.Core.Runtime {
             a.MarkerId == b.MarkerId && (a.MapPosition == null) == (b.MapPosition == null) && (a.MapPosition == null || TargetKeys.Matches(a.MapPosition, b.MapPosition));
         internal string Text => Scene + "|" + ModObjects.Canonical(Path) + "|" + Component + "|" + Structure + "|" + PadMarkerId + "|" + MarkerId + "|"
             + (MapPosition == null ? "" : TargetKeys.Number(MapPosition[0]) + "," + TargetKeys.Number(MapPosition[1]));
+        internal static bool SameText(TargetIdentity a, TargetIdentity b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            if ((a.Scene ?? "") != (b.Scene ?? "") || (a.Component ?? "") != (b.Component ?? "")
+                || (a.Structure ?? "") != (b.Structure ?? "") || (a.PadMarkerId ?? "") != (b.PadMarkerId ?? "")
+                || (a.MarkerId ?? "") != (b.MarkerId ?? "")) return false;
+            if (!ModObjects.SamePath(a.Path, b.Path)) return false;
+            if (a.MapPosition == null || b.MapPosition == null) return a.MapPosition == null && b.MapPosition == null;
+            return TargetKeys.Number(a.MapPosition[0]) == TargetKeys.Number(b.MapPosition[0])
+                && TargetKeys.Number(a.MapPosition[1]) == TargetKeys.Number(b.MapPosition[1]);
+        }
         internal TargetIdentity Unkeyed() => new TargetIdentity(Scene, Path, Component, Structure, PadMarkerId);
         internal TargetIdentity At(string path) => new TargetIdentity(Scene, path, Component, Structure, PadMarkerId) { MarkerId = MarkerId, MapPosition = MapPosition };
         internal JObject ToJson() {

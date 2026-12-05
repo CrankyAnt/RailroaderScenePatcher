@@ -61,19 +61,29 @@ namespace RailroaderScenePatcher.Families {
         public int Priority(object spawnPoint) => Point(spawnPoint).priority;
         public void SetPriority(object spawnPoint, int priority) { Point(spawnPoint).priority = priority; }
 
+        // Cached once per discovery so each SpawnPoint does not re-scan all SetupDescriptors.
+        static Dictionary<Component, List<string>> setupBindings;
+        internal static void InvalidateSetups() { setupBindings = null; }
+
         internal static IEnumerable<string> Bindings(Component point) {
             var spawnPoint = point as SpawnPoint;
             var lines = new List<string> {
                 SpawnPoints.NameBinding(point.gameObject.name),
                 SpawnPoints.PriorityBinding(spawnPoint != null ? spawnPoint.priority : 0)
             };
-            foreach (var setup in Resources.FindObjectsOfTypeAll<SetupDescriptor>().Where(c => c != null && Loaded(c.gameObject) && c.gameObject.activeInHierarchy).OrderBy(c => c.GetInstanceID())) {
-                if (ReferenceEquals(setup.spawnPoint, point)) {
+            if (setupBindings == null) {
+                var map = new Dictionary<Component, List<string>>();
+                foreach (var setup in Resources.FindObjectsOfTypeAll<SetupDescriptor>().Where(c => c != null && Loaded(c.gameObject) && c.gameObject.activeInHierarchy).OrderBy(c => c.GetInstanceID())) {
+                    if (setup.spawnPoint == null) continue;
                     var name = setup.identifier;
                     var line = SpawnPoints.SetupBinding(String.IsNullOrWhiteSpace(name) ? setup.gameObject.name : name);
-                    if (line != null) lines.Add(line);
+                    if (line == null) continue;
+                    if (!map.TryGetValue(setup.spawnPoint, out var list)) map[setup.spawnPoint] = list = new List<string>();
+                    list.Add(line);
                 }
+                setupBindings = map;
             }
+            if (setupBindings.TryGetValue(point, out var found)) lines.AddRange(found);
             return lines;
         }
 

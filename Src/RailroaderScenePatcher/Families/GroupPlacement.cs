@@ -28,12 +28,16 @@ namespace RailroaderScenePatcher.Families {
             return found.Distinct().ToArray();
         }
 
+        internal static bool Supports(TargetIdentity identity) =>
+            identity != null && (identity.Structure == SceneObjects.Structure
+                || identity.Structure == CrossingCoverageScene.Structure
+                || identity.Structure == CrossingObjectScene.Structure);
+
         // Measured in root rigid frame using serialized bounds/transforms so culled parts are still included.
         internal static ObjectMarkingGroupPiece Read(GameObject root, TargetIdentity identity, TrackPlacedObjects trackPlaced) {
-            if (root == null || identity == null) return null;
+            if (root == null || !Supports(identity)) return null;
             var ordinary = identity.Structure == SceneObjects.Structure;
             var crossing = identity.Structure == CrossingCoverageScene.Structure;
-            if (!ordinary && !crossing && identity.Structure != CrossingObjectScene.Structure) return null;
             var members = NativeSceneObjects.RangeParts(root);
             if (ordinary && !members.Any(part => part != null && !NativeSceneObjects.SeparateFrom(root.transform, part.transform)
                 && !trackPlaced.Contains(part))) return null;

@@ -46,6 +46,12 @@ namespace RailroaderScenePatcher.World {
         readonly List<Shape> labels = new List<Shape>();
         IReadOnlyList<Rect> covered = Array.Empty<Rect>();
         GUIStyle textStyle, choiceStyle;
+        const string WarmAscii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+        static bool textEngineWarmed;
+        static Font cachedNativeFont;
+        string ellipsis = "…";
+        readonly GUIContent measureContent = new GUIContent();
+        readonly Dictionary<(string, float), string> fittedChoiceLabels = new Dictionary<(string, float), string>();
         float trackRadius;
         Material trackMaterial;
         // Cached per renderer because its components, shadow mode, and LOD never change at runtime.
@@ -60,6 +66,8 @@ namespace RailroaderScenePatcher.World {
         const double WarmBudgetMs = 4;
         static readonly System.Diagnostics.Stopwatch readClock = System.Diagnostics.Stopwatch.StartNew();
         readonly ReadBudget budget = new ReadBudget(WarmBudgetMs, () => readClock.Elapsed.TotalMilliseconds);
+        double passStart;
+        bool BudgetExhausted => budget.Exhausted || (readClock.Elapsed.TotalMilliseconds - passStart > WarmBudgetMs);
         internal Func<GameObject, bool> IsInventory;
         // Includes TrackConstructionScenery targets that are not inventory objects (inventory targets own their own frames).
         // Controllers with no non-inventory renderers fall back to helper markers on colliders/pivots.
@@ -68,7 +76,7 @@ namespace RailroaderScenePatcher.World {
         // Outlines include culled renderers so frames stay stable across camera distance.
         sealed class Listed { internal Renderer[] Renderers; internal bool[] Outlines; internal bool Moves; internal int Until; }
         readonly Dictionary<GameObject, Listed> listed = new Dictionary<GameObject, Listed>();
-        static int CacheUntil(GameObject go) => Time.frameCount + 90 + (go.GetInstanceID() & 63);
+        static int CacheUntil(GameObject go) => Time.frameCount + 600 + (go.GetInstanceID() & 255);
         static List<MarkingLink> AncestorChain(Transform t) {
             var chain = new List<MarkingLink>();
             for (; t != null; t = t.parent) chain.Add(Link(t.gameObject));
@@ -90,14 +98,18 @@ namespace RailroaderScenePatcher.World {
 
         Renderer[] Renderers(GameObject go, out bool[] outlines, out bool moves) {
             if (listed.TryGetValue(go, out var kept) && Time.frameCount < kept.Until) { outlines = kept.Outlines; moves = kept.Moves; return kept.Renderers; }
-            var list = ListRenderers(go);
-            outlines = new bool[list.Length]; moves = false;
-            for (var i = 0; i < list.Length; i++) {
-                outlines[i] = OutlinesObject(list[i]);
-                if (!moves && list[i] != null && NativeSceneObjects.MovesWhileRunning(list[i].transform)) moves = true;
-            }
-            listed[go] = new Listed { Renderers = list, Outlines = outlines, Moves = moves, Until = CacheUntil(go) };
-            return list;
+            var built = budget.Read(() => {
+                var list = ListRenderers(go);
+                var flags = new bool[list.Length]; var anim = false;
+                for (var i = 0; i < list.Length; i++) {
+                    flags[i] = OutlinesObject(list[i]);
+                    if (!anim && list[i] != null && NativeSceneObjects.MovesWhileRunning(list[i].transform)) anim = true;
+                }
+                return new Listed { Renderers = list, Outlines = flags, Moves = anim, Until = CacheUntil(go) };
+            });
+            listed[go] = built;
+            outlines = built.Outlines; moves = built.Moves;
+            return built.Renderers;
         }
         static bool HeldByCuller(Renderer renderer) {
             for (var t = renderer.transform; t != null; t = t.parent)
@@ -248,7 +260,7 @@ namespace RailroaderScenePatcher.World {
             long key = ((long)Math.Floor(x * 2) << 32) ^ ((long)Math.Floor(z * 2) & 0xFFFFFFFFL);
             if (grounds.TryGetValue(key, out var known)) return known;
             // Defer uncached ground reads once the frame budget is spent; pieces stay unclipped until read.
-            if (budget.Exhausted) return null;
+            if (passBudgeted && BudgetExhausted) return null;
             var height = budget.Read(() => {
                 try {
                     var mask = (1 << terrainLayer) | (trackLayer >= 0 ? 1 << trackLayer : 0);
@@ -272,12 +284,13 @@ namespace RailroaderScenePatcher.World {
         }
         // Invalidate cached ground heights, renderers, colliders, and geometry after scene/terrain edits.
         internal void ClearSurface() { grounds.Clear(); listed.Clear(); colliders.Clear(); controlled.Clear(); piles.Clear(); groupedFrom = null; ForgetGeometry(); }
-        void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); reuse.Forget(); keptShapes = null; keptMeasured = null; keptGroups = null; }
+        void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); groupPlacementPieces.Clear(); groupPlacementSnapshot = null; waitingGroupPieces.Clear(); reuse.Forget(); keptShapes = null; keptMeasured = null; keptGroups = null; }
         static void PruneNullKeys<TKey, TVal>(Dictionary<TKey, TVal> map) where TKey : UnityEngine.Object {
             foreach (var gone in map.Keys.Where(key => key == null).ToArray()) map.Remove(gone);
         }
         int prunedAt;
         void Prune() {
+            if (prunedAt == 0) { prunedAt = Time.frameCount; return; }
             if (Time.frameCount - prunedAt < 600) return;
             prunedAt = Time.frameCount;
             PruneNullKeys(listed); PruneNullKeys(colliders); PruneNullKeys(controlled);
@@ -318,7 +331,7 @@ namespace RailroaderScenePatcher.World {
             // Refresh covered UI bounds because native windows can move between Repaint and Click.
             covered = uiBounds;
             budget.Begin();
-            BeginPass(camera);
+            BeginPass(camera, budgeted: false);
             if (covered.Any(r => r.Contains(pointer))) return Array.Empty<SelectionCandidate>();
             if (choiceListOpen && ChoiceBounds.Contains(pointer)) {
                 var row = ChoiceRowAt(pointer);
@@ -328,6 +341,7 @@ namespace RailroaderScenePatcher.World {
             }
             var labelHits = labels.Where(s => s.Candidate != null && s.Label.Contains(pointer)).ToArray();
             var shapes = ProjectAll(candidates, camera, origin, chosen, out var measured);
+            passProjected = shapes;
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
             OwnFrames(candidates, shapes, measured, groups, camera, origin);
             // Shown square markers take priority over ordinary object labels.
@@ -379,11 +393,26 @@ namespace RailroaderScenePatcher.World {
         // Inventory snapshot builds groups uniformly across world-select and file-choice modes.
         internal Func<IReadOnlyList<SceneObservation>> Inventory;
         internal Func<SceneObservation, ObjectMarkingGroupPiece> GroupPlacementPiece;
+        object groupPlacementSnapshot;
+        readonly Dictionary<SceneObservation, ObjectMarkingGroupPiece> groupPlacementPieces = new Dictionary<SceneObservation, ObjectMarkingGroupPiece>();
+        bool TryPlacementPieceOf(SceneObservation observation, bool budgeted, out ObjectMarkingGroupPiece piece) {
+            piece = null;
+            if (observation == null || !GroupPlacement.Supports(observation.Identity)) return true;
+            var live = GizmoController.GroupPieceFor(observation);
+            if (live != null) { piece = live; return true; }
+            var snapshot = Inventory?.Invoke();
+            if (!ReferenceEquals(snapshot, groupPlacementSnapshot)) { groupPlacementSnapshot = snapshot; groupPlacementPieces.Clear(); }
+            if (groupPlacementPieces.TryGetValue(observation, out piece)) return true;
+            if (budgeted && BudgetExhausted) return false;
+            piece = budgeted ? budget.Read(() => GroupPlacementPiece?.Invoke(observation)) : GroupPlacementPiece?.Invoke(observation);
+            groupPlacementPieces[observation] = piece;
+            return true;
+        }
         // Stands = group root candidate index (-1 if none); ChoiceRoot = complex observation index (may differ from Stands).
         sealed class InventoryGroup {
             internal SpatialCandidate[] Objects; internal bool[] Listed; internal GameObject Root;
             internal int Stands; internal int ChoiceRoot; internal ComplexKind Kind;
-            internal SceneObservation PlacementTarget; internal ObjectMarkingGroupPiece PlacementPiece;
+            internal SceneObservation PlacementTarget;
         }
         // Rebuild groups when snapshot instance/count changes or after scene edits (ClearSurface).
         object groupedFrom;
@@ -402,32 +431,49 @@ namespace RailroaderScenePatcher.World {
             if (ReferenceEquals(from, groupedFrom) && count == groupedCount) return inventoryGroups;
             groupedFrom = from; groupedCount = count; mappedFor = null; inventoryGroups = new InventoryGroup[0]; groupPieces = new ObjectMarkingGroupPiece[0];
             try {
+                var byObservation = new Dictionary<SceneObservation, SpatialCandidate>(candidates.Length);
+                for (var i = 0; i < candidates.Length; i++) {
+                    var obs = candidates[i].Observation;
+                    if (obs != null && !byObservation.ContainsKey(obs)) byObservation[obs] = candidates[i];
+                }
+                SpatialCandidate CandidateFor(SceneObservation row) =>
+                    byObservation.TryGetValue(row, out var existing) ? existing : SpatialSelectionScene.Observe(row);
                 var observations = listed ? snapshot : candidates.Where(c => c.Observation != null).Select(c => c.Observation).ToArray();
                 var found = new List<InventoryGroup>();
                 foreach (var group in NativeSceneObjects.ComplexesOf(observations)) {
                     var read = NativeSceneObjects.ReadGroup(group.Anchor, () => {
-                        var placed = group.Members.Select(member => (
-                            Object: SpatialSelectionScene.Observe(member.Row), member.Listed, member.Stands, member.ChoiceRoot))
-                            .Where(member => member.Object.Points.Length != 0).ToList();
+                        var placed = new List<(SpatialCandidate Object, bool Listed, bool Stands, bool ChoiceRoot)>(group.Members.Count + 1);
+                        for (var m = 0; m < group.Members.Count; m++) {
+                            var member = group.Members[m];
+                            var obj = CandidateFor(member.Row);
+                            if (obj.Points.Length != 0) placed.Add((obj, member.Listed, member.Stands, member.ChoiceRoot));
+                        }
                         if (placed.Count == 0) {
                             NativeSceneObjects.SkipGroup(group.Anchor, "none of its objects has a usable position");
                             return null;
                         }
-                        var choiceRoot = placed.FindIndex(member => member.ChoiceRoot);
+                        var choiceRoot = -1;
+                        var stands = -1;
+                        for (var p = 0; p < placed.Count; p++) {
+                            if (choiceRoot < 0 && placed[p].ChoiceRoot) choiceRoot = p;
+                            if (stands < 0 && placed[p].Stands) stands = p;
+                        }
                         if (choiceRoot < 0 && group.WholeCrossing != null) {
                             choiceRoot = placed.Count;
-                            placed.Add((SpatialSelectionScene.Observe(group.WholeCrossing), false, false, false));
+                            placed.Add((CandidateFor(group.WholeCrossing), false, false, false));
                         }
                         var placementTarget = choiceRoot < 0 ? null : placed[choiceRoot].Object.Observation;
+                        var objs = new SpatialCandidate[placed.Count];
+                        var flags = new bool[placed.Count];
+                        for (var p = 0; p < placed.Count; p++) { objs[p] = placed[p].Object; flags[p] = placed[p].Listed; }
                         return new InventoryGroup {
                             Root = group.Anchor,
-                            Objects = placed.Select(member => member.Object).ToArray(),
-                            Listed = placed.Select(member => member.Listed).ToArray(),
-                            Stands = placed.FindIndex(member => member.Stands),
+                            Objects = objs,
+                            Listed = flags,
+                            Stands = stands,
                             ChoiceRoot = choiceRoot,
                             Kind = group.Kind,
-                            PlacementTarget = placementTarget,
-                            PlacementPiece = GroupPlacementPiece?.Invoke(placementTarget)
+                            PlacementTarget = placementTarget
                         };
                     });
                     if (read != null) found.Add(read);
@@ -462,27 +508,61 @@ namespace RailroaderScenePatcher.World {
             if (groups.Length == 0) return layout;
             var map = Mapped(candidates, groups);
             var shown = new List<ShownGroup>();
-            var eye = Point(camera.transform.position);
+            var cameraPosition = camera.transform.position;
+            var eye = Point(cameraPosition);
+            bool Inspected(SpatialCandidate member) => inspected != null && Same(member, inspected.Choice);
             for (var g = 0; g < groups.Length; g++) {
                 var objects = groups[g].Objects; var indices = map[g];
-                var members = indices.Where(i => i >= 0).ToArray();
-                // Skip groups with no listed candidates offered (detection spans stay standalone).
                 var listed = groups[g].Listed;
-                if (!indices.Where((i, k) => i >= 0 && listed[k]).Any()) continue;
+                var memberCount = 0;
+                var hasListed = false;
+                var anyProjected = false;
+                var anySpecial = false;
+                for (var k = 0; k < indices.Length; k++) {
+                    var idx = indices[k];
+                    if (idx < 0) continue;
+                    memberCount++;
+                    if (listed[k]) hasListed = true;
+                    if (passProjected != null && idx < passProjected.Length && passProjected[idx] != null) anyProjected = true;
+                    if (Same(candidates[idx], chosen) || Inspected(candidates[idx])) anySpecial = true;
+                }
+                // Skip groups with no listed candidates offered (detection spans stay standalone).
+                if (!hasListed) continue;
                 var root = groups[g].Root;
-                var fixedPiece = GizmoController.GroupPieceFor(groups[g].PlacementTarget) ?? groups[g].PlacementPiece;
+                // Distant groups off-screen with no projected or active member cannot appear on screen.
+                if (!anyProjected && !anySpecial && root != null
+                    && (root.transform.position - cameraPosition).sqrMagnitude > 750f * 750f) {
+                    var rootScreen = ScreenPoint(camera, root.transform.position, Vector3.zero);
+                    if (!InFront(camera, rootScreen) || rootScreen.x < -64f || rootScreen.x > Screen.width + 64f || rootScreen.y < -64f || rootScreen.y > Screen.height + 64f) continue;
+                }
+                var members = new int[memberCount];
+                var mPos = 0;
+                for (var k = 0; k < indices.Length; k++) if (indices[k] >= 0) members[mPos++] = indices[k];
+                ObjectMarkingGroupPiece fixedPiece = null;
+                if (groups[g].PlacementTarget != null && root != null) {
+                    if (!TryPlacementPieceOf(groups[g].PlacementTarget, passBudgeted, out fixedPiece)) {
+                        passIncomplete = true;
+                        if (passBudgeted) { waitingGroupPieces.Add(groups[g].PlacementTarget); continue; }
+                    }
+                }
                 ObjectMarkingGroupPiece piece;
                 if (fixedPiece != null && root != null) {
                     piece = GroupPlacement.InScene(fixedPiece, root.transform, origin);
                 } else {
+                    if (passBudgeted && BudgetExhausted && (groupPieces.Length != groups.Length || groupPieces[g] == null)) {
+                        passIncomplete = true;
+                        deferredGroupPieces = true;
+                        continue;
+                    }
                     // Complexes without a whole placement derive their group box from listed part frames.
                     var parts = new Measured[objects.Length];
                     for (var k = 0; k < objects.Length; k++) {
                         if (indices[k] >= 0) parts[k] = measured[indices[k]];
                         else if (listed[k]) Project(objects[k], camera, origin, ObjectMarkingGeometry.FrameDistance, out parts[k]);
                     }
-                    var anchors = objects.Select(member => Point(Live(member, origin))).ToArray();
-                    var frames = parts.Select(part => part?.Frame).ToArray();
+                    var anchors = new WorldPoint[objects.Length];
+                    var frames = new ObjectMarkingFrame[objects.Length];
+                    for (var k = 0; k < objects.Length; k++) { anchors[k] = Point(Live(objects[k], origin)); frames[k] = parts[k]?.Frame; }
                     var orientation = root != null ? Basis(root.transform) : (WorldBasis?)null;
                     if (groupPieces.Length != groups.Length) groupPieces = new ObjectMarkingGroupPiece[groups.Length];
                     piece = groupPieces[g];
@@ -492,7 +572,6 @@ namespace RailroaderScenePatcher.World {
                 var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, GroundAt, passProjection, passView);
                 // Spread-out objects (e.g. trackside signs) stay ungrouped.
                 if (marking.Spread) continue;
-                bool Inspected(SpatialCandidate member) => inspected != null && Same(member, inspected.Choice);
                 // Within group distance, hide the group root unless it is chosen or inspected.
                 var stands = groups[g].Stands < 0 ? -1 : indices[groups[g].Stands];
                 // Root offered without parts behaves as a normal standalone object.
@@ -501,10 +580,10 @@ namespace RailroaderScenePatcher.World {
                     if (stands >= 0 && !Complexes.ShowsOwn(marking.Shows, Same(candidates[stands], chosen), Inspected(candidates[stands]), true)) layout.Hidden[stands] = layout.Absent[stands] = true;
                     continue;
                 }
-                var own = members.Where(m => Same(candidates[m], chosen) || Inspected(candidates[m])).ToArray();
+                var own = anySpecial ? members.Where(m => Same(candidates[m], chosen) || Inspected(candidates[m])).ToArray() : Array.Empty<int>();
                 foreach (var m in members) layout.Hidden[m] = !Complexes.ShowsOwn(marking.Shows, Same(candidates[m], chosen), Inspected(candidates[m]), m == stands);
                 var ownDistance = Complexes.OwnFrameDistance(marking.Shows);
-                if (ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
+                if (own.Length != 0 && ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
                 var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
                 var unlisted = indices.Where((i, k) => i >= 0 && !listed[k] && i != choiceRoot).ToArray();
                 var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
@@ -536,7 +615,10 @@ namespace RailroaderScenePatcher.World {
         Func<WorldPoint, ClipPoint> passProjection;
         ScreenRect passView;
         WorldPoint passEye;
-        void BeginPass(Camera camera) { passProjection = Projection(camera); passView = ViewOf(camera); passEye = Point(camera.transform.position); }
+        bool passBudgeted = true;
+        bool deferredGroupPieces;
+        Shape[] passProjected;
+        void BeginPass(Camera camera, bool budgeted = true) { passProjection = Projection(camera); passView = ViewOf(camera); passEye = Point(camera.transform.position); passBudgeted = budgeted; passProjected = null; passStart = readClock.Elapsed.TotalMilliseconds; }
         static Func<WorldPoint, ClipPoint> Projection(Camera camera) {
             var toClip = camera.projectionMatrix * camera.worldToCameraMatrix;
             return p => {
@@ -603,6 +685,7 @@ namespace RailroaderScenePatcher.World {
         Shape[] keptShapes; Measured[] keptMeasured; GroupLayout keptGroups;
         SpatialCandidate keptSource;
         readonly List<int> moving = new List<int>(), waiting = new List<int>();
+        readonly List<SceneObservation> waitingGroupPieces = new List<SceneObservation>();
         void FillViewKey(Camera camera, Vector3 origin, int inventoryCount) {
             var t = camera.transform; var p = t.position; var r = t.rotation; var m = camera.projectionMatrix; var view = camera.pixelRect;
             var k = 0;
@@ -630,7 +713,7 @@ namespace RailroaderScenePatcher.World {
             if (textStyle == null) {
                 // Unconstrained style avoids skin single-line height/offset clamps on wrapped labels.
                 textStyle = new GUIStyle {
-                    font = NativeFont() ?? GUI.skin.label.font,
+                    font = CachedNativeFont() ?? GUI.skin.label.font,
                     fontSize = 16, wordWrap = true, richText = false,
                     fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
                     clipping = TextClipping.Clip,
@@ -638,6 +721,7 @@ namespace RailroaderScenePatcher.World {
                 };
                 textStyle.normal.textColor = new Color(.8156863f, .7950737f, .746353f, 1f);
                 choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
+                ellipsis = textStyle.font != null && !textStyle.font.HasCharacter('…') ? "..." : "…";
             }
             var shapes = new List<Shape>();
             // Match world-click screen coordinates regardless of the active IMGUI event.
@@ -665,21 +749,31 @@ namespace RailroaderScenePatcher.World {
                     projected[i] = Project(candidates[i], camera, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
                     own |= groups.OwnAtGroupDistance.Contains(i);
                 }
-                // Advance budgeted reads on waiting objects and invalidate reuse once all complete.
+                // Advance budgeted reads on waiting objects and groups, then invalidate reuse once all complete.
+                var hadWaiting = waiting.Count != 0 || waitingGroupPieces.Count != 0 || deferredGroupPieces;
                 if (waiting.Count != 0) {
                     for (var w = waiting.Count - 1; w >= 0; w--) {
+                        if (BudgetExhausted) break;
                         var i = waiting[w];
                         projected[i] = Project(candidates[i], camera, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
                         own |= groups.OwnAtGroupDistance.Contains(i);
                         if (!lastWaits) waiting.RemoveAt(w);
                     }
-                    if (waiting.Count == 0) reuse.Forget();
                 }
+                if (waitingGroupPieces.Count != 0) {
+                    for (var w = waitingGroupPieces.Count - 1; w >= 0; w--) {
+                        if (BudgetExhausted) break;
+                        if (TryPlacementPieceOf(waitingGroupPieces[w], true, out _)) waitingGroupPieces.RemoveAt(w);
+                    }
+                }
+                if (hadWaiting && waiting.Count == 0 && waitingGroupPieces.Count == 0) { deferredGroupPieces = false; reuse.Forget(); }
                 if (own) OwnFrames(candidates, projected, measured, groups, camera, origin);
             } else {
                 passIncomplete = false;
-                moving.Clear(); waiting.Clear();
+                deferredGroupPieces = false;
+                moving.Clear(); waiting.Clear(); waitingGroupPieces.Clear();
                 projected = ProjectAll(candidates, camera, origin, pending?.Candidate, out measured, moving, waiting);
+                passProjected = projected;
                 groups = Groups(candidates, measured, camera, origin, pending?.Candidate, source);
                 OwnFrames(candidates, projected, measured, groups, camera, origin);
                 reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
@@ -728,8 +822,8 @@ namespace RailroaderScenePatcher.World {
             }
             if (source != null && source.Points.Length > 0) {
                 var marked = shapes.FirstOrDefault(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(source.Choice));
-                // Inspected object keeps its frame regardless of camera distance or culling.
-                var shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: true);
+                // Inspected object keeps its frame regardless of camera distance or culling; bypass cache only while gizmo is shown.
+                var shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: GizmoController.IsShown);
                 if (marked != null) {
                     if (hasSource) marked.Text = ObjectLabel(source, "Inspected: ");
                 } else if (shape != null) {
@@ -775,6 +869,24 @@ namespace RailroaderScenePatcher.World {
             } finally { observing = false; }
         }
 
+        // One-time IMGUI TextCore initialization on Map Editor entry so first hover or choice list never stalls.
+        internal static void WarmTextEngine() {
+            if (textEngineWarmed) return;
+            textEngineWarmed = true;
+            try {
+                var font = CachedNativeFont() ?? GUI.skin.label.font;
+                if (font == null) return;
+                var style = new GUIStyle {
+                    font = font, fontSize = 16, wordWrap = false, richText = false,
+                    fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
+                    clipping = TextClipping.Clip,
+                    padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
+                };
+                style.CalcSize(new GUIContent(WarmAscii));
+                if (font.HasCharacter('…')) style.CalcSize(new GUIContent("…"));
+            } catch { }
+        }
+
         static void AddGoldMark(List<Shape> shapes, Shape mark, string text) {
             if (mark == null) return;
             mark.Color = Gold; mark.Detailed = true; mark.Text = text;
@@ -789,10 +901,16 @@ namespace RailroaderScenePatcher.World {
         }
 
         void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
-            var contents = rows.Select(row => new GUIContent(row.Text)).ToArray();
-            choiceRowHeight = Mathf.Ceil(choiceStyle.CalcSize(new GUIContent("Ag")).y);
-            var widths = contents.Select(content => choiceStyle.CalcSize(content).x).ToArray();
-            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(widths.Max()));
+            if (choiceRowHeight <= 0) choiceRowHeight = Mathf.Ceil(choiceStyle.CalcSize(new GUIContent("Ag")).y);
+            var widths = new float[rows.Length];
+            var maxWidth = 0f;
+            for (var i = 0; i < rows.Length; i++) {
+                measureContent.text = rows[i].Text;
+                var w = choiceStyle.CalcSize(measureContent).x;
+                widths[i] = w;
+                if (w > maxWidth) maxWidth = w;
+            }
+            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(maxWidth));
             var heights = Enumerable.Repeat((double)choiceRowHeight, rows.Length).ToArray();
             var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(ToScreenRect));
             var rowWidth = Mathf.Min(width, (float)area.Width);
@@ -835,16 +953,22 @@ namespace RailroaderScenePatcher.World {
         }
 
         string FitChoiceLabel(string text, float width) {
+            var key = (text, width);
+            if (fittedChoiceLabels.TryGetValue(key, out var cached)) return cached;
+            if (fittedChoiceLabels.Count >= 512) fittedChoiceLabels.Clear();
             var characters = System.Globalization.StringInfo.ParseCombiningCharacters(text);
             var start = 0;
             var end = characters.Length - 1;
             while (start < end) {
                 var middle = (start + end + 1) / 2;
-                if (choiceStyle.CalcSize(new GUIContent(text.Substring(0, characters[middle]) + "…")).x <= width)
+                measureContent.text = text.Substring(0, characters[middle]) + ellipsis;
+                if (choiceStyle.CalcSize(measureContent).x <= width)
                     start = middle;
                 else end = middle - 1;
             }
-            return text.Substring(0, characters[start]) + "…";
+            var fitted = text.Substring(0, characters[start]) + ellipsis;
+            fittedChoiceLabels[key] = fitted;
+            return fitted;
         }
 
         void DrawChoiceTooltip(Shape row, Texture2D backing) {
@@ -880,7 +1004,7 @@ namespace RailroaderScenePatcher.World {
         bool passIncomplete;
         bool TryReadKind(Renderer renderer, GameObject go, ref Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, out ObjectMarkingBoxKind kind) {
             if (kinds.TryGetValue(renderer, out kind)) return true;
-            if (budget.Exhausted) return false;
+            if (passBudgeted && BudgetExhausted) return false;
             var known = lods;
             kind = budget.Read(() => Kind(renderer, go, ref known));
             lods = known;
@@ -954,9 +1078,22 @@ namespace RailroaderScenePatcher.World {
             if (candidate.Points.Length == 0) return null;
             // Ground cache is keyed in scene space and invalidates on origin shift.
             if (origin != groundOrigin) { grounds.Clear(); groundOrigin = origin; }
+            var allowBudget = passBudgeted && !fresh && !observing && !Double.IsPositiveInfinity(frameDistance);
+            var far = !fresh && !observing && !Double.IsPositiveInfinity(frameDistance)
+                && (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude > 500f * 500f;
+            var anchor = ScreenPoint(camera, candidate.Position, origin);
+            if (far && candidate.ControlPoints == null && (candidate.Path == null || candidate.Path.Length < 2)) {
+                if (!InFront(camera, anchor)) return null;
+                if (anchor.x < -64f || anchor.x > Screen.width + 64f || anchor.y < -64f || anchor.y > Screen.height + 64f) return null;
+            }
             if (candidate.Choice.Handle is GameObject root && root != null) {
-                var groupPiece = GizmoController.GroupPieceFor(candidate.Observation) ?? GroupPlacementPiece?.Invoke(candidate.Observation);
+                if (!TryPlacementPieceOf(candidate.Observation, allowBudget, out var groupPiece)) {
+                    passIncomplete = true;
+                    lastWaits = true;
+                    return InFront(camera, anchor) ? FinalizeMarker(new Shape { Candidate = candidate }, anchor) : null;
+                }
                 if (groupPiece != null) {
+                    if (far && !InFront(camera, anchor)) return null;
                     var world = GroupPlacement.InScene(groupPiece, root.transform, origin);
                     var details = fresh || Double.IsPositiveInfinity(frameDistance);
                     var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, GroundAt, passProjection, passView, details);
@@ -966,8 +1103,13 @@ namespace RailroaderScenePatcher.World {
                 }
             }
             var shape = new Shape { Candidate = candidate };
-            var anchor = ScreenPoint(camera, candidate.Position, origin);
             if (candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null) {
+                if (far) {
+                    if (!InFront(camera, anchor)) return null;
+                    if (FinalizeMarker(shape, anchor) == null) return null;
+                    var farKey = KeyOf(candidate, go);
+                    if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position)) return shape;
+                }
                 var decisions = observing ? new List<string>() : null;
                 var skipped = observing ? new List<string>() : null;
                 Renderer[] renderers = null;
@@ -975,6 +1117,11 @@ namespace RailroaderScenePatcher.World {
                 // Measure camera-invariant geometry once; project from cache per camera.
                 var key = KeyOf(candidate, go);
                 if (fresh || observing || !geometry.TryGet(key, out var kept) || !kept.Holds(go, origin, candidate.Position)) {
+                    if (allowBudget && BudgetExhausted) {
+                        passIncomplete = true;
+                        lastWaits = true;
+                        return InFront(camera, anchor) ? FinalizeMarker(shape, anchor) : null;
+                    }
                     kept = Measure(candidate, go, origin, decisions, skipped, out renderers, ref lods);
                     // Skip caching fresh gizmo-drag measurements so moving objects stay live.
                     if (!fresh) { if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key); }
@@ -987,10 +1134,15 @@ namespace RailroaderScenePatcher.World {
                 var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions, frameDistance);
                 measured = new Measured { Frame = result };
                 if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
-                    var pivot = go.transform.position;
-                    var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
-                    anchor = ScreenPoint(camera, pivot, Vector3.zero);
-                    if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
+                    if (allowBudget && BudgetExhausted && !colliders.ContainsKey(go)) {
+                        passIncomplete = true;
+                        lastWaits = true;
+                    } else {
+                        var pivot = go.transform.position;
+                        var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
+                        anchor = ScreenPoint(camera, pivot, Vector3.zero);
+                        if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
+                    }
                 } else if (result.Frame.HasValue) {
                     anchor = ApplyVisibleFrame(shape, result.Frame.Value, result.Outline, camera, result.Marker);
                 } else if (result.Marker.HasValue && InFront(camera, ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero))) {
@@ -1031,6 +1183,7 @@ namespace RailroaderScenePatcher.World {
         }
 
         // IMGUI cannot render TMP SDF font assets directly; extract the underlying source Font.
+        static Font CachedNativeFont() => cachedNativeFont != null ? cachedNativeFont : (cachedNativeFont = NativeFont());
         static Font NativeFont() {
             try {
                 foreach (var asset in Resources.FindObjectsOfTypeAll<TMPro.TMP_FontAsset>())

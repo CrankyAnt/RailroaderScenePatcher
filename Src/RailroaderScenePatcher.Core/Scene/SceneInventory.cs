@@ -306,9 +306,53 @@ namespace RailroaderScenePatcher.Core.Scene {
             new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
             new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
             new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
-        internal string Fingerprint => new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, GroupPath, SeparatePart, Active,
-            PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None);
-        public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && Fingerprint == current.Fingerprint && SamePosition(current);
+        string fingerprint;
+        internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, GroupPath, SeparatePart, Active,
+            PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+        static bool SameNullableDouble(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b.Value));
+        static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
+            if (a.Count != b.Count) return false;
+            for (var i = 0; i < a.Count; i++) if (!a[i].Equals(b[i])) return false;
+            return true;
+        }
+        static bool SameStrings(IReadOnlyList<string> a, IReadOnlyList<string> b) {
+            if (a.Count != b.Count) return false;
+            for (var i = 0; i < a.Count; i++) if (!String.Equals(a[i], b[i], StringComparison.Ordinal)) return false;
+            return true;
+        }
+        static bool SameObservedReferences(IReadOnlyList<ObservedReference> a, IReadOnlyList<ObservedReference> b) {
+            if (a.Count != b.Count) return false;
+            for (var i = 0; i < a.Count; i++) if (!a[i].SameFingerprint(b[i])) return false;
+            return true;
+        }
+        static bool SameHierarchyReferences(IReadOnlyList<HierarchyReference> a, IReadOnlyList<HierarchyReference> b) {
+            if (a.Count != b.Count) return false;
+            for (var i = 0; i < a.Count; i++) if (!a[i].SameFingerprint(b[i])) return false;
+            return true;
+        }
+        static bool SameProblemKinds(IReadOnlyList<InspectionProblem> a, IReadOnlyList<InspectionProblem> b) {
+            if (a.Count != b.Count) return false;
+            for (var i = 0; i < a.Count; i++) if (a[i].Kind != b[i].Kind) return false;
+            return true;
+        }
+        bool SameFingerprint(SceneObservation other) =>
+            Identity.Scene == other.Identity.Scene && Identity.Path == other.Identity.Path
+            && Identity.Component == other.Identity.Component && Identity.Structure == other.Identity.Structure
+            && Family == other.Family && GroupPath == other.GroupPath && SeparatePart == other.SeparatePart
+            && Active == other.Active && SameNullableDouble(PadLength, other.PadLength)
+            && Operations == other.Operations && InspectionOnly == other.InspectionOnly
+            && MarkerId == other.MarkerId && MarkerIdStatus == other.MarkerIdStatus
+            && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
+            && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
+            && SameDoubles(Rotation, other.Rotation) && SameStrings(Bindings, other.Bindings)
+            && SameStrings(Dependencies, other.Dependencies) && SameStrings(Problems, other.Problems)
+            && SameStrings(Notes, other.Notes) && SameStrings(Information, other.Information)
+            && SameObservedReferences(ConnectionReferences, other.ConnectionReferences)
+            && SameObservedReferences(DependencyReferences, other.DependencyReferences)
+            && SameHierarchyReferences(HierarchyDependencies, other.HierarchyDependencies)
+            && SameObservedReferences(coverageReferences, other.coverageReferences)
+            && SameProblemKinds(ProblemDetails, other.ProblemDetails);
+        public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && SamePosition(current) && SameFingerprint(current);
         // Exclude child dependency lines so searching for a part does not match its group.
         public bool MatchesItself(string text) {
             if (String.IsNullOrEmpty(text)) return true;
@@ -320,9 +364,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             return own.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
         }
         // Includes both DisplayName and group-qualified PartName so either form matches.
-        internal string SearchText => String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Subcategory,
+        string searchText;
+        internal string SearchText => searchText ?? (searchText = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Subcategory,
             Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId }.Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText))
-            .Concat(Dependencies).Concat(HierarchyDependencies.Select(r => r.Target.Path)).Concat(Problems).Concat(Notes).Concat(Information));
+            .Concat(Dependencies).Concat(HierarchyDependencies.Select(r => r.Target.Path)).Concat(Problems).Concat(Notes).Concat(Information)));
     }
     public sealed class SceneInventory {
         readonly IInspectionScene scene;
@@ -338,6 +383,9 @@ namespace RailroaderScenePatcher.Core.Scene {
         FreshnessComparison checkComparison;
         bool checkRetried;
         public bool CheckInProgress => check != null || checkRetried;
+        IEnumerator<SceneObservation> refresh;
+        List<SceneObservation> refreshEntries;
+        public bool RefreshInProgress => refresh != null;
         public int CompletedPasses { get; private set; }
         // Stepped passes span frames, so PinAfterPass still runs a single-frame guard before mutating (validateEvery forces all checks).
         public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
@@ -353,13 +401,49 @@ namespace RailroaderScenePatcher.Core.Scene {
             return new InspectedTarget(maps, entry);
         }
         IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation> observations) => observations.Where(o => o != null);
-        public void Refresh() {
-            // Invalidate any in-flight check tied to the previous snapshot.
-            CancelFreshnessCheck();
-            var observations = Inventoried(scene.Discover()).ToArray();
+        void CommitRefresh(SceneObservation[] observations) {
             maps = scene.MapIds.ToArray(); Entries = Array.AsReadOnly(observations); IsStale = false; StaleReason = null;
             var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string>();
             CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.Where(reason => reason != null).ToArray());
+        }
+        public void Refresh() {
+            // Invalidate any in-flight check or stepped refresh tied to the previous snapshot.
+            CancelFreshnessCheck();
+            CancelRefresh();
+            CommitRefresh(Inventoried(scene.Discover()).ToArray());
+        }
+        public void BeginSteppedRefresh() {
+            CancelFreshnessCheck();
+            CancelRefresh();
+            refreshEntries = new List<SceneObservation>();
+            refresh = scene.DiscoverInSteps().GetEnumerator();
+        }
+        public bool AdvanceRefresh(Func<bool> more) {
+            if (more == null) throw new ArgumentNullException(nameof(more));
+            if (refresh == null) return true;
+            try {
+                do {
+                    if (!refresh.MoveNext()) {
+                        var observations = refreshEntries.ToArray();
+                        CancelRefresh();
+                        CommitRefresh(observations);
+                        return true;
+                    }
+                    if (refresh.Current != null) refreshEntries.Add(refresh.Current);
+                } while (more());
+                return false;
+            } catch {
+                CancelRefresh();
+                throw;
+            }
+        }
+        public void FinishSteppedRefresh() {
+            if (refresh == null) return;
+            AdvanceRefresh(() => true);
+        }
+        public void CancelRefresh() {
+            var ended = refresh; refresh = null; refreshEntries = null;
+            try { ended?.Dispose(); } catch { }
         }
         public IEnumerable<SceneObservation> Search(string text) => Entries.Where(e => e.SearchText.IndexOf(text ?? "", StringComparison.OrdinalIgnoreCase) >= 0);
         public IReadOnlyList<DefinitionInspection> InspectScenePatchFile(string json) {
@@ -400,6 +484,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var observed = scene.Observe(entry.Handle, entry.Identity);
             if (observed == null) return null;
             CancelFreshnessCheck();
+            CancelRefresh();
             var entries = Entries.ToArray(); entries[index] = observed;
             Entries = Array.AsReadOnly(entries);
             return observed;
@@ -413,6 +498,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var observed = current?.FirstOrDefault(o => SameObject(entry, o));
             if (observed == null) return null;
             CancelFreshnessCheck();
+            CancelRefresh();
             var entries = new List<SceneObservation>(); var taken = new HashSet<SceneObservation>();
             foreach (var old in Entries) {
                 var now = current.FirstOrDefault(o => SameObject(old, o));
@@ -438,25 +524,50 @@ namespace RailroaderScenePatcher.Core.Scene {
         public void CheckFreshness() {
             if (IsStale) return;
             try {
+                var byHandle = IndexByHandle();
                 for (var attempt = 0; attempt < 2; attempt++) {
                     var current = Inventoried(scene.Discover()).ToArray();
-                    var comparison = new FreshnessComparison(current.Length, Entries.Select(e => current.Count(e.Matches)).ToArray(),
-                        Entries.Select(e => current.FirstOrDefault(c => SameObject(e, c))).ToArray());
+                    var comparison = new FreshnessComparison(0, new int[Entries.Count], new SceneObservation[Entries.Count], byHandle);
+                    for (var c = 0; c < current.Length; c++) {
+                        comparison.Seen++;
+                        RecordObservation(comparison, current[c], stopOnDuplicate: false);
+                    }
                     if (!Conclude(comparison, attempt == 0)) break;
                 }
             } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (IsStale) CancelFreshnessCheck();
         }
         static bool SameObject(SceneObservation a, SceneObservation b) => ReferenceEquals(a.Handle, b.Handle) && a.Identity.Component == b.Identity.Component;
+        Dictionary<object, List<int>> IndexByHandle() {
+            var index = new Dictionary<object, List<int>>(Entries.Count, ByIdentity.Instance);
+            for (var i = 0; i < Entries.Count; i++) {
+                var handle = Entries[i].Handle;
+                if (!index.TryGetValue(handle, out var list)) index[handle] = list = new List<int>(1);
+                list.Add(i);
+            }
+            return index;
+        }
+        void RecordObservation(FreshnessComparison comparison, SceneObservation current, bool stopOnDuplicate) {
+            if (!comparison.ByHandle.TryGetValue(current.Handle, out var indices)) return;
+            for (var k = 0; k < indices.Count; k++) {
+                var i = indices[k];
+                var entry = Entries[i];
+                if (SameObject(entry, current)) comparison.SameObjectObservations[i] = current;
+                if (entry.Matches(current) && ++comparison.Matches[i] > 1 && stopOnDuplicate)
+                    MarkStale(entry.Identity.Label + " is observed " + comparison.Matches[i] + " times");
+            }
+        }
         sealed class FreshnessComparison {
             public int Seen;
             public readonly int[] Matches;
             public readonly SceneObservation[] SameObjectObservations;
+            public readonly Dictionary<object, List<int>> ByHandle;
 
-            public FreshnessComparison(int seen, int[] matches, SceneObservation[] sameObjectObservations) {
+            public FreshnessComparison(int seen, int[] matches, SceneObservation[] sameObjectObservations, Dictionary<object, List<int>> byHandle) {
                 Seen = seen;
                 Matches = matches;
                 SameObjectObservations = sameObjectObservations;
+                ByHandle = byHandle;
             }
         }
         // Stale if map context changed, observation count changed, or any entry matches != 1 current object.
@@ -489,7 +600,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 do {
                     if (check == null) {
                         if (!maps.SequenceEqual(scene.MapIds)) { MarkStale("the map context changed"); break; }
-                        checkComparison = new FreshnessComparison(0, new int[Entries.Count], new SceneObservation[Entries.Count]);
+                        checkComparison = new FreshnessComparison(0, new int[Entries.Count], new SceneObservation[Entries.Count], IndexByHandle());
                         check = scene.DiscoverInSteps().GetEnumerator();
                     }
                     if (!check.MoveNext()) {
@@ -502,8 +613,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                     var current = check.Current;
                     if (current == null) continue;
                     if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + current.Identity.Label);
-                    for (var i = 0; i < Entries.Count; i++) if (SameObject(Entries[i], current)) checkComparison.SameObjectObservations[i] = current;
-                    for (var i = 0; i < Entries.Count; i++) if (Entries[i].Matches(current) && ++checkComparison.Matches[i] > 1) MarkStale(Entries[i].Identity.Label + " is observed " + checkComparison.Matches[i] + " times");
+                    RecordObservation(checkComparison, current, stopOnDuplicate: true);
                 } while (!IsStale && more());
             } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (IsStale) CancelFreshnessCheck();

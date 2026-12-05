@@ -97,6 +97,7 @@ static class InspectionTests {
         TheGuardObservesOnlyTheTarget(); AnObjectOutsideTheMovingOriginDoesNotMarkStale(); APlacementOutsideTheMovingOriginKeepsItsMapPosition();
         RecordedPositionsKeepTheirCoordinates(); FocusLandsOnTheObject(); CullerDrivenActivityDoesNotMarkStale(); AnOwnEditTakesItsRelatedObservations();
         AComparedSnapshotPinsWithoutAScan(); AutoFitSizesTheOutlinerToMostNames(); FeedbackLifecycleAndScope();
+        MatchesAgreesWithFingerprint(); SteppedRefreshCommitsAtomically();
         Console.WriteLine("PASS: inventory classification and dependencies");
     }
 
@@ -751,5 +752,99 @@ static class InspectionTests {
         feedback.Inspecting(sign); Check(feedback.Place == null && feedback.Result == "" && log.Count == 1, "New object clears without log");
         feedback.Report("modification", "done"); feedback.Inspecting(sign); Check(feedback.Result == "done", "New object stays");
         feedback.Inspecting(board); Check(feedback.Result == "", "Returning does not restore old result");
+    }
+
+    static void MatchesAgreesWithFingerprint() {
+        var handle = new object();
+        var refTarget = new TargetIdentity("scene", "World/Owner", "Comp", "struct", "pad1") { MarkerId = "M1", MapPosition = new[] { 10.25, 20.5 } };
+        var refTargetSame = new TargetIdentity("scene", "World/Owner", "Comp", "struct", "pad1") { MarkerId = "M1", MapPosition = new[] { 10.25, 20.5 } };
+        var refTargetDiff = new TargetIdentity("scene", "World/Owner", "Comp", "struct", "pad1") { MarkerId = "M2", MapPosition = new[] { 10.25, 20.5 } };
+        var loc = new TrackLocation("S1", "a", 12.5);
+        SceneObservation Make(
+            string scene = "scene", string path = "World/Obj", string comp = "Comp", string structure = "struct",
+            string family = "Scene object", string groupPath = "World/Group", bool separatePart = false, bool active = true,
+            double? padLength = 4.5, double[] rot = null, string[] bindings = null, string[] deps = null,
+            string[] problems = null, string ops = "Ops", string[] notes = null, string only = null, string[] info = null,
+            string markerId = "MK1", ReferenceStatus markerIdStatus = ReferenceStatus.Observed, TrackLocation markerLoc = null,
+            ReferenceStatus markerLocStatus = ReferenceStatus.Observed, double? segLen = 50.0,
+            ObservedReference[] conn = null, ObservedReference[] depRefs = null, HierarchyReference[] hier = null,
+            ObservedReference[] cov = null, InspectionProblem[] probDetails = null,
+            string[] runtime = null, bool? enabled = null, string storage = "Logs") =>
+            new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
+                new[] { 1.0, 2.0, 3.0 }, rot ?? new[] { 0.0, 0.0, 0.0, 1.0 },
+                bindings ?? new[] { "b1" }, deps ?? new[] { "d1" }, problems ?? Array.Empty<string>(), ops,
+                new SceneObservationDetails {
+                    GroupPath = groupPath, SeparatePart = separatePart, PadLength = padLength,
+                    Notes = notes ?? new[] { "n1" }, InspectionOnly = only, Information = info ?? new[] { "i1" },
+                    MarkerId = markerId, MarkerIdStatus = markerIdStatus, MarkerLocation = markerLoc ?? loc,
+                    MarkerLocationStatus = markerLocStatus, MarkerSegmentLength = segLen,
+                    ConnectionReferences = conn ?? new[] { ObservedReference.ForLocation("Conn", loc, ReferenceStatus.Observed) },
+                    DependencyReferences = depRefs ?? new[] { ObservedReference.ForTarget("Dep", refTarget, ReferenceStatus.Observed) },
+                    HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, "Component ", "", null, "") },
+                    CoverageReferences = cov ?? new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
+                    ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
+                    RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage
+                });
+
+        var baseline = Make();
+        var variants = new (string Name, SceneObservation Candidate, bool ExpectMatch)[] {
+            ("identical copy", Make(depRefs: new[] { ObservedReference.ForTarget("Dep", refTargetSame, ReferenceStatus.Observed) }, hier: new[] { new HierarchyReference(refTargetSame, "Component ", "", null, "") }), true),
+            ("excluded RuntimeState/Enabled/Storage", Make(runtime: new[] { "r2" }, enabled: false, storage: "Coal"), true),
+            ("scene", Make(scene: "other"), false),
+            ("path", Make(path: "World/Other"), false),
+            ("component", Make(comp: "Other"), false),
+            ("structure", Make(structure: "other"), false),
+            ("family", Make(family: "Other"), false),
+            ("groupPath", Make(groupPath: null), false),
+            ("separatePart", Make(separatePart: true), false),
+            ("active", Make(active: false), false),
+            ("padLength", Make(padLength: 5.0), false),
+            ("rotation", Make(rot: new[] { 0.0, 1.0, 0.0, 0.0 }), false),
+            ("bindings", Make(bindings: new[] { "b2" }), false),
+            ("dependencies", Make(deps: new[] { "d2" }), false),
+            ("operations", Make(ops: "Other"), false),
+            ("notes", Make(notes: new[] { "n2" }), false),
+            ("inspectionOnly", Make(only: "Read only"), false),
+            ("information", Make(info: new[] { "i2" }), false),
+            ("markerId", Make(markerId: "MK2"), false),
+            ("markerIdStatus", Make(markerIdStatus: ReferenceStatus.Ambiguous), false),
+            ("markerLocation", Make(markerLoc: new TrackLocation("S2", "a", 12.5)), false),
+            ("markerLocationStatus", Make(markerLocStatus: ReferenceStatus.Missing), false),
+            ("markerSegmentLength", Make(segLen: 60.0), false),
+            ("connectionReferences", Make(conn: new[] { ObservedReference.ForLocation("Conn", new TrackLocation("S1", "b", 12.5), ReferenceStatus.Observed) }), false),
+            ("dependencyReferences target key", Make(depRefs: new[] { ObservedReference.ForTarget("Dep", refTargetDiff, ReferenceStatus.Observed) }), false),
+            ("hierarchyDependencies target key", Make(hier: new[] { new HierarchyReference(refTargetDiff, "Component ", "", null, "") }), false),
+            ("coverageReferences", Make(cov: new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP2", ReferenceStatus.Observed) }), false),
+            ("problemKind", Make(probDetails: new[] { new InspectionProblem("P1", InspectionProblemKind.SpanBinding) }), false),
+        };
+        foreach (var (name, candidate, expect) in variants) {
+            var fpAgree = baseline.Fingerprint == candidate.Fingerprint;
+            var matches = baseline.Matches(candidate);
+            Check(matches == expect && matches == fpAgree, "Matches/Fingerprint agreement: " + name);
+        }
+    }
+
+    static void SteppedRefreshCommitsAtomically() {
+        var stepped = new Stepped { Maps = new[] { "map" } };
+        stepped.Objects.AddRange(new[] { Thing(new object(), "World/A"), Thing(new object(), "World/B") });
+        var inv = new SceneInventory(stepped);
+        inv.BeginSteppedRefresh();
+        Check(inv.RefreshInProgress && inv.IsStale && inv.Entries.Count == 0, "Stepped refresh starts without committing");
+        var done = inv.AdvanceRefresh(() => false);
+        Check(!done && inv.RefreshInProgress && inv.IsStale && inv.Entries.Count == 0, "Partial step keeps prior state");
+        while (!inv.AdvanceRefresh(() => false)) { }
+        Check(!inv.RefreshInProgress && !inv.IsStale && inv.Entries.Count == 2 && inv.Entries[0].Identity.Path == "World/A" && inv.Entries[1].Identity.Path == "World/B", "Stepped refresh commits all entries");
+
+        var committed = inv.Entries;
+        stepped.Objects.Add(Thing(new object(), "World/C"));
+        inv.BeginSteppedRefresh();
+        inv.AdvanceRefresh(() => false);
+        Check(inv.RefreshInProgress && ReferenceEquals(inv.Entries, committed), "New stepped refresh preserves prior snapshot until finish");
+        inv.CancelRefresh();
+        Check(!inv.RefreshInProgress && ReferenceEquals(inv.Entries, committed) && !inv.IsStale, "CancelRefresh leaves prior snapshot intact");
+
+        inv.BeginSteppedRefresh();
+        inv.FinishSteppedRefresh();
+        Check(!inv.RefreshInProgress && inv.Entries.Count == 3 && !inv.IsStale, "FinishSteppedRefresh completes remaining steps");
     }
 }

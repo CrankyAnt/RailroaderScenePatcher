@@ -44,6 +44,53 @@ namespace RailroaderScenePatcher.Session {
             transform.SetPositionAndRotation(scene, q);
         }
 
+        // Per-frame root name counts per loaded scene for O(depth) unique-path fast check.
+        static Dictionary<int, Dictionary<string, int>> rootNameCounts;
+        static Dictionary<string, int> sceneNameCounts;
+        static int rootCountsFrame = -1;
+
+        static void EnsureRootCounts() {
+            if (rootNameCounts != null && rootCountsFrame == Time.frameCount) return;
+            rootCountsFrame = Time.frameCount;
+            rootNameCounts = new Dictionary<int, Dictionary<string, int>>();
+            sceneNameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
+                var loaded = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (!loaded.IsValid() || !loaded.isLoaded) continue;
+                sceneNameCounts.TryGetValue(loaded.name, out var sc);
+                sceneNameCounts[loaded.name] = sc + 1;
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var root in loaded.GetRootGameObjects()) {
+                    if (root == null) continue;
+                    var name = ModObjectWorld.PathName(root.transform);
+                    counts.TryGetValue(name, out var c);
+                    counts[name] = c + 1;
+                }
+                rootNameCounts[loaded.handle] = counts;
+            }
+        }
+
+        // True when no ancestor (or root) shares its PathName with a sibling, guaranteeing LoadedAt returns only this object.
+        internal static bool HasUniquePath(Transform t) {
+            if (t == null) return false;
+            var scene = t.gameObject.scene;
+            if (!scene.IsValid() || !scene.isLoaded) return false;
+            EnsureRootCounts();
+            if (!sceneNameCounts.TryGetValue(scene.name, out var sc) || sc != 1) return false;
+            if (!rootNameCounts.TryGetValue(scene.handle, out var roots)) return false;
+            for (var cur = t; cur != null; cur = cur.parent) {
+                var name = ModObjectWorld.PathName(cur);
+                if (name.IndexOf('/') >= 0) return false;
+                var parent = cur.parent;
+                if (parent == null) return roots.TryGetValue(name, out var rc) && rc == 1;
+                for (var i = 0; i < parent.childCount; i++) {
+                    var sibling = parent.GetChild(i);
+                    if (sibling != cur && ModObjectWorld.PathName(sibling) == name) return false;
+                }
+            }
+            return true;
+        }
+
         // Walk down from scene roots matching remaining path prefix so names containing '/' resolve in O(depth).
         internal static IReadOnlyList<GameObject> LoadedAt(string scene, string path) {
             var found = new List<GameObject>();

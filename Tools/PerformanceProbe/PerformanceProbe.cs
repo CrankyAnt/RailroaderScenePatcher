@@ -87,6 +87,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","Refresh","0",""},
         // Optional targets (fifth field "optional"): timed and counted when present; a build without them logs them
         // as missing and the probe keeps working.
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","AdvanceRefresh","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.InspectedTarget","Validate","3","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Inspect","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","ReconcileTrackFollowing","0","","optional"},
@@ -119,6 +120,113 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","PieceOf","4","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","GroupFrame","8","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.WorldPick","Resolve","4","","optional"},
+        // Lifecycle, per-frame overhead, and input hooks.
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Update","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","LateUpdate","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","SyncInputRegions","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","CheckFileVersion","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","LogGroupVerdicts","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","BeginSelection","5","","optional"},
+        new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","Update","0","","optional"},
+        new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","LateUpdate","0","","optional"},
+        // Window open, layout, UI rebuilds, and outliner/inspector cost.
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","Toggle","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","Tick","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","Layout","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","WorldUiBounds","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","CollectVisibleUi","2","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","PlaceTitleHelp","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.PatcherWindowBase","Refresh","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawWindow","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawInspector","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","InspectedEdits","0","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerPanel","Draw","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerPanel","DrawRows","3","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","PrepareWhole","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Build","5","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","SignGroupsFor","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerScene","ReadUnlisted","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.InventoryPresentationState","Observe","5","","optional"},
+        // Discovery, freshness comparison, and fingerprinting internals.
+        new[]{"RailroaderScenePatcher.Railroader.SceneryAccess","AddDrivenTransforms","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","Classify","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","Parts","2","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","ReadCrossingMembership","5","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","SharedCrossingNames","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","ListedTransforms","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","ReadStarters","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","SeparateConstruction","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","RefreshPhotoMarkers","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","Checks","0","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.ReferenceScan+Walk","Finish","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","HandedOver","0","","optional"},
+        new[]{"RailroaderScenePatcher.Railroader.TrackGraphAccess","SegmentsLookup","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.NativeInventory","Observe","14","","optional"},
+        new[]{"RailroaderScenePatcher.Session.NativeInventory","OrderedReferences","1","","optional"},
+        new[]{"RailroaderScenePatcher.Session.SceneHierarchy","EnsureRootCounts","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","Observe","3","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","ObserveHierarchy","3","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","InteractiveBindings","4","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","PileStorage","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","ProblemRefusal","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","PartProblemRefusal","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","SwitchLists","0","iterator","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroundMaskWorld","Holders","2","","optional"},
+        new[]{"RailroaderScenePatcher.Families.TrackMarkerWorld","Observe","3","","optional"},
+        new[]{"RailroaderScenePatcher.Families.TrackMarkerWorld","RegistrationsOf","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.TrackMarkerWorld","MarkerIds","0","","optional"},
+        new[]{"RailroaderScenePatcher.Families.Crossings.CrossingDeviceWorld","HolderOf","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.Crossings.CircuitSpanChecks","Findings","6","","optional"},
+        new[]{"RailroaderScenePatcher.Families.BridgeFamily","CheckTarget","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SpawnPointFamily","Bindings","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneObservation","get_Fingerprint","0","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","Conclude","2","","optional"},
+        // Outliner and UI rebuild sub-phases.
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Rows","5","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Shape","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByCategory","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByPlace","3","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","TryPartialRefresh","0","","optional"},
+        new[]{"UI.Builder.UIPanelBuilder","AddOutlineView","6","","optional"},
+        // World selection start, click resolution, and Draw sub-phases.
+        new[]{"RailroaderScenePatcher.World.SpatialSelection","Begin","5","","optional"},
+        new[]{"RailroaderScenePatcher.World.SpatialSelection","ResolveInspectionClick","2","","optional"},
+        new[]{"RailroaderScenePatcher.World.SpatialSelection","Pick","2","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Pick","9","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Prune","0","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","BeginObservation","4","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","GroupsOf","1","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Mapped","2","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Relation","7","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","VisibleWorld","1","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","PlaceLabel","4","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","4","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","FitChoiceLabel","2","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceTooltip","2","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","NativeFont","0","","optional"},
+        // Gizmo preview sub-phases.
+        new[]{"RailroaderScenePatcher.World.GizmoController","Preview","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","GuardMutation","5","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","CheckRelationships","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.OwnPlacement","Recorded","4","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.PartTargetHandler","Preflight","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.PartTargetHandler","Read","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.PartTargetHandler","Apply","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.PartTargetHandler","Refresh","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Families.PartTargetHandler","Verify","5","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","Observe","3","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupWorld","RefreshCulling","2","","optional"},
+        new[]{"RailroaderScenePatcher.Families.Crossings.CrossingDeviceWorld","MastRefusal","1","","optional"},
+        new[]{"RailroaderScenePatcher.Families.Crossings.CrossingDeviceWorld","Facts","1","","optional"},
+        // Editing, Undo/Redo, and file/definition polling.
+        new[]{"RailroaderScenePatcher.Railroader.ModScenePatchFiles","Discover","0","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","Read","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","Compare","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","SessionDetails","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","Commit","7","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","BeginSave","0","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","Desired","3","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","Plan","3","","optional"},
     };
     static bool Optional(string[] t) { return t.Length > 4 && t[4] == "optional"; }
     readonly List<string> missingOptional=new List<string>();
@@ -204,7 +312,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
     JObject Identity() { return new JObject{["schemaVersion"]=1,["kind"]="probe-runtime-identity",["state"]="active",["processId"]=Process.GetCurrentProcess().Id,["loadId"]=epochId,["loadEpoch"]=epoch,["sourceCommit"]=commit,["product"]=productAbsent?"absent":"present",["missingOptionalTargets"]=new JArray(missingOptional),["runtimeBindings"]=bindings==null?null:bindings.DeepClone(),["frame"]=Time.frameCount,["utc"]=DateTime.UtcNow.ToString("o")}; }
     static JObject Read(string path) { return JObject.Parse(File.ReadAllText(path),new JsonLoadSettings{DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error}); }
     static JObject ReadRequest(string path) { using(var sr=File.OpenText(path)) using(var reader=new JsonTextReader(sr) { DateParseHandling=DateParseHandling.None }) { var value=JObject.Load(reader,new JsonLoadSettings{DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error}); while(reader.Read()) if(reader.TokenType!=JsonToken.Comment) throw new InvalidDataException("trailing request content"); return value; } }
-    static void WriteNew(string path, JObject obj) { using(var f=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read)) using(var w=new StreamWriter(f,new UTF8Encoding(false))) { w.Write(obj.ToString(Formatting.None)); } }
+    static void WriteNew(string path, JObject obj) { if(File.Exists(path)) throw new IOException("file already exists: " + path); var tmp=path+".tmp"; using(var f=new FileStream(tmp,FileMode.Create,FileAccess.Write,FileShare.None)) using(var w=new StreamWriter(f,new UTF8Encoding(false))) { w.Write(obj.ToString(Formatting.None)); } File.Move(tmp,path); }
     static bool Id(string s) { return Regex.IsMatch(s ?? "", "\\A[a-f0-9]{32}\\z"); }
     void Update() {
         try {
@@ -268,7 +376,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
         if(resolvedTargets.Count!=Targets.Length) throw new InvalidOperationException("patch targets were not resolved");
         harmony=ProbeHarmony.Create("crankyant.gametest.performance.probe");
         try {
-            for(int i=0;i<Targets.Length;i++) if(resolvedTargets[i]!=null) ProbeHarmony.Patch(harmony,resolvedTargets[i][0],Targets[i][3]=="iterator");
+            for(int i=0;i<Targets.Length;i++) if(resolvedTargets[i]!=null) {
+                try { ProbeHarmony.Patch(harmony,resolvedTargets[i][0],Targets[i][3]=="iterator"); }
+                catch(Exception e) { throw new InvalidOperationException("Patch failed for " + Targets[i][0] + "." + Targets[i][1] + "/" + Targets[i][2] + ": " + e.Message, e); }
+            }
             lock(Gate) active=this;
         } catch { StopPatches(); throw; }
     }

@@ -91,23 +91,35 @@ namespace RailroaderScenePatcher.Railroader {
             return method;
         }
 
-        static readonly Dictionary<Type, KeyValuePair<FieldInfo, bool>[]> descriptors = new Dictionary<Type, KeyValuePair<FieldInfo, bool>[]>();
+        static readonly Dictionary<Type, ReferenceField[]> descriptors = new Dictionary<Type, ReferenceField[]>();
 
-        static KeyValuePair<FieldInfo, bool>[] Descriptors(Type owner) {
+        // Only fields whose declared type can hold a scene Component or GameObject (directly, via interface, or in a list) can carry scene references.
+        static bool CanHoldSceneObject(Type fieldType) {
+            if (fieldType.IsValueType || fieldType == typeof(string)) return false;
+            if (fieldType == typeof(object) || fieldType == typeof(UnityEngine.Object)
+                || typeof(Component).IsAssignableFrom(fieldType) || typeof(GameObject).IsAssignableFrom(fieldType)) return true;
+            if (fieldType.IsArray) return CanHoldSceneObject(fieldType.GetElementType());
+            if (fieldType.IsGenericType && fieldType.GetGenericTypeDefinition() == typeof(IList<>))
+                return CanHoldSceneObject(fieldType.GetGenericArguments()[0]);
+            foreach (var iface in fieldType.GetInterfaces())
+                if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IList<>))
+                    return CanHoldSceneObject(iface.GetGenericArguments()[0]);
+            if (typeof(System.Collections.IList).IsAssignableFrom(fieldType)) return true;
+            return fieldType.IsInterface;
+        }
+
+        static ReferenceField[] Descriptors(Type owner) {
             if (descriptors.TryGetValue(owner, out var known)) return known;
-            var found = new List<KeyValuePair<FieldInfo, bool>>();
+            var found = new List<ReferenceField>();
             for (var type = owner; type != null && type != typeof(MonoBehaviour); type = type.BaseType)
-                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                    found.Add(new KeyValuePair<FieldInfo, bool>(field, ReferenceScan.CanHold(field.FieldType, typeof(Component))));
-            descriptors[owner] = known = found.ToArray();
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) {
+                    if (!CanHoldSceneObject(field.FieldType)) continue;
+                    found.Add(ReferenceField.ForField(field.Name, ReferenceScan.CanHold(field.FieldType, typeof(Component)), field, ReferenceScan.IsSerialized(field)));
+                }
+            descriptors[owner] = known = found.Count == 0 ? Array.Empty<ReferenceField>() : found.ToArray();
             return known;
         }
 
-        internal static IEnumerable<ReferenceField> ReferenceFields(object owner) {
-            foreach (var descriptor in Descriptors(owner.GetType())) {
-                var f = descriptor.Key;
-                yield return new ReferenceField(f.Name, descriptor.Value, () => f.GetValue(owner), ReferenceScan.IsSerialized(f));
-            }
-        }
+        internal static IEnumerable<ReferenceField> ReferenceFields(object owner) => Descriptors(owner.GetType());
     }
 }

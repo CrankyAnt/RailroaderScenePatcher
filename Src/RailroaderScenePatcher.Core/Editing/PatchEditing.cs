@@ -415,9 +415,34 @@ namespace RailroaderScenePatcher.Core.Editing {
         static string Max(string a, string b) => DependencyMetadata.Number(b) > DependencyMetadata.Number(a) ? b : a;
         public DependentOutput Output(TargetIdentity target) => OutputOf(Resolve(target));
 
+        // Per-document-version target index so outliner IsChanged/HasActivityValue checks stay O(1) per row.
+        ScenePatchFile indexedFile;
+        int indexedVersion = -1;
+        Dictionary<(string Scene, string CanonicalPath, string Component), List<JObject>> targetIndex;
+
+        Dictionary<(string Scene, string CanonicalPath, string Component), List<JObject>> TargetIndex() {
+            if (ReferenceEquals(indexedFile, scenePatchFile) && indexedVersion == scenePatchFile.Version && targetIndex != null) return targetIndex;
+            var index = new Dictionary<(string, string, string), List<JObject>>();
+            foreach (var item in scenePatchFile.Items) {
+                var obj = item["target"] as JObject;
+                if (obj == null) continue;
+                TargetIdentity parsed;
+                try { parsed = PatchEngine.ParseTarget(obj); } catch (InvalidOperationException) { continue; }
+                var key = (parsed.Scene ?? "", ModObjects.Canonical(parsed.Path) ?? "", parsed.Component ?? "");
+                if (!index.TryGetValue(key, out var list)) index[key] = list = new List<JObject>(1);
+                list.Add(item);
+            }
+            indexedFile = scenePatchFile;
+            indexedVersion = scenePatchFile.Version;
+            return targetIndex = index;
+        }
+
         bool AnyEntryFor(TargetIdentity target, Func<JObject, bool> predicate, bool matchStructure = false) {
             if (scenePatchFile == null || target == null) return false;
-            foreach (var item in scenePatchFile.Items) {
+            var key = (target.Scene ?? "", ModObjects.Canonical(target.Path) ?? "", target.Component ?? "");
+            if (!TargetIndex().TryGetValue(key, out var items)) return false;
+            for (var i = 0; i < items.Count; i++) {
+                var item = items[i];
                 var matched = matchStructure ? Targets(item, target)
                     : item["target"] is JObject other && TargetIdentity.SameObject(other, target);
                 if (matched && predicate(item)) return true;

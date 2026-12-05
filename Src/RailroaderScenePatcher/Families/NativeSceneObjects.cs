@@ -35,18 +35,17 @@ namespace RailroaderScenePatcher.Families {
         internal static string ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
         internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
         static Dictionary<GameObject, GameObject> separateConstruction;
-        static int constructionFrame = -1;
         static IReadOnlyDictionary<GameObject, GameObject> SeparateConstruction() {
-            if (separateConstruction != null && constructionFrame == Time.frameCount) return separateConstruction;
+            if (separateConstruction != null) return separateConstruction;
             var found = new Dictionary<GameObject, GameObject>();
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>()) {
                 if (controller == null || !SceneHierarchy.Loaded(controller.gameObject)) continue;
                 if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
                     found[controller.gameObject] = root.Transform.gameObject;
             }
-            constructionFrame = Time.frameCount;
             return separateConstruction = found;
         }
+        internal static void RefreshSeparateConstruction() { separateConstruction = null; }
         internal static bool ConstructionSceneryForBridge(GameObject go) => go != null && SeparateConstruction().ContainsKey(go);
         internal static bool IsBridge(GameObject go) {
             if (go == null || ScopeExclusion(go) != null) return false;
@@ -77,38 +76,55 @@ namespace RailroaderScenePatcher.Families {
             starterHolders = new HashSet<Transform>(starters.Markers.OfType<Component>()
                 .Where(marker => marker != null && marker.transform.parent != null).Select(marker => marker.transform.parent));
         }
+        // Fast runtime-type filter so FamilyOf skips ~99% of MonoBehaviours without calling .FullName or .gameObject.
+        static readonly Dictionary<Type, byte> familyCandidates = new Dictionary<Type, byte>();
+        static byte CandidateKind(Type runtimeType) {
+            if (typeof(Transform).IsAssignableFrom(runtimeType)) return 1;
+            var fullName = runtimeType.FullName;
+            if (fullName == Milepost) return 2;
+            if (fullName == SpawnPoints.Component) return 3;
+            if (fullName == Marker) return 4;
+            if (fullName == Span) return 5;
+            if (fullName == Crossing) return 6;
+            if (fullName == ExistingEquipmentScene.MastComponent) return 7;
+            if (fullName == ExistingEquipmentScene.GateComponent) return 8;
+            if (fullName == ExistingEquipmentScene.BellComponent) return 9;
+            if (fullName == CullerTypes.RendererCuller) return 10;
+            if (fullName == ConstructionScenery) return 11;
+            if (fullName == StationMapIconRules.Component) return 12;
+            return 0;
+        }
         internal static string FamilyOf(Component c) {
-            var type = c.GetType().FullName; var go = c.gameObject;
-            if (!(c is Transform) && type != Milepost && type != SpawnPoints.Component && type != Marker && type != Span
-                && type != Crossing && type != ExistingEquipmentScene.MastComponent && type != ExistingEquipmentScene.GateComponent
-                && type != ExistingEquipmentScene.BellComponent && type != CullerTypes.RendererCuller
-                && type != ConstructionScenery && type != StationMapIconRules.Component) return null;
-            var starter = type == Marker && starters.Use(c) == StarterUse.Used;
+            var runtimeType = c.GetType();
+            if (!familyCandidates.TryGetValue(runtimeType, out var kind)) familyCandidates[runtimeType] = kind = CandidateKind(runtimeType);
+            if (kind == 0) return null;
+            var go = c.gameObject;
+            var starter = kind == 4 && starters.Use(c) == StarterUse.Used;
             if (SceneObjectRules.ScopeExclusion(Facts(go), starter) != null) return null;
             // Top scene objects, parts, and unprotected crossing roots are observed via their Transform.
-            if (c is Transform) return TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null);
-            if (type == Milepost) return SceneFamilies.Milepost;
-            if (type == SpawnPoints.Component) return SpawnPoints.Family;
-            if (type == Marker) {
+            if (kind == 1) return TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null);
+            if (kind == 2) return SceneFamilies.Milepost;
+            if (kind == 3) return SpawnPoints.Family;
+            if (kind == 4) {
                 // Exclude signals, native map-editor anchors, builder photo markers, and milepost markers (covered by Milepost row).
-                var kind = MarkerKind(c);
-                if (!BindingRules.Listed(kind, false, PhotoMarkers().Contains(c)) || Get(go, Milepost) != null) return null;
+                var markerKind = MarkerKind(c);
+                if (!BindingRules.Listed(markerKind, false, PhotoMarkers().Contains(c)) || Get(go, Milepost) != null) return null;
                 // Car placement refs also identify setup marker holders.
-                return starters.Family(c, SceneFamilies.OfMarker(kind, Get(go, SceneObjectRules.PadBuilder) != null), starterHolders.Contains(c.transform.parent));
+                return starters.Family(c, SceneFamilies.OfMarker(markerKind, Get(go, SceneObjectRules.PadBuilder) != null), starterHolders.Contains(c.transform.parent));
             }
             // Exclude runtime game spans; list only serialized and patcher-owned crossing spans.
-            if (type == Span) return SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
+            if (kind == 5) return SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
                 CrossingDeviceWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null;
-            if (type == Crossing) return SceneFamilies.CrossingController;
+            if (kind == 6) return SceneFamilies.CrossingController;
             // Collapse crossing mast light + child gate into one row; orphan gates stay listed as non-conforming.
-            if ((type == ExistingEquipmentScene.MastComponent || type == ExistingEquipmentScene.GateComponent || type == ExistingEquipmentScene.BellComponent) && NativeInventory.Parent(c, Crossing) != null) {
-                if (type == ExistingEquipmentScene.BellComponent) return BellFamily;
-                return type == ExistingEquipmentScene.GateComponent && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
+            if ((kind == 7 || kind == 8 || kind == 9) && NativeInventory.Parent(c, Crossing) != null) {
+                if (kind == 9) return BellFamily;
+                return kind == 8 && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
             }
-            if (type == CullerTypes.RendererCuller && IsBridge(go)) return SceneFamilies.Bridge;
-            if (type == CullerTypes.RendererCuller && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
-            if (type == ConstructionScenery && ConstructionSceneryForBridge(go)) return SceneFamilies.BridgeConstruction;
-            if (type == StationMapIconRules.Component && StationIcon(go)) return SceneFamilies.StationMapIcon;
+            if (kind == 10 && IsBridge(go)) return SceneFamilies.Bridge;
+            if (kind == 10 && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
+            if (kind == 11 && ConstructionSceneryForBridge(go)) return SceneFamilies.BridgeConstruction;
+            if (kind == 12 && StationIcon(go)) return SceneFamilies.StationMapIcon;
             return null;
         }
         internal static void RefreshPhotoMarkers() => PhotoMarkers(true);
@@ -140,57 +156,103 @@ namespace RailroaderScenePatcher.Families {
         }
 
         internal static IEnumerable<SceneComplex> ComplexesOf(IReadOnlyList<SceneObservation> observations) {
-            var all = observations.Where(row => !OfferedOnlyByGroup(row)).ToArray();
-            var crossingObjects = observations.Where(OfferedOnlyByGroup).ToLookup(row => row.Handle);
-            var roots = all.Select(IsComplexRoot).ToArray();
+            var all = new List<SceneObservation>(observations.Count);
+            Dictionary<object, List<SceneObservation>> crossingObjects = null;
+            for (var i = 0; i < observations.Count; i++) {
+                var row = observations[i];
+                if (OfferedOnlyByGroup(row)) {
+                    if (crossingObjects == null) crossingObjects = new Dictionary<object, List<SceneObservation>>();
+                    if (!crossingObjects.TryGetValue(row.Handle, out var list)) crossingObjects[row.Handle] = list = new List<SceneObservation>();
+                    list.Add(row);
+                } else all.Add(row);
+            }
+            var currentVerdicts = Verdicts();
+            var roots = new bool[all.Count];
+            var hasComplexCandidate = false;
+            HashSet<Tuple<GameObject, string>> sharedPads = null;
+            for (var i = 0; i < all.Count; i++) {
+                var row = all[i];
+                var isRoot = SceneObjectRules.InFamilies(row.Family) && row.GroupPath == null && row.Handle is GameObject rootGo && rootGo != null
+                    && currentVerdicts.TryGetValue(rootGo, out var verdict) && verdict != null
+                    && (verdict.Disposition == GroupDisposition.Group || (verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Category != null));
+                roots[i] = isRoot;
+                var crossbuck = SceneObjectRules.IsCrossbuck(row);
+                if (isRoot || row.Family == SceneFamilies.CrossingController || row.Family == SceneFamilies.BridgeConstruction || crossbuck)
+                    hasComplexCandidate = true;
+                // Shared-holder crossings use original pad marker ID to distinguish crossbucks and pads.
+                if (crossbuck && row.Identity.PadMarkerId != null && row.Handle is GameObject go && go != null && go.transform.parent != null) {
+                    if (sharedPads == null) sharedPads = new HashSet<Tuple<GameObject, string>>();
+                    sharedPads.Add(Tuple.Create(go.transform.parent.gameObject, row.Identity.PadMarkerId));
+                }
+            }
+            if (!hasComplexCandidate) yield break;
+            var splitCrossings = sharedPads == null
+                ? null
+                : new HashSet<GameObject>(sharedPads.Select(pad => pad.Item1).Distinct().Where(CrossingObjectWorld.HasSeveralPads));
 
-            // Shared-holder crossings use original pad marker ID to distinguish crossbucks and pads.
-            var sharedPads = new HashSet<Tuple<GameObject, string>>(all.Where(row =>
-                    SceneObjectRules.IsCrossbuck(row) && row.Identity.PadMarkerId != null && row.Handle is GameObject go && go != null && go.transform.parent != null)
-                .Select(row => Tuple.Create(((GameObject)row.Handle).transform.parent.gameObject, row.Identity.PadMarkerId)));
-            var splitCrossings = new HashSet<GameObject>(sharedPads.Select(pad => pad.Item1).Distinct().Where(CrossingObjectWorld.HasSeveralPads));
-            if (!roots.Any(root => root) && !all.Any(row => row.Family == SceneFamilies.CrossingController ||
-                    row.Family == SceneFamilies.BridgeConstruction || SceneObjectRules.IsCrossbuck(row))) yield break;
-
-            object CrossingOf(SceneObservation row, GameObject go) {
+            object CrossingOf(SceneObservation row, Transform parent) {
                 var crossbuck = SceneObjectRules.IsCrossbuck(row);
                 if (!crossbuck && row.Family != SceneFamilies.CrossingPad) return null;
-                var holder = go.transform.parent == null ? null : go.transform.parent.gameObject;
-                if (holder == null) return null;
+                if (parent == null) return null;
+                var holder = parent.gameObject;
                 var id = crossbuck ? row.Identity.PadMarkerId : row.OriginalPadMarkerId ?? row.MarkerId;
-                return id != null && sharedPads.Contains(Tuple.Create(holder, id)) ? (object)Tuple.Create(holder, id) : holder;
+                return id != null && sharedPads != null && sharedPads.Contains(Tuple.Create(holder, id)) ? (object)Tuple.Create(holder, id) : holder;
             }
 
-            var facts = all.Select((row, i) => {
-                if (!(row.Handle is GameObject go) || go == null || row.SeparatePart) return null;
+            // Memoize parent-chain arrays per Transform so repeated ancestor scans pay one Unity call per unique parent.
+            var ancestors = new Dictionary<Transform, object[]>();
+            object[] AncestorsOf(Transform parent) {
+                if (parent == null) return Array.Empty<object>();
+                if (ancestors.TryGetValue(parent, out var cached)) return cached;
+                var chain = new List<object>();
+                for (var t = parent; t != null; t = t.parent) {
+                    if (ancestors.TryGetValue(t, out var tail)) { chain.AddRange(tail); break; }
+                    chain.Add(t.gameObject);
+                }
+                var result = chain.ToArray();
+                ancestors[parent] = result;
+                return result;
+            }
+
+            var facts = new GroupObject[all.Count];
+            for (var i = 0; i < all.Count; i++) {
+                var row = all[i];
+                if (!(row.Handle is GameObject go) || go == null || row.SeparatePart) continue;
+                var parent = go.transform.parent;
                 var targets = row.Family == SceneFamilies.BridgeConstruction ? ConstructionTargets(go) : null;
-                return new GroupObject(go, Above(go), row.Family == SceneFamilies.CrossingController, row.Family == SceneFamilies.TrackMarker,
-                    row.Family == SceneFamilies.TrackSpan, roots[i], row.GroupPath != null, targets != null, targets, targets?.Select(Above), CrossingOf(row, go));
-            }).ToArray();
+                IEnumerable<IEnumerable<object>> targetsAbove = null;
+                if (targets != null) {
+                    var targetChains = new object[targets.Length][];
+                    for (var t = 0; t < targets.Length; t++) targetChains[t] = AncestorsOf(targets[t]?.transform.parent);
+                    targetsAbove = targetChains;
+                }
+                facts[i] = new GroupObject(go, AncestorsOf(parent), row.Family == SceneFamilies.CrossingController, row.Family == SceneFamilies.TrackMarker,
+                    row.Family == SceneFamilies.TrackSpan, roots[i], row.GroupPath != null, targets != null, targets, targetsAbove, CrossingOf(row, parent));
+            }
             foreach (var group in Complexes.Of(facts)) {
                 var root = group.Anchor as GameObject ?? (group.Anchor as Tuple<GameObject, string>)?.Item1;
-                var members = group.Members.Select(i => {
-                    var row = all[i];
-                    var listed = group.Listed.Contains(i);
-                    return (row, listed, i == group.Root, listed && ReferenceEquals(row.Handle, root) && OffersComplex(row.Family));
-                }).ToArray();
+                var allListed = group.Listed.Count == group.Members.Count;
+                var listedSet = allListed ? null : new HashSet<int>(group.Listed);
+                var members = new (SceneObservation Row, bool Listed, bool Stands, bool ChoiceRoot)[group.Members.Count];
+                for (var m = 0; m < group.Members.Count; m++) {
+                    var idx = group.Members[m];
+                    var row = all[idx];
+                    var listed = allListed || listedSet.Contains(idx);
+                    members[m] = (row, listed, idx == group.Root, listed && ReferenceEquals(row.Handle, root) && OffersComplex(row.Family));
+                }
                 // Pad key distinguishes whole crossings at shared paths unless split by pad.
-                var crossing = root != null && group.Kind == ComplexKind.GradeCrossingSetup && !splitCrossings.Contains(root)
-                    ? crossingObjects[root].FirstOrDefault(row => row.Position.Count == 3)
-                    : null;
+                SceneObservation crossing = null;
+                if (root != null && group.Kind == ComplexKind.GradeCrossingSetup && (splitCrossings == null || !splitCrossings.Contains(root))
+                    && crossingObjects != null && crossingObjects.TryGetValue(root, out var candidates)) {
+                    for (var c = 0; c < candidates.Count; c++)
+                        if (candidates[c].Position.Count == 3) { crossing = candidates[c]; break; }
+                }
                 yield return new SceneComplex(root, group.Kind, members, crossing);
             }
         }
 
-        static bool IsComplexRoot(SceneObservation row) =>
-            SceneObjectRules.InFamilies(row.Family) && row.GroupPath == null && row.Handle is GameObject go && go != null && IsTopObject(go);
-
         static bool OffersComplex(string family) =>
             family == SceneFamilies.SceneObject || family == SceneFamilies.CrossingController || family == SceneFamilies.BridgeConstruction;
-
-        static IEnumerable<object> Above(GameObject go) {
-            for (var parent = go == null ? null : go.transform.parent; parent != null; parent = parent.parent) yield return parent.gameObject;
-        }
 
         static GameObject[] ConstructionTargets(GameObject controller) {
             try {
@@ -254,7 +316,8 @@ namespace RailroaderScenePatcher.Families {
             internal readonly bool Separate;
         }
         static readonly ConditionalWeakTable<GameObject, Membership> membershipOverrides = new ConditionalWeakTable<GameObject, Membership>();
-        static string verdictKey;
+        static ulong verdictHash;
+        static bool hasVerdictHash;
         static int verdictFrame = -1;
         // Keep initial map placement per Transform across verdict refreshes.
         static readonly ConditionalWeakTable<Transform, double[]> mapPositions = new ConditionalWeakTable<Transform, double[]>();
@@ -267,32 +330,39 @@ namespace RailroaderScenePatcher.Families {
         }
         // Animator-driven transforms below World roots, collected with verdicts.
         static HashSet<Transform> driven = new HashSet<Transform>();
-        internal static void Invalidate() { verdicts = null; verdictKey = null; separateConstruction = null; }
+        internal static void Invalidate() {
+            verdicts = null; hasVerdictHash = false; separateConstruction = null;
+            SceneObjectFamily.InvalidateStorage();
+            SpawnPointFamily.InvalidateSetups();
+            CrossingDeviceWorld.InvalidateHolders();
+        }
         internal static IReadOnlyDictionary<GameObject, SceneObjectVerdict> Verdicts() {
             // Per-frame verdict cache.
             if (verdicts != null && verdictFrame == Time.frameCount) return verdicts;
             verdictFrame = Time.frameCount;
             var worlds = new List<GameObject>();
-            var key = new System.Text.StringBuilder();
+            ulong hash = 14695981039346656037UL;
             for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
                 if (!scene.IsValid() || !scene.isLoaded) continue;
-                key.Append(scene.handle).Append(':');
+                hash = Mix(hash, (uint)scene.handle);
                 foreach (var root in scene.GetRootGameObjects())
-                    if (root != null && Get(root, SceneObjectRules.WorldTransformer) != null) { worlds.Add(root); Signature(root.transform, 0, key); }
-                key.Append(';');
+                    if (root != null && Get(root, SceneObjectRules.WorldTransformer) != null) { worlds.Add(root); Signature(root.transform, 0, ref hash); }
+                hash = Mix(hash, 0x9E3779B9U);
             }
-            var text = key.ToString();
-            if (verdicts != null && verdictKey == text) return verdicts;
+            if (verdicts != null && hasVerdictHash && verdictHash == hash) return verdicts;
             var found = new Dictionary<GameObject, SceneObjectVerdict>();
             var parts = new Dictionary<GameObject, PartVerdict>();
             var crossings = new Dictionary<GameObject, bool>();
             var roots = new Dictionary<GameObject, GameObject>();
             var drivenNow = new HashSet<Transform>();
             var togglesNow = new HashSet<GameObject>();
+            // Share HierarchyNode instances across Classify, Parts, and crossing membership in this pass.
+            var nodeCache = new Dictionary<Transform, HierarchyNode>();
             foreach (var world in worlds) AddDriven(world.transform, drivenNow);
             foreach (var world in worlds) {
-                var classified = SceneObjectRules.Classify(new HierarchyNode(world.transform, drivenNow));
+                var worldNode = HierarchyNode.Get(world.transform, drivenNow, nodeCache);
+                var classified = SceneObjectRules.Classify(worldNode);
                 foreach (var verdict in classified) found[((HierarchyNode)verdict.Node).Transform.gameObject] = verdict;
                 // Groups with unreadable parts keep their root entry and log one diagnostic.
                 foreach (var group in classified.Where(v => v.Disposition == GroupDisposition.Group)) {
@@ -309,11 +379,11 @@ namespace RailroaderScenePatcher.Families {
                 foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
                     ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, roots, drivenNow);
                 foreach (var controller in world.GetComponentsInChildren<GradeCrossingController>(true))
-                    if (controller != null && ScopeExclusion(controller.gameObject) == null)
+                    if (controller != null && SceneObjectRules.ScopeExclusion(HierarchyNode.Get(controller.transform, drivenNow, nodeCache)) == null)
                         ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
                             child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
             }
-            verdictKey = text; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
+            verdictHash = hash; hasVerdictHash = true; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
             membershipRoots = roots; rangeParts = roots.ToLookup(pair => pair.Value, pair => pair.Key);
             sharedCrossingNames = SceneObjectRules.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
             return verdicts = found;
@@ -342,11 +412,6 @@ namespace RailroaderScenePatcher.Families {
         static HashSet<GameObject> toggleRoots = new HashSet<GameObject>();
         internal static bool HoldsToggles(GameObject root) { if (root == null) return false; Verdicts(); return toggleRoots.Contains(root); }
         internal static PartVerdict PartVerdictOf(GameObject go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
-        // Top scene objects for world marking include categorized inspection-only objects.
-        static bool IsTopObject(GameObject go) {
-            var verdict = VerdictOf(go);
-            return verdict != null && (verdict.Disposition == GroupDisposition.Group || (verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Category != null));
-        }
         internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
         static IEnumerable<GameObject> Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
         internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.FormerBridgeGroup == true;
@@ -359,15 +424,19 @@ namespace RailroaderScenePatcher.Families {
         }
         internal static GameObject TopObjectOf(GameObject part) {
             if (part == null) return null;
-            for (var t = part.transform.parent; t != null; t = t.parent) if (VerdictOf(t.gameObject)?.Disposition == GroupDisposition.Group) return t.gameObject;
+            var current = Verdicts();
+            for (var t = part.transform.parent; t != null; t = t.parent)
+                if (current.TryGetValue(t.gameObject, out var verdict) && verdict?.Disposition == GroupDisposition.Group) return t.gameObject;
             return null;
         }
         // Signature covers World down to top scene objects; deeper changes wait for whole discovery.
-        static void Signature(Transform t, int depth, System.Text.StringBuilder key) {
-            key.Append(t.GetInstanceID()).Append(',');
+        static ulong Mix(ulong hash, uint value) => (hash ^ value) * 1099511628211UL;
+        static void Signature(Transform t, int depth, ref ulong hash) {
+            hash = Mix(hash, (uint)t.GetInstanceID());
             if (depth >= 3) return;
-            for (var i = 0; i < t.childCount; i++) Signature(t.GetChild(i), depth + 1, key);
-            key.Append('/');
+            var count = t.childCount;
+            hash = Mix(hash, (uint)count);
+            for (var i = 0; i < count; i++) Signature(t.GetChild(i), depth + 1, ref hash);
         }
         internal static IEnumerable<KeyValuePair<string, string>> Report() =>
             Verdicts().Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
@@ -408,6 +477,14 @@ namespace RailroaderScenePatcher.Families {
             return PartMembership(go) ?? (verdict != null && verdict.Disposition != PartDisposition.NotListed ? verdict.Separate :
                 crossingMembership.TryGetValue(go, out var member) ? !member : (bool?)null);
         }
+        // Fast variant for callers that have already ensured Verdicts() on this frame.
+        internal static bool? OwnSeparateBranchNoRefresh(GameObject go) {
+            if (go == null) return null;
+            var recorded = PartMembership(go);
+            if (recorded.HasValue) return recorded;
+            if (partVerdicts.TryGetValue(go, out var verdict) && verdict != null && verdict.Disposition != PartDisposition.NotListed) return verdict.Separate;
+            return crossingMembership.TryGetValue(go, out var member) ? !member : (bool?)null;
+        }
         internal static bool IsSeparatePart(GameObject go) => go != null && (PartMembership(go) ??
             (PartVerdictOf(go)?.Separate == true || crossingMembership.TryGetValue(go, out var member) && !member));
         internal static bool SeparateFrom(Transform root, Transform part) {
@@ -430,7 +507,14 @@ namespace RailroaderScenePatcher.Families {
         sealed class HierarchyNode : IHierarchyNode {
             internal readonly Transform Transform;
             readonly HashSet<Transform> driven;
-            string[] components; IHierarchyNode[] children; bool physical; bool? family, lod;
+            readonly Dictionary<Transform, HierarchyNode> cache;
+            Component[] raw; string[] components; IHierarchyNode[] children; string name; bool physical, hasParent; IHierarchyNode parent; bool? family, lod, collider, directionalLight, patcherOwned;
+            internal static HierarchyNode Get(Transform transform, HashSet<Transform> driven, Dictionary<Transform, HierarchyNode> cache) {
+                if (transform == null) return null;
+                if (cache == null) return new HierarchyNode(transform, driven, null);
+                if (!cache.TryGetValue(transform, out var node)) cache[transform] = node = new HierarchyNode(transform, driven, cache);
+                return node;
+            }
             // Only queried for objects below a listed top scene object.
             public bool LodLevel => lod ?? (lod = IsLodLevel(Transform)).Value;
             // True when all renderers at/below t are controlled by an ancestor LODGroup.
@@ -442,55 +526,103 @@ namespace RailroaderScenePatcher.Families {
                 var own = t.GetComponentsInChildren<Renderer>(true).Where(r => r != null && SceneObjectRules.GivesPresence(r.GetType().FullName, true, false, false)).ToArray();
                 return own.Length != 0 && own.All(levels.Contains);
             }
-            internal HierarchyNode(Transform transform, HashSet<Transform> driven) { Transform = transform; this.driven = driven; }
-            public string Name => Transform.name;
-            public IHierarchyNode Parent => Transform.parent == null ? null : new HierarchyNode(Transform.parent, driven);
-            public bool DirectionalLight => Transform.GetComponents<Light>().Any(light => light.type == LightType.Directional);
-            public bool Collider => Transform.GetComponent<Collider>() != null;
-            public bool PatcherOwned => ModObjectWorld.IsModObject(Transform.gameObject);
+            internal HierarchyNode(Transform transform, HashSet<Transform> driven, Dictionary<Transform, HierarchyNode> cache = null) { Transform = transform; this.driven = driven; this.cache = cache; }
+            public string Name => name ?? (name = Transform.name);
+            public IHierarchyNode Parent {
+                get {
+                    if (!hasParent) { hasParent = true; parent = Get(Transform.parent, driven, cache); }
+                    return parent;
+                }
+            }
+            public bool DirectionalLight {
+                get {
+                    if (directionalLight.HasValue) return directionalLight.Value;
+                    Read();
+                    var found = false;
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is Light light && light.type == LightType.Directional) { found = true; break; }
+                    return (directionalLight = found).Value;
+                }
+            }
+            public bool Collider {
+                get {
+                    if (collider.HasValue) return collider.Value;
+                    Read();
+                    var found = false;
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is Collider) { found = true; break; }
+                    return (collider = found).Value;
+                }
+            }
+            public bool PatcherOwned => patcherOwned ?? (patcherOwned = ModObjectWorld.IsModObject(Transform.gameObject)).Value;
             public override bool Equals(object obj) => obj is HierarchyNode node && Transform == node.Transform;
             public override int GetHashCode() => Transform.GetHashCode();
             public IReadOnlyList<IHierarchyNode> ConstructionTargets {
                 get {
                     var targets = NativeSceneObjects.ConstructionTargets(Transform.gameObject);
-                    return targets == null ? Array.Empty<IHierarchyNode>() : targets.Select(target => (IHierarchyNode)new HierarchyNode(target.transform, driven)).ToArray();
+                    if (targets == null || targets.Length == 0) return Array.Empty<IHierarchyNode>();
+                    var result = new IHierarchyNode[targets.Length];
+                    for (var i = 0; i < targets.Length; i++) result[i] = Get(targets[i].transform, driven, cache);
+                    return result;
                 }
             }
             void Read() {
                 if (components != null) return;
-                var own = Transform.GetComponents<Component>();
-                components = own.Where(c => c != null).Select(c => c.GetType().FullName).ToArray();
-                // Visual effects (e.g. fireflies) have renderers but no physical presence for track conflicts.
-                physical = own.Any(c => c != null && SceneObjectRules.GivesPresence(c.GetType().FullName, c is Renderer, c is Collider, c is Light));
+                raw = Transform.GetComponents<Component>();
+                var names = new List<string>(raw.Length);
+                var hasPresence = false;
+                for (var i = 0; i < raw.Length; i++) {
+                    var c = raw[i];
+                    if (c == null) continue;
+                    var fullName = c.GetType().FullName;
+                    names.Add(fullName);
+                    // Visual effects (e.g. fireflies) have renderers but no physical presence for track conflicts.
+                    if (!hasPresence && SceneObjectRules.GivesPresence(fullName, c is Renderer, c is Collider, c is Light)) hasPresence = true;
+                }
+                components = names.ToArray();
+                physical = hasPresence;
             }
             public IReadOnlyList<string> Components { get { Read(); return components; } }
             public bool Physical { get { Read(); return physical; } }
             // Only queried for candidates and crossing children.
-            public bool HasFamily => family ?? (family = Transform.GetComponents<Component>().Any(c => c != null && !(c is Transform) && FamilyOf(c) != null)).Value;
+            public bool HasFamily {
+                get {
+                    if (family.HasValue) return family.Value;
+                    Read();
+                    var found = false;
+                    for (var i = 0; i < raw.Length; i++) {
+                        var c = raw[i];
+                        if (c != null && !(c is Transform) && FamilyOf(c) != null) { found = true; break; }
+                    }
+                    return (family = found).Value;
+                }
+            }
             public bool Serialized => (Transform.gameObject.hideFlags & HideFlags.DontSave) == 0;
             public bool Animated => driven.Contains(Transform);
             public string MarkerId {
                 get {
-                    var marker = Transform.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == SceneObjectRules.Marker);
+                    Read();
+                    Component marker = null;
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is TrackMarker) { marker = raw[i]; break; }
                     try { return marker == null ? null : CrossingObjectWorld.OriginalMarkerId(marker); } catch { return null; }
                 }
             }
             public string MarkerType {
                 get {
-                    var marker = Get(Transform.gameObject, Marker);
-                    return marker == null ? null : MarkerKind(marker);
+                    Read();
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is TrackMarker) return MarkerKind(raw[i]);
+                    return null;
                 }
             }
             public string SynchronizedText {
                 get {
-                    var text = Transform.GetComponent<TextSynchronizer>();
-                    return text?.text;
+                    Read();
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is TextSynchronizer text) return text.text;
+                    return null;
                 }
             }
             public int? Layer => Transform.gameObject.layer;
             public IReadOnlyList<IHierarchyNode> Children {
                 get {
-                    if (children == null) { children = new IHierarchyNode[Transform.childCount]; for (var i = 0; i < children.Length; i++) children[i] = new HierarchyNode(Transform.GetChild(i), driven); }
+                    if (children == null) { children = new IHierarchyNode[Transform.childCount]; for (var i = 0; i < children.Length; i++) children[i] = Get(Transform.GetChild(i), driven, cache); }
                     return children;
                 }
             }
