@@ -5,8 +5,9 @@
 # - no issue-named compile constant (ISSUE<N>_*) remains in compiled folders or Directory.Build.props;
 # - no TextMesh Pro / label text GameObject is switched off via SetActive(false), which crashes RailroaderButton.Awake;
 # - no C# test scans Src/ source files via File.ReadAllText / File.ReadAllLines / File.ReadLines;
-# - no reflection or Harmony usage appears in Src/RailroaderScenePatcher/ outside Railroader/;
-# - no handwritten partial class, struct, or interface exists in Src/.
+# - no reflection or Harmony usage appears in Src/RailroaderScenePatcher.Core/ or in Src/RailroaderScenePatcher/ outside Railroader/
+#   (unwrapping System.Reflection.TargetInvocationException is allowed);
+# - no handwritten partial class, struct, or interface exists in Src/ or Tests/.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath $Root).ProviderPath)
 $ErrorActionPreference = 'Stop'
@@ -136,21 +137,32 @@ foreach ($file in $testFiles) {
     }
 }
 
-# 5. Reflection and Harmony boundary: forbidden in Src/RailroaderScenePatcher/ outside Src/RailroaderScenePatcher/Railroader/.
+# 5. Reflection and Harmony boundary: forbidden in Src/RailroaderScenePatcher.Core/ and in Src/RailroaderScenePatcher/
+#    outside Src/RailroaderScenePatcher/Railroader/. Unwrapping System.Reflection.TargetInvocationException reads no game internals.
 $reflectionOrHarmony = [regex]::new(
-    '\b(BindingFlags|GetField|GetProperty|GetMethod|AccessTools|HarmonyLib|HarmonyHost|HarmonyMethod)\b|\bnew\s+Harmony\s*\(',
+    '\b(BindingFlags|GetField|GetFields|GetProperty|GetProperties|GetMethod|GetMethods|GetCustomAttributes?|FieldInfo|PropertyInfo|MethodInfo|MemberInfo|AccessTools|HarmonyLib|HarmonyHost|HarmonyMethod)\b|\bSystem\s*\.\s*Reflection\b|\bnew\s+Harmony\s*\(',
     [Text.RegularExpressions.RegexOptions]::CultureInvariant
 )
-if (-not $reflectionOrHarmony.IsMatch('var f = typeof(Foo).GetField("x", BindingFlags.NonPublic);') -or
-    -not $reflectionOrHarmony.IsMatch('var h = new Harmony("id");')) {
+$allowedReflection = [regex]::new('\bSystem\.Reflection\.TargetInvocationException\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+function Test-ReflectionOrHarmony([string]$line) { return $reflectionOrHarmony.IsMatch($allowedReflection.Replace($line, 'Exception')) }
+if (-not (Test-ReflectionOrHarmony 'var f = typeof(Foo).GetField("x", BindingFlags.NonPublic);') -or
+    -not (Test-ReflectionOrHarmony 'var h = new Harmony("id");') -or
+    -not (Test-ReflectionOrHarmony 'readonly System.Reflection.FieldInfo field;') -or
+    -not (Test-ReflectionOrHarmony 'using System.Reflection;')) {
     Fail 'The reflection/Harmony boundary check failed its positive self-test'
 }
-if ($reflectionOrHarmony.IsMatch('var x = list.GetValueOrDefault("k");')) {
+if ((Test-ReflectionOrHarmony 'var x = list.GetValueOrDefault("k");') -or
+    (Test-ReflectionOrHarmony 'if (!(cause is System.Reflection.TargetInvocationException)) break;')) {
     Fail 'The reflection/Harmony boundary check failed its negative self-test'
 }
 
+$coreFiles = Get-ChildItem -LiteralPath (Join-Path $Root 'Src/RailroaderScenePatcher.Core') -Recurse -File -Filter '*.cs' |
+    Where-Object { -not (Is-BuildArtifact (Get-RelativePath $_.FullName)) }
+if ($coreFiles.Count -le 20) {
+    Fail "The reflection/Harmony boundary scan read $($coreFiles.Count) core source files; expected >20"
+}
 $foundRailroaderFolder = $false
-foreach ($file in $modFiles) {
+foreach ($file in @($modFiles) + @($coreFiles)) {
     $relative = Get-RelativePath $file.FullName
     if ($relative -match '^Src/RailroaderScenePatcher/Railroader/') {
         $foundRailroaderFolder = $true
@@ -160,7 +172,7 @@ foreach ($file in $modFiles) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line.TrimStart().StartsWith('//', [StringComparison]::Ordinal)) { continue }
-        if ($reflectionOrHarmony.IsMatch($line)) {
+        if (Test-ReflectionOrHarmony $line) {
             Fail "${relative}:$($i + 1): reflection or Harmony usage outside Src/RailroaderScenePatcher/Railroader/: $($line.Trim())"
         }
     }
@@ -169,7 +181,7 @@ if (-not $foundRailroaderFolder) {
     Fail 'The reflection/Harmony boundary scan found no files under Src/RailroaderScenePatcher/Railroader/'
 }
 
-# 6. No handwritten partial types in Src/.
+# 6. No handwritten partial types in Src/ or Tests/.
 $partialType = [regex]::new('\bpartial\s+(class|struct|interface)\s+', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 if (-not $partialType.IsMatch('internal sealed partial class PatcherBehaviour : MonoBehaviour {')) {
     Fail 'The partial-type check failed its positive self-test'
@@ -177,7 +189,7 @@ if (-not $partialType.IsMatch('internal sealed partial class PatcherBehaviour : 
 if ($partialType.IsMatch([regex]::Replace('const string PartialSave = "partial class";', '@"(?:[^"]|"")*"|"(?:[^"\\]|\\.)*"', '""'))) {
     Fail 'The partial-type check failed its negative self-test'
 }
-foreach ($file in $srcFiles) {
+foreach ($file in @($srcFiles) + @($testFiles)) {
     $relative = Get-RelativePath $file.FullName
     $lines = [IO.File]::ReadAllLines($file.FullName)
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -185,7 +197,7 @@ foreach ($file in $srcFiles) {
         if ($line.TrimStart().StartsWith('//', [StringComparison]::Ordinal)) { continue }
         $withoutStrings = [regex]::Replace($line, '@"(?:[^"]|"")*"|"(?:[^"\\]|\\.)*"', '""')
         if ($partialType.IsMatch($withoutStrings)) {
-            Fail "${relative}:$($i + 1): handwritten partial type is forbidden in Src/: $($line.Trim())"
+            Fail "${relative}:$($i + 1): handwritten partial type is forbidden in Src/ and Tests/: $($line.Trim())"
         }
     }
 }

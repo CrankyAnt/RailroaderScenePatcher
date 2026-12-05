@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
@@ -11,139 +10,9 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using static CoverageKit;
 
-class FakeSpan { public string Id; public SpanRange Range; public bool Owned, Destroyed; public string[] Route; }
-class FakeCircuit { public FakeSpan[] Spans; public string Addition; }
-class FakeCrossing {
-    public List<FakeCircuit> Circuits = new List<FakeCircuit>();
-    public double[] Position = { 5, 0, 7 }, Rotation = { 0, 0, 0, 1 };
-    public string Pattern;
-    public bool SceneLoaded = true;
-}
-class FakeCrossingWorld : ICrossingCoverageWorld {
-    public string[] Maps = { "map" };
-    public virtual IEnumerable<string> MapIds => Maps;
-    public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
-    public Dictionary<string, List<double>> Segments = new Dictionary<string, List<double>> {
-        ["Sold"] = new List<double> { 600 }, ["Snew"] = new List<double> { 600 }, ["Sother"] = new List<double> { 400 }, ["Sspur"] = new List<double> { 600 }, ["Stwin"] = new List<double> { 100, 100 }
-    };
-    public readonly Dictionary<string, FakeSpan> Graph = new Dictionary<string, FakeSpan>();
-    public int Mutations, Created, FailCreateAfter = -1;
-    public bool FailSetCircuits, StickyDestroy, FailSetSpansOnce, SkipRegisterOnCreate, FailCreateCircuit;
-    public FakeSpan Span(string id, string segment, double from, double to) {
-        var span = new FakeSpan { Id = id, Range = new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to)) };
-        Graph[id] = span; return span;
-    }
-    protected virtual FakeCrossing CrossingOf(object controller) => (FakeCrossing)controller;
-    public virtual IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        if (identity.Component != CrossingCoverageScene.ComponentType || (identity.Structure != null && identity.Structure != CrossingCoverageScene.Structure)) return Array.Empty<object>();
-        return Objects.TryGetValue(identity.Path, out var found) ? found.Where(o => !(o is FakeCrossing c) || c.SceneLoaded).ToList() : new List<object>();
-    }
-    public string PatternProblem(object controller) => CrossingOf(controller).Pattern;
-    public bool Unsettled(object controller) => !CrossingOf(controller).SceneLoaded;
-    public IReadOnlyList<object> Circuits(object controller) => CrossingOf(controller).Circuits.ToArray();
-    public IReadOnlyList<object> Spans(object circuit) => ((FakeCircuit)circuit).Spans;
-    public string SpanId(object span) => ((FakeSpan)span).Id;
-    public SpanRange Range(object span) => ((FakeSpan)span).Range;
-    public IReadOnlyList<string> SegmentIds(object span) { var s = (FakeSpan)span; return s.Route ?? new[] { s.Range.From.Segment, s.Range.To.Segment }; }
-    public bool Registered(object span) => Graph.TryGetValue(((FakeSpan)span).Id, out var found) && ReferenceEquals(found, span);
-    public bool IdRegistered(string id) => Graph.ContainsKey(id);
-    public bool Covers(object span) { var s = (FakeSpan)span; return !s.Destroyed && Valid(s.Range.From) && Valid(s.Range.To); }
-    bool Valid(TrackLocation l) => Segments.TryGetValue(l.Segment, out var lengths) && lengths.Count == 1 && l.Distance >= 0 && l.Distance <= lengths[0];
-    public IReadOnlyList<double> SegmentLengths(string segment) => Segments.TryGetValue(segment, out var lengths) ? lengths : new List<double>();
-    public object CreateSpan(object controller, string id, SpanRange range) {
-        Mutations++;
-        if (FailCreateAfter == 0) throw new Exception("span creation injected");
-        if (FailCreateAfter > 0) FailCreateAfter--;
-        var span = new FakeSpan { Id = id, Range = range, Owned = true };
-        if (SkipRegisterOnCreate) { SkipRegisterOnCreate = false; Created++; return span; }
-        if (Graph.ContainsKey(id)) throw new Exception("duplicate span id " + id);
-        Graph[id] = span; Created++; return span;
-    }
-    public object CreateCircuit(object controller, string key) {
-        if (FailCreateCircuit) { FailCreateCircuit = false; throw new Exception("circuit creation injected"); }
-        return new FakeCircuit { Spans = new FakeSpan[3], Addition = key };
-    }
-    public string AdditionKey(object circuit) => ((FakeCircuit)circuit).Addition;
-    public void DestroySpan(object span) {
-        Mutations++; var s = (FakeSpan)span;
-        if (StickyDestroy) return;
-        if (Graph.TryGetValue(s.Id, out var found) && ReferenceEquals(found, s)) Graph.Remove(s.Id);
-        s.Destroyed = true;
-    }
-    public void SceneUnloaded() { foreach (var span in Graph.Values.Where(s => s.Owned).ToList()) { Graph.Remove(span.Id); span.Destroyed = true; } }
-    public void SetSpans(object circuit, object approachA, object island, object approachB) {
-        Mutations++; ((FakeCircuit)circuit).Spans = new[] { (FakeSpan)approachA, (FakeSpan)island, (FakeSpan)approachB };
-        if (FailSetSpansOnce) { FailSetSpansOnce = false; throw new Exception("span reference injected"); }
-    }
-    public void SetCircuits(object controller, IReadOnlyList<object> circuits) {
-        Mutations++;
-        if (FailSetCircuits) { FailSetCircuits = false; CrossingOf(controller).Circuits.Clear(); throw new Exception("circuit list injected"); }
-        CrossingOf(controller).Circuits = circuits.Cast<FakeCircuit>().ToList();
-    }
-    public readonly HashSet<object> Made = new HashSet<object>();
-    public bool IsModObject(object controller) => Made.Contains(controller);
-    public virtual double[] Position(object controller) => (double[])CrossingOf(controller).Position.Clone();
-    public virtual double[] Rotation(object controller) => (double[])CrossingOf(controller).Rotation.Clone();
-    public bool Active(object controller) => true;
-    public bool Detects(FakeCrossing crossing, string segment, double distance) =>
-        crossing.Circuits.Any(c => c.Spans.Any(s => Registered(s) && Covers(s) && Inside(s.Range, segment, distance)));
-    public bool Occupies(string segment, double distance) => Graph.Values.Any(s => Covers(s) && Inside(s.Range, segment, distance));
-    static bool Inside(SpanRange r, string segment, double distance) =>
-        r.From.Segment == segment && r.To.Segment == segment && distance >= Math.Min(r.From.Distance, r.To.Distance) && distance <= Math.Max(r.From.Distance, r.To.Distance);
-}
-class FakeCrossingInspection : FakeInspectionScene {
-    readonly FakeCrossingWorld world;
-    public FakeCrossingInspection(FakeCrossingWorld world) { this.world = world; }
-    public override IEnumerable<string> MapIds => world.MapIds;
-    public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
-        var c = (FakeCrossing)target;
-        var bindings = c.Circuits.Select((circuit, i) => "Circuit " + i + " " + String.Join(",", circuit.Spans.Select(s => s.Id))).ToArray();
-        return new SceneObservation(c, new TargetIdentity("BushnellWhittier", o.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure), "Grade crossing controller", true,
-            world.Position(c), world.Rotation(c), bindings, Array.Empty<string>(), Array.Empty<string>(), "coverage");
-    }));
-}
-static partial class CoverageTests {
-    const string CrossingPath = "World/Crossings/Bryson Everett", OtherPath = "World/Crossings/Whittier";
-    static readonly TargetIdentity Crossing = new TargetIdentity("BushnellWhittier", CrossingPath, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
-    static readonly TargetIdentity Other = new TargetIdentity("BushnellWhittier", OtherPath, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
-    static string Target(string path = CrossingPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}";
-    static string N(double value) => value.ToString(CultureInfo.InvariantCulture);
-    static string Loc(string segment, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"a\",\"distance\":" + N(distance) + "}";
-    static string Range(string segment, double from, double to) => "{\"from\":" + Loc(segment, from) + ",\"to\":" + Loc(segment, to) + "}";
-    static string Tracks(string circuit, string segment = "Snew") => "\"" + circuit + "\":{\"approachA\":" + Range(segment, 308, 550) + ",\"island\":" + Range(segment, 292, 308) + ",\"approachB\":" + Range(segment, 292, 50) + "}";
-    static string Detached(string circuit) => "\"" + circuit + "\":{\"detach\":true}";
-    static string Cover(string id, string circuits, string path = CrossingPath, string deps = "[]", string extra = "", string additions = null) =>
-        $"\"{id}\":{{{Target(path)},\"relationships\":{{\"crossingCoverage\":{{{(circuits == null ? "" : "\"circuits\":{" + circuits + "}")}{(circuits != null && additions != null ? "," : "")}{(additions == null ? "" : "\"additions\":{" + additions + "}")}}}}}{extra},\"dependsOn\":{deps}}}";
-    static string Add(string id, string additions, string path = CrossingPath, string deps = "[]", string extra = "", string circuits = null) => Cover(id, circuits, path, deps, extra, additions);
-    static ScenePatchFileResult Apply(Fixture f, string items) => new PatchEngine(f.Scene).Apply(Doc(items));
-    static Outcome ApplyOne(Fixture f, string items, string id) => Apply(f, items).Outcomes[id];
-    static CircuitCoverage Selected(string segment = "Snew") => CircuitCoverage.Tracks(R(segment, 308, 550), R(segment, 292, 308), R(segment, 292, 50));
-    static SpanRange R(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
-    sealed class Fixture {
-        public FakeCrossingWorld World = new FakeCrossingWorld();
-        public FakeCrossing Crossing = new FakeCrossing(), Other = new FakeCrossing();
-        public FakeCircuit Rerouted, Retained;
-        public FakeSpan[] OldSpans;
-        public CrossingCoverageScene Scene;
-        public Fixture() {
-            OldSpans = new[] { World.Span("Pcyi", "Sold", 308, 550), World.Span("Pipr", "Sold", 292, 308), World.Span("Pws9", "Sold", 292, 50) };
-            Rerouted = new FakeCircuit { Spans = OldSpans };
-            Retained = new FakeCircuit { Spans = new[] { World.Span("Pdlh", "Sother", 200, 390), World.Span("P6id", "Sother", 190, 200), World.Span("P1db", "Sother", 190, 10) } };
-            Crossing.Circuits.Add(Rerouted); Crossing.Circuits.Add(Retained);
-            Other.Circuits.Add(new FakeCircuit { Spans = new[] { World.Span("Qa", "Sother", 1, 5), World.Span("Qi", "Sother", 5, 6), World.Span("Qb", "Sother", 6, 9) } });
-            World.Objects[CrossingPath] = new List<object> { Crossing }; World.Objects[OtherPath] = new List<object> { Other };
-            Scene = new CrossingCoverageScene(World, Capability.Unchecked);
-        }
-        public string Spans(FakeCircuit circuit) => String.Join(",", circuit.Spans.Select(s => s.Id));
-        public bool Native => Crossing.Circuits.Count == 2 && ReferenceEquals(Crossing.Circuits[0], Rerouted) && ReferenceEquals(Crossing.Circuits[1], Retained)
-            && Spans(Rerouted) == "Pcyi,Pipr,Pws9" && Spans(Retained) == "Pdlh,P6id,P1db" && OwnedRegistered == 0;
-        public int OwnedRegistered => World.Graph.Values.Count(s => s.Owned && !s.Id.StartsWith("CrankyAnt.ScenePatcher.Qi.", StringComparison.Ordinal));
-        public bool OldRouteDetects => new[] { 500.0, 300, 100 }.Any(d => World.Detects(Crossing, "Sold", d));
-        public bool NewRouteDetectsBothWays => new[] { 500.0, 300, 100 }.All(d => World.Detects(Crossing, "Snew", d));
-        public bool RetainedDetectsBothWays => new[] { 300.0, 195, 100 }.All(d => World.Detects(Crossing, "Sother", d));
-        public bool OldRouteStillOccupied => new[] { 500.0, 300, 100 }.All(d => World.Occupies("Sold", d));
-    }
+static class CoverageTests {
     public static void Run() {
         RolePickerOffersTheOtherRoles();
         RolePickerExcludesTheSharedStartOfIslandAndApproachB();
@@ -165,12 +34,6 @@ static partial class CoverageTests {
         SaveAndReloadReproduceCoverageOnce();
         DependedCoverageKeepsItsLastEntry();
         UnresolvedDetectionSpanIsAControllerProblem();
-        NonEditableControllerHasNoCoverageAndListsDetectionAsInformation();
-        InspectionChangesNoObjectPatchDataOrHistory();
-        CoverageDistancesReadToThreeDecimals();
-        RunForm();
-        RunAdditions();
-        RunRetained();
         Console.WriteLine("PASS: crossing coverage omission, explicit selection, detachment, retention, refusal, restoration and scene patch editing");
     }
     static void RolePickerOffersTheOtherRoles() {
@@ -188,15 +51,6 @@ static partial class CoverageTests {
         IEnumerable<string> OfferedFor(int role) => SelectionOffers.For(candidates, false, f.Scene.RoleSegment(f.Crossing, "P6id", role)).Select(c => c.Identity.Identifier);
         Assert(OfferedFor(0).SequenceEqual(new[] { "Sccw", "Sz8t", "S3ddf", "Snp1" }) && OfferedFor(1).SequenceEqual(new[] { "S63c", "Sz8t", "S3ddf", "Snp1" })
             && OfferedFor(2).SequenceEqual(new[] { "S63c", "Sz8t", "S3ddf", "Snp1" }), "Shared start segment excluded per role");
-    }
-    static void CoverageDistancesReadToThreeDecimals() {
-        var across = new SpanRange(new TrackLocation("S63c", "b", 1.70391845703125), new TrackLocation("S3ddf", "a", 8.987599));
-        var along = new SpanRange(new TrackLocation("Sccw", "a", 0.11684718728065491), new TrackLocation("Sccw", "a", 50.79974));
-        Assert(across.ToString() == "S63c end b 1.704 m to S3ddf end a 8.988 m" && along.ToString() == "Sccw end a 0.117 to 50.8 m" && across.From.Distance == 1.70391845703125, "Formatted to 3 decimals; stored value retains precision");
-        var f = new Fixture();
-        var far = "\"Pipr\":{\"approachA\":" + Range("Snew", 308, 600.12345678) + ",\"island\":" + Range("Snew", 292, 308) + ",\"approachB\":" + Range("Snew", 292, 50) + "}";
-        var outcome = ApplyOne(f, Cover("far", far), "far");
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains("600.123"), "Refused distance reads to three decimals");
     }
     static void MarkingsIncludeTheWholeRouteOfEvaluatedSpans() {
         var f = new Fixture();
@@ -324,11 +178,6 @@ static partial class CoverageTests {
         Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && f.World.Mutations == 0, "Retry guarded");
         Assert(engine.Apply(Doc(Cover("other", Detached("Qi").Replace("\"detach\":true", "\"approachA\":" + Range("Sother", 1, 5) + ",\"island\":" + Range("Sother", 5, 6) + ",\"approachB\":" + Range("Sother", 6, 9)), OtherPath))).Outcomes["other"].Applied, "Other crossing editable");
     }
-    static (Fixture f, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null, Fixture fixture = null) {
-        var f = fixture ?? new Fixture(); var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
-        var session = new PatchEditingSession(new PatchEngine(f.Scene), mapEditor, store); mapEditor.Session = session;
-        return (f, session, mapEditor, store);
-    }
     static void RefusedFileCoverageKeepsHistoryComplete() {
         var (f, session, mapEditor, store) = Session();
         store.Patch = Doc(Cover("bad", Tracks("Pipr", "Sgone"))); session.CheckFileVersion();
@@ -339,7 +188,6 @@ static partial class CoverageTests {
         mapEditor.Undo(); Assert(session.IncompleteOperation == null && f.World.Mutations == 0 && f.Native, "Undo keeps history complete");
         mapEditor.Redo(); mapEditor.Undo(); Assert(session.IncompleteOperation == null, "Redo/Undo stay complete");
     }
-    static JObject Only(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
     static void EditingPreviewSelectUndoRedoAndRemoval() {
         var (f, session, mapEditor, _) = Session();
         var preview = session.PreviewCoverage(Crossing, "Pipr", Selected());

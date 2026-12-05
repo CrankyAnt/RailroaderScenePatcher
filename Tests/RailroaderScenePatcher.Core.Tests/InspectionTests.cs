@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -405,16 +404,17 @@ static class InspectionTests {
         inv.Refresh(); fixture.Objects[0] = Bell(false, "Component Crossing Bell [Audio.OtherPlayer]", active: false); inv.CheckFreshness(); Check(inv.IsStale, "Activity change stale");
     }
 
-    sealed class Holder {
-        public object Authored = null; [UnityEngine.SerializeField] object alsoAuthored = null; object working = null;
-        [NonSerialized] public object Excluded = null; public readonly object Fixed = null; public static object Shared = null;
-        internal object Use() => alsoAuthored ?? working;
-    }
-
     static void RuntimeReferencesAreNotAuthoredSceneState() {
-        bool Authored(string name) => ReferenceScan.IsSerialized(typeof(Holder).GetField(name, BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
-        Check(Authored("Authored") && Authored("alsoAuthored") && !Authored("working") && !Authored("Excluded") && !Authored("Fixed") && !Authored("Shared")
-            && new ReferenceField("f", true, () => null).Authored && !new ReferenceField("f", true, () => null, false).Authored, "Serialized fields");
+        foreach (var (field, writableInstance, notSerialized, isPublic, serializeField, serialized) in new[] {
+            ("public", true, false, true, false, true),
+            ("private with SerializeField", true, false, false, true, true),
+            ("private", true, false, false, false, false),
+            ("public NonSerialized", true, true, true, false, false),
+            ("public readonly, const or static", false, false, true, false, false),
+            ("static with SerializeField", false, false, false, true, false)
+        }) Check(ReferenceScan.IsSerialized(writableInstance, notSerialized, isPublic, serializeField) == serialized, "Serialized field: " + field);
+        Check(new ReferenceField("f", true, () => null).Authored && !new ReferenceField("f", true, () => null, false).Authored
+            && ReferenceField.ForOwner("f", true, o => null).Authored && !ReferenceField.ForOwner("f", true, o => null, false).Authored, "Authored flag");
         var bell = new object();
         SceneObservation Bell(params string[] runtime) => Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null, deps: new[] { "Referenced by Crossing [Controller].bell" }, runtime: runtime);
         var fixture = Fixture(); fixture.Objects.Add(Bell()); var inv = new SceneInventory(fixture); inv.Refresh();

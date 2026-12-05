@@ -290,12 +290,12 @@ static class BindingTests {
         var typedA = new DirectFieldOwner { Marker = marker, Markers = new List<object> { marker } };
         var typedB = new DirectFieldOwner { Marker = null, Markers = new List<object>() };
         var directFields = new[] {
-            ReferenceField.ForField("Marker", true, typeof(DirectFieldOwner).GetField(nameof(DirectFieldOwner.Marker))),
-            ReferenceField.ForField("Markers", true, typeof(DirectFieldOwner).GetField(nameof(DirectFieldOwner.Markers)))
+            ReferenceField.ForOwner("Marker", true, o => ((DirectFieldOwner)o).Marker),
+            ReferenceField.ForOwner("Markers", true, o => ((DirectFieldOwner)o).Markers)
         };
         var directScan = ReferenceScan.Of(new object[] { typedA, typedB }, _ => directFields, i => i is FakeMarker, _ => "Direct");
         Assert(directScan.Complete && directScan.HoldersOf(marker).Count == 2
-            && directScan.HoldersOf(marker).All(h => ReferenceEquals(h.Key, typedA)), "ForField reads each owner instance without per-owner closures");
+            && directScan.HoldersOf(marker).All(h => ReferenceEquals(h.Key, typedA)), "ForOwner reads each owner instance without per-owner closures");
     }
 
     sealed class DirectFieldOwner {

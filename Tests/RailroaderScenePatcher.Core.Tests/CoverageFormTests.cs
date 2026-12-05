@@ -4,9 +4,10 @@ using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
+using static CoverageKit;
 
-static partial class CoverageTests {
-    static void RunForm() {
+static class CoverageFormTests {
+    public static void Run() {
         NativeCircuitFillsBothEndsOfEveryRole();
         UnchangedNativeCircuitPreviewsAndAppliesNothing();
         ChangedEndOfANativeSpanWritesBothEndsOnTheirSegments();
@@ -15,6 +16,7 @@ static partial class CoverageTests {
         AdditionWithEndsOnTwoSegmentsIsWritten();
         IncompleteEndIsNamed();
         DetachedCircuitFillsTheMapsOwnSpans();
+        Console.WriteLine("PASS: crossing coverage form reads, fills, picks and parses circuit and addition ends");
     }
     static bool ShowsP6idOwnSpans(CoverageFormFields form) =>
         Shows(form, 0, false, "Sother", "b", "210.123") && Shows(form, 0, true, "Snew", "a", "12.5")

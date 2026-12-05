@@ -16,7 +16,7 @@ static class FaultInjectionTests {
         AfterMutationIsRestoredOnce();
         DuringRestorationLeavesAnIncompleteCleanup();
         FileImportTests.InjectedImportFaultIsHandledOnce();
-        CoverageTests.RunInjectedInterruption();
+        RecoveryCoverageTests.RunInjectedInterruption();
         RoadBridgeTests.RunFailureAfterRebuild();
         UnreadableGroupIsSkippedOnce();
         UnreadablePartsAreSkippedOnce();

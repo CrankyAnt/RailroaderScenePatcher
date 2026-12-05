@@ -23,7 +23,7 @@ static class FailureRecoveryTests {
         GuidanceNamesCorrectionAndOperationGuide(); PanelResultsDistinguishOutcomesAndKeepTheGuide();
         GameCallFailuresGiveTheGameReason(); PendingRestoredOutputIsNoIncompleteCleanup();
         RetryAfterIncompleteCleanupIsBlockedNotStale(); FailureColourFollowsTheFailureKind();
-        PlayerMessagesDoNotSendPlayersToTheJson(); CoverageTests.RunRecovery();
+        PlayerMessagesDoNotSendPlayersToTheJson();
         Console.WriteLine("PASS: failure classification, remaining state, guarded retry, recheck reconciliation and recovery guidance");
     }
     static (Scene scene, Box p, Box q, Box r) World() {

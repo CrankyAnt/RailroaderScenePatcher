@@ -103,22 +103,23 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
     }
     public sealed class ReferenceField {
-        readonly System.Reflection.FieldInfo field;
+        readonly Func<object, object> readOwner;
         public ReferenceField(string name, bool relevant, Func<object> read, bool authored = true) { Authored = authored; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
-        ReferenceField(string name, bool relevant, System.Reflection.FieldInfo field, bool authored) { Authored = authored; Name = name; Relevant = relevant; this.field = field ?? throw new ArgumentNullException(nameof(field)); }
-        public static ReferenceField ForField(string name, bool relevant, System.Reflection.FieldInfo field, bool authored = true) => new ReferenceField(name, relevant, field, authored);
+        ReferenceField(string name, bool relevant, Func<object, object> readOwner, bool authored) { Authored = authored; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
+        // One field shared by every owner of a type: the reader takes the owner, so no per-owner closure is needed.
+        public static ReferenceField ForOwner(string name, bool relevant, Func<object, object> readOwner, bool authored = true) => new ReferenceField(name, relevant, readOwner, authored);
         public string Name { get; }
         public bool Relevant { get; }
         public Func<object> Read { get; }
-        internal object ReadValue(object owner) => field != null ? field.GetValue(owner) : Read();
+        internal object ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
         // Unity-serialized fields hold authored state; non-serialized fields hold runtime state.
         public bool Authored { get; }
     }
     // Any unreadable relevant field/list marks the scan incomplete, conservatively refusing all targets.
     public sealed class ReferenceScan {
-        public static bool IsSerialized(System.Reflection.FieldInfo field) =>
-            field != null && !field.IsStatic && !field.IsInitOnly && !field.IsLiteral && !field.IsNotSerialized &&
-            (field.IsPublic || field.GetCustomAttributes(true).Any(attribute => attribute.GetType().FullName == "UnityEngine.SerializeField"));
+        // Unity serializes a writable instance field that is not marked NonSerialized and is public or marked SerializeField.
+        public static bool IsSerialized(bool writableInstance, bool notSerialized, bool isPublic, bool serializeField) =>
+            writableInstance && !notSerialized && (isPublic || serializeField);
         readonly Dictionary<object, List<KeyValuePair<object, string>>> holders = new Dictionary<object, List<KeyValuePair<object, string>>>(ByIdentity.Instance);
         readonly List<string> unreadable = new List<string>();
         ReferenceScan() { }

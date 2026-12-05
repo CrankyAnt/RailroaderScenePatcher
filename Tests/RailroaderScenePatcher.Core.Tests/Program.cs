@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-namespace UnityEngine { sealed class SerializeField : Attribute { } }
 abstract class TestSceneBase : SceneTargetHandler {
     protected Capability capability = Capability.Unchecked;
     public override Capability Capability => capability;

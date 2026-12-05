@@ -8,17 +8,10 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using static CoverageKit;
 
-static partial class CoverageTests {
-    static string Addition(string id, string segment = "Snew") => "\"" + id + "\":{\"approachA\":" + Range(segment, 308, 550) + ",\"island\":" + Range(segment, 292, 308) + ",\"approachB\":" + Range(segment, 292, 50) + "}";
-    static CircuitCoverage Extra(string segment = "Snew") => CircuitCoverage.Added(R(segment, 308, 550), R(segment, 292, 308), R(segment, 292, 50));
-    static bool DetectsBothWays(Fixture f, FakeCrossing crossing, string segment) => new[] { 500.0, 300, 100 }.All(d => f.World.Detects(crossing, segment, d));
-    static bool DetectsNowhere(Fixture f, FakeCrossing crossing, string segment) => !new[] { 500.0, 300, 100 }.Any(d => f.World.Detects(crossing, segment, d));
-    static int OwnedAnywhere(Fixture f) => f.World.Graph.Values.Count(s => s.Owned);
-    static bool Untouched(Fixture f) => f.Crossing.Circuits.Count == 2 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && ReferenceEquals(f.Crossing.Circuits[1], f.Retained)
-        && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && f.Spans(f.Retained) == "Pdlh,P6id,P1db";
-
-    public static void RunAdditions() {
+static class DetectionAdditionTests {
+    public static void Run() {
         DetectionIdProposalSkipsIdsInUse();
         ScenePatchFileAddsDetectionForExplicitTracks();
         InvalidAdditionsChangeNothing();

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System;
@@ -43,7 +42,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public static string Reason(Exception failure, bool useBaseException) {
             if (failure == null) return null;
             var inner = failure;
-            while (inner is TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
+            while (inner is System.Reflection.TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
             if (ReferenceEquals(inner, failure)) return (useBaseException ? failure.GetBaseException() : failure).Message;
             var game = failure.GetBaseException();
             lock (gate) {

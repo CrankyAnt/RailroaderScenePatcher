@@ -8,11 +8,13 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using static CoverageKit;
 
-static partial class CoverageTests {
-    public static void RunRecovery() {
+static class RecoveryCoverageTests {
+    public static void Run() {
         InterruptedAdditionReconcilesBeforeConstruction();
         InterruptedWorldLoadAdditionNamesItsResidue();
+        Console.WriteLine("PASS: interrupted detection additions reconcile before construction and name their residue");
     }
     static void InterruptedAdditionReconcilesBeforeConstruction() {
         var (f, session, _, _) = Session();
@@ -42,7 +44,7 @@ static partial class CoverageTests {
         Assert(session.AddDetection(Crossing, "spur", Extra("Sspur")).Applied && OwnedAnywhere(f) == 6 && f.Crossing.Circuits.Count == 4, "Retry builds second addition once");
     }
 #if SCENE_PATCHER_FAULTS
-    public static void RunInjectedInterruption() {
+    internal static void RunInjectedInterruption() {
         var (f, session, _, _) = Session();
         FaultInjection.Arm(FaultInjection.BetweenAdditionSteps);
         var failed = session.AddDetection(Crossing, "siding", Extra());

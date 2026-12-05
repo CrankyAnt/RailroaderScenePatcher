@@ -6,9 +6,10 @@ using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using static CoverageKit;
 
-static partial class CoverageTests {
-    public static void RunRetained() {
+static class RetainedCoverageTests {
+    public static void Run() {
         RetainedCrossingReconcilesWithoutDuplicates();
         ReconstructedCrossingReleasesOnlyItsOwnedSpans();
         IncompleteReleaseIsReportedLocallyAndRetried();

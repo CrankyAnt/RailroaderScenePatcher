@@ -7,8 +7,9 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using static CoverageKit;
 
-static partial class CoverageTests {
+static class CrossingInspectionTests {
     static FakeDetectionTrack DetectionTrack(FakeCrossingWorld world) {
         var track = new FakeDetectionTrack();
         foreach (var segment in world.Segments.Where(s => s.Value.Count == 1)) track.Segment(segment.Key, segment.Value[0]);
@@ -24,6 +25,11 @@ static partial class CoverageTests {
         if (!CircuitSpanChecks.Judges(true, structure, coverageRefusal, null, out var refusal)) return Array.Empty<DetectionFindings>();
         var segments = new HashSet<string>(world.Segments.Keys, StringComparer.Ordinal);
         return Circuits(world, crossing).Select(c => CircuitSpanChecks.Findings(c.Item1, c.Item2, c.Item3, segments, track, refusal)).ToArray();
+    }
+    public static void Run() {
+        NonEditableControllerHasNoCoverageAndListsDetectionAsInformation();
+        InspectionChangesNoObjectPatchDataOrHistory();
+        Console.WriteLine("PASS: crossing inspection of non-editable controllers and inspection without mutation");
     }
     static string Lines(IEnumerable<DetectionFindings> findings) => String.Join(" | ", findings.SelectMany(f => f.Problems.Concat(f.Information).Concat(f.Notes)));
 

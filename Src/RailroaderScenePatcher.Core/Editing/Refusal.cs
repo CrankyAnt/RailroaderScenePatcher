@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Reflection;
 using System;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -77,7 +76,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             for (var cause = exception; cause != null; cause = cause.InnerException) {
                 if (cause is RefusalException refusal) return refusal.Code;
                 if (cause is InvalidPatchDefinitionException definition && definition.RefusalCode != RefusalCode.None) return definition.RefusalCode;
-                if (!(cause is TargetInvocationException)) break;
+                if (!(cause is System.Reflection.TargetInvocationException)) break;
             }
             return RefusalCode.None;
         }

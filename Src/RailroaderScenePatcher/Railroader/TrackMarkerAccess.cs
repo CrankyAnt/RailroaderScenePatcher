@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System;
@@ -114,11 +115,15 @@ namespace RailroaderScenePatcher.Railroader {
             for (var type = owner; type != null && type != typeof(MonoBehaviour); type = type.BaseType)
                 foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) {
                     if (!CanHoldSceneObject(field.FieldType)) continue;
-                    found.Add(ReferenceField.ForField(field.Name, ReferenceScan.CanHold(field.FieldType, typeof(Component)), field, ReferenceScan.IsSerialized(field)));
+                    found.Add(ReferenceField.ForOwner(field.Name, ReferenceScan.CanHold(field.FieldType, typeof(Component)), field.GetValue, IsSerialized(field)));
                 }
             descriptors[owner] = known = found.Count == 0 ? Array.Empty<ReferenceField>() : found.ToArray();
             return known;
         }
+
+        static bool IsSerialized(FieldInfo field) =>
+            field != null && ReferenceScan.IsSerialized(!field.IsStatic && !field.IsInitOnly && !field.IsLiteral, field.IsNotSerialized, field.IsPublic,
+                field.GetCustomAttributes(true).Any(attribute => attribute.GetType().FullName == "UnityEngine.SerializeField"));
 
         internal static IEnumerable<ReferenceField> ReferenceFields(object owner) => Descriptors(owner.GetType());
     }
