@@ -1207,17 +1207,9 @@ namespace RailroaderScenePatcher.Session {
                 : Selected.Position;
             return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
         }
-        ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row, string reader = "overlay") {
-            FrameTrace.Reader = reader; // [DEBUG-fixf]
-            try { return GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced); } finally { FrameTrace.Reader = "?"; }
-        }
+        ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
         internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation row) {
-            if (!ReferenceEquals(groupPlacementRead, row)) { groupPlacementPiece = ReadGroupPiece(row, "inspector cache"); groupPlacementRead = row; }
-            // [DEBUG-fixf]
-            if (FrameTrace.Traced(row?.Handle)) {
-                var line = "Inspected group piece from the inspector cache (row " + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(row) + "): " + FrameTrace.Piece(groupPlacementPiece) + ".";
-                FrameTrace.Note("inspector-cache", line, () => line);
-            }
+            if (!ReferenceEquals(groupPlacementRead, row)) { groupPlacementPiece = ReadGroupPiece(row); groupPlacementRead = row; }
             return groupPlacementPiece;
         }
         void ReadBinding() {

@@ -81,8 +81,7 @@ namespace RailroaderScenePatcher.World {
 
         Placement ShownPlacement() {
             var root = scene.InMap(target, scene.Read(target).Placement);
-            FrameTrace.Reader = "gizmo"; // [DEBUG-fixf]
-            try { groupPiece = GroupPlacement.Read(target as GameObject, identity, trackPlaced); } finally { FrameTrace.Reader = "?"; }
+            groupPiece = GroupPlacement.Read(target as GameObject, identity, trackPlaced);
             return DisplayPlacement(root);
         }
         Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
