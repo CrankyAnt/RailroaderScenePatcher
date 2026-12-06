@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net472</TargetFramework><LangVersion>9.0</LangVersion><GenerateAssemblyInfo>false</GenerateAssemblyInfo></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(GameManaged)/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(GameManaged)/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameManaged)/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(GameManaged)/UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(GameManaged)/UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainModule"><HintPath>$(GameManaged)/UnityEngine.TerrainModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainPhysicsModule"><HintPath>$(GameManaged)/UnityEngine.TerrainPhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup><None Update="Info.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- The build commit, with a marker when the work tree has changes, as the embedded resource BuildCommit. -->
+  <Target Name="RecordBuildCommit" BeforeTargets="PrepareForBuild">
+    <Exec Command="git rev-parse --short HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ObservationHead" />
+      <Output TaskParameter="ExitCode" PropertyName="ObservationHeadExitCode" />
+    </Exec>
+    <Exec Command="git status --porcelain" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(ObservationHeadExitCode)' == '0'" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ObservationDirty" />
+      <Output TaskParameter="ExitCode" PropertyName="ObservationStatusExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <ObservationBuildCommit>unknown</ObservationBuildCommit>
+      <ObservationBuildCommit Condition="'$(ObservationHeadExitCode)' == '0' And '$(ObservationStatusExitCode)' == '0' And '$(ObservationHead)' != ''">$(ObservationHead)</ObservationBuildCommit>
+      <ObservationBuildCommit Condition="'$(ObservationBuildCommit)' != 'unknown' And '$(ObservationDirty)' != ''">$(ObservationHead) (uncommitted changes)</ObservationBuildCommit>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildCommit.txt" Lines="$(ObservationBuildCommit)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup><EmbeddedResource Include="$(IntermediateOutputPath)BuildCommit.txt" LogicalName="BuildCommit" /></ItemGroup>
+  </Target>
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
+  </Target>
+</Project>

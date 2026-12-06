@@ -1,0 +1,44 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+global using static TestAssert;
+global using static PatchJson;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+static class TestAssert {
+    public static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
+    public static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    public static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) =>
+        a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
+    public static bool Close(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) =>
+        Near(a, b, tolerance);
+}
+
+static class PatchJson {
+    public static string Doc(params string[] items) =>
+        "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + String.Join(",", items) + "}}";
+    public static string DocFor(string map, params string[] items) =>
+        "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + String.Join(",", items) + "}}";
+    public static string DocWith(string items, string extra = "", string version = "1", string map = "map") =>
+        "{\"formatVersion\":" + version + ",\"sourceMap\":{\"mapId\":\"" + map + "\"}," + extra + "\"modifications\":{" + items + "}}";
+    public static string Vec(IReadOnlyList<double> values) =>
+        "[" + String.Join(",", values.Select(v => v.ToString(CultureInfo.InvariantCulture))) + "]";
+    public static string FixedPlacement(double[] position, double[] rotation = null) =>
+        "\"placement\":{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + Vec(rotation ?? new[] { 0.0, 0, 0, 1 }) + "}";
+    public static string FixedPlacement(double[] position, string rotationJson) =>
+        "{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + rotationJson + "}";
+    public static string SceneMod(string id, string scene, string path, string component, string structure,
+        double[] position = null, double[] rotation = null, bool? active = null, string extra = "", string deps = "[]") {
+        var parts = new List<string> {
+            "\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"" + component + "\",\"structure\":\"" + structure + "\"}"
+        };
+        if (position != null) parts.Add(FixedPlacement(position, rotation));
+        if (active != null) parts.Add("\"active\":" + (active.Value ? "true" : "false"));
+        if (!String.IsNullOrEmpty(extra)) parts.Add(extra.TrimStart(','));
+        parts.Add("\"dependsOn\":" + deps);
+        return "\"" + id + "\":{" + String.Join(",", parts) + "}";
+    }
+}

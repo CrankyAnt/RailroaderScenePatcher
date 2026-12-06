@@ -1,0 +1,142 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System.Linq;
+using System;
+using Railroader.Modding;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families;
+using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
+using UnityEngine;
+
+namespace RailroaderScenePatcher {
+    public sealed class EntryPoint : IModEntryPoint, IWorldLifecycle {
+        // Reports a problem while no world state is bound, such as an unreadable world context.
+        GameObject reporter;
+        IModContext context;
+        LocalWorldBinding<PatcherBehaviour> world;
+
+        public void OnModLoad(IModContext value) {
+            context = value;
+            PatcherLog.Output = new ModLogOutput(context.Log);
+            try {
+                var home = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(context.ModDirectory)));
+                if (!String.IsNullOrEmpty(home)) PatcherLog.HideRoot(home, "");
+                PatcherLog.HideRoot(System.IO.Path.GetDirectoryName(Application.dataPath), "");
+                PatcherLog.HideRoot(Application.persistentDataPath, "");
+                PatcherLog.HideRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~");
+            } catch { }
+            PreferencesModsTab.Install(context.ModDirectory);
+            CrossingMastBells.Install();
+            Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
+            if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
+            if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
+            if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
+            if (NewGameStartHook.Error != null) PatcherLog.Warning(NewGameStartHook.Error + ". A new game starts at the spawn point's scene placement. " + PatcherLog.ReportToAuthor);
+            if (ClickedTooltips.Error != null) PatcherLog.Warning(ClickedTooltips.Error + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
+        }
+
+        LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost, h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap())));
+        static string LoadedMap() { try { return ModScenePatchFiles.MapIds().FirstOrDefault(); } catch { return null; } }
+
+        public void OnWorldLoad() {
+            try { LoadWorld(); }
+            finally { try { DeferredRestores.HandBack(); } finally { LoadAttempt.End(); } }
+        }
+
+        void LoadWorld() {
+            GroupWorld.WorldLoaded();
+            CrossingMastBells.Resume();
+            object map, attempt;
+            try { map = MapContext(); attempt = AttemptIdentity(); }
+            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
+            var binding = Binding();
+            if (binding.Enter(map, attempt) == WorldEntry.Repeated) LoadAttempt.Resume();
+            var state = binding.State;
+            if (state == null) { PatcherLog.Error("Scene patch loading failed for the current map: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
+            if (binding.ReentryError != null) state.ReportWorld("Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ". " + PatcherLog.ReportToAuthor);
+            if (!state.Initialized) state.Initialize(context); else state.ApplyScenePatchFiles();
+        }
+
+        static object MapContext() => Tuple.Create(String.Join("\n", ModScenePatchFiles.MapIds()), ModScenePatchFiles.IsMapEditor);
+        static object AttemptIdentity() {
+            var manager = Map.Runtime.MapManager.Instance ?? throw new InvalidOperationException("Map manager unavailable");
+            return Tuple.Create(manager, (object)Track.Graph.Shared);
+        }
+
+        PatcherBehaviour CreateHost() {
+            var host = new GameObject("CrankyAnt Scene Patcher"); UnityEngine.Object.DontDestroyOnLoad(host);
+            var behaviour = host.AddComponent<PatcherBehaviour>();
+            try { behaviour.PrepareRuntime(context); }
+            catch { DestroyHost(behaviour); throw; }
+            return behaviour;
+        }
+
+        static void DestroyHost(PatcherBehaviour behaviour) {
+            if (behaviour == null) return;
+            behaviour.Release();
+            UnityEngine.Object.Destroy(behaviour.gameObject);
+        }
+
+        void Unbound(string message) {
+            var state = world?.State;
+            if (state == null) {
+                if (reporter == null) { reporter = new GameObject("CrankyAnt Scene Patcher diagnostics"); UnityEngine.Object.DontDestroyOnLoad(reporter); reporter.AddComponent<PatcherBehaviour>(); }
+                state = reporter.GetComponent<PatcherBehaviour>();
+            }
+            state.ReportWorld(message);
+        }
+
+        internal string BeforeMarkerCheck(Track.TrackMarker marker) {
+            try {
+                var binding = Binding();
+                var state = binding.Prepare(MapContext());
+                if (state == null) return "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error;
+                return state.BeforeMarkerCheck(context, marker);
+            } catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true); }
+        }
+
+        internal void BeforeNewGameStart() {
+            try {
+                var binding = Binding();
+                var state = binding.Prepare(MapContext());
+                if (state == null) { PatcherLog.Warning("Spawn point change preparation failed before the new game start: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
+                var applied = state.BeforeNewGameStart(context);
+                if (applied > 0) PatcherLog.Debug(applied + " spawn point modification" + (applied == 1 ? "" : "s") + " applied before the new game start");
+            } catch (Exception e) { PatcherLog.Warning("Spawn point change preparation failed before the new game start. " + PatcherLog.ReportToAuthor, e); }
+        }
+
+        public void OnWorldUnload() {
+            try {
+                CrossingMastBells.Suspend();
+                DeferredRestores.HandBack();
+                NativeRepairHooks.Reset();
+                world?.State?.EndAttempt();
+                world?.EndAttempt();
+                LoadAttempt.End();
+                ReleaseReporter();
+            } finally {
+                // Last, so nothing above refills the caches from the unloading world.
+                NativeSceneObjects.WorldUnloaded();
+                Families.Crossings.CrossingDetectionTrack.Invalidate();
+            }
+        }
+
+        public void OnModUnload() {
+            CrossingMastBells.Remove();
+            NativeRepairHooks.Reset();
+            world?.Release();
+            ReleaseReporter();
+            MapEditorReload.Remove(); NativeSaveClick.Remove(); Hooks.Remove(); NativeRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
+            PreferencesModsTab.Remove();
+            PatcherLog.DebugEnabled = false; PatcherLog.Output = null; PatcherLog.HideRoot(null, null);
+        }
+
+        void ReleaseReporter() {
+            if (reporter == null) return;
+            reporter.GetComponent<PatcherBehaviour>().Release();
+            UnityEngine.Object.Destroy(reporter); reporter = null;
+        }
+    }
+}

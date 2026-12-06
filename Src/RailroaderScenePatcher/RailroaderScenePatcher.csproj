@@ -1,0 +1,168 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <PublicizerRuntimeStrategies>Unsafe</PublicizerRuntimeStrategies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Railroader"><HintPath>$(GameManaged)/Railroader.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Map.Runtime"><HintPath>$(GameManaged)/Map.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Core"><HintPath>$(GameManaged)/Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KeyValue.Runtime"><HintPath>$(GameManaged)/KeyValue.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManaged)/Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
+    <ProjectReference Include="../RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
+    <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AnimationModule"><HintPath>$(GameManaged)/UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameManaged)/UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(GameManaged)/UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(GameManaged)/UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainPhysicsModule"><HintPath>$(GameManaged)/UnityEngine.TerrainPhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(GameManaged)/UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameManaged)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(GameManaged)/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(GameManaged)/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.InputSystem"><HintPath>$(GameManaged)/Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameManaged)/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Publicize Include="Railroader:Track.Graph._segmentsLookup" />
+    <Publicize Include="Railroader:Track.Graph._namedLocationsBySegmentId" />
+    <Publicize Include="Railroader:Track.TrackMarker._location" />
+    <Publicize Include="Railroader:Track.TrackMarker.OnEnable" />
+    <Publicize Include="Railroader:Track.TrackSpan._lower" />
+    <Publicize Include="Railroader:Track.TrackSpan._upper" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._marker" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetTransform" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetOffset" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetAngle" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.snapToTerrain" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.targetActiveFollowsTrackGroup" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._observing" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._observedGroupId" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition._setTargetActive" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.UnsubscribeFromGroupEvents" />
+    <Publicize Include="Railroader:Track.TrackRelativePosition.ObserveTrackGroup" />
+    <Publicize Include="Railroader:Game.MapLoader._graph" />
+    <Publicize Include="Railroader:Helpers.MilePost._originMilePosts" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder._mapLabels" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder._mapIcons" />
+    <Publicize Include="Railroader:UI.Map.MapBuilder.TrackGroupIdFor" />
+    <Publicize Include="Core:Core.UndoManager._undoStack" />
+    <Publicize Include="Core:Core.UndoManager._redoStack" />
+    <Publicize Include="Core:Core.UndoManager+UndoGroup" />
+    <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditor._upgradedOnLoad" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._window" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._picker" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._boxSelectTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._terrainPaintTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._terrainTileTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinPlacementTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._builtinAnchorTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController._spanEndpointTool" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickHandle" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.PickSegment" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorController.RefreshWindowSelection" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorPicker" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.Armed" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.IsDragging" />
+    <Publicize Include="Railroader:Game.MapEditor.BoxSelectTool.Cancel" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinPlacementTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinPlacementTool.OwnsPointer" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinAnchorTool" />
+    <Publicize Include="Railroader:Game.MapEditor.BuiltinAnchorTool.Target" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool.OwnsPointer" />
+    <Publicize Include="Railroader:Game.MapEditor.SpanEndpointTool.EndpointAssign" />
+    <Publicize Include="Railroader:Game.MapEditor.MapEditorTransformGizmo._gizmo" />
+    <Publicize Include="Railroader:UI.Gizmos.TransformGizmo._controller" />
+    <Publicize Include="Railroader:CameraSelector._currentCamera" />
+    <Publicize Include="Railroader:CameraSelector._initializationScope" />
+    <Publicize Include="Railroader:CameraSelector._pendingJump" />
+    <Publicize Include="Railroader:Game.State.RestoreNotifier._state" />
+    <Publicize Include="Railroader:Game.State.RestoreNotifier+State" />
+    <Publicize Include="Railroader:Game.GameBehaviour.EnablePriority" />
+    <Publicize Include="Railroader:Track.Crossings.GradeCrossingController._bellPlayer" />
+    <Publicize Include="Railroader:Track.Crossings.GradeCrossingController._audioLoadReference" />
+    <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.GetCurves" />
+    <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.width" />
+    <Publicize Include="Railroader:Track.TrackCurveMeshBuilder.GetCurvesFromLocation" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase.Generate" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase._renderers" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase._cullingToken" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase._boundsCenterLocal" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase._boundsRadius" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase.meshContainer" />
+    <Publicize Include="Railroader:BezierCurveMesh.CurveMeshBuilderBase.meshProfile" />
+    <Publicize Include="Railroader:Helpers.Culling.CullingManager._spheres" />
+    <Publicize Include="Railroader:Helpers.Culling.CullingManager._needsUpdate" />
+    <Publicize Include="Railroader:Helpers.Culling.RendererCuller._cullingToken" />
+    <Publicize Include="Railroader:Helpers.Culling.RendererCuller._cullRenderers" />
+    <Publicize Include="Railroader:Helpers.Culling.RendererCuller.cullingManagerName" />
+    <Publicize Include="Railroader:Helpers.Culling.RendererCuller._cullingState" />
+    <Publicize Include="Railroader:Helpers.Culling.RendererCuller+CullingState" />
+    <Publicize Include="Railroader:Helpers.Culling.GameObjectCuller._cullingToken" />
+    <Publicize Include="Railroader:Helpers.Culling.GameObjectCuller._cullingState" />
+    <Publicize Include="Railroader:Helpers.Culling.GameObjectCuller+CullingState" />
+    <Publicize Include="Railroader:Helpers.Culling.GameObjectCuller.cullingManagerName" />
+    <Publicize Include="Railroader:Helpers.Culling.GameObjectCuller.cullingMode" />
+    <Publicize Include="Railroader:Helpers.SimpleCuller._cullingGroup" />
+    <Publicize Include="Railroader:Helpers.SimpleCuller._cullingSpheres" />
+    <Publicize Include="Railroader:Helpers.SimpleCuller.OnTransformDidChange" />
+    <Publicize Include="Railroader:Scenery.BulkScenery._cullingVisible" />
+    <Publicize Include="Railroader:Scenery.BulkScenery._cullingToken" />
+    <Publicize Include="Railroader:Scenery.BulkScenery.GetCullingRadius" />
+    <Publicize Include="Railroader:Scenery.BulkScenery.profile" />
+    <Publicize Include="Railroader:Scenery.Pile._colliderObject" />
+    <Publicize Include="Railroader:Scenery.Pile.width" />
+    <Publicize Include="Railroader:Scenery.Pile.maxHeight" />
+    <Publicize Include="Railroader:Scenery.LogPond.width" />
+    <Publicize Include="Railroader:Scenery.LogPond.length" />
+    <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery._cachedSegments" />
+    <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery.UpdateVisibility" />
+    <Publicize Include="Railroader:AutoTrestle.AutoTrestle._beamMatrices" />
+    <Publicize Include="Railroader:AutoTrestle.AutoTrestle._hasGenerated" />
+    <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.activeOnProgressionEnabled" />
+    <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.inactiveOnProgressionEnabled" />
+    <Publicize Include="Railroader:Effects.NightLightController._lightIntensityMultiplier" />
+    <Publicize Include="Map.Runtime:Map.Runtime.MapManager._maskModifiers" />
+    <Publicize Include="Map.Runtime:Map.Runtime.MapManager._heightmapModifiers" />
+    <Publicize Include="Map.Runtime:Map.Runtime.ModifierStorage`1" />
+    <Publicize Include="Map.Runtime:Map.Runtime.ModifierStorage`1._modifiers" />
+    <Publicize Include="Map.Runtime:Map.Runtime.MaskComponents.MaskComponentBase._modifierKeys" />
+    <Publicize Include="Map.Runtime:Map.Runtime.MaskComponents.MapMaskBase.maskTargets" />
+    <Publicize Include="Map.Runtime:Map.Runtime.MaskComponents.MapMaskBase.MakeMaskDescriptor" />
+    <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointA" />
+    <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointB" />
+    <Publicize Include="Railroader:UI.GameInput.pressInput" />
+    <Publicize Include="Railroader:UI.PressInput._primaryState" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState._pressClaimed" />
+    <Publicize Include="Railroader:UI.PressInput+ActivateState._startedThisFrame" />
+    <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
+    <Publicize Include="Railroader:UI.Windows.Window.resizer" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._isVisible" />
+    <Publicize Include="Railroader:UI.Tooltips.UITooltipController._lastShownTooltip" />
+    <Publicize Include="Railroader:Game.MapEditor.TrackClickPicker" />
+    <Publicize Include="Railroader:Game.MapEditor.TrackClickPicker.SnapRadius" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.bulkScenery" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.industryComponentId" />
+    <Publicize Include="Railroader:Scenery.BulkIndustryStorageSynchronizer.loadId" />
+    <Publicize Include="Railroader:Helpers.PropInstance._model" />
+    <Publicize Include="Railroader:Helpers.PropInstance._definition" />
+    <Publicize Include="Railroader:RollingStock.BuilderPhotoController.marker" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Icons/SceneWrench.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.Modding.dll')">
+    <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory. Game assemblies are not distributed with this repository." />
+  </Target>
+</Project>
