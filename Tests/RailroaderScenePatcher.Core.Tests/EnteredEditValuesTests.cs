@@ -30,6 +30,13 @@ static class EnteredEditValuesTests {
         }) Check(EnteredEditValues.MayFollowGroupMiddle(fields, observed, editing, gizmo, guided, pending) == follows, rule);
         Check(!EnteredEditValues.MayFollowGroupMiddle(null, observed, false, false, false, false) && !EnteredEditValues.MayFollowGroupMiddle(observed, null, false, false, false, false),
             "Missing fields or values never follow");
+        // A new observation of the object (Refresh, or another edit) must not bring a new middle past that guard.
+        foreach (var (sameObject, keptCurrent, carries, rule) in new[] {
+            (true, false, true, "A new observation of the same object keeps a piece whose prop models changed; only following replaces it"),
+            (true, true, false, "A new observation of the same object reads again while its prop models are unchanged"),
+            (false, false, false, "Another object reads its own piece"),
+            (false, true, false, "Another object reads its own piece"),
+        }) Check(EnteredEditValues.CarriesGroupPiece(sameObject, keptCurrent) == carries, rule);
     }
     static void PreserveUnsubmittedTrackLocation() {
         var observed = new[] { "S8it", "b", "20" };

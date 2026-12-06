@@ -1211,7 +1211,10 @@ namespace RailroaderScenePatcher.Session {
         ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
         internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation row) {
             if (!ReferenceEquals(groupPlacementRead, row)) {
-                groupPlacementPiece = new GroupPlacement.KeptPiece(row?.Handle as GameObject, () => ReadGroupPiece(row));
+                var sameObject = row != null && groupPlacementRead != null && ReferenceEquals(row.Handle, groupPlacementRead.Handle)
+                    && TargetIdentity.SameObject(row.Identity, groupPlacementRead.Identity);
+                if (!EnteredEditValues.CarriesGroupPiece(sameObject, groupPlacementPiece?.Current != false))
+                    groupPlacementPiece = new GroupPlacement.KeptPiece(row?.Handle as GameObject, () => ReadGroupPiece(row));
                 groupPlacementRead = row;
             }
             return groupPlacementPiece.Piece;
@@ -1220,8 +1223,10 @@ namespace RailroaderScenePatcher.Session {
         // Read the piece again only while no entry depends on the old middle, and show the placement from the new one.
         void FollowGroupModels() {
             if (Selected == null || groupPlacementPiece == null || !ReferenceEquals(groupPlacementRead, Selected) || groupPlacementPiece.Current) return;
-            if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), !ReferenceEquals(numericEditField, null), gizmo != null,
-                Guided.Enabled, Requests.Pending || refreshFrame != 0)) return;
+            // Check the flags first; reading the shown placement allocates, and a blocked follow repeats every frame.
+            bool editing = !ReferenceEquals(numericEditField, null), shown = gizmo != null, guided = Guided.Enabled, pending = Requests.Pending || refreshFrame != 0;
+            if (editing || shown || guided || pending) return;
+            if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), editing, shown, guided, pending)) return;
             var row = Selected;
             groupPlacementPiece = new GroupPlacement.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
             selection?.ForgetGroupPiece(row.Handle);

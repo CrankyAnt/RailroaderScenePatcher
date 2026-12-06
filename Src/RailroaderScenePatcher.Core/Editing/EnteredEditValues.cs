@@ -14,6 +14,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         // while nothing entered depends on the old one; otherwise an unchanged field would move the group on Apply.
         internal static bool MayFollowGroupMiddle(string[] fields, string[] observed, bool editing, bool gizmo, bool guided, bool pending) =>
             fields != null && observed != null && !editing && !gizmo && !guided && !pending && !IsDraft(fields, observed, null);
+        // A new observation of the same object (Refresh, or another edit) keeps a piece whose props loaded or unloaded their models
+        // since it was read, so its middle changes only through MayFollowGroupMiddle and never under a typed value.
+        internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
         internal static Placement Placement(string[] entered, double[] own, IReadOnlyList<double> ownRotation, Func<double, double, double, double[]> rotationFromEuler) {
             if (entered == null || entered.Length != 6 || own == null || own.Length != 6 || ownRotation == null || ownRotation.Count != 4 || rotationFromEuler == null) return null;
             var values = new double[6];
