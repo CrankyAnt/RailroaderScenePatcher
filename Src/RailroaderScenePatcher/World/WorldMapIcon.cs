@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Scene;
@@ -26,16 +25,16 @@ namespace RailroaderScenePatcher.World {
         // False once the canvas it was made on is gone.
         internal bool On(OverlayCanvas surface) => canvas != null && ReferenceEquals(canvas, surface);
 
-        // Shows the icon at a scene point, or hides it when off screen or when any covered rectangle overlaps it. Returns whether it shows.
-        internal bool Show(GameObject icon, Vector3 scene, IReadOnlyList<Rect> covered) {
-            var shown = Place(icon, scene, covered);
+        // Shows the icon at a scene point, or hides it when off screen. Returns whether it shows.
+        internal bool Show(GameObject icon, Vector3 scene) {
+            var shown = Place(icon, scene);
             if (rect.gameObject.activeSelf != shown) rect.gameObject.SetActive(shown);
             return shown;
         }
 
         internal void Hide() { if (rect.gameObject.activeSelf) rect.gameObject.SetActive(false); }
 
-        bool Place(GameObject icon, Vector3 scene, IReadOnlyList<Rect> covered) {
+        bool Place(GameObject icon, Vector3 scene) {
             var camera = Camera.main;
             var source = Image(icon);
             if (camera == null || source == null) return false;
@@ -48,7 +47,6 @@ namespace RailroaderScenePatcher.World {
                 ScreenRect.FromEdges(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin), area.width / area.height);
             if (!placed.HasValue) return false;
             var screen = Rect.MinMaxRect((float)placed.Value.X, (float)placed.Value.Y, (float)placed.Value.Right, (float)placed.Value.Bottom);
-            if (covered != null && covered.Any(r => r.Overlaps(screen))) return false;
             var texture = sprite.texture;
             var uv = new Rect(area.x / texture.width, area.y / texture.height, area.width / texture.width, area.height / texture.height);
             OverlayCanvas.Place(rect, screen);

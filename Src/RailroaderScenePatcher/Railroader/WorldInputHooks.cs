@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher.Railroader {
                     prefix: First(nameof(BeforeGizmoInput)), finalizer: Hook(nameof(AfterGizmoInput)));
                 var uiGate = HarmonyHost.Method(typeof(GameInput), nameof(GameInput.IsMouseOverUI),
                     typeof(TooltipInfo).MakeByRefType(), typeof(string).MakeByRefType());
-                // IMGUI is absent from EventSystem's cached hover state, including on the first frame over a row.
+                // The overlay canvas has no raycaster, so EventSystem's cached hover state never includes it, not even on the first frame over a row.
                 patcher.Patch(uiGate, postfix: new HarmonyMethod(typeof(WorldInputHooks), nameof(IncludeOverlay)));
             });
             owners = 1;

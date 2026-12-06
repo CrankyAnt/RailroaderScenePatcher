@@ -301,7 +301,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             layer.Show();
             if (placingMark?.On(canvas) != true) placingMark = new PlacingMark(canvas, layer.Root);
             if (StationMapIconRules.ShowsMapIcon(duplicate.Source) && duplicate.Ghost is double[] ghost && duplicate.Source.Handle is GameObject icon && icon != null)
-                placingMark.Ghost.Show(icon, NativeInventory.ScenePosition(new Vector3((float)ghost[0], (float)ghost[1], (float)ghost[2]), NativeInventory.MovesWithOrigin(icon.transform)), null);
+                placingMark.Ghost.Show(icon, NativeInventory.ScenePosition(new Vector3((float)ghost[0], (float)ghost[1], (float)ghost[2]), NativeInventory.MovesWithOrigin(icon.transform)));
             else placingMark.Ghost.Hide();
             var text = DuplicateState.PointerInstruction;
             var mark = DuplicateState.PointerMark(new double[] { pointer.x, pointer.y }, UiScale(), size => placingMark.Measure(text, size), Screen.width, Screen.height);

@@ -917,10 +917,6 @@ namespace RailroaderScenePatcher.Session {
         internal static string JoinItems(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);
         void OnDestroy() { Release(); }
 
-        void OnGUI() {
-            if (inMapEditor && Event.current.type == EventType.Repaint) WorldSelectionOverlay.WarmTextEngine();
-        }
-
         // Fills the overlay canvas with this frame's placing mark, station icon, markers, labels, frames and ribbons; the canvas hides what a frame leaves out.
         void DrawWorldOverlay() {
             if (!isActiveAndEnabled || presentation == null || !presentation.IsOpen) return;
@@ -933,9 +929,8 @@ namespace RailroaderScenePatcher.Session {
             try {
                 var crossingNodeFrame = Duplicate.CrossingNodeFrame();
                 if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
-                var covered = presentation.WorldUiBounds();
-                DrawInspectedIcon(covered);
-                selection.Draw(Selected, covered, worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                DrawInspectedIcon();
+                selection.Draw(Selected, presentation.WorldUiBounds(), worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
                 WorldMarkingDrawn(ref marksFailed, null);
             } catch (Exception e) {
                 worldOverlay.Layer(OverlayLayerId.MapIcon).Hide();
@@ -944,13 +939,13 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        // The inspected station map icon, hidden whole while any native window or panel overlaps it.
-        void DrawInspectedIcon(IReadOnlyList<Rect> covered) {
+        // The inspected station map icon; native windows above the overlay canvas cover it where they overlap.
+        void DrawInspectedIcon() {
             if (!StationMapIconRules.ShowsMapIcon(Selected) || !(Selected.Handle is GameObject icon) || icon == null) return;
             var layer = worldOverlay.Layer(OverlayLayerId.MapIcon);
             layer.Show();
             if (inspectedIcon?.On(worldOverlay) != true) inspectedIcon = new WorldMapIcon(worldOverlay, layer.Root, "Inspected icon");
-            if (!inspectedIcon.Show(icon, icon.transform.position, covered)) layer.Hide();
+            if (!inspectedIcon.Show(icon, icon.transform.position)) layer.Hide();
         }
 
         void WorldMarkingDrawn(ref bool failed, Exception e) {

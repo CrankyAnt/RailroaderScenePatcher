@@ -104,7 +104,6 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // Measure the per-frame cost of Select in world. Methods called once per
         // candidate, ground place or marker each frame (WorldSelectionOverlay.Project, GroundAt, DrawShape) are left
         // out: the timing of thousands of calls a frame would itself slow the frames it measures.
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","OnGUI","0","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","DrawWorldOverlay","0","","optional"},
         new[]{"RailroaderScenePatcher.World.SpatialSelection","Draw","8","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Draw","16","","optional"},
@@ -202,9 +201,11 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","VisibleWorld","1","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","PlaceLabel","4","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","4","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","FitChoiceLabel","2","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceTooltip","2","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","NativeFont","0","","optional"},
+        // Overlay canvas text and choice list, for first-use cost on a cold first open, hover and choice list.
+        new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","AddText","3","","optional"},
+        new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","TextSize","3","","optional"},
+        new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","NativeFont","0","","optional"},
+        new[]{"RailroaderScenePatcher.World.Overlay.OverlayChoiceList","Draw","7","","optional"},
         // Gizmo preview sub-phases.
         new[]{"RailroaderScenePatcher.World.GizmoController","Preview","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","GuardMutation","5","","optional"},

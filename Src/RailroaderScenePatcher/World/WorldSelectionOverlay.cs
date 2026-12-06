@@ -46,9 +46,6 @@ namespace RailroaderScenePatcher.World {
         }
         readonly List<Shape> labels = new List<Shape>();
         IReadOnlyList<Rect> covered = Array.Empty<Rect>();
-        const string WarmAscii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
-        static bool textEngineWarmed;
-        static Font cachedNativeFont;
         float trackRadius;
         // Cached per renderer because its components, shadow mode, and LOD never change at runtime.
         readonly Dictionary<Renderer, ObjectMarkingBoxKind> kinds = new Dictionary<Renderer, ObjectMarkingBoxKind>();
@@ -848,24 +845,6 @@ namespace RailroaderScenePatcher.World {
             foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.Markers, OverlayLayerId.Labels, OverlayLayerId.ChoiceList }) canvas.Layer(id).Hide();
         }
 
-        // One-time IMGUI TextCore initialization on Map Editor entry so the first IMGUI text never stalls.
-        internal static void WarmTextEngine() {
-            if (textEngineWarmed) return;
-            textEngineWarmed = true;
-            try {
-                var font = CachedNativeFont() ?? GUI.skin.label.font;
-                if (font == null) return;
-                var style = new GUIStyle {
-                    font = font, fontSize = 16, wordWrap = false, richText = false,
-                    fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
-                    clipping = TextClipping.Clip,
-                    padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
-                };
-                style.CalcSize(new GUIContent(WarmAscii));
-                if (font.HasCharacter('…')) style.CalcSize(new GUIContent("…"));
-            } catch { }
-        }
-
         static void AddGoldMark(List<Shape> shapes, Shape mark, string text) {
             if (mark == null) return;
             mark.Color = Gold; mark.Detailed = true; mark.Text = text;
@@ -1084,15 +1063,6 @@ namespace RailroaderScenePatcher.World {
             return FinalizeMarker(shape, anchor);
         }
 
-        // IMGUI cannot render TMP SDF font assets directly; extract the underlying source Font.
-        static Font CachedNativeFont() => cachedNativeFont != null ? cachedNativeFont : (cachedNativeFont = NativeFont());
-        static Font NativeFont() {
-            try {
-                foreach (var asset in Resources.FindObjectsOfTypeAll<TMPro.TMP_FontAsset>())
-                    if (asset != null && asset.name == "Montserrat-Medium SDF" && asset.sourceFontFile != null) return asset.sourceFontFile;
-            } catch { }
-            return null;
-        }
         static string Short(string label) {
             var text = label ?? "";
             var colon = text.IndexOf(": ", StringComparison.Ordinal);
