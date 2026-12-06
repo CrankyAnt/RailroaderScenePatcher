@@ -1227,6 +1227,8 @@ namespace RailroaderScenePatcher.Session {
             selection?.ForgetGroupPiece(row.Handle);
             var current = CurrentPlacement();
             if (current != null) for (var i = 0; i < 6; i++) placementFields[i] = current[i];
+            // The fields take their text only when the panel is built, so rebuild it; else a typed value would start from the old middle.
+            presentation?.RequestRefresh();
         }
         void ReadBinding() {
             var current = CurrentBinding();
