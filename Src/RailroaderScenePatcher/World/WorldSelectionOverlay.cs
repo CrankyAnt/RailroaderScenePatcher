@@ -390,15 +390,15 @@ namespace RailroaderScenePatcher.World {
             piece = null;
             if (observation == null || !GroupPlacement.Supports(observation.Identity)) return true;
             var live = GizmoController.GroupPieceFor(observation);
-            if (live != null) { piece = live; return true; }
+            if (live != null) { piece = live; TracePiece(observation, "live gizmo piece", live); return true; }
             var snapshot = Inventory?.Invoke();
             if (!ReferenceEquals(snapshot, groupPlacementSnapshot)) { groupPlacementSnapshot = snapshot; groupPlacementPieces.Clear(); }
             if (groupPlacementPieces.TryGetValue(observation, out var kept)) {
                 piece = kept.Piece;
-                if (kept.Models == GroupPlacement.LoadedModels(kept.Props)) return true;
+                if (kept.Models == GroupPlacement.LoadedModels(kept.Props)) { TracePiece(observation, "kept piece (models " + kept.Models + ", props " + kept.Props.Length + ")", kept.Piece); return true; }
             }
             // A stale piece counts as unread, so callers queue it with the waiting reads instead of keeping it for good.
-            if (budgeted && BudgetExhausted) return false;
+            if (budgeted && BudgetExhausted) { TracePiece(observation, kept == null ? "unread, budget spent" : "stale, budget spent", kept?.Piece); return false; }
             KeptGroupPiece Read() {
                 var props = kept?.Props ?? GroupPlacement.Props(observation.Handle as GameObject);
                 return new KeptGroupPiece { Piece = GroupPlacementPiece?.Invoke(observation), Props = props, Models = GroupPlacement.LoadedModels(props) };
@@ -406,7 +406,17 @@ namespace RailroaderScenePatcher.World {
             var read = budgeted ? budget.Read(Read) : Read();
             groupPlacementPieces[observation] = read;
             piece = read.Piece;
+            TracePiece(observation, "read now (models " + read.Models + ", props " + read.Props.Length + ")", read.Piece);
             return true;
+        }
+        // [DEBUG-fixf]
+        string traceWho = "pass";
+        bool groupPieceWasNull;
+        void TracePiece(SceneObservation observation, string outcome, ObjectMarkingGroupPiece piece) {
+            if (!FrameTrace.Traced(observation.Handle)) return;
+            var text = "Group piece for inspected " + observation.Identity?.Path + " asked by " + traceWho + " (observation " + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(observation)
+                + ", gizmo shown " + GizmoController.IsShown + "): " + outcome + ", " + FrameTrace.Piece(piece) + ".";
+            FrameTrace.Note("piece|" + traceWho, text, () => text);
         }
         // Stands = group root candidate index (-1 if none); ChoiceRoot = complex observation index (may differ from Stands).
         sealed class InventoryGroup {
@@ -570,6 +580,11 @@ namespace RailroaderScenePatcher.World {
                         groupPieces[g] = piece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, listed);
                 }
                 var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, GroundAt, passProjection, passView);
+                if (root != null && FrameTrace.Traced(root)) { // [DEBUG-fixf]
+                    var line = "Group layout frame of the inspected group: " + (fixedPiece != null ? "whole-group piece" : "derived from listed part frames") + ", " + FrameTrace.Piece(piece)
+                        + ", frame " + (marking.Frame.HasValue ? "shown" : "none") + ", shows " + marking.Shows + ".";
+                    FrameTrace.Note("layout", line, () => line);
+                }
                 // Spread-out objects (e.g. trackside signs) stay ungrouped.
                 if (marking.Spread) continue;
                 // Within group distance, hide the group root unless it is chosen or inspected.
@@ -704,6 +719,7 @@ namespace RailroaderScenePatcher.World {
             covered = uiBounds;
             surface = canvas;
             inspectedMark = source;
+            FrameTrace.Inspected = source?.Choice.Handle; // [DEBUG-fixf]
             budget.Begin();
             Prune();
             BeginPass(camera);
@@ -810,7 +826,13 @@ namespace RailroaderScenePatcher.World {
             if (source != null && source.Points.Length > 0) {
                 var marked = shapes.FirstOrDefault(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(source.Choice));
                 // Inspected object keeps its frame regardless of camera distance or culling; bypass cache only while gizmo is shown.
-                var shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: GizmoController.IsShown);
+                traceWho = "inspected"; // [DEBUG-fixf]
+                Shape shape;
+                try { shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: GizmoController.IsShown); } finally { traceWho = "pass"; }
+                if (FrameTrace.Traced(source.Choice.Handle)) {
+                    var line = "Inspected frame: " + (marked != null ? "not drawn, an existing labelled shape (group " + marked.Group + ") stands for it" : shape == null ? "no shape" : "drawn in gold") + ".";
+                    FrameTrace.Note("inspected", line, () => line);
+                }
                 if (marked != null) {
                     if (hasSource) marked.Text = ObjectLabel(source, "Inspected: ");
                 } else if (shape != null) {
@@ -974,6 +996,7 @@ namespace RailroaderScenePatcher.World {
         // fresh bypasses Geometry cache (used for the gizmo-moved inspected object).
         Shape Project(SpatialCandidate candidate, Camera camera, Vector3 origin, double frameDistance, out Measured measured, bool fresh = false) {
             measured = null;
+            groupPieceWasNull = false; // [DEBUG-fixf]
             lastMoves = false; lastWaits = false;
             if (candidate.Points.Length == 0) return null;
             // Ground cache is keyed in scene space and invalidates on origin shift.
@@ -988,10 +1011,12 @@ namespace RailroaderScenePatcher.World {
             }
             if (candidate.Choice.Handle is GameObject root && root != null) {
                 if (!TryPlacementPieceOf(candidate.Observation, allowBudget, out var groupPiece)) {
+                    if (FrameTrace.Traced(root)) FrameTrace.Note("project|" + traceWho, "waiting", () => "Project for inspected asked by " + traceWho + ": group piece not ready, marker only.");
                     passIncomplete = true;
                     lastWaits = true;
                     return InFront(camera, anchor) ? FinalizeMarker(new Shape { Candidate = candidate }, anchor) : null;
                 }
+                groupPieceWasNull = groupPiece == null;
                 if (groupPiece != null) {
                     if (far && !InFront(camera, anchor)) return null;
                     var world = GroupPlacement.InScene(groupPiece, root.transform, origin);
@@ -999,6 +1024,11 @@ namespace RailroaderScenePatcher.World {
                     var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, GroundAt, passProjection, passView, details);
                     var group = GroupShape(marking, camera, details);
                     if (group != null) group.Candidate = candidate;
+                    if (FrameTrace.Traced(root)) {
+                        var line = "Project for inspected asked by " + traceWho + " (fresh " + fresh + ", frame distance " + frameDistance + "): group branch, piece in scene " + FrameTrace.Piece(world)
+                            + ", frame " + (marking.Frame.HasValue ? "shown" : "none") + ", shows " + marking.Shows + ".";
+                        FrameTrace.Note("project|" + traceWho, line, () => line + (marking.Frame.HasValue ? " Screen frame " + FrameTrace.N(marking.Frame.Value.Width) + "x" + FrameTrace.N(marking.Frame.Value.Height) + " px." : ""));
+                    }
                     return group;
                 }
             }
@@ -1031,7 +1061,14 @@ namespace RailroaderScenePatcher.World {
                 lastMoves = kept.Moves;
                 var view = camera.pixelRect;
                 // Multi-box frames follow box axes with the object's orientation as fallback.
+                var traced = FrameTrace.Traced(go);
+                if (traced && decisions == null) decisions = new List<string>();
                 var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions, frameDistance);
+                if (traced) {
+                    var line = "Project for inspected asked by " + traceWho + " (fresh " + fresh + "): own-frame branch, group piece " + (groupPieceWasNull ? "null" : "not asked")
+                        + ", frame box " + FrameTrace.Box(result.Box) + " from " + result.Boxes + " boxes. Decisions: " + String.Join(" | ", decisions);
+                    FrameTrace.Note("project|" + traceWho, line, () => line);
+                }
                 measured = new Measured { Frame = result };
                 if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
                     if (allowBudget && BudgetExhausted && !colliders.ContainsKey(go)) {
@@ -1164,8 +1201,9 @@ namespace RailroaderScenePatcher.World {
             // The check projects again with fresh measurements; keep the drawn pass's state as it was.
             bool moves = lastMoves, waits = lastWaits, incomplete = passIncomplete;
             observing = true;
+            traceWho = "frame check"; // [DEBUG-fixf]
             try { foreach (var entry in focus) Project(entry.Key, camera, origin, entry.Value, out _); }
-            finally { observing = false; lastMoves = moves; lastWaits = waits; passIncomplete = incomplete; }
+            finally { observing = false; lastMoves = moves; lastWaits = waits; passIncomplete = incomplete; traceWho = "pass"; }
         }
         void AddFocus(SpatialCandidate candidate, double frameDistance) {
             var handle = candidate.Choice.Handle;
