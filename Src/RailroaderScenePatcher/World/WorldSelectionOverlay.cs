@@ -397,8 +397,8 @@ namespace RailroaderScenePatcher.World {
                 piece = kept.Piece;
                 if (kept.Models == GroupPlacement.LoadedModels(kept.Props)) return true;
             }
-            // A stale piece stays shown until the budget allows the new read.
-            if (budgeted && BudgetExhausted) return kept != null;
+            // A stale piece counts as unread, so callers queue it with the waiting reads instead of keeping it for good.
+            if (budgeted && BudgetExhausted) return false;
             KeptGroupPiece Read() {
                 var props = kept?.Props ?? GroupPlacement.Props(observation.Handle as GameObject);
                 return new KeptGroupPiece { Piece = GroupPlacementPiece?.Invoke(observation), Props = props, Models = GroupPlacement.LoadedModels(props) };

@@ -80,10 +80,14 @@ namespace RailroaderScenePatcher.Families {
         }
 
         // Runtime objects stay out of the frame, except the model a PropInstance loads near the camera: the player sees it as the object.
+        // Inside that model no flag counts, whatever the game gives its descendants; above it, the usual rule applies.
         static bool Transient(Transform part, Transform frame) {
-            for (var t = part; t != null && t != frame; t = t.parent)
-                if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0 && !SceneryAccess.IsPropModel(t)) return true;
-            return false;
+            var transient = false;
+            for (var t = part; t != null && t != frame; t = t.parent) {
+                if (SceneryAccess.IsPropModel(t)) { transient = false; continue; }
+                if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0) transient = true;
+            }
+            return transient;
         }
         // A group's frame changes when one of these props loads or unloads its model; see LoadedModels.
         internal static PropInstance[] Props(GameObject root) =>
