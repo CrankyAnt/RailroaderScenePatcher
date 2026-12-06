@@ -6,11 +6,14 @@
 //   CameraSelector.shared.CurrentCameraIdentifier / CurrentCameraPosition / ZoomToPoint (selects the strategy camera)
 //   StrategyCameraController.CaptureState() / Restore(StrategyCameraState) (game position, distance, angleX, angleY)
 //   Helpers.WorldTransformer.WorldToGame for a followed car's ground point.
+// An input-driven route (Request-FlightCheck.ps1 -Drive input) also writes the strategy camera's private movement
+// input and view fields by reflection, so the game's own fixed-step camera movement flies the route.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Cameras;
 using GameTestCamera;
 using Helpers;
@@ -33,7 +36,36 @@ public sealed class CameraHelperEntry : IModEntryPoint, IWorldLifecycle {
 }
 
 // Reads and sets the camera through the game's API.
-sealed class GameCameraBridge : ICameraBridge {
+sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge {
+    // StrategyCameraController.Update reads the movement keys into _movementInput every frame, and its fixed-step
+    // UpdateCameraPosition turns that into movement: velocity eased towards distanceToSpeed(distance) * fixedDeltaTime
+    // * input, ground target moved by 50 * fixedDeltaTime * velocity and snapped to the ground, rig moved through its
+    // rigidbody. Writing the input after Update makes the next fixed steps fly it exactly as held keys do.
+    FieldInfo movementInput, angleY, angleX, distance;
+    static FieldInfo Field(string name) {
+        var f = typeof(StrategyCameraController).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        if (f == null) throw new MissingFieldException("StrategyCameraController." + name + " is not in this game build");
+        return f;
+    }
+    public void Drive(CameraView hold, double vx, double vz) {
+        var sel = Selector();
+        if (sel.CurrentCameraIdentifier != CameraSelector.CameraIdentifier.Strategy) throw new InvalidOperationException("the strategy camera is not active (active: " + sel.CurrentCameraIdentifier + ")");
+        var controller = sel.strategyCamera;
+        if (movementInput == null) { angleY = Field("_angleY"); angleX = Field("_angleX"); distance = Field("_distance"); movementInput = Field("_movementInput"); }
+        if (!(Time.timeScale > 0f)) throw new InvalidOperationException("game time is paused, so the game's own camera movement does not run");
+        // Metres per second of ground-target movement for one unit of movement input.
+        float perUnit = 50f * controller.distanceToSpeed.Evaluate((float)hold.Distance) * Time.fixedDeltaTime * Time.timeScale;
+        if (!(perUnit > 1e-6f)) throw new InvalidOperationException("the game's camera speed at distance " + hold.Distance.ToString(CultureInfo.InvariantCulture) + " is zero");
+        var world = new Vector3((float)vx, 0f, (float)vz) / perUnit;
+        // The game turns its input from the rig's heading to the world; turn the wanted velocity the other way.
+        var local = Quaternion.Inverse(Quaternion.Euler(0f, controller.transform.rotation.eulerAngles.y, 0f)) * world;
+        angleY.SetValue(controller, (float)hold.Yaw); angleX.SetValue(controller, (float)hold.Pitch); distance.SetValue(controller, (float)hold.Distance);
+        movementInput.SetValue(controller, local);
+    }
+    public void StopDrive() {
+        var sel = CameraSelector.shared;
+        if (movementInput != null && sel != null && sel.strategyCamera != null) movementInput.SetValue(sel.strategyCamera, Vector3.zero);
+    }
     static CameraSelector Selector() {
         var s = CameraSelector.shared;
         if (s == null || s.strategyCamera == null) throw new InvalidOperationException("no world camera (world not loaded)");
@@ -113,6 +145,9 @@ public sealed class CameraHelperBehaviour : MonoBehaviour {
         if (shown && Time.unscaledTime >= nextRead) { nextRead = Time.unscaledTime + 0.2f; Refresh(); }
         UpdateShield();
     }
+    void LateUpdate() {
+        if (processor != null && WorldLoaded) { try { processor.LateTick(Time.frameCount); } catch (Exception e) { LogError("route tick failed: " + e.Message); } }
+    }
     void Refresh() { try { current = commands.Get(); } catch (Exception e) { current = null; status = e.Message; } }
     void FillFields() {
         if (current == null) return;
@@ -120,7 +155,7 @@ public sealed class CameraHelperBehaviour : MonoBehaviour {
         for (int i = 0; i < 6; i++) fields[i] = ((double)v[FieldNames[i]]).ToString(i < 3 ? "0.###" : "0.##", CultureInfo.InvariantCulture);
     }
     void Run(string label, Func<JObject> action) {
-        if (processor != null && processor.PathRunning) { status = label + " ignored: a camera path (lag check) is running"; return; }
+        if (processor != null && processor.PathRunning) { status = label + " ignored: a camera path or route is running"; return; }
         try { current = action(); status = label + ": " + (string)current["line"]; var adj = current["adjusted"] as JArray; if (adj != null && adj.Count > 0) status += " (" + string.Join("; ", adj.Select(a => (string)a)) + ")"; Log("panel " + label + " -> " + (string)current["line"]); }
         catch (Exception e) { status = label + " failed: " + e.Message; LogError("panel " + label + " failed: " + e.Message); }
     }

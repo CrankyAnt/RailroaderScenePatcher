@@ -26,5 +26,7 @@ dotnet build Tools/<Tool> -c Release -p:GameManaged="<Railroader_Data/Managed>" 
 - **TerrainHeightReadout** (`Tools/TerrainHeightReadout`): read-only `F10` window sampling map-coordinate terrain height at points **A**/**B** or cursor.
   - Wait for **Changes** `Terrain updated` before reading; raycast ignores buildings and reports `no built terrain tile` when unbuilt.
 - **PerformanceProbe** (`Tools/PerformanceProbe`): measures frame timing, watch/handler latency, geometry, audio, and UI metrics via `Request-*.ps1`.
+  - `Request-FlightCheck.ps1` flies a recorded camera route through CameraHelper and reports frame times per second; a timed window adds the time spent in the product and in Unity UI rebuilds per frame.
 - **AudioCapture** (`Tools/AudioCapture`): captures game audio waveforms via `Request-AudioCapture.ps1` and summarizes with `Analyze-AudioCapture.ps1`.
 - **CameraHelper** (`Tools/CameraHelper`): positions the game camera reproducibly for automated journeys via `Request-Camera.ps1`.
+  - The `route` request flies timed views either by setting the view each frame (`set`) or through the game's own camera movement input (`input`).
