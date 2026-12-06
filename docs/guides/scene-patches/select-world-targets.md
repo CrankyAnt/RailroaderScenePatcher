@@ -47,6 +47,8 @@ A crossing controller's frame surrounds the masts with their gates, the bell, an
 
 An object frame includes the object at the square marker and nearby objects below it. It leaves out an object below it that is far away or much larger. A group, such as a station building with its platform and lamps, counts as one object and has an object frame around all its objects. An object with several objects below it has one object frame around them.
 
+For a group, the **Placement** tab shows the middle of its object frame, not the position of its top scene object. The game loads some station buildings, such as the flag stop stations at Rhodo and Cochran, only when the camera is near. When the building loads or unloads, the frame and its middle change, so the position on the **Placement** tab can change by about a meter while nobody moves the group. Values you typed but didn't apply keep the middle they were typed against.
+
 The object frame outlines a box that turns with the object. For an object angled to the view, the frame follows that angle rather than enclosing it in a screen-aligned rectangle. Clicking beside the object, inside that rectangle but outside the frame, doesn't select it.
 
 Bridge construction scenery has a frame around the objects it shows and hides, excluding objects with their own inventory entries. If no objects remain, it shows a [helper marker](#helper-markers-for-invisible-objects) on its own pivot. It never uses the bridge's object frame.
