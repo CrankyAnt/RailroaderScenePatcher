@@ -7,7 +7,6 @@ using System;
 using BezierCurveMesh;
 using Game.Mow;
 using Helpers.Culling;
-using Helpers;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -383,9 +382,12 @@ namespace RailroaderScenePatcher.World {
         internal Func<IReadOnlyList<SceneObservation>> Inventory;
         internal Func<SceneObservation, ObjectMarkingGroupPiece> GroupPlacementPiece;
         object groupPlacementSnapshot;
-        // Props in the group load their models only near the camera, so a piece is read again when that count changes.
-        sealed class KeptGroupPiece { internal ObjectMarkingGroupPiece Piece; internal PropInstance[] Props; internal int Models; }
-        readonly Dictionary<SceneObservation, KeptGroupPiece> groupPlacementPieces = new Dictionary<SceneObservation, KeptGroupPiece>();
+        readonly Dictionary<SceneObservation, GroupPlacement.KeptPiece> groupPlacementPieces = new Dictionary<SceneObservation, GroupPlacement.KeptPiece>();
+        // The inspector read a new piece for this object; drop the kept ones so the next pass asks again.
+        internal void ForgetGroupPiece(object handle) {
+            foreach (var key in groupPlacementPieces.Keys.Where(key => ReferenceEquals(key.Handle, handle)).ToArray()) groupPlacementPieces.Remove(key);
+            reuse.Forget();
+        }
         bool TryPlacementPieceOf(SceneObservation observation, bool budgeted, out ObjectMarkingGroupPiece piece) {
             piece = null;
             if (observation == null || !GroupPlacement.Supports(observation.Identity)) return true;
@@ -395,14 +397,11 @@ namespace RailroaderScenePatcher.World {
             if (!ReferenceEquals(snapshot, groupPlacementSnapshot)) { groupPlacementSnapshot = snapshot; groupPlacementPieces.Clear(); }
             if (groupPlacementPieces.TryGetValue(observation, out var kept)) {
                 piece = kept.Piece;
-                if (kept.Models == GroupPlacement.LoadedModels(kept.Props)) return true;
+                if (kept.Current) return true;
             }
             // A stale piece counts as unread, so callers queue it with the waiting reads instead of keeping it for good.
             if (budgeted && BudgetExhausted) return false;
-            KeptGroupPiece Read() {
-                var props = kept?.Props ?? GroupPlacement.Props(observation.Handle as GameObject);
-                return new KeptGroupPiece { Piece = GroupPlacementPiece?.Invoke(observation), Props = props, Models = GroupPlacement.LoadedModels(props) };
-            }
+            GroupPlacement.KeptPiece Read() => new GroupPlacement.KeptPiece(observation.Handle as GameObject, () => GroupPlacementPiece?.Invoke(observation));
             var read = budgeted ? budget.Read(Read) : Read();
             groupPlacementPieces[observation] = read;
             piece = read.Piece;

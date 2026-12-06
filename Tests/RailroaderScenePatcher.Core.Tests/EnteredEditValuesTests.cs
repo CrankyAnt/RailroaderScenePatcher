@@ -14,6 +14,22 @@ static class EnteredEditValuesTests {
         InvalidClickedTrackLocationPreservesDraft();
         ChangedRotationAndInvalidInputs();
         PreserveUnsubmittedTrackLocation();
+        GroupMiddleFollowsOnlyWithoutEntries();
+    }
+    // The group middle moves when a prop loads its model near the camera; the placement fields follow it only while no entry depends on the old middle.
+    static void GroupMiddleFollowsOnlyWithoutEntries() {
+        var observed = new[] { "-22998.86", "654.591", "-18020.76", "0", "309.09", "0" };
+        var draft = new[] { "-22998.86", "655", "-18020.76", "0", "309.09", "0" };
+        foreach (var (fields, editing, gizmo, guided, pending, follows, rule) in new[] {
+            ((string[])observed.Clone(), false, false, false, false, true, "Shown values follow the new middle"),
+            (draft, false, false, false, false, false, "An unapplied entry keeps the middle it was typed against"),
+            ((string[])observed.Clone(), true, false, false, false, false, "A focused field keeps its middle"),
+            ((string[])observed.Clone(), false, true, false, false, false, "A shown gizmo keeps its middle"),
+            ((string[])observed.Clone(), false, false, true, false, false, "Guided mode keeps its middle"),
+            ((string[])observed.Clone(), false, false, false, true, false, "A queued edit keeps its middle"),
+        }) Check(EnteredEditValues.MayFollowGroupMiddle(fields, observed, editing, gizmo, guided, pending) == follows, rule);
+        Check(!EnteredEditValues.MayFollowGroupMiddle(null, observed, false, false, false, false) && !EnteredEditValues.MayFollowGroupMiddle(observed, null, false, false, false, false),
+            "Missing fields or values never follow");
     }
     static void PreserveUnsubmittedTrackLocation() {
         var observed = new[] { "S8it", "b", "20" };

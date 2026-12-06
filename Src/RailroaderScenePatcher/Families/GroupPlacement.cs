@@ -89,10 +89,19 @@ namespace RailroaderScenePatcher.Families {
             }
             return transient;
         }
-        // A group's frame changes when one of these props loads or unloads its model; see LoadedModels.
-        internal static PropInstance[] Props(GameObject root) =>
-            root == null ? Array.Empty<PropInstance>() : root.GetComponentsInChildren<PropInstance>(true);
-        internal static int LoadedModels(IReadOnlyList<PropInstance> props) => SceneryAccess.LoadedPropModels(props);
+        // A piece read for a group, kept until one of the group's props loads or unloads its model,
+        // because the frame encloses that model only while it is loaded.
+        internal sealed class KeptPiece {
+            readonly PropInstance[] props;
+            readonly int models;
+            internal KeptPiece(GameObject root, Func<ObjectMarkingGroupPiece> read) {
+                props = root == null ? Array.Empty<PropInstance>() : root.GetComponentsInChildren<PropInstance>(true);
+                Piece = read();
+                models = SceneryAccess.LoadedPropModels(props);
+            }
+            internal ObjectMarkingGroupPiece Piece { get; }
+            internal bool Current => models == SceneryAccess.LoadedPropModels(props);
+        }
 
         static WorldPoint[] MeshBounds(Renderer renderer, Func<Vector3, WorldPoint> local) {
             // Batched meshes share whole-batch bounds; fall back to transform position.

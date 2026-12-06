@@ -10,6 +10,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Keep an unsubmitted draft together, including the unchanged fields that give it meaning.
         internal static bool IsDraft(string[] fields, string[] observed, string[] submitted) =>
             fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
+        // A group's middle moves when one of its props loads or unloads its model. The placement fields may take the new middle only
+        // while nothing entered depends on the old one; otherwise an unchanged field would move the group on Apply.
+        internal static bool MayFollowGroupMiddle(string[] fields, string[] observed, bool editing, bool gizmo, bool guided, bool pending) =>
+            fields != null && observed != null && !editing && !gizmo && !guided && !pending && !IsDraft(fields, observed, null);
         internal static Placement Placement(string[] entered, double[] own, IReadOnlyList<double> ownRotation, Func<double, double, double, double[]> rotationFromEuler) {
             if (entered == null || entered.Length != 6 || own == null || own.Length != 6 || ownRotation == null || ownRotation.Count != 4 || rotationFromEuler == null) return null;
             var values = new double[6];

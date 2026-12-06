@@ -362,6 +362,7 @@ namespace RailroaderScenePatcher.World {
         }
 
         internal void ClearSurface() { overlay.ClearSurface(); }
+        internal void ForgetGroupPiece(object handle) { overlay.ForgetGroupPiece(handle); }
 
         internal void Release() {
             Cancel();

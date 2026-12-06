@@ -84,7 +84,7 @@ namespace RailroaderScenePatcher.Session {
         TMP_InputField numericEditField;
         GizmoController gizmo;
         SceneObservation inspected, refreshTarget, groupPlacementRead;
-        ObjectMarkingGroupPiece groupPlacementPiece;
+        GroupPlacement.KeptPiece groupPlacementPiece;
         NativePresentation presentation;
         MapEditorAttachment attachment;
         NativeTrackPoses trackPoses;
@@ -636,6 +636,7 @@ namespace RailroaderScenePatcher.Session {
                     RestoreEditDrafts(drafts);
                 } finally { Requests.Refreshed(); presentation?.RequestRefresh(); }
             }
+            FollowGroupModels();
             if ((replayed.Count != 0 || moved.Count != 0) && replayFrame == 0) {
                 replayFrame = Time.frameCount + 2; OwnChange(); inventory?.CancelFreshnessCheck();
                 if (replayed.Count != 0) feedback.HistoryMoved();
@@ -1209,8 +1210,23 @@ namespace RailroaderScenePatcher.Session {
         }
         ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
         internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation row) {
-            if (!ReferenceEquals(groupPlacementRead, row)) { groupPlacementPiece = ReadGroupPiece(row); groupPlacementRead = row; }
-            return groupPlacementPiece;
+            if (!ReferenceEquals(groupPlacementRead, row)) {
+                groupPlacementPiece = new GroupPlacement.KeptPiece(row?.Handle as GameObject, () => ReadGroupPiece(row));
+                groupPlacementRead = row;
+            }
+            return groupPlacementPiece.Piece;
+        }
+        // The inspected group's frame and middle change when one of its props loads or unloads its model near the camera.
+        // Read the piece again only while no entry depends on the old middle, and show the placement from the new one.
+        void FollowGroupModels() {
+            if (Selected == null || groupPlacementPiece == null || !ReferenceEquals(groupPlacementRead, Selected) || groupPlacementPiece.Current) return;
+            if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), !ReferenceEquals(numericEditField, null), gizmo != null,
+                Guided.Enabled, Requests.Pending || refreshFrame != 0)) return;
+            var row = Selected;
+            groupPlacementPiece = new GroupPlacement.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
+            selection?.ForgetGroupPiece(row.Handle);
+            var current = CurrentPlacement();
+            if (current != null) for (var i = 0; i < 6; i++) placementFields[i] = current[i];
         }
         void ReadBinding() {
             var current = CurrentBinding();
