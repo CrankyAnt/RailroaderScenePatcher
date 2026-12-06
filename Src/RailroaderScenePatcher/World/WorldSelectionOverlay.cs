@@ -7,6 +7,7 @@ using System;
 using BezierCurveMesh;
 using Game.Mow;
 using Helpers.Culling;
+using Helpers;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -382,7 +383,9 @@ namespace RailroaderScenePatcher.World {
         internal Func<IReadOnlyList<SceneObservation>> Inventory;
         internal Func<SceneObservation, ObjectMarkingGroupPiece> GroupPlacementPiece;
         object groupPlacementSnapshot;
-        readonly Dictionary<SceneObservation, ObjectMarkingGroupPiece> groupPlacementPieces = new Dictionary<SceneObservation, ObjectMarkingGroupPiece>();
+        // Props in the group load their models only near the camera, so a piece is read again when that count changes.
+        sealed class KeptGroupPiece { internal ObjectMarkingGroupPiece Piece; internal PropInstance[] Props; internal int Models; }
+        readonly Dictionary<SceneObservation, KeptGroupPiece> groupPlacementPieces = new Dictionary<SceneObservation, KeptGroupPiece>();
         bool TryPlacementPieceOf(SceneObservation observation, bool budgeted, out ObjectMarkingGroupPiece piece) {
             piece = null;
             if (observation == null || !GroupPlacement.Supports(observation.Identity)) return true;
@@ -390,10 +393,19 @@ namespace RailroaderScenePatcher.World {
             if (live != null) { piece = live; return true; }
             var snapshot = Inventory?.Invoke();
             if (!ReferenceEquals(snapshot, groupPlacementSnapshot)) { groupPlacementSnapshot = snapshot; groupPlacementPieces.Clear(); }
-            if (groupPlacementPieces.TryGetValue(observation, out piece)) return true;
-            if (budgeted && BudgetExhausted) return false;
-            piece = budgeted ? budget.Read(() => GroupPlacementPiece?.Invoke(observation)) : GroupPlacementPiece?.Invoke(observation);
-            groupPlacementPieces[observation] = piece;
+            if (groupPlacementPieces.TryGetValue(observation, out var kept)) {
+                piece = kept.Piece;
+                if (kept.Models == GroupPlacement.LoadedModels(kept.Props)) return true;
+            }
+            // A stale piece stays shown until the budget allows the new read.
+            if (budgeted && BudgetExhausted) return kept != null;
+            KeptGroupPiece Read() {
+                var props = kept?.Props ?? GroupPlacement.Props(observation.Handle as GameObject);
+                return new KeptGroupPiece { Piece = GroupPlacementPiece?.Invoke(observation), Props = props, Models = GroupPlacement.LoadedModels(props) };
+            }
+            var read = budgeted ? budget.Read(Read) : Read();
+            groupPlacementPieces[observation] = read;
+            piece = read.Piece;
             return true;
         }
         // Stands = group root candidate index (-1 if none); ChoiceRoot = complex observation index (may differ from Stands).

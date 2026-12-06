@@ -34,6 +34,7 @@ namespace RailroaderScenePatcher.Railroader {
             && MemberCheck.Field<BulkIndustryStorageSynchronizer>("industryComponentId", typeof(string))
             && MemberCheck.Field<BulkIndustryStorageSynchronizer>("loadId", typeof(string));
         static readonly bool hasPhotoMarker = MemberCheck.Field<BuilderPhotoController>("marker", typeof(TrackMarker));
+        static readonly bool hasPropModel = MemberCheck.Field<PropInstance>("_model", typeof(GameObject));
 
         static readonly Tuple<Type, FieldInfo>[] drivenFields = SceneObjectRules.DrivenFields
             .Select(d => { var type = ResolveComponentType(d.Component); return Tuple.Create(type, type?.GetField(d.Field, Flags)); })
@@ -108,6 +109,19 @@ namespace RailroaderScenePatcher.Railroader {
 
         [MethodImpl(MethodImplOptions.NoInlining)] internal static GameObject PropModel(PropInstance prop) => prop._model;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static PropDefinition PropDefinition(PropInstance prop) => prop._definition;
+        // A PropInstance instantiates its model as a DontSave child, and only while the camera is near (PropInstance.SetLoaded).
+        // Its other DontSave children, such as hydrated map masks, are not the model. False when the game lacks PropInstance._model.
+        internal static bool IsPropModel(Transform t) {
+            if (!hasPropModel || t == null || t.parent == null) return false;
+            var prop = t.parent.GetComponent<PropInstance>();
+            return prop != null && PropModel(prop) == t.gameObject;
+        }
+        internal static int LoadedPropModels(IReadOnlyList<PropInstance> props) {
+            if (!hasPropModel || props == null) return 0;
+            var loaded = 0;
+            foreach (var prop in props) if (prop != null && PropModel(prop) != null) loaded++;
+            return loaded;
+        }
 
         internal static TrackMarker PhotoRigMarker(BuilderPhotoController rig) => rig != null && hasPhotoMarker ? ReadPhotoRigMarker(rig) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static TrackMarker ReadPhotoRigMarker(BuilderPhotoController rig) => rig.marker;

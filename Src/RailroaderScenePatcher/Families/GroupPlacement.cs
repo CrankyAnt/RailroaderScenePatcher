@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using Helpers;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
@@ -45,7 +46,7 @@ namespace RailroaderScenePatcher.Families {
             var frame = root.transform;
             var staying = ordinary ? null : new HashSet<GameObject>(StayingTrackObjects(root, crossing));
             bool Moves(Transform part) {
-                if (NativeSceneObjects.Transient(part, frame) || NativeSceneObjects.SeparateFrom(frame, part)) return false;
+                if (Transient(part, frame) || NativeSceneObjects.SeparateFrom(frame, part)) return false;
                 for (var t = part; t != null && t != frame; t = t.parent)
                     if (staying?.Contains(t.gameObject) == true || trackPlaced.Contains(t.gameObject) ||
                         t.GetComponent<TrackCurveMeshBuilder>() != null || t.GetComponent<TrackSpan>() != null) return false;
@@ -77,6 +78,17 @@ namespace RailroaderScenePatcher.Families {
 
             return ObjectMarkingGeometry.MovingGroupPiece(parts);
         }
+
+        // Runtime objects stay out of the frame, except the model a PropInstance loads near the camera: the player sees it as the object.
+        static bool Transient(Transform part, Transform frame) {
+            for (var t = part; t != null && t != frame; t = t.parent)
+                if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0 && !SceneryAccess.IsPropModel(t)) return true;
+            return false;
+        }
+        // A group's frame changes when one of these props loads or unloads its model; see LoadedModels.
+        internal static PropInstance[] Props(GameObject root) =>
+            root == null ? Array.Empty<PropInstance>() : root.GetComponentsInChildren<PropInstance>(true);
+        internal static int LoadedModels(IReadOnlyList<PropInstance> props) => SceneryAccess.LoadedPropModels(props);
 
         static WorldPoint[] MeshBounds(Renderer renderer, Func<Vector3, WorldPoint> local) {
             // Batched meshes share whole-batch bounds; fall back to transform position.
