@@ -12,6 +12,7 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
+using RailroaderScenePatcher.World.Overlay;
 using RailroaderScenePatcher.World;
 using TMPro;
 using UI.Builder;
@@ -41,7 +42,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         readonly DuplicateState duplicate = new DuplicateState();
         readonly PlacingPointer placingPointer = new PlacingPointer();
         readonly PlacingGhost placingGhost = new PlacingGhost();
-        readonly Dictionary<int, GUIStyle> placingLabels = new Dictionary<int, GUIStyle>();
+        PlacingMark placingMark;
         TargetIdentity placedModObject;
         SpatialCandidate crossingNodeFrame;
         OutlinerGrouping.GroupNode crossingNodeFramed;
@@ -288,37 +289,23 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.Inspector.ActiveTab = ScenePatcherUi.ObjectTab;
         }
 
-        GUIStyle PlacingLabel(int fontSize) {
-            if (!placingLabels.TryGetValue(fontSize, out var style))
-                placingLabels[fontSize] = style = new GUIStyle(GUI.skin.label) {
-                    fontSize = fontSize, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Overflow,
-                    padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0), normal = { textColor = Color.white } };
-            return style;
-        }
-        static Rect Of(double[] r) => new Rect((float)r[0], (float)r[1], (float)r[2], (float)r[3]);
         static float UiScale() { try { return Game.Settings.CanvasSettingsApplicator.EffectiveCanvasScale; } catch (Exception) { return 1f; } }
 
-        internal void DrawPlacingMark() {
-            if (!Placing || host.Presentation == null || !host.Presentation.IsOpen || Event.current.type != EventType.Repaint) return;
-            var pointer = Event.current.mousePosition;
+        // Puts the pointer mark on the canvas's PlacingMark layer for this frame; a frame without it leaves the layer hidden.
+        internal void DrawPlacingMark(OverlayCanvas canvas) {
+            if (!Placing || host.Presentation == null || !host.Presentation.IsOpen) return;
+            var mouse = Input.mousePosition;
+            var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
             if (host.Presentation.PanelBounds.Contains(pointer)) return;
+            var layer = canvas.Layer(OverlayLayerId.PlacingMark);
+            layer.Show();
+            if (placingMark?.On(canvas) != true) placingMark = new PlacingMark(canvas, layer.Root);
             if (StationMapIconRules.ShowsMapIcon(duplicate.Source) && duplicate.Ghost is double[] ghost && duplicate.Source.Handle is GameObject icon && icon != null)
-                WorldMapIcon.Draw(icon, NativeInventory.ScenePosition(new Vector3((float)ghost[0], (float)ghost[1], (float)ghost[2]), NativeInventory.MovesWithOrigin(icon.transform)), null);
-            var content = new GUIContent(DuplicateState.PointerInstruction);
-            var mark = DuplicateState.PointerMark(new double[] { pointer.x, pointer.y }, UiScale(), size => {
-                var measured = PlacingLabel(size).CalcSize(content);
-                return (measured.x, measured.y);
-            }, Screen.width, Screen.height);
-            var before = GUI.color;
-            GUI.color = new Color(1f, .82f, .2f, 1f);
-            var white = Texture2D.whiteTexture;
-            float gap = (float)mark.CrossGap, arm = (float)mark.CrossArm, thick = (float)mark.CrossThickness;
-            GUI.DrawTexture(new Rect(pointer.x - gap - arm, pointer.y - thick / 2, arm, thick), white); GUI.DrawTexture(new Rect(pointer.x + gap, pointer.y - thick / 2, arm, thick), white);
-            GUI.DrawTexture(new Rect(pointer.x - thick / 2, pointer.y - gap - arm, thick, arm), white); GUI.DrawTexture(new Rect(pointer.x - thick / 2, pointer.y + gap, thick, arm), white);
-            GUI.color = new Color(.106f, .098f, .086f, .92f);
-            GUI.DrawTexture(Of(mark.Box), white);
-            GUI.color = before;
-            GUI.Label(Of(mark.Label), content, PlacingLabel(mark.FontSize));
+                placingMark.Ghost.Show(icon, NativeInventory.ScenePosition(new Vector3((float)ghost[0], (float)ghost[1], (float)ghost[2]), NativeInventory.MovesWithOrigin(icon.transform)), null);
+            else placingMark.Ghost.Hide();
+            var text = DuplicateState.PointerInstruction;
+            var mark = DuplicateState.PointerMark(new double[] { pointer.x, pointer.y }, UiScale(), size => placingMark.Measure(text, size), Screen.width, Screen.height);
+            placingMark.Set(pointer, mark, text);
         }
     }
 }

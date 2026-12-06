@@ -64,6 +64,7 @@ namespace RailroaderScenePatcher.Session {
         TrackMarkerScene markerScene;
         InspectionInputBlocker inputBlocker;
         OverlayCanvas worldOverlay;
+        WorldMapIcon inspectedIcon;
         bool marksFailed, choiceListFailed;
         SpatialSelection selection;
         SnapController snap;
@@ -920,37 +921,51 @@ namespace RailroaderScenePatcher.Session {
 
         void OnGUI() {
             if (inMapEditor && Event.current.type == EventType.Repaint) WorldSelectionOverlay.WarmTextEngine();
-            try { Duplicate.DrawPlacingMark(); } catch (Exception e) { PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (presentation == null || !presentation.IsOpen || selection == null) return;
             try {
                 if (Event.current.type != EventType.Repaint) { selection.DrawChoiceScrollbar(); return; }
-                var mapIcon = StationMapIconRules.ShowsMapIcon(Selected) && Selected.Handle is GameObject icon && icon != null ? icon : null;
                 var crossingNodeFrame = Duplicate.CrossingNodeFrame();
-                if (mapIcon == null && selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
+                if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
                 if (worldLabelBacking == null) {
                     worldLabelBacking = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     worldLabelBacking.SetPixel(0, 0, new Color(.106f, .098f, .086f, 1)); worldLabelBacking.Apply();
                 }
-                if (mapIcon != null)
-                    WorldMapIcon.Draw(mapIcon, mapIcon.transform.position, presentation.WorldUiBounds());
                 selection.DrawChoiceList(worldLabelBacking);
                 selection.DrawChoiceScrollbar();
                 WorldMarkingDrawn(ref choiceListFailed, null);
             } catch (Exception e) { WorldMarkingDrawn(ref choiceListFailed, e); }
         }
 
-        // Fills the overlay canvas with this frame's markers, labels, frames and ribbons; the canvas hides what a frame leaves out.
+        // Fills the overlay canvas with this frame's placing mark, station icon, markers, labels, frames and ribbons; the canvas hides what a frame leaves out.
         void DrawWorldOverlay() {
-            if (!isActiveAndEnabled || presentation == null || !presentation.IsOpen || selection == null) return;
+            if (!isActiveAndEnabled || presentation == null || !presentation.IsOpen) return;
+            try { Duplicate.DrawPlacingMark(worldOverlay); }
+            catch (Exception e) {
+                worldOverlay.Layer(OverlayLayerId.PlacingMark).Hide();
+                PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true));
+            }
+            if (selection == null) return;
             try {
                 var crossingNodeFrame = Duplicate.CrossingNodeFrame();
                 if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
-                selection.Draw(Selected, presentation.WorldUiBounds(), worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                var covered = presentation.WorldUiBounds();
+                DrawInspectedIcon(covered);
+                selection.Draw(Selected, covered, worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
                 WorldMarkingDrawn(ref marksFailed, null);
             } catch (Exception e) {
+                worldOverlay.Layer(OverlayLayerId.MapIcon).Hide();
                 SpatialSelection.HideMarks(worldOverlay);
                 WorldMarkingDrawn(ref marksFailed, e);
             }
+        }
+
+        // The inspected station map icon, hidden whole while any native window or panel overlaps it.
+        void DrawInspectedIcon(IReadOnlyList<Rect> covered) {
+            if (!StationMapIconRules.ShowsMapIcon(Selected) || !(Selected.Handle is GameObject icon) || icon == null) return;
+            var layer = worldOverlay.Layer(OverlayLayerId.MapIcon);
+            layer.Show();
+            if (inspectedIcon?.On(worldOverlay) != true) inspectedIcon = new WorldMapIcon(worldOverlay, layer.Root, "Inspected icon");
+            if (!inspectedIcon.Show(icon, icon.transform.position, covered)) layer.Hide();
         }
 
         // The canvas pass and the IMGUI pass share one status; it clears once both passes draw again.
