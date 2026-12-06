@@ -331,7 +331,7 @@ namespace RailroaderScenePatcher.Families {
         // Animator-driven transforms below World roots, collected with verdicts.
         static HashSet<Transform> driven = new HashSet<Transform>();
         internal static void Invalidate() {
-            verdicts = null; hasVerdictHash = false; separateConstruction = null;
+            verdicts = null; hasVerdictHash = false; separateConstruction = null; excludedCategories.Clear(); categoryHashes.Clear();
             SceneObjectFamily.InvalidateStorage();
             SpawnPointFamily.InvalidateSetups();
             CrossingDeviceWorld.InvalidateHolders();
@@ -349,6 +349,7 @@ namespace RailroaderScenePatcher.Families {
             verdictFrame = Time.frameCount;
             var worlds = new List<GameObject>();
             ulong hash = 14695981039346656037UL;
+            categoryHashesNow.Clear();
             for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
                 if (!scene.IsValid() || !scene.isLoaded) continue;
@@ -358,6 +359,9 @@ namespace RailroaderScenePatcher.Families {
                 hash = Mix(hash, 0x9E3779B9U);
             }
             if (verdicts != null && hasVerdictHash && verdictHash == hash) return verdicts;
+            if (verdicts != null && hasVerdictHash) LogChangedCategories();
+            categoryHashes.Clear();
+            foreach (var pair in categoryHashesNow) categoryHashes[pair.Key] = pair.Value;
             var found = new Dictionary<GameObject, SceneObjectVerdict>();
             var parts = new Dictionary<GameObject, PartVerdict>();
             var crossings = new Dictionary<GameObject, bool>();
@@ -436,17 +440,51 @@ namespace RailroaderScenePatcher.Families {
                 if (current.TryGetValue(t.gameObject, out var verdict) && verdict?.Disposition == GroupDisposition.Group) return t.gameObject;
             return null;
         }
-        // Signature covers World down to top scene objects; deeper changes wait for whole discovery.
+        // Signature covers World down to top scene objects; deeper changes wait for whole discovery. It leaves out what
+        // the list never shows: objects the game doesn't save, and everything below a child of World that a rule excludes.
+        // The game builds and removes such objects (track, terrain) as the camera moves; counting them made every such
+        // change read the whole classification again.
         static ulong Mix(ulong hash, uint value) => (hash ^ value) * 1099511628211UL;
         static void Signature(Transform t, int depth, ref ulong hash) {
+            if (depth == 1) {
+                var own = 14695981039346656037UL;
+                Walk(t, 1, ref own, ExcludedCategory(t));
+                categoryHashesNow[t] = own;
+                hash = Mix(Mix(hash, (uint)own), (uint)(own >> 32));
+                return;
+            }
+            Walk(t, depth, ref hash, false);
+        }
+        static void Walk(Transform t, int depth, ref ulong hash, bool leaf) {
             hash = Mix(hash, (uint)t.GetInstanceID());
-            if (depth >= 3) return;
-            var count = t.childCount;
-            hash = Mix(hash, (uint)count);
-            for (var i = 0; i < count; i++) Signature(t.GetChild(i), depth + 1, ref hash);
+            if (leaf || depth >= 3) return;
+            var count = t.childCount; var saved = 0U;
+            for (var i = 0; i < count; i++) {
+                var child = t.GetChild(i);
+                if ((child.gameObject.hideFlags & HideFlags.DontSave) != 0) continue;
+                saved++;
+                if (depth == 0) Signature(child, 1, ref hash); else Walk(child, depth + 1, ref hash, false);
+            }
+            hash = Mix(hash, saved);
+        }
+        // Per child of World: whether a rule excludes everything below it, kept until the next whole discovery.
+        static readonly Dictionary<Transform, bool> excludedCategories = new Dictionary<Transform, bool>();
+        static bool ExcludedCategory(Transform category) {
+            if (!excludedCategories.TryGetValue(category, out var excluded))
+                excludedCategories[category] = excluded = SceneObjectRules.CategoryExclusion(new HierarchyNode(category, driven)) != null;
+            return excluded;
+        }
+        // The signature of each child of World at the last classification, and in the current frame.
+        static readonly Dictionary<Transform, ulong> categoryHashes = new Dictionary<Transform, ulong>(), categoryHashesNow = new Dictionary<Transform, ulong>();
+        static void LogChangedCategories() {
+            if (!PatcherLog.DebugEnabled) return;
+            var changed = categoryHashesNow.Where(pair => !categoryHashes.TryGetValue(pair.Key, out var before) || before != pair.Value)
+                .Select(pair => pair.Key.name).ToArray();
+            var removed = categoryHashes.Keys.Count(key => !categoryHashesNow.ContainsKey(key));
+            PatcherLog.Debug("Checking again which scene objects the outliner lists. Objects added, removed or moved below these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
         }
         internal static IEnumerable<KeyValuePair<string, string>> Report() =>
-            Verdicts().Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
+            Verdicts().Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
                 (p.Value.Disposition == GroupDisposition.Group ? "Listed as a group" : p.Value.Disposition == GroupDisposition.InspectionOnly ? "Listed for inspection only" : p.Value.Disposition == GroupDisposition.ExistingFamily ? ExistingFamilyReport(p.Key) : "No group row in the outliner. The patcher offers no group edits for this object") +
                 Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Subcategory == null ? "" : " / " + p.Value.Subcategory))))
                 .Concat(partVerdicts.Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,

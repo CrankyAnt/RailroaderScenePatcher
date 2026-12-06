@@ -160,12 +160,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return null;
         }
+        // The rule that keeps everything below a child of World out of the list, or null when its objects are candidates.
+        public static string CategoryExclusion(IHierarchyNode category) =>
+            !category.Serialized || category.Components.Any(Generators.Contains) ? RuntimeObject : ScopeExclusion(category);
         public static IReadOnlyList<SceneObjectVerdict> Classify(IHierarchyNode world) {
             if (world == null) throw new ArgumentNullException(nameof(world));
             var verdicts = new List<SceneObjectVerdict>();
             foreach (var category in world.Children) {
                 var categoryPath = world.Name + "/" + category.Name;
-                var rule = !category.Serialized || category.Components.Any(Generators.Contains) ? RuntimeObject : ScopeExclusion(category);
+                var rule = CategoryExclusion(category);
                 if (rule == null && GroupItself(category)) {
                     Candidate(category, categoryPath, verdicts);
                     continue;

@@ -37,6 +37,59 @@ namespace GameTestCamera {
         void Apply(CameraView view);
     }
 
+    // Optional on a bridge: moves the strategy camera through the game's own movement input instead of setting its view.
+    public interface ICameraDriveBridge {
+        // Asks the game to move the ground target at a horizontal velocity (game metres per second) and to hold the
+        // view's yaw, pitch and distance. Call once per frame after the game has read its own input.
+        void Drive(CameraView hold, double vx, double vz);
+        void StopDrive();
+    }
+
+    // A timed camera route: views at increasing seconds from its start. Between the points every value follows a
+    // Catmull-Rom curve through them, so the camera moves without corners; yaw takes the short way round.
+    public sealed class CameraRoute {
+        public const int MaxPoints = 2000; public const double MaxSeconds = 600;
+        readonly double[] t; readonly double[][] v;
+        public double Duration => t[t.Length - 1];
+        public int Count => t.Length;
+        // Each point is seconds, x, y, z, yaw, pitch, distance.
+        public CameraRoute(IReadOnlyList<double[]> points) {
+            if (points == null || points.Count < 2 || points.Count > MaxPoints) throw new InvalidDataException("a route needs 2 to " + MaxPoints + " points");
+            t = new double[points.Count]; v = new double[points.Count][];
+            for (int i = 0; i < points.Count; i++) {
+                var p = points[i];
+                if (p == null || p.Length != 7 || !CameraMath.Finite(p)) throw new InvalidDataException("route point " + i + " must be seconds, x, y, z, yaw, pitch, distance as finite numbers");
+                if (i == 0 ? p[0] != 0 : !(p[0] > t[i - 1])) throw new InvalidDataException("route seconds must start at 0 and increase (point " + i + ")");
+                t[i] = p[0]; v[i] = new[] { p[1], p[2], p[3], p[4], p[5], p[6] };
+                if (i > 0) { var turn = (v[i][3] - v[i - 1][3]) % 360; if (turn > 180) turn -= 360; if (turn < -180) turn += 360; v[i][3] = v[i - 1][3] + turn; }
+            }
+            if (Duration > MaxSeconds) throw new InvalidDataException("a route takes at most " + MaxSeconds.ToString(CultureInfo.InvariantCulture) + " seconds");
+        }
+        double Slope(int i, int k) {
+            int a = Math.Max(0, i - 1), b = Math.Min(t.Length - 1, i + 1);
+            return (v[b][k] - v[a][k]) / (t[b] - t[a]);
+        }
+        // The view at a time, and the ground target's horizontal velocity there in metres per second.
+        public CameraView At(double seconds, out double vx, out double vz) {
+            vx = vz = 0;
+            if (!(seconds > 0)) return View(v[0]);
+            if (seconds >= Duration) return View(v[t.Length - 1]);
+            int i = Array.BinarySearch(t, seconds); if (i < 0) i = ~i - 1;
+            double h = t[i + 1] - t[i], u = (seconds - t[i]) / h, u2 = u * u, u3 = u2 * u;
+            var value = new double[6];
+            for (int k = 0; k < 6; k++) {
+                double p0 = v[i][k], p1 = v[i + 1][k], m0 = Slope(i, k) * h, m1 = Slope(i + 1, k) * h;
+                value[k] = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1;
+                if (k == 0 || k == 2) {
+                    var rate = ((6 * u2 - 6 * u) * p0 + (3 * u2 - 4 * u + 1) * m0 + (-6 * u2 + 6 * u) * p1 + (3 * u2 - 2 * u) * m1) / h;
+                    if (k == 0) vx = rate; else vz = rate;
+                }
+            }
+            return View(value);
+        }
+        static CameraView View(double[] p) => new CameraView(p[0], p[1], p[2], CameraMath.NormalizeYaw(p[3]), p[4], p[5]);
+    }
+
     public static class CameraMath {
         // StrategyCameraController clamps these every physics step (Mathf.Clamp in UpdateCameraPosition).
         public const double MinDistance = 1, MaxDistance = 500, MinPitch = -30, MaxPitch = 90;
@@ -146,6 +199,14 @@ namespace GameTestCamera {
             foreach (var n in notes) if (!adjusted.Contains(n)) adjusted.Add(n);
             bridge.Apply(applied);
         }
+        public bool CanDrive => bridge is ICameraDriveBridge;
+        // Moves the camera through the game's own movement input (used per frame by an input-driven route).
+        public void Drive(CameraView hold, double vx, double vz, ICollection<string> adjusted) {
+            var notes = new List<string>(); var held = CameraMath.Normalize(hold, notes);
+            foreach (var n in notes) if (!adjusted.Contains(n)) adjusted.Add(n);
+            ((ICameraDriveBridge)bridge).Drive(held, vx, vz);
+        }
+        public void StopDrive() => (bridge as ICameraDriveBridge)?.StopDrive();
         public JObject Get() => Describe("get", bridge.Read(), null, null, null);
         public JObject Set(CameraView target) => Apply("set", target);
         public JObject Rotate(double degrees) => Apply("rotate", CameraMath.Rotate(bridge.Read().Strategy, degrees));
@@ -202,7 +263,75 @@ namespace GameTestCamera {
             ["zoom"] = new[] { "factor" },
             ["move"] = new[] { "distance" },
             ["path"] = new[] { "rotateDegrees", "rotateSteps", "stepSeconds", "zoomFactor", "zoomSteps" },
+            ["route"] = new[] { "drive", "points" },
         };
+        // A running camera route: the camera follows the route's own clock, one step per frame. Drive "set" sets the
+        // view of each frame; drive "input" hands the game's own camera movement the route's velocity plus a pull
+        // towards the route, as holding the movement keys does. The camera stays at the route's end.
+        sealed class RouteRun {
+            public string Id, Drive; public JObject Request; public CameraRoute Route; public CameraView Start;
+            public DateTime T0; public int Frames; public double MaxErrorMeters, SumErrorMeters;
+            public readonly JArray Track = new JArray(); public readonly List<string> Adjusted = new List<string>();
+        }
+        // Per second, the share of the camera's distance from the route that an input-driven route adds to its velocity.
+        const double RoutePull = 2;
+        RouteRun route;
+        // Call once per frame from Update (a set-driven route) and once from LateUpdate (an input-driven route, after
+        // the game has read its own movement input for the frame).
+        public void LateTick(int frame) { if (route != null && route.Drive == "input") StepRoute(frame); }
+        void StepRoute(int frame) {
+            var r = route;
+            try {
+                var elapsed = (clock() - r.T0).TotalSeconds;
+                var planned = r.Route.At(elapsed, out var vx, out var vz);
+                var actual = commands.Read().Strategy;
+                if (r.Drive == "input") {
+                    if (elapsed >= r.Route.Duration) { commands.StopDrive(); FinishRoute("ok", null); return; }
+                    commands.Drive(planned, vx + RoutePull * (planned.X - actual.X), vz + RoutePull * (planned.Z - actual.Z), r.Adjusted);
+                } else {
+                    commands.ApplyNormalized(planned, r.Adjusted);
+                    actual = commands.Read().Strategy;
+                }
+                var error = Math.Sqrt((planned.X - actual.X) * (planned.X - actual.X) + (planned.Z - actual.Z) * (planned.Z - actual.Z));
+                r.MaxErrorMeters = Math.Max(r.MaxErrorMeters, error); r.SumErrorMeters += error; r.Frames++;
+                r.Track.Add(new JArray(Math.Round(elapsed * 1000, 1), frame, Math.Round(error, 2)));
+                if (r.Drive != "input" && elapsed >= r.Route.Duration) FinishRoute("ok", null);
+            } catch (Exception e) { Abort("route step failed: " + e.Message); }
+        }
+        void FinishRoute(string status, string error) {
+            var r = route; route = null;
+            try { commands.StopDrive(); } catch (Exception) { }
+            var end = clock();
+            var result = new JObject {
+                ["schemaVersion"] = 1, ["status"] = status, ["id"] = r.Id, ["action"] = "route", ["drive"] = r.Drive, ["request"] = r.Request,
+                ["startUtc"] = r.T0.ToString("o", CultureInfo.InvariantCulture), ["endUtc"] = end.ToString("o", CultureInfo.InvariantCulture),
+                ["plannedSeconds"] = r.Route.Duration, ["durationSeconds"] = Math.Round((end - r.T0).TotalSeconds, 4), ["points"] = r.Route.Count, ["frames"] = r.Frames,
+                ["maxErrorMeters"] = Math.Round(r.MaxErrorMeters, 2), ["meanErrorMeters"] = r.Frames == 0 ? 0 : Math.Round(r.SumErrorMeters / r.Frames, 2),
+                ["startView"] = r.Start.ToJson(), ["endPlanned"] = r.Route.At(r.Route.Duration, out _, out _).ToJson(), ["adjusted"] = new JArray(r.Adjusted), ["track"] = r.Track,
+                ["utc"] = end.ToString("o", CultureInfo.InvariantCulture),
+            };
+            if (error != null) result["error"] = error;
+            try { var read = commands.Read(); result["camera"] = read.Active; result["view"] = read.Strategy.ToJson(); result["line"] = CameraMath.Line(read.Strategy); }
+            catch (Exception e) { result["camera"] = null; result["readError"] = e.Message; }
+            try { Write(r.Id, result); } catch (Exception w) { log("could not write route result " + r.Id + ": " + w.Message); }
+            log("route " + r.Id + " " + status + "; drive " + r.Drive + ", " + r.Frames + " frames, max " + Math.Round(r.MaxErrorMeters, 1) + " m from the route" + (error == null ? "" : "; " + error));
+        }
+        void StartRoute(string id, JObject q) {
+            var drive = Text(q, "drive");
+            if (drive != "set" && drive != "input") throw new InvalidDataException("drive must be set or input");
+            if (drive == "input" && !commands.CanDrive) throw new InvalidOperationException("this camera cannot be driven through the game's movement input");
+            if (!(q["points"] is JArray rows)) throw new InvalidDataException("points must be an array of [seconds, x, y, z, yaw, pitch, distance]");
+            var points = new List<double[]>();
+            foreach (var row in rows) {
+                if (!(row is JArray values) || values.Any(n => n.Type != JTokenType.Float && n.Type != JTokenType.Integer)) throw new InvalidDataException("every route point must be an array of numbers");
+                points.Add(values.Select(n => (double)n).ToArray());
+            }
+            var run = new RouteRun { Id = id, Drive = drive, Request = (JObject)q.DeepClone(), Route = new CameraRoute(points) };
+            run.Start = run.Route.At(0, out _, out _);
+            commands.ApplyNormalized(run.Start, run.Adjusted);
+            run.T0 = clock(); route = run;
+            log("route " + id + " started: drive " + drive + ", " + run.Route.Count + " points over " + run.Route.Duration.ToString("0.###", CultureInfo.InvariantCulture) + " s from " + CameraMath.Line(run.Start));
+        }
         // A running camera path: steps applied on a fixed schedule by Tick, one per stepSeconds.
         sealed class PathRun {
             public string Id; public JObject Request; public CameraView Start; public List<CameraView> Steps; public double StepSeconds;
@@ -210,10 +339,11 @@ namespace GameTestCamera {
             public readonly JArray Schedule = new JArray(); public readonly List<string> Adjusted = new List<string>();
         }
         PathRun path;
-        public bool PathRunning => path != null;
+        public bool PathRunning => path != null || route != null;
         // Applies the latest due step of a running path (earlier due steps in the same frame count as skipped);
         // after the last step it restores the start view and writes the result. Call once per frame.
         public void Tick(int frame) {
+            if (route != null && route.Drive != "input") StepRoute(frame);
             var p = path; if (p == null) return;
             try {
                 var now = clock(); var elapsed = (now - p.T0).TotalSeconds;
@@ -231,7 +361,7 @@ namespace GameTestCamera {
             } catch (Exception e) { Abort("path step failed: " + e.Message); }
         }
         // Ends a running path early (world unload, failure); its result has status incomplete.
-        public void Abort(string reason) { if (path != null) FinishPath("incomplete", reason); }
+        public void Abort(string reason) { if (path != null) FinishPath("incomplete", reason); if (route != null) FinishRoute("incomplete", reason); }
         void FinishPath(string status, string error) {
             var p = path; path = null;
             var end = clock();
@@ -296,7 +426,9 @@ namespace GameTestCamera {
                 if (q["issuedUtc"].Type != JTokenType.String || !DateTime.TryParseExact((string)q["issuedUtc"], "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issued)) throw new InvalidDataException("issuedUtc must be an ISO 8601 UTC time ending in Z");
                 if (Math.Abs((clock() - issued).TotalSeconds) > MaxAgeSeconds) throw new InvalidDataException("stale request (issued " + (string)q["issuedUtc"] + ")");
                 if (path != null) throw new InvalidOperationException("busy: camera path " + path.Id + " is running");
+                if (route != null) throw new InvalidOperationException("busy: camera route " + route.Id + " is running");
                 if (action == "path") { StartPath(id, q); return; }
+                if (action == "route") { StartRoute(id, q); return; }
                 var result = Execute(action, q);
                 result["schemaVersion"] = 1; result["status"] = "ok"; result["id"] = id; result["utc"] = clock().ToString("o", CultureInfo.InvariantCulture);
                 Write(id, result);

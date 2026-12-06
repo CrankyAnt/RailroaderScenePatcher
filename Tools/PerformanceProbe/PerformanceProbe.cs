@@ -4,8 +4,10 @@
 // The probe hashes loaded assemblies at runtime and records their identity in initialChallenge and finalChallenge
 // as kind "probe-runtime-identity".
 // ProbeHarmony handles patching. If Harmony or a required target is missing, the probe logs the error and disables itself.
-// A window records each frame as [ticks, frame, ticks since the previous frame, gen-0 collections since the previous frame],
-// and a timed window gives each method the frame of its longest call (maxFrame).
+// A window records each frame as [ticks, frame, ticks since the previous frame, gen-0 collections since the previous frame,
+// ticks in outermost timed product calls since the previous frame, ticks in outermost timed Unity UI rebuilds since the
+// previous frame]; the last two are zero in a frames window. A timed window gives each method the frame of its longest
+// call (maxFrame).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -241,8 +243,15 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","BeginSave","0","","optional"},
         new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","Desired","3","","optional"},
         new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","Plan","3","","optional"},
+        // Unity UI layout and graphic rebuilds of every canvas, the game's included (sixth field "ui"): counted per frame
+        // apart from the product's own calls. A patch refusal skips this target and leaves the window complete.
+        new[]{"UnityEngine.UI.CanvasUpdateRegistry","PerformUpdate","0","","optional","ui"},
     };
     static bool Optional(string[] t) { return t.Length > 4 && t[4] == "optional"; }
+    static bool UiBucket(string[] t) { return t.Length > 5 && t[5] == "ui"; }
+    // Outermost timed calls per frame: depth counts nested patched calls on a thread, so only the outermost adds its time.
+    [ThreadStatic] static int depth;
+    readonly HashSet<MethodBase> uiMethods=new HashSet<MethodBase>(); long frameProduct, frameUi;
     readonly List<string> missingOptional=new List<string>();
     // Assemblies hashed into runtimeBindings besides this probe. Tests replace the list; the game build never does.
     internal static string[] IdentityAssemblies = { "Railroader", "RailroaderScenePatcher", "RailroaderScenePatcher.Core" };
@@ -337,7 +346,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         try {
             long now=Stopwatch.GetTimestamp();
             if(state=="recording") {
-                if(frames.Count<FrameLimit) { long gc=GC.CollectionCount(0); frames.Add(new[]{now,(long)Time.frameCount,previous==0?0:now-previous,previous==0?0:gc-previousGc}); previousGc=gc; } else droppedFrames++;
+                long product, ui; lock(Gate) { product=frameProduct; ui=frameUi; frameProduct=frameUi=0; }
+                if(frames.Count<FrameLimit) { long gc=GC.CollectionCount(0); frames.Add(new[]{now,(long)Time.frameCount,previous==0?0:now-previous,previous==0?0:gc-previousGc,previous==0?0:product,previous==0?0:ui}); previousGc=gc; } else droppedFrames++;
                 previous=now;
                 if(now>=deadline) { StopPatches(); if(!loaded) throw new InvalidOperationException("world absent at window end"); VerifyProduct(); Finish("complete",Identity()); }
                 return;
@@ -388,20 +398,21 @@ public sealed class PerformanceObserver : MonoBehaviour {
     }
     void InstallPatches() {
         if(resolvedTargets.Count!=Targets.Length) throw new InvalidOperationException("patch targets were not resolved");
-        harmony=ProbeHarmony.Create("crankyant.gametest.performance.probe");
+        harmony=ProbeHarmony.Create("crankyant.gametest.performance.probe"); uiMethods.Clear(); depth=0; lock(Gate) frameProduct=frameUi=0;
         try {
             for(int i=0;i<Targets.Length;i++) if(resolvedTargets[i]!=null) {
-                try { ProbeHarmony.Patch(harmony,resolvedTargets[i][0],Targets[i][3]=="iterator"); }
+                try { ProbeHarmony.Patch(harmony,resolvedTargets[i][0],Targets[i][3]=="iterator"); if(UiBucket(Targets[i])) uiMethods.Add(resolvedTargets[i][0]); }
+                catch(Exception e) when(UiBucket(Targets[i])) { errors.Add("Patch skipped for " + Targets[i][0] + "." + Targets[i][1] + ": " + e.Message); }
                 catch(Exception e) { throw new InvalidOperationException("Patch failed for " + Targets[i][0] + "." + Targets[i][1] + "/" + Targets[i][2] + ": " + e.Message, e); }
             }
             lock(Gate) active=this;
         } catch { StopPatches(); throw; }
     }
     void StopPatches() { lock(Gate) active=null; var current=harmony; harmony=null; if(current!=null) { try { ProbeHarmony.UnpatchAll(current); } catch(Exception e) { unpatchFailed=true; errors.Add("Unpatch failed: " + e); } } }
-    public static void Prefix(out long __state) { __state=Stopwatch.GetTimestamp(); }
+    public static void Prefix(out long __state) { depth++; __state=Stopwatch.GetTimestamp(); }
     public static Exception Finalizer(Exception __exception, MethodBase __originalMethod, long __state) { Record(__originalMethod,__state,null,__exception); return __exception; }
     public static Exception IteratorFinalizer(Exception __exception, MethodBase __originalMethod, long __state, bool __result) { Record(__originalMethod,__state,__result,__exception); return __exception; }
-    static void Record(MethodBase m,long started,bool? result,Exception error) { PerformanceObserver p=null; try { long end=Stopwatch.GetTimestamp(); lock(Gate) { p=active; if(p==null) return; long duration=end-started; if(!p.totals.TryGetValue(m,out var t)) p.totals[m]=t=new Totals(); t.count++; t.total+=duration; if(duration>t.max) { t.max=duration; t.maxFrame=Time.frameCount; } if(error!=null) t.threw++; if(p.calls.Count>=CallLimit) { p.omittedCalls++; return; } p.calls.Add(new Call{method=m.DeclaringType.FullName+"."+m.Name,start=started,duration=end-started,frame=Time.frameCount,thread=System.Threading.Thread.CurrentThread.ManagedThreadId,result=result,error=error==null?null:error.ToString()}); } } catch(Exception) { if(p!=null) System.Threading.Interlocked.Increment(ref p.captureErrors); } }
+    static void Record(MethodBase m,long started,bool? result,Exception error) { PerformanceObserver p=null; try { long end=Stopwatch.GetTimestamp(); bool outer=--depth<=0; if(depth<0) depth=0; lock(Gate) { p=active; if(p==null) return; long duration=end-started; if(outer) { if(p.uiMethods.Contains(m)) p.frameUi+=duration; else p.frameProduct+=duration; } if(!p.totals.TryGetValue(m,out var t)) p.totals[m]=t=new Totals(); t.count++; t.total+=duration; if(duration>t.max) { t.max=duration; t.maxFrame=Time.frameCount; } if(error!=null) t.threw++; if(p.calls.Count>=CallLimit) { p.omittedCalls++; return; } p.calls.Add(new Call{method=m.DeclaringType.FullName+"."+m.Name,start=started,duration=end-started,frame=Time.frameCount,thread=System.Threading.Thread.CurrentThread.ManagedThreadId,result=result,error=error==null?null:error.ToString()}); } } catch(Exception) { if(p!=null) System.Threading.Interlocked.Increment(ref p.captureErrors); } }
     void Abort(string error) { StopPatches(); if(request!=null) { errors.Add(error); try { Finish("incomplete",null); } catch(Exception e) { UnityEngine.Debug.LogError(e); request=null; state="idle"; } } else { UnityEngine.Debug.LogError(Tag + error); if(state!="disabled") state="idle"; } }
     void Finish(string status,JObject final) {
         lastEndUtc=DateTimeOffset.UtcNow;
