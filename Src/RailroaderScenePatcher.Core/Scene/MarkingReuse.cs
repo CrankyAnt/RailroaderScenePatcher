@@ -37,22 +37,29 @@ namespace RailroaderScenePatcher.Core.Scene {
         public void Forget() { kept = false; }
     }
 
-    // Triggers frame diagnostics once per stationary camera rest and candidate set, keeping them off moving frames.
+    // Triggers frame diagnostics once per stationary camera rest and focus set, keeping them off moving frames.
+    // The focus set matches item by item by reference, so a caller may refill the same list each frame.
     public sealed class ObservationPace {
         double[] last = Array.Empty<double>();
         double[] observed;
-        object observedSet;
-        public bool Due(IReadOnlyList<double> view, object set) {
+        object[] observedSet = Array.Empty<object>();
+        public bool Due(IReadOnlyList<double> view, IReadOnlyList<object> set) {
             var still = Same(last, view);
             if (!still) {
                 if (last.Length != view.Count) last = new double[view.Count];
                 for (var i = 0; i < last.Length; i++) last[i] = view[i];
                 return false;
             }
-            if (observed != null && ReferenceEquals(set, observedSet) && Same(observed, view)) return false;
+            if (observed != null && SameSet(set) && Same(observed, view)) return false;
             observed = new double[view.Count];
             for (var i = 0; i < observed.Length; i++) observed[i] = view[i];
-            observedSet = set;
+            observedSet = new object[set?.Count ?? 0];
+            for (var i = 0; i < observedSet.Length; i++) observedSet[i] = set[i];
+            return true;
+        }
+        bool SameSet(IReadOnlyList<object> set) {
+            if ((set?.Count ?? 0) != observedSet.Length) return false;
+            for (var i = 0; i < observedSet.Length; i++) if (!ReferenceEquals(set[i], observedSet[i])) return false;
             return true;
         }
         static bool Same(double[] kept, IReadOnlyList<double> view) {

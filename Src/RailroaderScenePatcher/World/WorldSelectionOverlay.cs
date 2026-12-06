@@ -40,6 +40,8 @@ namespace RailroaderScenePatcher.World {
             internal bool Detailed;
             internal bool Listed;
             internal bool Strong;
+            // The starter's cut-front label keeps its own direction ribbon readable.
+            internal bool LabelClearsTrack;
             internal bool Contains(Vector2 pointer) =>
                 Marker.Contains(pointer) || InFrame(pointer) ||
                 (Track != null && Track.Contains(new MarkingPoint(pointer.x, pointer.y)));
@@ -695,7 +697,6 @@ namespace RailroaderScenePatcher.World {
             BeginPass(camera);
             var snapshot = Inventory?.Invoke();
             FillViewKey(camera, origin, snapshot?.Count ?? -1);
-            BeginObservation(pending, source, camera, candidates);
             try {
             var shapes = new List<Shape>();
             // Match world-click screen coordinates.
@@ -714,7 +715,7 @@ namespace RailroaderScenePatcher.World {
             if (source == null || keptSource == null || !source.Choice.Matches(keptSource.Choice)) keptSource = source;
             passInputs[0] = candidates; passInputs[1] = pending?.Candidate; passInputs[2] = keptSource; passInputs[3] = snapshot;
             Shape[] projected; Measured[] measured; GroupLayout groups;
-            if (!observing && keptShapes != null && reuse.Reuses(viewKey, passInputs, Time.frameCount)) {
+            if (keptShapes != null && reuse.Reuses(viewKey, passInputs, Time.frameCount)) {
                 projected = keptShapes; measured = keptMeasured; groups = keptGroups;
                 var own = false;
                 // Re-project animated parts each pass; group frames catch up on the next full pass.
@@ -807,7 +808,12 @@ namespace RailroaderScenePatcher.World {
                     shapes.Add(shape);
                 }
             }
-            if (trackPoint != null) AddGoldMark(shapes, Project(trackPoint, camera, origin), (trackPoint.Path == null ? "Track point: " : "Front of the car cut: ") + Short(trackPoint.Choice.Label));
+            if (trackPoint != null) {
+                var cut = trackPoint.Path != null;
+                var mark = Project(trackPoint, camera, origin);
+                if (mark != null) mark.LabelClearsTrack = cut;
+                AddGoldMark(shapes, mark, (cut ? "Front of the car cut: " : "Track point: ") + Short(trackPoint.Choice.Label));
+            }
             if (ends != null) foreach (var end in ends) AddGoldMark(shapes, Project(end, camera, origin, Double.PositiveInfinity, out _), end.Choice.Label);
             Relation(shapes, confirmed, "Confirmed choice: ", camera, origin, pointer);
             if (CommandBand.ShowsCurrentRelations(confirmed != null)) {
@@ -836,6 +842,7 @@ namespace RailroaderScenePatcher.World {
             labelViews.End();
             if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
             else DrawChoiceList(listed, zones, canvas, pointer, !overUi);
+            ObserveFocus(candidates, under, pending, source, camera, origin);
             } finally { observing = false; }
         }
 
@@ -1033,7 +1040,8 @@ namespace RailroaderScenePatcher.World {
                 } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))) {
                     ApplyMarkerFallback(shape, anchor);
                 }
-                if (observing && !(result.Distance > ObservationRange)) Observe(candidate, renderers, lods ?? LodsOf(go), decisions, skipped, result, view, Basis(go.transform));
+                if (observing && !(result.Distance > ObservationRange)) Observe(candidate, renderers, lods ?? LodsOf(go), decisions, skipped, result, view, Basis(go.transform),
+                    (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude);
             }
             if (candidate.ControlPoints != null || (candidate.Path != null && candidate.Path.Length >= 2)) {
                 var matrix = camera.projectionMatrix * camera.worldToCameraMatrix;
@@ -1118,18 +1126,40 @@ namespace RailroaderScenePatcher.World {
             kinds[renderer] = kind;
             return kind;
         }
-        // Debug frame diagnostics: logged once per resting camera and changed box signature within ObservationRange.
+        // Debug frame diagnostics cover only the objects in focus: the chosen candidate, hovered objects and list rows, and the inspected object.
+        // They run after the drawn pass, once per resting camera and focus set, and log an object again only when its box signature changes.
         // Emits camera line once per camera position before the first changed object block.
         const double ObservationRange = 1500;
         bool observing;
         string cameraLine, writtenCameraLine;
         readonly LogOnChange frameChecks = new LogOnChange();
-        void BeginObservation(PendingSelection pending, SpatialCandidate source, Camera camera, SpatialCandidate[] candidates) {
-            observing = PatcherLog.DebugEnabled && ((object)pending ?? source) != null && pace.Due(viewKey, candidates);
-            if (!observing) return;
+        readonly List<KeyValuePair<SpatialCandidate, double>> focus = new List<KeyValuePair<SpatialCandidate, double>>();
+        readonly List<object> focusHandles = new List<object>();
+        void ObserveFocus(SpatialCandidate[] candidates, IReadOnlyList<int> hovered, PendingSelection pending, SpatialCandidate source, Camera camera, Vector3 origin) {
+            if (!PatcherLog.DebugEnabled) return;
+            focus.Clear(); focusHandles.Clear();
+            for (var i = 0; i < candidates.Length; i++) {
+                var choice = candidates[i].Choice;
+                if (hovered.Contains(i) || pending != null && (ReferenceEquals(choice, pending.Candidate) || ReferenceEquals(choice, pending.Highlight)))
+                    AddFocus(candidates[i], ObjectMarkingGeometry.FrameDistance);
+            }
+            // The inspected object is drawn at any distance, so its check uses no frame distance limit.
+            if (source != null) AddFocus(source, Double.PositiveInfinity);
+            if (focus.Count == 0 || !pace.Due(viewKey, focusHandles)) return;
             cameraLine = "Frame check. Camera position: " + Vector(camera.transform.position) + ". View size: " + Number(camera.pixelRect.width) + "x" +
                 Number(camera.pixelRect.height) + " pixels. Near view limit: " + Number(camera.nearClipPlane) + " m. Far view limit: " + Number(camera.farClipPlane) +
                 " m. Maximum frame distance: " + Number(ObjectMarkingGeometry.FrameDistance) + " m.";
+            // The check projects again with fresh measurements; keep the drawn pass's state as it was.
+            bool moves = lastMoves, waits = lastWaits, incomplete = passIncomplete;
+            observing = true;
+            try { foreach (var entry in focus) Project(entry.Key, camera, origin, entry.Value, out _); }
+            finally { observing = false; lastMoves = moves; lastWaits = waits; passIncomplete = incomplete; }
+        }
+        void AddFocus(SpatialCandidate candidate, double frameDistance) {
+            var handle = candidate.Choice.Handle;
+            if (handle == null || focusHandles.Contains(handle)) return;
+            focusHandles.Add(handle);
+            focus.Add(new KeyValuePair<SpatialCandidate, double>(candidate, frameDistance));
         }
         static void Corners(IEnumerable<WorldPoint> corners, System.Text.StringBuilder text) {
             foreach (var corner in corners) text.Append(Math.Round(corner.X, 2).ToString(CultureInfo.InvariantCulture)).Append(',').Append(Math.Round(corner.Y, 2).ToString(CultureInfo.InvariantCulture))
@@ -1149,7 +1179,7 @@ namespace RailroaderScenePatcher.World {
             return text.Append(renderers.Length).ToString();
         }
         void Observe(SpatialCandidate candidate, Renderer[] renderers, Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, List<string> decisions,
-            List<string> skipped, ObjectMarkingFrame result, Rect view, WorldBasis objectAxes) {
+            List<string> skipped, ObjectMarkingFrame result, Rect view, WorldBasis objectAxes, double positionDistance) {
             // Skip whole-animated objects because their box changes continuously.
             var go = candidate.Choice.Handle as GameObject;
             if (go != null && NativeSceneObjects.MovesWhileRunning(go.transform)) return;
@@ -1159,7 +1189,10 @@ namespace RailroaderScenePatcher.World {
             if (!frameChecks.Changed(key, BoxSignature(result, renderers))) return;
             if (cameraLine != null && cameraLine != writtenCameraLine) { PatcherLog.Debug(cameraLine); writtenCameraLine = cameraLine; }
             var text = new System.Text.StringBuilder();
-            text.Append("Frame check for ").Append(candidate.Choice.Label).Append(". Distance: ").Append(Number(result.Distance)).Append(" m")
+            // Without a usable box the frame distance is NaN; give the distance to the object's position instead.
+            text.Append("Frame check for ").Append(candidate.Choice.Label).Append(Double.IsNaN(result.Distance)
+                ? ". No usable box was measured. Distance to the object's position: " + Number(positionDistance) + " m"
+                : ". Distance: " + Number(result.Distance) + " m")
                 .Append(result.Frame.HasValue ? ". Frame width and height as fractions of the view: " + Number(result.Frame.Value.Width / view.width) + "x" + Number(result.Frame.Value.Height / view.height) + "." : ". Only the marker is shown.");
             var lines = decisions.Concat(skipped).ToList();
             if (result.Box != null)
@@ -1208,9 +1241,14 @@ namespace RailroaderScenePatcher.World {
             var marker = shape.Marker;
             var size = LabelSize(shape.Text);
             var placed = labels.Select(s => ToScreenRect(s.Label)).ToArray();
-            var blocked = panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker))).ToArray();
+            var blocked = panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker)))
+                .Concat(shape.LabelClearsTrack && shape.Track != null ? WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, WholeScreen()).Select(TriangleBounds) : Enumerable.Empty<ScreenRect>()).ToArray();
             return ToUnityRect(ObjectMarkingGeometry.LabelUnder(ToScreenRect(marker), size.x, size.y, ScreenRect.FromEdges(0, 0, Screen.width, Screen.height), placed, blocked));
         }
+
+        static ScreenRect TriangleBounds(ScreenTriangle t) => ScreenRect.FromEdges(
+            (float)Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)), (float)Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)),
+            (float)Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)), (float)Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)));
 
         static float LabelMaximumWidth => Mathf.Min(480, Screen.width);
         Vector2 LabelSize(string text) => OverlayLabel.Size(surface, text, LabelMaximumWidth);
