@@ -234,7 +234,8 @@ namespace RailroaderScenePatcher.Session {
                         inputBlocker?.Release(); inputBlocker = null;
                         Report("inspection-input", "Scene inspection input setup failed: " + PatcherLog.Reason(e, useBaseException: true) + ". " + PatcherLog.ReportToAuthor);
                     }
-                    try { worldOverlay = OverlayCanvas.Create(transform, DrawWorldOverlay); }
+                    // A lambda keeps DrawWorldOverlay a direct call that Harmony timing probes can patch after the delegate exists.
+                    try { worldOverlay = OverlayCanvas.Create(transform, () => DrawWorldOverlay()); }
                     catch (Exception e) {
                         Report("world-overlay", "World marking setup failed: " + PatcherLog.Reason(e, useBaseException: true) + ". " + PatcherLog.ReportToAuthor);
                     }

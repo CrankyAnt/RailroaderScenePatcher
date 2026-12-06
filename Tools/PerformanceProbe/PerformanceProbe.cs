@@ -4,6 +4,8 @@
 // The probe hashes loaded assemblies at runtime and records their identity in initialChallenge and finalChallenge
 // as kind "probe-runtime-identity".
 // ProbeHarmony handles patching. If Harmony or a required target is missing, the probe logs the error and disables itself.
+// A window records each frame as [ticks, frame, ticks since the previous frame, gen-0 collections since the previous frame],
+// and a timed window gives each method the frame of its longest call (maxFrame).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -105,6 +107,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // candidate, ground place or marker each frame (WorldSelectionOverlay.Project, GroundAt, DrawShape) are left
         // out: the timing of thousands of calls a frame would itself slow the frames it measures.
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","DrawWorldOverlay","0","","optional"},
+        // Unity calls LateUpdate directly; it holds DrawWorldOverlay plus the canvas's own end-of-frame work.
+        new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","LateUpdate","0","","optional"},
         new[]{"RailroaderScenePatcher.World.SpatialSelection","Draw","8","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Draw","16","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","ProjectAll","7","","optional"},
@@ -116,6 +120,14 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawTracks","4","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Observe","8","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Lods","1","","optional"},
+        // ProjectAll sub-steps outside Measure: group pieces, colliders for helper markers and track ribbons.
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","TryPlacementPieceOf","3","","optional"},
+        new[]{"RailroaderScenePatcher.Families.GroupPlacement","Read","3","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Colliders","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.HelperMarkers","Mark","7","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry","ProjectCurve","5","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry","ProjectPath","5","","optional"},
+        new[]{"RailroaderScenePatcher.Railroader.MapEditorAccess","TrackClickSnapRadius","0","","optional"},
         new[]{"RailroaderScenePatcher.Railroader.RendererBoxes","Own","3","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","PieceOf","4","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","GroupFrame","8","","optional"},
@@ -185,7 +197,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Rows","5","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Shape","2","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByCategory","2","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByPlace","3","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByPlace","2","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","TryPartialRefresh","0","","optional"},
         new[]{"UI.Builder.UIPanelBuilder","AddOutlineView","6","","optional"},
         // World selection start, click resolution, and Draw sub-phases.
@@ -200,7 +212,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Relation","7","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","VisibleWorld","1","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","PlaceLabel","4","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","4","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","5","","optional"},
         // Overlay canvas text and choice list, for first-use cost on a cold first open, hover and choice list.
         new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","AddText","3","","optional"},
         new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","TextSize","3","","optional"},
@@ -242,10 +254,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
     public bool ProductAbsent { get { return productAbsent; } }
     static readonly object Gate=new object(); static PerformanceObserver active;
     readonly List<long[]> frames=new List<long[]>(); readonly List<Call> calls=new List<Call>(); readonly Dictionary<MethodBase,Totals> totals=new Dictionary<MethodBase,Totals>(); int omittedCalls; readonly List<string> errors=new List<string>();
-    DateTimeOffset lastEndUtc=DateTimeOffset.MinValue, loadedUtc; string startUtc; string dir, commit, epochId, disabledReason; long epoch, start, previous, deadline, nextPoll; bool loaded, unpatchFailed, preflightDone; JObject request, initial; JArray bindings; string state="idle"; object harmony; int droppedFrames, droppedCalls, captureErrors; long frequency=Stopwatch.Frequency;
+    DateTimeOffset lastEndUtc=DateTimeOffset.MinValue, loadedUtc; string startUtc; string dir, commit, epochId, disabledReason; long epoch, start, previous, previousGc, deadline, nextPoll; bool loaded, unpatchFailed, preflightDone; JObject request, initial; JArray bindings; string state="idle"; object harmony; int droppedFrames, droppedCalls, captureErrors; long frequency=Stopwatch.Frequency;
     readonly List<MethodInfo[]> resolvedTargets=new List<MethodInfo[]>();
     sealed class Call { public string method, error; public long start, duration; public int frame, thread; public bool? result; }
-    sealed class Totals { public long count, total, max, threw; }
+    sealed class Totals { public long count, total, max, maxFrame, threw; }
     public string State { get { return state; } }
     public string DisabledReason { get { return disabledReason; } }
     public void Init(string path) {
@@ -325,7 +337,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         try {
             long now=Stopwatch.GetTimestamp();
             if(state=="recording") {
-                if(frames.Count<FrameLimit) frames.Add(new[]{now,(long)Time.frameCount,previous==0?0:now-previous}); else droppedFrames++;
+                if(frames.Count<FrameLimit) { long gc=GC.CollectionCount(0); frames.Add(new[]{now,(long)Time.frameCount,previous==0?0:now-previous,previous==0?0:gc-previousGc}); previousGc=gc; } else droppedFrames++;
                 previous=now;
                 if(now>=deadline) { StopPatches(); if(!loaded) throw new InvalidOperationException("world absent at window end"); VerifyProduct(); Finish("complete",Identity()); }
                 return;
@@ -389,11 +401,11 @@ public sealed class PerformanceObserver : MonoBehaviour {
     public static void Prefix(out long __state) { __state=Stopwatch.GetTimestamp(); }
     public static Exception Finalizer(Exception __exception, MethodBase __originalMethod, long __state) { Record(__originalMethod,__state,null,__exception); return __exception; }
     public static Exception IteratorFinalizer(Exception __exception, MethodBase __originalMethod, long __state, bool __result) { Record(__originalMethod,__state,__result,__exception); return __exception; }
-    static void Record(MethodBase m,long started,bool? result,Exception error) { PerformanceObserver p=null; try { long end=Stopwatch.GetTimestamp(); lock(Gate) { p=active; if(p==null) return; long duration=end-started; if(!p.totals.TryGetValue(m,out var t)) p.totals[m]=t=new Totals(); t.count++; t.total+=duration; if(duration>t.max) t.max=duration; if(error!=null) t.threw++; if(p.calls.Count>=CallLimit) { p.omittedCalls++; return; } p.calls.Add(new Call{method=m.DeclaringType.FullName+"."+m.Name,start=started,duration=end-started,frame=Time.frameCount,thread=System.Threading.Thread.CurrentThread.ManagedThreadId,result=result,error=error==null?null:error.ToString()}); } } catch(Exception) { if(p!=null) System.Threading.Interlocked.Increment(ref p.captureErrors); } }
+    static void Record(MethodBase m,long started,bool? result,Exception error) { PerformanceObserver p=null; try { long end=Stopwatch.GetTimestamp(); lock(Gate) { p=active; if(p==null) return; long duration=end-started; if(!p.totals.TryGetValue(m,out var t)) p.totals[m]=t=new Totals(); t.count++; t.total+=duration; if(duration>t.max) { t.max=duration; t.maxFrame=Time.frameCount; } if(error!=null) t.threw++; if(p.calls.Count>=CallLimit) { p.omittedCalls++; return; } p.calls.Add(new Call{method=m.DeclaringType.FullName+"."+m.Name,start=started,duration=end-started,frame=Time.frameCount,thread=System.Threading.Thread.CurrentThread.ManagedThreadId,result=result,error=error==null?null:error.ToString()}); } } catch(Exception) { if(p!=null) System.Threading.Interlocked.Increment(ref p.captureErrors); } }
     void Abort(string error) { StopPatches(); if(request!=null) { errors.Add(error); try { Finish("incomplete",null); } catch(Exception e) { UnityEngine.Debug.LogError(e); request=null; state="idle"; } } else { UnityEngine.Debug.LogError(Tag + error); if(state!="disabled") state="idle"; } }
     void Finish(string status,JObject final) {
         lastEndUtc=DateTimeOffset.UtcNow;
-        StopPatches(); if(droppedFrames!=0 || droppedCalls!=0 || captureErrors!=0 || unpatchFailed) status="incomplete"; var fs=new JArray(); foreach(var f in frames) fs.Add(new JArray(f)); var ms=new JArray(); foreach(var t in totals.OrderByDescending(x=>x.Value.count)) ms.Add(new JObject{["method"]=t.Key.DeclaringType.FullName+"."+t.Key.Name,["calls"]=t.Value.count,["totalTicks"]=t.Value.total,["maxTicks"]=t.Value.max,["threw"]=t.Value.threw}); var cs=new JArray(); foreach(var c in calls) cs.Add(new JObject{["method"]=c.method,["startTicks"]=c.start,["durationTicks"]=c.duration,["frame"]=c.frame,["thread"]=c.thread,["moveNextResult"]=c.result,["error"]=c.error});
+        StopPatches(); if(droppedFrames!=0 || droppedCalls!=0 || captureErrors!=0 || unpatchFailed) status="incomplete"; var fs=new JArray(); foreach(var f in frames) fs.Add(new JArray(f)); var ms=new JArray(); foreach(var t in totals.OrderByDescending(x=>x.Value.count)) ms.Add(new JObject{["method"]=t.Key.DeclaringType.FullName+"."+t.Key.Name,["calls"]=t.Value.count,["totalTicks"]=t.Value.total,["maxTicks"]=t.Value.max,["maxFrame"]=t.Value.maxFrame,["threw"]=t.Value.threw}); var cs=new JArray(); foreach(var c in calls) cs.Add(new JObject{["method"]=c.method,["startTicks"]=c.start,["durationTicks"]=c.duration,["frame"]=c.frame,["thread"]=c.thread,["moveNextResult"]=c.result,["error"]=c.error});
         var result=new JObject{["schemaVersion"]=1,["status"]=status,["request"]=request.DeepClone(),["utc"]=DateTime.UtcNow.ToString("o"),["processId"]=Process.GetCurrentProcess().Id,["observerEpoch"]=epoch,["observerLoadId"]=epochId,["frequency"]=frequency,["startTicks"]=start,["startUtc"]=startUtc,["frames"]=fs,["calls"]=cs,["methods"]=ms,["omittedCallRecords"]=omittedCalls,["droppedFrames"]=droppedFrames,["droppedCalls"]=droppedCalls,["captureErrors"]=captureErrors,["initialChallenge"]=initial,["finalChallenge"]=final,["errors"]=new JArray(errors)};
         WriteNew(ResultPath((string)request["id"]),result); request=null; state="idle";
     }
