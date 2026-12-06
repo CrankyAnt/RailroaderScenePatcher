@@ -108,13 +108,19 @@ namespace RailroaderScenePatcher {
         }
 
         public void OnWorldUnload() {
-            CrossingMastBells.Suspend();
-            DeferredRestores.HandBack();
-            NativeRepairHooks.Reset();
-            world?.State?.EndAttempt();
-            world?.EndAttempt();
-            LoadAttempt.End();
-            ReleaseReporter();
+            try {
+                CrossingMastBells.Suspend();
+                DeferredRestores.HandBack();
+                NativeRepairHooks.Reset();
+                world?.State?.EndAttempt();
+                world?.EndAttempt();
+                LoadAttempt.End();
+                ReleaseReporter();
+            } finally {
+                // Last, so nothing above refills the caches from the unloading world.
+                NativeSceneObjects.WorldUnloaded();
+                Families.Crossings.CrossingDetectionTrack.Invalidate();
+            }
         }
 
         public void OnModUnload() {

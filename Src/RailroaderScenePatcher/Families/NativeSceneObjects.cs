@@ -336,6 +336,13 @@ namespace RailroaderScenePatcher.Families {
             SpawnPointFamily.InvalidateSetups();
             CrossingDeviceWorld.InvalidateHolders();
         }
+        // Forget every cache read from the unloading world, including the ones only discovery refreshes, so the next world reads its own objects.
+        internal static void WorldUnloaded() {
+            Invalidate();
+            photoMarkers = null;
+            starters = new StarterSetups(null);
+            starterHolders = new HashSet<Transform>();
+        }
         internal static IReadOnlyDictionary<GameObject, SceneObjectVerdict> Verdicts() {
             // Per-frame verdict cache.
             if (verdicts != null && verdictFrame == Time.frameCount) return verdicts;
