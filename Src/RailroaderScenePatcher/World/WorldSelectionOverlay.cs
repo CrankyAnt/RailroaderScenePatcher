@@ -46,13 +46,9 @@ namespace RailroaderScenePatcher.World {
         }
         readonly List<Shape> labels = new List<Shape>();
         IReadOnlyList<Rect> covered = Array.Empty<Rect>();
-        GUIStyle textStyle, choiceStyle;
         const string WarmAscii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
         static bool textEngineWarmed;
         static Font cachedNativeFont;
-        string ellipsis = "…";
-        readonly GUIContent measureContent = new GUIContent();
-        readonly Dictionary<(string, float), string> fittedChoiceLabels = new Dictionary<(string, float), string>();
         float trackRadius;
         // Cached per renderer because its components, shadow mode, and LOD never change at runtime.
         readonly Dictionary<Renderer, ObjectMarkingBoxKind> kinds = new Dictionary<Renderer, ObjectMarkingBoxKind>();
@@ -319,7 +315,6 @@ namespace RailroaderScenePatcher.World {
         internal void ClearInteraction() {
             inspectedMark = null;
             labels.Clear();
-            listedRows = null;
             ResetChoiceList();
         }
 
@@ -353,25 +348,20 @@ namespace RailroaderScenePatcher.World {
             return result.Objects.Select(i => candidates[i].Choice).ToArray();
         }
         Vector2 lastPick;
-        float choiceScroll, choiceMaxScroll, choiceRowHeight;
-        Rect choiceScrollbar;
+        // The rows shown in the choice list, each with the part of the screen that takes its clicks in Label.
         readonly List<Shape> choiceRows = new List<Shape>();
-        internal Rect ChoiceBounds { get; private set; }
+        OverlayChoiceList choiceList;
+        OverlayCanvas choiceListOn;
+        internal Rect ChoiceBounds => choiceRows.Count == 0 || choiceList == null ? default : choiceList.Bounds;
         internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; ResetChoiceList(); }
         void ResetChoiceList() {
-            choiceScroll = choiceMaxScroll = 0;
-            ChoiceBounds = choiceScrollbar = default;
             choiceRows.Clear();
+            choiceList?.Reset();
         }
         Shape ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Label.Contains(pointer));
         internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
-        internal void ScrollChoiceList(float wheel) =>
-            choiceScroll = CommandBand.WheelOffset(choiceScroll, wheel, choiceRowHeight * 3,
-                choiceMaxScroll + ChoiceBounds.height, ChoiceBounds.height);
-        internal void DrawChoiceScrollbar() {
-            if (choiceMaxScroll > 0)
-                choiceScroll = GUI.VerticalScrollbar(choiceScrollbar, choiceScroll, ChoiceBounds.height, 0, choiceMaxScroll + ChoiceBounds.height);
-        }
+        internal void PressChoiceChrome(Vector2 pointer) => choiceList?.Press(pointer);
+        internal void ScrollChoiceList(float wheel) => choiceList?.Scroll(wheel);
         // Hit-test candidates and grouped complexes using the same screen shapes as Repaint.
         WorldPickResult Resolve(SpatialCandidate[] candidates, Shape[] shapes, GroupLayout groups, Camera camera, Vector3 origin, Vector2 pointer) {
             PickTarget Target(Shape shape, bool marked) => shape == null ? new PickTarget(0, 0, false, false)
@@ -847,47 +837,18 @@ namespace RailroaderScenePatcher.World {
             labelViews.Begin();
             foreach (var label in labels) labelViews.Next().Set(label.Label, label.Color, label.Text);
             labelViews.End();
-            // The choice list still paints in IMGUI, over the canvas and inside the world left visible by native UI.
-            if (listed.Length == 0 || zones.Count == 0) { listedRows = null; ResetChoiceList(); }
-            else { listedRows = listed; listedZones = zones; listedFrame = Time.frameCount; }
+            if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
+            else DrawChoiceList(listed, zones, canvas, pointer, !overUi);
             } finally { observing = false; }
         }
 
         OverlayCanvas surface, labelViewsOn;
         OverlayPool<OverlayLabel> labelViews;
-        Shape[] listedRows;
-        List<Rect> listedZones;
-        int listedFrame = -1;
         internal static void Hide(OverlayCanvas canvas) {
-            foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.Markers, OverlayLayerId.Labels }) canvas.Layer(id).Hide();
+            foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.Markers, OverlayLayerId.Labels, OverlayLayerId.ChoiceList }) canvas.Layer(id).Hide();
         }
 
-        // Paints the choice list that Draw laid out this frame. Call during IMGUI Repaint.
-        internal void DrawChoiceList(Texture2D backing) {
-            if (listedRows == null || listedFrame != Time.frameCount) return;
-            if (textStyle == null) {
-                // Unconstrained style avoids skin single-line height/offset clamps on wrapped labels.
-                textStyle = new GUIStyle {
-                    font = CachedNativeFont() ?? GUI.skin.label.font,
-                    fontSize = 16, wordWrap = true, richText = false,
-                    fixedWidth = 0, fixedHeight = 0, contentOffset = Vector2.zero,
-                    clipping = TextClipping.Clip,
-                    padding = new RectOffset(8, 8, 5, 5), alignment = TextAnchor.UpperLeft
-                };
-                textStyle.normal.textColor = new Color(.8156863f, .7950737f, .746353f, 1f);
-                choiceStyle = new GUIStyle(textStyle) { wordWrap = false };
-                ellipsis = textStyle.font != null && !textStyle.font.HasCharacter('…') ? "..." : "…";
-            }
-            var mouse = Input.mousePosition;
-            var oldColor = GUI.color;
-            var oldContent = GUI.contentColor;
-            try {
-                GUI.contentColor = Color.white;
-                DrawChoiceList(listedRows, listedZones, new Vector2(mouse.x, Screen.height - mouse.y), backing);
-            } finally { GUI.color = oldColor; GUI.contentColor = oldContent; }
-        }
-
-        // One-time IMGUI TextCore initialization on Map Editor entry so the first choice list never stalls.
+        // One-time IMGUI TextCore initialization on Map Editor entry so the first IMGUI text never stalls.
         internal static void WarmTextEngine() {
             if (textEngineWarmed) return;
             textEngineWarmed = true;
@@ -910,97 +871,20 @@ namespace RailroaderScenePatcher.World {
             mark.Color = Gold; mark.Detailed = true; mark.Text = text;
             shapes.Add(mark);
         }
-        static void DrawStripedLabel(Rect rect, Texture2D backing, Color stripe, string text, GUIStyle style) {
-            if (backing != null) { GUI.color = Color.white; GUI.DrawTexture(rect, backing); }
-            GUI.color = stripe;
-            GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(rect, text, style);
-        }
-
-        void DrawChoiceList(Shape[] rows, List<Rect> zones, Vector2 pointer, Texture2D backing) {
-            if (choiceRowHeight <= 0) choiceRowHeight = Mathf.Ceil(choiceStyle.CalcSize(new GUIContent("Ag")).y);
-            var widths = new float[rows.Length];
-            var maxWidth = 0f;
-            for (var i = 0; i < rows.Length; i++) {
-                measureContent.text = rows[i].Text;
-                var w = choiceStyle.CalcSize(measureContent).x;
-                widths[i] = w;
-                if (w > maxWidth) maxWidth = w;
-            }
-            var width = Mathf.Min(LabelMaximumWidth, Mathf.Ceil(maxWidth));
-            var heights = Enumerable.Repeat((double)choiceRowHeight, rows.Length).ToArray();
-            var area = WorldPick.ChoiceListArea(lastPick.x, lastPick.y, width, heights, zones.Select(ToScreenRect));
-            var rowWidth = Mathf.Min(width, (float)area.Width);
-            var layout = WorldPick.ListBeside(lastPick.x, lastPick.y, rowWidth, heights, area, choiceScroll);
-            var scrollbarWidth = 0f;
-            if (layout.MaxScroll > 0) {
-                scrollbarWidth = Mathf.Min(Mathf.Max(16, GUI.skin.verticalScrollbar.fixedWidth), rowWidth * .5f);
-                var outerWidth = Mathf.Min(rowWidth + scrollbarWidth, (float)area.Width);
-                rowWidth = outerWidth - scrollbarWidth;
-                layout = WorldPick.ListBeside(lastPick.x, lastPick.y, outerWidth, heights, area, choiceScroll);
-            }
-            ChoiceBounds = ToUnityRect(layout.Viewport);
-            choiceMaxScroll = (float)layout.MaxScroll;
-            choiceScroll = (float)layout.Scroll;
-            choiceScrollbar = new Rect(ChoiceBounds.x + rowWidth, ChoiceBounds.y, scrollbarWidth, ChoiceBounds.height);
+        // Paints the choice list on the canvas, inside the world left visible by native UI, and records where its rows take clicks.
+        void DrawChoiceList(Shape[] rows, List<Rect> zones, OverlayCanvas canvas, Vector2 pointer, bool hovering) {
+            if (!ReferenceEquals(choiceListOn, canvas)) { choiceListOn = canvas; choiceList = new OverlayChoiceList(canvas, canvas.Layer(OverlayLayerId.ChoiceList)); }
             choiceRows.Clear();
-            Shape truncatedHover = null;
-            GUI.color = Color.white;
-            GUI.DrawTexture(ChoiceBounds, backing);
-            GUI.BeginClip(ChoiceBounds);
-            try {
-                for (var i = 0; i < rows.Length; i++) {
-                    var visible = layout.VisibleRow(i);
-                    if (visible.Height == 0) continue;
-                    var row = rows[i];
-                    row.Label = new Rect(ChoiceBounds.x, (float)visible.Y, rowWidth, (float)visible.Height);
-                    choiceRows.Add(row);
-                    var rect = new Rect(0, (float)layout.Rows[i].Y - ChoiceBounds.y, rowWidth, (float)layout.Rows[i].Height);
-                    var truncated = widths[i] > rowWidth;
-                    if (row.Label.Contains(pointer)) {
-                        var fill = Tone(CommandBand.WorldMark.CandidateHover);
-                        GUI.color = new Color(fill.r, fill.g, fill.b, CommandBand.RowFill);
-                        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-                        if (truncated) truncatedHover = row;
-                    }
-                    DrawStripedLabel(rect, null, row.Color, truncated ? FitChoiceLabel(row.Text, rowWidth) : row.Text, choiceStyle);
-                }
-            } finally { GUI.EndClip(); }
-            if (truncatedHover != null) DrawChoiceTooltip(truncatedHover, backing);
-        }
-
-        string FitChoiceLabel(string text, float width) {
-            var key = (text, width);
-            if (fittedChoiceLabels.TryGetValue(key, out var cached)) return cached;
-            if (fittedChoiceLabels.Count >= 512) fittedChoiceLabels.Clear();
-            var characters = System.Globalization.StringInfo.ParseCombiningCharacters(text);
-            var start = 0;
-            var end = characters.Length - 1;
-            while (start < end) {
-                var middle = (start + end + 1) / 2;
-                measureContent.text = text.Substring(0, characters[middle]) + ellipsis;
-                if (choiceStyle.CalcSize(measureContent).x <= width)
-                    start = middle;
-                else end = middle - 1;
+            var texts = new string[rows.Length];
+            var stripes = new Color[rows.Length];
+            for (var i = 0; i < rows.Length; i++) { texts[i] = rows[i].Text; stripes[i] = rows[i].Color; }
+            if (!choiceList.Draw(lastPick, texts, stripes, zones, LabelMaximumWidth, pointer, hovering)) return;
+            for (var i = 0; i < rows.Length; i++) {
+                var clickable = choiceList.RowRect(i);
+                if (clickable.height <= 0) continue;
+                rows[i].Label = clickable;
+                choiceRows.Add(rows[i]);
             }
-            var fitted = text.Substring(0, characters[start]) + ellipsis;
-            fittedChoiceLabels[key] = fitted;
-            return fitted;
-        }
-
-        void DrawChoiceTooltip(Shape row, Texture2D backing) {
-            var content = new GUIContent(row.Text);
-            var width = Mathf.Min(Screen.width, Mathf.Ceil(choiceStyle.CalcSize(content).x));
-            if (width <= textStyle.padding.horizontal) return;
-            var height = Mathf.Ceil(textStyle.CalcHeight(content, width));
-            var x = Mathf.Clamp(row.Label.x, 0f, Mathf.Max(0f, Screen.width - width));
-            var below = ChoiceBounds.yMax + 2f;
-            var above = ChoiceBounds.yMin - height - 2f;
-            var y = below + height <= Screen.height ? below : above >= 0f ? above : Mathf.Clamp(row.Label.yMax, 0f, Mathf.Max(0f, Screen.height - height));
-            var rect = new Rect(x, y, width, height);
-            GUI.DrawTexture(rect, backing);
-            GUI.Label(rect, content, textStyle);
         }
 
         // Camera-invariant object geometry cached on a staggered beat; moving or incomplete objects are not cached.

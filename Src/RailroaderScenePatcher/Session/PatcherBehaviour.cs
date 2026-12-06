@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Session {
         InspectionInputBlocker inputBlocker;
         OverlayCanvas worldOverlay;
         WorldMapIcon inspectedIcon;
-        bool marksFailed, choiceListFailed;
+        bool marksFailed;
         SpatialSelection selection;
         SnapController snap;
         SnapRequest preparedSnap;
@@ -85,7 +85,6 @@ namespace RailroaderScenePatcher.Session {
         GizmoController gizmo;
         SceneObservation inspected, refreshTarget, groupPlacementRead;
         ObjectMarkingGroupPiece groupPlacementPiece;
-        Texture2D worldLabelBacking;
         NativePresentation presentation;
         MapEditorAttachment attachment;
         NativeTrackPoses trackPoses;
@@ -907,7 +906,6 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Release() { if (released) return; released = true; ReleaseParts(); }
         void ReleaseParts() {
-            if (worldLabelBacking != null) Destroy(worldLabelBacking); worldLabelBacking = null;
             worldOverlay?.Release(); worldOverlay = null;
             presentation?.Dispose(); presentation = null; attachedMapEditor = null;
             Detach(); inputBlocker?.Release(); inputBlocker = null; selection?.Release(); selection = null;
@@ -921,19 +919,6 @@ namespace RailroaderScenePatcher.Session {
 
         void OnGUI() {
             if (inMapEditor && Event.current.type == EventType.Repaint) WorldSelectionOverlay.WarmTextEngine();
-            if (presentation == null || !presentation.IsOpen || selection == null) return;
-            try {
-                if (Event.current.type != EventType.Repaint) { selection.DrawChoiceScrollbar(); return; }
-                var crossingNodeFrame = Duplicate.CrossingNodeFrame();
-                if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
-                if (worldLabelBacking == null) {
-                    worldLabelBacking = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-                    worldLabelBacking.SetPixel(0, 0, new Color(.106f, .098f, .086f, 1)); worldLabelBacking.Apply();
-                }
-                selection.DrawChoiceList(worldLabelBacking);
-                selection.DrawChoiceScrollbar();
-                WorldMarkingDrawn(ref choiceListFailed, null);
-            } catch (Exception e) { WorldMarkingDrawn(ref choiceListFailed, e); }
         }
 
         // Fills the overlay canvas with this frame's placing mark, station icon, markers, labels, frames and ribbons; the canvas hides what a frame leaves out.
@@ -968,11 +953,9 @@ namespace RailroaderScenePatcher.Session {
             if (!inspectedIcon.Show(icon, icon.transform.position, covered)) layer.Hide();
         }
 
-        // The canvas pass and the IMGUI pass share one status; it clears once both passes draw again.
         void WorldMarkingDrawn(ref bool failed, Exception e) {
             failed = e != null;
             if (e == null) {
-                if (marksFailed || choiceListFailed) return;
                 lastWorldMarkingException = null;
                 if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
                 return;

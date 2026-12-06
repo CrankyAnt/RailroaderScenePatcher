@@ -254,7 +254,8 @@ namespace RailroaderScenePatcher.World {
             var pending = Pending;
             if (pending == null || pending.InspectOnly) return;
             // Ignore clicks over UI even if bounds shifted this frame.
-            if (covered.Any(rect => rect.Contains(pointer)) || (pending.ListOpen && overlay.OverChoiceChrome(pointer))) return;
+            if (covered.Any(rect => rect.Contains(pointer))) return;
+            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) { overlay.PressChoiceChrome(pointer); return; }
             var camera = Camera.main;
             if (camera == null) {
                 pending.Offer(Array.Empty<SelectionCandidate>());
@@ -269,7 +270,7 @@ namespace RailroaderScenePatcher.World {
         internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
             var pending = Pending;
             if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
-            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) return (true, null);
+            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) { overlay.PressChoiceChrome(pointer); return (true, null); }
             var camera = Camera.main;
             if (camera == null) return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
             var pick = ResolvePick(pending, camera, pointer, covered);
@@ -376,13 +377,6 @@ namespace RailroaderScenePatcher.World {
 
         internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
         internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
-        internal void DrawChoiceScrollbar() {
-            if (Pending?.ListOpen == true) overlay.DrawChoiceScrollbar();
-        }
-        // IMGUI Repaint part of the marks: the choice list that Draw laid out this frame.
-        internal void DrawChoiceList(Texture2D backing) {
-            if (Pending?.ListOpen == true) overlay.DrawChoiceList(backing);
-        }
         internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
 
         // Fills the overlay canvas for this frame. Call once the camera has moved.
