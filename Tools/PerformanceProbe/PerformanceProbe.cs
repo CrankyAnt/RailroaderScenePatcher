@@ -118,7 +118,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Resolve","6","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawOutlines","2","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawTracks","4","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Observe","8","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Observe","9","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Lods","1","","optional"},
         // ProjectAll sub-steps outside Measure: group pieces, colliders for helper markers and track ribbons.
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","TryPlacementPieceOf","3","","optional"},
@@ -206,7 +206,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.SpatialSelection","Pick","2","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Pick","9","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Prune","0","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","BeginObservation","4","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","ObserveFocus","6","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","GroupsOf","1","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Mapped","2","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Relation","7","","optional"},
