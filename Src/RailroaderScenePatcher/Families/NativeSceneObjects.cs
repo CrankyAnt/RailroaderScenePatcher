@@ -479,9 +479,9 @@ namespace RailroaderScenePatcher.Families {
         static void LogChangedCategories() {
             if (!PatcherLog.DebugEnabled) return;
             var changed = categoryHashesNow.Where(pair => !categoryHashes.TryGetValue(pair.Key, out var before) || before != pair.Value)
-                .Select(pair => pair.Key == null ? "a removed object" : pair.Key.name).ToArray();
+                .Select(pair => pair.Key.name).ToArray();
             var removed = categoryHashes.Keys.Count(key => !categoryHashesNow.ContainsKey(key));
-            PatcherLog.Debug("Reading the scene object classification again. Objects changed under: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + ". Removed from World: " + removed + ".");
+            PatcherLog.Debug("Checking again which scene objects the outliner lists. Objects added, removed or moved below these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
         }
         internal static IEnumerable<KeyValuePair<string, string>> Report() =>
             Verdicts().Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
