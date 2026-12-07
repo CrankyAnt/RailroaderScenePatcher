@@ -110,7 +110,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ObjectContext(UIPanelBuilder builder) {
-            inspector.DrawOrigin(builder);
+            // Origin and category share one line, so the compact context keeps its height.
+            inspector.DrawOrigin(builder, withCategory: true);
             // The group's name, as in the full view; Select group sits in the action row below.
             var (partOf, groupPath) = inspector.PartLine();
             if (partOf != null) ui.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);

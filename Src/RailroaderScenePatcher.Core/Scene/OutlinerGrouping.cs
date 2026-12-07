@@ -500,7 +500,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
         static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
             if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
-            wholeTrackPoint = trackPoint; wholeCrossings = null;
+            wholeTrackPoint = trackPoint; wholeCrossings = null; wholeListed = null;
             var diagnostics = LogPending;
             var whole = Shape(new BuildContext { Rows = entries, Entries = entries, Signs = SignGroupsFor(entries), Search = "", Diagnostics = diagnostics, TrackPoint = trackPoint });
             kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
@@ -533,6 +533,31 @@ namespace RailroaderScenePatcher.Core.Scene {
                 }
             }
             return wholeCrossings.TryGetValue(part, out var found) ? found : null;
+        }
+        static Dictionary<SceneObservation, string> wholeListed;
+        // The category and kind under which the outliner of the whole inventory lists a row, as its tree shows them: a part
+        // under its group's, a crossing's parts under Grade crossing, a kind only where the category has kind folders.
+        // The units take ListedClass, so separate parts and copies agree with the tree. Null for a row the outliner doesn't list.
+        internal static string ListedLine(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+            if (entries == null || row == null) return null;
+            if (!ReferenceEquals(wholeFrom, entries) || wholeContext == null) {
+                if (wholeTrackPoint == null) return null;
+                Prepare(entries, wholeTrackPoint);
+                PrepareWhole(entries, wholeTrackPoint);
+            }
+            if (wholeListed == null) {
+                wholeListed = new Dictionary<SceneObservation, string>();
+                foreach (var u in wholeContext.Units) {
+                    var kind = kindCategories.Contains(u.Category) ? u.Kind : null;
+                    var line = kind == null ? u.Category : u.Category + " / " + kind;
+                    void Walk(OutlineNode node) {
+                        if (node.Row != null && !wholeListed.ContainsKey(node.Row)) wholeListed[node.Row] = line;
+                        foreach (var child in node.Children) Walk(child);
+                    }
+                    Walk(u.Node);
+                }
+            }
+            return wholeListed.TryGetValue(row, out var found) ? found : null;
         }
         static GroupNode GroupNodeOf(Unit u) => new GroupNode { Label = u.Node.Label, Point = Centre(u),
             Identity = u.CrossingScene == null ? null : CrossingObjectScene.Identity(u.CrossingScene, u.CrossingPath, u.CrossingPadMarkerId), Member = u.Members.Select(m => m.Row).FirstOrDefault(r => r != null), Members = u.Members.Select(m => m.Row).Where(r => r != null).ToArray() };

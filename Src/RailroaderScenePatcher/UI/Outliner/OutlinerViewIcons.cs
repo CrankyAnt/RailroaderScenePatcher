@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         // A button of its own beside the view switch, not a segment of it.
         internal static void DrawCollapseAll(UIPanelBuilder row, ScenePatcherUi ui, Action collapse) {
-            const string title = "Collapse all", body = "Close every group in the outliner, as after a reload.";
+            const string title = "Collapse all", body = "Close every group in the outliner, as after a reload. During a search, groups stay open, as in the Map Editor, and a click closes them when you clear the search.";
             try {
                 Register();
                 var button = ui.Button(row, "", collapse);

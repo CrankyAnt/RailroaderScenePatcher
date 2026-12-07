@@ -323,9 +323,20 @@ namespace RailroaderScenePatcher.UI.Window {
         string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
 
-        internal void DrawOrigin(UIPanelBuilder builder) {
+        internal void DrawOrigin(UIPanelBuilder builder, bool withCategory = false) {
             var origin = InventoryPresentationState.ObjectOrigin(host.Selected);
-            ui.Line(builder, "<style=FieldLabel>" + ScenePatcherUi.Literal(origin.Label) + "</style> " + ScenePatcherUi.Literal(origin.Value), origin.Label, origin.Value, ScenePatcherUi.LineHeight);
+            var text = "<style=FieldLabel>" + ScenePatcherUi.Literal(origin.Label) + "</style> " + ScenePatcherUi.Literal(origin.Value);
+            var listed = withCategory ? ListedCategory() : null;
+            if (listed == null) { ui.Line(builder, text, origin.Label, origin.Value, ScenePatcherUi.LineHeight); return; }
+            ui.Line(builder, text + "   <style=FieldLabel>Category</style> " + ScenePatcherUi.Literal(listed), "Category", listed + "\n" + CategoryTip, ScenePatcherUi.LineHeight);
+        }
+
+        // The category and kind the outliner lists the object under; the state line keeps the family.
+        string ListedCategory() => OutlinerGrouping.ListedLine(host.Inventory?.Entries, host.Selected);
+        const string CategoryTip = "The category and kind the outliner lists this object under.";
+        void DrawCategory(UIPanelBuilder builder) {
+            var listed = ListedCategory();
+            if (listed != null) ui.Line(builder, "<style=FieldLabel>Category</style> " + ScenePatcherUi.Literal(listed), "Category", listed + "\n" + CategoryTip, ScenePatcherUi.LineHeight);
         }
 
         void DrawTeleportName(UIPanelBuilder builder) {
@@ -372,6 +383,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void DrawObject(UIPanelBuilder builder) {
             var selected = host.Selected;
             DrawOrigin(builder);
+            DrawCategory(builder);
             var (partOf, groupPath) = PartLine();
             if (partOf != null)
                 ui.HRow(builder, row => { ui.Line(row, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0); ui.ActButton(row, SelectGroupAct()); }, spacing: 0f);

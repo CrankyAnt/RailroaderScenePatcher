@@ -47,7 +47,7 @@ Commands that cannot run remain in place, unavailable. **Select in world** is un
 
 Each **?** opens a separate help window beside the panel, with an introduction, short explanations, and links to the guides. Every help window opens with the same width and at the same place, whichever **?** you click. If a help doesn't fit the screen, scroll the help window with the mouse wheel or its scroll bar to read the rest. Only one help window can be open at a time. It never covers the panel's content or the title bar of the Map Editor window, so the Map Editor's close button stays in reach. When you change the UI scale, an open help window takes the size and place that fit the new scale. A tab's help closes when you open another tab. Click the same **?** again or use the help window's close button to close it.
 
-Below the command band, the outliner on the left has a search field, a **?** for outliner help, the object tree, and a count in the form `N of M objects`. The **By category** and **By place** buttons choose how the tree is arranged. The **Collapse all** icon beside them closes every folder. Use its filters to choose what appears:
+Below the command band, the outliner on the left has a search field, a **?** for outliner help, the object tree, and a count in the form `N of M objects`. The **By category** and **By place** buttons choose how the tree is arranged. The **Collapse all** icon beside them closes every folder. During a search, every folder stays open, as in the Map Editor; a click then closes the folders when you clear the search. Use its filters to choose what appears:
 
 - **All** shows all objects.
 - **Changed** shows objects the edited mod changes.
@@ -60,7 +60,7 @@ Click **Fit** at the right end of the outliner's top row, beside the divider, to
 
 An object opens in **Follow** placement mode if it follows a track, or **Numeric** otherwise. The **Inspector** and **Guided** segments at the right end of the state line switch between inspection and guided tasks. See [complete a guided task](completing-guided-tasks.md).
 
-The inspector shows the object's name on the right. Hold the pointer over the name to see its full path. Below the name, the state line shows `* CHANGED` for a changed object and `× REFUSED` or `× NOT APPLIED` for a modification that doesn't apply. The line lists the problem count first, then the family and **Inactive** when applicable. It shows **Part** as the family for a part of a group, just as a world choice does.
+The inspector shows the object's name on the right. Hold the pointer over the name to see its full path. Below the name, the state line shows `* CHANGED` for a changed object and `× REFUSED` or `× NOT APPLIED` for a modification that doesn't apply. The line lists the problem count first, then the family and **Inactive** when applicable. It shows **Part** as the family for a part of a group, just as a world choice does. The **Object** tab starts with the object's **Origin** and its **Category**: the category and kind the outliner lists it under, such as `Signs / Speed signs`. The compact window shows both on one line.
 
 The **Object**, **Placement**, **Connections**, and **Changes** tabs sit below the state line. Each opens with a one-line description and a **?** at the end of that row for the tab's help. The content of each tab scrolls independently. The action row stays below it, and the window itself doesn't scroll.
 
