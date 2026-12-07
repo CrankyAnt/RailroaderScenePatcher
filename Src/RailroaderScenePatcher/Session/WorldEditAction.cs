@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher.Session {
         internal void Begin() {
             Open = true;
             tab = host.Inspector.ActiveTab;
-            placementMode = host.Inspector.PlacementMode;
+            placementMode = host.Inspector.PlacementTab.Mode;
             target = host.Selected?.Handle;
         }
 
@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Session {
 
         bool SameContext(bool windowOpen) {
             var inspector = host.Inspector;
-            var sameView = tab == inspector.ActiveTab && placementMode == inspector.PlacementMode;
+            var sameView = tab == inspector.ActiveTab && placementMode == inspector.PlacementTab.Mode;
             return windowOpen && sameView && ReferenceEquals(target, host.Selected?.Handle);
         }
 

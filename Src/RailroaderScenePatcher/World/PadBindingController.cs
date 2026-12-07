@@ -93,7 +93,7 @@ namespace RailroaderScenePatcher.World {
         void Released(TrackLocation start, TrackLocation location) {
             var before = padDragFields;
             padDragFields = null; padGizmoKey = null; host.PlacementGizmo.MarkEnded();
-            CommandBand.ReleasePad(host.Fields.Binding, before, start, location, host.Inspector.ApplyBinding);
+            CommandBand.ReleasePad(host.Fields.Binding, before, start, location, host.Inspector.ConnectionsTab.Binding.Apply);
             ShowFields();
             host.Window.Presentation?.RequestRefresh();
         }

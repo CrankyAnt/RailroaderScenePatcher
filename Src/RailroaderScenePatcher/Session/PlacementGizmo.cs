@@ -78,14 +78,14 @@ namespace RailroaderScenePatcher.Session {
             if (sceneBusy) return;
             armKey = key;
             armedHandle = selected.Handle;
-            Begin(host.Inspector.GizmoTool);
+            Begin(host.Inspector.PlacementTab.Gizmo.Tool);
         }
 
         bool Wanted() {
             var selected = host.Selected;
             var inspector = host.Inspector;
             if (host.Guided.Enabled || selected == null) return false;
-            var gizmoMode = inspector.ActiveTab == ScenePatcherUi.PlacementTab && inspector.PlacementMode == CommandBand.GizmoMode;
+            var gizmoMode = inspector.ActiveTab == ScenePatcherUi.PlacementTab && inspector.PlacementTab.Mode == CommandBand.GizmoMode;
             if (!gizmoMode || host.Kind.IsPad || host.Input.Selection?.Pending != null) return false;
             return host.Kind.Editable && host.Editor.Attachment != null && (GameObject)selected.Handle != null;
         }

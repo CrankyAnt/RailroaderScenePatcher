@@ -73,8 +73,8 @@ namespace RailroaderScenePatcher.Session {
             var inspector = host.Inspector;
             Add(inspector.ActiveTab);
             Add(host.Window.Presentation?.Help.Region);
-            Add(inspector.CandidateDetails);
-            Add(inspector.GizmoTool);
+            Add(inspector.Choice.ShowsDetails);
+            Add(inspector.PlacementTab.Gizmo.Tool);
             Add(host.Requests.Place);
         }
 

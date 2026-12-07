@@ -75,7 +75,7 @@ namespace RailroaderScenePatcher.Session {
             var selected = host.Selected;
             var effective = host.Editor.Attachment?.Session.Starters.Wreck(selected.Identity);
             if (effective == null) {
-                var readers = selected.Bindings.Where(InspectorLayout.IsReader).ToArray();
+                var readers = selected.Bindings.Where(StarterReaders.IsReader).ToArray();
                 var reason = CommandBand.WreckReason(NativeSceneObjects.StartersError, readers);
                 throw new InvalidOperationException(reason ?? "The patcher couldn't read the wreck setting.");
             }

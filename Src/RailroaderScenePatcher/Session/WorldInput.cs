@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher.Session {
 
             var selected = host.Selected;
             var isPad = host.Kind.IsPad;
-            var placesWithGizmo = placement && inspector.PlacementMode == CommandBand.GizmoMode && !isPad;
+            var placesWithGizmo = placement && inspector.PlacementTab.Mode == CommandBand.GizmoMode && !isPad;
             var gizmoContext = open && !host.Guided.Enabled && selected != null && (placesWithGizmo || (connections && isPad));
             WorldInputHooks.PlacementContext(gizmoContext ? selected.Handle : null);
         }

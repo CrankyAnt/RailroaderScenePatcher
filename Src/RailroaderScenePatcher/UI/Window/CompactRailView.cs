@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.UI.Window {
         CompactView CurrentView() {
             if (host.Guided.Enabled) return new CompactView { Title = "Guided", Context = GuidedContext, Acts = GuidedActs };
             switch (inspector.ActiveTab) {
-                case ScenePatcherUi.PlacementTab: return new CompactView { Title = "Placement", Context = PlacementContext, Acts = () => inspector.TabActs(ScenePatcherUi.PlacementTab), Fills = true };
+                case ScenePatcherUi.PlacementTab: return new CompactView { Title = "Placement", Context = PlacementContext, Acts = () => inspector.PlacementTab.Acts(), Fills = true };
                 case ScenePatcherUi.ConnectionsTab: return new CompactView { Title = "Connections", Context = ConnectionsContext, Acts = ConnectionsActs };
                 case ScenePatcherUi.ChangesTab: return new CompactView { Title = "Changes", Context = ChangesContext, Acts = ChangesActs };
                 default: return new CompactView { Title = "Object", Context = ObjectContext, Acts = ObjectActs };
@@ -44,11 +44,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Draw(UIPanelBuilder builder) {
             ui.ClearTyped();
-            inspector.ResetLiveDragVisuals();
+            inspector.PlacementTab.Gizmo.ForgetLiveRows();
+            inspector.Messages.ForgetDragLines();
             builder.ConfigureLayout(4f);
             var view = CurrentView();
-            inspector.DrawLeftBand(builder, CompactRail.Width);
-            inspector.DrawRightBand(builder);
+            inspector.Bands.DrawLeft(builder, CompactRail.Width);
+            inspector.Bands.DrawRight(builder);
             DrawHeading(builder, view);
             if (FillsRail(view)) view.Context(builder);
             else DrawContextBlock(builder, view);
@@ -60,13 +61,13 @@ namespace RailroaderScenePatcher.UI.Window {
         void DrawHeading(UIPanelBuilder builder, CompactView view) {
             ui.HRow(builder, row => {
                 if (host.Selected == null) host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0);
-                else inspector.ObjectHeading(row).EqualFlexibleWidth(0);
+                else inspector.Heading.DrawName(row).EqualFlexibleWidth(0);
                 DrawModeLabel(row, view);
             }, spacing: 0f);
             if (host.Selected == null) {
                 var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
                 if (instruction != null) ScenePatcherUi.WrappedLine(builder, instruction);
-            } else inspector.StateRow(builder, inspector.StateOf(), kind: true, ScenePatcherUi.RowHeight);
+            } else inspector.Heading.StateRow(builder, inspector.Heading.State(), kind: true, ScenePatcherUi.RowHeight);
         }
 
         void DrawModeLabel(UIPanelBuilder row, CompactView view) {
@@ -93,7 +94,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void PlacementContext(UIPanelBuilder builder) {
             var collapsed = !ui.Presentation.Rail.OutlinerShown;
             var minHeight = collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody;
-            var body = ui.ScrollBody(builder, minHeight, inspector.DrawPlacement,
+            var body = ui.ScrollBody(builder, minHeight, inspector.PlacementTab.Draw,
                 preferredHeight: CompactRail.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
             CompactWrapLines(body);
         }
@@ -110,9 +111,9 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void ObjectContext(UIPanelBuilder builder) {
             // Origin and category share one line, so the compact context keeps its height.
-            inspector.DrawOrigin(builder, withCategory: true);
+            inspector.ObjectTab.DrawOrigin(builder, withCategory: true);
             // The group's name, as in the full view; Select group sits in the action row below.
-            var (partOf, groupPath) = inspector.PartLine();
+            var (partOf, groupPath) = inspector.Group.PartLine();
             if (partOf != null) ui.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);
             HonestPlacement(builder);
             var selected = host.Selected;
@@ -167,13 +168,13 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ChangesContext(UIPanelBuilder builder) {
-            var changed = inspector.IsChanged(host.Selected);
-            var shownFailure = inspector.FailureOf(host.Selected);
-            ui.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(changed, shownFailure), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
+            var badges = $"<style=FieldLabel>THIS MOD</style> {inspector.ModChanges.InspectedBadgeMarkup()}";
+            ui.Line(builder, badges, "Object state", ModChangeState.StateTip, ScenePatcherUi.LineHeight);
             if (!(host.Editor.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
-            if (!inspector.HasTerrain) return;
-            var terrain = inspector.TerrainLine(out var failed);
-            ui.Line(builder, failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain), "Terrain", terrain, ScenePatcherUi.LineHeight);
+            if (!inspector.Terrain.Applies) return;
+            var (terrain, failed) = inspector.Terrain.Line();
+            var terrainMarkup = failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain);
+            ui.Line(builder, terrainMarkup, "Terrain", terrain, ScenePatcherUi.LineHeight);
         }
 
         // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
@@ -252,16 +253,16 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void EnabledLine(UIPanelBuilder builder) {
-            var text = inspector.EnabledText();
+            var text = inspector.Activity.EnabledText();
             ui.Line(builder, "<style=FieldLabel>ENABLED</style> " + ScenePatcherUi.Literal(text), "Enabled", "Whether this object is active in the scene: " + text + ".", ScenePatcherUi.LineHeight);
         }
 
         bool FillsRail(CompactView view) => view.Fills && host.Selected != null;
 
         void DrawFooter(UIPanelBuilder builder, CompactView view) {
-            var area = inspector.DrawMessages(builder, CompactRail.MessageHeight);
+            var area = inspector.Messages.Draw(builder, CompactRail.MessageHeight);
             area.flexibleHeight = ui.Presentation.Rail.OutlinerShown || !FillsRail(view) ? 10000 : 0;
-            var acts = host.Input.Selection?.Pending != null || host.PlacementGizmo.Controller?.Active == true ? inspector.FooterActs()
+            var acts = host.Input.Selection?.Pending != null || host.PlacementGizmo.Controller?.Active == true ? inspector.Footer.Acts()
                 : host.Selected == null && !host.Guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
             ui.ActionRow(builder, acts, null);
         }
@@ -269,8 +270,8 @@ namespace RailroaderScenePatcher.UI.Window {
         UiAct[] GuidedActs() => host.Guided.WorldActsInPlace(host.Requests.Pending ? "Wait for the scene check to finish." : null);
 
         UiAct[] ObjectActs() {
-            var acts = new List<UiAct>(inspector.TabActs(ScenePatcherUi.ObjectTab).Where(act => act.Label != DuplicateState.Label));
-            if (inspector.SelectedHasGroup) acts.Add(inspector.SelectGroupAct());
+            var acts = new List<UiAct>(inspector.ObjectTab.Acts().Where(act => act.Label != DuplicateState.Label));
+            if (inspector.Group.HasGroup) acts.Add(inspector.Group.SelectAct());
             return acts.ToArray();
         }
 
@@ -278,13 +279,13 @@ namespace RailroaderScenePatcher.UI.Window {
             var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
             if (coverage && host.CrossingConnections.ActiveCircuit != null)
                 return host.CrossingConnections.PickActs();
-            if (coverage && host.Editor.Attachment != null) return inspector.ReplacementActs();
-            if (!host.Kind.IsStarter && !host.Kind.HoldsConstructionSegments && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
-            var row = inspector.TrackLocationActs(host.Blocks.EditBlock());
-            return inspector.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
+            if (coverage && host.Editor.Attachment != null) return inspector.ConnectionsTab.ReplacementActs();
+            if (!host.Kind.IsStarter && !host.Kind.HoldsConstructionSegments && !inspector.ConnectionsTab.Binding.HoldsBinding) return coverage ? inspector.ConnectionsTab.ReplacementActs() : Array.Empty<UiAct>();
+            var row = inspector.ConnectionsTab.LocationActs(host.Blocks.EditBlock());
+            return inspector.ConnectionsTab.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
         }
 
-        UiAct[] ChangesActs() => inspector.TabActs(ScenePatcherUi.ChangesTab).Concat(new[] { inspector.RecheckAct(), inspector.GuideAct() }).ToArray();
+        UiAct[] ChangesActs() => inspector.ChangesTab.Acts().Concat(new[] { inspector.Modification.RecheckAct(), inspector.Modification.GuideAct() }).ToArray();
 
         void DrawOutlinerSection(UIPanelBuilder builder) {
             builder.AddHRule();

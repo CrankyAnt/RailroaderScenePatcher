@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.World;
+using UI.Builder;
+
+namespace RailroaderScenePatcher.UI.Window {
+    // The pending world choice in the session details window: what is being chosen, the current candidate, and a
+    // button for every other object under the click.
+    internal sealed class PendingChoiceDetails {
+        const int CandidateLabelLength = 60;
+
+        readonly PatcherBehaviour host;
+        readonly ScenePatcherUi ui;
+        readonly InspectorLayout inspector;
+
+        internal PendingChoiceDetails(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+            this.host = host;
+            this.ui = ui;
+            this.inspector = inspector;
+        }
+
+        // Draws nothing while no world choice is pending.
+        internal void Draw(UIPanelBuilder builder) {
+            var pending = host.Input.Selection?.Pending;
+            if (pending == null) return;
+            ui.Section(builder, "World choice", divider: false);
+            ui.PlainLabel(builder, $"{(host.Snapping.Choosing ? "Select physical snap target" : pending.Purpose)}.");
+            if (pending.Source != null) {
+                var source = ReferenceReadout.Selection(pending.Source.Identity, inspector.ObservedStatus);
+                ui.PlainLabel(builder, ScenePatcherUi.Breakable($"Object: {source}"));
+            }
+            if (pending.Problem != null) builder.AddLabel(ProblemMarkup(pending.Problem));
+            var candidate = host.Input.Selection.Find(pending.Candidate);
+            if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Select a marking or track in the world.", null, null);
+            if (candidate != null) DrawCandidate(builder, pending, candidate);
+            DrawOtherOffers(builder, pending);
+        }
+
+        static string ProblemMarkup(string problem) {
+            var instruction = PendingSelection.IsInstruction(problem);
+            return instruction ? ScenePatcherUi.Literal(problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, problem);
+        }
+
+        void DrawCandidate(UIPanelBuilder builder, PendingSelection pending, SpatialCandidate candidate) {
+            var offer = candidate.Choice;
+            var observation = candidate.Observation;
+            var tag = CommandBand.ChoiceTag("Candidate", pending.Number(offer), pending.Offers.Count);
+            var label = CommandBand.ChoiceLabel(offer.Label, pending.Offers.Select(o => o.Label), CandidateLabelLength, observation);
+            builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, $"{tag}: {label}"));
+            ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(offer.Identity, ReferenceStatus.Observed)));
+            ui.PlainLabel(builder, candidate.Details);
+            var refusal = observation == null ? "Only a scene object can be inspected." : null;
+            ui.Button(builder, "Inspect candidate", () => Inspect(observation))
+                .Inactive(observation == null)
+                .Tooltip("Inspect candidate", CommandBand.Tooltip("Inspect the candidate without confirming it.", refusal));
+        }
+
+        void Inspect(SceneObservation observation) {
+            if (observation == null) return;
+            host.PlacementGizmo.Cancel();
+            host.Inspection.Inspect(observation);
+        }
+
+        // Hovering over a button marks its object in the world.
+        void DrawOtherOffers(UIPanelBuilder builder, PendingSelection pending) {
+            var labels = pending.Offers.Select(offer => offer.Label).ToArray();
+            foreach (var offer in pending.Offers) {
+                if (ReferenceEquals(offer, pending.Candidate)) continue;
+                var tag = CommandBand.ChoiceTag("Choose", pending.Number(offer), pending.Offers.Count);
+                var label = CommandBand.ChoiceLabel(offer.Label, labels, observation: host.Input.Selection.Find(offer)?.Observation);
+                var button = ui.Button(builder, $"{tag}: {label}", () => pending.Choose(offer));
+                button.Tooltip("Choose this candidate", ReferenceReadout.Selection(offer.Identity, ReferenceStatus.Observed));
+                var hover = button.RectTransform.gameObject.AddComponent<HoverReport>();
+                hover.Changed = over => {
+                    if (over) pending.Highlight = offer;
+                    else if (ReferenceEquals(pending.Highlight, offer)) pending.Highlight = null;
+                };
+            }
+        }
+    }
+}

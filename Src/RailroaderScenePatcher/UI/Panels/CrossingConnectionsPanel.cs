@@ -182,9 +182,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             DrawMapEquipment(builder, state);
             ui.Section(builder, "Change this crossing");
             DrawLaunchers(builder, current, reason);
-            host.Inspector.DrawCrossingBell(builder);
+            host.Inspector.Bell.Draw(builder);
 
-            var bindings = host.Selected.Bindings.Where(line => !InspectorLayout.IsReader(line) && !IsCircuitBinding(line));
+            var bindings = host.Selected.Bindings.Where(line => !StarterReaders.IsReader(line) && !IsCircuitBinding(line));
             var references = host.Selected.ConnectionReferences.Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
             ui.ObservedBindings(builder, references, bindings);
         }
@@ -421,16 +421,24 @@ namespace RailroaderScenePatcher.UI.Panels {
             editorDetached = value?.Kind == CircuitKind.Detached;
         }
 
+        // Why a pick for the circuit can't start; null when it can.
+        string CoveragePickBlock {
+            get {
+                var noWorldSelection = host.Input.Selection == null ? "World selection is unavailable." : null;
+                return host.Inspector.ChoiceBlock ?? host.Blocks.EditBlock() ?? noWorldSelection;
+            }
+        }
+
         internal UiAct[] PickActs() => new[] {
             ScenePatcherUi.Slot("Pick start",
                 "Click the track where the circuit starts, away from the crossing, then click Confirm. The end stays where it is.",
-                host.Inspector.CoveragePickBlock, () => BeginPick(CoveragePick.Start), "Pick the start of the circuit route"),
+                CoveragePickBlock, () => BeginPick(CoveragePick.Start), "Pick the start of the circuit route"),
             ScenePatcherUi.Slot("Pick end",
                 "Click the track where the circuit ends, past the crossing, then click Confirm. The start stays where it is.",
-                host.Inspector.CoveragePickBlock, () => BeginPick(CoveragePick.End), "Pick the end of the circuit route"),
+                CoveragePickBlock, () => BeginPick(CoveragePick.End), "Pick the end of the circuit route"),
             ScenePatcherUi.Slot("Place island",
                 "Click the circuit route where the road crosses it, then click Confirm. The island span centers on that point.",
-                host.Inspector.CoveragePickBlock ?? draft.RouteProblem, () => BeginPick(CoveragePick.Island), "Place the island span"),
+                CoveragePickBlock ?? draft.RouteProblem, () => BeginPick(CoveragePick.Island), "Place the island span"),
         };
 
         // What to do now, step by step; a route fault takes the place of the step.

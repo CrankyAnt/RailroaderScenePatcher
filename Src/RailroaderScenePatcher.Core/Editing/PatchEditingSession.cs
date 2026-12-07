@@ -27,7 +27,6 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         readonly MarkerIdEdits markerIds;
         readonly CoverageEdits coverages;
-        readonly SettingEdits settings;
         readonly ChangeReadout readout;
 
         public PatchEditingSession(
@@ -53,7 +52,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             markerIds = new MarkerIdEdits(this);
             coverages = new CoverageEdits(this);
             Starters = new StarterEdits(this);
-            settings = new SettingEdits(this);
+            Settings = new SettingEdits(this);
             TrackReconciliation = new TrackReconciliation(this, Commits);
             readout = new ChangeReadout(this);
             Load();
@@ -80,6 +79,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal EditSteps Steps { get; }
         internal PlacementEdits Placements { get; }
         internal StarterEdits Starters { get; }
+        internal SettingEdits Settings { get; }
         internal TrackReconciliation TrackReconciliation { get; }
 
         // The key under which the scene patch file was applied; it scopes the identities of what the file adds.
@@ -225,7 +225,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             Cleanup.Remove(target, inspected, choice);
         public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) => Cleanup.ChooseEmptyFileCleanup(choice);
         public Outcome RemoveAll(EmptyFileChoice choice) => Cleanup.RemoveAll(choice);
-        public Outcome Remove(TargetIdentity target, InspectedTarget inspected = null) => settings.Remove(target, inspected);
+        public Outcome Remove(TargetIdentity target, InspectedTarget inspected = null) => Settings.Remove(target, inspected);
 
         // Mod objects.
         public bool IsModObject(TargetIdentity target) => ModObjectOperations.ModObjectKey(this, target) != null;
@@ -237,8 +237,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             Func<int, int> next = null, TargetIdentity mastController = null) =>
             ModObjectOperations.PlaceModObject(this, inspectedObject, placement, inspected, group, next, mastController);
         public Outcome SetTeleportName(TargetIdentity target, string name, InspectedTarget inspected) =>
-            settings.SetTeleportName(target, name, inspected);
-        public string TeleportNameOf(TargetIdentity target) => settings.TeleportNameOf(target);
+            Settings.SetTeleportName(target, name, inspected);
+        public string TeleportNameOf(TargetIdentity target) => Settings.TeleportNameOf(target);
 
         // Reload and exit of the Map Editor.
         public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(this, nativeDirty);
@@ -357,7 +357,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) =>
             Placements.StopFollowing(target, inspected);
         public FollowingPlacement FollowingOf(TargetIdentity target) => Placements.FollowingOf(target);
-        public Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) => settings.ClearActivity(target, inspected);
+        public Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) => Settings.ClearActivity(target, inspected);
 
         // Objects that follow moving track.
         public bool HasFollowingPlacement => TrackReconciliation.HasFollowingPlacement;
@@ -374,13 +374,12 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         // Track binding, pad length and construction segments.
         public Outcome Bind(TargetIdentity target, MarkerBinding binding, InspectedTarget inspected = null) =>
-            settings.Bind(target, binding, inspected);
+            Settings.Bind(target, binding, inspected);
         public Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) =>
-            settings.SetPadLength(target, length, inspected);
-        public bool HasPadLength(TargetIdentity target) => settings.HasPadLength(target);
+            Settings.SetPadLength(target, length, inspected);
         public Outcome SetConstructionSegments(
             TargetIdentity target, IReadOnlyList<string> ids, InspectedTarget inspected, bool detach = false) =>
-            settings.SetConstructionSegments(target, ids, inspected, detach);
+            Settings.SetConstructionSegments(target, ids, inspected, detach);
         public ConstructionSegments ConstructionSegmentsOf(TargetIdentity target) => Scene.Read(Engine.ResolveUnique(target)).Segments;
 
         // Replacement marker IDs.
@@ -409,10 +408,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         public CrossingCoverage Coverage(TargetIdentity target) => coverages.Current(target);
         public string NewDetectionId(Func<int, int> next = null) => coverages.NewDetectionId(next);
         public string CrossingBell(TargetIdentity target) => Scene.Read(Engine.ResolveUnique(target)).CrossingBell;
-        public string RecordedCrossingBell(TargetIdentity target) => settings.RecordedCrossingBell(target);
-        public IReadOnlyList<CrossingBellOption> CrossingBellOptions(TargetIdentity target) => settings.CrossingBellOptions(target);
-        public Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget inspected = null) =>
-            settings.SetCrossingBell(target, identifier, inspected);
 
         // Starter placement markers.
         public Outcome PlaceStarter(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) =>

@@ -79,8 +79,8 @@ namespace RailroaderScenePatcher.Session {
             host.Marks.Update();
             host.PlacementGizmo.Arm();
             host.PadBinding.Arm();
-            inspector.ShowLivePlacement();
-            inspector.ShowLiveGizmoDrag();
+            inspector.PlacementTab.Gizmo.ShowLivePlacement();
+            inspector.Messages.ShowLiveDrag();
             host.Choice.LogProblem();
             host.Feedback.View(guided.Enabled ? guided.FeedbackView() : inspector.FeedbackView());
             var shownHelp = inspector.HelpRegionOf(inspector.ActiveTab);

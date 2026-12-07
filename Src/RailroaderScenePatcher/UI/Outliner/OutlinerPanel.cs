@@ -191,7 +191,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             shown = Array.Empty<SceneObservation>();
             var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
             try {
-                shown = OutlinerGrouping.Rows(host.Scan.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.IsChanged, host.Inspector.EditedModId), TrackPoint);
+                shown = OutlinerGrouping.Rows(host.Scan.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.ModChanges.IsChanged, host.Inspector.ModChanges.EditedModId), TrackPoint);
                 return OutlinerGrouping.Build(shown, host.Scan.Inventory?.Entries, filter, narrowed, TrackPoint);
             } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e); return null; }
         }
@@ -220,7 +220,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
                 UIOutlineItem Row(string key, SceneObservation item, string label, bool dimmed) {
                     byKey[key] = item;
-                    var changed = host.Inspector.IsChanged(item); var added = host.Inspector.IsAdded(item); var failure = CommandBand.ShownFailure(changed, changed ? host.Inspector.FailureOf(item) : null);
+                    var changed = host.Inspector.ModChanges.IsChanged(item); var added = host.Inspector.ModChanges.IsAdded(item); var failure = CommandBand.ShownFailure(changed, changed ? host.Inspector.ModChanges.FailureOf(item) : null);
                     var markers = CommandBand.RowMarkers(item.Problems.Count != 0, changed, added, failure);
                     var mark = InventoryPresentationState.RowMark(item);
                     var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";

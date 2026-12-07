@@ -83,10 +83,10 @@ namespace RailroaderScenePatcher.Session {
         // Leaving snap mode discards a snap in progress.
         internal void ChangePlacementMode(int mode) {
             var inspector = host.Inspector;
-            if (inspector.PlacementMode == mode) return;
+            if (inspector.PlacementTab.Mode == mode) return;
             var snapInProgress = Choosing || Prepared != null || host.Requests.Place == FeedbackPlace.Snap;
-            if (inspector.PlacementMode == CommandBand.SnapMode && snapInProgress) Discard();
-            inspector.PlacementMode = mode;
+            if (inspector.PlacementTab.Mode == CommandBand.SnapMode && snapInProgress) Discard();
+            inspector.PlacementTab.Mode = mode;
         }
     }
 }

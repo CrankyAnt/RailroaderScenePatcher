@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal string MarkerIdBlock() =>
-            host.Inspector.EditUnavailable(SupportedEdits.MarkerId) ?? (host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
+            host.Inspector.Edits.Unavailable(SupportedEdits.MarkerId) ?? (host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
             ?? (SupportsReplacementId ? null : CommandBand.MarkerIdUnavailable(host.Selected?.Family, false, null, 0, false));
 
         internal void Draw(UIPanelBuilder builder) {

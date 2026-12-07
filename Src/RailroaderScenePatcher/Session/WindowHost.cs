@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher.Session {
             Presentation.Logged = line => PatcherLog.Debug(line);
             Presentation.Details.Draw = builder => Presentation.Scroll(builder, DetailsHeight, content => {
                 content.ConfigureLayout(ContentSpacing);
-                inspector.DrawSession(content);
+                inspector.SessionDetails.Draw(content);
             }, false);
             Presentation.Help.Draw = (builder, region) => Presentation.Scroll(builder, HelpHeight, content => {
                 content.ConfigureLayout(ContentSpacing);

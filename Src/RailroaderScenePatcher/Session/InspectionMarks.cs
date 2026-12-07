@@ -40,7 +40,7 @@ namespace RailroaderScenePatcher.Session {
             // A newly inspected object opens in the placement mode that fits it.
             if (selected != null && !ReferenceEquals(modeOf, selected.Handle)) {
                 modeOf = selected.Handle;
-                host.Inspector.PlacementMode = CommandBand.PlacementMode(following != null);
+                host.Inspector.PlacementTab.Mode = CommandBand.PlacementMode(following != null);
             }
             if (selected == null) modeOf = null;
             host.Input.Selection?.Follows(selected?.Handle, CommandBand.Followed(following));
