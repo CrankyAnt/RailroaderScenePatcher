@@ -515,6 +515,12 @@ namespace RailroaderScenePatcher.Session {
         }
         void ReportPartMembership(string place, SceneObservation before, SceneObservation after) {
             if (place == null || before == null || after == null || !ReferenceEquals(before.Handle, after.Handle) || before.SeparatePart == after.SeparatePart) return;
+            var entries = inventory?.Entries;
+            if (after.SeparatePart && OutlinerGrouping.SplitFromDissolved(entries, after)) {
+                var group = after.SeparateFrom.Substring(after.SeparateFrom.LastIndexOf('/') + 1);
+                feedback.AddNotice(place, "This part is outside its group's range, so " + group + " is no longer a group. Its parts are now listed on their own.");
+                return;
+            }
             feedback.AddNotice(place, after.SeparatePart
                 ? "This part is outside its group's range. Scene Patcher now treats it as a separate part."
                 : "This part is within its group's range again. It now belongs to the group.");
@@ -822,16 +828,32 @@ namespace RailroaderScenePatcher.Session {
             return outstandingText;
         }
 
+        const int TerrainOverdueSeconds = 5;
+        float? terrainOverdueAt;
+        string terrainChangeKey;
+
         string TerrainSnapshot() {
             if (attachment == null || Selected == null || !Editable) { terrainFor = null; return ""; }
             var output = inspectedOutput.Of(attachment.Session, Selected, out var problem);
             var state = problem != null ? "unknown" : output.Error != null ? "stopped" : output.Outstanding.Count != 0 ? "outstanding" : output.Completed.Count != 0 ? "complete" : "none";
-            if (!ReferenceEquals(terrainFor, Selected.Handle)) { terrainFor = Selected.Handle; terrainState = state; }
+            // Read only while outstanding: the key is built from strings and this runs every frame.
+            var changeKey = state == "outstanding" ? attachment.ChangeKey : null;
+            if (!ReferenceEquals(terrainFor, Selected.Handle)) { terrainFor = Selected.Handle; terrainState = state; terrainOverdueAt = null; }
             else if (state != terrainState) {
-                terrainState = state;
-                if (state == "outstanding") feedback.Follow(TerrainPlace, "Terrain regeneration pending. " + WindowGuidance.RetryOnChanges);
+                var was = terrainState;
+                terrainState = state; terrainOverdueAt = null;
+                if (state == "outstanding") { feedback.Follow(TerrainPlace, "Updating terrain…"); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
+                else if (state == "none" && was == "outstanding") feedback.Follow(TerrainPlace, "Terrain unchanged.");
                 else if (state == "complete") { feedback.Follow(TerrainPlace, "Terrain updated."); selection?.ClearSurface(); }
                 else if (state == "stopped") feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges);
+            }
+            // A new edit or Undo while still outstanding starts a new regeneration, so the wait starts again.
+            else if (state == "outstanding" && changeKey != terrainChangeKey) terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
+            terrainChangeKey = changeKey;
+            // Regeneration normally settles within about a second; advise Retry only once it clearly lingers.
+            if (state == "outstanding" && terrainOverdueAt is float due && Time.unscaledTime >= due) {
+                terrainOverdueAt = null;
+                feedback.Follow(TerrainPlace, "The terrain update is taking longer than " + TerrainOverdueSeconds + " seconds. " + WindowGuidance.RetryOnChanges);
             }
             return problem ?? String.Join("|", String.Join(";", output.Completed), String.Join(";", output.Outstanding), output.Error);
         }
@@ -1253,7 +1275,7 @@ namespace RailroaderScenePatcher.Session {
             return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, CommandBand.Number(at.Distance) };
         }
 
-        internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null) {
+        internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null) {
             EndWorldEditAction();
             presentation?.ClearFocusForEdit();
             Queue(place, action, pin => {
@@ -1262,7 +1284,7 @@ namespace RailroaderScenePatcher.Session {
                 var target = Selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
-                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful, guard);
+                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful ?? result, guard);
                 if (applied) {
                     if (consumes) selection?.Consume();
                     OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
@@ -1364,7 +1386,8 @@ namespace RailroaderScenePatcher.Session {
             if (loggedVerdicts == loadId) return;
             loggedVerdicts = loadId;
             if (!PatcherLog.DebugEnabled) return;
-            try { foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report())) PatcherLog.Debug(LoadAttempt.Label + ": " + line); }
+            var entries = inventory?.Entries;
+            try { foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path)))) PatcherLog.Debug(LoadAttempt.Label + ": " + line); }
             catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 

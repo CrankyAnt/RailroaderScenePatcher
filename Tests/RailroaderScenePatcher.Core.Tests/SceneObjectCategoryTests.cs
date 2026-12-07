@@ -108,6 +108,7 @@ Wilmot | Wilmot Station | Group | Station building";
         GroupHolderHasNoGroupEntry();
         VerdictsKeepObjectsOut();
         OutlinerNestsAndSelectsGroups();
+        OutlinerDissolvesGroupsWithOnePartAndNoGeometryOfTheirOwn();
         BridgesOutsideTheTable();
         BridgePlacementFollowsTheEvidence();
         Console.WriteLine("PASS: scene objects categories");
@@ -234,6 +235,72 @@ Wilmot | Wilmot Station | Group | Station building";
         Check(ReferenceEquals(InventoryPresentationState.GroupOf(inventory, part), group) && InventoryPresentationState.GroupOf(inventory, group) == null && InventoryPresentationState.GroupOf(inventory, sign) == null,
             "GroupOf returns parent group only for parts");
         Check(InventoryPresentationState.PartOf(part).Contains("Bryson Coal Dealer") && InventoryPresentationState.PartOf(group) == null, "PartOf labels parts only");
+    }
+
+    // A top without geometry of its own that holds exactly one part in range is no group, whether the group range split
+    // the others off or the game holds only that part. Geometry below the top that no listed part holds is the top's own,
+    // as the Coal Loader's animated model under a culler-only wrapper. Split-off parts sit beside their group; a group with
+    // no part left keeps its row.
+    // variant | kind (marker: sign group of track markers, part: group with child objects) | parts in range | split-off parts | top object present | unlisted geometry below the top | group listed
+    const string DissolveTable = @"
+one marker left             | marker | 1 | 1 | no  | no  | no
+one part left               | part   | 1 | 1 | no  | no  | no
+no part left                | part   | 0 | 2 | no  | no  | yes
+two parts left              | part   | 2 | 1 | no  | no  | yes
+two markers left            | marker | 2 | 1 | no  | no  | yes
+one part, nothing split     | part   | 1 | 0 | no  | no  | no
+one marker, nothing split   | marker | 1 | 0 | no  | no  | no
+two parts, nothing split    | part   | 2 | 0 | no  | no  | yes
+one part left, present top  | part   | 1 | 1 | yes | no  | yes
+one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
+    // The group's facts hold every listed part as a solid child, which must not count, and optionally an unlisted solid model.
+    sealed class Solidity : IOutlinerScene {
+        public SceneObservation Group; public IReadOnlyList<SceneObservation> Rows; public bool Present, UnlistedModel;
+        public string WorldKey => "dissolve";
+        public IHierarchyNode Facts(SceneObservation entry) {
+            var node = new Node(Last(entry.Identity.Path));
+            if (!ReferenceEquals(entry, Group)) return node.Solid();
+            if (Present) node.Solid();
+            foreach (var row in Rows.Where(r => !ReferenceEquals(r, Group))) node.Kids.Add(new Node(Last(row.Identity.Path), new Node("Mesh").Solid()).Solid());
+            if (UnlistedModel) node.Kids.Add(new Node("Model", new Node("MineLoader", new Node("Chute").Solid()).Driven()).With(SceneObjectRules.SimpleCuller));
+            return node;
+        }
+        public double[] Bounds(SceneObservation entry) => null;
+        public double[] Displacement(SceneObservation entry) => null;
+        public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) => Array.Empty<PlaceSource>();
+        static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
+    }
+    static void OutlinerDissolvesGroupsWithOnePartAndNoGeometryOfTheirOwn() {
+        const string Group = "World/Large Scenery/Ela/Signs";
+        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        foreach (var line in DissolveTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            var markers = cells[1] == "marker"; int inRange = Int32.Parse(cells[2]), splitOff = Int32.Parse(cells[3]);
+            var group = new SceneObservation(new object(), new TargetIdentity("scene", Group, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
+                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement");
+            SceneObservation Part(int i, bool separate) => markers
+                ? new SceneObservation(new object(), new TargetIdentity("scene", Group + "/Station Sign (" + i + ")", TargetKeys.MarkerComponent, TrackMarkerScene.Structure), SceneFamilies.TrackMarker, true,
+                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null })
+                : new SceneObservation(new object(), new TargetIdentity("scene", Group + "/Shed (" + i + ")", "UnityEngine.Transform", ChildObjects.Structure), SceneObjectRules.ChildFamily, true,
+                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null, GroupPath = separate ? null : Group });
+            var kept = Enumerable.Range(0, inRange).Select(i => Part(i, false)).ToArray();
+            var split = Enumerable.Range(inRange, splitOff).Select(i => Part(i, true)).ToArray();
+            var rows = new[] { group }.Concat(kept).Concat(split).ToList();
+            var scene = new Solidity { Group = group, Rows = rows, Present = cells[4] == "yes", UnlistedModel = cells[5] == "yes" };
+            OutlinerGrouping.InvalidatePlaces(); OutlinerGrouping.Scene = scene;
+            try {
+                var tops = OutlinerGrouping.Build(rows, rows, "", false, null).Tops;
+                // A row stands on the group's level when no other row holds it; folders above it hold no row.
+                var holders = new Dictionary<SceneObservation, InventoryPresentationState.OutlineNode>();
+                foreach (var node in All(tops)) foreach (var child in node.Children) if (child.Row != null) holders[child.Row] = node;
+                bool AtTop(SceneObservation r) => All(tops).Any(n => ReferenceEquals(n.Row, r)) && (!holders.TryGetValue(r, out var holder) || holder.Row == null);
+                var groupNode = All(tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
+                var listed = groupNode != null;
+                Check(listed == (cells[6] == "yes"), line + ": group listed");
+                Check(split.All(AtTop), line + ": split-off parts sit beside the group");
+                Check(kept.All(r => listed ? groupNode.Children.Any(c => ReferenceEquals(c.Row, r)) : AtTop(r)), line + ": parts in range nest only in a listed group");
+            } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
+        }
     }
 
     static void BridgesOutsideTheTable() {

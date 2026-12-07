@@ -175,7 +175,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void ChangedSettings(UIPanelBuilder builder) {
             IReadOnlyList<string> lines = null;
-            try { lines = host.Attachment.Session.Changes(host.Selected.Identity); } catch { }
+            try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected); } catch { }
             if (lines == null || lines.Count == 0) return;
             var full = String.Join("\n", lines);
             ui.Line(builder, ScenePatcherUi.Literal(lines[0]), "Changed settings", full, ScenePatcherUi.LineHeight);

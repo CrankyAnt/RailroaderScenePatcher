@@ -99,6 +99,7 @@ static class ChildObjectTests {
         SeparatePartKeepsItsCullingDuringGroupDisable();
         RecordedMembershipIgnoresKeyAndLoadOrder();
         RemovingSeparatePlacementRestoresMapMembership();
+        DraggingAPartOutOfATwoPartGroupDissolvesItUntilUndone();
         FailedSeparatePlacementRestoresPreviousMembership();
         OwnPlacementMovesThroughAGroupGizmoPreview();
         RemovalReturnsThePartToItsPlaceInTheGroup();
@@ -360,6 +361,47 @@ static class ChildObjectTests {
         Assert(session.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null).Applied && !f.World.IsSeparatePart(f.Jetty) && editor.Save() == null, "Rejoin saves");
         var savedPart = ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
         Assert((bool?)savedPart["placement"]["separatePart"] == false, "Records rejoined membership");
+    }
+
+    // A part the player drags out of the group range is a separate object; a listed group of two parts then dissolves.
+    // Undo, Redo and Remove modification of that move give the grouping back: the group row, Part of and world selection.
+    // step | group listed
+    const string DissolveSteps = @"
+start     | yes
+drag out  | no
+undo      | yes
+redo      | no
+remove    | yes";
+    static void DraggingAPartOutOfATwoPartGroupDissolvesItUntilUndone() {
+        var f = new Fixture(membership: true); var (_, editor, session) = Session(f);
+        var outside = new[] { 1600.0, 10, 20 };
+        SceneObservation PartRow(string name, FakePart part) {
+            var separate = f.World.IsSeparatePart(part); var placed = f.MapOf(part);
+            return new SceneObservation(part, PartId(name), SceneObjectRules.ChildFamily, true, placed.Position, placed.Rotation, new string[0], new string[0], new string[0], "part",
+                new SceneObservationDetails { GroupPath = separate ? null : Mill, SeparatePart = separate, SeparateFrom = separate ? Mill : null });
+        }
+        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        foreach (var line in DissolveSteps.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            switch (cells[0]) {
+                case "drag out": Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied, line + ": the drag commits"); break;
+                case "undo": editor.Undo(); break;
+                case "redo": editor.Redo(); break;
+                case "remove": Assert(session.Remove(PartId("Jetty")).Applied, line + ": Remove applies"); break;
+            }
+            var root = f.World.Observe(f.Group).Root;
+            var group = new SceneObservation(f.Group, GroupId, SceneObjectRules.Family, true, root.Placement.Position, root.Placement.Rotation, new string[0], new string[0], new string[0], "group");
+            SceneObservation platform = PartRow("Platform", f.Platform), jetty = PartRow("Jetty", f.Jetty);
+            var rows = new List<SceneObservation> { group, platform, jetty };
+            OutlinerGrouping.InvalidatePlaces();
+            try {
+                var listed = cells[1] == "yes";
+                var groupNode = All(OutlinerGrouping.Build(rows, rows, "", false, null).Tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
+                Assert((groupNode != null) == listed && OutlinerGrouping.IsDissolved(rows, group) == !listed, line + ": group row and world selection");
+                Assert((OutlinerGrouping.GroupPathOf(rows, platform) == Mill) == listed && OutlinerGrouping.GameGroupPathOf(rows, platform) == Mill, line + ": Part of on the part left in range");
+                Assert(jetty.SeparatePart == !listed && (groupNode?.Children.Any(c => ReferenceEquals(c.Row, jetty)) ?? false) == listed, line + ": the moved part nests only in a listed group");
+            } finally { OutlinerGrouping.InvalidatePlaces(); }
+        }
     }
 
     static void FailedSeparatePlacementRestoresPreviousMembership() {

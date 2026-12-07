@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void Draw(UIPanelBuilder builder) {
             var source = duplicate.Source;
             ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source)) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
             ui.Heading(builder, "Object", null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 if (duplicate.Instruction != null) ui.PlainLabel(content, duplicate.Instruction);
@@ -230,7 +230,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                             .Tooltip("Crossing controller", reference);
                 }
                 DrawContents(content, source);
-                ui.Field(content, "Family", CommandBand.ShownFamily(source));
+                ui.Field(content, "Family", CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
                 ui.Field(content, "Position", DuplicateState.NotPlaced);
             });
             ui.ActionRow(builder, new[] {

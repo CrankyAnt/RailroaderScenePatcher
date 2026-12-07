@@ -219,8 +219,16 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool IsAdded(SceneObservation entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
         internal string ChangesBadge(bool changed, FailureKind? failure) =>
             String.Join(" ", CommandBand.Badges(changed, IsAdded(host.Selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
-        internal bool IsChanged(SceneObservation entry) { try { return host.Attachment != null && host.Attachment.Session.IsChanged(entry.Identity); } catch { return false; } }
-        internal FailureKind? FailureOf(SceneObservation entry) { try { return host.Attachment == null || entry == null ? null : CommandBand.ShownFailure(host.Attachment.Session.IsChanged(entry.Identity), host.Attachment.Session.NotApplied(entry.Identity)?.Kind); } catch { return null; } }
+        // Includes the modification of a group the range dissolved, shown on the part left in range.
+        internal bool IsChanged(SceneObservation entry) { try { return host.Attachment != null && InventoryPresentationState.IsChanged(host.Attachment.Session, host.Inventory?.Entries, entry); } catch { return false; } }
+        internal FailureKind? FailureOf(SceneObservation entry) {
+            try {
+                if (host.Attachment == null || entry == null) return null;
+                var session = host.Attachment.Session;
+                var entries = host.Inventory?.Entries;
+                return CommandBand.ShownFailure(InventoryPresentationState.IsChanged(session, entries, entry), InventoryPresentationState.NotApplied(session, entries, entry)?.Kind);
+            } catch { return null; }
+        }
 
         void DrawInspector(UIPanelBuilder builder) {
             builder.ConfigureLayout(4f);
@@ -281,7 +289,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string StateLine(out string plain) {
             var selected = host.Selected;
             if (selected == null) { plain = CommandBand.SelectInstruction; return plain; }
-            var text = new List<string> { CommandBand.ShownFamily(selected) };
+            var text = new List<string> { CommandBand.ShownFamily(selected, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected)) };
             if (!selected.Active) text.Add("Inactive");
             var badges = CommandBand.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
             foreach (var badge in badges) text.Add(ReferenceEquals(badge, CommandBand.Changed) ? "Changed by this mod" : ReferenceEquals(badge, CommandBand.Refused) ? "Modification refused" : ReferenceEquals(badge, CommandBand.NotApplied) ? "Modification not applied" : "Added by this mod");
@@ -289,7 +297,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var count = selected.Problems.Count == 0 ? null : selected.Problems.Count == 1 ? "1 problem" : selected.Problems.Count + " problems";
             if (count != null) text.Add(count);
             plain = String.Join("; ", text) + "\n" + ReferenceReadout.Target(selected.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true));
-            var parts = CommandBand.StateParts(ScenePatcherUi.Literal(CommandBand.ShownFamily(selected)), selected.Active ? null : "Inactive", badges.Select(badge => badge.Markup),
+            var parts = CommandBand.StateParts(ScenePatcherUi.Literal(CommandBand.ShownFamily(selected, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected))), selected.Active ? null : "Inactive", badges.Select(badge => badge.Markup),
                 selected.InspectionOnly == null ? null : "Inspection only", count == null ? null : "<color=" + ScenePatcherUi.Red + ">" + count + "</color>");
             return String.Join("   ", parts);
         }
@@ -350,7 +358,8 @@ namespace RailroaderScenePatcher.UI.Window {
             var selected = host.Selected;
             DrawOrigin(builder);
             var groupPath = OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, selected);
-            var partOf = InventoryPresentationState.PartOf(selected, groupPath);
+            // A separate part shows Separate part and Select group only for a listed group that still stands.
+            var partOf = groupPath != null || selected.SeparatePart && OutlinerGrouping.ShowsSeparateGroup(host.Inventory?.Entries, selected) ? InventoryPresentationState.PartOf(selected, groupPath) : null;
             // A crossing's parts lie under its controller or crossing object, which near the crossing has no mark to click.
             var crossing = partOf == null ? CrossingOfSelected() : null;
             if (crossing != null) { partOf = InventoryPresentationState.PartOf(selected, crossing.Label); groupPath = crossing.Path; }
@@ -372,7 +381,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (selected.Notes.Count != 0) { ui.Section(builder, "Inspection notes"); foreach (var note in selected.Notes) ui.PlainLabel(builder, ScenePatcherUi.Breakable(note)); }
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 ui.Section(builder, "Use in the game");
-                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true));
+                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected)));
             }
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
             if (selected.Family == SpawnPoints.Family) {
@@ -421,9 +430,11 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         OutlinerGrouping.CrossingHolder CrossingOfSelected() =>
-            OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null ? null : OutlinerGrouping.CrossingOf(host.Inventory?.Entries, host.Selected);
-        // True for a part of a group and for a part of a crossing: both have a group to go back to.
-        internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null || CrossingOfSelected() != null;
+            OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup ? null : OutlinerGrouping.CrossingOf(host.Inventory?.Entries, host.Selected);
+        // A separate part goes back only to a listed group that still stands.
+        bool SelectedSeparateFromGroup => host.Selected?.SeparatePart == true && OutlinerGrouping.ShowsSeparateGroup(host.Inventory?.Entries, host.Selected);
+        // True for a part of a group, a separate part of a standing group and a part of a crossing: each has a group to go back to.
+        internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup || CrossingOfSelected() != null;
         internal UiAct SelectGroupAct() {
             if (CrossingOfSelected() != null)
                 return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, null, () => {
@@ -432,8 +443,8 @@ namespace RailroaderScenePatcher.UI.Window {
                     else if (crossing != null) host.Outliner.SelectCrossingNode(crossing.NodeKey, crossing.Node);
                 });
             return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
-                InventoryPresentationState.GroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
-                () => InspectHolder(InventoryPresentationState.GroupOf(host.Inventory, host.Selected)));
+                InventoryPresentationState.SelectableGroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
+                () => InspectHolder(InventoryPresentationState.SelectableGroupOf(host.Inventory, host.Selected)));
         }
 
         void InspectHolder(SceneObservation entry) {
@@ -757,7 +768,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.FieldMarkup(builder, "Object", ChangesBadge(changed, shownFailure)).Tooltip("Object state", ChangesStateTip);
             if (changed && host.Attachment != null) {
                 IReadOnlyList<string> lines = null;
-                try { lines = host.Attachment.Session.Changes(selected.Identity); } catch { }
+                try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, selected); } catch { }
                 if (lines != null) foreach (var line in lines) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
             }
             if (!HasTerrain) return;
@@ -779,7 +790,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
             var text = CommandBand.Terrain(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
             return CommandBand.GroupTerrain(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true)),
-                text, held.Error != null || held.Outstanding.Count != 0);
+                text, held.Error != null, OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, host.Selected) != null);
         }
 
         internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || CommandBand.HoldsGroundMask(host.Selected.Dependencies));
@@ -857,7 +868,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var details = "";
                 if (candidate != null && candidateDetails) {
                     if (candidate.Observation != null)
-                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation) + (candidate.Observation.Active ? "" : " (inactive)"));
+                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
                     if (!String.IsNullOrEmpty(candidate.Details))
                         details += "\n" + ScenePatcherUi.Literal(candidate.Details);
                 }
@@ -925,6 +936,8 @@ namespace RailroaderScenePatcher.UI.Window {
         UiAct RemoveModificationAct() {
             var inspected = host.Selected;
             var identity = inspected?.Identity;
+            // The part left in a dissolved group owns the group's modification too, so removal takes both.
+            var targets = InventoryPresentationState.ChangeTargets(host.Inventory?.Entries, inspected);
             var unchanged = ModificationBlock() ?? (IsChanged(inspected) ? null : "This mod does not change this object.") ?? host.SeveralModificationsText;
             var modObject = false;
             try { modObject = identity != null && host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
@@ -932,6 +945,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 : inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure
                     ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted."
                     : "Remove this mod's modification. The object returns to its underlying state.";
+            if (targets.Count > 1) return ScenePatcherUi.Slot(CommandBand.RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
             return ScenePatcherUi.Slot(CommandBand.RemoveModification, removeTip, unchanged,
                 () => host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(identity, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, host.Selected),
                     (choice, validateReview) => host.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
@@ -940,6 +954,20 @@ namespace RailroaderScenePatcher.UI.Window {
                         if (removed?.Applied == true) host.CrossingConnections.CloseForm();
                         return removed;
                     }))));
+        }
+
+        void RemoveWithDissolvedGroup(SceneObservation inspected, IReadOnlyList<TargetIdentity> targets) {
+            var session = host.Attachment?.Session;
+            var own = false; var group = false;
+            try { own = session != null && session.IsChanged(targets[0]); group = session != null && session.IsChanged(targets[1]); } catch { }
+            var result = InventoryPresentationState.RemovalResult(own, group, targets[1]);
+            host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(targets, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, host.Selected),
+                (choice, validateReview) => host.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
+                    validateReview?.Invoke();
+                    var removed = current.RemoveTogether(targets, inspection, choice);
+                    if (removed?.Applied == true) host.CrossingConnections.CloseForm();
+                    return removed;
+                }, result: result)));
         }
 
         internal UiAct RecheckAct() {
@@ -1024,10 +1052,17 @@ namespace RailroaderScenePatcher.UI.Window {
                 case ScenePatcherUi.ChangesTab: {
                     if (!HasTerrain) return Array.Empty<UiAct>();
                     var idle = block;
-                    if (idle == null) { var output = host.InspectedOutput.Of(host.Attachment.Session, selected, out _); if (output.Outstanding.Count == 0) idle = "No terrain is pending."; }
+                    var retried = identity;
+                    if (idle == null) {
+                        var output = host.InspectedOutput.Of(host.Attachment.Session, selected, out _);
+                        // The part left in a dissolved group retries the group's terrain, which no other row can reach.
+                        var dissolved = output.Outstanding.Count == 0 ? OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, selected) : null;
+                        if (dissolved != null && inspectedGroupOutput.Of(host.Attachment.Session, dissolved, out _).Outstanding.Count != 0) retried = dissolved.Identity;
+                        else if (output.Outstanding.Count == 0) idle = "No terrain is pending.";
+                    }
                     return new[] {
                         ScenePatcherUi.Slot("Retry", "Ask the game to rebuild the pending terrain again.", idle, () => {
-                            var outcome = host.TrackEditTerrain(() => host.Attachment.Session.RetryOutput(identity));
+                            var outcome = host.TrackEditTerrain(() => host.Attachment.Session.RetryOutput(retried));
                             host.Feedback.Report(PatcherBehaviour.TerrainPlace, outcome.Applied ? "Terrain requested again." : "Terrain retry refused: " + outcome.Error);
                         }, "Retry terrain output") };
                 }

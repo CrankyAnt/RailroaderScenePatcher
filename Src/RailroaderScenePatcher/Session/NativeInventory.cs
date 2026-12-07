@@ -485,6 +485,7 @@ namespace RailroaderScenePatcher.Session {
             PartVerdict partVerdict = null;
             Read(() => partVerdict = NativeSceneObjects.PartVerdictOf(go));
             var separatePart = NativeSceneObjects.IsSeparatePart(go);
+            var separateFrom = separatePart && NativeSceneObjects.MembershipRoot(go) is GameObject membershipRoot ? SceneHierarchy.PathOf(membershipRoot.transform) : null;
             if (!separatePart && (modFamily?.IsChildPart == true || partVerdict?.Disposition == PartDisposition.ExistingFamily)) {
                 groupPath = partVerdict?.GroupPath;
                 if (groupPath == null && NativeSceneObjects.MembershipRoot(go) is GameObject root) groupPath = SceneHierarchy.PathOf(root.transform);
@@ -608,6 +609,7 @@ namespace RailroaderScenePatcher.Session {
                     PatcherOwnedSpan = details?.PatcherOwnedSpan == true,
                     Crossbuck = details?.Crossbuck == true,
                     SeparatePart = separatePart,
+                    SeparateFrom = separateFrom,
                     Refusal = observationRefusal
                 });
         }

@@ -110,6 +110,112 @@ static class MarkerGroupTests {
             return session;
         }
     }
+    // The group range dissolves Bryson Signs: Yard Limit stays in range, Yard Limit (1) and Speed Sign (2) split off.
+    static SceneObservation SignRow(TargetIdentity id, string family, bool separate) => new SceneObservation(new object(), id, family, true,
+        new double[] { 0, 0, 0 }, Identity, new string[0], new string[0], new string[0], "Placement",
+        new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null });
+    static List<SceneObservation> SignRows(bool dissolved) => new List<SceneObservation> {
+        SignRow(GroupId(), SceneObjectRules.Family, false), SignRow(MarkerId(YardPath), SceneFamilies.TrackMarker, false),
+        SignRow(MarkerId(Yard1Path), SceneFamilies.TrackMarker, dissolved), SignRow(MarkerId(SpeedPath), SceneFamilies.TrackMarker, true) };
+    // A hand-written group modification still applies, and the part left in range carries it: Changed and on its Changes tab.
+    // Dissolving is never a change: without a group modification the parts stay unchanged and Save writes nothing.
+    // variant | group dissolved | file holds a group modification
+    const string ShownTable = @"
+dissolved, group modified   | yes | yes
+kept group, group modified  | no  | yes
+dissolved, nothing in file  | yes | no";
+    static void AHandWrittenModificationOfADissolvedGroupShowsOnItsPart() {
+        foreach (var line in ShownTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            bool dissolved = cells[1] == "yes", modified = cells[2] == "yes";
+            var f = new Fixture();
+            var doc = modified ? Doc(Move("by-hand", Shifted)) : null;
+            if (modified) Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied && f.Together(Shifted), line + ": hand-written group modification applies");
+            var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
+            var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
+            var entries = SignRows(dissolved);
+            SceneObservation group = entries[0], yard = entries[1], speed = entries[3];
+            Assert(session.IsChanged(GroupId()) == modified && !session.IsChanged(yard.Identity), line + ": the file changes only the group");
+            Assert(InventoryPresentationState.IsChanged(session, entries, yard) == (dissolved && modified), line + ": the part left in range shows as Changed");
+            var lines = InventoryPresentationState.ChangeLines(session, entries, yard);
+            Assert(lines.Count == (dissolved && modified ? session.Changes(GroupId()).Count : 0) && lines.All(l => l.Contains("Bryson Signs")), line + ": the Changes tab lists the group modification");
+            Assert(!InventoryPresentationState.IsChanged(session, entries, speed) && InventoryPresentationState.IsChanged(session, entries, group) == modified, line + ": a split-off part keeps no group modification");
+            Assert((OutlinerGrouping.GroupPathOf(entries, yard) == null) == dissolved && OutlinerGrouping.GameGroupPathOf(entries, yard) == Group, line + ": the part left in range shows no group but keeps its game group");
+            Assert(editor.Save() == null && store.Patch == doc && store.PatchWrites == 0, line + ": Save writes nothing");
+            OutlinerGrouping.InvalidatePlaces();
+        }
+        RemoveOnThePartTakesTheDissolvedGroupsModification();
+        AFailedRemovalOnThePartChangesNothing();
+    }
+    // Remove modification on the part left in range removes the hand-written modification of its dissolved group,
+    // as one Undo step; a kept group keeps its modification. Other modifications stay as they are in the saved file.
+    // variant | group dissolved | part has its own modification
+    const string RemovalTable = @"
+dissolved, part and group | yes | yes
+dissolved, group only     | yes | no
+kept group                | no  | yes";
+    static void RemoveOnThePartTakesTheDissolvedGroupsModification() {
+        foreach (var line in RemovalTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            bool dissolved = cells[1] == "yes", partOwn = cells[2] == "yes";
+            var f = new Fixture();
+            var doc = Doc(Move("by-hand", Shifted));
+            Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");
+            var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
+            var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
+            if (partOwn) Assert(session.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied, line + ": part edit");
+            Assert(session.Edit(MarkerId(SpeedPath), null, false).Applied && editor.Save() == null, line + ": other edit and save");
+            JObject Modifications() => (JObject)JObject.Parse(store.Patch)["modifications"];
+            JToken EntryFor(string path) => Modifications().Properties().Select(p => p.Value).SingleOrDefault(v => (string)v["target"]["path"] == path);
+            var other = EntryFor(SpeedPath).DeepClone();
+            var entries = SignRows(dissolved); var yard = entries[1];
+            var targets = InventoryPresentationState.ChangeTargets(entries, yard);
+            OutlinerGrouping.InvalidatePlaces();
+            Assert(targets.Count == (dissolved ? 2 : 1), line + ": removal targets");
+            var before = Modifications().Count;
+            bool Removed() => EntryFor(YardPath) == null && (EntryFor(Group) == null) == dissolved && JToken.DeepEquals(EntryFor(SpeedPath), other)
+                && Modifications().Count == before - (partOwn ? 1 : 0) - (dissolved ? 1 : 0);
+            Assert(session.RemoveTogether(targets, null).Applied && editor.Save() == null && Removed(), line + ": saved file keeps only the other modifications");
+            Assert(!session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) == !dissolved, line + ": the part shows no change; a kept group keeps its own");
+            if (!dissolved) continue;
+            editor.Undo();
+            Assert(session.IsChanged(GroupId()) && session.IsChanged(MarkerId(YardPath)) == partOwn, line + ": one Undo restores both modifications");
+            editor.Redo();
+            Assert(!session.IsChanged(GroupId()) && !session.IsChanged(MarkerId(YardPath)) && editor.Save() == null && Removed(), line + ": Redo removes both again and Save matches");
+        }
+    }
+    // The group removal fails after the part's removal: the part's removal is undone, no Undo step remains and the file is unchanged.
+    // variant | empty-file choice
+    const string FailedRemovalTable = @"
+no empty-file question | none
+empty-file question    | remove";
+    static void AFailedRemovalOnThePartChangesNothing() {
+        foreach (var line in FailedRemovalTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            var choice = cells[1] == "remove" ? EmptyFileChoice.Remove : (EmptyFileChoice?)null;
+            var f = new Fixture();
+            var doc = Doc(Move("by-hand", Shifted));
+            Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");
+            var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
+            var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
+            Assert(session.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied && editor.Save() == null, line + ": part edit and save");
+            // A fresh session over the saved file has recorded no steps, so the removal records the part's key anew.
+            editor = new NativeMapEditor();
+            session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
+            var saved = store.Patch; var steps = editor.UndoGroups.Count; var writes = store.PatchWrites;
+            var stepKeys = session.Imports.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            var entries = SignRows(true);
+            var targets = InventoryPresentationState.ChangeTargets(entries, entries[1]);
+            OutlinerGrouping.InvalidatePlaces();
+            Assert(targets.Count == 2 && (choice == null || session.CleanupForRemoval(targets) != null), line + ": both modifications are removal targets");
+            f.World.Objects.Remove(Group);
+            var outcome = session.RemoveTogether(targets, null, choice);
+            Assert(!outcome.Applied && outcome.Error != null, line + ": the removal fails at the group");
+            Assert(session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) && editor.UndoGroups.Count == steps, line + ": the part's removal is undone and no Undo step remains");
+            Assert(session.Imports.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(stepKeys), line + ": the recorded step keys are restored");
+            Assert(editor.Save() == null && store.Patch == saved && store.PatchWrites == writes && !session.HasPendingEmptyFileCleanup, line + ": the file stays as it was");
+        }
+    }
     const string Bound = "Mspd=S9sc|a|120 registered S9sc|a|120 cache ela; Myrd=Sjdl|b|38.6 registered Sjdl|b|38.6 cache alarka; Myr1=S9sc|b|10 registered S9sc|b|10 cache ela";
 
     internal static void Run() {
@@ -125,6 +231,7 @@ static class MarkerGroupTests {
         AMarkerOnARailBridgeIsNoTrackOwnedComponent();
         TheGroupsActivityStaysRefused();
         AMarkerThatFollowsItsTrackStaysOnItsTrackPoint();
+        AHandWrittenModificationOfADissolvedGroupShowsOnItsPart();
         Console.WriteLine("PASS: marker groups");
     }
 

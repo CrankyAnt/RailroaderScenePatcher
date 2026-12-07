@@ -120,6 +120,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool PatcherOwnedSpan { get; set; }
         public bool Crossbuck { get; set; }
         public bool SeparatePart { get; set; }
+        // Hierarchy path of the group a separate part was split from, by the game's membership.
+        public string SeparateFrom { get; set; }
         public Refusal Refusal { get; set; }
     }
 
@@ -175,6 +177,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public string InspectionOnly { get; }
         public string GroupPath { get; }
         public bool SeparatePart { get; }
+        public string SeparateFrom { get; }
         public string Category { get; }
         public string Subcategory { get; }
         public BridgeKind Bridge { get; }
@@ -239,6 +242,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             PatcherOwnedSpan = d.PatcherOwnedSpan;
             Crossbuck = d.Crossbuck;
             SeparatePart = d.SeparatePart;
+            SeparateFrom = d.SeparatePart ? d.SeparateFrom : null;
             Information = Array.AsReadOnly((d.Information ?? Array.Empty<string>()).ToArray());
             InspectionOnly = d.InspectionOnly;
             var noted = (d.Notes ?? Array.Empty<string>()).ToArray();

@@ -29,9 +29,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             ?? (host.Attachment?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
             ?? (host.Requests.Busy ? "Wait for the current edit to finish." : null);
 
-        internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
+        internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) =>
+            RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
+        internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
             Review(place, CommandBand.RemoveModification, "Removing this modification leaves the scene patch file empty.",
-                session => session.CleanupForRemoval(identity), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
+                session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
         }
 
         internal static Outcome RemoveModification(PatchEditingSession session, TargetIdentity target, InspectedTarget inspected, EmptyFileChoice? choice) =>

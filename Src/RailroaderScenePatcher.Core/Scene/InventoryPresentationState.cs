@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {
@@ -54,6 +55,8 @@ namespace RailroaderScenePatcher.Core.Scene {
 
             var resetScroll = (cleared || viewChanged) && selected == null;
             var reveal = selected != null && (cleared || viewChanged || revealed != selected || !revealedPath.SequenceEqual(ancestors));
+            // The selected row moved in the tree, for example when its group dissolves or forms again: keep it in view.
+            if (selected != null && revealed == selected && !revealedPath.SequenceEqual(ancestors)) pendingScroll = selected;
             revealed = selected;
             revealedPath = ancestors;
             return (false, reveal ? ancestors : Array.Empty<string>(), pendingScroll != null, resetScroll);
@@ -150,8 +153,39 @@ namespace RailroaderScenePatcher.Core.Scene {
             var path = part.Identity.Path; var group = part.GroupPath;
             return group != null && path.StartsWith(group + "/", StringComparison.Ordinal) ? path.Substring(group.Length + 1).Replace("/", " / ") : part.DisplayName;
         }
-        internal static SceneObservation GroupOf(SceneInventory inventory, SceneObservation part) {
-            var path = OutlinerGrouping.GroupPathOf(inventory?.Entries, part);
+        // A group the range dissolved has no row; its modifications show on the part left in range.
+        internal static IReadOnlyList<TargetIdentity> ChangeTargets(IReadOnlyList<SceneObservation> entries, SceneObservation entry) {
+            if (entry == null) return Array.Empty<TargetIdentity>();
+            var group = OutlinerGrouping.DissolvedGroupOf(entries, entry);
+            return group == null ? new[] { entry.Identity } : new[] { entry.Identity, group.Identity };
+        }
+        internal static bool IsChanged(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) =>
+            session != null && entry != null && (session.IsChanged(entry.Identity)
+                || OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group && session.IsChanged(group.Identity));
+        internal static NotAppliedModification NotApplied(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) =>
+            session == null || entry == null ? null : session.NotApplied(entry.Identity)
+                ?? (OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group ? session.NotApplied(group.Identity) : null);
+        internal static IReadOnlyList<string> ChangeLines(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) {
+            if (session == null || entry == null) return Array.Empty<string>();
+            var lines = new List<string>(session.Changes(entry.Identity));
+            var group = OutlinerGrouping.DissolvedGroupOf(entries, entry);
+            if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + line));
+            return lines;
+        }
+
+        internal static string RemovalResult(bool own, bool group, TargetIdentity dissolvedGroup) {
+            var groupText = "the modification of the group " + Last(dissolvedGroup.Path);
+            return own && group ? "Removal completed: this object's modification and " + groupText + "."
+                : group ? "Removal completed: " + groupText + "." : null;
+        }
+
+        // The game's group of a part, for edit rules; a dissolved group still counts here.
+        internal static SceneObservation GroupOf(SceneInventory inventory, SceneObservation part) => GroupAt(inventory, part, OutlinerGrouping.GameGroupPathOf(inventory?.Entries, part));
+        // The group Select group inspects: a member's listed group, or the listed group a separate part was split from.
+        internal static SceneObservation SelectableGroupOf(SceneInventory inventory, SceneObservation part) =>
+            part?.SeparatePart == true ? (OutlinerGrouping.SplitFromDissolved(inventory?.Entries, part) ? null : GroupAt(inventory, part, part.SeparateFrom))
+            : OutlinerGrouping.GroupPathOf(inventory?.Entries, part) == null ? null : GroupOf(inventory, part);
+        static SceneObservation GroupAt(SceneInventory inventory, SceneObservation part, string path) {
             if (inventory == null || path == null) return null;
             var found = inventory.Entries.Where(entry => entry.GroupPath == null && SceneObjectRules.InFamilies(entry.Family) && entry.Identity.Scene == part.Identity.Scene && entry.Identity.Path == path).Take(2).ToArray();
             return found.Length == 1 ? found[0] : null;

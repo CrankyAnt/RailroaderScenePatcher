@@ -92,11 +92,15 @@ namespace RailroaderScenePatcher.Core.Scene {
         static IReadOnlyDictionary<string, string> crossingNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
         static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
+        // A part of a dissolved group is named like any object of its own, without the group's name. The outliner build
+        // computes the groups first, so the cached groups belong to the rows being named.
+        static bool NamedAsPart(SceneObservation row) =>
+            row.GroupPath != null && (signs == null || !signs.DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.GroupPath)));
         // Parts include their group prefix; mod-added objects use computed display names instead of raw hierarchy paths.
-        internal static string RowName(SceneObservation row) => row.GroupPath != null && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
+        internal static string RowName(SceneObservation row) => NamedAsPart(row) && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
 
         static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
-            : row.GroupPath != null || row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
+            : NamedAsPart(row) || row.GroupPath == null && row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
 
         static IReadOnlyDictionary<SceneObservation, string> modObjectNames = new Dictionary<SceneObservation, string>();
@@ -167,6 +171,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal sealed class SignGroups {
             internal readonly HashSet<SceneObservation> Hidden = new HashSet<SceneObservation>();
             internal readonly HashSet<ScenePath> Movable = new HashSet<ScenePath>();
+            // Groups that hold exactly one part in range and no geometry of their own outside their listed parts.
+            internal readonly HashSet<SceneObservation> Dissolved = new HashSet<SceneObservation>();
+            internal readonly Dictionary<ScenePath, SceneObservation> DissolvedAt = new Dictionary<ScenePath, SceneObservation>();
+            // Listed top scene objects, the only groups a separate part can be split from.
+            internal readonly HashSet<ScenePath> Tops = new HashSet<ScenePath>();
         }
         static IReadOnlyList<SceneObservation> signsFrom;
         static SignGroups signs = new SignGroups();
@@ -199,13 +208,95 @@ namespace RailroaderScenePatcher.Core.Scene {
                     if (!groupsWithParts.Contains(new ScenePath(group.Identity.Scene, group.Identity.Path))) groups.Hidden.Add(group);
                 }
             }
+            DissolveOnePartGroups(entries, groups);
             signsFrom = entries;
             signs = groups;
             return groups;
         }
+        // A top without geometry of its own that holds exactly one part in range is no group, whether the group range
+        // split the others off or the game holds only that one part: the outliner lists the part as an object of its own,
+        // beside any split-off parts. Geometry below the top that no listed part holds, such as an animated model under a
+        // culler-only wrapper, is the top's own and keeps the group. A group with no part left keeps its row, so its own
+        // modification stays visible and removable.
+        static void DissolveOnePartGroups(IReadOnlyList<SceneObservation> entries, SignGroups groups) {
+            var tops = new Dictionary<ScenePath, SceneObservation>();
+            foreach (var e in entries)
+                if (e.GroupPath == null && e.HolderPath == null && !e.SeparatePart && e.FamilyId == FamilyId.SceneObject) {
+                    var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
+                    if (!tops.ContainsKey(at)) tops[at] = e;
+                }
+            groups.Tops.UnionWith(tops.Keys);
+            if (tops.Count == 0) return;
+            var members = new Dictionary<ScenePath, int>();
+            foreach (var e in entries) {
+                // Separate parts are outside the range; their own membership root is recorded in SeparateFrom.
+                if (e.SeparatePart) continue;
+                var group = GroupPathOf(groups, e);
+                if (group == null) continue;
+                var key = new ScenePath(e.Identity.Scene, group);
+                members.TryGetValue(key, out var count);
+                members[key] = count + 1;
+            }
+            HashSet<ScenePath> listed = null;
+            foreach (var member in members) {
+                if (member.Value != 1 || !tops.TryGetValue(member.Key, out var top)) continue;
+                if (listed == null) { listed = new HashSet<ScenePath>(); foreach (var e in entries) listed.Add(new ScenePath(e.Identity.Scene, e.Identity.Path)); }
+                if (ReadFacts(top, node => HasOwnGeometry(node, member.Key, listed))) continue;
+                groups.Dissolved.Add(top);
+                groups.DissolvedAt[member.Key] = top;
+            }
+        }
+        // The top's own node, or a serialized node below it outside every listed row's subtree, has presence.
+        static bool HasOwnGeometry(IHierarchyNode top, ScenePath at, HashSet<ScenePath> listed) {
+            if (top == null) return false;
+            if (SceneObjectRules.Present(top)) return true;
+            bool Below(IHierarchyNode node, string path) {
+                foreach (var child in node.Children) {
+                    var childPath = path + "/" + child.Name;
+                    if (listed.Contains(new ScenePath(at.Scene, childPath))) continue;
+                    if (child.Serialized && SceneObjectRules.Present(child) || Below(child, childPath)) return true;
+                }
+                return false;
+            }
+            return Below(top, at.Path);
+        }
         // Track markers keep their own family/rules but group under their nearest movable sign group for navigation.
+        // A part left in a dissolved group has no group: the player edits the part itself.
         internal static string GroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
-            GroupPathOf(entries == null || row?.FamilyId != FamilyId.TrackMarker || row.GroupPath != null ? null : SignGroupsFor(entries), row);
+            entries == null || row == null ? row?.GroupPath : MemberGroupOf(SignGroupsFor(entries), row);
+        // The game's group for edit rules (bridge kind, use, terrain), whatever the outliner shows.
+        internal static string GameGroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+            entries == null || row == null ? row?.GroupPath : GroupPathOf(SignGroupsFor(entries), row);
+        // A separate part shows its group only when it was split from a listed group that still stands;
+        // crossing equipment splits from a holder or controller, which is no group.
+        internal static bool ShowsSeparateGroup(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+            if (entries == null || row?.SeparateFrom == null) return false;
+            var groups = SignGroupsFor(entries); var at = new ScenePath(row.Identity.Scene, row.SeparateFrom);
+            return groups.Tops.Contains(at) && !groups.DissolvedAt.ContainsKey(at);
+        }
+        // A separate part split from a dissolved group is an object of its own; it has no group to show or select.
+        internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+            entries != null && row?.SeparateFrom != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.SeparateFrom));
+        // A part of a dissolved group, or a part split from one, is an object of its own and reads like one everywhere.
+        internal static bool StandsAlone(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+            row != null && (row.SeparatePart ? SplitFromDissolved(entries, row) : DissolvedGroupOf(entries, row) != null);
+        // The paths of dissolved groups, for diagnostics that must agree with the outliner.
+        internal static bool IsDissolvedPath(IReadOnlyList<SceneObservation> entries, string scene, string path) =>
+            entries != null && scene != null && path != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(scene, path));
+        // Dissolved groups are offered nowhere, neither in the outliner nor in the world.
+        internal static bool IsDissolved(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+            entries != null && row != null && SignGroupsFor(entries).Dissolved.Contains(row);
+        // The dissolved group whose part this row is; its modifications show on this row, the only one left for it.
+        internal static SceneObservation DissolvedGroupOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+            if (entries == null || row == null || row.SeparatePart) return null;
+            var groups = SignGroupsFor(entries);
+            var path = GroupPathOf(groups, row);
+            return path != null && groups.DissolvedAt.TryGetValue(new ScenePath(row.Identity.Scene, path), out var group) ? group : null;
+        }
+        static string MemberGroupOf(SignGroups groups, SceneObservation row) {
+            var path = GroupPathOf(groups, row);
+            return path != null && groups != null && groups.DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, path)) ? null : path;
+        }
         static string GroupPathOf(SignGroups groups, SceneObservation row) {
             if (groups == null || row?.FamilyId != FamilyId.TrackMarker || row.GroupPath != null || row.SeparatePart) return row?.GroupPath;
             for (var path = Parent(row.Identity.Path); path != null; path = Parent(path))
@@ -213,7 +304,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             return null;
         }
         // Track spans are hidden; runtime ops-data spans never enter the inventory.
-        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(SceneObjectRules.SpanWithoutRow);
+        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) {
+            if (entries == null) return 0;
+            var groups = SignGroupsFor(entries);
+            return groups.Hidden.Count + groups.Dissolved.Count(e => !groups.Hidden.Contains(e)) + entries.Count(SceneObjectRules.SpanWithoutRow);
+        }
         internal static string Summary(Result result, IReadOnlyList<SceneObservation> entries) =>
             result.Listed.ToString(CultureInfo.InvariantCulture) + " of " + Math.Max(0, (entries?.Count ?? 0) - HiddenCount(entries)).ToString(CultureInfo.InvariantCulture) + " objects";
 
@@ -451,9 +546,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Index all root entries before filtering so hidden parents can still be materialized as dimmed context.
         static void HideContainersAndSpans(BuildContext b) {
             var signContainers = b.Signs.Hidden;
-            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
+            var dissolved = b.Signs.Dissolved;
+            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || dissolved.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
                 b.Hidden.Add(r);
-                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : "track span ") + r.Identity.Path);
+                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : dissolved.Contains(r) ? "group with one part " : "track span ") + r.Identity.Path);
             }
             foreach (var e in b.Entries) {
                 var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
@@ -464,7 +560,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static void BuildUnits(BuildContext b) {
             var parts = new List<(SceneObservation Row, string Holder)>();
             foreach (var row in b.Rows.Where(r => !b.Hidden.Contains(r))) {
-                var holder = GroupPathOf(b.Signs, row) ?? row.HolderPath;
+                var holder = MemberGroupOf(b.Signs, row) ?? row.HolderPath;
                 if (holder == null) b.Make(row, new ScenePath(row.Identity.Scene, row.Identity.Path), false).Node.Count = 1;
                 else parts.Add((row, holder));
             }
@@ -518,7 +614,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             result?.Shown.TryGetValue(item, out shown);
             var lines = new List<string> { OwnName(item) };
             lines.Add(item.Identity.Path);
-            var groupPath = GroupPathOf(result?.Signs, item);
+            var groupPath = MemberGroupOf(result?.Signs, item);
             if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
             else if (item.FamilyId == FamilyId.SceneObject) {
                 // Groups under Rail bridges follow rail bridge edit rules.

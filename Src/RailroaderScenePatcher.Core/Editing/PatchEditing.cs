@@ -297,6 +297,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public bool HasPendingEmptyFileCleanup => cleanup.HasPendingEmptyFileCleanup;
         public IReadOnlyList<string> CleanupUnknownContent => cleanup.CleanupUnknownContent;
         public IReadOnlyList<string> CleanupForRemoval(TargetIdentity target) => cleanup.CleanupForRemoval(target);
+        public IReadOnlyList<string> CleanupForRemoval(IReadOnlyList<TargetIdentity> targets) => cleanup.CleanupForRemoval(targets);
+        public Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice = null) => cleanup.RemoveTogether(targets, inspected, choice);
         public Outcome Remove(TargetIdentity target, InspectedTarget inspected, EmptyFileChoice choice) => cleanup.Remove(target, inspected, choice);
         public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) => cleanup.ChooseEmptyFileCleanup(choice);
         public Outcome RemoveAll(EmptyFileChoice choice) => cleanup.RemoveAll(choice);

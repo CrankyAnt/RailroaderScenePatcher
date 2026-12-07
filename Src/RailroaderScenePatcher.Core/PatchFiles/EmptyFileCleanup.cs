@@ -78,6 +78,49 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return ApplyRemoval(choice, "Remove scene modification", () => session.Remove(target, inspected));
         }
 
+        // Several targets with one owner leave together, in the given order, as one Undo step; a failure undoes all of them.
+        internal IReadOnlyList<string> CleanupForRemoval(IReadOnlyList<TargetIdentity> targets) {
+            if (targets == null || targets.Count == 0) return null;
+            if (targets.Count == 1) return CleanupForRemoval(targets[0]);
+            if (!CanChooseCleanup || ModificationCount == 0 || targets.Any(target => ModObjectOperations.ModObjectKey(session, target) != null)) return null;
+            return targets.Count(session.IsChanged) == ModificationCount ? CleanupUnknownContent : null;
+        }
+
+        internal Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice) {
+            if (choice == EmptyFileChoice.Cancel) return new Outcome();
+            Outcome RemoveEach() {
+                var outcome = new Outcome { Applied = true, Unchanged = true };
+                for (var i = 0; i < targets.Count; i++) {
+                    if (!session.IsChanged(targets[i])) continue;
+                    outcome = session.Remove(targets[i], i == 0 ? inspected : null);
+                    if (!outcome.Applied) return outcome;
+                }
+                return outcome;
+            }
+            if (choice.HasValue) {
+                if (CleanupForRemoval(targets) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
+                return ApplyRemoval(choice.Value, "Remove scene modification", RemoveEach, keepStepKeys: true);
+            }
+            var actions = new List<Action>();
+            var priorSteps = session.Imports.SnapshotStepKeys();
+            removalActions = actions;
+            Outcome removed;
+            try { removed = RemoveEach(); }
+            finally { removalActions = null; }
+            if (!removed.Applied) {
+                if (actions.Count > 0) RunRemovalActions(actions);
+                session.Imports.RestoreStepKeys(priorSteps);
+                return removed;
+            }
+            if (actions.Count > 0) session.RegisterPatchAction(() => ReplayTogether(actions), "Remove scene modification");
+            return removed;
+        }
+
+        void ReplayTogether(List<Action> actions) {
+            var inverse = RunRemovalActions(actions);
+            session.RegisterPatchAction(() => ReplayTogether(inverse), "Remove scene modification");
+        }
+
         internal Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) {
             if (choice == EmptyFileChoice.Cancel || choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
             if (!CanOfferEmptyFileCleanup) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
@@ -134,9 +177,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             session.RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
         }
 
-        Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove) {
+        Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, bool keepStepKeys = false) {
             var prior = emptyFileRemoval;
-            var priorSteps = name == RemoveAllName ? session.Imports.SnapshotStepKeys() : null;
+            var priorSteps = name == RemoveAllName || keepStepKeys ? session.Imports.SnapshotStepKeys() : null;
             var actions = new List<Action>();
             removalActions = actions;
             Outcome outcome;

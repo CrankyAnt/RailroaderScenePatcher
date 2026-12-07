@@ -195,8 +195,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             : error != null ? "Terrain update stopped: " + error + " (updated: " + completed + "; pending: " + outstanding + "). Edit kept."
             : !settled ? "Terrain pending: " + outstanding + " (updated: " + completed + ")."
             : anyCompleted ? "Terrain updated: " + completed + "." : "Terrain unchanged.";
-        internal static string GroupTerrain(string group, string groupResult, bool retry) =>
-            "By the edit of its group " + group + ": " + groupResult + (retry ? " Retry is on the group's Changes tab." : "");
+        // A dissolved group has no Changes tab of its own, so its part offers the Retry.
+        internal static string GroupTerrain(string group, string groupResult, bool retry, bool retryHere = false) =>
+            "By the edit of its group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
         internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
             "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
             + ", at " + Number(bounds[0]) + ", " + Number(bounds[1]) + " size " + Number(bounds[2]) + " x " + Number(bounds[3]) + " on a screen of " + Number(bounds[4]) + " x " + Number(bounds[5]) + ".";
@@ -255,10 +256,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string CrossbuckUse = "Decorative crossbuck. Moving or disabling it does not affect game functions.";
         internal const string PartOperations = "Move, rotate, enable, or disable this part.";
         internal const string PartDecorative = "Decorative. Moving or disabling this part changes no game function.";
-        internal static string UseInGame(bool part, string category, string storage, bool holdsPiles) {
+        internal const string ObjectDecorative = "Decorative. Moving or disabling this object changes no game function.";
+        internal static string UseInGame(bool part, string category, string storage, bool holdsPiles, bool standsAlone = false) {
             if (storage != null) return "Displays " + storage + ". Moving or disabling it does not change industry storage.";
-            if (!part && category == SceneObjectCategories.GradeCrossing) return CrossbuckUse;
-            if (category != SceneObjectCategories.IndustryBuilding && category != SceneObjectCategories.StorageDisplay) return part ? PartDecorative : Decorative;
+            if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return CrossbuckUse;
+            if (category != SceneObjectCategories.IndustryBuilding && category != SceneObjectCategories.StorageDisplay) return standsAlone ? ObjectDecorative : part ? PartDecorative : Decorative;
             return "Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " Storage piles still display." : "");
         }
         // Railroader 0.6.3: KeyValuePickableToggle flips nearest ancestor KeyValueObject; GlobalKeyValueObject unregisters when disabled.
@@ -302,10 +304,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (below != null) said.Add("Contains " + below + " interactive toggle(s) that work at the new location.");
             return said.Count == 0 ? null : String.Join(" ", said);
         }
-        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false) {
-            var isPart = selected.GroupPath != null;
+        // A part of a dissolved group stands alone: it is named as an object and uses its own category.
+        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false, bool standsAlone = false) {
+            var isPart = selected.GroupPath != null && !standsAlone;
+            var namedPart = !standsAlone && (isPart || selected.SeparatePart);
             var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
-            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(isPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings);
+            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(namedPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings, standsAlone);
             if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }
@@ -318,7 +322,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (roadBridge && !part && use == Decorative)
                 return hasMask ? RoadBridgeDecorative + " " + GroundMaskHolderUse : RoadBridgeDecorative;
             if (!hasMask) return use;
-            return use == Decorative || use == PartDecorative ? GroundMaskHolderUse : use + " " + GroundMaskHolderUse;
+            return use == Decorative || use == PartDecorative || use == ObjectDecorative ? GroundMaskHolderUse : use + " " + GroundMaskHolderUse;
         }
         const string StoragePrefix = "Industry storage=";
         internal static string StorageBinding(string industryComponentId, string loadId) => StoragePrefix + industryComponentId + ", load " + loadId;
@@ -333,14 +337,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(CultureInfo.InvariantCulture));
             return lines;
         }
-        internal static string UseInGame(bool part, string category, string storage, IEnumerable<string> bindings) {
+        internal static string UseInGame(bool part, string category, string storage, IEnumerable<string> bindings, bool standsAlone = false) {
             var lines = (bindings ?? Enumerable.Empty<string>()).Where(line => line != null).ToArray();
             var shown = storage ?? "industry storage";
             var interactive = Interactive(part, lines);
             if (interactive != null) return interactive;
             if (lines.Contains(LogPondSelf) || lines.Any(line => line.StartsWith(LogPondsBelowPrefix, StringComparison.Ordinal)))
                 return "Log pond displays " + shown + ". Moving or disabling does not change industry storage.";
-            return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines));
+            return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines), standsAlone);
         }
         // TrackConstructionScenery shows/hides bridge parts by track segment construction state; missing segments stay editable on root/controller.
         const string SegmentPrefix = "Construction segment=", MissingSegment = "; no longer exists";
@@ -530,10 +534,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             LogLine("World choice", forObject, "Confirmed choice: " + label + ".");
         internal const string PartFamily = "Part";
         internal const string GroupFamily = "Group";
-        internal static string ShownFamily(SceneObservation entry) {
+        // A part of a dissolved group belongs to no group; it shows as a scene object of its own.
+        internal const string StandaloneFamily = "Scene object";
+        internal static string ShownFamily(SceneObservation entry, bool standsAlone = false) {
             if (entry == null) return null;
             switch (entry.FamilyId) {
-                case FamilyId.ChildObject: return PartFamily;
+                case FamilyId.ChildObject: return standsAlone ? StandaloneFamily : PartFamily;
                 case FamilyId.SceneObject: return GroupFamily;
                 default: return entry.Family;
             }
