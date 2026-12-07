@@ -49,6 +49,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         NoTrackBinding,
         CrossingObjectActivity,
         MarkerActivity,
+        CrossingObjectEnable,
+        MarkerEnable,
     }
 
     public sealed class Refusal {

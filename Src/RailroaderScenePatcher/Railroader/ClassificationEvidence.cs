@@ -19,20 +19,44 @@ namespace RailroaderScenePatcher.Railroader {
         const float TrackStep = 2f;
         readonly Func<IHierarchyNode, Transform> transformOf;
         readonly Dictionary<Transform, SceneBox> boxes = new Dictionary<Transform, SceneBox>();
+        // Track segments read in one step of Reading.
+        const int SegmentsPerStep = 250;
         readonly object manager = Map.Runtime.MapManager.Instance, graph = Graph.Shared;
-        public IReadOnlyList<SpanEvidence> Spans { get; }
-        public IReadOnlyList<TrackEvidence> Track { get; }
+        IReadOnlyList<SpanEvidence> spans = Array.Empty<SpanEvidence>();
+        readonly List<TrackEvidence> track = new List<TrackEvidence>();
+        IEnumerator<object> reading;
+        // The spans and track; reading them first finishes the steps Reading has left.
+        public IReadOnlyList<SpanEvidence> Spans { get { Finish(); return spans; } }
+        public IReadOnlyList<TrackEvidence> Track { get { Finish(); return track; } }
         // Spans and segments the game couldn't give points for; each is skipped on its own.
         internal int Unread { get; private set; }
         internal bool Current => ReferenceEquals(manager, Map.Runtime.MapManager.Instance) && ReferenceEquals(graph, Graph.Shared);
 
-        public ClassificationEvidence(Func<IHierarchyNode, Transform> transformOf) {
+        // inSteps leaves the spans and track to Steps, so a stepped scan can read them over several frames.
+        public ClassificationEvidence(Func<IHierarchyNode, Transform> transformOf, bool inSteps = false) {
             this.transformOf = transformOf ?? throw new ArgumentNullException(nameof(transformOf));
-            Spans = ReadSpans();
-            var track = new List<TrackEvidence>();
-            foreach (var segment in TrackGraphAccess.SegmentsLookup()?.Values.OfType<TrackSegment>() ?? Enumerable.Empty<TrackSegment>())
+            reading = Reading().GetEnumerator();
+            if (!inSteps) Finish();
+        }
+
+        // Reads the spans, then the track a part at a time; each yield ends one step.
+        internal IEnumerable<object> Steps() {
+            while (reading != null && reading.MoveNext()) yield return null;
+            reading = null;
+        }
+        void Finish() {
+            while (reading != null && reading.MoveNext()) { }
+            reading = null;
+        }
+        IEnumerable<object> Reading() {
+            spans = ReadSpans();
+            yield return null;
+            var segments = TrackGraphAccess.SegmentsLookup()?.Values.OfType<TrackSegment>().ToArray() ?? Array.Empty<TrackSegment>();
+            for (var i = 0; i < segments.Length; i++) {
+                var segment = segments[i];
                 Read(() => track.Add(new TrackEvidence(Sample(segment, TrackStep))));
-            Track = track;
+                if ((i + 1) % SegmentsPerStep == 0 && i + 1 < segments.Length) yield return null;
+            }
         }
 
         public SceneBox BoxOf(IHierarchyNode node) {

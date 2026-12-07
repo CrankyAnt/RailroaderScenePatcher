@@ -21,6 +21,8 @@ static class SceneClassificationTests {
         NothingLandsInACatchAll(map);
         NamesGiveNoClassAndTownsGivePlaces(map);
         PlacesFallTogether(map);
+        RowsWithoutTrackSpansReadTheWholeOutliner(map);
+        TheEvidenceGridReadsWhatAWalkReads();
         FictionalObjects();
         Console.WriteLine("PASS: scene classification");
     }
@@ -251,6 +253,99 @@ static class SceneClassificationTests {
             var at = ScenePlaces.Tokens(a.Name); var bt = ScenePlaces.Tokens(b.Name);
             Check(!(at.All(bt.Contains) && ScenePlaces.NameTier(a.From) < ScenePlaces.NameTier(b.From)) || map.Places.All.Count(p => ScenePlaces.NameTier(p.From) < ScenePlaces.NameTier(b.From) && ScenePlaces.Tokens(p.Name).All(bt.Contains)) > 1, b.Name + " holds words of " + a.Name);
         }
+    }
+
+    // The outliner's rows leave out the track spans; with no search or filter it reuses the whole outliner, which must be
+    // the tree a build of those rows gives, its diagnostics included.
+    static void RowsWithoutTrackSpansReadTheWholeOutliner(BaseMapFixture map) {
+        var entries = map.Observations(out var facts);
+        var rows = entries.Where(e => !SceneObjectRules.SpanWithoutRow(e)).ToArray();
+        Check(rows.Length < entries.Count, "The fixture holds track spans");
+        string Describe(OutlinerGrouping.Result result) {
+            var lines = new List<string>();
+            void Walk(InventoryPresentationState.OutlineNode node, int depth) {
+                lines.Add(depth + "|" + node.Key + "|" + node.Label + "|" + node.Count + "|" + node.Context + "|" + node.Row?.Identity.Path
+                    + (node.Row != null && result.Shown.TryGetValue(node.Row, out var shown) ? "|" + String.Join("/", shown) : ""));
+                foreach (var child in node.Children) Walk(child, depth + 1);
+            }
+            foreach (var top in result.Tops) Walk(top, 0);
+            lines.AddRange(result.GroupNodes.OrderBy(n => n.Key, StringComparer.Ordinal).Select(n => "node|" + n.Key + "|" + n.Value.Label));
+            lines.Add("listed|" + result.Listed + "|" + result.Unplaced);
+            foreach (var (name, list) in new[] { ("hidden", result.Hidden), ("crossings", result.Crossings), ("inspection", result.InspectionOnlyRows), ("catch-all", result.CatchAll), ("violations", result.Violations) })
+                lines.AddRange(list.Select(line => name + "|" + line));
+            return String.Join("\n", lines);
+        }
+        var logPending = OutlinerGrouping.LogPending;
+        OutlinerGrouping.InvalidatePlaces();
+        OutlinerGrouping.Scene = map.Scene(facts);
+        try {
+            OutlinerGrouping.LogPending = true;
+            var whole = Describe(OutlinerGrouping.Build(rows, entries, "", false, null));
+            var built = Describe(OutlinerGrouping.Build(rows, entries, "", true, null));
+            Check(whole == built, "Rows without the track spans read the tree their own build gives:\n" + whole + "\n---\n" + built);
+        } finally { OutlinerGrouping.LogPending = logPending; OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
+    }
+
+    sealed class GridEvidence : ISceneEvidence {
+        public SceneBox Box;
+        public readonly List<SpanEvidence> SpanList = new List<SpanEvidence>();
+        public readonly List<TrackEvidence> TrackList = new List<TrackEvidence>();
+        public SceneBox BoxOf(IHierarchyNode node) => Box;
+        public IReadOnlyList<string> PropTags(IHierarchyNode node) => null;
+        public IReadOnlyList<SpanEvidence> Spans => SpanList;
+        public IReadOnlyList<TrackEvidence> Track => TrackList;
+    }
+
+    // The traits read only the spans and segments the map grid hands over; for every box they must equal a walk over all
+    // of them: across cell borders, at negative coordinates, for extents too long to file, and for unreadable points.
+    static void TheEvidenceGridReadsWhatAWalkReads() {
+        double[][] Line(double x0, double z0, double x1, double z1, double y, int count) =>
+            Enumerable.Range(0, count).Select(i => new[] { x0 + (x1 - x0) * i / (count - 1), y, z0 + (z1 - z0) * i / (count - 1) }).ToArray();
+        var evidence = new GridEvidence();
+        evidence.SpanList.Add(new SpanEvidence("IndustryLoader", Line(60, 0, 70, 0, 0, 2)));
+        evidence.SpanList.Add(new SpanEvidence("PassengerStop", Line(-10, -5, -1, -5, 0, 2)));
+        evidence.SpanList.Add(new SpanEvidence("TeamTrack", Line(-2000, 40, 2000, 40, 0, 2)));
+        evidence.SpanList.Add(new SpanEvidence("RepairTrack", Line(5000, 5000, 5010, 5000, 0, 2)));
+        evidence.SpanList.Add(new SpanEvidence("IndustryUnloader", Array.Empty<double[]>()));
+        evidence.SpanList.Add(new SpanEvidence("IndustrySeller", new[] { new[] { 3.0, 0, 3 }, new[] { Double.NaN, 0, 4 } }));
+        evidence.TrackList.Add(new TrackEvidence(Line(0, 10, 300, 10, 0.3, 151)));
+        evidence.TrackList.Add(new TrackEvidence(Line(-200000, -20, 200000, -20, 0.3, 2)));
+        evidence.TrackList.Add(new TrackEvidence(new[] { new[] { 2.0, 0.3, 2 }, new[] { Double.NaN, 0.3, 2 } }));
+        evidence.TrackList.Add(new TrackEvidence(Line(9000, 9000, 9100, 9000, 0.3, 51)));
+        evidence.TrackList.Add(new TrackEvidence(Line(-100, -64, -60, -64, 0.3, 21)));
+        evidence.TrackList.Add(new TrackEvidence(Array.Empty<double[]>()));
+        // A diagonal over more map cells than the grid files, passing the box at 505, 495.
+        evidence.SpanList.Add(new SpanEvidence("InterchangedIndustryLoader", Line(-2000, -2000, 2200, 2200, 0, 2)));
+        evidence.TrackList.Add(new TrackEvidence(Line(-2000, -2000, 2200, 2200, 0.3, 2971)));
+        SceneBox Box(double x0, double x1, double y0, double y1, double z0, double z1) => new SceneBox(new[] { x0, y0, z0 }, new[] { x1, y1, z1 });
+        var boxes = new[] {
+            Box(0, 5, 0, 3, 0, 5), Box(-40, -35, 0, 3, -40, -35), Box(63.9, 64, 0, 2, -1, 1), Box(95, 105, -3, 0, 5, 15),
+            Box(20000, 20010, 0, 3, -30, -10), Box(-75, -70, 0, 3, -60, -50), Box(Double.NaN, 1, 0, 1, 0, 1), Box(4990, 4995, 0, 1, 4990, 5025),
+            Box(505, 510, 0, 3, 490, 495),
+        };
+        var read = 0;
+        foreach (var box in boxes) {
+            evidence.Box = box;
+            var near = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var span in evidence.SpanList) {
+                var d = span.Distance(box, 30);
+                if (d <= 30 && (!near.TryGetValue(span.Kind, out var known) || d < known)) near[span.Kind] = d;
+            }
+            double carried = 0, track = Double.PositiveInfinity;
+            foreach (var segment in evidence.TrackList.Where(segment => segment.Within(box, 30)))
+                foreach (var p in segment.Points) {
+                    if (box.Holds(p) && box.Max[1] >= p[1] - 0.7 && box.Max[1] <= p[1] + 0.1) carried += 2;
+                    var d = box.Distance(p);
+                    if (d <= 30 && d < track) track = d;
+                }
+            var traits = SceneTraits.Of(new Node("Board"), evidence);
+            var at = String.Join(", ", box.Min) + " .. " + String.Join(", ", box.Max);
+            Check(traits.Near.Count == near.Count && near.All(pair => traits.Near.TryGetValue(pair.Key, out var d) && d.Equals(pair.Value)),
+                "Spans near " + at + ": " + String.Join("; ", traits.Near.Select(p => p.Key + "=" + p.Value)) + " instead of " + String.Join("; ", near.Select(p => p.Key + "=" + p.Value)));
+            Check(traits.CarriedTrack.Equals(carried) && traits.Track.Equals(track), "Track near " + at + ": " + traits.CarriedTrack + " carried, " + traits.Track + " away instead of " + carried + ", " + track);
+            if (near.Count != 0 || carried != 0 || !Double.IsInfinity(track)) read++;
+        }
+        Check(read >= 5, "Most boxes read evidence: " + read);
     }
 
     static BaseMapObject Fiction(string path, string family, double x, double z, string expected, params string[] components) =>

@@ -219,7 +219,7 @@ namespace RailroaderScenePatcher.Session {
                 inMapEditor = ModScenePatchFiles.IsMapEditor;
                 PrepareRuntime(value);
                 if (inMapEditor) {
-                    inventory = new SceneInventory(native);
+                    inventory = NewInventory();
                     selection = new SpatialSelection(native, () => inventory?.Entries, row =>
                         row != null && Selected != null && ReferenceEquals(row.Handle, Selected.Handle) && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                             ? InspectedGroupPiece(Selected) : ReadGroupPiece(row));
@@ -872,7 +872,7 @@ namespace RailroaderScenePatcher.Session {
             rows?.Abandon(); rows = null;
             reported.Clear(); diagnostics.Clear(); Recovery.ClearEditedDiagnostics();
             loadId = Guid.NewGuid().ToString("N");
-            if (inventory != null) { inventory = new SceneInventory(native); staleLogged = true; }
+            if (inventory != null) { inventory = NewInventory(); staleLogged = true; }
             Selected = null; selectionProblem = null; scenePatchFileInspection = "";
             definitions.Reset();
             comparedKey = null; passKey = null; idleKey = null; urgentCheck = false; filled = false; fullRefresh = false;
@@ -1005,7 +1005,12 @@ namespace RailroaderScenePatcher.Session {
                 selectionProblem = null;
                 if (selection.Pending?.InspectOnly == false) BeginWorldEditAction();
                 if (selection.Pending != null) feedback.ChoiceStarted();
-            } catch (Exception e) { selectionProblem = "Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + "."; }
+            } catch (Exception e) {
+                // A map whose scan lists no object has nothing to select; say so instead of a reason about the selection.
+                selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.EmptyListReason(inventory) != null
+                    ? CommandBand.NothingToSelect
+                    : "Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".";
+            }
         }
 
         internal void CancelSelection() => CancelSelection(windowClosed: false);
@@ -1092,6 +1097,9 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void ResetLayout() { Outliner.ResetWidth(); presentation?.ResetLayout(); }
+
+        // A stepped scan builds the outliner of its entries before it shows them, so the first draw after the scan doesn't.
+        SceneInventory NewInventory() => new SceneInventory(native, entries => OutlinerGrouping.Prepared(entries, Outliner.TrackPoint));
 
         internal void ConfirmSelection() {
             var snapping = choosingSnap;

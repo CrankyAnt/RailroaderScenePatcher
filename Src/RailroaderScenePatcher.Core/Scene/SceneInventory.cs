@@ -373,7 +373,13 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool IsStale { get; private set; } = true;
         public const string StaleRefusal = "The inventory is stale";
         public string StaleReason { get; private set; } = "not yet scanned";
-        public SceneInventory(IInspectionScene scene) { this.scene = scene ?? throw new ArgumentNullException(nameof(scene)); }
+        // beforeCommit gets a stepped scan's entries before they replace the current ones; each of its steps runs as a step of
+        // the scan, so work that would otherwise wait for the first frame that shows the entries is spread over frames.
+        readonly Func<IReadOnlyList<SceneObservation>, IEnumerable<object>> beforeCommit;
+        public SceneInventory(IInspectionScene scene, Func<IReadOnlyList<SceneObservation>, IEnumerable<object>> beforeCommit = null) {
+            this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            this.beforeCommit = beforeCommit;
+        }
         public int CheckedCount { get; private set; }
         public IReadOnlyList<string> UnlistedReasons { get; private set; } = Array.Empty<string>();
         IEnumerator<SceneObservation> check;
@@ -381,7 +387,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         bool checkRetried;
         public bool CheckInProgress => check != null || checkRetried;
         IEnumerator<SceneObservation> refresh;
-        List<SceneObservation> refreshEntries;
+        IReadOnlyList<SceneObservation> refreshed;
         public bool RefreshInProgress => refresh != null;
         public int CompletedPasses { get; private set; }
         // Stepped passes span frames, so PinAfterPass still runs a single-frame guard before mutating (validateEvery forces all checks).
@@ -398,8 +404,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             return new InspectedTarget(maps, entry);
         }
         IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation> observations) => observations.Where(o => o != null);
-        void CommitRefresh(SceneObservation[] observations) {
-            maps = scene.MapIds.ToArray(); Entries = Array.AsReadOnly(observations); IsStale = false; StaleReason = null;
+        void CommitRefresh(IReadOnlyList<SceneObservation> observations) {
+            maps = scene.MapIds.ToArray(); Entries = observations; IsStale = false; StaleReason = null;
             var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string>();
             CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.Where(reason => reason != null).ToArray());
         }
@@ -407,13 +413,23 @@ namespace RailroaderScenePatcher.Core.Scene {
             // Invalidate any in-flight check or stepped refresh tied to the previous snapshot.
             CancelFreshnessCheck();
             CancelRefresh();
-            CommitRefresh(Inventoried(scene.Discover()).ToArray());
+            CommitRefresh(Array.AsReadOnly(Inventoried(scene.Discover()).ToArray()));
         }
         public void BeginSteppedRefresh() {
             CancelFreshnessCheck();
             CancelRefresh();
-            refreshEntries = new List<SceneObservation>();
-            refresh = scene.DiscoverInSteps().GetEnumerator();
+            refresh = SteppedRefresh().GetEnumerator();
+        }
+        // One step per discovery step, then the steps of beforeCommit on the entries that the commit keeps.
+        IEnumerable<SceneObservation> SteppedRefresh() {
+            var found = new List<SceneObservation>();
+            foreach (var observation in scene.DiscoverInSteps()) {
+                if (observation != null) found.Add(observation);
+                yield return null;
+            }
+            var entries = Array.AsReadOnly(found.ToArray());
+            if (beforeCommit != null) foreach (var step in beforeCommit(entries)) yield return null;
+            refreshed = entries;
         }
         public bool AdvanceRefresh(Func<bool> more) {
             if (more == null) throw new ArgumentNullException(nameof(more));
@@ -421,12 +437,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             try {
                 do {
                     if (!refresh.MoveNext()) {
-                        var observations = refreshEntries.ToArray();
+                        var observations = refreshed;
                         CancelRefresh();
                         CommitRefresh(observations);
                         return true;
                     }
-                    if (refresh.Current != null) refreshEntries.Add(refresh.Current);
                 } while (more());
                 return false;
             } catch {
@@ -439,7 +454,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             AdvanceRefresh(() => true);
         }
         public void CancelRefresh() {
-            var ended = refresh; refresh = null; refreshEntries = null;
+            var ended = refresh; refresh = null; refreshed = null;
             try { ended?.Dispose(); } catch { }
         }
         public IEnumerable<SceneObservation> Search(string text) => Entries.Where(e => e.SearchText.IndexOf(text ?? "", StringComparison.OrdinalIgnoreCase) >= 0);

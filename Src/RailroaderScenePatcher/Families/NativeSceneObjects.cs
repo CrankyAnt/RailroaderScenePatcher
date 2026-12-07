@@ -324,6 +324,23 @@ namespace RailroaderScenePatcher.Families {
         static int verdictFrame = -1;
         static ClassificationEvidence evidence;
         internal static ISceneEvidence Evidence => evidence;
+        static readonly Func<IHierarchyNode, Transform> evidenceTransform = node => (UnpatchedState.Live(node) as HierarchyNode)?.Transform;
+        // Reads the classification evidence of this load attempt one part per step, so the first stepped scan doesn't read
+        // the whole track in the frame that classifies the scene. A failure leaves the reading to Verdicts, which reports it.
+        internal static IEnumerable<object> PrepareEvidence() {
+            if (evidence != null && evidence.Current) yield break;
+            var reading = new ClassificationEvidence(evidenceTransform, inSteps: true);
+            using (var steps = reading.Steps().GetEnumerator()) {
+                while (true) {
+                    try { if (!steps.MoveNext()) break; }
+                    catch (Exception e) when (!(e is OutOfMemoryException)) { yield break; }
+                    yield return null;
+                }
+            }
+            if (evidence == null || !evidence.Current) evidence = reading;
+        }
+        // Whether the verdicts were read since the last invalidation; a stepped scan reads them in a step of their own first.
+        internal static bool VerdictsRead => verdicts != null;
         // Map-space pose of each transform before its first Scene Patcher write (SceneHierarchy.WritePlacement), for the shape and relation rules.
         static readonly ConditionalWeakTable<Transform, StrongBox<Matrix4x4>> unpatched = new ConditionalWeakTable<Transform, StrongBox<Matrix4x4>>();
         internal static void RememberUnpatched(Transform root) {
@@ -392,7 +409,7 @@ namespace RailroaderScenePatcher.Families {
             foreach (var world in worlds) {
                 var worldNode = HierarchyNode.Get(world.transform, drivenNow, nodeCache);
                 // One evidence read per load attempt.
-                if (evidence == null || !evidence.Current) evidence = new ClassificationEvidence(node => (UnpatchedState.Live(node) as HierarchyNode)?.Transform);
+                if (evidence == null || !evidence.Current) evidence = new ClassificationEvidence(evidenceTransform);
                 var classified = SceneObjectRules.Classify(worldNode, evidence);
                 foreach (var verdict in classified) found[((HierarchyNode)verdict.Node).Transform.gameObject] = verdict;
                 // Groups with unreadable parts keep their root entry and log one diagnostic.

@@ -132,6 +132,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             : "Activity follows the track group.";
         internal static Refusal ActivityRefusal(bool enable, bool followsGroup) => enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
         internal const string GroupEnableReason = "Clear activity restores track group control";
+        // Select in world on a map whose scan lists no object.
+        internal const string NothingToSelect = "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
         internal static bool ClosesHelp(string openRegion, string tab, IEnumerable<string> tabs) {
             if (openRegion == null || openRegion == tab) return false;
             foreach (var name in tabs) if (name == openRegion) return true;

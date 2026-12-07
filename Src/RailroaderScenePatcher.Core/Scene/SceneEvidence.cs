@@ -55,6 +55,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<double[]> Points { get; }
         internal double Distance(SceneBox box, double reach) =>
             Points.Count == 0 || box.Distance(x0, x1, z0, z1) > reach ? Double.PositiveInfinity : Points.Min(box.Distance);
+        internal bool Empty => Points.Count == 0;
+        internal double X0 => x0;
+        internal double X1 => x1;
+        internal double Z0 => z0;
+        internal double Z1 => z1;
     }
     // One track segment as sampled points, with its extent, so a box far from the segment skips its points.
     public sealed class TrackEvidence {
@@ -65,6 +70,83 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         public IReadOnlyList<double[]> Points { get; }
         internal bool Within(SceneBox box, double reach) => Points.Count != 0 && box.Distance(x0, x1, z0, z1) <= reach;
+        internal bool Empty => Points.Count == 0;
+        internal double X0 => x0;
+        internal double X1 => x1;
+        internal double Z0 => z0;
+        internal double Z1 => z1;
+    }
+
+    // Spans and track segments filed by map cell, so a box reads only those whose extent can come within reach of it.
+    // A span or segment whose extent is no finite rectangle, or covers too many cells, is read for every box. The
+    // candidates come back in list order, so the rules see what a walk over the whole list would let through.
+    sealed class EvidenceGrid {
+        const double Cell = 64;
+        const long MostCells = 4096;
+        readonly Dictionary<long, List<int>> spans = new Dictionary<long, List<int>>(), track = new Dictionary<long, List<int>>();
+        readonly List<int> everySpan = new List<int>(), everyTrack = new List<int>();
+        readonly int spanCount, trackCount;
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ISceneEvidence, EvidenceGrid> grids =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<ISceneEvidence, EvidenceGrid>();
+
+        EvidenceGrid(ISceneEvidence evidence) {
+            var spanList = evidence.Spans; var trackList = evidence.Track;
+            spanCount = spanList.Count; trackCount = trackList.Count;
+            for (var i = 0; i < spanCount; i++) {
+                var span = spanList[i];
+                if (span == null) everySpan.Add(i);
+                else if (!span.Empty) File(spans, everySpan, i, span.X0, span.X1, span.Z0, span.Z1);
+            }
+            for (var i = 0; i < trackCount; i++) {
+                var segment = trackList[i];
+                if (segment == null) everyTrack.Add(i);
+                else if (!segment.Empty) File(track, everyTrack, i, segment.X0, segment.X1, segment.Z0, segment.Z1);
+            }
+        }
+
+        // The evidence's grid, built again when its lists have grown since.
+        internal static EvidenceGrid Of(ISceneEvidence evidence) {
+            if (grids.TryGetValue(evidence, out var grid) && grid.spanCount == evidence.Spans.Count && grid.trackCount == evidence.Track.Count) return grid;
+            if (grid != null) grids.Remove(evidence);
+            grid = new EvidenceGrid(evidence);
+            grids.Add(evidence, grid);
+            return grid;
+        }
+
+        internal IReadOnlyList<int> SpansNear(SceneBox box, double reach) => Near(spans, everySpan, spanCount, box, reach);
+        internal IReadOnlyList<int> TrackNear(SceneBox box, double reach) => Near(track, everyTrack, trackCount, box, reach);
+
+        static bool Finite(double v) => !Double.IsNaN(v) && !Double.IsInfinity(v);
+        static long Key(long x, long z) => (x << 32) ^ (z & 0xFFFFFFFFL);
+        static bool Cells(double x0, double x1, double z0, double z1, out long cx0, out long cx1, out long cz0, out long cz1) {
+            cx0 = cx1 = cz0 = cz1 = 0;
+            if (!Finite(x0) || !Finite(x1) || !Finite(z0) || !Finite(z1) || x1 < x0 || z1 < z0) return false;
+            double fx0 = Math.Floor(x0 / Cell), fx1 = Math.Floor(x1 / Cell), fz0 = Math.Floor(z0 / Cell), fz1 = Math.Floor(z1 / Cell);
+            if (Math.Abs(fx0) > Int32.MaxValue || Math.Abs(fx1) > Int32.MaxValue || Math.Abs(fz0) > Int32.MaxValue || Math.Abs(fz1) > Int32.MaxValue) return false;
+            cx0 = (long)fx0; cx1 = (long)fx1; cz0 = (long)fz0; cz1 = (long)fz1;
+            return (cx1 - cx0 + 1) * (cz1 - cz0 + 1) <= MostCells;
+        }
+        static void File(Dictionary<long, List<int>> cells, List<int> every, int index, double x0, double x1, double z0, double z1) {
+            if (!Cells(x0, x1, z0, z1, out var cx0, out var cx1, out var cz0, out var cz1)) { every.Add(index); return; }
+            for (var x = cx0; x <= cx1; x++)
+                for (var z = cz0; z <= cz1; z++) {
+                    var key = Key(x, z);
+                    if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<int>();
+                    list.Add(index);
+                }
+        }
+        // Every index whose extent lies within reach of the box on both axes, and the indices read for every box.
+        static IReadOnlyList<int> Near(Dictionary<long, List<int>> cells, List<int> every, int count, SceneBox box, double reach) {
+            if (!Cells(box.Min[0] - reach, box.Max[0] + reach, box.Min[2] - reach, box.Max[2] + reach, out var cx0, out var cx1, out var cz0, out var cz1))
+                return Enumerable.Range(0, count).ToArray();
+            var found = new HashSet<int>(every);
+            for (var x = cx0; x <= cx1; x++)
+                for (var z = cz0; z <= cz1; z++)
+                    if (cells.TryGetValue(Key(x, z), out var list)) found.UnionWith(list);
+            var ordered = found.ToArray();
+            Array.Sort(ordered);
+            return ordered;
+        }
     }
 
     // Name-free traits of a scene object's serialized subtree.
@@ -92,18 +174,26 @@ namespace RailroaderScenePatcher.Core.Scene {
             var boxes = new List<SceneBox>();
             Walk(node, t, evidence, boxes, false);
             if (!relations || evidence == null || t.Box == null) return t;
-            foreach (var span in evidence.Spans) {
+            // The grid hands over the spans and segments that can come within reach, in list order; the checks below decide.
+            var grid = EvidenceGrid.Of(evidence);
+            var spans = evidence.Spans;
+            foreach (var i in grid.SpansNear(t.Box, SpanReach)) {
+                var span = spans[i];
                 var d = span.Distance(t.Box, SpanReach);
                 if (d <= SpanReach && (!t.Near.TryGetValue(span.Kind, out var known) || d < known)) t.Near[span.Kind] = d;
             }
             // Track carried: rail points over a part whose top lies just under the rail (from 0.7 m below to 0.1 m above it).
             // Only the segments that come within reach of the box are walked point by point.
-            foreach (var segment in evidence.Track.Where(segment => segment.Within(t.Box, SpanReach)))
+            var track = evidence.Track;
+            foreach (var i in grid.TrackNear(t.Box, SpanReach)) {
+                var segment = track[i];
+                if (!segment.Within(t.Box, SpanReach)) continue;
                 foreach (var p in segment.Points) {
                     if (t.Box.Holds(p) && boxes.Any(b => b.Holds(p) && b.Max[1] >= p[1] - 0.7 && b.Max[1] <= p[1] + 0.1)) t.CarriedTrack += TrackStep;
                     var d = t.Box.Distance(p);
                     if (d <= SpanReach && d < t.Track) t.Track = d;
                 }
+            }
             return t;
         }
         static void Walk(IHierarchyNode node, SceneTraits t, ISceneEvidence evidence, List<SceneBox> boxes, bool underMarker) {

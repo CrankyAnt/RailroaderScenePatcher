@@ -510,6 +510,21 @@ namespace RailroaderScenePatcher.Core.Scene {
             wholeFrom = entries;
         }
 
+        // Builds the places and the whole outliner for a scan's entries before they replace the shown ones, one part per
+        // step, so the first draw after the scan finds them built instead of building them in the frame that lays out the
+        // window. The caches are keyed by the entries, so the draw of these entries reads the same results. A failure
+        // clears the caches and leaves the work to that draw, which reports it.
+        internal static IEnumerable<object> Prepared(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
+            if (entries == null || !Attempt(() => Prepare(entries, trackPoint))) yield break;
+            yield return null;
+            Attempt(() => PrepareWhole(entries, trackPoint));
+            yield return null;
+        }
+        static bool Attempt(Action work) {
+            try { work(); return true; }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { InvalidatePlaces(); return false; }
+        }
+
         // The crossing a part is listed under: Row is its controller or its crossing object. A crossing without a
         // controller and without a row of its own is opened through its outliner node instead.
         internal sealed class CrossingHolder { internal string Label, Path, NodeKey; internal SceneObservation Row; internal GroupNode Node; }
@@ -573,11 +588,14 @@ namespace RailroaderScenePatcher.Core.Scene {
             var placeView = ByPlace;
             List<Unit> units;
             Result result;
-            if (!narrowed && rows != null && rows.Count == entries.Count && wholeContext != null) {
+            var whole = !narrowed && rows != null && wholeContext != null && (rows.Count == entries.Count || AllRowsBut(rows, entries));
+            var withoutSpans = whole && rows.Count != entries.Count;
+            if (whole) {
                 units = wholeContext.Units;
                 result = new Result();
                 if (diagnostics) {
-                    result.Hidden.AddRange(wholeContext.Result.Hidden);
+                    // Rows that leave out the track spans never held them, so their hidden list has no span lines.
+                    result.Hidden.AddRange(withoutSpans ? wholeContext.Result.Hidden.Where(line => !line.StartsWith(HiddenSpan, StringComparison.Ordinal)) : wholeContext.Result.Hidden);
                     result.Crossings.AddRange(wholeContext.Result.Crossings);
                     result.InspectionOnlyRows.AddRange(wholeContext.Result.InspectionOnlyRows);
                 }
@@ -602,6 +620,16 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return result;
         }
+        // True when the rows are every entry except the track spans, as Rows gives them with no search or filter: the whole
+        // outliner already hides the spans, so it is the tree these rows build.
+        static bool AllRowsBut(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries) {
+            var spans = 0;
+            for (var i = 0; i < entries.Count; i++) if (SceneObjectRules.SpanWithoutRow(entries[i])) spans++;
+            if (spans == 0 || rows.Count != entries.Count - spans) return false;
+            for (var i = 0; i < rows.Count; i++) if (SceneObjectRules.SpanWithoutRow(rows[i])) return false;
+            return true;
+        }
+        const string HiddenSpan = "track span ";
         // Pipeline: hide containers/track spans -> build units -> group protected -> group unprotected -> assign places.
         static BuildContext Shape(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings = null) {
             HideContainersAndSpans(b);
@@ -629,7 +657,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var dissolved = b.Signs.Dissolved;
             foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || dissolved.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
                 b.Hidden.Add(r);
-                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : dissolved.Contains(r) ? "group with one part " : "track span ") + r.Identity.Path);
+                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : dissolved.Contains(r) ? "group with one part " : HiddenSpan) + r.Identity.Path);
             }
             foreach (var e in b.Entries) {
                 var at = new ScenePath(e.Identity.Scene, e.Identity.Path);

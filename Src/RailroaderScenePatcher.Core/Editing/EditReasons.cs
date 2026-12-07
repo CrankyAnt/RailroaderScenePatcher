@@ -61,6 +61,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case RefusalCode.CrossingNoActivity: return SupportedEdits.CrossingNoActivity;
                 case RefusalCode.CrossingObjectActivity: return SupportedEdits.CrossingObjectActivity;
                 case RefusalCode.MarkerActivity: return SupportedEdits.MarkerActivity;
+                case RefusalCode.CrossingObjectEnable: return SupportedEdits.CrossingObjectEnable;
+                case RefusalCode.MarkerEnable: return SupportedEdits.MarkerEnable;
                 case RefusalCode.PadFollowsTrack: return CommandBand.PadFollowsTrack;
                 case RefusalCode.ControllerNoActivity: return CommandBand.ControllerNoActivity;
                 case RefusalCode.GroupEnable: return CommandBand.GroupEnableReason;

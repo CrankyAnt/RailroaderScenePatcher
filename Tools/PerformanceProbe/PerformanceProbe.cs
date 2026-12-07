@@ -163,7 +163,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.InventoryPresentationState","Observe","5","","optional"},
         // Discovery, freshness comparison, and fingerprinting internals.
         new[]{"RailroaderScenePatcher.Railroader.SceneryAccess","AddDrivenTransforms","2","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","Classify","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","Classify","2","","optional"},
+        // The classification evidence a stepped scan reads before it classifies (one MoveNext per step).
+        new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","PrepareEvidence","0","iterator","optional"},
+        new[]{"RailroaderScenePatcher.Railroader.ClassificationEvidence","Reading","0","iterator","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","Parts","2","","optional"},
         new[]{"RailroaderScenePatcher.Families.NativeSceneObjects","ReadCrossingMembership","5","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneObjectRules","SharedCrossingNames","1","","optional"},
@@ -198,6 +201,18 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // Outliner and UI rebuild sub-phases.
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Rows","5","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Shape","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Prepare","2","","optional"},
+        // The outliner a stepped scan builds for its entries before it shows them (one MoveNext per step).
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Prepared","2","iterator","optional"},
+        // Inspector sub-phases of a full window build.
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawRightBand","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","ObjectHeading","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","StateLine","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawObject","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawPlacement","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawConnections","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawChanges","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawFooter","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByCategory","2","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlineTree","ByPlace","2","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","TryPartialRefresh","0","","optional"},

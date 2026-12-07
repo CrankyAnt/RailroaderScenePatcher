@@ -39,9 +39,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal string StartersError { get; set; }
             internal bool? HoldsConstructionSegments { get; set; }
         }
-        // A crossing controller switched off mid-cycle can leave its gates down; pads and grouped markers leave the track when disabled (Track/TrackMarker.cs OnDisable).
+        // A crossing controller switched off mid-cycle can leave its gates down; pads and grouped markers leave the track when disabled
+        // and join it when enabled (Track/TrackMarker.cs OnDisable and OnEnable). The reason names the direction the Activity action offers.
         internal const string CrossingNoActivity = "Disabling it can leave its gates down",
-            CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track";
+            CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track",
+            CrossingObjectEnable = "Enabling it would put its crossing pads on the track", MarkerEnable = "Enabling it would put its track markers on the track";
         internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
         internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
         internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
@@ -71,8 +73,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             var enabled = live?.Enabled ?? entry.Enabled;
             edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable",
                 own ?? (controller ? new Refusal(RefusalCode.ControllerNoActivity) : coverage ? new Refusal(RefusalCode.CrossingNoActivity)
-                    : whole ? new Refusal(RefusalCode.CrossingObjectActivity) : null)
-                ?? live?.ActivitySwitched ?? (enabled ? live?.DisableProblem : null)
+                    : whole ? new Refusal(enabled ? RefusalCode.CrossingObjectActivity : RefusalCode.CrossingObjectEnable) : null)
+                ?? ForEnable(live?.ActivitySwitched, enabled) ?? (enabled ? live?.DisableProblem : null)
                 ?? CommandBand.ActivityRefusal(!enabled, FollowsGroup(entry))));
             if (starter) {
                 edits.Add(new Edit(TrackLocation, TrackLocation, (Refusal)null));
@@ -91,6 +93,9 @@ namespace RailroaderScenePatcher.Core.Editing {
                 edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : new Refusal(RefusalCode.Replacement))));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
+        // An object holding track markers can't be enabled either; its refusal then gives the reason for Enable.
+        static Refusal ForEnable(Refusal refusal, bool enabled) =>
+            !enabled && refusal?.Code == RefusalCode.MarkerActivity ? new Refusal(RefusalCode.MarkerEnable, refusal.Detail) : refusal;
         // Duplicate is decided for every family by DuplicateState, which holds the rule and cites the risk of each refusal;
         // live carries the reason that also weighs the families the object holds.
         static List<Edit> WithDuplicate(List<Edit> edits, SceneObservation entry, Live live) {

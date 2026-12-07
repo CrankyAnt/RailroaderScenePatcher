@@ -214,6 +214,12 @@ namespace RailroaderScenePatcher.Session {
                     try { return Observe(component, family, incoming, working, scanErrors, segmentIds, graphError, locationSignAvailable, markerReferrers, referrerError, setups, culled, hidden, markerIds); }
                     finally { activeGroupRefusal = null; activeCrossingControllers = null; }
                 });
+            if (!whole) {
+                // The first stepped scan after an invalidation reads the classification evidence and classifies the scene in steps
+                // of their own, so the frame that finds the components doesn't also read the track and classify every object.
+                foreach (var step in NativeSceneObjects.PrepareEvidence()) yield return null;
+                if (!NativeSceneObjects.VerdictsRead) { NativeSceneObjects.Verdicts(); yield return null; }
+            }
             foreach (var step in steps) yield return step;
         }
         // Scoped only to a single discovery Observe call; standalone Observe(handle, id) and ObserveRelated leave these null.
