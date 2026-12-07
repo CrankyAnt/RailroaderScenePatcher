@@ -2,57 +2,51 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Recover a protected scene patch file
 
-Use this guide when **Scene Patcher** protects the edited mod's `Data/scene-patches.json` from overwrite. The patcher protects a scene patch file if it can't read it, the format version is missing, unrecognized, or newer, the file names another map, or it contains numbers whose written form can't be preserved exactly. The native map editor's Save won't overwrite a protected scene patch file.
+Use this guide when **Scene Patcher** protects the edited mod's `Data/scene-patches.json`. This can happen when the patcher can't read the file, the file has a missing or unsupported format version, the file names another map, or saving could alter how a number is written. Native **Save** leaves the protected file in place.
 
-Editing is also unavailable if the patcher can't read the mod's `Info.json`. Correct `Info.json` and click **Read again**. **Start fresh** is unavailable because the problem is in `Info.json`.
+If the problem is an unreadable `Info.json`, correct that file and click **Read again**. **Start fresh** is only available for a problem in the scene patch file.
 
-If a readable scene patch file changes outside the editing session, you can click **Use file version**, **Keep editor version**, or **Import** in the **Version choice** panel. If it is malformed, unreadable, or has an unsupported version, **Scene Patcher** shows **File needs repair** in the **Repair** panel. Before **Keep editor version** allows Save to overwrite that file, the patcher must create and verify a backup.
-
-If the scene patch file was deleted outside the editing session, **Keep editor version** needs no backup. The next Save writes the editor version.
+If the scene patch file changes outside an open session and the patcher can still read it, the **Version choice** panel offers **Use file version**, **Keep editor version**, and **Import**. If the patcher can't use the changed file, the **Repair** panel shows **File needs repair**. To keep the editor version in that case, the patcher first creates and verifies a backup. If the file was deleted, **Keep editor version** lets the next Save write the editor version without a backup.
 
 ## Read what is wrong
 
-1. Open **Scene Patcher** in the native map editor, then click the page icon to open its session details.
-2. Read the reason for protection in the **Scene patch file** section. Each problem lists:
-   - the JSON path, such as `sourceMap.mapId` or `modifications.place-board`;
-   - the line or lines in the file, or **none** when a field is missing;
-   - **Text there**: up to eight lines and 1,200 characters from that place, followed by the number of omitted lines if the passage is longer. For a file that can't be read, a passage that reaches the end of the file ends with `(The file ends here.)`, so an open quote or bracket there belongs to the file;
-   - **Expected**: the structure or value the format expects.
-3. Click **Format reference** to open the [scene patch file reference](scene-patch-file-v1.md) or **Recovery guide** to open this guide.
+1. Open **Scene Patcher** in the native map editor and click the page icon for session details.
+2. In **Scene patch file**, check the reason for protection, the JSON path (such as `sourceMap.mapId` or `modifications.place-board`), and the line numbers. A missing field shows **none** for line numbers. **Text there** shows up to eight lines and 1,200 characters and tells you how many lines it omitted. For an unreadable file, `(The file ends here.)` marks the actual end of the file. An open quote or bracket just before that marker belongs to the file. **Expected** shows the structure or value you need.
+3. Click **Format reference** for the [scene patch file reference](scene-patch-file-v1.md) or **Recovery guide** for this guide.
 
-If the scene patch file is readable, the section also lists modifications the patcher can't apply, such as content written by a newer patcher version. The patcher preserves those modifications unchanged.
+For a readable file, this section also lists modifications that the patcher can't apply, such as content written by a later patcher. The patcher preserves those entries.
 
 ## Correct the file and read it again
 
-1. If you edited the map in this session, save your native map work and reopen the native map editor. Recovery is unavailable if native map work is unsaved or the session's Undo history has changed. This prevents recovery from replacing history.
-2. Correct `Data/scene-patches.json` in a text editor. If an object is missing or its identity matches several objects, check the intended object's [inventory identity](inspect-scene-objects.md). The patcher does not guess which object you mean or substitute a nearby one. If you need content from a newer format version, use the patcher version that wrote it. Keep content you do not understand unless you intend to remove it.
-3. Click **Read again** and read the review. Click **Read again** to confirm or **Cancel** to leave everything unchanged.
+1. If you edited the map in this session, save your native map work and reopen the editor. Recovery requires a session with no unsaved map work or changes to its Undo history.
+2. Correct `Data/scene-patches.json` in a text editor. If a target is missing or its identity matches several objects, check the intended object's [inventory identity](inspect-scene-objects.md). You need one exact match. To keep content from a newer format version, use a patcher that can read it. Preserve any content you don't recognize unless you mean to remove it.
+3. Click **Read again** and check the review. Click **Read again** to confirm or **Cancel** to keep the current file state.
 
-If the patcher can read the corrected scene patch file, the session adopts it and applies its modifications immediately. The result reports how many applied and names any that didn't. Reading the file doesn't write it. You can then edit and save it, with each edit preserving values outside the field you change. The patcher also rereads the inventory and supplied definitions. If the scene patch file still has a problem, it stays protected and the diagnostics show the current problems.
+If the patcher accepts the corrected file, it applies the modifications and tells you how many applied and which failed. It rereads the inventory and the mod's definitions. The file stays as you wrote it until you use **Save**. Edits preserve values outside the field you change. If the file still needs repair, it stays protected and the diagnosis updates.
 
 ## Start fresh
 
-Start fresh only if you intend to remove everything in the scene patch file, including content this patcher does not understand.
+Use **Start fresh** only to remove the entire file's content, including content this patcher doesn't understand.
 
-1. Save your native map work and reopen the native map editor if you edited the map in this session.
-2. Click **Start fresh** and read the review. Click **Back up and start fresh** to confirm or **Cancel** to leave everything unchanged.
-3. The patcher makes a byte-for-byte copy of the original beside it, named `scene-patches.json.backup-<id>`, and verifies the copy before proceeding. This works even if the original is not valid text. If the copy fails, the scene patch file remains protected. The backup path appears in the **Scene patch file** section and the result message.
-4. Click the native map editor's **Save**. It replaces the original with an empty scene patch file in format version 1, naming your map's bottom map layer. The patcher keeps the backup and never deletes or restores it.
+1. If you edited the map in this session, save your native map work and reopen the editor.
+2. Click **Start fresh** and check the review. Click **Back up and start fresh** to confirm or **Cancel** to keep the current file.
+3. Check **Scene patch file** or the result message for the backup path. The patcher saves and verifies a byte-for-byte copy next to the file at `scene-patches.json.backup-<id>`, even if the original isn't valid text. If it can't make the copy, the scene patch file stays protected.
+4. Click native **Save** to replace the original with an empty file in format version 1. The new file names your map's bottom map layer. The backup stays in place until you remove it. Restore it by hand if needed.
 
-If the original or the backup changes after **Back up and start fresh**, Save is refused and shows the reason. It writes nothing. Both files remain, and your map and terrain work stays unsaved. Reopen the native map editor to read the scene patch file again.
+If the original file or backup changes before Save, the patcher refuses to write anything and keeps both files. Your native map and terrain work stays unsaved. Reopen the native map editor to read the scene patch file again.
 
 ## Keep content you do not understand
 
-Every read, edit, and Save preserves unknown fields at the scene patch file root and inside known objects. It also preserves modifications the patcher can't apply. You can't edit or remove a modification with such content in the native map editor. Correct or remove it in the scene patch file, then read the file again.
+The patcher preserves unknown fields at the root and inside known objects when it reads, edits, or saves the file. It also keeps modifications it can't apply. To edit or remove a modification with this content, change the file in a text editor and then read it again.
 
-Save adds or raises the patcher dependency in `Info.json` only if the scene patch file requires it. It preserves a stricter minimum and every other constraint, and adds no upper bound. If a constraint excludes the required version, Save reports it without changing the constraint.
+Save adds or raises the patcher dependency in `Info.json` when the scene patch file requires it. It keeps stricter minimums and other constraints and adds no upper bound. If a constraint excludes the required version, Save reports the problem and leaves that constraint in place.
 
 ## Keep the editor version while the file needs repair
 
-Click **Keep editor version** if the scene patch file needs repair and you want to replace it with the scene patch file loaded in this session, including your edits. The review shows the relative path where the patcher will back up the current file before overwriting it. Confirm only if the backup should be kept with the mod.
+Click **Keep editor version** to replace a file that needs repair with the version loaded in your session, including your edits. Check the relative backup path in the review. Confirm only if you want to keep a backup beside the file.
 
-The patcher writes a byte-for-byte copy beside the changed file and verifies it before Save can overwrite the original. If it cannot write or verify the backup, the original remains protected. The review shows a new backup path before you retry. After a successful backup, the diagnosis stays visible and its line numbers refer to the backup. To copy the full diagnosis, click **Copy** in the **Repair** panel before the backup, or **Copy to clipboard** in the session details afterward. Later checks do not return the scene patch file to **File needs repair** unless its content changes again. If a check finds that the file is readable but still has outside changes, **Scene Patcher** says `The file is readable again.` and offers the normal version choice.
+The patcher copies the changed file byte for byte and verifies the backup before Save can replace the original. If the backup fails, the original stays protected. Check the new backup path before retrying. After a successful backup, the diagnosis stays visible and its line numbers refer to the backup. To copy the diagnosis before backup, click **Copy** in the **Repair** panel. After backup, click **Copy to clipboard** in session details.
 
-After the backup, **Scene Patcher** says `Scene Patcher will not change the backup. Delete it when you no longer need it. It will be published with the mod while it remains there.` The backup stays beside the scene patch file, so publishing the mod includes it. Delete it when you no longer need it. The patcher never deletes it. Save writes the full editor version, including the scene patch file's content at the start of the session, any unknown content, and your scene patch edits. It leaves the backup in place.
+The file remains eligible for Save while the original stays unchanged, even if you change or delete the verified backup. If the original changes, review its new version before saving. If it becomes readable while it still has outside changes, the patcher shows `The file is readable again.` and offers the normal version choice.
 
-If the original changes after the backup is written, review its new version before saving. Changing or deleting the verified backup does not return the file to repair while the original stays unchanged.
+Native **Save** writes the full editor version, including the content loaded at the start of the session, unknown content, and your edits. The patcher keeps the backup. Publishing the mod while the backup is there includes the backup. Delete it when you no longer need it.

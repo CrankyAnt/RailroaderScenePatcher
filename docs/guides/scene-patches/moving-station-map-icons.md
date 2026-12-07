@@ -2,41 +2,43 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Move or disable a station map icon
 
-Move a station map icon to show the station's new location in the map window. You can also disable and restore it. The station itself, its track span, its depot house, and its station agent are native map data. Move those in the native map editor.
+Move a station map icon to show the station's new location in the map window. You can also disable or restore the icon. To move the station itself, including its track span, depot house, and station agent, use the native map editor.
 
-Station map icons are objects with a `UI.Map.MapIcon` component directly under `World/Map Labels/Station Icons`. The parent object has no row of its own. Each icon is listed once under the **Station map icon** category of the outliner, with physical placement and **Enabled**. Only the icons directly in that object get rows. Map icons that the game creates while it runs, such as those of cars and players, are not listed. A station map icon target requires patcher 0.5.0 or later. The native map editor's Save derives the dependency minimum from the scene patch file's content; see [the scene patch file reference](scene-patch-file-v1.md#dependency-minimum).
+The outliner lists each icon directly under `World/Map Labels/Station Icons` in the **Station map icon** category. Each has a `UI.Map.MapIcon` component, physical placement, and an **Enabled** setting. The outliner excludes the parent object and icons the game creates at runtime, such as cars and players. A station map icon target requires patcher 0.5.0 or later. Native **Save** sets the [dependency minimum](scene-patch-file-v1.md#dependency-minimum) from the scene patch file.
 
-## Move a station: native map data first, then the icon
+## Move a station and its icon
 
-Moving native map data doesn't move the corresponding scene objects, or vice versa. Move them in this order:
+Move the native map data first. Then move the scene objects to the same place.
 
 1. In the native map editor, move the station's track span, its depot house, and its station agent. The depot houses, such as `br-depot`, `an-newport-depot`, and `db-depot-asset`, are native Props.
 2. Save in the native map editor.
 3. In **Scene Patcher**, move the station map icon to the station's new place, as described in the next section.
 4. Save again.
 
-If the station's building group is a scene object, move it as a group, as described in [groups and parts](moving-scene-objects.md).
+If the station has a group of scene objects for its buildings, see [groups and parts](moving-scene-objects.md).
 
 ## Move the icon in the native map editor
 
-1. Open **Scene Patcher**, click **Refresh** in the command band, search for the station's name, and select its row under **Station map icon** in the outliner. **Select in world** with a click on the icon's marking also selects it, as described in [select world targets](select-world-targets.md). The **Identity** section of the **Object** tab shows the structure `station-map-icon-v1`. If **Supported edits** on the **Object** tab lists the icon's edits under **Unavailable:**, the reason on that line follows.
-2. Click **Focus** in the command band to see the icon. While the station map icon is selected, its map image appears at the icon's location in the world, even if the icon is disabled.
-3. On the **Placement** tab, in **Numeric** mode, change the position in map coordinates and, if needed, the rotation in degrees. Click **Apply** at the bottom of the tab. You can also drag the icon with the transform gizmo, as described in [use transform gizmos](using-transform-gizmos.md).
-4. Open the map window and check that the icon stands at the station's new place.
+1. Open **Scene Patcher**, click **Refresh**, and search for the station. Select its row under **Station map icon**. You can also click **Select in world** and [select the icon in the world](select-world-targets.md). On the **Object** tab, confirm that **Identity** shows `station-map-icon-v1`. If an edit is unavailable, check the reason under **Supported edits**.
+2. Click **Focus**. While you inspect the icon, its image appears at its position in the world, even if it's disabled.
+3. On the **Placement** tab, click **Numeric**. Enter the position in map coordinates and, if needed, the rotation in degrees. Click **Apply**. You can also drag the icon with a [transform gizmo](using-transform-gizmos.md).
+4. Open the map window and check the icon at the station's new location.
 
-The scene object for the icon moves immediately. Save, Undo, Redo, and **Remove modification** in the footer work as described in [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). Removal restores the icon's placement from the loaded map.
+The icon moves immediately in the world. You can save, undo, or redo the change as described in [edit placement in the native map editor](editing-placement-in-the-map-editor.md). **Remove modification** restores the icon's effective underlying position.
 
 In Railroader 0.6.3, a moved Bryson station icon appeared at its new map position in play. The test did not establish when an already open map refreshes.
 
 ## Disable or enable the icon
 
-Click **Disable** at the bottom of the **Object** tab to remove the icon from the map's icon list. **Enable**, **Clear activity**, Undo, or removal can return it to that list when the game enables it.
+Click **Disable** at the bottom of the **Object** tab to remove the icon from the map's icon list.
 
-The game's progression switches 13 station map icons on and off with their station at load and when industries change. An explicit disable keeps the icon off the map when progression would switch it on. The **Object** tab and footer show an amber warning. **Enable**, **Clear activity**, Undo, or removal returns control to progression. While progression keeps an icon off without your disable, **Enabled** reads `Yes, but currently switched off by the game`. If the patcher cannot keep the icon disabled through progression on this load, **Disable** is unavailable and its tooltip explains why. See [objects the game switches](scene-patch-file-v1.md#objects-the-game-switches).
+Progression switches 13 station map icons on or off with their station at load and when industries change. An explicit disable keeps the icon off even when progression would switch it on. The **Object** tab and footer show an amber warning. Use **Enable**, **Clear activity**, **Undo**, or **Remove modification** to hand control back to the game.
+
+If the game keeps an icon off and you haven't disabled it, **Enabled** reads `Yes, but currently switched off by the game`. If the patcher can't keep the icon off through progression on this load, **Disable** is unavailable and its tooltip gives the reason. See [objects the game switches](scene-patch-file-v1.md#objects-the-game-switches).
 
 ## Write the modification by hand
 
-Copy the identity with **Copy ID** in the command band and add a modification to the `modifications` object of `Data/scene-patches.json`, under a key of your choice, as described in [scene patch file v1](scene-patch-file-v1.md):
+Click **Copy ID**, then add an entry to `modifications` in `Data/scene-patches.json`. See [scene patch file v1](scene-patch-file-v1.md).
 
 ```json
 "move-bryson-icon": {
@@ -59,13 +61,9 @@ Use the scene name, path, and coordinates from the inspected identity. Add `"act
 
 ## What the patcher checks
 
-Before changing an icon, the patcher checks that:
+The patcher checks that the icon's scene is loaded, the icon stands directly in `World/Map Labels/Station Icons`, and its map coordinates are readable. The icon's own hierarchy must have no missing script, rigidbody, or culler. A culler on one icon makes only that icon **Not editable**.
 
-- the icon's scene is loaded and the icon stands directly in `World/Map Labels/Station Icons`,
-- the icon's own hierarchy has no missing script, no rigidbody, and no culler; a culler on one icon makes only that icon **Not editable**,
-- the icon's map coordinates can be read.
-
-After each change, the patcher checks the icon's placement and activity against the mod values and confirms that it still belongs to the same object. It also checks that the map registers the icon while both the icon and its parents are active. If any check finds a difference, the modification fails and the patcher restores the previous placement and activity. If it can't verify restoration, it reports incomplete cleanup. Further edits to the icon stay blocked until **Recheck** succeeds or the world reloads.
+After the edit, the patcher verifies the icon's placement, activity, and parent. It also checks the map registration while both the icon and its parents are active. On failure it tries to restore the previous placement and activity. If it can't verify restoration, the patcher reports incomplete cleanup. Click **Recheck** or reload the world before making further edits to the icon.
 
 ## Limits
 

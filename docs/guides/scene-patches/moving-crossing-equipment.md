@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Move or disable an existing crossing mast or bell
 
-Use the patcher to move, rotate, disable, or enable a mast of an existing crossing, or to move, rotate, disable, or enable its bell. The equipment continues to respond to its crossing controller. You can also move or rotate the whole grade-crossing setup through its crossing controller, or make the setup follow a track. This guide also explains how culling works after you move a mast.
+Move, rotate, or change the activity of a mast or bell at an existing crossing. The crossing controller still operates the equipment after the edit. To move or rotate the masts and bell together, or make them follow a track together, edit the crossing controller.
 
 To add a mast, [duplicate an existing crossing mast](duplicating-scene-objects.md#duplicate-a-crossing-mast). To choose the crossing's bell sound, use the controller's **Connections** tab.
 
@@ -12,83 +12,85 @@ For Save, Undo, and Redo in the native map editor, see [Edit and save fixed plac
 
 In the native map editor, open **Scene Patcher** and click **Refresh** in the command band.
 
-- Each crossing mast has one row under **Grade crossing**, named for the mast and its crossing, such as `Signal 1 at Bryson Everett`. The row represents the mast's light object, for example `Grade Crossing - Bryson Everett/Signal 1/Signal 1`, and includes the gate on a child of that object. The gate has no separate row. The **Connections** tab lists each light and gate, the key each observes, and the crossing controller that drives them.
-- The bell that a crossing controller creates has one row under **Grade crossing**, such as `Crossing Bell at Bryson Everett`.
-- The crossing's detection spans have no outliner row and no marker in the world. Their track locations determine their position. To see which tracks the crossing detects, or to change them, select the crossing controller and open its **Connections** tab, as described in [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
+- Under **Grade crossing**, select the mast by its name and crossing, such as `Signal 1 at Bryson Everett`. The row covers the light object and its gate. In the scene, the light object can have a path such as `Grade Crossing - Bryson Everett/Signal 1/Signal 1`. The **Connections** tab lists the lights and gates, which key operates each, and their crossing controller.
+- Select the bell in its own row under **Grade crossing**, such as `Crossing Bell at Bryson Everett`.
+- To see or edit the detection spans, open the crossing controller's **Connections** tab. The spans lie on their stored track locations and have no rows or world markers of their own. See [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
 
-**Supported edits** on the **Object** tab lists the edits you can make under **Available:** and the edits you cannot make under **Unavailable:**, each with its reason. A mast or bell that does not match its supported source pattern has its edits under **Unavailable:**, with the reason. See [refusal reasons](#refusal-reasons).
+On the **Object** tab, check **Supported edits** for the available edits and the reason for each unavailable one. Scene Patcher lists the reason if the mast or bell doesn't match a supported pattern. See [refusal reasons](#refusal-reasons).
 
 ## Move, rotate, or follow a mast or bell
 
 1. Select the mast or bell in the outliner, or click **Select in world** and select it in the world.
-2. On the **Placement** tab, choose a mode:
-   - **Numeric**: enter the position in map coordinates. For a mast or a bell, you can also enter the rotation in degrees. Click **Apply**.
-   - **Gizmo**: drag the native map editor's Move gizmo in the world or, for a mast or a bell, the Rotate gizmo.
-   - **Snap**: move the mast or bell onto a selected track or endpoint in a single edit, as described in [snap an object to a track](snapping-to-track.md).
-   - **Follow**: make the mast or bell follow a track or endpoint, as described in [follow a track or endpoint](following-track.md).
+2. On the **Placement** tab, choose a mode.
+
+   - Click **Numeric** and enter map coordinates for position or degrees for rotation. Click **Apply**.
+   - Click **Gizmo** and drag the native Map Editor's Move or Rotate gizmo in the world.
+   - Click **Snap** to [move the mast or bell onto a selected track or endpoint once](snapping-to-track.md).
+   - Click **Follow** to [make it follow a track or endpoint](following-track.md).
 3. Check the result in the world. The tab's fields show the physical placement set by the scene patch.
 
-The mast's light and gate move and rotate together. The crossing controller, the other mast, and the bell stay where they are. The mast still observes its crossing controller, which continues to switch its lights and lower its gate.
+Moving or rotating a mast moves the light and gate together. The controller and the rest of the equipment stay in place. The controller still operates the mast's lights and gate.
 
-A mast or bell that follows its track stays on that track when you move its crossing's setup. The controller and the other equipment move around it.
+A mast or bell with its own following placement stays on its track when you move the rest of the grade-crossing setup.
 
-A bell's sound has no direction, so rotating a bell has no audible effect. Whether to rotate a bell is your choice as the modder. **Snap** sets the bell's position and writes a rotation, which has no audible effect either.
+A bell's sound has no direction. You can rotate the bell directly or have **Snap** rotate it as it moves it, without changing how it sounds.
 
 ## Move or rotate the whole grade-crossing setup
 
 To move a crossing's masts and bell together, move the setup through its crossing controller.
 
 1. Select the crossing controller in the outliner, or click **Select in world** and select it in the world.
-2. On the **Placement** tab, choose **Numeric**, **Gizmo**, **Snap**, or **Follow**, as for a mast. With **Follow**, the whole setup moves with its track, as described in [follow a track or endpoint](following-track.md).
+2. On the **Placement** tab, use **Numeric**, **Gizmo**, **Snap**, or **Follow** as you would for a mast. To make the setup move with its track, use [**Follow**](following-track.md).
 3. Check the result in the world.
 
-The masts and bell within the crossing's [group range](moving-scene-objects.md#move-a-group-in-the-native-map-editor) move and rotate with the controller. Each keeps its placement relative to the controller, including any mast or bell you've moved on its own. A mast or bell with its own following placement stays on its track instead. To move a separate part, select its own row in the outliner. The **Placement** tab and the gizmo use the middle of the parts that move together, without the pads, while the crossing's object frame and square marker enclose every part the outliner lists, pads included. See [what an object frame includes](select-world-targets.md#what-an-object-frame-includes).
+Masts and bells within the crossing's [group range](moving-scene-objects.md#move-a-group-in-the-native-map-editor) move and rotate with the controller. Each keeps its current placement relative to the controller, including any changes you've made to it. A mast or bell with its own following placement stays on its track. To move a separate part, select its row in the outliner.
+
+The **Placement** tab and gizmo use the center of the parts that move together. The pads are outside that calculation. The crossing's object frame and square marker account for every part listed in the outliner, including its pads. See [what an object frame includes](select-world-targets.md#what-an-object-frame-includes).
 
 These objects stay where they are:
 
-- The crossing pads and the whistle signs. Their track bindings set their places. To move a pad, see [rebind a crossing pad and regenerate its geometry](rebinding-crossing-pads.md).
-- The detection spans. The crossing still detects trains on the same tracks. To change them, see [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
+- Crossing pads and whistle signs. To move a pad, [change its track binding](rebinding-crossing-pads.md).
+- Detection spans. The crossing still detects the same track. To change detection, [edit crossing coverage](correcting-crossing-coverage.md).
+- The road and track, which are native map data.
 
-The road and the track are native map data, so they don't move either.
+A crossing added with **Duplicate** moves and rotates the same way. Rebind its pads if it moves to different track.
 
-A duplicated crossing moves and rotates the same way. Its pads stay where they are, so rebind them if the track at the new location differs.
-
-The crossing's culler moves with the setup. A mast that you move outside the culler's sphere on its own gets its own culling sphere, as described in the next section.
+The crossing's culler moves with the setup. If you move a mast outside that culling sphere, it gets its own sphere.
 
 A crossing controller can't be disabled, so **Disable** stays unavailable on its **Object** tab.
 
 ### Culling of a moved mast
 
-The game hides a crossing's masts when the camera is far from the crossing. If you move a mast outside the crossing's culling sphere, the patcher gives the mast its own sphere. This keeps it visible when the camera sees it at its new position. The crossing's culler keeps its radius and continues to hide and show the other mast. Moving the mast back, undoing the move, or removing the modification returns the mast to the crossing's culler.
+The game hides masts when the camera is far from their crossing. If you move a mast outside the crossing's culling sphere, Scene Patcher gives it its own so the game can show it at its new position. The crossing's culler keeps its radius and still shows and hides the other mast. Moving the mast back, undoing the move, or removing the modification returns it to the crossing's culler.
 
-**Runtime state** on the **Object** tab shows the culling state recorded by the last **Refresh** or edit. It names the object in the crossing's culler list and shows whether that object was removed from the list so the mast could use its own culling sphere. It gives each separate sphere's center and radius.
+On the **Object** tab, expand **Runtime state** to see the culling state as of the last **Refresh** or edit. It names the object from the crossing's culler list and says if Scene Patcher removed it to give the mast a sphere of its own. It also shows the center and radius of each separate sphere.
 
-The section also lists every reference set in the scene that points to an object above the mast, including references in a map feature's or progression's switch list. Switching any of those objects also switches the mast.
+The section also lists scene references to objects above the mast, including any that a map feature or progression switches. Switching any of those objects switches the mast too.
 
 ## Disable or enable a mast or bell
 
-On the **Object** tab, click **Disable** or **Enable**. Each Enabled change is a separate operation with its own Undo step. It doesn't change physical placement, and a placement edit doesn't change Enabled.
+On the **Object** tab, click **Disable** or **Enable**. Each activity edit leaves the object's placement alone and has its own **Undo** step.
 
-- Disabling a mast switches off its light object, including the lights and gate. The crossing controller keeps running for the rest of the crossing.
-- Disabling the bell silences it. The game's bell player discards its sound when disabled, so the patcher configures it with the crossing's bell sound when you enable it again.
+- Disabling a mast switches off its light object, including its lights and gate. The controller keeps operating the rest of the crossing.
+- Disabling the bell silences it. The game's bell player drops its sound, so Scene Patcher sets the crossing's bell sound again when you enable the bell.
 
-The patcher applies an explicit `"active": false` in the scene patch file on every load. The mast stays disabled as the game's culler hides and shows the crossing. Without that value, the mast follows its crossing's culler as before.
+On each load, Scene Patcher applies `"active": false` to keep the mast disabled as the game's culler shows and hides the crossing. If you omit the value, the mast follows the game's culler.
 
-**Clear activity** removes this mod's Enabled value. The mast or bell returns to the activity of its effective underlying state.
+Click **Clear activity** to restore the activity the mast or bell has without this modification.
 
 ## Undo, Redo, removal and reload
 
 Native **Undo** and **Redo** reverse and reapply each completed move, rotation, and Enabled change, including changes to the mast's culling. The **Saved** or **Unsaved** status lamp and the native map editor's **Save** button reflect any outstanding changes.
 
-Click **Remove modification** in the footer to remove this mod's physical placement and Enabled value for the object. The patcher recalculates the mast or bell's placement relative to its parent, using the scene and any remaining mod values. It doesn't restore an earlier snapshot.
+Click **Remove modification** in the footer to clear this mod's placement and activity changes for the object. Scene Patcher recalculates the placement relative to its parent using the scene and any remaining mod values.
 
-Clicking the native **Save** button writes the modification to the edited mod's scene patch file. When the world reloads, the patcher reapplies the file's placement and activity. Applying the same file again makes no further change.
+Click **Save** in the Map Editor to write the modification to the edited mod's scene patch file. Scene Patcher reapplies its placement and activity when the world reloads. Applying the same file again leaves those settings in place.
 
 ## What the file records
 
-A modification of a mast or bell records a placement, an Enabled value, or both. A fixed placement is recorded relative to the crossing controller, as described under [the existing crossing mast and bell target](scene-patch-file-v1.md#existing-crossing-mast-and-bell). A following placement is recorded with its track. The modification records no controller, key, or circuit. The equipment's logical binding to its crossing stays unchanged and is not part of the modification.
+A mast or bell modification can record placement, activity, or both. Fixed placement uses the crossing controller as its reference. Following placement records the track it follows. Both leave the equipment connected to its crossing controller without recording the controller, key, or circuit. See [the existing crossing mast and bell target](scene-patch-file-v1.md#existing-crossing-mast-and-bell).
 
-When you move the whole setup, Scene Patcher records the placement in the crossing controller's modification. That same modification keeps any crossing coverage or bell sound choice you've already set. See [the crossing target](scene-patch-file-v1.md#crossing).
+Scene Patcher records a move of the whole setup in the controller's modification, alongside any coverage or bell sound you've set. See [the crossing target](scene-patch-file-v1.md#crossing).
 
 ```json
 "move-signal-1": {
@@ -106,13 +108,13 @@ When you move the whole setup, Scene Patcher records the placement in the crossi
 
 ## Refusal reasons
 
-The patcher edits only masts and bells that match their supported source pattern. Other equipment stays in the outliner for inspection. All its placement modes, including **Numeric**, are disabled. Its position and rotation fields are disabled too, as are the **Enable** and **Disable** buttons. **Numeric** still shows physical placement as text. The tooltips show `Unavailable: <reason>`, using the reason in **Supported edits**.
+Masts and bells outside the supported pattern stay in the outliner for inspection. **Numeric** still shows their placement as text. The placement modes, fields, **Enable**, and **Disable** are unavailable. The tooltips give the same reason as **Supported edits**.
 
-Click **Why this equipment cannot be edited** on the **Object** tab to open this section. A modification targeting unsupported equipment fails before anything changes. The other modifications in the scene patch file still apply.
+Click **Why this equipment cannot be edited** on the **Object** tab to open this section. Scene Patcher refuses a modification to unsupported equipment before changing anything. Other modifications in the file still apply.
 
-A mast matches `existing-crossing-mast-v1` when it meets every requirement below:
+A mast must meet all these requirements to match `existing-crossing-mast-v1`.
 
-| Requirement | Reason shown when it fails |
+| Requirement | Why the edit is unavailable |
 | --- | --- |
 | The object has a crossing lamp component, `Track.KeyValueLampMaterialController`. A gate without a light object remains listed for inspection but cannot be edited. | this gate does not stand on a light object |
 | The nearest key-value object above it belongs to a crossing controller. | no crossing controller drives it |
@@ -126,22 +128,22 @@ A mast matches `existing-crossing-mast-v1` when it meets every requirement below
 
 A bell matches `existing-crossing-bell-v1` when it is the bell player created by its crossing controller, the controller is enabled, no script is missing, and no other loaded object shares its path.
 
-An operation can be unavailable even when other edits are supported. Its control stays visible but disabled, with the tooltip `Unavailable: <reason>`:
+A supported mast or bell can still have an unavailable edit. Hover over the disabled control for the reason.
 
-- **Enable** and **Disable** are unavailable when a culler of the game itself enables and disables the equipment by camera distance. That culler would override a saved Enabled value. This was checked at one base-game map crossing in Railroader 0.6.3, Bryson Everett. Its culler lists each mast's parent, so Enabled is supported for those masts. **Runtime state** on the **Object** tab shows which object the culler lists for the inspected mast.
-- **Enable** and **Disable** are unavailable for a bell if the game build lacks the members Scene Patcher needs to reconfigure it when you enable it again. The tooltip names what the game build lacks.
-- For a mast or bell that a progression controller or map feature switches, **Disable** is unavailable if the patcher can't keep the mast or bell off. This happens if the patcher can't share control of its activity during this load or if the game's members for that switch are unavailable. The tooltip gives that reason. A scene patch file that disables such a mast or bell fails that modification before changing anything, and the file's other modifications still apply. No base-game crossing has such a mast or bell in Railroader 0.6.3.
+- If the game's culler switches the equipment itself by camera distance, **Enable** and **Disable** are unavailable because the culler would override the edit. At Bryson Everett on the base-game map in Railroader 0.6.3, the culler lists each mast's parent, so you can change the mast's activity. **Runtime state** on the **Object** tab shows what the culler lists for the selected mast.
+- If the game build lacks what Scene Patcher needs to restore a bell's sound when you enable it again, the controls are unavailable. Check the tooltip for what the build lacks.
+- If a progression controller or map feature switches a mast or bell, **Disable** is unavailable when Scene Patcher can't keep it off. This can happen when the patcher can't share control of its activity on the current load or the game's functions for that switch are unavailable. The tooltip explains the cause. The patcher refuses a modification that disables such equipment before changing anything and applies other modifications from that file. No base-game crossing has such a mast or bell in Railroader 0.6.3.
 
 ## Multiplayer, later joins and reconnects
 
-Each player's game moves or disables the mast or bell in its own world when that world loads. When a player joins later or reconnects, their game loads the map again. The patcher applies each modification once to the equipment in the newly loaded world. A moved mast then has its culling set up again. If a modification fails in one player's game, that game reports it. The failure doesn't affect the other players. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer).
+Each player's game moves or disables the mast or bell in its own world. When a player joins later or reconnects and loads the map again, Scene Patcher applies each modification once in that world and sets up culling for any moved mast. If a modification fails in one player's game, that game reports it and the other players keep their changes. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer).
 
-These statements come from the patcher's automated tests and from the code of Railroader 0.6.3. They have not been tested in a multiplayer session.
+The patcher's automated tests and the Railroader 0.6.3 code cover this behavior. It remains untested in a multiplayer session.
 
 ## Limits
 
-- A crossing controller creates its bell each time the controller is enabled. If the game switches the controller off and on during a session, the new bell appears at the controller and stays enabled until the next world load reapplies the scene patch file.
-- The patcher does not move the crossing controller, the road, the crossing pads, or the detection spans with a mast.
-- A whole move leaves each crossing pad object where it is. When the world reloads, the patcher builds a duplicated crossing at its saved placement, so the pad objects of the duplicate stand around that placement again. A bound pad's surface stays on its track either way, because the game generates it along the track binding.
-- The patcher sizes a moved mast's culling sphere around the mast and the gate arm's position when it plans the move. The arm can extend beyond that sphere when it swings later.
-- No mast or bell in the Railroader 0.6.3 base-game map follows a track group. Equipment that does is outside the mast's supported source pattern.
+- A crossing controller creates its bell each time it turns on. If the game switches the controller off and back on during a session, the new bell appears at the controller and stays enabled until the next world load reapplies the scene patch file.
+- Moving a mast on its own leaves the controller, road, crossing pads, and detection spans in place.
+- Moving the setup leaves the crossing pad objects in place. On reload, Scene Patcher builds a crossing added with **Duplicate** at its saved placement, with the pad objects around it. The game builds each bound pad's road surface along its track binding in either case.
+- Scene Patcher sizes a moved mast's culling sphere around the mast and the gate arm's position at the start of the move. The arm can swing beyond that sphere.
+- Scene Patcher leaves equipment that follows a track group outside the supported mast pattern. The Railroader 0.6.3 base-game map has no mast or bell that follows a track group.

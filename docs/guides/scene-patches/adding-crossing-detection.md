@@ -2,81 +2,81 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Add detection for extra tracks at an existing crossing
 
-When you add a track through an existing grade crossing, add detection so the crossing can detect trains on that track. You can do this in the native map editor or in `Data/scene-patches.json`.
+When you add track through an existing grade crossing, add a circuit to detect trains on that track. Use the native map editor or edit `Data/scene-patches.json`.
 
-To move a circuit from an old route to another track, or to detach a circuit, see [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md). Adding detection doesn't create a crossing or change lights, gates, bells, models, signals, CTC, or interlocking.
+To change or detach a circuit the crossing already has, see [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md). A detection addition changes only which track the existing crossing detects.
 
 ## What an addition is
 
-A crossing controller evaluates circuits, each with an approach A span, an island span, and an approach B span along one track, its circuit route. A detection addition is another circuit with three spans of its own. The patcher builds it, registers its spans in the track graph, and adds it after the controller's native circuits.
+A detection addition is a new circuit at an existing crossing. It has two approach spans and an island span along one track, its circuit route. Scene Patcher registers those spans and adds the circuit after the crossing's native circuits.
 
-The approach spans run from the island span away from the crossing. A car on one that moves toward the crossing turns on the lights and bell, and later lowers the gates, when it would reach the crossing within the crossing's warning time. The island span covers the road; while any car is on it, the gates stay down. Approach A and approach B are interchangeable. See [how a crossing detects trains](correcting-crossing-coverage.md#how-a-crossing-detects-trains).
+The approach spans extend from the island span away from the crossing. When the car closest to the island span is moving toward it and would arrive within the crossing's warning time, the lights and bell start, then the gates lower. The island span covers the road and keeps the gates down while any car is on it. Approach A and approach B are interchangeable. See [how a crossing detects trains](correcting-crossing-coverage.md#how-a-crossing-detects-trains).
 
-Define an addition with an ID, tracks, and an area:
+A detection addition needs an ID and the starts and ends of its three spans.
 
 | Part | Meaning |
 | --- | --- |
-| ID | A name you choose. It is unique in your mod's scene patch file and stays the same across loads. Another mod can use the same ID without affecting yours. |
-| Tracks | The track segments the three spans lie on. You name each segment. |
-| Area | The distances along those segments where each span starts and ends. |
+| ID | Choose a name that's unique in your mod's scene patch file. The ID stays the same across loads. Other mods can use the same ID for their own additions. |
+| Tracks | Name the track segments where the three spans begin and end. |
+| Area | Give the distance along the segment for each span's start and end. |
 
-You must specify the tracks and area. The patcher doesn't choose them from nearby track, and an addition detects only tracks you name.
+Pick the track and its limits explicitly. The addition detects only the track you specify.
 
 ## What stays the same
 
-- The crossing's native circuits keep their spans, their order, and their function. You can still [correct or detach them](correcting-crossing-coverage.md) in the same modification.
-- Adding detection doesn't move or change the crossing object, its equipment, or its activity. The modification accepts no `active`. A `placement` in the same modification moves the grade-crossing setup as a whole and leaves its detection unchanged. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup).
-- The crossing keeps at least one circuit or addition that detects trains. An addition counts, so you can detach every native circuit while an addition remains. Deleting the last one is refused.
+- To [correct or detach native circuits](correcting-crossing-coverage.md), edit them in the same modification. An addition leaves their spans and order intact.
+- The modification accepts no `active`. To move the crossing equipment, set `placement` in the same modification. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup).
+- Keep at least one circuit that detects trains. An addition counts, so you can detach every native circuit if you keep an addition.
 
 ## Add detection in the native map editor
 
-1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
+1. Open **Scene Patcher**. Select the crossing controller under **Grade crossing** in the outliner, or use **Select in world**.
 2. On the **Connections** tab, under **Change this crossing**, click **Add detection**.
-3. Type an ID in **Detection addition ID**, or click **Generate** to fill the field with an unused ID, such as `SP_Pk3x9qa`. You can edit the generated ID. Like a generated marker ID, it starts with your [ID prefix](repairing-duplicate-marker-ids.md#use-your-own-id-prefix); the rest follows the style of the game's own detection span IDs. Changing the prefix in a detection addition ID doesn't change the prefix that Scene Patcher remembers.
-4. Under **Circuit route**, click **Pick circuit route**. A circuit detects trains on one track, so pick that track once, from one end of the route to the other:
+3. In **Detection addition ID**, enter an unused ID or click **Generate**. You can edit the generated ID. An example is `SP_Pk3x9qa`, which starts with your [ID prefix](repairing-duplicate-marker-ids.md#use-your-own-id-prefix) and follows the pattern of the game's span IDs. Editing the prefix here affects only this addition's ID.
+4. Under **Circuit route**, click **Pick circuit route**.
 
-   1. Click the track where the route starts, then click **Confirm**. This click is the far end of approach A.
-   2. Click each next track segment in order and click **Confirm** after each one. A thin line on the track shows what you picked. You can pick through a switch, from the track that leads into it onto one of its branches or back.
-   3. Click the last segment where the route ends, click **Confirm**, then click **Finish route**. This click is the far end of approach B.
+   1. Click the far end of approach A on the track and click **Confirm**.
+   2. Click the next track segment and click **Confirm**. Repeat in order for each segment before the last one. A thin line marks the segments you confirmed. Through a switch, pick from the track that leads into the switch onto a branch, or from the branch back onto that track.
+   3. On the last segment, click the far end of approach B. Click **Confirm**, then **Finish route**.
 
-   For a route on one track segment, click that segment once, click **Confirm**, then click **Finish route**. The route then covers the whole segment. In the compact window, **Finish route** takes the place of **Cancel** while you pick the route.
+   To use a whole segment as the circuit route, click it once, click **Confirm**, then click **Finish route**. In the compact window, **Finish route** replaces **Cancel** while you pick segments.
 
-   A crossing over two tracks has a circuit for each track. Pick one track per circuit, and add a second detection addition for a second track.
-5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, the editor says that no crossing pad or road lies on the route: click **Place island**, click the route where the road crosses it, then click **Confirm**.
+   Add one circuit per track. For two extra tracks, add two circuits.
+5. Check the island span. Scene Patcher proposes an island span over the road with a margin on both sides. It centers the span on the crossing pad on the circuit route or, if there is no pad, where the road crosses the track. If the editor finds neither, click **Place island**, click the track where the road crosses it, then click **Confirm**.
 
-   To move or resize the island span, change **Center** and **Length** under **Island span (m)**, or click **Place island** and click another place on the route. **Center** counts in meters from the start of the route. Both approach spans start at the island span and run to the far ends of the route, so they follow each change. Approach A and approach B are interchangeable.
-6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists each span with its length and endpoints, such as **Island (8.33 m)**. Click **Preview** again after each change.
+   To adjust the span, change **Center** or **Length** under **Island span (m)**. **Center** is the distance from the start of the circuit route. You can also click **Place island** and pick a new center on the track. Both approach spans run from the island span to the far ends of the circuit route, so moving or resizing the island span changes them too. Approach A and approach B are interchangeable.
+6. Click **Preview** to check the spans against the game's route search without changing detection. The approach spans appear in blue and the island span appears in gold. Under **Detection spans**, check each span's length and endpoints. The island span might read **Island (8.33 m)**. Preview again after each change.
 
-   Preview names each fault that blocks **Apply** and says what to do:
+   When a fault blocks **Apply**, follow the instruction in the preview.
 
-   - A gap: two track segments you picked one after the other don't join. Pick the route again and include every segment between them.
-   - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
-   - A step from one branch of a switch to the other, also when you skip the track segments between the two branches. No train can run that way. Pick the route through the track that leads into the switch.
-   - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
+   - If two consecutive segments don't join, pick the circuit route again and include every segment between them.
+   - If a segment branches off at a point you've already passed, pick one track and use **Add detection** for the other.
+   - If the circuit route goes between branches of a switch, trains can't follow it. Pick through the track that leads into the switch. Preview can report this fault even if you skip the segments between the branches.
+   - If the game takes a different track between the ends of a span, pick the track its route search takes or end the circuit route before the other track joins. The game searches for the shortest track between the ends of a span.
 
-   Preview also warns about two faults that the game accepts. A warning doesn't block **Apply**. The warnings appear under **Detection spans**:
+   Warnings under **Detection spans** let you apply the circuit. Check what each warning means at the crossing.
 
-   - The island span doesn't cover the crossing pad or the road on the circuit route. Preview names where the pad or the road lies, in meters along the circuit route. A car that stands on the uncovered part of the road doesn't hold the gates down, so they can rise while it's there. Move or resize the island span to cover the road.
-   - An approach span is shorter than the distance that a train covers at line speed in the crossing's lights warning time. Preview names how much shorter it is. A train at line speed then gets the lights, the bell, and the gates late. Pick a circuit route that runs further from the crossing on that side.
+   - If the island span misses part of the pad or road, the gates can rise while a car is on that part. Preview gives the location in meters along the circuit route. Move or resize the island span to cover the road.
+   - If an approach span is too short, a train at line speed gets less warning. Preview tells you how much track the span lacks. Pick a circuit route that extends farther from the crossing on that side.
 
-   Line speed is the lowest track speed limit along the approach span, or 45 mph where no track sets one. The lights warning time is the crossing controller's own setting; on the base-game map it's 25 seconds, which at 45 mph is about 503 m.
-7. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
+   For line speed, Preview uses the lowest limit along the approach span and counts any segment with no limit as 45 mph. Preview uses the crossing controller's own lights warning time. On the base-game map it is 25 seconds, which at 45 mph takes about 503 m of track.
+7. Click **Apply** to add the detection. To return to the crossing summary without adding it, click **Close editor**.
 
-To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor opens with the addition's current circuit route and island span, and **Apply** stays inactive until you pick another route or move or resize the island span. Make the change, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. The row shows the number of spans and the island span's length. To inspect each span's length and endpoints, expand **Details** in its row.
+To change an addition, select its row under **At this crossing** and click **Edit detection addition** under **Change this crossing**. The editor opens with the current circuit route and island span. Pick a different circuit route or change the island span, then click **Preview** and **Apply**. Scene Patcher keeps the circuit and replaces its spans. The row shows the span count and the island span's length. Expand **Details** to see each span's length and endpoints.
 
-To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
+To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. Scene Patcher removes the circuit and its spans. The remaining circuits keep their coverage.
 
-**Remove modification** in the footer deletes every addition of the crossing and returns its native circuits to the coverage they have without your mod.
+Click **Remove modification** in the footer to remove this mod's additions at the crossing and restore the coverage without this modification.
 
 Native Undo and Redo reverse and repeat each applied change. Undo of an addition removes its circuit and spans. Undo of a deletion builds them again.
 
-Save writes the addition to `Data/scene-patches.json` and raises the patcher dependency in `Info.json` to `>=0.5.0`. The game does not save the added circuit or its spans in map data. The patcher builds them from the scene patch file on every load, and a repeated load reuses what it already built.
+Click **Save** to write the addition to `Data/scene-patches.json` and set the patcher dependency minimum to `0.5.0` or later in `Info.json`. Scene Patcher builds the circuit and spans from the scene patch file when a world loads. It reuses them if they are still present on a later load.
 
-If an edit fails, the panel reports whether the prior state was restored. When the patcher cannot remove a span it built, the crossing refuses further edits until **Recheck** in the footer succeeds or the native map editor reloads.
+If an edit fails, the panel tells you whether Scene Patcher restored the previous state. If it couldn't remove a span it added, click **Recheck** in the footer and wait for it to succeed, or reload the Map Editor before trying another edit.
 
 ## Write an addition in the scene patch file
 
-Target the crossing controller with `component` set to `Track.Crossings.GradeCrossingController` and `structure` set to `crossing-coverage-v1`. In `relationships.crossingCoverage.additions`, use the addition's ID as a key and its three spans as the value. Put the modification itself under its ID in `modifications`:
+In `modifications`, add an entry for the crossing controller. Set its `component` to `Track.Crossings.GradeCrossingController` and its `structure` to `crossing-coverage-v1`. In `relationships.crossingCoverage.additions`, use the addition's ID as the key and its three spans as the value.
 
 ```json
 "cover-bryson-everett": {
@@ -101,23 +101,23 @@ Target the crossing controller with `component` set to `Track.Crossings.GradeCro
 }
 ```
 
-The scene, path, and segment in this example are placeholders. In this example, `SCrankyAntDetection21` is 600 m long and the island lies 292 to 308 m from its end A. Each span is written in the form the game uses: each approach starts at the island and runs away from it, and each `end` is the segment end that points out of the span, with `distance` counted from that end. Use the scene and path from the inspected crossing and the IDs of your own segments. The field rules are in the [scene patch file v1](scene-patch-file-v1.md#detection-additions).
+Use your own scene, path, and segment in place of the examples. On this 600 m example segment, `SCrankyAntDetection21`, the island span covers 292 to 308 m from end A. Write each approach span from the island span outward. For each endpoint, set `end` to the segment end that points out of the span and measure `distance` from that end. Use the scene and path from the inspected crossing and the IDs of your own segments. The field rules are in the [scene patch file v1](scene-patch-file-v1.md#detection-additions).
 
-To delete an addition, remove its member from `additions`. If it was the last one, remove `additions` too, because an empty `additions` object is invalid. An addition exists only while the scene patch file lists it. To make one modification wait for another, name it in `dependsOn`. The order of the keys in the file has no effect.
+To delete an addition, remove its entry from `additions`. If it was the last entry, remove `additions` too. An empty `additions` object is invalid. To apply another modification first, include its ID in `dependsOn`. The order in the file does not set dependencies.
 
 ## Multiplayer, later joins and reconnects
 
-Each player's game builds the addition in its own world when that world loads. In Railroader 0.6.3, a crossing controller computes its detection in each player's own game using that game's own circuits. Whether the crossing's light, gate, and bell keys also reach other players hasn't been determined.
+Each player's game builds the addition in its own world when that world loads. In Railroader 0.6.3, each player's crossing controller calculates detection from its local circuits. Synchronization of the light, gate, and bell keys is unverified.
 
-A player who joins later or reconnects loads the map again. The patcher builds the addition once in the newly loaded world, under the same addition ID, and nothing of the earlier session stays behind. If the addition fails in one player's game, that game reports it, and the other players keep their detection. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer).
+When a player joins later or reconnects and loads the map again, Scene Patcher builds the addition once in the new world with the same ID. If the addition fails in one player's game, that game reports the failure and the other players keep their detection. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer).
 
-These statements are based on the patcher's automated tests and the code of Railroader 0.6.3. They haven't been tested in a multiplayer session.
+The patcher's automated tests and the Railroader 0.6.3 code cover this behavior. It remains untested in a multiplayer session.
 
 ## Limits
 
 - An addition ID may appear in one modification of the scene patch file. If two modifications use the same ID, both fail and the other modifications still apply.
-- A missing segment, a segment ID that matches more than one segment, a distance outside its segment, and a span without length are refused before anything changes.
-- The patcher does not check whether trains occupy the affected spans. Make edits in scene patch editing with those spans clear.
-- In the native map editor, the three spans come from one circuit route, so they meet at the island span. The patcher does not check this for spans that you write in `Data/scene-patches.json` by hand. There it checks that each span resolves, registers, and covers track.
-- A crossing whose circuits were changed by something other than this patcher is refused until the world reloads.
-- Research demonstrated added detection in both directions on one crossing and build. **Preview** compares each approach span with the distance covered in the lights warning time at line speed. It doesn't measure the timing in play.
+- Each segment ID must match one segment. Each endpoint must be on its segment, and each span must have length. The patcher checks these before changing detection.
+- Clear trains from the affected spans before making an edit. Scene Patcher applies the edit even when a train is on a span.
+- In the Map Editor, the three spans come from one circuit route and meet at the island span. For spans you write by hand, check that the spans meet at the island span. Scene Patcher checks each span on its own for valid track, registration, and length.
+- If another source changed a crossing's circuits, reload the world before editing it.
+- Research demonstrated added detection in both directions on one crossing and build. **Preview** calculates warning distance from the lights warning time and line speed. Check timing in play to see how the crossing warns a moving train.

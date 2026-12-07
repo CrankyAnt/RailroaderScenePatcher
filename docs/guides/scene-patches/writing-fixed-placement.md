@@ -2,25 +2,23 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Write fixed scene placement
 
-Write a v1 scene patch file to set a location sign's fixed placement. A supported location sign has the `location-sign-v1` structure, a `Helpers.Culling.RendererCuller`, one circle map mask, and no track relationship. This guide uses the Sylva location sign at `World/Signs/Loc: Sylva Int` in the `BushnellWhittier-MapManager` scene.
+This example sets fixed placement for the Sylva location sign at `World/Signs/Loc: Sylva Int` in the `BushnellWhittier-MapManager` scene. The sign has structure `location-sign-v1`, a `Helpers.Culling.RendererCuller`, one circle map mask, and no logical binding to track.
 
-An isolated test on Railroader 0.6.2 build 26335745 verified that location sign's fixed placement, visible rendering, culler membership, and mask position after a measured origin shift. The test covered one build and sampled camera distances. [Move a location sign with its terrain effects](moving-location-signs.md) explains the location sign pattern, its terrain effects, and failure limits. For the general workflow, see [Write a scene patch file](writing-scene-patch-files.md).
+An isolated test on Railroader 0.6.2 build 26335745 checked the sign's placement, visible rendering, culler membership, and mask position after a measured origin shift at sampled camera distances. See [move a location sign with its terrain effects](moving-location-signs.md) for what the patcher checks and how it updates terrain. For the general workflow, see [write a scene patch file](writing-scene-patch-files.md).
 
 ## Add the scene patch file
 
-Create `Data/scene-patches.json` in the mod that contains the map definition. Fixed placement requires patcher `0.1.0` or later, but the target's capabilities can raise that minimum. The native location sign pattern requires `0.5.0`, except for the legacy Sylva location sign. That sign still undergoes the pattern checks but doesn't raise the pattern-based location sign dependency minimum.
+Create `Data/scene-patches.json` in the mod that contains the map definition. Use one file for both the editor and play. Fixed placement requires patcher 0.1.0 or later. A location sign that uses the component pattern requires 0.5.0, except the legacy Sylva sign. The patcher checks the same pattern for that sign without raising the pattern-based minimum.
 
-You can also edit in the native map editor, where Save writes the scene patch file and dependency for you. See [Edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md).
+You can also edit the sign in the native map editor. Native **Save** writes both the file and dependency. See [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). When a world loads in play, the patcher reads the loaded mods in order. In the native map editor, it reads the edited mod's scene patch file.
 
-At runtime, the patcher scans loaded mods in load order. In the native map editor, it reads only the edited mod's scene patch file.
-
-Save the scene patch file as strict UTF-8 JSON. For `mapId`, use the selected map definition or one of its resolved map layers, normally the bottom map layer. The scene target map can't be a map patch. If you're editing a map patch, use one of its map layers. The editor refuses the map patch itself. **Copy ID** takes the scene target map from your mod's scene patch file. If the file doesn't exist yet, it uses the bottom map layer that the editor would write. See [the scene patch file reference](scene-patch-file-v1.md#scene-patch-file-fields). Keep one scene patch file with the supplying mod so editor inspection and runtime application read the same desired state.
+Save the file as strict UTF-8 JSON. For `mapId`, use the selected map definition or one of its resolved map layers, usually the bottom map layer. If the edited mod's definition is a map patch, use one of its map layers. **Copy ID** uses the scene target map from the existing file or the bottom map layer for a new file. See [scene patch file fields](scene-patch-file-v1.md#scene-patch-file-fields).
 
 ## Describe a fixed placement
 
-In the native map editor, open **Scene Patcher** and click **Refresh**. Find the location sign in the outliner and select its row. The **Object** tab shows its identity and dependencies. Click **Copy ID** to copy that JSON. **Focus** moves the native map editor camera without changing the inspected selection. Refresh only inspects; it does not apply scene patches. Add a unique modification ID and dependencies to the copied identity fields. See [scene inspection](inspect-scene-objects.md) for stale observations, dependency limits and the wider inspection-only inventory.
+In the native map editor, open **Scene Patcher** and click **Refresh**. Select the location sign in the outliner, check its identity and dependencies on the **Object** tab, and click **Copy ID**. Use **Focus** to move the camera to the inspected sign. **Refresh** updates the inventory. See [scene inspection](inspect-scene-objects.md) for stale observations, dependency limits, and inspection-only objects.
 
-Add one member to the `modifications` object for each desired placement. The member's key is the modification ID. This example shows the v1 fields and a base-game target identity. Set `sourceMap.mapId` to the loaded map or one of its layers (such as `rr/bushnell-whittier` for the base-game map, or your own map's ID), because the game skips files whose `mapId` does not match an active map, and replace the sample coordinates with values for your map.
+Add an entry to `modifications` for each placement, using a unique, non-empty key as its modification ID. This example uses the base-game map (`rr/bushnell-whittier`). Set `sourceMap.mapId` to the loaded map or one of its layers and enter coordinates for your map. The patcher skips the file if the map ID is outside the loaded map context.
 
 ```json
 {
@@ -47,24 +45,22 @@ Add one member to the `modifications` object for each desired placement. The mem
 }
 ```
 
-The target identity must match exactly one location sign in the loaded map context, and that location sign must match the supported pattern. Set the position with three finite numbers in map coordinates. Set the rotation with four finite numbers in quaternion order, forming a unit quaternion. The patcher converts map coordinates to world coordinates using the game's conversion. After moving the location sign, it updates the culling position and rebuilds the circle map mask.
+Use an identity that matches one location sign in the map context. The sign must match the supported pattern. Write the position as three finite numbers in map coordinates. Write the rotation as a unit quaternion with four finite numbers. The patcher converts the map coordinates to world coordinates, moves the sign, updates the culling position, and rebuilds the circle map mask.
 
-Give each modification a unique, non-empty key. A modification has no `id` member. Key order doesn't matter. List prerequisite modification IDs in `dependsOn`, or leave it empty if there are no prerequisites. A missing, failed, or cyclic dependency prevents the dependent modification from applying.
+Use the key as the modification ID. A modification has no `id` member, and key order doesn't matter. List prerequisites by modification ID in `dependsOn`, or use an empty array if there are none. A missing, failed, or cyclic dependency blocks the modification that needs it.
 
 ## Distribute for multiplayer
 
-Every player in a multiplayer session must install your mod and Railroader Scene Patcher and enable the game's DLL mod permission on their own installation. Railroader checks required mods and versions to decide who can join. The patcher adds no admission check and doesn't compare scene patch file contents between players.
+Install your mod and Railroader Scene Patcher on the host and every client. Enable Railroader's DLL mod permission on each computer. Railroader uses required mods and their versions to decide who can join. Scene Patcher leaves that check to the game and reads each scene patch file locally.
 
-The host and each client apply your scene patch file to their own scene when their world loads. Each checks the map context, target identity, and capability prerequisites locally. A failure appears in the affected player's game. It doesn't undo changes for others or disconnect anyone. Fixed placement uses map coordinates, so every player's location sign reaches the same map position even when their local world origins differ.
+The host and each client check the map context, target identity, and prerequisites as they load their worlds. A failure appears only in the affected player's game. Players can stay connected, and their changes stay applied. Map coordinates place the sign at the same map position on every computer even if their local world origins differ.
 
-When a player's game loads the world again, the patcher uses the stored map position. If the game rebuilt an object, the patcher applies your modification to it as new and removes anything it built for the old object. In single-player, loading the same save again rebuilt the objects and applied each modification once. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer) for repeat application, failure handling, and multiplayer evidence limits.
+On another load, the patcher uses the stored map position again. If the game rebuilds an object, the patcher removes anything it built for the old object and applies the modification to the new one. Loading the same single-player save again rebuilt the objects and applied each modification once. See [application on each peer](scene-patch-file-v1.md#application-on-each-peer) for repeat loads, failures, and limits of multiplayer testing.
 
 ## Check the support boundary
 
-The location sign's parents, culler, and circle map mask must be active. The location sign itself may be disabled through `active`. The patcher refuses `Track.*` components, and other culling or mask components in the hierarchy. It also checks that the required game functions for map-coordinate conversion, culling, masks, and terrain are available.
+The location sign needs active parents, an enabled culler, and an enabled circle map mask. You can disable the sign itself with `active`. Its hierarchy must have no `Track.*` components or extra culling or mask components. The patcher checks for the game functions it needs to convert coordinates and update culling, masks, and terrain.
 
-For the supported bridge, see [move or disable a bridge with its collision](placing-bridges.md). The [Current native targets](scene-patch-file-v1.md#current-native-targets) section lists every implemented object family. The runtime reports `Capability.Unchecked` even when the prerequisites are available. The isolated fixture observations described above cover only the tested location sign and build. They don't change that capability classification or establish the complete culling range.
+See [move or disable a bridge with its collision](placing-bridges.md) for the bridge or [current native targets](scene-patch-file-v1.md#current-native-targets) for the full list of families. The runtime reports `Capability.Unchecked` even when the prerequisites are available. The location sign test covers one sign and build. The full culling range still needs testing.
 
-The engine doesn't retry a failed modification during the same load. Correct the scene patch file or target before a later load.
-
-If you correct a scene patch file outside the editing session, reload the map before retrying. For the exact v1 field requirements, see [scene patch file v1](scene-patch-file-v1.md).
+After a modification fails in play, correct the file or the target and reload the map. The patcher attempts the modification once per load. For field requirements, see [scene patch file v1](scene-patch-file-v1.md).

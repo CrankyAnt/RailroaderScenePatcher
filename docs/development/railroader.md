@@ -4,34 +4,34 @@
 
 ## Lifecycle, multiplayer, and saving
 
-- Startup: `ApplyNewGameSetup` and `InitializeDefaultSpawnIfNeeded` run before `OnWorldLoad`, then `CompanyModeSetup.Setup`.
-- Failed `TrainController.CanPlaceAt` in `CompanyModeSetup.Setup` aborts remaining placements, track conditions, and industry storage.
-- `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`; `_ReturnToMainMenu` destroys map objects before `OnWorldUnload`.
-- On map changes, Unity `OnDestroy` can run after the next host constructs.
-- `ModAssemblyManager` re-instantiates entry points in one `AppDomain` but caches assemblies; changed DLLs need restart.
-- Patcher sends no network data; peers apply files and evaluate `GradeCrossingController.circuitSets` locally.
-- `OpenServer` and `CloseServer` fire `HostingStateDidChange`, not world callbacks.
-- Editor opens `rr/editor-default-map` with `Patch` layers; gameplay omits them. Save clicks write terrain before `MapEditor.Save`.
-- `MapEditor.Save` omits `DontSave` objects, runtime spans, and `circuitSets`; game saves omit mask terrain.
-- `UndoManager` prunes at 50 levels and stalls on throw; `IntegerLoopingPlayer.OnDisable` destroys owned clips.
+- `ApplyNewGameSetup` and `InitializeDefaultSpawnIfNeeded` run before `OnWorldLoad`. `CompanyModeSetup.Setup` follows.
+- If `TrainController.CanPlaceAt` fails in `CompanyModeSetup.Setup`, the game skips remaining car placements, track conditions, and industry storage.
+- `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`. `_ReturnToMainMenu` destroys map objects before `OnWorldUnload`.
+- During a map change, Unity can call `OnDestroy` after the next host constructs.
+- `ModAssemblyManager` creates entry points again in the same `AppDomain` and reuses cached assemblies. Restart Railroader after replacing a DLL.
+- Each peer applies its own scene patch files and evaluates `GradeCrossingController.circuitSets` locally. The patcher sends no network data.
+- `OpenServer` and `CloseServer` fire only `HostingStateDidChange`.
+- The editor opens `rr/editor-default-map` with `Patch` layers. Gameplay omits them. Clicking **Save** writes terrain before `MapEditor.Save`.
+- `MapEditor.Save` omits `DontSave` objects, runtime spans, and `circuitSets`. Game saves omit mask terrain.
+- `UndoManager` keeps 50 levels and stalls if an operation throws. `IntegerLoopingPlayer.OnDisable` destroys clips the player owns.
 
-## Scene, track, and UI quirks
+## Scene, track, and UI behavior
 
-- Origin targets shift in float precision; non-origin holders keep raw scene coordinates.
-- `Graph.RemoveNamedLocation`/`RemoveSpan` delete by ID globally; `TrackConstructionScenery.UpdateVisibility` crashes on missing segments.
-- `TrackSpan` caches routes until invalidated; `FindRoute` accepts >=2 steps; active setups read inactive markers.
+- The game shifts origin targets with float precision. Other objects keep their scene coordinates.
+- `Graph.RemoveNamedLocation` and `RemoveSpan` delete globally by ID. `TrackConstructionScenery.UpdateVisibility` throws if a segment is missing.
+- `TrackSpan` caches routes until invalidated. `FindRoute` accepts at least two steps. Active setups read inactive markers.
 - `MilePost.Origin` caches the first `FindObjectsByType` hit per prefix.
-- `GameInput` tooltips hit only `UI`; native builders leave rows and disclosures on `Default`.
-- `IsMouseOverUI` blocks clicks/pan/rotate; Strategy zoom checks `IsMouseOverGameWindow`, ignoring `IsMouseOverUI`.
+- `GameInput` tooltips hit only the `UI` layer. Native builders leave rows and disclosures on `Default`.
+- `IsMouseOverUI` blocks clicks, pan, and rotation. Strategy zoom checks `IsMouseOverGameWindow` instead.
 - `MapEditorController` and `ObjectPicker` call `ClaimPrimaryPress` in `Update`; earlier hooks resolve in `LateUpdate`.
-- `Window` needs `windowPrefab` fields and stays in `WindowManager` on close; `ScrollRectSettingsApplicator` runs only in `Start`.
-- Never store UI bounds in `PlayerPrefs` (shared with normal play).
-- Static batches hide per-part bounds; cullers toggle visibility by distance.
-- IMGUI and `GL` calls in `OnGUI` paint over every canvas; the game renders with URP, so `OnPostRender` never runs.
+- `Window` requires `windowPrefab` fields and stays in `WindowManager` after closing. `ScrollRectSettingsApplicator` runs only in `Start`.
+- Keep editor window bounds out of `PlayerPrefs` because normal play uses the same preferences.
+- Static batches hide per-part bounds. Cullers hide and show objects by distance.
+- IMGUI and `GL` calls in `OnGUI` draw over every canvas. Railroader uses URP, which never calls `OnPostRender`.
 
 ## Logging and Preferences conventions
 
-- Mod logger hides `Debug` without `-logLevelDebug` and parses Serilog templates (double literal braces).
-- `MessageLog` mirrors rows to `Player.log`; never duplicate `NativeRows` via `PatcherLog`.
+- The mod logger hides `Debug` without `-logLevelDebug`. Double literal braces to escape them in Serilog templates.
+- `MessageLog` copies rows to `Player.log`. Keep `NativeRows` out of `PatcherLog` to avoid duplicate lines.
 - `MessageCollector.Shared` is null before `StateManager.Awake`.
 - Mods share **Preferences > Mods** via AppDomain slot `ashenmare.preferences-mods.v1`.

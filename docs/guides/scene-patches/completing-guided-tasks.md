@@ -2,43 +2,43 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Complete an edit with a guided task
 
-Open **Scene Patcher** in the native map editor, inspect the object you want to change and click **Guided** beside its name. A guided task lets you move or rotate the object, snap it to a track or endpoint, enable or disable it, set or detach its track binding, set a replacement ID, place a starter on track, or choose whether a starter placement starts derailed (**Start derailed**). Unavailable tasks stay visible, with tooltips that explain why.
+In the native map editor, open **Scene Patcher**, inspect the object, and click **Guided**. Use a guided task to move or rotate the object, snap it to track, change its activity or binding, set a replacement ID, or edit the starting location or wreck setting for a car cut. Check a task's tooltip if it is unavailable.
 
-You can also start a repair from the **Object** tab when it shows a detected problem.
+You can also start a repair from the **Object** tab when it lists a problem.
 
-- For a track binding problem, click **Repair with guided task**. The matching task opens at **Values**. The inspector stays open while the patcher checks the scene, and the footer shows `In progress...`. If the patcher refuses to start the task, the inspector stays open and the footer gives the reason.
-- To repair a duplicate marker ID on a Generic track marker, click **Repair duplicate marker ID**. To make the same repair in the inspector, click **Set replacement ID on the Connections tab** beside it.
-- If a rail bridge names a construction segment that no longer exists, click **Repair construction segments** to open the **Connections** tab. Set the segments there. No guided task sets them.
+- For a track binding problem, click **Repair with guided task**. While Scene Patcher checks the scene, the inspector stays open and the footer shows progress. The task then opens at **Values**. If it can't start, check the footer for the reason.
+- For a duplicate marker ID on a Generic track marker, click **Repair duplicate marker ID**. To repair it in the inspector, click **Set replacement ID on the Connections tab**.
+- For a missing construction segment at a rail bridge, click **Repair construction segments** and set the segments on the **Connections** tab.
 
-1. In **Target**, choose a task. The task starts with the inspected object's values. That object remains the target until you finish or cancel.
-2. In **Values**, enter your changes for the chosen task:
-   - For a snap, click **Track** or **Node** in the footer, click in the world, and click **Confirm**.
-   - For a binding or starter placement, enter the segment, end, and distance. You can also click **Segment** in the footer, click a track, confirm it, and click **Picked**. For either task, this fills in the segment, end, and distance from your click.
-   - For a replacement ID, click **Generate** or enter an unused ID. Don't use another marker's ID or a segment ID.
-   - For **Start derailed**, click **Yes** or **No**. Choosing the setting the starting cars have without this mod removes the mod value.
-3. Click **Next** to open **Review**. It shows the inspected values beside your proposed changes and lists the settings the task will leave unchanged. If you try to select another object during **Values** or **Review**, a message explains why you cannot. The target and your draft stay in place.
-4. Click **Apply** in the footer. Guided tasks use the same operations as **Inspector**, with the same requirements and reasons for refusing an edit. Starter placement checks the whole car cut. Changing a crossing pad's binding regenerates the pad along the track at its marker's new location.
-5. When the edit succeeds, click **Back to inspector** to inspect the same object, or **Another guided task** to return to the task list. Use the native **Undo**, **Redo**, and **Save** controls as you would after an Inspector edit. After **Undo** reverses the edit, the **Apply** step says so; after **Redo**, it says the edit is complete again.
+1. In **Target**, select a task. It starts with the inspected object's values and keeps that object as the target until you finish or cancel.
+2. In **Values**, enter the changes for your task.
+   - To snap, click **Track** or **Node** in the footer. Select the track or node in the world and click **Confirm**.
+   - For a binding or starter placement, enter the segment, end, and distance. To fill in the values from the world, click **Segment** in the footer, select a track, click **Confirm**, and then click **Picked**.
+   - For a replacement ID, click **Generate** or enter an ID that no marker or segment uses.
+   - For **Start derailed**, click **Yes** or **No**. Choose the setting the cut has without this mod to remove the mod value.
+3. Click **Next**. In **Review**, compare the inspected values with your draft and check the settings the task keeps. To change the target while **Values** or **Review** is open, finish or cancel the task first.
+4. In the footer, click **Apply**. The task runs the same checks as the edit in **Inspector** mode. For starter placement, Scene Patcher checks how the car cuts in the setup fit on the track. For a crossing pad, a binding edit rebuilds the pad along the track at the new location.
+5. After the edit, click **Back to inspector** to inspect the same object, or **Another guided task** to return to the list. Use the native **Undo**, **Redo**, and **Save** controls as for an inspector edit. The **Apply** step shows whether you completed or undid the edit.
 
-If your numeric placement, activity, binding, or **Start derailed** draft matches the inspected values, **Apply** is unavailable. Its tooltip explains why.
+For numeric placement, activity, binding, or **Start derailed**, **Apply** stays unavailable while the draft matches the inspected values.
 
 ## Go back or cancel
 
-From **Review**, click **Back** to return to **Values** and keep your draft. Click **Target** to discard the draft and return to the task list. In **Values**, **Back** also discards the draft and returns to the task list.
+In **Review**, click **Back** to return to **Values** and keep your draft, or click **Target** to discard it and return to the task list. In **Values**, **Back** also discards the draft and returns to the list.
 
-Click **Inspector** to cancel an unfinished task and return to the previous inspector tab without applying the draft. Closing the window also discards the task.
+To discard an unfinished task, click **Inspector** or close the window. **Inspector** returns you to the tab you were using.
 
-During **Values** and **Review**, **Clear** or a click on the target object's row cancels a pending world choice while keeping the target and draft. Without a pending world choice, neither action is allowed, and the draft stays in place.
+While **Values** or **Review** is open, click **Clear** or select the target object's row to cancel a pending world choice. This keeps the target and draft. These actions require a pending choice.
 
-With the pointer over the window, press Escape to close an open choice list first. Each further press cancels one action: a drag, a pending world choice, a gizmo, or a snap. Escape never ends the inspection or the guided task.
+With the pointer over the window, press <kbd>Esc</kbd> to close the choice list if it's open. Press it again to cancel the next active drag, world choice, gizmo, or snap. To end the task, click **Inspector**.
 
 ## Recover from a refused or failed edit
 
-If the target is stale or the edit is refused or fails, the task stays in **Review**. Read the result in the footer.
+If the target is stale or Scene Patcher refuses or fails to complete the edit, the task stays in **Review**. Check the footer for the reason.
 
-- For a stale target, click **Target**, then click **Refresh**, inspect the object, and start again.
-- For a refused operation, click **Back** to correct the values or click **Target** to restart.
-- If cleanup is incomplete, the footer tells you to return to **Inspector** and click **Recheck** before trying again. **Refresh** applies no changes and does not verify cleanup.
+- For a stale target, click **Target**, click **Refresh**, inspect the object again, and restart the task.
+- For a refusal, click **Back** to correct the values or click **Target** to restart.
+- For incomplete cleanup, click **Inspector**, then click **Recheck** before you try again. **Refresh** only reads the scene.
 
 Open **Session details** for scene patch file recovery options.
 

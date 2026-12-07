@@ -2,69 +2,69 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Edit and save fixed placement in the native map editor
 
-Use the native map editor to move, rotate, disable, or restore a supported scene object. This guide also explains how Save, Undo, and Redo handle those edits. You can edit the placement of [groups and their parts](moving-scene-objects.md), [crossings without signals](moving-scene-objects.md#move-a-crossing-as-a-whole), [location signs](moving-location-signs.md), [the Ela bridge](placing-bridges.md), [station map icons](moving-station-map-icons.md), [player spawn points](moving-spawn-points.md), [Generic track markers](repairing-track-bindings.md), [mileposts](repositioning-mileposts.md), [crossing masts, bells, and whole grade-crossing setups](moving-crossing-equipment.md), and [starter placement markers](placing-starter-markers.md). A crossing pad takes its place from its track binding instead; see [rebind crossing pads](rebinding-crossing-pads.md).
+In the native map editor, you can move, rotate, disable, or restore supported scene objects and use the native **Save**, **Undo**, and **Redo** controls. For instructions by object, see [groups and their parts](moving-scene-objects.md), [crossings without signals](moving-scene-objects.md#move-a-crossing-as-a-whole), [location signs](moving-location-signs.md), [the Ela bridge](placing-bridges.md), [station map icons](moving-station-map-icons.md), [player spawn points](moving-spawn-points.md), [Generic track markers](repairing-track-bindings.md), [mileposts](repositioning-mileposts.md), [crossing masts, bells, and grade-crossing setups](moving-crossing-equipment.md), and [starter placement markers](placing-starter-markers.md). A crossing pad takes its placement from its track binding. See [rebind crossing pads](rebinding-crossing-pads.md).
 
 For other operations, see the [modder manual](modder-manual.md). To make changes in a text editor, see [Write a scene patch file](writing-scene-patch-files.md).
 
 ## Before you start
 
-Open your mod's map definition from the Editor menu. The patcher reads and writes `Data/scene-patches.json` and `Info.json` in the edited mod only. It doesn't access those files in mods that supply map layers or terrain tile sets. Save creates the scene patch file and declares the patcher dependency when needed.
+Open your mod's map definition from the **Editor** menu. Scene Patcher reads and writes `Data/scene-patches.json` and `Info.json` in the edited mod. When needed, Save creates the scene patch file and adds the patcher dependency.
 
-A new scene patch file names the map definition's bottom map layer as its scene target map. If the definition has no map layers, the file names the definition itself. When the bottom map layer is the base-game map, the file also applies to a save of that map, where your map-changing script or map patch supplies your native changes. An existing scene patch file keeps its scene target map. See [the scene patch file reference](scene-patch-file-v1.md#scene-patch-file-fields).
+A new scene patch file uses the edited definition's bottom map layer as its scene target map. If there are no layers, it uses the definition itself. When the bottom layer is the base-game map, the scene patch file also applies to a save of that map. Your map-changing script or map patch supplies any native changes there. An existing scene patch file keeps its scene target map. See the [scene patch file reference](scene-patch-file-v1.md#scene-patch-file-fields).
 
-Open **Scene Patcher**, then click the page icon to open the session details. Under **Editing**, **Editing ready for** followed by the scene patch file's path means you can begin. The path is relative to the game folder, such as `SelfMadeMapTest/Data/scene-patches.json`.
+Open **Scene Patcher** and click **Session details**. Under **Editing**, look for the path to the scene patch file. The path is relative to the game folder, such as `SelfMadeMapTest/Data/scene-patches.json`.
 
-If this section reports a problem, the scene patch file is protected. The patcher never overwrites an unreadable file, a file in a newer format, or one for another map. The **Scene patch file** section identifies the problem. Correct the file and read it again, or back it up and make a fresh start. See [Recover a protected scene patch file](recover-scene-patch-files.md).
+If the file is protected, check **Scene patch file** in **Session details** for the reason. Unreadable files, files in a newer format, and files for another map need attention before Save can write them. Correct the file and read it again, or back it up and make a fresh start. See [recover a protected scene patch file](recover-scene-patch-files.md).
 
 ## Choose a scene patch file version
 
-The patcher checks `Data/scene-patches.json` when the game regains focus and when you click **Refresh** or **Save**. It compares content, so changes to whitespace, object-member order, or the order of entries with stable identities do not require a version choice.
+Scene Patcher checks `Data/scene-patches.json` when the game regains focus and when you click **Refresh** or **Save**. It compares content and ignores changes such as spacing, member order, and the order of entries with stable identities.
 
-If the content changes outside the editing session, the **Version choice** panel replaces the inspector tabs. It says `The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version.` and explains each choice.
+When the file changes outside the session, the **Version choice** panel replaces the inspector tabs and explains how to continue.
 
-Until you choose a version, only **Refresh** and the session details remain available outside the **Version choice** panel in Scene Patcher. Disabled controls show the reason in their tooltips. The message area keeps its height while you choose a version. Scroll it to read results that extend below its bottom edge. The native map editor's **Save** button stays enabled, but writes nothing. Clicking it shows `Save refused.` and the reason in the message area. If **Scene Patcher** is closed, a **Save refused** alert shows the reason instead.
+While **Version choice** is open, you can still click **Refresh** or open **Session details**. The unavailable controls give the reason in their tooltips. Scroll the message area to see any messages that don't fit. The native **Save** button remains available, but a save request reports the reason it can't write. If **Scene Patcher** is closed, you see an alert.
 
-Choose how to handle the changed file:
+Choose which changes to keep.
 
-- **Use file version** applies the changed file in the current session and discards unsaved scene patch edits. **Scene Patcher** explains this loss before confirmation. Unsaved native map work is unaffected.
-- **Keep editor version** retains the session's scene patch file and edits. Save can write again. The next Save replaces the changed file with the editor version.
+- **Use file version** applies the changed file in this session. Confirm to discard unsaved scene patch edits. Unsaved native map edits remain.
+- **Keep editor version** keeps this session's scene patch edits. The next Save writes the editor version over the changed file.
 - **Import** brings the file's changes into the session. See [Import outside changes](#import-outside-changes).
 
-After **Use file version**, discarded steps remain in native Undo and Redo under their original action names and menu titles, but have no effect. Neither these steps nor any scene patch edit recorded before the choice can change the scene patch file through Undo or Redo. The scene patch status becomes **Saved** if the session's scene patch content equals the file on disk, or **Unsaved** if it differs.
+After **Use file version**, the discarded steps keep their original names in native Undo and Redo, but do nothing. Earlier scene patch steps can no longer change the scene patch file through Undo or Redo. Scene Patcher shows **Saved** if the current content equals the file on disk and **Unsaved** if it differs.
 
-When you use **Use file version**, the footer counts the applied and refused modifications. If the patcher refuses a modification, such as a construction segment detach, it names that modification and gives its reason. The refused modification stays in the scene patch file. Its **Changes** tab shows `Refused.` and the reason instead of listing changes. Modifications refused during world load appear the same way.
+The footer counts applied and refused modifications after **Use file version**. A refusal names the modification and the reason, such as an attempt to detach construction segments. The modification stays in the file. The **Changes** tab gives the reason, as it does for refusals during world load.
 
-For a modification refused by **Use file version**, the outliner marks the object with × instead of `*`, and its state line shows `× REFUSED` instead of `* CHANGED`. The **Problems** filter doesn't list it because a problem is a defect of the object itself. The refusal concerns the scene patch file and also appears in the native log. If you remove that refused modification in the editor, native **Undo** returns it to the scene patch file without applying it.
+For a refused modification, the outliner shows `×` and the state line shows `× REFUSED`. Look in the game's log for the refusal. **Problems** lists defects of the object itself, so a file refusal alone doesn't put the object there. If you remove a refused modification, native **Undo** puts it back in the file without applying it.
 
-None of these choices requires a reload. The version choice remains visible after the action that detected the change. Undo, Redo, and **Remove modification** update reload feedback to reflect the current session. If the file changed while the game was closed, the next native map editor load reads it without asking you to choose a version.
+You can resolve the version choice without reloading. The choice stays open after Scene Patcher detects the change. Undo, Redo, and **Remove modification** update what the reload confirmation reports. If the file changed while the game was closed, the next editor load reads it directly.
 
 ### Import outside changes
 
-Click **Import** in the **Version choice** panel. The **Import** panel opens in its place and lists every change since the patcher last read or wrote the file. Each is marked **New**, **Changed**, or **Removed** and explains its effect, including changes outside the modifications.
+In **Version choice**, click **Import**. The import panel lists each change since Scene Patcher last read or wrote the file, including changes outside the modifications. Each entry is marked **New**, **Changed**, or **Removed** and shows what it affects.
 
-The panel then lists conflicts. Each shows the editor and file versions, followed by a choice between them. A conflict occurs when:
+The panel shows the editor and file versions for each conflict.
 
 - Your scene patch edits and the changed file both change the same entry.
 - Your edits and the file change one object under different modification IDs.
 - Both introduce the same modification ID with different content.
 
-For each conflict, click **Editor version** or **File version**. **File version** discards your edits for that conflict. As with **Use file version**, their steps remain in native Undo and Redo under their original names but have no effect.
+For each conflict, click **Editor version** or **File version**. **File version** discards your edits for that conflict. The discarded Undo and Redo steps keep their names but do nothing.
 
-Click **Import** to apply all listed changes and conflict choices together. The button is unavailable until every conflict has a choice. Imported changes become unsaved scene patch work; nothing is written until you click **Save** in the native map editor. Your other scene patch edits keep their values. The message area shows the result.
+After you choose a version for each conflict, click **Import** to apply the changes together. Your other scene patch edits keep their values. Check the message area for the result, then click the native **Save** button if you want to write the changes to disk.
 
-Click **Cancel** to close the panel without changes and discard the conflict choices. You still need to choose a file version.
+To discard the conflict choices and return to **Version choice**, click **Cancel**.
 
-Import adds no native Undo or Redo step. After an import without conflicts, one Undo reverses your own last action before the import. Undo or Redo of an earlier step never overwrites a value applied by the import. If any change fails, the patcher restores the state from before the import and explains the failure in the message area.
+Import adds no native history step. After an import without conflicts, **Undo** reverses your last action before the import. Undo or Redo of an earlier action keeps imported values. If an import change fails, Scene Patcher restores the previous state and reports the reason.
 
-While the **Import** panel is open, clicking **Save** writes nothing and shows `Save refused.` followed by `An import is open in Scene Patcher. Click Import or Cancel first.` After import, the scene patch status is **Saved** if the session's scene patch content equals the file on disk, or **Unsaved** if it differs. A file that needs repair cannot be imported.
+While **Import** is open, **Save** refuses to write. Complete the import or click **Cancel** first. After import, the scene patch status is **Saved** if its content equals the file on disk and **Unsaved** if it differs. Repair an invalid file before importing it.
 
 ### Repair the scene patch file
 
-If the patcher cannot read the file as a valid scene patch file, or its format version is missing, unrecognized, or newer, **Scene Patcher** enters **File needs repair**. The **Repair** panel replaces the inspector tabs. It shows the diagnosis with line numbers and offers **Keep editor version**, **Details**, and **Copy**, whose tooltip reads **Copy to clipboard**. **Use file version** and **Import** are unavailable.
+If Scene Patcher can't read the file or doesn't recognize its format version, the **Repair** panel replaces the inspector tabs. Check the diagnosis and line numbers. Click **Details** for more information, **Copy** to copy it, or **Keep editor version** to use the editor's version. **Use file version** and **Import** require a readable file.
 
-Only **Refresh** and the session details remain available outside the panel. Disabled controls show the reason in their tooltips. Clicking **Save** writes nothing and shows `Save refused.` with the diagnosis in the message area. See [Recover a protected scene patch file](recover-scene-patch-files.md).
+Outside **Repair**, you can still click **Refresh** or open **Session details**. Until you resolve the file issue, **Save** shows the diagnosis and writes nothing. See [recover a protected scene patch file](recover-scene-patch-files.md).
 
-When a repair check finds that the file is readable but still changed, **Scene Patcher** says `The file is readable again.` and shows the normal version choice. If its content is unchanged, the choice clears.
+When the file becomes readable again, Scene Patcher shows the version choice if its content changed. If the content is the same, the choice clears.
 
 ## Set a numeric placement
 
@@ -74,113 +74,113 @@ For an edit that keeps the same object selected and lets you review changes befo
 2. On the **Placement** tab, use **Numeric** mode to enter the values. Use a decimal point.
 3. Click **Apply**.
 
-For an object that supports fixed placement, six fields show the position and rotation you inspected. Position uses map coordinates, and rotation uses degrees. The **Position (m)** and **Rotation (deg)** rows each have **X**, **Y**, and **Z** fields. For objects that can't be edited, two lines of text show the values instead, such as `X 4361.091  Y 528.405  Z 5380.431 (m)`. The amber **Editing** message explains why editing is unavailable.
+The **Position (m)** row shows map coordinates, and **Rotation (deg)** shows rotation in degrees. Each row has **X**, **Y**, and **Z** fields for editable objects. Other objects show two read-only lines, such as `X 4361.091  Y 528.405  Z 5380.431 (m)`. Check the amber **Editing** message for the reason.
 
-Fields display three decimal places and never use scientific notation. An unchanged field keeps the object's exact value. Changing X alone therefore leaves the other axes and rotation unchanged.
+The fields show three decimal places without scientific notation. Each field you leave alone keeps its exact value. For example, changing X keeps Y, Z, and rotation.
 
-**Apply** is disabled while the fields match the current placement. If the object cannot be edited at all, **Supported edits** on the **Object** tab gives the reason under **Unavailable:**. As soon as a keystroke changes a value, **Apply** becomes available without requiring Enter or leaving the field. It becomes disabled again if the value matches the current one. Applying the object's placement without this mod removes the placement from the modification.
+**Apply** becomes available as soon as a field value differs from the current placement. You can apply without leaving the field or pressing <kbd>Enter</kbd>. If editing is unavailable, check **Supported edits** on the **Object** tab. Applying the placement the object has without this mod clears the placement from the modification.
 
-Applying moves the object and creates or updates its modification in the scene patch file. The modification stores the fixed position and stores rotation as a quaternion. If an axis's stored value hasn't changed, its text in the file stays the same. For example, changing only Z doesn't replace X with a longer number read back from the game. Applying again replaces the values in the same modification. It doesn't add a second modification or accumulate movement. Click **Read** to refill the fields from the inspected observation.
+**Apply** moves the object and updates its entry in the scene patch file. A fixed placement stores the position in meters and the rotation as a quaternion. If only Z changes, for example, the file keeps the original text of X and Y. Changes replace values in the same entry. To refill the fields from the inspected object, click **Read**.
 
 ### Check the result and refresh
 
-Every edit uses the observation you inspected. The patcher refuses an edit if the object, its placement, activity, bindings, or dependencies have changed since that observation, or if the inventory is stale.
+Before an edit, Scene Patcher checks that the inventory is current and that the object and its placement, activity, bindings, and dependencies still match the inspection.
 
-The first message slot shows the action group and **In progress...** until the edit finishes. It then shows a result such as `Placement completed.` A completed edit refreshes the inventory a moment later. After Undo, Redo, or a native edit, click **Refresh** before editing again. If you forget, the refusal tells you to refresh.
+The first message shows the action and its progress. When the edit completes, Scene Patcher refreshes the inventory shortly after. After native Undo, Redo, or another native edit, click **Refresh** before editing again.
 
-A refused edit, or one that does not run, reports why. The message area shows the newest message at the top and dims older messages beneath it. Every message starts with its action group. A **Gizmo** result keeps the previous **Copy ID** result below it. Only the latest automatic follow-up message, such as **Terrain output**, remains, so follow-up messages do not displace the action result. Scroll if the messages do not fit. Inspecting another object clears them all.
+Check the message area for the result or reason the action couldn't run. Newer messages appear above dimmed older ones, and each names its action. A **Gizmo** result keeps the previous **Copy ID** result below it. Only the latest automatic follow-up, such as **Terrain output**, stays visible. Scroll to read messages that don't fit. Inspecting another object clears them.
 
-The line above the messages shows why the inspected object cannot currently be edited under **Editing**, or identifies a pending world choice, gizmo, or prepared snap. An unavailable action stays visible but disabled. Its tooltip explains why. With **Debug logging** on, the Player log records the reason too. Reasons include a stale inventory and what made it stale, unreadable values, or an edit requested while a world selection or gizmo is pending.
+The line above the messages reports a pending world choice, gizmo, or snap, or explains under **Editing** why you can't edit. Each unavailable action stays visible with the reason in its tooltip. With **Debug logging** on, the Player log also records reasons such as a stale inventory, unreadable values, or a pending selection or gizmo.
 
 ## Disable or enable the object
 
-On the **Object** tab, click **Disable** or **Enable**. The scene patch file stores `"active": false` or `"active": true` in the same modification as the placement. Disabling a location sign makes the game release its culling and terrain mask. A disabled bridge stops colliding.
+On the **Object** tab, click **Disable** or **Enable**. The same modification stores placement and either `"active": false` or `"active": true`. The game releases culling and the terrain mask for a disabled location sign. A disabled bridge stops colliding.
 
-Generic activity requires patcher 0.2.0. Native location sign, bridge, and track-marker activity capabilities require 0.5.0. Save derives the dependency minimum from the scene patch file's content. See [the scene patch file reference](scene-patch-file-v1.md#dependency-minimum).
+Generic activity needs patcher 0.2.0. Activity for native location signs, bridges, and track markers needs 0.5.0. Save reads the scene patch file to determine the minimum. See the [scene patch file reference](scene-patch-file-v1.md#dependency-minimum).
 
-After a location sign edit, the **Terrain** section on the **Changes** tab shows the state of the terrain output the game regenerates at the old and new positions. Save does not write this generated output. See [move a location sign with its terrain effects](moving-location-signs.md) for completion, retry, and limits.
+After you edit a location sign, check **Terrain** on the **Changes** tab for regeneration at the old and new positions. The game regenerates the terrain separately from Save. See [move a location sign with its terrain effects](moving-location-signs.md) for how to check the result or retry.
 
 ## Undo and redo
 
-Each completed edit adds one entry to the native map editor's history alongside your other map edits. Use the native map editor's **Undo** and **Redo** to reverse and reapply the object's state and the scene patch file together. Reloading ends the history. The patcher doesn't preserve Undo or Redo across a reload.
+Each completed edit adds one step to the native map editor's history. Click **Undo** or **Redo** to restore or reapply the object state and the matching scene patch file change. Reloading ends that history.
 
-If the native map editor's Undo or Redo stops on an error, the session details show **Incomplete operation**. The history can no longer be trusted to record edits. Save still writes the current state. Until you reload the native map editor, however, the title star, Save button tint and tooltip, and exit confirmation continue to report unsaved native map data.
+If native Undo or Redo stops on an error, **Session details** shows **Incomplete operation**. Save can still write the current state. Until you reload, the title star, Save button tint and tooltip, and exit confirmation continue to report unsaved native map data because the history can't confirm what's saved.
 
-If a patcher edit cannot be reversed or reapplied, the session details also show **Incomplete operation**. The scene patch file keeps the state shown in the panel. The native map editor stays unsaved and Save remains available.
+If a Scene Patcher edit can't be reversed or reapplied, **Session details** also shows **Incomplete operation**. The file keeps the state shown in the window and the editor still reports unsaved work. You can still save.
 
 ## Remove a modification
 
-Click **Remove modification** to remove this mod's saved or unsaved modification of the selected object. The object returns to its effective underlying state, the state the loaded map gives it with the remaining modifications in your scene patch file still applied. It doesn't return to an earlier position from a scene patch. Undo restores the modification. Save writes the removal.
+Click **Remove modification** to clear this mod's change to the selected object. The object returns to its effective underlying state, with the remaining modifications still applied. Click **Undo** to restore the removed modification or **Save** to write the removal.
 
-If another modification in the file names this one in `dependsOn`, removal is refused. The message names the modifications you must change or remove first. This also applies to **Clear activity** and any other edit that would leave the modification empty.
+If another modification lists this one in `dependsOn`, read the refusal for the modifications to change or remove first. The same rule applies to **Clear activity** or any edit that would empty the modification.
 
-The native map editor preserves modifications with content this patcher version does not understand. You cannot edit or remove them there.
+The editor preserves modifications with content that this patcher version doesn't understand. It prevents editing or removing them there.
 
-A modification whose dependency is missing, fails, or forms a cycle does not take effect and cannot be edited. The refusal explains why. You can remove it if no other modification names it in `dependsOn`. In a cycle of two or more modifications, each is named by another, so none can be removed in the editor. Break the cycle in the file and reopen the native map editor. If a manually written file has several modifications for one object, combine them in the file first.
+Scene Patcher blocks an entry if its dependency is missing, fails, or forms a cycle. Check the refusal for the reason. You can remove the entry if no other entry names it in `dependsOn`. To fix a cycle, break it in the file and reopen the editor. If a manually written file contains several modifications for one object, combine them in the file first.
 
 ## Save
 
-Click **Save** in the native map editor. A single Save writes three things for the edited mod:
+Click the native map editor's **Save** button to write the edited mod's changes.
 
 - The native map data.
 - `Data/scene-patches.json`.
 - The patcher dependency in `Info.json`.
 
-Save adds or raises `crankyant/scene-patcher >=<minimum>` to the highest minimum required by the scene patch file's content. Legacy fixed placement needs `0.1.0`, generic activity needs `0.2.0`, and newer capabilities keep their `0.5.0` requirements. See the [dependency reference](scene-patch-file-v1.md#dependency-minimum). A constraint that already requires a sufficient version stays unchanged, as does an upper bound. Save writes each patcher file only if its content differs. It never reloads the native map editor.
+Save adds or raises `crankyant/scene-patcher >=<minimum>` to the highest minimum required by the scene patch file. Legacy fixed placement needs `0.1.0`, generic activity needs `0.2.0`, and newer capabilities need `0.5.0`. See the [dependency reference](scene-patch-file-v1.md#dependency-minimum). Save keeps a sufficient constraint, including any upper bound. It writes each patcher file only if its content changes and keeps the editor open.
 
-The title star, the Save button's orange tint, and its **Unsaved Changes** tooltip reflect all three writes. They appear whenever an edit, Undo, or Redo leaves a state different from the last complete Save. This includes changes only to the scene patch file and a different history with the same number of changes. The Save button is always enabled. When nothing is unsaved, Save writes no patcher file.
+The title star, orange Save button, and **Unsaved Changes** tooltip cover all three writes. They appear when an edit, Undo, or Redo leaves a state different from the last complete Save, even if only the scene patch file changed or the new history contains the same number of steps. **Save** is always enabled. If there's no unsaved work, it writes no patcher file.
 
 ## Retry after a failed Save
 
-A refused Save writes nothing, for example while you need to choose a file version. **Scene Patcher** shows the reason in its message area. If the window is closed, a **Save refused** alert shows it instead.
+If Save is refused, check **Scene Patcher** for the reason. For example, you might need to choose a file version first. With the window closed, an alert gives the reason.
 
-If a write fails, the native map editor shows **Save Failed**, the cause, and the completed and outstanding writes. The session details repeat this under **Last Save failed**. Completed writes stay on disk. Your edits remain in memory and the native map editor stays unsaved.
+If a write fails, the editor shows **Save Failed** with the cause and the completed and outstanding writes. **Session details** repeats this under **Last Save failed**. Completed writes stay on disk. Outstanding changes stay in memory and the editor reports unsaved work.
 
-A failed write leaves the file it was replacing intact. The patcher first writes the complete new content for `Data/scene-patches.json` or `Info.json` to a neighboring file ending in `.saving`, then replaces the original. If writing stops midway, the previous file stays unchanged. On a first Save, no original file exists yet. The patcher removes the unfinished `.saving` file. If an interruption such as a crash leaves one behind, the next Save replaces it.
+Scene Patcher writes the new `Data/scene-patches.json` or `Info.json` to a neighboring `.saving` file, then replaces the original. If the write stops midway, it leaves the previous file intact, or leaves no original on a first Save. It removes the unfinished `.saving` file. If an interruption such as a crash leaves that file behind, the next Save replaces it.
 
-If another program, such as a virus scanner or sync client, briefly keeps the file open, Save retries for up to half a second before reporting failure.
+If another program keeps a file open briefly, Save retries for up to half a second before it reports a failure.
 
-Correct the cause, such as a locked or read-only file, then click **Save** again. The retry writes only what remains outstanding. If `Data/scene-patches.json` changed outside the session after the patcher read it, the retry refuses to overwrite it. Click **Use file version**, **Keep editor version**, or **Import** before retrying. A file that needs repair requires a backup first.
+Fix the cause, such as a locked or read-only file, and click **Save** again. The retry writes only what remains. If `Data/scene-patches.json` changed outside the session, click **Use file version**, **Keep editor version**, or **Import** before retrying. Back up a file that needs repair before replacing it.
 
-Save refuses to write the dependency if an existing constraint in `Info.json`, such as `^0.1.0`, excludes the version the scene patch file needs. Correct the constraint and save again.
+If the existing constraint in `Info.json`, such as `^0.1.0`, excludes the required patcher version, correct the constraint and save again.
 
 ## Retry after a failed edit
 
-The message area distinguishes three outcomes and explains how to correct each problem:
+Check the message area before you retry.
 
-- `refused` means the patcher stopped before changing anything. The scene, scene patch file, and history are unchanged. Correct the value or selection named in the message and apply again. If the object changed or the inventory is stale, click **Refresh**, inspect the object again, and repeat the action.
-- `failed and was undone` means the change started but failed. The patcher restored the object and verified the restoration. The scene patch file is unchanged and no history step was added. Correct the cause and apply again. For a location sign, the message is `was undone; waiting for terrain`. The object is restored, but the game is still regenerating terrain at its restored placement. An edit before that finishes receives the same message. Once the terrain is updated, edit again or click **Retry** on the **Changes** tab. Recheck is not needed.
-- `failed; cleanup is incomplete` means the patcher could not verify the object's restoration. The message lists what remains, for example `Position: now 80, 2, 3, before 4, 2, 3` or `Owned spans still registered: ...`, or identifies the uncertain state. The footer repeats this information while you inspect the object. Further edits to it are refused with `is blocked by incomplete cleanup`. Other objects remain editable and your earlier edits stay in place.
+- If Scene Patcher refused the edit, it kept the scene, file, and history as they were. Correct the value or selection in the message. If the object or inventory changed, click **Refresh**, inspect the object again, and retry.
+- If the edit failed and Scene Patcher restored the object, the file and history stayed as they were. Correct the cause and retry. For a restored location sign, the game may still be rebuilding terrain. Wait for that to finish or click **Retry** on **Changes** to request it again.
+- If cleanup is incomplete, Scene Patcher couldn't verify what it restored. The message and footer show what remains or what it couldn't check, such as a different position or a detection span that is still registered. Resolve the cleanup before editing that object. Other objects remain editable and earlier edits stay in place.
 
-Click **Guide** to open the guide for the failed operation. The button is unavailable when no failure is shown.
+Click **Guide** to open instructions for the failed operation.
 
 ### Resolve an incomplete cleanup
 
-Click **Recheck** to find and inspect the object again, compare it with the scene patch file, and apply the file's state where they differ. Only state named in the file remains. For example, Recheck removes a detection addition left half built by the failed edit. It reuses an addition already named in the file instead of rebuilding it. Before changing anything, Recheck checks the object's modifications as a world load does. If one is refused, for example because the source of a crossing addition does not conform to its pattern, Recheck is `refused` with that reason and changes nothing. A refused Recheck does not end an incomplete cleanup: edits of the object stay blocked. Reload the native map editor, then correct or remove the refused modification.
+Click **Recheck** to compare the object with the scene patch file and apply the file's state where they differ. For example, it removes a detection addition left behind by a failed edit and keeps an addition already named in the file. It checks the modifications before making changes, as it does on world load. If it refuses a modification, such as a crossing addition with an invalid source, check the reason. The edit stays blocked. Reload the editor and correct or remove the refused modification.
 
-Once the object agrees with the file, you can edit it again. If Recheck cannot make them agree, the message lists the remaining differences and edits stay blocked. Reloading the native map editor also allows editing again. **Refresh** only reads the scene. It changes nothing and does not lift this block.
+You can edit again once the object and file agree. If **Recheck** still reports differences, reload the editor. **Refresh** reads the scene and leaves the block in place.
 
-The editing session never retries a failed edit automatically. Every correction or Recheck checks the object, its prerequisites, and its state again before making changes.
+To retry a failed edit, correct it or click **Recheck**. Scene Patcher checks the object and its requirements before changing anything.
 
 ## Leave the native map editor
 
-If work is outstanding, the exit confirmation names it. For example, `Exit discards unsaved changes to the map data and scene patch file.` Click **Cancel** to return to the native map editor or **Exit** to discard unsaved work.
+If unsaved work remains, the exit confirmation names the data that would be discarded. Click **Cancel** to return to the editor or **Exit** to discard it.
 
 For the fields written by Save, see [scene patch file v1](scene-patch-file-v1.md).
 
 ## Reload the native map editor
 
-Click **Reload Map Editor...** in **Scene Patcher**. The confirmation warns that reloading ends native Undo/Redo history. Click one of these buttons:
+In **Scene Patcher**, click **Reload Map Editor...**. The confirmation warns that reloading ends native Undo/Redo history.
 
 - **Cancel** keeps the native map editor and your work open.
-- **Save and Reload** saves the required native and patcher work, then reloads once every write completes.
-- **Discard and Reload** discards remaining unsaved work. Writes completed during a partial Save stay on disk.
-- **Reload** replaces **Save and Reload** and **Discard and Reload** when all work is saved, because the reload discards nothing.
+- **Save and Reload** writes the native and Scene Patcher changes, then reloads after the writes succeed.
+- **Discard and Reload** discards unsaved work. Anything written during a partial Save stays on disk.
+- **Reload** appears when all work is saved.
 
 If Save fails, the native map editor stays open and reports the completed and outstanding writes.
 
-While a file version choice is pending or the file needs repair, reload and exit offer only discard or cancel. Save becomes available after you click **Use file version** or **Keep editor version**. In repair state, the backup must also succeed. After an unrecovered native history error, the native map editor might be unable to prove that native map data is clean. The confirmation identifies the outstanding work so you can cancel or discard it.
+If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save, first click **Use file version** or **Keep editor version**. In repair state, the backup must also succeed. If a native history error leaves the save state uncertain, check the confirmation for the work it still treats as unsaved.
 
-Reload reopens the requested map definition. When reloading the same map, the patcher records the camera's ground location in map coordinates. It requests a return to that location once the native map editor and camera are ready. The request survives mod replacement in the same process, expires after five minutes, and is discarded if another map opens. Before reporting arrival, the patcher checks the settled horizontal ground position. Reload doesn't preserve selection, camera angle, or native history.
+Reload opens the requested map definition. For the same map, Scene Patcher records the camera's ground location in map coordinates and returns there when the editor and camera are ready. The request survives mod replacement in the same process, expires after five minutes, and clears if you open another map. Scene Patcher checks that the camera settled at the saved horizontal location before reporting arrival. Choose your object and camera angle again after reloading. The native Undo/Redo history starts over.
 
-Reload does not replace an installed DLL. Installing or replacing one requires restarting the process. A journey in Railroader is still needed to verify the rendered prompts, reload and discard behavior, and return to the working location for the tested build and layout.
+Restart Railroader after installing or replacing a DLL.
