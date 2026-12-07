@@ -41,16 +41,16 @@ namespace RailroaderScenePatcher.World {
         internal void Arm() {
             if (padGizmo != null && padGizmo.Closed) padGizmo = null;
             if (Dragging) return;
-            var wanted = CommandBand.ShowsPadGizmo(host.IsPad, host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab,
-                host.EditBlock() == null, host.Selection?.Pending != null, host.Guided.Enabled)
-                && host.Attachment != null && host.TrackPoses != null && !host.Requests.Busy;
-            if (wanted && host.HasPendingRefreshOrReplay) return;
+            var wanted = CommandBand.ShowsPadGizmo(host.Kind.IsPad, host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab,
+                host.Blocks.EditBlock() == null, host.Input.Selection?.Pending != null, host.Guided.Enabled)
+                && host.Editor.Attachment != null && host.World.TrackPoses != null && !host.Requests.Busy;
+            if (wanted && (host.AfterEdit.Pending || host.Replay.Pending)) return;
             TrackLocation start = null;
             if (wanted) {
-                try { start = PadDistance.Start(host.TrackPoses, host.BindingFields[0], EnteredEditValues.TrackLocation(host.BindingFields)); } catch { start = null; }
+                try { start = PadDistance.Start(host.World.TrackPoses, host.Fields.Binding[0], EnteredEditValues.TrackLocation(host.Fields.Binding)); } catch { start = null; }
             }
             if (start == null) { Cancel(); padGizmoKey = null; return; }
-            var key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(host.Selected) + "|" + host.ChangeStamp() + "|" + start.Segment;
+            var key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(host.Selected) + "|" + host.Editor.ChangeStamp() + "|" + start.Segment;
             if (key == padGizmoKey) {
                 if (padGizmo != null && !PadDistance.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
                 return;
@@ -61,8 +61,8 @@ namespace RailroaderScenePatcher.World {
                 var root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
                 root.transform.SetParent(host.transform, false);
                 padGizmo = root.AddComponent<PadDistanceGizmo>();
-                padGizmo.Initialize(host.Attachment, host.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
-            } catch (Exception e) { padGizmo = null; host.GizmoUnavailable(e); }
+                padGizmo.Initialize(host.Editor.Attachment, host.World.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
+            } catch (Exception e) { padGizmo = null; host.PlacementGizmo.Unavailable(e); }
         }
 
         internal void Cancel() {
@@ -74,60 +74,60 @@ namespace RailroaderScenePatcher.World {
 
         PadBindingGesture BeginDrag(TrackLocation start) {
             var inspected = host.Selected;
-            var world = ((ModObjectWorld)host.Capabilities.ModObjectWorld).PadWorld;
+            var world = ((ModObjectWorld)host.World.Capabilities.ModObjectWorld).PadWorld;
             return new PadBindingGesture(start, () => {
-                var guard = host.Attachment.Session.GuardOutcome(inspected.Identity);
+                var guard = host.Editor.Attachment.Session.GuardOutcome(inspected.Identity);
                 if (guard != null) throw new EditRefusal(guard.Error);
-                var observed = host.Capabilities.Observe(inspected.Handle, inspected.Identity);
+                var observed = host.World.Capabilities.Observe(inspected.Handle, inspected.Identity);
                 if (!inspected.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(inspected, observed));
                 return world.Preview(inspected.Handle);
             });
         }
 
         void Moved(TrackLocation location) {
-            if (padDragFields == null) padDragFields = (string[])host.BindingFields.Clone();
-            if (!EnteredEditValues.FillTrackLocation(host.BindingFields, location)) return;
+            if (padDragFields == null) padDragFields = (string[])host.Fields.Binding.Clone();
+            if (!EnteredEditValues.FillTrackLocation(host.Fields.Binding, location)) return;
             ShowFields();
         }
 
         void Released(TrackLocation start, TrackLocation location) {
             var before = padDragFields;
-            padDragFields = null; padGizmoKey = null; host.MarkGizmoEnded();
-            CommandBand.ReleasePad(host.BindingFields, before, start, location, host.Inspector.ApplyBinding);
+            padDragFields = null; padGizmoKey = null; host.PlacementGizmo.MarkEnded();
+            CommandBand.ReleasePad(host.Fields.Binding, before, start, location, host.Inspector.ApplyBinding);
             ShowFields();
-            host.Presentation?.RequestRefresh();
+            host.Window.Presentation?.RequestRefresh();
         }
 
         internal bool EditBlocks() => CommandBand.PadGizmoBlocks(padGizmo?.HandleUnderPointer == true, Dragging,
-            host.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && FieldEdited);
+            host.Kind.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && FieldEdited);
 
         void Cancelled(Exception problem) {
-            if (padDragFields != null) { Array.Copy(padDragFields, host.BindingFields, host.BindingFields.Length); padDragFields = null; ShowFields(); }
-            padGizmoKey = null; host.MarkGizmoEnded();
+            if (padDragFields != null) { Array.Copy(padDragFields, host.Fields.Binding, host.Fields.Binding.Length); padDragFields = null; ShowFields(); }
+            padGizmoKey = null; host.PlacementGizmo.MarkEnded();
             if (problem != null)
-                host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", problem.Message);
-            host.Presentation?.RequestRefresh();
+                host.Feedback.Refuse(FeedbackPlace.Binding, "Track binding", problem.Message);
+            host.Window.Presentation?.RequestRefresh();
         }
 
         internal TrackLocation StoredBinding(TrackLocation entered) {
             if (entered == null) return null;
             double? length = null;
-            try { if (host.IsPad && host.TrackPoses != null) length = PadDistance.Length(host.TrackPoses, entered.Segment); } catch { length = null; }
-            return CommandBand.StoredBinding(entered, host.IsPad, length);
+            try { if (host.Kind.IsPad && host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, entered.Segment); } catch { length = null; }
+            return CommandBand.StoredBinding(entered, host.Kind.IsPad, length);
         }
 
-        internal void UseFields() { if (CommandBand.DefaultEnd(host.BindingFields)) ShowFields(); }
+        internal void UseFields() { if (CommandBand.DefaultEnd(host.Fields.Binding)) ShowFields(); }
 
         void ShowFields() {
             for (var i = 0; i < bindingInputs.Length; i++)
-                if (bindingInputs[i] != null && bindingInputs[i].text != host.BindingFields[i]) bindingInputs[i].SetTextWithoutNotify(host.BindingFields[i]);
+                if (bindingInputs[i] != null && bindingInputs[i].text != host.Fields.Binding[i]) bindingInputs[i].SetTextWithoutNotify(host.Fields.Binding[i]);
             ShowSegmentLength();
         }
 
         internal string SegmentLengthNow() {
             double? length = null;
-            try { if (host.TrackPoses != null) length = PadDistance.Length(host.TrackPoses, host.BindingFields[0]); } catch { length = null; }
-            return CommandBand.SegmentLength(host.BindingFields[0], length);
+            try { if (host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, host.Fields.Binding[0]); } catch { length = null; }
+            return CommandBand.SegmentLength(host.Fields.Binding[0], length);
         }
 
         internal void ShowSegmentLength() {
@@ -139,8 +139,8 @@ namespace RailroaderScenePatcher.World {
 
         internal string PadEndNoteNow() {
             double? length = null;
-            try { if (host.TrackPoses != null) length = PadDistance.Length(host.TrackPoses, host.BindingFields[0]); } catch { length = null; }
-            return CommandBand.PadEndNote(host.BindingFields, length);
+            try { if (host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, host.Fields.Binding[0]); } catch { length = null; }
+            return CommandBand.PadEndNote(host.Fields.Binding, length);
         }
 
         void ShowPadEndNote() {
@@ -152,14 +152,14 @@ namespace RailroaderScenePatcher.World {
         internal BindingEnds MarkedEnds() {
             if (endsFrame == Time.frameCount) return ends;
             endsFrame = Time.frameCount;
-            var segment = host.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab
-                ? CommandBand.MarkedEnds(FieldEdited, Dragging, host.BindingFields[0]) : null;
-            if (segment == null || host.TrackPoses == null) return ends = null;
+            var segment = host.Kind.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab
+                ? CommandBand.MarkedEnds(FieldEdited, Dragging, host.Fields.Binding[0]) : null;
+            if (segment == null || host.World.TrackPoses == null) return ends = null;
             if (ends != null && ends.Segment == segment && Time.frameCount < ends.Read + 20) return ends;
             try {
-                if (PadDistance.Length(host.TrackPoses, segment) == null) return ends = null;
-                ends = new BindingEnds(segment, host.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "a", 0))).Position,
-                    host.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "b", 0))).Position, Time.frameCount);
+                if (PadDistance.Length(host.World.TrackPoses, segment) == null) return ends = null;
+                ends = new BindingEnds(segment, host.World.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "a", 0))).Position,
+                    host.World.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "b", 0))).Position, Time.frameCount);
             } catch { ends = null; }
             return ends;
         }

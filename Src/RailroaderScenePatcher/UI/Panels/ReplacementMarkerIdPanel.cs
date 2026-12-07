@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal string CurrentMarkerId() {
             if (host.Selected == null) return "";
-            try { var read = host.Attachment?.Session.MarkerIdOf(host.Selected.Identity); if (read != null) return read; } catch { }
+            try { var read = host.Editor.Attachment?.Session.MarkerIdOf(host.Selected.Identity); if (read != null) return read; } catch { }
             return InventoryPresentationState.MarkerIdOf(host.Selected) ?? "";
         }
 
@@ -39,26 +39,26 @@ namespace RailroaderScenePatcher.UI.Panels {
             var handle = host.Selected?.Handle;
             if (sharerReading != null && ReferenceEquals(sharerReading.Handle, handle) && sharerReading.Frame == Time.frameCount) return sharerReading;
             var reading = new SharerReading { Handle = handle, Frame = Time.frameCount, Sharers = Array.Empty<string>() };
-            if (SupportsReplacementId && host.Attachment != null) {
+            if (SupportsReplacementId && host.Editor.Attachment != null) {
                 try {
-                    reading.Underlying = host.Attachment.Session.UnderlyingMarkerId(host.Selected.Identity);
-                    if (reading.Underlying != null) reading.Sharers = host.Attachment.Session.MarkerIdUsers(host.Selected.Identity, reading.Underlying);
+                    reading.Underlying = host.Editor.Attachment.Session.UnderlyingMarkerId(host.Selected.Identity);
+                    if (reading.Underlying != null) reading.Sharers = host.Editor.Attachment.Session.MarkerIdUsers(host.Selected.Identity, reading.Underlying);
                 } catch { }
             }
             return sharerReading = reading;
         }
 
         internal string RepairedMarkerId() {
-            if (!SupportsReplacementId || host.Attachment == null) return null;
-            try { return host.Attachment.Session.RepairedMarkerId(host.Selected.Identity); } catch { return null; }
+            if (!SupportsReplacementId || host.Editor.Attachment == null) return null;
+            try { return host.Editor.Attachment.Session.RepairedMarkerId(host.Selected.Identity); } catch { return null; }
         }
 
         internal bool HasMarkerIdValue(TargetIdentity identity) {
-            try { return host.Attachment != null && identity != null && host.Attachment.Session.HasMarkerId(identity); } catch { return false; }
+            try { return host.Editor.Attachment != null && identity != null && host.Editor.Attachment.Session.HasMarkerId(identity); } catch { return false; }
         }
 
         internal string MarkerIdBlock() =>
-            host.Inspector.EditUnavailable(SupportedEdits.MarkerId) ?? (host.IsStarter ? host.StarterEditBlock() : host.EditBlock())
+            host.Inspector.EditUnavailable(SupportedEdits.MarkerId) ?? (host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
             ?? (SupportsReplacementId ? null : CommandBand.MarkerIdUnavailable(host.Selected?.Family, false, null, 0, false));
 
         internal void Draw(UIPanelBuilder builder) {
@@ -69,13 +69,13 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Section(builder, "Replacement marker ID");
             DrawRow(builder, markerIdFields, block, identity);
             if (block == null) ui.PlainLabel(builder, CommandBand.ReplacementIdInstruction);
-            var clear = CommandBand.ClearMarkerIdReason(host.IsStarter ? host.StarterEditBlock() : host.EditBlock() ?? (host.Attachment?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null), HasMarkerIdValue(identity));
+            var clear = CommandBand.ClearMarkerIdReason(host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock() ?? (host.Editor.Attachment?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null), HasMarkerIdValue(identity));
             ui.ActionRow(builder, new[] {
                 ScenePatcherUi.Typed(
                     ScenePatcherUi.Slot(CommandBand.SetMarkerId, "Register this marker with the ID in the field. Other markers or objects keep the old ID.", null, Apply, "Set replacement marker ID"),
                     () => CommandBand.MarkerIdSetReason(block, markerIdFields[0], current)),
                 ScenePatcherUi.Slot(CommandBand.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
-                    () => host.Edit(MarkerIdPlace, "Clearing the marker ID value", (edit, inspection) => edit.SetMarkerId(identity, null, inspection)), "Clear replacement marker ID") }, null);
+                    () => host.Edits.Edit(MarkerIdPlace, "Clearing the marker ID value", (edit, inspection) => edit.SetMarkerId(identity, null, inspection)), "Clear replacement marker ID") }, null);
             if (reading.Underlying != null && reading.Sharers.Count != 0) {
                 ui.FieldLabel(builder, CommandBand.SharersCaption(reading.Underlying, current));
                 DrawSharers(builder, reading.Underlying, reading.Sharers);
@@ -100,17 +100,17 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         SceneObservation SharerEntry(string name, string id) {
-            var matches = host.Inventory?.Entries.Where(e => CommandBand.TakesMarkerId(e.Identity)
+            var matches = host.Scan.Inventory?.Entries.Where(e => CommandBand.TakesMarkerId(e.Identity)
                 && !ReferenceEquals(e.Handle, host.Selected?.Handle) && e.MarkerId == id && e.Identity.Scene + "/" + e.Identity.Path == name).Take(2).ToArray();
             return matches?.Length == 1 ? matches[0] : null;
         }
 
         void SelectSharer(SceneObservation entry) {
-            if (entry == null || !host.InventoryPresentation.CanSelect(host.Inventory, entry)) return;
-            host.CancelGizmo(); host.ClearSnap();
+            if (entry == null || !host.InventoryPresentation.CanSelect(host.Scan.Inventory, entry)) return;
+            host.PlacementGizmo.Cancel(); host.Snapping.Clear();
             host.CrossingConnections.ClearCircuitSelection();
-            host.Selected = host.InventoryPresentation.CurrentSelection(host.Inventory, entry);
-            host.ReadPlacement();
+            host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, entry);
+            host.Fields.ReadPlacement();
             host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab;
         }
 
@@ -120,7 +120,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         string Generate(TargetIdentity target) {
             string reason = "inspect an object first. If it isn't listed, click Refresh.", id = null;
-            if (host.Attachment != null && target != null) id = host.Attachment.Session.GenerateMarkerId(target, markerIdRandom.Next, out reason);
+            if (host.Editor.Attachment != null && target != null) id = host.Editor.Attachment.Session.GenerateMarkerId(target, markerIdRandom.Next, out reason);
             if (id == null) host.Feedback.Refuse(MarkerIdPlace, "Generate replacement ID", reason);
             return id;
         }
@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var id = markerIdFields[0];
             var reason = CommandBand.MarkerIdSetReason(null, id, CurrentMarkerId());
             if (reason != null) { host.Feedback.Refuse(MarkerIdPlace, "Set marker ID", reason); return; }
-            host.Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields);
+            host.Edits.Edit(MarkerIdPlace, "Set marker ID " + id, (edit, inspection) => edit.SetMarkerId(identity, id, inspection), submitted: markerIdFields);
         }
 
         internal void DrawDuplicateIdTasks(UIPanelBuilder builder) {

@@ -21,12 +21,12 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal FilePanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
-        internal FilePanelState.Kind Kind => FilePanelState.Of(host.Attachment?.Session);
+        internal FilePanelState.Kind Kind => FilePanelState.Of(host.Editor.Attachment?.Session);
         internal bool Locked => Kind != FilePanelState.Kind.None;
         internal string LockReason => FilePanelState.Reason(Kind);
 
         internal void Draw(UIPanelBuilder builder) {
-            var session = host.Attachment.Session;
+            var session = host.Editor.Attachment.Session;
             var kind = Kind;
             ui.Heading(builder, ScenePatcherUi.Literal(FilePanelState.Heading(kind)), null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         UiAct[] Acts(FilePanelState.Kind kind, PatchEditingSession session) {
             var version = session.ObservedVersion;
-            Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, host.Attachment?.Session)) run(); };
+            Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, host.Editor.Attachment?.Session)) run(); };
             switch (kind) {
                 case FilePanelState.Kind.VersionChoice: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(() => host.Recovery.ChooseFileVersion(true))),
@@ -94,44 +94,44 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void OpenImport() {
-            var session = host.Attachment.Session;
+            var session = host.Editor.Attachment.Session;
             var result = session.OpenImport();
             host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
             if (!result.Applied) host.Feedback.Refuse(ImportPlace, "Import", result.Error);
             else host.Feedback.ClearPlace(ImportPlace);
-            host.VersionChanged();
+            host.FileVersion.Changed();
         }
 
         void ChooseImportVersion(int conflict, bool useFile) {
-            try { host.Attachment.Session.ChooseImportVersion(conflict, useFile); }
+            try { host.Editor.Attachment.Session.ChooseImportVersion(conflict, useFile); }
             catch (Exception e) { host.Feedback.Refuse(ImportPlace, "Conflict choice", PatcherLog.Reason(e)); }
-            host.Presentation?.RequestRefresh();
+            host.Window.Presentation?.RequestRefresh();
         }
 
         void ApplyImport() {
-            var session = host.Attachment.Session;
-            var drafts = host.ReadEditDrafts();
-            var result = host.TrackEditTerrain(session.ApplyImport);
+            var session = host.Editor.Attachment.Session;
+            var drafts = host.Fields.ReadDrafts();
+            var result = host.Terrain.TrackEdit(session.ApplyImport);
             host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
             if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + CommandBand.Sentence(result.Error));
             else {
-                host.Attachment.Fault.Clear();
-                host.Inspect();
-                host.ReadPlacement();
+                host.Editor.Attachment.Fault.Clear();
+                host.Refresh.Inspect();
+                host.Fields.ReadPlacement();
                 host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.LastImport, session.Outstanding(false).Contains(PatchEditingSession.PatchData)));
-                host.RestoreEditDrafts(drafts);
+                host.Fields.RestoreDrafts(drafts);
             }
-            host.VersionChanged();
+            host.FileVersion.Changed();
         }
 
         void CancelImport() {
-            host.Attachment.Session.CancelImport();
+            host.Editor.Attachment.Session.CancelImport();
             host.Feedback.Report(ImportPlace, "Import canceled. Nothing changed. Choose a version to continue.");
-            host.VersionChanged();
+            host.FileVersion.Changed();
         }
 
         internal string ImportSnapshot() {
-            var import = host.Attachment?.Session.Import;
+            var import = host.Editor.Attachment?.Session.Import;
             return import == null ? "" : import.GetHashCode() + ":" + String.Join(",", import.Conflicts.Select(c => c.UseFile));
         }
 
@@ -142,7 +142,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void LockControls(RectTransform rect, params RectTransform[] except) => LockControls(rect, false, except);
         internal void LockControls(RectTransform rect, bool keepRows, params RectTransform[] except) {
-            var reason = host.WindowLockReason;
+            var reason = host.Window.LockReason;
             if (reason == null || rect == null) return;
             var exempt = except.Where(e => e != null).ToArray();
             var tip = CommandBand.Tooltip(null, reason);

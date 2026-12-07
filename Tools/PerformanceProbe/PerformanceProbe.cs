@@ -79,8 +79,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","AdvanceFreshnessCheck","1",""},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","CancelFreshnessCheck","0",""},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","CheckFreshness","0",""},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","PresentationSnapshot","0",""},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","TerrainSnapshot","0",""},
+        new[]{"RailroaderScenePatcher.Session.WindowSnapshot","Read","0",""},
+        new[]{"RailroaderScenePatcher.Session.InspectedTerrain","Snapshot","0",""},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","get_MetadataOutstanding","0",""},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","Outstanding","1",""},
         new[]{"RailroaderScenePatcher.Families.TrackMarkerWorld","PatternProblem","1",""},
@@ -93,11 +93,11 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // as missing and the probe keeps working. One that cannot be patched is skipped and named in the window errors.
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","AdvanceRefresh","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.InspectedTarget","Validate","3","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Inspect","1","","optional"},
+        new[]{"RailroaderScenePatcher.Session.InventoryRefresh","Inspect","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","ReconcileFollowingAndPads","0","","optional"},
         new[]{"RailroaderScenePatcher.Families.LocationSignFamily","MatchesTarget","1","","optional"},
         // Scan is an iterator. The probe times each MoveNext call, including the final one.
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Step","1","","optional"},
+        new[]{"RailroaderScenePatcher.Session.InventoryScan","Step","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","PinCompared","1","","optional"},
         new[]{"RailroaderScenePatcher.Session.NativeInventory","Observe","2","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","ReobserveRelated","1","","optional"},
@@ -108,8 +108,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // Measure the per-frame cost of Select in world. Methods called once per
         // candidate, ground place or marker each frame (ShapeProjector.Project, GroundSurface.At, MarkingPainter.PaintMarker) are left
         // out: the timing of thousands of calls a frame would itself slow the frames it measures.
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","DrawWorldOverlay","0","","optional"},
-        // Unity calls LateUpdate directly; it holds DrawWorldOverlay plus the canvas's own end-of-frame work.
+        new[]{"RailroaderScenePatcher.Session.WorldOverlayDrawing","Draw","0","","optional"},
+        // Unity calls LateUpdate directly; it holds the world overlay drawing plus the canvas's own end-of-frame work.
         new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","LateUpdate","0","","optional"},
         new[]{"RailroaderScenePatcher.World.SpatialSelection","Draw","8","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Draw","16","","optional"},
@@ -137,10 +137,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // Lifecycle, per-frame overhead, and input hooks.
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Update","0","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","LateUpdate","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","SyncInputRegions","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","CheckFileVersion","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","LogGroupVerdicts","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","BeginSelection","5","","optional"},
+        new[]{"RailroaderScenePatcher.Session.WorldInput","SyncRegions","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.FileVersionWatch","Check","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.InventoryRefresh","LogGroupVerdicts","0","","optional"},
+        new[]{"RailroaderScenePatcher.Session.WorldChoice","Begin","4","","optional"},
         new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","Update","0","","optional"},
         new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","LateUpdate","0","","optional"},
         // Window open, layout, UI rebuilds, and outliner/inspector cost.

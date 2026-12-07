@@ -25,12 +25,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
         const string UnreadableScenePatchFile = "The edited mod's scene patch file cannot be read. ";
 
-        readonly PlacementEdits placements;
         readonly MarkerIdEdits markerIds;
         readonly CoverageEdits coverages;
-        readonly StarterEdits starters;
         readonly SettingEdits settings;
-        readonly TrackReconciliation trackReconciliation;
         readonly ChangeReadout readout;
 
         public PatchEditingSession(
@@ -52,12 +49,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             Dependencies = new ModificationDependencies(this);
             Commits = new ModificationCommit(this);
             Steps = new EditSteps(this);
-            placements = new PlacementEdits(this);
+            Placements = new PlacementEdits(this);
             markerIds = new MarkerIdEdits(this);
             coverages = new CoverageEdits(this);
-            starters = new StarterEdits(this);
+            Starters = new StarterEdits(this);
             settings = new SettingEdits(this);
-            trackReconciliation = new TrackReconciliation(this, Commits);
+            TrackReconciliation = new TrackReconciliation(this, Commits);
             readout = new ChangeReadout(this);
             Load();
         }
@@ -81,6 +78,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal ModificationDependencies Dependencies { get; }
         internal ModificationCommit Commits { get; }
         internal EditSteps Steps { get; }
+        internal PlacementEdits Placements { get; }
+        internal StarterEdits Starters { get; }
+        internal TrackReconciliation TrackReconciliation { get; }
 
         // The key under which the scene patch file was applied; it scopes the identities of what the file adds.
         public string ScenePatchFileKey { get; }
@@ -350,19 +350,19 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome Edit(
             TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected = null,
             Action validateBeforeMutation = null) =>
-            placements.Edit(target, placement, active, inspected, validateBeforeMutation);
+            Placements.Edit(target, placement, active, inspected, validateBeforeMutation);
         public Outcome Follow(
             TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) =>
-            placements.Follow(target, anchor, inspected, validateBeforeMutation);
+            Placements.Follow(target, anchor, inspected, validateBeforeMutation);
         public Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) =>
-            placements.StopFollowing(target, inspected);
-        public FollowingPlacement FollowingOf(TargetIdentity target) => placements.FollowingOf(target);
+            Placements.StopFollowing(target, inspected);
+        public FollowingPlacement FollowingOf(TargetIdentity target) => Placements.FollowingOf(target);
         public Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) => settings.ClearActivity(target, inspected);
 
         // Objects that follow moving track.
-        public bool HasFollowingPlacement => trackReconciliation.HasFollowingPlacement;
-        public bool HasTrackUpdates => trackReconciliation.HasTrackUpdates;
-        public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileFollowingAndPads() => trackReconciliation.Run();
+        public bool HasFollowingPlacement => TrackReconciliation.HasFollowingPlacement;
+        public bool HasTrackUpdates => TrackReconciliation.HasTrackUpdates;
+        public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileFollowingAndPads() => TrackReconciliation.Run();
 
         public static string FollowLogLine(string key, Outcome outcome) {
             var target = outcome.Target?.Path ?? "an unresolved target";
@@ -416,12 +416,11 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         // Starter placement markers.
         public Outcome PlaceStarter(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) =>
-            starters.Place(target, location, inspected);
-        public Outcome ClearStarterTrack(TargetIdentity target, InspectedTarget inspected = null) => starters.ClearTrack(target, inspected);
+            Starters.Place(target, location, inspected);
+        public Outcome ClearStarterTrack(TargetIdentity target, InspectedTarget inspected = null) => Starters.ClearTrack(target, inspected);
         public Outcome SetStarterWreck(TargetIdentity target, bool wreck, InspectedTarget inspected = null) =>
-            starters.SetWreck(target, wreck, inspected);
-        public bool? StarterWreck(TargetIdentity target) => starters.Wreck(target);
-        public IReadOnlyList<double[]> StarterCut(TargetIdentity target, TrackLocation location) => starters.Cut(target, location);
+            Starters.SetWreck(target, wreck, inspected);
+        public bool? StarterWreck(TargetIdentity target) => Starters.Wreck(target);
 
         // Undo and Redo history.
         public long HistoryState => History.Current;

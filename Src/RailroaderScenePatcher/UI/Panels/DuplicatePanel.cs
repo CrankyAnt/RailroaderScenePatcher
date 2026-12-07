@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         string Reason() {
             var subject = host.Selected ?? CrossingNodeSource();
             if (subject == null) return "Inspect an object first.";
-            return DuplicateState.Inactive(Rule(subject), host.Attachment?.Session.Blocked, host.EditingBlock(), PatcherBehaviour.Alive(subject), host.Requests.Pending);
+            return DuplicateState.Inactive(Rule(subject), host.Editor.Attachment?.Session.Blocked, host.Blocks.EditingBlock(), InspectedKind.Alive(subject), host.Requests.Pending);
         }
 
         internal static Refusal RuleRefusal(SceneObservation subject) {
@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal RectTransform EmptyHeading(UIPanelBuilder builder) {
             var label = CrossingNodeLabel();
             var identity = host.Outliner.CrossingNode?.Identity;
-            var reference = identity == null ? null : ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true));
+            var reference = identity == null ? null : ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true));
             return ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, reference));
         }
 
@@ -114,9 +114,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             var node = host.Outliner.CrossingNode; var identity = node?.Identity; var key = host.Outliner.CrossingNodeKey;
             if (identity == null) return;
             ui.Field(builder, DuplicateState.CrossingField, ScenePatcherUi.Breakable(ReferenceReadout.Target(identity,
-                ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
+                ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true))));
             var made = false;
-            try { made = host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
+            try { made = host.Editor.Attachment != null && host.Editor.Attachment.Session.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : host.EmptyFileCleanup.CleanupCommandBlock();
             ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
                 () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))) }, null);
@@ -124,11 +124,11 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
             string refused = null;
-            try { var outcome = EmptyFileCleanupPanel.RemoveModification(host.Attachment.Session, identity, null, choice); if (outcome == null || !outcome.Applied) refused = outcome?.Error ?? "The crossing could not be removed."; }
+            try { var outcome = EmptyFileCleanupPanel.RemoveModification(host.Editor.Attachment.Session, identity, null, choice); if (outcome == null || !outcome.Applied) refused = outcome?.Error ?? "The crossing could not be removed."; }
             catch (Exception e) { refused = PatcherLog.Reason(e); }
             if (refused != null) host.Feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".");
-            else { host.Outliner.ClearCrossingNode(); host.Feedback.Report(DuplicatePlace, DuplicateState.Removed); host.ModObjectsChanged(); }
-            host.Presentation?.RequestRefresh();
+            else { host.Outliner.ClearCrossingNode(); host.Feedback.Report(DuplicatePlace, DuplicateState.Removed); host.AfterEdit.ModObjectsChanged(); }
+            host.Window.Presentation?.RequestRefresh();
         }
 
         internal UiAct DuplicateAct() => ScenePatcherUi.Slot(DuplicateState.Label, DuplicateState.Tip, Reason(), Begin);
@@ -136,16 +136,16 @@ namespace RailroaderScenePatcher.UI.Panels {
         void Begin() {
             var subject = host.Selected ?? CrossingNodeSource();
             if (subject == null || Open || Reason() != null) return;
-            host.CancelGizmo(); host.ClearSnap(); host.CrossingConnections.CloseForm(); host.EndWorldEditAction();
+            host.PlacementGizmo.Cancel(); host.Snapping.Clear(); host.CrossingConnections.CloseForm(); host.WorldEdit.End();
             duplicate.Begin(subject);
-            host.Presentation?.RequestRefresh();
+            host.Window.Presentation?.RequestRefresh();
         }
 
-        void Cancel() { duplicate.Cancel(); host.Presentation?.RequestRefresh(); }
+        void Cancel() { duplicate.Cancel(); host.Window.Presentation?.RequestRefresh(); }
 
         internal bool AskBeforeOutlinerSelection(object target, string name, Action select) {
             if (!duplicate.AskBeforeSelecting(target)) return false;
-            host.Presentation?.RequestRefresh();
+            host.Window.Presentation?.RequestRefresh();
             var source = duplicate.Source;
             var answered = false;
             void Choose(bool cancel, Action dismiss) {
@@ -153,9 +153,9 @@ namespace RailroaderScenePatcher.UI.Panels {
                 answered = true;
                 dismiss();
                 if (!ReferenceEquals(duplicate.Selecting, target)) return;
-                if (!cancel) { duplicate.KeepDuplicate(); host.Presentation?.RequestRefresh(); return; }
+                if (!cancel) { duplicate.KeepDuplicate(); host.Window.Presentation?.RequestRefresh(); return; }
                 duplicate.CancelForSelection();
-                host.Presentation?.RequestRefresh();
+                host.Window.Presentation?.RequestRefresh();
                 select();
             }
             try {
@@ -178,7 +178,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void End() {
             if (!Open) return;
             duplicate.End();
-            host.Presentation?.RequestRefresh();
+            host.Window.Presentation?.RequestRefresh();
         }
 
         void DrawContents(UIPanelBuilder builder, SceneObservation source) {
@@ -186,9 +186,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             Notice(builder, ScenePatcherUi.Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
             var crossing = DuplicateState.IsCrossingSource(source);
             foreach (var notice in DuplicateState.ContentsNotices(source)) Notice(builder, notice);
-            if (source.Handle is GameObject root && root != null && host.Inventory != null) {
+            if (source.Handle is GameObject root && root != null && host.Scan.Inventory != null) {
                 var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
-                var parts = host.Inventory.Entries.Where(entry => entry.Handle is GameObject part
+                var parts = host.Scan.Inventory.Entries.Where(entry => entry.Handle is GameObject part
                     && part != null && part != root && part.transform.IsChildOf(root.transform)
                     && (!crossing || entry.Family != SceneFamilies.TrackSpan)
                     && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))).ToArray();
@@ -208,7 +208,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void Draw(UIPanelBuilder builder) {
             var source = duplicate.Source;
             ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
             ui.Heading(builder, "Object", null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 if (duplicate.Instruction != null) ui.PlainLabel(content, duplicate.Instruction);
@@ -222,45 +222,45 @@ namespace RailroaderScenePatcher.UI.Panels {
                         ui.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
                     else
                         ui.Button(content, CommandBand.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
-                            () => { duplicate.SelectMastController(controller); host.Presentation?.RequestRefresh(); })
+                            () => { duplicate.SelectMastController(controller); host.Window.Presentation?.RequestRefresh(); })
                             .Tooltip("Crossing controller", reference);
                 }
                 DrawContents(content, source);
-                ui.Field(content, "Family", CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
+                ui.Field(content, "Family", CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, source)));
                 ui.Field(content, "Position", DuplicateState.NotPlaced);
             });
             ui.ActionRow(builder, new[] {
                 Placing
-                    ? ScenePatcherUi.Slot(DuplicateState.ReleaseLabel, DuplicateState.ReleaseTip, null, () => { duplicate.Release(); host.Presentation?.RequestRefresh(); })
+                    ? ScenePatcherUi.Slot(DuplicateState.ReleaseLabel, DuplicateState.ReleaseTip, null, () => { duplicate.Release(); host.Window.Presentation?.RequestRefresh(); })
                     : duplicate.MastChoices.Count > 0
                         ? ScenePatcherUi.Slot(DuplicateState.PlaceLabel, "Place the mast at the point you chose.", duplicate.CanConfirmMast ? null : ModObjects.ChooseMastController,
                             () => Run(() => duplicate.ConfirmMast(Place)))
-                        : ScenePatcherUi.Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () => { duplicate.Place(); host.Presentation?.RequestRefresh(); }),
+                        : ScenePatcherUi.Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () => { duplicate.Place(); host.Window.Presentation?.RequestRefresh(); }),
                 ScenePatcherUi.Slot(DuplicateState.CancelLabel, DuplicateState.CancelTip, null, Cancel, "Cancel Duplicate") }, null);
         }
 
         internal void Tick(bool open) {
             if (!Open) { placingGhost.Clear(); return; }
             var source = duplicate.Source?.Handle as GameObject;
-            if (!open || host.Attachment == null || host.FilePanel.Locked || host.Presentation.Rail.Compact || source == null) { End(); placingGhost.Clear(); return; }
+            if (!open || host.Editor.Attachment == null || host.FilePanel.Locked || host.Window.Presentation.Rail.Compact || source == null) { End(); placingGhost.Clear(); return; }
             if (!Placing || host.Requests.Busy) { placingGhost.Hide(); return; }
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
-            placingPointer.At = host.Presentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
-            placingPointer.Click = host.InputBlocker?.WorldClick;
+            placingPointer.At = host.Window.Presentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
+            placingPointer.Click = host.Input.Blocker?.WorldClick;
             var message = duplicate.Message;
-            Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), host.Attachment.Session.MastControllersAt));
+            Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), host.Editor.Attachment.Session.MastControllersAt));
             if (Placing && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source)) {
                 var turn = duplicate.Source.Rotation;
                 try { placingGhost.Show(source, duplicate.Ghost, new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])); }
                 catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placement preview is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             else placingGhost.Hide();
-            if (!Placing || duplicate.Message != message) host.Presentation?.RequestRefresh();
+            if (!Placing || duplicate.Message != message) host.Window.Presentation?.RequestRefresh();
         }
 
         Outcome Place(SceneObservation from, Placement placement, TargetIdentity controller) {
-            var outcome = host.TrackEditTerrain(() => host.Attachment.Session.PlaceModObject(from.Identity, placement, null, DuplicateState.GroupOf(from), host.MarkerIds.Random.Next, controller));
+            var outcome = host.Terrain.TrackEdit(() => host.Editor.Attachment.Session.PlaceModObject(from.Identity, placement, null, DuplicateState.GroupOf(from), host.MarkerIds.Random.Next, controller));
             if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a copy of " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
             return outcome;
         }
@@ -272,18 +272,18 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (placed != null) {
                 placedModObject = placed;
                 host.Feedback.Report(DuplicatePlace, DuplicateState.Placed);
-                host.ModObjectsChanged();
+                host.AfterEdit.ModObjectsChanged();
             }
-            if (!Placing) host.Presentation?.RequestRefresh();
+            if (!Placing) host.Window.Presentation?.RequestRefresh();
         }
 
         internal void InspectPlaced() {
             var placed = placedModObject; placedModObject = null;
-            if (placed == null || host.Inventory == null) return;
-            var entry = host.Inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, placed) && (placed.Structure == null || e.Identity.Structure == placed.Structure));
+            if (placed == null || host.Scan.Inventory == null) return;
+            var entry = host.Scan.Inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, placed) && (placed.Structure == null || e.Identity.Structure == placed.Structure));
             if (entry == null && placed.Structure == CrossingObjectScene.Structure) host.Outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
             if (entry != null) {
-                host.ClearSnap();
+                host.Snapping.Clear();
                 host.Selected = entry;
                 // The Placement tab, not the Object tab: the Object tab's first action, Disable, would sit where Release just was,
                 // so a click meant for Release would disable the new object. No Placement action changes anything on its first click.
@@ -299,10 +299,10 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         // Puts the pointer mark on the canvas's PlacingMark layer for this frame; a frame without it leaves the layer hidden.
         internal void DrawPlacingMark(OverlayCanvas canvas) {
-            if (!Placing || host.Presentation == null || !host.Presentation.IsOpen) return;
+            if (!Placing || host.Window.Presentation == null || !host.Window.Presentation.IsOpen) return;
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
-            if (host.Presentation.PanelBounds.Contains(pointer)) return;
+            if (host.Window.Presentation.PanelBounds.Contains(pointer)) return;
             var layer = canvas.Layer(OverlayLayerId.PlacingMark);
             layer.Show();
             if (placingMark?.On(canvas) != true) placingMark = new PlacingMark(canvas, layer.Root);

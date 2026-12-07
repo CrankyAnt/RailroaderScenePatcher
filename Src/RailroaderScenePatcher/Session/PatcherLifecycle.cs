@@ -59,7 +59,7 @@ namespace RailroaderScenePatcher.Session {
             var state = binding.State;
             if (state == null) { PatcherLog.Error("The patcher couldn't load scene patches for the current map: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
             if (binding.ReentryError != null) state.ReportWorld("Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ". " + PatcherLog.ReportToAuthor);
-            if (!state.Initialized) state.Initialize(context); else state.ApplyScenePatchFiles();
+            if (!state.Initialized) state.Initialize(); else state.ApplyScenePatchFiles();
         }
 
         static object MapContext() => Tuple.Create(String.Join("\n", ModScenePatchFiles.MapIds()), ModScenePatchFiles.IsMapEditor);
@@ -71,7 +71,7 @@ namespace RailroaderScenePatcher.Session {
         PatcherBehaviour CreateHost() {
             var host = new GameObject("CrankyAnt Scene Patcher"); UnityEngine.Object.DontDestroyOnLoad(host);
             var behaviour = host.AddComponent<PatcherBehaviour>();
-            try { behaviour.PrepareRuntime(context); }
+            try { behaviour.PrepareRuntime(); }
             catch { DestroyHost(behaviour); throw; }
             return behaviour;
         }
@@ -96,7 +96,7 @@ namespace RailroaderScenePatcher.Session {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());
                 if (state == null) return "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error;
-                return state.BeforeMarkerCheck(context, marker);
+                return state.BeforeMarkerCheck(marker);
             } catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true); }
         }
 
@@ -105,7 +105,7 @@ namespace RailroaderScenePatcher.Session {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());
                 if (state == null) { PatcherLog.Warning("The patcher couldn't prepare spawn point changes before the new game started: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
-                var applied = state.BeforeNewGameStart(context);
+                var applied = state.BeforeNewGameStart();
                 if (applied > 0) PatcherLog.Debug(applied + " spawn point modification" + (applied == 1 ? "" : "s") + " applied before the new game started");
             } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare spawn point changes before the new game started. " + PatcherLog.ReportToAuthor, e); }
         }

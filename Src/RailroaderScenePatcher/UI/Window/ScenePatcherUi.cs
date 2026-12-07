@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Window {
         readonly List<Action> typed = new List<Action>();
 
         internal ScenePatcherUi(PatcherBehaviour host) { this.host = host; }
-        internal NativePresentation Presentation => host.Presentation;
+        internal NativePresentation Presentation => host.Window.Presentation;
 
         internal void ClearTyped() => typed.Clear();
         internal void AddTyped(Action update) => typed.Add(update);
@@ -219,7 +219,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
-            Field(builder, reference.Caption, Breakable(reference.Display(host.Inventory?.IsStale == true)));
+            Field(builder, reference.Caption, Breakable(reference.Display(host.Scan.Inventory?.IsStale == true)));
 
         internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<string> lines, bool showNoneIfEmpty = false, Action beforeReferences = null) {
             var refs = references.ToArray();
@@ -236,10 +236,10 @@ namespace RailroaderScenePatcher.UI.Window {
             var at = host.Selected?.MarkerLocation;
             if (at == null) return "Unknown";
             if (String.IsNullOrWhiteSpace(at.Segment)) return "Detached";
-            return ReferenceReadout.Location(at, ReferenceReadout.Current(host.Selected.MarkerLocationStatus, host.Inventory?.IsStale == true));
+            return ReferenceReadout.Location(at, ReferenceReadout.Current(host.Selected.MarkerLocationStatus, host.Scan.Inventory?.IsStale == true));
         }
 
-        internal ReferenceStatus MarkerIdReadoutStatus() => ReferenceReadout.Current(host.Selected.MarkerIdStatus, host.Inventory?.IsStale == true);
+        internal ReferenceStatus MarkerIdReadoutStatus() => ReferenceReadout.Current(host.Selected.MarkerIdStatus, host.Scan.Inventory?.IsStale == true);
 
         // A null caption shows the value alone, for a section whose header already names the binding.
         internal void CurrentMarkerBinding(UIPanelBuilder builder, string caption) {
@@ -280,11 +280,11 @@ namespace RailroaderScenePatcher.UI.Window {
                     var field = input.GetComponent<TMP_InputField>();
                     field.onValueChanged.AddListener(value => {
                         values[index] = value;
-                        if (ReferenceEquals(values, host.BindingFields)) host.PadBinding.UseFields();
+                        if (ReferenceEquals(values, host.Fields.Binding)) host.PadBinding.UseFields();
                         FieldsChanged();
                     });
-                    if (ReferenceEquals(values, host.PlacementFields)) field.onSelect.AddListener(_ => host.BeginNumericWorldEdit(field));
-                    if (ReferenceEquals(values, host.BindingFields)) host.PadBinding.BindInput(index, field);
+                    if (ReferenceEquals(values, host.Fields.Placement)) field.onSelect.AddListener(_ => host.WorldEdit.BeginNumeric(field));
+                    if (ReferenceEquals(values, host.Fields.Binding)) host.PadBinding.BindInput(index, field);
                     if (numeric(column)) AlignNumeric(input);
                     input.Tooltip(CommandBand.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                     var layout = input.Ensure<LayoutElement>();

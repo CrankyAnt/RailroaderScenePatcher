@@ -124,15 +124,15 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ConnectionsContext(UIPanelBuilder builder) {
-            if (host.IsStarter) StarterLines(builder);
-            else if (host.HoldsConstructionSegments) SegmentsContext(builder);
+            if (host.Kind.IsStarter) StarterLines(builder);
+            else if (host.Kind.HoldsConstructionSegments) SegmentsContext(builder);
             else if (CommandBand.EditsCoverage(host.Selected.Identity)) CoverageContext(builder);
             else BindingContext(builder);
         }
 
         void SegmentsContext(UIPanelBuilder builder) {
             var ids = host.Selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)
-                .Select(reference => reference.Display(host.Inventory?.IsStale == true)).ToArray();
+                .Select(reference => reference.Display(host.Scan.Inventory?.IsStale == true)).ToArray();
             var segments = ids.Length == 0 ? "None" : String.Join(", ", ids);
             ui.Line(builder, "<style=FieldLabel>SEGMENTS</style> " + ScenePatcherUi.Literal(segments), "Construction segments", "Current construction segments: " + segments, ScenePatcherUi.LineHeight);
             PositionOnlyLine(builder);
@@ -155,12 +155,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void BindingContext(UIPanelBuilder builder) {
             BindingLine(builder);
-            if (host.HasPickedBinding) {
-                var pickedText = CompactRail.LocationText(host.BindingFields, ReferenceStatus.Observed);
+            if (host.Picked.Shown) {
+                var pickedText = CompactRail.LocationText(host.Fields.Binding, ReferenceStatus.Observed);
                 ui.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", ScenePatcherUi.LineHeight);
-            } else if (host.IsPad) EnabledLine(builder);
+            } else if (host.Kind.IsPad) EnabledLine(builder);
             else PositionOnlyLine(builder);
-            if (host.IsPad) {
+            if (host.Kind.IsPad) {
                 var length = host.Selected.PadLength;
                 ui.Field(builder, "Pad length", length.HasValue ? CrossingPadScene.DisplayLength(length) + " m" : "Unknown");
             }
@@ -170,7 +170,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var changed = inspector.IsChanged(host.Selected);
             var shownFailure = inspector.FailureOf(host.Selected);
             ui.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(changed, shownFailure), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
-            if (!(host.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
+            if (!(host.Editor.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
             if (!inspector.HasTerrain) return;
             var terrain = inspector.TerrainLine(out var failed);
             ui.Line(builder, failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain), "Terrain", terrain, ScenePatcherUi.LineHeight);
@@ -179,7 +179,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
         bool ChangedSettings(UIPanelBuilder builder) {
             IReadOnlyList<string> lines = null;
-            try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected, host.InspectedGroupPiece(host.Selected) != null); } catch { }
+            try { lines = InventoryPresentationState.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, host.Selected, host.GroupPiece.Inspected(host.Selected) != null); } catch { }
             if (lines == null || lines.Count == 0) return false;
             var full = String.Join("\n", lines);
             // Wrapped, so a long line such as a group's modification still shows its from and to values.
@@ -195,7 +195,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
             if (host.Selected != null) HonestPlacement(builder);
             if (host.Guided.SnapValues) {
-                var snapText = ReferenceReadout.Selection(host.PreparedSnap?.Identity, ReferenceStatus.Observed);
+                var snapText = ReferenceReadout.Selection(host.Snapping.Prepared?.Identity, ReferenceStatus.Observed);
                 ui.Line(builder, "<style=FieldLabel>SNAP TARGET</style> " + ScenePatcherUi.Literal(snapText), "Snap target", snapText, ScenePatcherUi.LineHeight);
             } else if (host.Guided.TrackValues) {
                 var draft = CompactRail.LocationText(host.Guided.DraftFields, ReferenceStatus.Unverified);
@@ -206,16 +206,16 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void BindingLine(UIPanelBuilder builder) {
             var bindingText = ui.StoredBindingReadout();
-            ui.Line(builder, "<style=FieldLabel>" + (host.IsPad ? "PAD BINDING" : "TRACK BINDING") + "</style> " + ScenePatcherUi.Literal(bindingText),
-                host.IsPad ? "Crossing pad binding" : "Track binding",
-                host.IsPad ? "Track location: " + bindingText + ". Changing this binding rebuilds the pad at the new location."
+            ui.Line(builder, "<style=FieldLabel>" + (host.Kind.IsPad ? "PAD BINDING" : "TRACK BINDING") + "</style> " + ScenePatcherUi.Literal(bindingText),
+                host.Kind.IsPad ? "Crossing pad binding" : "Track binding",
+                host.Kind.IsPad ? "Track location: " + bindingText + ". Changing this binding rebuilds the pad at the new location."
                     : "Track location: " + bindingText + ". Changing a binding does not move the object.", ScenePatcherUi.LineHeight);
         }
 
         void HonestPlacement(UIPanelBuilder builder) {
-            if (host.IsStarter) { StarterLines(builder); return; }
-            if (host.IsPad) { BindingLine(builder); EnabledLine(builder); return; }
-            var values = host.CurrentPlacement();
+            if (host.Kind.IsStarter) { StarterLines(builder); return; }
+            if (host.Kind.IsPad) { BindingLine(builder); EnabledLine(builder); return; }
+            var values = host.Fields.CurrentPlacement();
             if (values == null || values.Length < 6) {
                 ui.Line(builder, ScenePatcherUi.Literal("This object has no placement of its own."), "Placement", "This object has no placement of its own.", ScenePatcherUi.LineHeight);
                 EnabledLine(builder);
@@ -228,24 +228,24 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void PositionOnlyLine(UIPanelBuilder builder) {
-            var values = host.CurrentPlacement();
+            var values = host.Fields.CurrentPlacement();
             if (values == null || values.Length < 3) return;
             var position = CommandBand.RunningLine(CommandBand.Axes, values.Take(3).ToArray(), CommandBand.PlacementUnits[0]);
-            var center = host.InspectedGroupPiece(host.Selected) != null;
+            var center = host.GroupPiece.Inspected(host.Selected) != null;
             var caption = CommandBand.PositionCaption(center);
             ui.Line(builder, "<style=FieldLabel>" + caption.ToUpperInvariant() + "</style> " + ScenePatcherUi.Literal(position), caption,
                 center ? CommandBand.GroupCenterTip + " Now: " + position + "." : "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
         }
 
         void StarterLines(UIPanelBuilder builder) {
-            var point = host.InspectedTrackPoint();
+            var point = host.Starter.TrackPoint();
             var pointText = point == null
-                ? "None (" + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
+                ? "None (" + (host.Starter.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
                 : CommandBand.RunningLine(CommandBand.Axes, point.Select(CommandBand.Number).ToArray(), CommandBand.PlacementUnits[0]);
             ui.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
                 "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
-            var picked = host.HasPickedBinding;
-            var locationText = picked ? CompactRail.LocationText(host.BindingFields, ReferenceStatus.Observed) : ui.StoredBindingReadout();
+            var picked = host.Picked.Shown;
+            var locationText = picked ? CompactRail.LocationText(host.Fields.Binding, ReferenceStatus.Observed) : ui.StoredBindingReadout();
             ui.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
                 picked ? "Picked track location" : "Track location",
                 (picked ? "Picked track location ready for Set: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
@@ -261,7 +261,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void DrawFooter(UIPanelBuilder builder, CompactView view) {
             var area = inspector.DrawMessages(builder, CompactRail.MessageHeight);
             area.flexibleHeight = ui.Presentation.Rail.OutlinerShown || !FillsRail(view) ? 10000 : 0;
-            var acts = host.Selection?.Pending != null || host.Gizmo?.Active == true ? inspector.FooterActs()
+            var acts = host.Input.Selection?.Pending != null || host.PlacementGizmo.Controller?.Active == true ? inspector.FooterActs()
                 : host.Selected == null && !host.Guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
             ui.ActionRow(builder, acts, null);
         }
@@ -278,9 +278,9 @@ namespace RailroaderScenePatcher.UI.Window {
             var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
             if (coverage && host.CrossingConnections.ActiveCircuit != null)
                 return host.CrossingConnections.PickActs();
-            if (coverage && host.Attachment != null) return inspector.ReplacementActs();
-            if (!host.IsStarter && !host.HoldsConstructionSegments && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
-            var row = inspector.TrackLocationActs(host.EditBlock());
+            if (coverage && host.Editor.Attachment != null) return inspector.ReplacementActs();
+            if (!host.Kind.IsStarter && !host.Kind.HoldsConstructionSegments && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
+            var row = inspector.TrackLocationActs(host.Blocks.EditBlock());
             return inspector.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
         }
 
@@ -318,12 +318,12 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal void LogSwitch(string state) {
-            var pending = host.Selection?.Pending;
+            var pending = host.Input.Selection?.Pending;
             var view = CurrentView();
             var contextName = host.Guided.Enabled ? view.Title + " (" + (host.Guided.Kind == null ? "Target" : GuidedTaskPanel.Name(host.Guided.Kind.Value) + "/" + host.Guided.Step) + ")" : view.Title;
             PatcherLog.Debug("Compact window: " + state + "; tab=" + contextName +
                 "; inspected=" + (host.Selected == null ? "none" : host.Selected.DisplayName + " (" + host.Selected.Identity.Path + ")") +
-                "; pending world choice=" + (pending == null ? "no" : "yes (" + pending.Kind + ", candidate " + (host.Selection.Find(pending.Candidate) == null ? "none" : "clicked") + ")"));
+                "; pending world choice=" + (pending == null ? "no" : "yes (" + pending.Kind + ", candidate " + (host.Input.Selection.Find(pending.Candidate) == null ? "none" : "clicked") + ")"));
         }
     }
 }

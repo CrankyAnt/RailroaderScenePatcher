@@ -25,8 +25,8 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal EmptyFileCleanupPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
-        internal string CleanupCommandBlock() => host.WindowLockReason ?? host.EditingBlock()
-            ?? (host.Attachment?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
+        internal string CleanupCommandBlock() => host.Window.LockReason ?? host.Blocks.EditingBlock()
+            ?? (host.Editor.Attachment?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
             ?? (host.Requests.Busy ? "Wait for the current edit to finish." : null);
 
         internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) =>
@@ -43,19 +43,19 @@ namespace RailroaderScenePatcher.UI.Panels {
             Func<PatchEditingSession, IReadOnlyList<string>> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
             Action proceedWithoutQuestion = null) {
             if (CleanupCommandBlock() is string reason) { host.Feedback.Refuse(place, action, reason); return; }
-            var editor = host.Attachment;
+            var editor = host.Editor.Attachment;
             var session = editor.Session;
             try {
                 var unknown = content(session);
                 if (unknown == null) { if (sameTarget()) proceedWithoutQuestion?.Invoke(); return; }
                 var history = session.HistoryState;
-                var stamp = host.ChangeStamp();
+                var stamp = host.Editor.ChangeStamp();
                 var fileVersion = session.VersionState;
                 var observedVersion = session.ObservedVersion;
                 var document = session.ScenePatchFileText;
                 void ValidateReview() {
-                    if (!ReferenceEquals(editor, host.Attachment) || host.Presentation?.IsOpen != true || !sameTarget()
-                        || session.HistoryState != history || host.ChangeStamp() != stamp
+                    if (!ReferenceEquals(editor, host.Editor.Attachment) || host.Window.Presentation?.IsOpen != true || !sameTarget()
+                        || session.HistoryState != history || host.Editor.ChangeStamp() != stamp
                         || session.VersionState != fileVersion || session.ObservedVersion != observedVersion
                         || session.ScenePatchFileText != document
                         || !(content(session)?.SequenceEqual(unknown, StringComparer.Ordinal) ?? false))
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     if (answered) return;
                     answered = true;
                     dismiss();
-                    if (choice == EmptyFileChoice.Cancel || !ReferenceEquals(editor, host.Attachment) || host.Presentation?.IsOpen != true) return;
+                    if (choice == EmptyFileChoice.Cancel || !ReferenceEquals(editor, host.Editor.Attachment) || host.Window.Presentation?.IsOpen != true) return;
                     try {
                         if (CleanupCommandBlock() is string blocked) { host.Feedback.Refuse(place, action, blocked); return; }
                         ValidateReview();
@@ -121,34 +121,34 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
-            host.EndWorldEditAction();
-            host.Presentation?.ClearFocus();
-            host.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
-                if (host.Inventory.IsStale) {
+            host.WorldEdit.End();
+            host.Window.Presentation?.ClearFocus();
+            host.Edits.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
+                if (host.Scan.Inventory.IsStale) {
                     host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". Click Refresh and try again.");
                     return;
                 }
                 try {
                     validateReview();
-                    var drafts = host.ReadEditDrafts();
-                    var outcome = host.Attachment.Session.RemoveAll(choice);
+                    var drafts = host.Fields.ReadDrafts();
+                    var outcome = host.Editor.Attachment.Session.RemoveAll(choice);
                     if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, outcome.Error); return; }
                     host.CrossingConnections.CloseForm();
                     host.Outliner.ClearCrossingNode();
-                    host.OwnChange();
-                    host.MarkFullRefresh();
-                    host.RefreshAfterEdit(drafts);
+                    host.Scan.OwnChange();
+                    host.AfterEdit.RequireWholeScene();
+                    host.AfterEdit.Schedule(drafts);
                     host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "All modifications removed.");
-                    host.Attachment.RefreshChrome();
+                    host.Editor.Attachment.RefreshChrome();
                 } catch (Exception e) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, PatcherLog.Reason(e)); }
             });
         }
 
         void ChooseEmptyFileCleanup(EmptyFileChoice choice) {
-            var outcome = host.Attachment.Session.ChooseEmptyFileCleanup(choice);
+            var outcome = host.Editor.Attachment.Session.ChooseEmptyFileCleanup(choice);
             if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile, outcome.Error); return; }
-            host.Attachment.RefreshChrome();
-            host.Presentation?.RequestRefresh();
+            host.Editor.Attachment.RefreshChrome();
+            host.Window.Presentation?.RequestRefresh();
         }
     }
 }

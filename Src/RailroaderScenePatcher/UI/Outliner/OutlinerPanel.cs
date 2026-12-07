@@ -122,12 +122,12 @@ namespace RailroaderScenePatcher.UI.Outliner {
         static void ForgetWidth() { try { Game.GlobalPreferences.DeleteKey(OutlinerWidthKey); } catch { } }
 
         internal double[] TrackPoint(SceneObservation entry) {
-            var point = FocusTarget.Point(entry.Family, null, host.TrackPoints(entry), out _);
+            var point = FocusTarget.Point(entry.Family, null, host.Starter.TrackPoints(entry), out _);
             return point != null && point.Length >= 3 ? new[] { point[0], point[2] } : null;
         }
 
         internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => host.CrossingConnections.LeaveCircuitEditor(() => {
-            if (host.Selected != null) host.ClearInspection();
+            if (host.Selected != null) host.Inspection.Clear();
             if (host.Selected != null) return;
             crossingNodeKey = key; crossingNode = node;
             clickedSelection = null; clickedCrossingNodeKey = key;
@@ -136,7 +136,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
         internal void FocusCrossingNode() {
             var point = crossingNode?.Point;
             if (point == null) return;
-            try { PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
+            try { CameraFocus.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
             catch (Exception e) { host.Feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
@@ -191,13 +191,13 @@ namespace RailroaderScenePatcher.UI.Outliner {
             shown = Array.Empty<SceneObservation>();
             var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
             try {
-                shown = OutlinerGrouping.Rows(host.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.IsChanged, host.Inspector.EditedModId), TrackPoint);
-                return OutlinerGrouping.Build(shown, host.Inventory?.Entries, filter, narrowed, TrackPoint);
+                shown = OutlinerGrouping.Rows(host.Scan.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.IsChanged, host.Inspector.EditedModId), TrackPoint);
+                return OutlinerGrouping.Build(shown, host.Scan.Inventory?.Entries, filter, narrowed, TrackPoint);
             } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e); return null; }
         }
 
         internal string Summary(OutlinerGrouping.Result tree) =>
-            host.Inventory == null ? "Inspection is unavailable" : tree == null ? "The patcher couldn't build the outliner. Check the Player log for the cause." : OutlinerGrouping.Summary(tree, host.Inventory.Entries);
+            host.Scan.Inventory == null ? "Inspection is unavailable" : tree == null ? "The patcher couldn't build the outliner. Check the Player log for the cause." : OutlinerGrouping.Summary(tree, host.Scan.Inventory.Entries);
 
         internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text countLine, Func<string, string> countMarkup) {
             return builder.AddRebuildableSection(items => {
@@ -209,11 +209,11 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 string selectedKey = null;
                 var selectedPath = Array.Empty<string>();
                 var indices = new Dictionary<SceneObservation, int>();
-                if (host.Inventory != null) for (var i = 0; i < host.Inventory.Entries.Count; i++) indices[host.Inventory.Entries[i]] = i;
+                if (host.Scan.Inventory != null) for (var i = 0; i < host.Scan.Inventory.Entries.Count; i++) indices[host.Scan.Inventory.Entries[i]] = i;
                 var tree = BuildTree(out var shown);
                 var summary = Summary(tree);
                 if (countLine != null) countLine.text = countMarkup(summary);
-                if (tree != null && OutlinerGrouping.LogPending && host.Inventory != null && host.Inventory.Entries.Count > 0) {
+                if (tree != null && OutlinerGrouping.LogPending && host.Scan.Inventory != null && host.Scan.Inventory.Entries.Count > 0) {
                     OutlinerGrouping.LogPending = false;
                     OutlinerGrouping.Log(tree, shown.Count, filter, outlinerFilter.ToString());
                 }
@@ -259,7 +259,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     var named = InventoryPresentationState.DistinctLabels(node.Children);
                     foreach (var child in node.Children) Nest(made, child, below, named);
                 }
-                var emptyReason = InventoryPresentationState.EmptyListReason(host.Inventory);
+                var emptyReason = InventoryPresentationState.EmptyListReason(host.Scan.Inventory);
                 if (emptyReason != null) {
                     var reasonLine = items.AddLabel(ScenePatcherUi.Literal(emptyReason)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
                     var reasonLayout = reasonLine.Ensure<LayoutElement>();
@@ -302,19 +302,19 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         void SelectRow(SceneObservation observation, bool afterDuplicate) {
             if (!host.Guided.Select(observation)) return;
-            if (!host.InventoryPresentation.CanSelect(host.Inventory, observation)) return;
+            if (!host.InventoryPresentation.CanSelect(host.Scan.Inventory, observation)) return;
             host.CrossingConnections.LeaveCircuitEditor(() => {
                 ClearCrossingNode();
-                if (CommandBand.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.ClearInspection(); return; }
-                host.CancelGizmo(); host.ClearSnap();
-                host.Selected = host.InventoryPresentation.CurrentSelection(host.Inventory, observation);
+                if (CommandBand.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.Inspection.Clear(); return; }
+                host.PlacementGizmo.Cancel(); host.Snapping.Clear();
+                host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, observation);
                 clickedSelection = host.Selected; clickedCrossingNodeKey = null;
-                host.ReadPlacement();
+                host.Fields.ReadPlacement();
             });
         }
 
         void Fit(TMP_Text measure) {
-            if (measure == null || host.Inventory == null) return;
+            if (measure == null || host.Scan.Inventory == null) return;
             var widths = OutlinerGrouping.FitLabels().Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent).ToArray();
             var divider = OutlinerDivider.Width + 26;
             Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
