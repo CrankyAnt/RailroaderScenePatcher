@@ -23,9 +23,9 @@ static class ModObjectCrossingTests {
     const string PadComponent = "Track.TrackMarker";
     const string AlarkaPath = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)", OldRiverPath = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
     static readonly string[] PadNames = { "Crossing Pad", "Crossing Pad 2", "Crossing Pad 3" };
-    // The ids the test generator draws: ten times the same letter, A first, then B, and so on.
-    static string Draw(int n) => new string((char)('A' + n), ReplacementMarkerIds.GeneratedLength);
-    static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedLength) % n; }
+    // The ids the test generator draws: SP_M and six times the same letter, a first, then b, and so on.
+    static string Draw(int n) => "SP_M" + new string((char)('a' + n), 6);
+    static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedDraws) % n; }
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtNewSiding = { 5200, 14, 5900 };
     static readonly BaseMapFixture Map = new BaseMapFixture();
     static TrackLocation TrackAt(double[] position) {
@@ -207,6 +207,7 @@ static class ModObjectCrossingTests {
         EditsOfTheDuplicatePreviewAsTheyApply();
         AnEditOfTheOriginalLeavesTheDuplicate();
         EachPadOfTheDuplicateBindsOnPlace();
+        EachPadOfTheDuplicateTakesAGeneratedIdWithTheSpPrefix();
         ACrossingModObjectNeedsAMarkerIdForEachPad();
         ACrossingModObjectKeepsItsPlace();
         ASinglePadBindsOnPlace();
@@ -296,6 +297,17 @@ static class ModObjectCrossingTests {
         Assert(moved.Applied && world.Triggers(world.Source, "Sspur", 300) && !world.Triggers(world.Source, "Sold", 300)
             && !world.Triggers(copy, "Sspur", 300) && world.Triggers(copy, "Snew", 300) && copy.Circuits.Count == 1, "Covering original leaves duplicate detection");
         Assert(session.Cover(CrossingId(CrossingPath), "T2I", CircuitCoverage.Detached).Applied && world.Triggers(copy, "Snew", 300) && !world.Triggers(world.Source, "Sother", 200), "Detaching original circuit leaves duplicate");
+    }
+
+    static void EachPadOfTheDuplicateTakesAGeneratedIdWithTheSpPrefix() {
+        foreach (var seed in new[] { 1, 2, 3, 17, 404 }) {
+            var world = new World();
+            var session = world.Session(out _, out _);
+            var placed = session.PlaceModObject(CrossingId(CrossingPath), new Placement(AtNewSiding, Upright), null, null, new Random(seed).Next);
+            var ids = placed.Applied ? (Item(session, placed.Target)[ModObjects.PartMarkerIdsMember] as JArray)?.Select(t => (string)t).ToArray() : null;
+            Assert(ids != null && ids.Length == PadNames.Length && ids.Distinct().Count() == ids.Length && ids.All(id => System.Text.RegularExpressions.Regex.IsMatch(id, "^SP_M[a-z0-9]{6}$")),
+                "Pads of the copy with seed " + seed + " take SP_ and a base-game style code: " + (ids == null ? placed.Error : String.Join(", ", ids)));
+        }
     }
 
     static void EachPadOfTheDuplicateBindsOnPlace() {

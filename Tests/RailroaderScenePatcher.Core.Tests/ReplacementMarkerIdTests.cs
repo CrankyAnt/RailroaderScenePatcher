@@ -42,6 +42,7 @@ static class ReplacementMarkerIdTests {
         AHolderThatTakesItsOwnIdDropsTheDependency();
         AMapLabelCacheMakesAPlacementDependOnTheReplacementId();
         ReviewChecksTheIdAgainstTheWorld();
+        GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode();
         GenerateDrawsLettersAndDigitsFromTheInjectedSource();
         GenerateSkipsEveryIdTheWorldAndTheFileUse();
         GenerateEndsAtARefusalAnotherDrawWouldMeet();
@@ -49,8 +50,11 @@ static class ReplacementMarkerIdTests {
         Console.WriteLine("PASS: a replacement ID repairs a duplicate marker ID and every other holder keeps its registration");
     }
 
+    // Scripts the generator to draw the given IDs in turn; each ID is the generated prefix and code letter, then the drawn characters.
     static Func<int, int> Draws(params string[] ids) {
-        var indices = new Queue<int>(String.Concat(ids).Select(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c)));
+        var fixedPart = ReplacementMarkerIds.GeneratedPrefix + ReplacementMarkerIds.GeneratedCodeLetter;
+        if (ids.Any(id => !id.StartsWith(fixedPart, StringComparison.Ordinal) || id.Length != fixedPart.Length + ReplacementMarkerIds.GeneratedDraws)) throw new Exception("Scripted draw is not a generated ID");
+        var indices = new Queue<int>(String.Concat(ids.Select(id => id.Substring(fixedPart.Length))).Select(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c)));
         return n => {
             if (n != ReplacementMarkerIds.GeneratedCharacters.Length) throw new Exception("Unexpected character set size: " + n);
             if (indices.Count == 0) throw new Exception("Generator drew more IDs than scripted");
@@ -58,11 +62,32 @@ static class ReplacementMarkerIdTests {
         };
     }
 
+    // The base map's own marker IDs are the game's Core.IdGenerator.TrackMarkers style: M and three random lowercase letters or digits.
+    static readonly System.Text.RegularExpressions.Regex GeneratedForm = new System.Text.RegularExpressions.Regex("^SP_M[a-z0-9]{6}$");
+
+    static void GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode() {
+        foreach (var (draws, expected) in new[] {
+            (new[] { 0, 0, 0, 0, 0, 0 }, "SP_Maaaaaa"),
+            (new[] { 25, 26, 35, 0, 1, 34 }, "SP_Mz09ab8"),
+            (new[] { 12, 3, 30, 17, 8, 27 }, "SP_Mmd4ri1"),
+        }) {
+            var queue = new Queue<int>(draws);
+            Assert(ReplacementMarkerIds.Generate(n => n == 36 ? queue.Dequeue() : throw new Exception("Draws from " + n + " characters"), _ => null, out var reason) == expected && reason == null && queue.Count == 0, "Draws give " + expected);
+        }
+        var code = ReplacementMarkerIds.GeneratedCodeLetter.Length + ReplacementMarkerIds.GeneratedDraws;
+        Assert(code >= 4 && code <= 7 && ReplacementMarkerIds.GeneratedCombinations == 2176782336L, "The code has " + code + " characters and allows " + ReplacementMarkerIds.GeneratedCombinations + " combinations");
+        var random = new Random(3);
+        foreach (var draw in Enumerable.Range(0, 500)) {
+            var id = ReplacementMarkerIds.Generate(random.Next, candidate => null, out _);
+            Assert(GeneratedForm.IsMatch(id) && ReplacementMarkerIds.Problem(id) == null, "Random draw gives SP_ and a base-game style code: " + id);
+        }
+    }
+
     static void GenerateDrawsLettersAndDigitsFromTheInjectedSource() {
         var w = new MarkerIdTestWorld(); var yard = Marker(YardPath); var before = w.Registrations(); var text = w.Session.ScenePatchFileText;
         foreach (var seed in Enumerable.Range(1, 200)) {
             var id = w.Session.GenerateMarkerId(yard, new Random(seed).Next, out var reason);
-            Assert(id != null && reason == null && id.Length == ReplacementMarkerIds.GeneratedLength && id.All(c => c < 128 && Char.IsLetterOrDigit(c)), "Seed " + seed + " generates ASCII alphanumerics");
+            Assert(id != null && reason == null && GeneratedForm.IsMatch(id), "Seed " + seed + " generates SP_ and a base-game style code: " + id);
             Assert(ReplacementMarkerIds.Problem(id) == null && w.Session.MarkerIdRefusal(yard, id) == null && w.Session.GenerateMarkerId(yard, new Random(seed).Next, out _) == id, "Generated ID valid and deterministic: " + id);
         }
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == text && !w.MapEditor.IsDirty && !w.MapEditor.CanUndo, "Generate changes nothing");
@@ -70,32 +95,32 @@ static class ReplacementMarkerIdTests {
 
     static void GenerateSkipsEveryIdTheWorldAndTheFileUse() {
         var w = new MarkerIdTestWorld();
-        w.Markers.MapObjects.Add("Mapobject1"); w.Markers.Buckets["Sps"]["Foreignreg"] = ("a", 1, new object());
-        var other = new FakeMarker { Id = "Scenemark1", Segment = "Sa", End = "b", Distance = 30, Position = new double[] { 90, 1, 2 } };
+        w.Markers.MapObjects.Add("SP_Mmapob1"); w.Markers.Buckets["Sps"]["SP_Mforeig"] = ("a", 1, new object());
+        var other = new FakeMarker { Id = "SP_Mscene1", Segment = "Sa", End = "b", Distance = 30, Position = new double[] { 90, 1, 2 } };
         w.Markers.Objects["World/Large Scenery/Signs/Other"] = new List<object> { other }; w.Markers.Load(other); w.Markers.Relative(other);
-        Assert(w.Session.SetMarkerId(Marker(SpeedPath), "Fileuses01", null).Applied, "Speed sign takes replacement ID");
+        Assert(w.Session.SetMarkerId(Marker(SpeedPath), "SP_Mfile01", null).Applied, "Speed sign takes replacement ID");
         w.Speed.Id = "Mg6m";
         var yard = Marker(YardPath);
-        Assert(w.Session.GenerateMarkerId(yard, Draws("Mapobject1", "Foreignreg", "Scenemark1", "Fileuses01", "Freeid0001"), out var reason) == "Freeid0001" && reason == null, "Used draws skipped");
+        Assert(w.Session.GenerateMarkerId(yard, Draws("SP_Mmapob1", "SP_Mforeig", "SP_Mscene1", "SP_Mfile01", "SP_Mfree01"), out var reason) == "SP_Mfree01" && reason == null, "Used draws skipped");
 
-        var underlying = new MarkerIdTestWorld(); underlying.Yard.Id = "Underlyin1";
-        Assert(underlying.Session.GenerateMarkerId(yard, Draws("Underlyin1", "Freeid0002"), out _) == "Freeid0002", "Own underlying ID skipped");
+        var underlying = new MarkerIdTestWorld(); underlying.Yard.Id = "SP_Munder1";
+        Assert(underlying.Session.GenerateMarkerId(yard, Draws("SP_Munder1", "SP_Mfree02"), out _) == "SP_Mfree02", "Own underlying ID skipped");
 
         const string pad = "{\"scene\":\"" + Scene + "\",\"path\":\"World/Roads/Missing Crossing\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}";
         var crossing = new Store { Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"mod-object-crossing\":{\"target\":"
             + pad.Replace("Missing Crossing", "Missing Crossing [mod object author:pack mod-object-crossing]") + ",\"source\":" + pad
-            + ",\"partMarkerIds\":[\"Padsused01\",\"Padsused02\"],\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}" };
+            + ",\"partMarkerIds\":[\"SP_Mpads01\",\"SP_Mpads02\"],\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}}}" };
         var pads = new MarkerIdTestWorld(crossing);
-        Assert(pads.Session.Blocked == null && pads.Session.GenerateMarkerId(yard, Draws("Padsused01", "Padsused02", "Freeid0003"), out reason) == "Freeid0003" && reason == null, "File partMarkerIds skipped");
+        Assert(pads.Session.Blocked == null && pads.Session.GenerateMarkerId(yard, Draws("SP_Mpads01", "SP_Mpads02", "SP_Mfree03"), out reason) == "SP_Mfree03" && reason == null, "File partMarkerIds skipped");
     }
 
     static void GenerateEndsAtARefusalAnotherDrawWouldMeet() {
         var unread = new MarkerIdTestWorld(); unread.Markers.MapObjects = null;
-        Assert(unread.Session.GenerateMarkerId(Marker(YardPath), Draws("Freeid0001"), out var reason) == null && reason == ReplacementMarkerIds.GeneratedMapObjectsUnknown, "Unread map objects stop after one draw");
-        Assert(new MarkerIdTestWorld().Session.GenerateMarkerId(Marker("World/Missing"), Draws("Freeid0001"), out reason) == null && reason != null && !reason.Contains("Freeid0001"), "Missing target stops before using draw");
-        var full = new MarkerIdTestWorld(); full.Markers.MapObjects.Add("Mapobject1");
-        Assert(full.Session.GenerateMarkerId(Marker(YardPath), Draws(Enumerable.Repeat("Mapobject1", ReplacementMarkerIds.GenerationAttempts).ToArray()), out reason) == null && reason == ReplacementMarkerIds.NoUnusedId, "Exhausted attempts fail");
-        Assert(ReplacementMarkerIds.Generate(Draws("Freeid0001"), _ => ReplacementMarkerIds.NotSupported, out reason) == null && reason == ReplacementMarkerIds.NotSupported, "Unsupported target stops");
+        Assert(unread.Session.GenerateMarkerId(Marker(YardPath), Draws("SP_Mfree01"), out var reason) == null && reason == ReplacementMarkerIds.GeneratedMapObjectsUnknown, "Unread map objects stop after one draw");
+        Assert(new MarkerIdTestWorld().Session.GenerateMarkerId(Marker("World/Missing"), Draws("SP_Mfree01"), out reason) == null && reason != null && !reason.Contains("SP_Mfree01"), "Missing target stops before using draw");
+        var full = new MarkerIdTestWorld(); full.Markers.MapObjects.Add("SP_Mmapob1");
+        Assert(full.Session.GenerateMarkerId(Marker(YardPath), Draws(Enumerable.Repeat("SP_Mmapob1", ReplacementMarkerIds.GenerationAttempts).ToArray()), out reason) == null && reason == ReplacementMarkerIds.NoUnusedId, "Exhausted attempts fail");
+        Assert(ReplacementMarkerIds.Generate(Draws("SP_Mfree01"), _ => ReplacementMarkerIds.NotSupported, out reason) == null && reason == ReplacementMarkerIds.NotSupported, "Unsupported target stops");
     }
 
     static void AGeneratedIdRepairsAsATypedIdDoes() {

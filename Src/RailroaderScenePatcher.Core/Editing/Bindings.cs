@@ -307,8 +307,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string CheckNewUse(SceneTargetHandler scene, object source, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
 
-        public const string GeneratedCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        public const int GeneratedLength = 10, GenerationAttempts = 64;
+        // A generated ID is GeneratedPrefix, then a code in the style of the base map's own marker IDs, which the game draws
+        // (Core.IdGenerator.TrackMarkers) as M and random lowercase letters and digits, such as M0gi. The code draws six
+        // characters instead of the game's three, for 36^6 combinations, because every mod's generated IDs share the prefix.
+        public const string GeneratedPrefix = "SP_", GeneratedCodeLetter = "M", GeneratedCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
+        public const int GeneratedDraws = 6, GenerationAttempts = 64;
+        public static long GeneratedCombinations => (long)Math.Pow(GeneratedCharacters.Length, GeneratedDraws);
         public const string NoUnusedId = "Couldn't find an unused ID. Click Generate again, or enter an ID.";
         public const string GeneratedMapObjectsUnknown = "The game hasn't loaded the map objects yet, so the patcher can't check whether they use the generated ID. " + WindowGuidance.TryAfterMapLoaded;
         // Stops immediately on non-ID-specific refusals (unsupported target or unread map objects).
@@ -316,9 +320,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (next == null) throw new ArgumentNullException(nameof(next));
             if (refusal == null) throw new ArgumentNullException(nameof(refusal));
             for (var attempt = 0; attempt < GenerationAttempts; attempt++) {
-                var characters = new char[GeneratedLength];
+                var characters = new char[GeneratedDraws];
                 for (var i = 0; i < characters.Length; i++) characters[i] = GeneratedCharacters[next(GeneratedCharacters.Length)];
-                var id = new string(characters);
+                var id = GeneratedPrefix + GeneratedCodeLetter + new string(characters);
                 var refused = refusal(id);
                 if (refused == null) { reason = null; return id; }
                 if (refused == MapObjectsUnknown(id)) { reason = GeneratedMapObjectsUnknown; return null; }

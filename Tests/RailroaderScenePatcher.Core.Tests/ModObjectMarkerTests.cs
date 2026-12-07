@@ -13,8 +13,8 @@ using RailroaderScenePatcher.Core.Scene;
 static class ModObjectMarkerTests {
     const string Scene = "BushnellWhittier", SignPath = "World/Large Scenery/Alarka Signs/Speed Sign", PostPath = "World/Mile Posts/T-47";
     const string MarkerComponent = "Track.TrackMarker", PostComponent = "Helpers.MilePost";
-    // The ids the test generator draws: ten times the same letter, A first, then B, then C.
-    const string FirstDraw = "AAAAAAAAAA", SecondDraw = "BBBBBBBBBB", ThirdDraw = "CCCCCCCCCC";
+    // The ids the test generator draws: SP_M and six times the same letter, a first, then b, then c.
+    const string FirstDraw = "SP_Maaaaaa", SecondDraw = "SP_Mbbbbbb", ThirdDraw = "SP_Mcccccc";
     static readonly double[] Upright = { 0, 0, 0, 1 };
     static readonly BaseMapFixture Map = new BaseMapFixture();
     static BaseMapObject Fixture(string path, string family) {
@@ -23,7 +23,7 @@ static class ModObjectMarkerTests {
         return found[0];
     }
     // A draw sequence that yields FirstDraw, then SecondDraw, then ThirdDraw.
-    static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedLength) % n; }
+    static Func<int, int> Draws() { var draw = 0; return n => (draw++ / ReplacementMarkerIds.GeneratedDraws) % n; }
 
     // The game's lookup from a map position to a track location: the location given for a position near enough, else none.
     sealed class TrackLookup : FakeTrackPoses {
@@ -134,6 +134,7 @@ static class ModObjectMarkerTests {
     internal static void Run() {
         foreach (var milepost in new[] { false, true }) {
             APlacedMarkerHoldsAMarkerIdOfItsOwn(milepost);
+            APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(milepost);
             APlacedMarkerBindsToTheTrackTheGameFinds(milepost);
             AMarkerWithoutATrackStaysUnboundAndIsAProblem(milepost);
             SetReplacementMarkerIdChangesTheModObjectsId(milepost);
@@ -147,6 +148,15 @@ static class ModObjectMarkerTests {
         Console.WriteLine("PASS: mod object markers");
     }
     static string Kind(bool milepost) => milepost ? "A milepost" : "A Generic track marker";
+
+    static void APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(bool milepost) {
+        foreach (var seed in new[] { 1, 2, 3, 17, 404 }) {
+            var world = new World(milepost); world.LayTrack();
+            var placed = world.Session(out _, out _).PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, new Random(seed).Next);
+            var id = placed.Applied ? world.Copy(placed.Target)?.Id : null;
+            Assert(id != null && System.Text.RegularExpressions.Regex.IsMatch(id, "^SP_M[a-z0-9]{6}$"), Kind(milepost) + " copy with seed " + seed + " takes SP_ and a base-game style code: " + id + placed.Error);
+        }
+    }
 
     static void APlacedMarkerHoldsAMarkerIdOfItsOwn(bool milepost) {
         var world = new World(milepost); world.LayTrack();

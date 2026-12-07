@@ -120,17 +120,17 @@ static class MultipleModTests {
         var (world, first, second, caps) = TwoMarkerWorld();
         var engine = new PatchEngine(caps) { AdditionalMarkerClaimSources = () => new[] {
             LoadedMod.Read(owner, Info("Edited", Patcher), Doc(MarkerId("first", "Mold"))),
-            LoadedMod.Read("b/other", Info("Other", Patcher), Doc(MarkerId("absent", "AAAAAAAAAA"))),
+            LoadedMod.Read("b/other", Info("Other", Patcher), Doc(MarkerId("absent", "SP_Maaaaaa"))),
             LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), DocFor("elsewhere", MarkerId("absent", "Melse")))
         } };
         var editor = new NativeMapEditor(); var session = new PatchEditingSession(engine, editor, new Store(), scenePatchFileKey: owner); editor.Session = session;
         var m1 = new TargetIdentity("s", "first", "Track.TrackMarker", TrackMarkerScene.Structure);
         var m2 = new TargetIdentity("s", "second", "Track.TrackMarker", TrackMarkerScene.Structure);
         var before = session.ScenePatchFileText;
-        Check(session.MarkerIdRefusal(m1, "AAAAAAAAAA")?.Contains("b/other") == true, "Review flags ID declared in another applicable file");
-        Check(!session.SetMarkerId(m1, "AAAAAAAAAA", null).Applied && first.Id == "Mfirst" && before == session.ScenePatchFileText && !editor.CanUndo, "Apply refuses ID declared in another applicable file");
+        Check(session.MarkerIdRefusal(m1, "SP_Maaaaaa")?.Contains("b/other") == true, "Review flags ID declared in another applicable file");
+        Check(!session.SetMarkerId(m1, "SP_Maaaaaa", null).Applied && first.Id == "Mfirst" && before == session.ScenePatchFileText && !editor.CanUndo, "Apply refuses ID declared in another applicable file");
         var draw = 0;
-        Check(session.GenerateMarkerId(m1, _ => draw++ / ReplacementMarkerIds.GeneratedLength, out _) == "BBBBBBBBBB", "Generate skips ID declared in another applicable file");
+        Check(session.GenerateMarkerId(m1, _ => draw++ / ReplacementMarkerIds.GeneratedDraws, out _) == "SP_Mbbbbbb", "Generate skips ID declared in another applicable file");
         Check(session.SetMarkerId(m1, "Melse", null).Applied && first.Id == "Melse", "ID in inapplicable-map file remains available");
         world.UnregisterOwn(first); world.SetMarkerId(first, "Mfirst"); world.Load(first);
         Check(session.MarkerIdRefusal(m2, "Melse") != null && !session.SetMarkerId(m2, "Melse", null).Applied && second.Id == "Msecond", "Unsaved document blocks same ID on another marker");
