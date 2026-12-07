@@ -36,6 +36,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             internal CircuitCoverage Value;
             internal CoveragePreview Preview;
             internal CoverageRoutes Routes;
+            internal IReadOnlyList<string> Warnings = Array.Empty<string>();
             string draft;
             internal void CaptureDraft(string stamp) => draft = stamp;
             internal bool Matches(string stamp) => draft == stamp && (Routes == null || Routes.Current);
@@ -459,15 +460,22 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
 
             ui.Section(builder, "Detection spans");
-            var ranges = preparedCoverage?.Circuit == coverageCircuit && preparedCoverage.Matches(draft.Stamp) && preparedCoverage.Value?.Ranges != null ? preparedCoverage.Value.Ranges
-                : !draft.Changed && !draft.Picking ? draft.Stored : null;
+            ui.PlainLabel(builder, CircuitParts);
+            var prepared = preparedCoverage?.Circuit == coverageCircuit && preparedCoverage.Matches(draft.Stamp) ? preparedCoverage : null;
+            var ranges = prepared?.Value?.Ranges ?? (!draft.Changed && !draft.Picking ? draft.Stored : null);
             if (ranges == null) ui.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
             else for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 var range = ranges[role];
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable(CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
                     range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
             }
+            if (prepared != null && prepared.Preview.Error == null && !prepared.Preview.Unchanged)
+                foreach (var warning in prepared.Warnings) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, "Warning: " + warning));
         }
+
+        // What each detection span does, from GradeCrossingController.UpdateCircuit.
+        internal const string CircuitParts = "The approach spans start the lights and the bell, and then lower the gates, when a train on them is about to reach the crossing. "
+            + "The island span keeps the gates down while any car is on it, moving or standing. Approach A and approach B are interchangeable.";
 
         void DrawNewDetectionId(UIPanelBuilder builder, CrossingCoverage current, string block) {
             ui.IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; DraftChanged(); }, block,
@@ -604,12 +612,23 @@ namespace RailroaderScenePatcher.UI.Panels {
                     ReadForm(current?[circuit]);
                     routes = CoverageRoutes.Read(host.CrossingCoverageScene, host.Selected.Handle, circuit, CommandBand.WorldMark.CandidateSelected);
                 }
-                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Stamp = host.ChangeStamp() };
+                var warnings = preview.Error != null || value?.Ranges == null ? Array.Empty<string>() : Warnings(preview.Ranges ?? value.Ranges);
+                preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Warnings = warnings, Stamp = host.ChangeStamp() };
                 preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
-                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null, retainsOtherCircuits: preview.Lines.Count > 1));
+                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                    retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count));
                 host.Presentation?.RequestRefresh();
             });
+        }
+
+        // Warnings never block Apply, so a failure to read the pads, roads or controller only leaves them out.
+        IReadOnlyList<string> Warnings(IReadOnlyList<SpanRange> ranges) {
+            try { return CircuitRouteWorld.Warnings(draft.Route, ranges, host.Selected?.Handle as GameObject, host.TrackPoses); }
+            catch (Exception e) {
+                PatcherLog.Debug("Preview skipped the circuit warnings: " + PatcherLog.Reason(e, useBaseException: true));
+                return Array.Empty<string>();
+            }
         }
 
         void RefuseDraft(string reason) {

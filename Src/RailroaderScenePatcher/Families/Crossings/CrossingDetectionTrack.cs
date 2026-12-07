@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             graph.FindPoints(Clamped(from), Clamped(to), 10f, "Scene Patcher", new List<Vector3>(), segments);
             return segments.Select(Of).ToArray();
         }
-        static RouteSegment Of(TrackSegment segment) => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id);
+        static RouteSegment Of(TrackSegment segment) => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id, segment.speedLimit);
         public RouteSegment Segment(string id) {
             var found = String.IsNullOrWhiteSpace(id) ? null : graph.GetSegment(id);
             return found == null ? null : Of(found);

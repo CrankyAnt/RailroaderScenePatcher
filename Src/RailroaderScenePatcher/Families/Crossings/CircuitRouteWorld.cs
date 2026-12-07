@@ -9,11 +9,12 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using Track.Crossings;
 using Track;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
-    // Reads what an island span proposal goes by: the crossing pads and roads of the loaded map. The game ties neither to a
+    // Reads what an island span proposal and the circuit warnings go by: the crossing pads and roads of the loaded map. The game ties neither to a
     // circuit, and the controller is only where the bell sounds, so the candidate nearest the controller is taken.
     internal static class CircuitRouteWorld {
         // The route is sampled this often, so a road's center line crosses the route's line close to the true point.
@@ -27,10 +28,19 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var roads = Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z));
             return IslandProposal.Propose(route, null, roads, click);
         }
+        // The warnings Preview gives for the previewed spans of a circuit on its circuit route; the warning time is the controller's own.
+        internal static IReadOnlyList<string> Warnings(CircuitRoute route, IReadOnlyList<SpanRange> ranges, GameObject controller, NativeTrackPoses poses) {
+            if (route == null || ranges == null || controller == null) return Array.Empty<string>();
+            var lights = controller.GetComponent<GradeCrossingController>()?.lightsEtaThreshold;
+            if (poses == null) return CircuitWarnings.Check(route, ranges, null, null, lights);
+            var crossing = SceneCoordinates.ToMap(controller.transform.position);
+            return CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
+                Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights);
+        }
         static IReadOnlyList<T> Read<T>(string what, Func<IReadOnlyList<T>> read) {
             try { return read(); }
             catch (Exception e) {
-                PatcherLog.Debug("The island span proposal skipped the " + what + ": " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug("The circuit editor skipped the " + what + ": " + PatcherLog.Reason(e, useBaseException: true));
                 return Array.Empty<T>();
             }
         }

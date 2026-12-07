@@ -384,7 +384,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal static string ToneOf(string text) {
-            if (text.StartsWith("Preview needs ", StringComparison.Ordinal)) return Amber;
+            if (text.StartsWith("Preview needs ", StringComparison.Ordinal) || text.StartsWith("Preview ready with ", StringComparison.Ordinal)) return Amber;
             foreach (var word in new[] { " refused", " failed", "unavailable", "could not", " stopped", " blocked by" }) if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return Red;
             foreach (var word in new[] { " completed", " complete.", " copied", "requested again", "Terrain updated" }) if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return Green;
             if (text.IndexOf("outstanding", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("Terrain pending", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("the column stops", StringComparison.OrdinalIgnoreCase) >= 0) return Amber;

@@ -149,6 +149,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (from > to) inside.Reverse();
             return inside;
         }
+        // The lowest speed limit that a segment between two route coordinates sets; 0 where none sets one.
+        internal int LowestSpeedLimit(double from, double to) {
+            var inside = new HashSet<string>(Between(from, to, out _), StringComparer.Ordinal);
+            var limits = legs.Where(leg => inside.Contains(leg.Segment.Segment) && leg.Segment.SpeedLimit > 0).Select(leg => leg.Segment.SpeedLimit).ToArray();
+            return limits.Length == 0 ? 0 : limits.Min();
+        }
     }
     public enum IslandBasis { Current, Pad, Road, Click, Entered }
     // An island span in route coordinates.

@@ -39,6 +39,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 Terms = new[] {
                     new[] { "Track bindings", "Set, Detach, or Clear binding without moving the object (crossing pads rebuild along the track)." },
                     new[] { "Crossing coverage", "Pick a circuit route for a circuit or for added detection, click Preview to check it, then click Apply." },
+                    new[] { "Approach & island spans", "Approach spans start the lights, bell, and gates before a train arrives; approach A and B are interchangeable. The island span holds the gates down while a car is on it." },
                     new[] { "Marker IDs & segments", "Set a replacement ID to resolve duplicate marker IDs, or update rail bridge construction segments." } },
                 GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
             [ScenePatcherUi.ChangesTab] = new HelpText { Title = "Changes", Intro = "Review active modifications, remove them, recheck failed edits, or retry terrain output.",

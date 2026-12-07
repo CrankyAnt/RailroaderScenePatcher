@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System.Collections.Generic;
+using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Runtime;
+
+namespace RailroaderScenePatcher.Core.Families.Crossings {
+    // The circuit faults that Preview names as warnings: the game runs such a circuit, so none of them blocks Apply.
+    // The controller holds the gates down only while a car overlaps the island span, and an approach span warns from the
+    // moment its nearest car is within the lights warning time of the crossing (GradeCrossingController.UpdateCircuit).
+    public static class CircuitWarnings {
+        // TrackSegment.DefaultRailroadSpeedLimitMph: the line speed where no track along the approach span sets a limit.
+        public const int DefaultLineSpeed = 45;
+        const double MetresPerSecondPerMph = 0.44704;
+        // Less than this is rounding in the road and pad geometry, not a fault.
+        const double Tolerance = 0.1;
+
+        // Ranges are approach A, the island span and approach B. The crossing pad and the road nearest the crossing controller
+        // count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning time
+        // skip the checks that need them.
+        public static IReadOnlyList<string> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad> pads, IEnumerable<RoadCrossing> roads, double? lightsWarningTime) {
+            var found = new List<string>();
+            if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
+            var island = Stretch(route, ranges[1]);
+            if (island != null) {
+                var missed = new List<string>();
+                var pad = (pads ?? Enumerable.Empty<RoutePad>()).Select(p => new { Pad = p, Along = route.Coordinate(p.At) }).Where(p => p.Along != null).OrderBy(p => p.Pad.Away).FirstOrDefault();
+                if (pad != null && !Covers(island.Value, pad.Along.Value, pad.Pad.Width)) missed.Add("the crossing pad (" + Between(pad.Along.Value, pad.Pad.Width) + ")");
+                var road = (roads ?? Enumerable.Empty<RoadCrossing>()).Where(r => r.Along >= 0 && r.Along <= route.Length).OrderBy(r => r.Away).FirstOrDefault();
+                if (road != null && !Covers(island.Value, road.Along, road.Footprint)) missed.Add("the road (" + Between(road.Along, road.Footprint) + ")");
+                if (missed.Count > 0)
+                    found.Add("The island span (" + Range(island.Value.From, island.Value.To) + " along the circuit route) doesn't cover " + String.Join(" or ", missed)
+                        + ". A car on the uncovered part of the road doesn't hold the gates down, so they can rise while it is there. To cover the road, move or resize the island span.");
+            }
+            if (lightsWarningTime is double time && time > 0) {
+                foreach (var role in new[] { 0, 2 }) {
+                    var approach = Stretch(route, ranges[role]);
+                    if (approach == null) continue;
+                    var length = approach.Value.To - approach.Value.From;
+                    var limit = route.LowestSpeedLimit(approach.Value.From, approach.Value.To);
+                    var speed = limit > 0 ? limit : DefaultLineSpeed;
+                    var needed = speed * MetresPerSecondPerMph * time;
+                    if (length >= needed - Tolerance) continue;
+                    found.Add(CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
+                        + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s at a line speed of " + speed + " mph ("
+                        + (limit > 0 ? "the lowest track speed limit along it" : "no track along it sets a speed limit")
+                        + "). A train at line speed gets the lights, the bell and the gates late. To lengthen it, pick a circuit route that runs further from the crossing on that side.");
+                }
+            }
+            return found;
+        }
+        static (double From, double To)? Stretch(CircuitRoute route, SpanRange range) {
+            var from = route.Coordinate(range.From); var to = route.Coordinate(range.To);
+            if (from == null || to == null) return null;
+            return (Math.Min(from.Value, to.Value), Math.Max(from.Value, to.Value));
+        }
+        static bool Covers((double From, double To) island, double center, double width) =>
+            island.From <= center - width / 2 + Tolerance && island.To >= center + width / 2 - Tolerance;
+        static string Between(double center, double width) => Range(center - width / 2, center + width / 2);
+        static string Range(double from, double to) => ShownNumber.Text(Math.Round(from, 1)) + " to " + Meters(to);
+        static string Meters(double value) => ShownNumber.Text(Math.Round(value, 1)) + " m";
+    }
+}

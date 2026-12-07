@@ -9,12 +9,17 @@ using static CoverageKit;
 
 // Main line N0 -S1- N1 -S2- N2 -S3- N3 -S4- N4, west to east; S1 and S3 run east to west. The siding S6 joins N1 and N2
 // the long way round, the branch S5 leaves the switch at N3, and T1 is a second track that joins nothing.
+// No segment sets a speed limit unless a test gives one.
 sealed class TrackNet : ICircuitTrack {
-    readonly RouteSegment[] segments = {
-        new RouteSegment("S1", 80, "N1", "N0"), new RouteSegment("S2", 100, "N1", "N2"), new RouteSegment("S3", 60, "N3", "N2"),
-        new RouteSegment("S4", 120, "N3", "N4"), new RouteSegment("S5", 90, "N3", "N5"), new RouteSegment("S6", 300, "N1", "N2"),
-        new RouteSegment("T1", 200, "M0", "M1"),
-    };
+    readonly RouteSegment[] segments;
+    public TrackNet(IReadOnlyDictionary<string, int> speedLimits = null) {
+        int Limit(string id) => speedLimits != null && speedLimits.TryGetValue(id, out var limit) ? limit : 0;
+        segments = new[] {
+            new RouteSegment("S1", 80, "N1", "N0", Limit("S1")), new RouteSegment("S2", 100, "N1", "N2", Limit("S2")), new RouteSegment("S3", 60, "N3", "N2", Limit("S3")),
+            new RouteSegment("S4", 120, "N3", "N4", Limit("S4")), new RouteSegment("S5", 90, "N3", "N5", Limit("S5")), new RouteSegment("S6", 300, "N1", "N2", Limit("S6")),
+            new RouteSegment("T1", 200, "M0", "M1", Limit("T1")),
+        };
+    }
     readonly Dictionary<string, string> stems = new Dictionary<string, string> { ["N1"] = "S1", ["N2"] = "S3", ["N3"] = "S3" };
     public RouteSegment Segment(string id) => segments.FirstOrDefault(s => s.Segment == id);
     public string SwitchStem(string node) => stems.TryGetValue(node, out var stem) ? stem : null;
@@ -72,6 +77,8 @@ static class CircuitRouteTests {
         DerivationNamesWhatTheRouteSearchDoesNotFollow();
         ExistingCircuitOpensWithItsRouteAndChangesNothingUntilEdited();
         AddDetectionStartsEmptyAndBuildsFromOnePickedRoute();
+        IslandSpanThatMissesThePadOrTheRoadWarns();
+        ShortApproachSpanWarnsWithItsShortfallAtLineSpeed();
         Console.WriteLine("PASS: a circuit is built from one picked circuit route");
     }
     static TrackLocation At(string segment, double distance, string end = "a") => new TrackLocation(segment, end, distance);
@@ -301,5 +308,58 @@ static class CircuitRouteTests {
         proposed.EndRoute(net, route => IslandProposal.Propose(route, new[] { new RoutePad(At("S2", 50), 7, 2) }, null, null));
         Assert(proposed.Island.Basis == IslandBasis.Pad && proposed.Value(true, net, out problem).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S1 b 10", "S2 a 45 / S2 b 45", "S2 a 55 / S4 b 20" }),
             "With a crossing pad on the route the proposal needs no further click: " + problem);
+    }
+
+    // The circuit of the main line with its island span from 115 to 125 m, in the game's form.
+    static IReadOnlyList<SpanRange> Circuit(TrackNet net, double from = 115, double to = 125) =>
+        CircuitSpans.Derive(WholeLine(net), new IslandSpan(from, to, IslandBasis.Entered), false, null, net, out _).Ranges;
+
+    static void IslandSpanThatMissesThePadOrTheRoadWarns() {
+        var net = new TrackNet();
+        var route = WholeLine(net);
+        // Route coordinate 120 is S2 at 50 m from end A.
+        RoutePad Pad(double along, double width, double away = 10) => new RoutePad(route.At(along), width, away);
+        var cases = new (string Name, RoutePad[] Pads, RoadCrossing[] Roads, double From, double To, string Warning)[] {
+            ("covers the pad and the road", new[] { Pad(120, 7) }, new[] { new RoadCrossing(120, 7.3, 10) }, 115, 125, null),
+            ("no pad and no road on the route", new[] { new RoutePad(At("T1", 50), 7, 1) }, new[] { new RoadCrossing(400, 7, 1) }, 115, 125, null),
+            ("a pad wider than the island span", new[] { Pad(120, 12) }, null, 115, 125, "doesn't cover the crossing pad (114 to 126 m)"),
+            ("beside the road", null, new[] { new RoadCrossing(140, 7, 10) }, 115, 125, "doesn't cover the road (136.5 to 143.5 m)"),
+            ("beside both, as at Andrews", new[] { Pad(110, 7) }, new[] { new RoadCrossing(110, 6.8, 10) }, 115, 125,
+                "The island span (115 to 125 m along the circuit route) doesn't cover the crossing pad (106.5 to 113.5 m) or the road (106.6 to 113.4 m)"),
+            ("the pad nearest the controller counts", new[] { Pad(120, 7, 30), Pad(200, 7, 4) }, null, 115, 125, "the crossing pad (196.5 to 203.5 m)"),
+            ("the road nearest the controller counts", null, new[] { new RoadCrossing(200, 7, 30), new RoadCrossing(120, 7, 4) }, 115, 125, null),
+            ("short of the pad by less than rounding", new[] { Pad(120, 10.1) }, null, 115, 125, null),
+        };
+        foreach (var c in cases) {
+            var warnings = CircuitWarnings.Check(route, Circuit(net, c.From, c.To), c.Pads, c.Roads, null);
+            if (c.Warning == null) { Assert(warnings.Count == 0, c.Name + " gives no warning: " + String.Join(" | ", warnings)); continue; }
+            Assert(warnings.Count == 1 && warnings[0].Contains(c.Warning) && warnings[0].Contains("move or resize the island span"), c.Name + " warns with what to do: " + String.Join(" | ", warnings));
+        }
+    }
+
+    static void ShortApproachSpanWarnsWithItsShortfallAtLineSpeed() {
+        // Approach A runs 115 m from the island span to the start of the route over S1 and S2; approach B runs 205 m over S2, S3 and S4.
+        var cases = new (string Name, Dictionary<string, int> Limits, double? Time, string[] Warnings)[] {
+            ("both long enough at 45 mph", null, 5, new string[0]),
+            ("approach A short at 45 mph where no track sets a limit", null, 6,
+                new[] { "Approach A is 115 m long, 5.7 m shorter than the 120.7 m a train covers in the lights warning time of 6 s at a line speed of 45 mph (no track along it sets a speed limit)" }),
+            ("both short", null, 25, new[] { "Approach A is 115 m long, 387.9 m shorter than the 502.9 m", "Approach B is 205 m long, 297.9 m shorter than the 502.9 m" }),
+            ("the lowest track speed limit along it", new Dictionary<string, int> { ["S1"] = 15, ["S2"] = 30 }, 20,
+                new[] { "Approach A is 115 m long, 19.1 m shorter than the 134.1 m a train covers in the lights warning time of 20 s at a line speed of 15 mph (the lowest track speed limit along it)",
+                    "Approach B is 205 m long, 63.2 m shorter than the 268.2 m a train covers in the lights warning time of 20 s at a line speed of 30 mph" }),
+            ("a limit off the approach span doesn't count", new Dictionary<string, int> { ["S5"] = 5, ["T1"] = 5 }, 6, new[] { "Approach A is 115 m long, 5.7 m shorter than the 120.7 m" }),
+            ("no lights warning time to go by", null, null, new string[0]),
+        };
+        foreach (var c in cases) {
+            var net = new TrackNet(c.Limits);
+            var warnings = CircuitWarnings.Check(WholeLine(net), Circuit(net), null, null, c.Time);
+            Assert(warnings.Count == c.Warnings.Length && warnings.Zip(c.Warnings, (w, expected) => w.Contains(expected) && w.Contains("pick a circuit route that runs further from the crossing")).All(x => x),
+                c.Name + ": " + String.Join(" | ", warnings));
+        }
+        // The map's own circuit keeps its stored spans: approach B starts 1.5 m beyond the island span and is measured as stored.
+        var draft = new CircuitDraft(); draft.Open(CircuitCoverage.Native(new[] { "Pa", "Pi", "Pb" }, Existing), new TrackNet());
+        var stored = CircuitWarnings.Check(draft.Route, draft.Value(false, new TrackNet(), out _).Ranges, null, null, 11);
+        Assert(stored.Count == 2 && stored[0].StartsWith("Approach A is 114.8 m long, 106.5 m shorter") && stored[1].StartsWith("Approach B is 203.5 m long, 17.8 m shorter"),
+            "An existing circuit that falls short warns on its stored spans: " + String.Join(" | ", stored));
     }
 }

@@ -6,10 +6,12 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
-    // One segment of the game's route between two span ends, with the IDs of the nodes at its ends A and B.
+    // One segment of the game's route between two span ends, with the IDs of the nodes at its ends A and B and its own
+    // speed limit in mph (TrackSegment.speedLimit; 0 where the segment sets none).
     public sealed class RouteSegment {
-        public RouteSegment(string segment, double length, string nodeA, string nodeB) { Segment = segment; Length = length; NodeA = nodeA; NodeB = nodeB; }
+        public RouteSegment(string segment, double length, string nodeA, string nodeB, int speedLimit = 0) { Segment = segment; Length = length; NodeA = nodeA; NodeB = nodeB; SpeedLimit = speedLimit; }
         public string Segment { get; }
+        public int SpeedLimit { get; }
         public double Length { get; }
         public string NodeA { get; }
         public string NodeB { get; }

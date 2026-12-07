@@ -18,7 +18,16 @@ Click **Save** in the Map Editor to keep your choice. Native Undo and Redo rever
 
 ## How a crossing detects trains
 
-A crossing controller evaluates one or more circuits. Each circuit has three detection spans: approach A, the island, and approach B. A train in an approach span starts the warning. A train on the island keeps the gates down. The patcher names each circuit by the ID of the map's own island span, such as `Pipr`, which identifies that circuit in the map.
+A crossing controller evaluates one or more circuits. Each circuit detects trains on one track, along its circuit route: the track from the far end of approach A, through the island span, to the far end of approach B. A crossing over two tracks has a circuit for each track. The patcher names each circuit by the ID of the map's own island span, such as `Pipr`, which identifies that circuit in the map.
+
+Each circuit has three detection spans:
+
+| Span | What it does |
+| --- | --- |
+| Approach A and approach B | Each runs from the island span away from the crossing. When the car on it nearest the island span moves toward the crossing and would reach it within the crossing's warning time at its current speed, the crossing turns on its lights and bell, and later lowers its gates. A standing car or a car moving away starts nothing. |
+| Island span | Covers the road with a short margin on each side. While any car is on it, moving or standing, the crossing keeps its lights on, its bell ringing, and its gates down. |
+
+Approach A and approach B are interchangeable: the crossing treats them the same, and nothing depends on which side is A. Each crossing controller stores its own warning times. On the base-game map, the lights and bell start 25 seconds before a train arrives and the gates lower at 20 seconds. An approach span works best when it's at least as long as the distance a train covers in the lights warning time. In the circuit editor, **Preview** warns when an approach span is shorter or the island span misses the road.
 
 Each circuit has one of three coverage settings:
 
@@ -62,6 +71,15 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
    - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
    - A step from one branch of a switch to the other. No train can run that way. Pick the route through the track that leads into the switch.
    - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
+
+   Preview also warns about two faults that the game accepts. A warning doesn't block **Apply**. The warnings appear under **Detection spans**:
+
+   - The island span doesn't cover the crossing pad or the road on the circuit route. Preview names where the pad or the road lies, in meters along the circuit route. A car that stands on the uncovered part of the road doesn't hold the gates down, so they can rise while it's there. Move or resize the island span to cover the road.
+   - An approach span is shorter than the distance that a train covers at line speed in the crossing's lights warning time. Preview names how much shorter it is. A train at line speed then gets the lights, the bell, and the gates late. Pick a circuit route that runs further from the crossing on that side.
+
+   Line speed is the lowest track speed limit along the approach span, or 45 mph where no track sets one. The lights warning time is the crossing controller's own setting; on the base-game map it's 25 seconds, which at 45 mph is about 503 m.
+
+   Some of the map's own circuits already fall short, such as a short approach span at Allen or an island span beside the road at Andrews. Preview shows their warnings, and you can still apply them.
 7. Click **Apply** to use the previewed coverage, or click **Close editor** to return to the crossing summary without applying the change.
 
 If the coverage of a native or edited circuit would stay the same, **Preview** tells you so and **Apply** stays inactive. For a detached circuit, click **Preview** and **Apply** with the map's own spans to save them as selected tracks. The crossing detects trains on those tracks again. To restore the map's own detection, click **Clear circuit**, then click **Apply**.
@@ -87,7 +105,7 @@ Moving a track node in the Map Editor keeps the segment IDs, so a span still ref
 - **An end outside its track segment**: the stored distance of a span end is longer than its segment, for example after the segment got shorter. The game detects no train on the span.
 - **No track route between the span's ends**: the game finds no route from one end of the span to the other. The game logs that the span has no route, gives it length zero, and detects no train on it.
 
-For a circuit that already exists, the patcher checks nothing that the game doesn't check. It doesn't check the length of a route that the game accepts, or whether an approach starts next to its island. A circuit that you build in the editor gets approach spans that start at its island span.
+When you inspect a crossing, the patcher checks nothing for a circuit that already exists that the game doesn't check. It doesn't check the length of a route that the game accepts, or whether an approach starts next to its island. A circuit that you build in the editor gets approach spans that start at its island span. **Preview** in the circuit editor warns about a short approach span and an island span that misses the road.
 
 Each fault is a problem with a plain explanation and its repair route: on the **Connections** tab, click **Edit circuit** and select tracks for the circuit or detach it, or click **Edit detection addition** and select other tracks for the addition or delete it. A span on a segment that no longer exists is reported once, as described above, and not as a fault.
 
@@ -95,7 +113,7 @@ After a track node moves, the game keeps the route it already built for a span u
 
 A crossing controller that the patcher can't edit, such as a crossing object with a missing script, has no repair route. All its circuit findings, a missing span included, appear under **Information** on the **Object** tab with the reason, and not as problems.
 
-The checks read only the current scene: the patcher stores no earlier positions or distances, and inspecting changes nothing. Whether the island still covers the road is not checked; compare it with the world.
+The checks read only the current scene: the patcher stores no earlier positions or distances, and inspecting changes nothing. Inspection doesn't check whether the island still covers the road. Click **Edit circuit** and **Preview** to check it.
 
 ## Write coverage in the scene patch file
 
@@ -139,4 +157,4 @@ These statements are based on the patcher's automated tests and the code of Rail
 - The patcher does not check whether trains occupy the affected spans, and it applies coverage while a train is parked on them. Coverage edits were validated with the affected spans clear of trains; make edits in scene patch editing with those spans clear.
 - A circuit named in the scene patch file must exist on the crossing in the loaded map. A circuit that does not exist, a missing segment, a segment ID that matches more than one segment, and a distance outside its segment are refused before anything changes; other modifications still apply.
 - A crossing whose circuits were changed by something other than this patcher, or whose detection spans from the map are no longer registered, is refused until the world reloads.
-- Detection was demonstrated on one crossing and build in research; the patcher checks span registration and crossing coverage, not warning time.
+- Detection was demonstrated on one crossing and build in research. **Preview** compares each approach span with the distance covered in the lights warning time at line speed. It doesn't measure the timing in play, and a train faster than line speed gets proportionally less warning.

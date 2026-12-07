@@ -8,7 +8,9 @@ To move a circuit from an old route to another track, or to detach a circuit, se
 
 ## What an addition is
 
-A crossing controller evaluates circuits, each with an approach A span, an island span, and an approach B span. A detection addition is another circuit with three spans of its own. The patcher builds it, registers its spans in the track graph, and adds it after the controller's native circuits.
+A crossing controller evaluates circuits, each with an approach A span, an island span, and an approach B span along one track, its circuit route. A detection addition is another circuit with three spans of its own. The patcher builds it, registers its spans in the track graph, and adds it after the controller's native circuits.
+
+The approach spans run from the island span away from the crossing. A car on one that moves toward the crossing turns on the lights and bell, and later lowers the gates, when it would reach the crossing within the crossing's warning time. The island span covers the road; while any car is on it, the gates stay down. Approach A and approach B are interchangeable. See [how a crossing detects trains](correcting-crossing-coverage.md#how-a-crossing-detects-trains).
 
 Define an addition with an ID, tracks, and an area:
 
@@ -49,6 +51,13 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
    - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
    - A step from one branch of a switch to the other. No train can run that way. Pick the route through the track that leads into the switch.
    - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
+
+   Preview also warns about two faults that the game accepts. A warning doesn't block **Apply**. The warnings appear under **Detection spans**:
+
+   - The island span doesn't cover the crossing pad or the road on the circuit route. Preview names where the pad or the road lies, in meters along the circuit route. A car that stands on the uncovered part of the road doesn't hold the gates down, so they can rise while it's there. Move or resize the island span to cover the road.
+   - An approach span is shorter than the distance that a train covers at line speed in the crossing's lights warning time. Preview names how much shorter it is. A train at line speed then gets the lights, the bell, and the gates late. Pick a circuit route that runs further from the crossing on that side.
+
+   Line speed is the lowest track speed limit along the approach span, or 45 mph where no track sets one. The lights warning time is the crossing controller's own setting; on the base-game map it's 25 seconds, which at 45 mph is about 503 m.
 7. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
 
 To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor opens with the addition's current circuit route and island span, and **Apply** stays inactive until you pick another route or move or resize the island span. Make the change, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
@@ -109,4 +118,4 @@ These statements are based on the patcher's automated tests and the code of Rail
 - The patcher does not check whether trains occupy the affected spans. Make edits in scene patch editing with those spans clear.
 - In the native map editor, the three spans come from one circuit route, so they meet at the island span. The patcher does not check this for spans that you write in `Data/scene-patches.json` by hand. There it checks that each span resolves, registers, and covers track.
 - A crossing whose circuits were changed by something other than this patcher is refused until the world reloads.
-- Research demonstrated added detection in both directions on one crossing and build. The patcher does not check warning time.
+- Research demonstrated added detection in both directions on one crossing and build. **Preview** compares each approach span with the distance covered in the lights warning time at line speed. It doesn't measure the timing in play.
