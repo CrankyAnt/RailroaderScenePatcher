@@ -133,7 +133,7 @@ During a world choice, every candidate of that type in view has a `+` marker eve
 
 Green also marks the current binding, every segment covered by the crossing, and the track the object follows. The current binding appears while the **Connections** tab is open, whether it comes from the map or a scene patch. A confirmed target temporarily hides the current track marking as described above.
 
-Replacements, snaps, and track-following placement use the same candidate markings and choice lists. **Confirm** makes the candidate a confirmed target and marks it green. It doesn't inspect the candidate as **Select in world** does.
+Replacements, snaps, and following placement use the same candidate markings and choice lists. **Confirm** makes the candidate a confirmed target and marks it green. It doesn't inspect the candidate as **Select in world** does.
 
 Use **Focus** in the footer to check the location. You can navigate outside the panel and inspect other inventory entries while the choice stays open for its original source object.
 

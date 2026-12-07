@@ -202,7 +202,7 @@ static class CrossingSetupTests {
 
     static void RefusalsLeaveSceneAndFileUnchanged() {
         var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
-        var following = $"\"follow\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}},\"placement\":{{\"mode\":\"trackFollowing\",\"track\":{{\"segment\":\"Sold\",\"end\":\"a\",\"distance\":10}},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]}},\"dependsOn\":[]}}";
+        var following = $"\"follow\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}},{FollowingPlacementJson(TrackLocationAnchor("Sold"), "[2,0,0]")},\"dependsOn\":[]}}";
         foreach (var (item, code) in new[] { (following, RefusalCode.Fixed), (Move("off", null, active: false), RefusalCode.CrossingNoActivity) }) {
             var outcome = ApplyOne(f, item);
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == code && f.World.Mutations == 0 && f.Together(Home) && f.Controller.Active, "Unsupported edit refused with code " + code);

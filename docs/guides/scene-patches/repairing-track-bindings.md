@@ -66,9 +66,9 @@ While the marker ID is shared, the patcher refuses these edits of every holder, 
 
 - an activity change, such as **Enable** or **Disable**,
 - a binding change: a new location or a detach,
-- track following.
+- following placement.
 
-A Generic marker can take a replacement ID. To change the activity, binding, or track following of a holder that keeps the shared ID, give every other holder its replacement ID first. Scene patch editing records these prerequisites in `dependsOn`. Once a Generic marker has its own ID, the shared ID no longer blocks these edits of that marker, and the other holders keep their registrations. For the steps and replacement ID rules, see [repair a duplicate marker ID](repairing-duplicate-marker-ids.md). A crossing pad cannot take a replacement ID, so its edits stay refused while another holder keeps the shared ID.
+A Generic marker can take a replacement ID. To change the activity, binding, or following placement of a holder that keeps the shared ID, give every other holder its replacement ID first. Scene patch editing records these prerequisites in `dependsOn`. Once a Generic marker has its own ID, the shared ID no longer blocks these edits of that marker, and the other holders keep their registrations. For the steps and replacement ID rules, see [repair a duplicate marker ID](repairing-duplicate-marker-ids.md). A crossing pad cannot take a replacement ID, so its edits stay refused while another holder keeps the shared ID.
 
 An active generic track marker that can take a replacement ID shows a detected problem on the **Object** tab: `Duplicate marker ID <id> is shared with <N> other scene markers. Give one of them a replacement ID to repair it.` A crossing pad, a milepost, a starter placement marker, or a generic marker that the patcher does not support shows the explanation without a problem. An inactive holder shows the dependency lines only, without a problem.
 

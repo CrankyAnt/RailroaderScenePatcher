@@ -27,10 +27,11 @@ static class FollowingPlacementTests {
     // Rotation of 90 degrees about the vertical axis: the track's forward axis turns from +z to +x and its +x offset to -z.
     static readonly double[] Quarter = { 0, S, 0, S };
     static bool Near(double[] a, params double[] b) => a.Length == b.Length && a.Select((v, i) => Math.Abs(v - b[i]) < 1e-6).All(x => x);
-    static string Follow(string id, string track, string offset = "[2,0,0]", string rotation = "[0,0,0,1]", string path = "p", string extra = "") =>
-        "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"trackFollowing\",\"track\":" + track +
-        ",\"offset\":" + offset + ",\"rotation\":" + rotation + "}" + extra + ",\"dependsOn\":[]}";
-    const string SegmentTrack = "{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}", NodeTrack = "{\"node\":\"N1\"}";
+    static string Item(string id, string placement, string path = "p", string extra = "") =>
+        "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + placement + extra + ",\"dependsOn\":[]}";
+    static string Follow(string id, string anchor, string offset = "[2,0,0]", string rotation = "[0,0,0,1]", string path = "p", string extra = "") =>
+        Item(id, FollowingPlacementJson(anchor, offset, rotation), path, extra);
+    static readonly string SegmentTrack = TrackLocationAnchor("S1"), NodeTrack = TrackNodeAnchor("N1");
     static (TrackScene scene, Box box) Setup() {
         var scene = new TrackScene(); var box = new Box { Position = new[] { 5.0, 6, 7 }, Rotation = new[] { 0.0, 0, 0, 1 } };
         scene.Objects["p"] = new List<object> { box };
@@ -49,13 +50,15 @@ static class FollowingPlacementTests {
         PlacementEditsKeepFollowingUntilStopped();
         ReconciliationFailureRestoresAndGuards();
         SaveAndReloadReproduceFollowingOnce();
-        Console.WriteLine("PASS: track-following placement");
+        AnchorFaultsAreInvalidOrUnsupported();
+        UnknownAnchorTypeSurvivesSaveAndRefusesEdits();
+        Console.WriteLine("PASS: following placement");
     }
     static void SegmentLocationPlacesRelativeToTrackFrame() {
         var (scene, box) = Setup();
         var result = new PatchEngine(scene).Apply(Doc(Follow("follow", SegmentTrack)));
         Assert(result.Error == null && result.Outcomes["follow"].Applied
-            && Near(box.Position, 100, 1, -2) && Near(box.Rotation, Quarter), "track-following placement applies and turns with track");
+            && Near(box.Position, 100, 1, -2) && Near(box.Rotation, Quarter), "following placement applies and turns with track");
     }
     static void EndpointAnchorAndRepeatDoNotAccumulate() {
         var (scene, box) = Setup();
@@ -75,23 +78,15 @@ static class FollowingPlacementTests {
                 && Near(box.Position, 5, 6, 7) && result.Outcomes["independent"].Applied && Near(other.Position, 100, 1, -2) && scene.MutationCalls == 1,
                 "unresolved anchor refused without mutating and isolates independent work");
         }
-        foreach (var bad in new[] {
-            Follow("bad", "{\"segment\":\"S1\",\"end\":\"c\",\"distance\":1}"), Follow("bad", "{\"node\":\"N1\",\"segment\":\"S1\"}"), Follow("bad", "{}"),
-            Follow("bad", SegmentTrack, "[1,2]"), Follow("bad", SegmentTrack, rotation: "[0,0,0,0]"), Follow("bad", SegmentTrack, extra: "").Replace("\"offset\"", "\"position\"")
-        }) {
-            var (scene, _) = Setup();
-            var result = new PatchEngine(scene).Apply(Doc(bad));
-            Assert(!result.Outcomes["bad"].Applied && result.Outcomes["bad"].Failure == FailureKind.Refused && scene.MutationCalls == 0 && scene.PoseQueries == 0, "malformed track-following refused before query or mutation");
-        }
         var plain = new Scene(); plain.Objects["p"] = new List<object> { new Box { Position = new[] { 5.0, 6, 7 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
         var refused = new PatchEngine(plain).Apply(Doc(Follow("follow", SegmentTrack)));
-        Assert(!refused.Outcomes["follow"].Applied && refused.Outcomes["follow"].Failure == FailureKind.Refused && plain.MutationCalls == 0, "scene without track poses refuses track-following");
+        Assert(!refused.Outcomes["follow"].Applied && refused.Outcomes["follow"].Failure == FailureKind.Refused && plain.MutationCalls == 0, "scene without track poses refuses following");
     }
     static void CapabilitiesReportTrackPoses() {
         var (tracks, box) = Setup();
         var capabilities = new SceneCapabilities(() => new[] { "map" }) { Tracks = tracks };
         capabilities.Add(tracks);
-        Assert(new PatchEngine(capabilities).Apply(Doc(Follow("follow", SegmentTrack))).Outcomes["follow"].Applied && Near(box.Position, 100, 1, -2), "composed scene evaluates track-following");
+        Assert(new PatchEngine(capabilities).Apply(Doc(Follow("follow", SegmentTrack))).Outcomes["follow"].Applied && Near(box.Position, 100, 1, -2), "composed scene evaluates following");
         var without = new SceneCapabilities(() => new[] { "map" }); without.Add(tracks);
         Assert(!new PatchEngine(without).Apply(Doc(Follow("follow", SegmentTrack))).Outcomes["follow"].Applied, "composed scene without track source refuses");
     }
@@ -131,8 +126,9 @@ static class FollowingPlacementTests {
         var (scene, box, session, mapEditor, _) = Session();
         Assert(session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied && Near(box.Position, 5, 6, 7) && Near(box.Rotation, 0, 0, 0, 1), "Follow keeps current placement");
         var placement = Only(session)["placement"];
-        Assert((string)placement["mode"] == "trackFollowing" && (string)placement["track"]["segment"] == "S1" && (string)placement["track"]["end"] == "a" && (double)placement["track"]["distance"] == 10
-            && Near(Numbers(placement["offset"]), -7, 5, -95), "file records track and track-frame offset");
+        Assert(String.Join(",", ((Newtonsoft.Json.Linq.JObject)placement).Properties().Select(p => p.Name)) == "mode,anchor,offset,rotation" && (string)placement["mode"] == "following"
+            && String.Join(",", ((Newtonsoft.Json.Linq.JObject)placement["anchor"]).Properties().Select(p => p.Name + "=" + p.Value)) == "type=track,segment=S1,end=a,distance=10"
+            && Near(Numbers(placement["offset"]), -7, 5, -95), "file records the track location anchor and track-frame offset");
         Assert(mapEditor.UndoGroups.Count == 1 && session.MinimumPatcherVersion == "0.5.0" && session.HasFollowingPlacement && session.FollowingOf(P)?.Anchor.ToString() == "S1|a|10", "Follow records 1 group and version 0.5.0");
         var text = session.ScenePatchFileText; var mutations = scene.MutationCalls;
         Assert(session.ReconcileFollowingAndPads().Count == 0 && scene.MutationCalls == mutations, "unchanged track mutates nothing");
@@ -164,16 +160,17 @@ static class FollowingPlacementTests {
         session.Follow(P, FollowAnchor.Endpoint("N1"));
         Assert(session.Edit(P, new Placement(new[] { 310.0, 2, 60 }, new[] { 0.0, 0, 0, 1 }), null).Applied && Near(box.Position, 210, 2, 60), "placement edit moves following object");
         var placement = Only(session)["placement"];
-        Assert((string)placement["mode"] == "trackFollowing" && (string)placement["track"]["node"] == "N1" && Near(Numbers(placement["offset"]), 10, 0, 10), "placement edit keeps following with updated offset");
+        Assert((string)placement["mode"] == "following" && String.Join(",", ((Newtonsoft.Json.Linq.JObject)placement["anchor"]).Properties().Select(p => p.Name + "=" + p.Value)) == "type=track,node=N1"
+            && Near(Numbers(placement["offset"]), 10, 0, 10), "placement edit keeps following the track node with updated offset");
         scene.Poses["node:N1"] = new TrackPose(new[] { 320.0, 2, 50 }, new[] { 0.0, 0, 0, 1 });
         session.ReconcileFollowingAndPads();
         Assert(Near(box.Position, 230, 2, 60), "edited offset follows endpoint");
-        Assert(session.Edit(P, null, false).Applied && (string)Only(session)["placement"]["mode"] == "trackFollowing" && !box.Active, "activity edit keeps following");
+        Assert(session.Edit(P, null, false).Applied && (string)Only(session)["placement"]["mode"] == "following" && !box.Active, "activity edit keeps following");
         Assert(session.StopFollowing(P).Applied && Near(box.Position, 230, 2, 60) && (string)Only(session)["placement"]["mode"] == "fixed" && Only(session)["active"] != null, "StopFollowing converts to fixed keeping activity");
         scene.Poses["node:N1"] = new TrackPose(new[] { 400.0, 2, 50 }, new[] { 0.0, 0, 0, 1 });
         Assert(session.ReconcileFollowingAndPads().Count == 0 && Near(box.Position, 230, 2, 60) && !session.StopFollowing(P).Applied, "fixed placement no longer follows or stops again");
         mapEditor.Undo();
-        Assert(Near(box.Position, 310, 2, 60) && (string)Only(session)["placement"]["mode"] == "trackFollowing", "Undo of Stop resumes following at current pose");
+        Assert(Near(box.Position, 310, 2, 60) && (string)Only(session)["placement"]["mode"] == "following", "Undo of Stop resumes following at current pose");
     }
     static void ReconciliationFailureRestoresAndGuards() {
         var (scene, box, session, _, _) = Session();
@@ -199,7 +196,7 @@ static class FollowingPlacementTests {
     static void SaveAndReloadReproduceFollowingOnce() {
         var (_, _, session, mapEditor, store) = Session();
         session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10)));
-        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && store.Patch.Contains("trackFollowing"), "Save writes following and 0.5.0 dependency");
+        Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && store.Patch.Contains("\"mode\": \"following\""), "Save writes following and 0.5.0 dependency");
         var (fresh, freshBox) = Setup();
         fresh.Poses["S1|a|10"] = new TrackPose(new[] { 250.0, 1, 0 }, Quarter);
         var engine = new PatchEngine(fresh);
@@ -210,5 +207,85 @@ static class FollowingPlacementTests {
         Assert(reopened.session.Blocked == null && reopened.session.StopFollowing(P).Applied, "saved file reopens for editing");
         var unloaded = Session(store.Patch.Replace("\"path\": \"p\"", "\"path\": \"absent\""));
         Assert(unloaded.session.MinimumPatcherVersion == "0.5.0", "unloaded target still needs 0.5.0");
+    }
+    const string Independent = "\"independent\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+    // An anchor type this version does not know is unsupported (map-editor-only, kept for a later version); every other anchor fault is invalid.
+    static void AnchorFaultsAreInvalidOrUnsupported() {
+        string Placement(string members) => "\"placement\":{\"mode\":\"following\"," + members + ",\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}";
+        string Anchor(string anchor) => Placement("\"anchor\":" + anchor);
+        var rows = new (string name, string placement, bool unsupported)[] {
+            ("missing anchor", "\"placement\":{\"mode\":\"following\",\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}", false),
+            ("anchor is a string", Anchor("\"S1\""), false),
+            ("anchor is an array", Anchor("[]"), false),
+            ("anchor is null", Anchor("null"), false),
+            ("type missing", Anchor("{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}"), false),
+            ("type is a number", Anchor("{\"type\":1,\"node\":\"N1\"}"), false),
+            ("type is blank", Anchor("{\"type\":\" \",\"node\":\"N1\"}"), false),
+            ("type is null", Anchor("{\"type\":null,\"node\":\"N1\"}"), false),
+            ("track with type alone", Anchor("{\"type\":\"track\"}"), false),
+            ("segment blank", Anchor("{\"type\":\"track\",\"segment\":\"\",\"end\":\"a\",\"distance\":10}"), false),
+            ("segment is a number", Anchor("{\"type\":\"track\",\"segment\":1,\"end\":\"a\",\"distance\":10}"), false),
+            ("end outside a and b", Anchor("{\"type\":\"track\",\"segment\":\"S1\",\"end\":\"c\",\"distance\":10}"), false),
+            ("end missing", Anchor("{\"type\":\"track\",\"segment\":\"S1\",\"distance\":10}"), false),
+            ("distance is a string", Anchor("{\"type\":\"track\",\"segment\":\"S1\",\"end\":\"a\",\"distance\":\"10\"}"), false),
+            ("distance negative", Anchor("{\"type\":\"track\",\"segment\":\"S1\",\"end\":\"a\",\"distance\":-1}"), false),
+            ("node blank", Anchor("{\"type\":\"track\",\"node\":\" \"}"), false),
+            ("node is a number", Anchor("{\"type\":\"track\",\"node\":7}"), false),
+            ("node mixed with segment", Anchor("{\"type\":\"track\",\"node\":\"N1\",\"segment\":\"S1\"}"), false),
+            ("node mixed with location", Anchor("{\"type\":\"track\",\"node\":\"N1\",\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}"), false),
+            ("node with an extra field", Anchor("{\"type\":\"track\",\"node\":\"N1\",\"note\":\"x\"}"), false),
+            ("location with an extra field", Anchor("{\"type\":\"track\",\"segment\":\"S1\",\"end\":\"a\",\"distance\":10,\"note\":\"x\"}"), false),
+            ("location with detach", Anchor("{\"type\":\"track\",\"detach\":true}"), false),
+            ("offset too short", "\"placement\":{\"mode\":\"following\",\"anchor\":" + SegmentTrack + ",\"offset\":[1,2],\"rotation\":[0,0,0,1]}", false),
+            ("zero rotation", "\"placement\":{\"mode\":\"following\",\"anchor\":" + SegmentTrack + ",\"offset\":[0,0,0],\"rotation\":[0,0,0,0]}", false),
+            ("unknown anchor type", Anchor("{\"type\":\"prop\",\"id\":\"Station\"}"), true),
+            ("anchor type differs in case", Anchor("{\"type\":\"Track\",\"node\":\"N1\"}"), true),
+            ("unknown anchor type with track fields", Anchor("{\"type\":\"road\",\"segment\":\"S1\",\"end\":\"c\"}"), true),
+            ("unknown placement member", Placement("\"anchor\":" + SegmentTrack + ",\"position\":[0,0,0]"), true),
+            ("other unknown mode", "\"placement\":{\"mode\":\"orbit\",\"anchor\":" + SegmentTrack + ",\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}", true),
+        };
+        foreach (var (name, placement, unsupported) in rows) {
+            var (scene, box) = Setup();
+            var other = new Box { Position = new[] { 9.0, 9, 9 }, Rotation = new[] { 0.0, 0, 0, 1 } }; scene.Objects["q"] = new List<object> { other };
+            var result = new PatchEngine(scene).Apply(Doc(Item("bad", placement), Independent));
+            var bad = result.Outcomes["bad"];
+            Assert(!bad.Applied && bad.Failure == FailureKind.Refused && bad.Cause == FailureCause.InvalidDefinition && bad.MapEditorOnly == unsupported, name + ": refused as " + (unsupported ? "unsupported" : "invalid"));
+            Assert(Near(box.Position, 5, 6, 7) && scene.PoseQueries == 0 && result.Outcomes["independent"].Applied && Near(other.Position, -99, 2, 3) && scene.MutationCalls == 1,
+                name + ": refused before any change while the other modification applies");
+        }
+    }
+    // Damage rule: a later version's anchor type stays in the file, literals and all, when another modification is edited and saved.
+    static void UnknownAnchorTypeSurvivesSaveAndRefusesEdits() {
+        const string future = "\"future\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"placement\":{\"mode\":\"following\",\"anchor\":{\"type\":\"prop\",\"prop\":\"Bryson depot\",\"height\":1.50,\"turn\":[0.0,1e0]},\"offset\":[1.0,2.50,3],\"rotation\":[0,0,0,1.000]},\"dependsOn\":[]}";
+        var patch = Doc(future, Independent);
+        var (scene, box) = Setup();
+        var other = new Box { Position = new[] { 9.0, 9, 9 }, Rotation = new[] { 0.0, 0, 0, 1 } }; scene.Objects["q"] = new List<object> { other };
+        var store = new Store { Patch = patch, Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
+        var mapEditor = new NativeMapEditor(); var engine = new PatchEngine(scene);
+        var applied = engine.Apply(patch, "author/pack");
+        Assert(!applied.Outcomes["future"].Applied && applied.Outcomes["future"].MapEditorOnly && applied.Outcomes["independent"].Applied && Near(box.Position, 5, 6, 7), "unknown anchor type left as map-editor-only while the other modification applies");
+        var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
+        var mutations = scene.MutationCalls;
+        Assert(session.Blocked == null && session.ReconcileFollowingAndPads().Count == 0 && scene.MutationCalls == mutations && scene.PoseQueries == 0 && Near(box.Position, 5, 6, 7), "reconciliation skips the unknown anchor type");
+        Assert(session.MinimumPatcherVersion == "0.5.0", "unknown anchor type still needs 0.5.0");
+        var q = new TargetIdentity("s", "q", "c");
+        Assert(session.Edit(q, new Placement(new[] { 4.0, 5, 6 }, new[] { 0.0, 0, 0, 1 }), null).Applied && mapEditor.Save() == null, "the other modification is edited and saved");
+        var written = store.Patch;
+        var saved = Newtonsoft.Json.Linq.JObject.Parse(written)["modifications"]["future"];
+        var original = Newtonsoft.Json.Linq.JObject.Parse(patch)["modifications"]["future"];
+        Assert(Newtonsoft.Json.Linq.JToken.DeepEquals(saved, original) && written.Contains("1.50") && written.Contains("2.50") && written.Contains("1.000") && written.Contains("1e0") && written.Contains("0.0,"),
+            "unknown anchor type keeps its content and numeric literals across Save");
+        Assert(String.Join(",", ((Newtonsoft.Json.Linq.JObject)saved["placement"]["anchor"]).Properties().Select(p => p.Name)) == "type,height,prop,turn", "unknown anchor members follow type in ordinal order");
+        Assert(store.Info.Contains("crankyant/scene-patcher >=0.9.0") && !store.Info.Contains(">=0.5.0"), "Save keeps a higher patcher minimum");
+        var refusals = new (string name, Func<Outcome> edit)[] {
+            ("activity", () => session.Edit(P, null, false)),
+            ("placement", () => session.Edit(P, new Placement(new[] { 1.0, 1, 1 }, new[] { 0.0, 0, 0, 1 }), null)),
+            ("follow", () => session.Follow(P, FollowAnchor.Endpoint("N1"))),
+            ("stop following", () => session.StopFollowing(P)),
+        };
+        foreach (var (name, edit) in refusals) {
+            var outcome = edit();
+            Assert(!outcome.Applied && Near(box.Position, 5, 6, 7) && Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"]["future"], original), name + " edit of the unknown anchor type refused without change");
+        }
     }
 }

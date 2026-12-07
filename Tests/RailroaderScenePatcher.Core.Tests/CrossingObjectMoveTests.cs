@@ -316,7 +316,7 @@ static class CrossingObjectMoveTests {
 
     static void RefusalsAndAFailureLeaveTheCrossingAsItWas() {
         var f = new Fixture(); f.Remember();
-        var follow = $"\"follow\":{{\"target\":{{\"scene\":\"{Scene}\",\"path\":\"{AlarkaPath}\",\"component\":\"UnityEngine.Transform\",\"structure\":\"crossing-object-v1\"}},\"placement\":{{\"mode\":\"trackFollowing\",\"track\":{{\"segment\":\"Nnew\",\"end\":\"a\",\"distance\":5}},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}},\"dependsOn\":[]}}";
+        var follow = $"\"follow\":{{\"target\":{{\"scene\":\"{Scene}\",\"path\":\"{AlarkaPath}\",\"component\":\"UnityEngine.Transform\",\"structure\":\"crossing-object-v1\"}},{FollowingPlacementJson(TrackLocationAnchor("Nnew", distance: 5))},\"dependsOn\":[]}}";
         foreach (var item in new[] { MoveCrossing("off", Home, null, AlarkaPath, null, ",\"active\":false"), follow }) {
             var outcome = ApplyOne(f, item);
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.Tree.Mutations == 0 && f.Alarka.Active, "Unsupported setting refused without mutation");

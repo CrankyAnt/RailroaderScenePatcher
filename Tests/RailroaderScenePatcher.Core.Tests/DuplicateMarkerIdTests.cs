@@ -168,7 +168,7 @@ static class DuplicateMarkerIdTests {
             Item("enable-yard", MarkerIdTestWorld.YardPath, "\"active\":true"),
             Item("rebind-yard", MarkerIdTestWorld.YardPath, "\"relationships\":{\"trackMarker\":{\"segment\":\"pi3pzp\",\"end\":\"a\",\"distance\":3}}"),
             Item("disable-whistle", MarkerIdTestWorld.WhistlePaths[0], "\"active\":false"),
-            Item("follow-whistle", MarkerIdTestWorld.WhistlePaths[1], "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"node\":\"N1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}"),
+            Item("follow-whistle", MarkerIdTestWorld.WhistlePaths[1], FollowingPlacementJson(TrackNodeAnchor("N1"))),
             Item("same-activity", MarkerIdTestWorld.WhistlePaths[2], "\"active\":true"),
             Item("move-speed", MarkerIdTestWorld.SpeedPath, MarkerIdTestWorld.Fix(1030)),
             Item("rebind-unrelated", MarkerIdTestWorld.UnrelatedPath, "\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"b\",\"distance\":9}}")));
@@ -199,7 +199,7 @@ static class DuplicateMarkerIdTests {
         var inactive = MarkerIdTestWorld.PadWorld(padActive: false);
         var enable = inactive.Session.Edit(id, null, true);
         Assert(!enable.Applied && enable.Error.Contains("Mpad") && enable.Error.Contains(MarkerIdTestWorld.OtherPadPath) && !inactive.Pad.Active, "Inactive pad refuses enable");
-        var follow = new PatchEngine(inactive.Capabilities).Apply(Doc(MarkerIdTestWorld.PadItem("follow-pad", MarkerIdTestWorld.PadPath, "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"node\":\"N1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}")));
+        var follow = new PatchEngine(inactive.Capabilities).Apply(Doc(MarkerIdTestWorld.PadItem("follow-pad", MarkerIdTestWorld.PadPath, FollowingPlacementJson(TrackNodeAnchor("N1")))));
         Assert(!follow.Outcomes["follow-pad"].Applied && follow.Outcomes["follow-pad"].Cause == FailureCause.InvalidDefinition && follow.Outcomes["follow-pad"].Error.Contains("Mpad") && inactive.World.Mutations == 0 && !inactive.Editor.CanUndo, "Pad refuses track following");
     }
 

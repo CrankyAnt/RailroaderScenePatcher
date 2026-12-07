@@ -149,6 +149,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         // Canonical Shape orders known members first and unknown keys ordinally at every depth.
         sealed class Shape {
             internal string[] Known = new string[0];
+            // Overrides Known for objects whose member order depends on their own content.
+            internal Func<JObject, string[]> KnownOf;
             internal Func<string, Shape> Member = name => Unknown;
             internal bool SortedStrings;
             internal Shape ArrayItem;
@@ -168,9 +170,14 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 Known = ScenePatchSchema.Coverage,
                 Member = name => name == "circuits" || name == "additions" ? Entries : Unknown
             };
+            // A track anchor orders its known members after type; any other type orders all members after type ordinally.
+            static readonly Shape Anchor = new Shape {
+                KnownOf = anchor => anchor["type"]?.Type == JTokenType.String && (string)anchor["type"] == PatchEngine.TrackAnchorType
+                    ? ScenePatchSchema.FollowAnchor : new[] { "type" }
+            };
             static readonly Shape Placement = new Shape {
                 Known = ScenePatchSchema.Placement,
-                Member = name => name == "track" ? Location : Unknown
+                Member = name => name == "anchor" ? Anchor : Unknown
             };
             static readonly Shape SegmentIds = new Shape { SortedStrings = true };
             static readonly Shape ConstructionSegments = new Shape {
@@ -213,8 +220,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (token is JObject obj) {
                 writer.WriteStartObject();
                 IEnumerable<JProperty> properties = obj.Properties();
-                if (shape != null) properties = shape.Known.Select(obj.Property).Where(p => p != null)
-                    .Concat(obj.Properties().Where(p => !shape.Known.Contains(p.Name, StringComparer.Ordinal)).OrderBy(p => p.Name, StringComparer.Ordinal));
+                if (shape != null) {
+                    var known = shape.KnownOf?.Invoke(obj) ?? shape.Known;
+                    properties = known.Select(obj.Property).Where(p => p != null)
+                        .Concat(obj.Properties().Where(p => !known.Contains(p.Name, StringComparer.Ordinal)).OrderBy(p => p.Name, StringComparer.Ordinal));
+                }
                 foreach (var property in properties) { writer.WritePropertyName(property.Name); Write(writer, property.Value, shape?.Member(property.Name)); }
                 writer.WriteEndObject();
             } else if (token is JArray array) {

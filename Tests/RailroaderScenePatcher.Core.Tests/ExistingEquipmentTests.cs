@@ -230,7 +230,7 @@ static class ExistingEquipmentTests {
     static void FollowingPlacementIsRefused() {
         var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
         string Follow(string id, string path, string component, string structure) =>
-            $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{path}\",\"component\":\"{component}\",\"structure\":\"{structure}\"}},\"placement\":{{\"mode\":\"trackFollowing\",\"track\":{{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]}},\"dependsOn\":[]}}";
+            $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{path}\",\"component\":\"{component}\",\"structure\":\"{structure}\"}},{FollowingPlacementJson(TrackLocationAnchor("S1"), "[2,0,0]")},\"dependsOn\":[]}}";
         var result = f.Engine.Apply(Doc(Follow("mast", Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure), Follow("bell", BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure)));
         foreach (var id in new[] { "mast", "bell" }) Assert(!result.Outcomes[id].Applied && result.Outcomes[id].Failure == FailureKind.Refused && result.Outcomes[id].RefusalCode == RefusalCode.Fixed, "Track-following refused for " + id);
         Assert(f.World.Mutations == 0 && Near(f.MapOf(f.Mast1).Position, new[] { 1094.0, 10, 24 }) && Near(f.MapOf(f.Bell).Position, new[] { 1100.0, 10, 20 }), "Nothing moved");

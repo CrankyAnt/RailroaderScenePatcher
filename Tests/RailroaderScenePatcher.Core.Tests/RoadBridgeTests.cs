@@ -63,7 +63,7 @@ static class RoadBridgeTests {
             "Only road bridges refuse track following");
         var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, Upright));
         string Follow(string id, string path, string structure) =>
-            SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, extra: "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}");
+            SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, extra: FollowingPlacementJson(TrackLocationAnchor("S1")));
         var result = new PatchEngine(scene).Apply(Doc(Follow("follow-bridge", GovBridge, SceneObjects.Structure), Follow("follow-deck", GovBridge + "/Deck", ChildObjects.Structure)));
         Assert(result.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused) && f.World.Mutations == 0 && f.RegisteredOnceAt(Authored, 90) && f.Terrain.Rebuilds == 0,
             "Track-following placement of a road bridge and its part is refused before mutation");

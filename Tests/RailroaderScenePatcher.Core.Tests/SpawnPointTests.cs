@@ -79,7 +79,7 @@ static class SpawnPointTests {
         world.Objects["World/POIs/Dillsboro"] = new List<object> { new FakeSpawn() };
         var dependent = Spawn("a-dependent", path: "World/POIs/Bryson").Replace("\"dependsOn\":[]", "\"dependsOn\":[\"move-alarka\"]");
         var following = SceneMod("following", "level4", "World/POIs/Dillsboro", SpawnPoints.Component, SpawnPoints.Structure,
-            extra: "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}");
+            extra: FollowingPlacementJson(TrackLocationAnchor("S1")));
         var engine = new PatchEngine(scene);
         var early = engine.BeforeNewGameStart(Doc(Spawn("move-alarka"), dependent, following), "");
         Assert(early.Outcomes["move-alarka"].Applied && !early.Outcomes.ContainsKey("a-dependent") && !early.Outcomes.ContainsKey("following")

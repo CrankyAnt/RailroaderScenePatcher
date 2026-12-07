@@ -30,6 +30,12 @@ static class PatchJson {
         "\"placement\":{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + Vec(rotation ?? new[] { 0.0, 0, 0, 1 }) + "}";
     public static string FixedPlacement(double[] position, string rotationJson) =>
         "{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + rotationJson + "}";
+    // Following placement JSON: a placement member holding a follow anchor, offset and rotation.
+    public static string TrackLocationAnchor(string segment, string end = "a", double distance = 10) =>
+        "{\"type\":\"track\",\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(CultureInfo.InvariantCulture) + "}";
+    public static string TrackNodeAnchor(string node) => "{\"type\":\"track\",\"node\":\"" + node + "\"}";
+    public static string FollowingPlacementJson(string anchor, string offset = "[0,0,0]", string rotation = "[0,0,0,1]") =>
+        "\"placement\":{\"mode\":\"following\",\"anchor\":" + anchor + ",\"offset\":" + offset + ",\"rotation\":" + rotation + "}";
     public static string SceneMod(string id, string scene, string path, string component, string structure,
         double[] position = null, double[] rotation = null, bool? active = null, string extra = "", string deps = "[]") {
         var parts = new List<string> {

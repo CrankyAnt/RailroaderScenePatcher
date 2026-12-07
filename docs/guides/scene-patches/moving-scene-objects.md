@@ -193,7 +193,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road is native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. If you write a track-following placement for one of these bridges in the scene patch file, the patcher refuses it before changing anything. Move the road before moving the bridge onto it.
+The road is native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. If you write a following placement for one of these bridges in the scene patch file, the patcher refuses it before changing anything. Move the road before moving the bridge onto it.
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.

@@ -303,7 +303,7 @@ static class ReplacementMarkerIdTests {
     }
 
     static void ReplacementIdAppliesBeforeFollowingPlacement() {
-        const string follow = "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"node\":\"N1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}";
+        var follow = FollowingPlacementJson(TrackNodeAnchor("N1"));
         Assert(!new MarkerIdTestWorld().Engine.Apply(Doc(Item("yard", YardPath, follow))).Outcomes["yard"].Applied, "Track following alone stays refused");
         var w = new MarkerIdTestWorld(); var speed = w.Own(w.Speed);
         var outcome = w.Engine.Apply(Doc(Item("yard", YardPath, "\"markerId\":\"Mg6m-yard\"," + follow))).Outcomes["yard"];

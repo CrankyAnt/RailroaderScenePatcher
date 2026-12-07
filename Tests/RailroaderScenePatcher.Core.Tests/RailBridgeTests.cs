@@ -287,7 +287,7 @@ static class RailBridgeTests {
             var moved = session.ReconcileFollowingAndPads().Single().Value;
             var expected = new[] { initial[0] + 25, initial[1], initial[2] };
             Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeAuthored), target.Path + " moves with track");
-            Assert(editor.Save() == null && store.Patch.Contains("trackFollowing"), target.Path + " saves following placement");
+            Assert(editor.Save() == null && store.Patch.Contains("\"mode\": \"following\""), target.Path + " saves following placement");
             var fresh = new Bridges(); fresh.Scene.Tracks = tracks;
             var reloaded = fresh.Engine.Apply(store.Patch).Outcomes.Values.Single();
             Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeAuthored), target.Path + " reloads at saved offset");

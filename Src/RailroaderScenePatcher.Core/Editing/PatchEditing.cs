@@ -570,7 +570,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         TrackPose TrackPose(FollowAnchor anchor) {
             var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
-            if (tracks == null) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
+            if (tracks == null) throw new InvalidOperationException("Following placement is unavailable in this scene");
             return tracks.TrackPose(anchor);
         }
         internal static JObject FixedJson(Placement placement) => FixedJson(placement.Position, placement.Rotation, placement.SeparatePart);
@@ -582,8 +582,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         static JObject PlacementJson(FollowingPlacement following) {
             PatchEngine.CheckPlacement(following.Offset, following.Rotation);
             var anchor = following.Anchor;
-            var track = anchor.Node != null ? new JObject { ["node"] = anchor.Node } : LocationJson(anchor.Location);
-            return new JObject { ["mode"] = PatchEngine.FollowingPlacementMode, ["track"] = track,
+            var json = new JObject { ["type"] = PatchEngine.TrackAnchorType };
+            if (anchor.Node != null) json["node"] = anchor.Node;
+            else { json["segment"] = anchor.Location.Segment; json["end"] = anchor.Location.End; json["distance"] = anchor.Location.Distance; }
+            return new JObject { ["mode"] = PatchEngine.FollowingPlacementMode, ["anchor"] = json,
                 ["offset"] = new JArray(following.Offset.Cast<object>().ToArray()), ["rotation"] = new JArray(following.Rotation.Cast<object>().ToArray()) };
         }
         // Caches resolved targets between reconciliations (4/sec) when liveness is supported, refreshing every 40 runs; mutations always resolve fresh.

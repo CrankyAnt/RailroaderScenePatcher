@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         FollowAnchor(TrackLocation location, string node) { Location = location; Node = node; }
         public static FollowAnchor At(TrackLocation location) => new FollowAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
         public static FollowAnchor Endpoint(string node) {
-            if (String.IsNullOrWhiteSpace(node)) throw new ArgumentException("An endpoint anchor needs a node ID", nameof(node));
+            if (String.IsNullOrWhiteSpace(node)) throw new ArgumentException("A track node needs a node ID", nameof(node));
             return new FollowAnchor(null, node);
         }
         public TrackLocation Location { get; }
@@ -36,14 +36,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Placement Evaluate(TrackPose track) {
             if (track?.Position == null || track.Rotation == null || track.Position.Length != 3 || track.Rotation.Length != 4
                 || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v)) || QuaternionMath.Length(track.Rotation) == 0)
-                throw new InvalidOperationException("Track anchor " + Anchor + " has no finite native pose");
+                throw new InvalidOperationException("Followed track " + Anchor + " has no finite native pose");
             var frame = QuaternionMath.Normalize(track.Rotation);
             var turned = QuaternionMath.Rotate(frame, Offset);
             var position = new[] { track.Position[0] + turned[0], track.Position[1] + turned[1], track.Position[2] + turned[2] };
             return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(frame, Rotation))) { Following = this };
         }
         public static FollowingPlacement Relative(FollowAnchor anchor, TrackPose track, double[] position, double[] rotation) {
-            if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
+            if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Followed track " + anchor + " has no finite native pose");
             var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
             var offset = QuaternionMath.Rotate(inverse, new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] });
             return new FollowingPlacement(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));

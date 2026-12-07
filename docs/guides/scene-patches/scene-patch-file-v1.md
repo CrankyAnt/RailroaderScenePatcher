@@ -56,7 +56,7 @@ The ID of a modification is its key in `modifications`. A modification has no `i
 | `markerId` | string | Optional. Sets a replacement ID for a supported scene marker or a marker ID for a mod object that's a scene marker. Requires patcher 0.5.0 or later. See Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
 | `partTrackLocations` | array | Optional. Only a crossing copy can have this field. It lists the pads' starting track locations in the same order as `partMarkerIds`. |
-| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`. If the part can join or leave a group, it can also contain `separatePart`. A track-following placement contains `mode`, `track`, `offset`, and `rotation`. See Placement below. |
+| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`. If the part can join or leave a group, it can also contain `separatePart`. A following placement contains `mode`, `anchor`, `offset`, and `rotation`. See Placement below. |
 | `active` | boolean | Optional. `false` disables the object, `true` enables it. Generic activity requires patcher 0.2.0 or later; track-marker activity requires 0.5.0 or later. |
 | `relationships` | object | Optional. Explicit relationship settings; see Relationships below. Requires patcher 0.5.0 or later. |
 | `starterPlacement` | object | Optional. Sets a starter placement marker's track location, whether its starting cars are a wreck, or both. See Starter placement below. Requires patcher 0.5.0 or later. |
@@ -98,7 +98,7 @@ A modification sets the desired state of one object. Include at least one of `ma
 
 The [scene object inventory](inspect-scene-objects.md) supplies observed identifiers and placement without changing this format. An inspection-only entry does not enable a new v1 operation. The engine rechecks the resolved object and map context immediately before changing anything. A missing, ambiguous, or replaced target fails rather than redirecting the operation. Editing integrations can bind a complete scene patch file edit to its inspected observations through an in-memory token; that token is not serialized or distributed.
 
-[World selection](select-world-targets.md) confirms scene-object identities for the existing `target` fields. Segment and node choices record their native IDs and loaded map context in the editing session. Version 1 stores fixed and track-following placement, activity, track-marker relationships, and crossing coverage. A pending choice or confirmed track or node identity stays in the editing session. Applying an edit and using the native map editor's Save writes the mod values.
+[World selection](select-world-targets.md) confirms scene-object identities for the existing `target` fields. Segment and node choices record their native IDs and loaded map context in the editing session. Version 1 stores fixed and following placement, activity, track-marker relationships, and crossing coverage. A pending choice or confirmed track or node identity stays in the editing session. Applying an edit and using the native map editor's Save writes the mod values.
 
 ### Mod objects
 
@@ -135,7 +135,7 @@ The mod object's controller starts without a circuit. Trains can trigger the cro
 
 The mod object's `placement` is where the patcher builds the crossing. A later change of that placement moves the grade-crossing setup as a whole, as described under [Crossing](#crossing). The game stores the crossing's light, gate, and bell state under a global ID in the save and across multiplayer peers. The mod object gets its own ID from the source's ID and the mod object's mark. The two crossings keep separate states.
 
-A mod object made from a crossing object without signals copies that crossing as one object. The crossing object contains its crossbucks and crossing pads. It has no controller. Its `source` and `target` use component `UnityEngine.Transform` and structure `crossing-object-v1`. The structure is required because that component also names every group. If crossings share a path, as the three under `World/Roads Bryson/Old River Rd` do, add `padMarkerId` to `source` to identify the crossing by its pad's marker ID. The mod object copies the crossbucks and pads, but not the whistle signs. `partMarkerIds` assigns a marker ID to each copied pad. To modify a copied crossbuck or pad, target its path below the mod object's path. A `relationships` member makes the modification fail with `You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.` The `placement` moves the whole crossing. `active` and a track-following placement are refused; see [Crossing without signals](#crossing-without-signals).
+A mod object made from a crossing object without signals copies that crossing as one object. The crossing object contains its crossbucks and crossing pads. It has no controller. Its `source` and `target` use component `UnityEngine.Transform` and structure `crossing-object-v1`. The structure is required because that component also names every group. If crossings share a path, as the three under `World/Roads Bryson/Old River Rd` do, add `padMarkerId` to `source` to identify the crossing by its pad's marker ID. The mod object copies the crossbucks and pads, but not the whistle signs. `partMarkerIds` assigns a marker ID to each copied pad. To modify a copied crossbuck or pad, target its path below the mod object's path. A `relationships` member makes the modification fail with `You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.` The `placement` moves the whole crossing. `active` and a following placement are refused; see [Crossing without signals](#crossing-without-signals).
 
 When you place a crossing copy, the game looks for track near each copied pad. Scene Patcher writes the results to `partTrackLocations`, with one object containing `segment`, `end`, and `distance` for each entry in `partMarkerIds`. If the file omits `partTrackLocations`, the copied pads start without bindings. You can bind them with separate modifications. To change a copied pad's binding in the editor, rebind that pad.
 
@@ -200,9 +200,9 @@ The value must follow these rules, which the engine checks before it changes any
 - The ID must be free when the modification applies. The patcher checks the world at that point. It refuses the modification if another scene marker uses the ID, a graph registration uses it for an object that isn't a scene marker, or a map object in the map context uses it. The refusal names the object using the ID. Until the game loads the map object manager, the patcher refuses every value and asks you to try again after the map has loaded. If two or more applicable loaded scene patch files declare the same new ID, the patcher refuses all those declarations before any takes effect. The Player log names the ID and the mods in a single warning. The files' other modifications still apply.
 - The same value in two modifications of one scene patch file fails both of them with `is used by more than one modification`. The value names one marker in the file.
 
-The replacement ID applies before the marker's `relationships.trackMarker`, its track-following placement, and its `active` value, in the same modification. One modification can therefore give the marker an ID and then enable, rebind, or track-follow it. Without the ID, the duplicate marker ID refuses those settings for every holder. Fixed `placement` is not affected by the duplicate marker ID.
+The replacement ID applies before the marker's `relationships.trackMarker`, its following placement, and its `active` value, in the same modification. One modification can therefore give the marker an ID and then enable, rebind, or make it follow a track. Without the ID, the duplicate marker ID refuses those settings for every holder. Fixed `placement` is not affected by the duplicate marker ID.
 
-If other holders take replacement IDs in the same file, a modification for the holder that keeps the shared ID needs `dependsOn` when it sets activity, `relationships.trackMarker`, or track-following placement. It must name the keys of the other holders' replacement-ID modifications so the patcher applies those IDs first. Without these dependencies, the change can run while the ID is still shared and be refused because of the duplicate ID. The editor writes these keys for you. Include them yourself in a hand-written file. While a dependent modification remains, you can't remove a modification it names in `dependsOn` or clear that modification's replacement ID. For example, when `repair-yard-limit` gives the yard limit its replacement ID, the modification of the speed sign that keeps `Mg6m` reads:
+If other holders take replacement IDs in the same file, a modification for the holder that keeps the shared ID needs `dependsOn` when it sets activity, `relationships.trackMarker`, or following placement. It must name the keys of the other holders' replacement-ID modifications so the patcher applies those IDs first. Without these dependencies, the change can run while the ID is still shared and be refused because of the duplicate ID. The editor writes these keys for you. Include them yourself in a hand-written file. While a dependent modification remains, you can't remove a modification it names in `dependsOn` or clear that modification's replacement ID. For example, when `repair-yard-limit` gives the yard limit its replacement ID, the modification of the speed sign that keeps `Mg6m` reads:
 
 ```json
 "keep-speed-sign-on-track": {
@@ -227,22 +227,45 @@ The member requires patcher 0.5.0 or later; see [dependency minimum](#dependency
 
 `mode` selects the placement mode. Any value other than the modes below makes the modification unsupported. The engine preserves the modification without executing it. Each target type defines what the optional `structure` means, as described under Current native targets.
 
-Placement and logical binding are separate. Placing an object never changes its track relationships, and changing a relationship never moves the object. A track-following placement keeps its track reference inside `placement`, never in `relationships`. Changing either reference leaves the other unchanged.
+Placement and logical binding are separate. Placing an object never changes its track relationships, and changing a relationship never moves the object. A following placement keeps its follow anchor inside `placement`, never in `relationships`. Changing either reference leaves the other unchanged.
 
 A fixed placement uses `mode` `fixed`. Set `position` to three finite JSON numbers and `rotation` to four finite JSON numbers that represent a nonzero quaternion. Use map coordinates unless the part belongs to a group. For a group member, record the part's placement as if the group were at its map placement. For a crossbuck, use its crossing object as the reference. The location sign and bridge adapters require a unit quaternion and convert between the game's map and world coordinates.
 
 If a part can join or leave a group, its fixed placement also accepts `separatePart`. Use `true` to keep the part separate, with position and rotation in map coordinates. Use `false` to make it a group member, with values relative to the group. If you omit the field, Scene Patcher uses the membership from the map's placements. When you place the part, Scene Patcher records the resulting membership. On reload, it uses that result regardless of the scene patch file or load order. Removing the placement restores the map's membership and the part's unedited placement.
 
-A track-following placement accepts only these members:
+A following placement makes the object move with its follow anchor: the track location or track node it's defined relative to. It accepts only these members:
 
 | Field | Type | Requirement |
 | --- | --- | --- |
-| `mode` | string | `trackFollowing`. |
-| `track` | object | Required. A segment location with exactly `segment`, `end`, and `distance`, with the same rules as a `trackMarker` reference, or an endpoint with exactly `node`, a non-empty track-node ID. |
-| `offset` | array | Required. Three finite numbers in meters, in the track's frame. |
-| `rotation` | array | Required. Four finite numbers, a nonzero quaternion applied after the track's rotation. |
+| `mode` | string | `following`. |
+| `anchor` | object | Required. The follow anchor. Its `type` names what the object follows; the other members depend on the type. |
+| `offset` | array | Required. Three finite numbers in meters, in the follow anchor's frame. |
+| `rotation` | array | Required. Four finite numbers, a nonzero quaternion applied after the follow anchor's rotation. |
 
-When it applies the modification, the engine reads the track's native position and rotation in map coordinates. For a segment location, it reads them from the track graph at `distance` meters from the named end. The frame's forward axis (+z) points along the segment away from that end. For `end` `a`, it points toward end `b`; for `end` `b`, it points toward end `a`. For an endpoint, the frame uses the node's native position and rotation.
+Format version 1 knows one anchor type, `track`. A track anchor has one of two shapes:
+
+- A track location: exactly `type`, `segment`, `end`, and `distance`. `segment`, `end`, and `distance` follow the same rules as a `trackMarker` reference.
+- A track node: exactly `type` and `node`, a non-empty track-node ID.
+
+```json
+"placement": {
+  "mode": "following",
+  "anchor": { "type": "track", "segment": "<segment ID>", "end": "a", "distance": 12.5 },
+  "offset": [0, 0, 2],
+  "rotation": [0, 0, 0, 1]
+}
+```
+
+A track node anchor reads `{ "type": "track", "node": "<node ID>" }`.
+
+The engine checks the placement before changing anything. A faulty follow anchor fails only its own modification; the file's other modifications still apply.
+
+- An `anchor` with a `type` that this patcher version doesn't know, such as one that a later version adds, makes the modification unsupported. `type` is case-sensitive, so `Track` is also unknown. The engine preserves the modification without executing it, and the native map editor keeps it unchanged across Save but refuses to edit it.
+- A missing `anchor`, an `anchor` that isn't an object, and a missing `type` or one that isn't a non-empty string are invalid.
+- In a track anchor, a malformed `segment`, `end`, `distance`, or `node` is invalid. So is a track anchor that mixes `node` with `segment`, `end`, or `distance`, or holds any member outside its shape.
+- As in every placement, an unknown `mode` or an unknown member of `placement` makes the modification unsupported.
+
+When it applies a modification with a track anchor, the engine reads the track's native position and rotation in map coordinates. For a segment location, it reads them from the track graph at `distance` meters from the named end. The frame's forward axis (+z) points along the segment away from that end. For `end` `a`, it points toward end `b`; for `end` `b`, it points toward end `a`. For a track node, the frame uses the node's native position and rotation.
 
 The object's position is the track position plus `offset` rotated by the track rotation. Its rotation is the track rotation followed by `rotation`. Applying the same scene patch file again produces the same placement. Offsets don't accumulate.
 
@@ -327,7 +350,7 @@ Use `relationships.crossingBell` to choose the sound for the target grade crossi
 ```
 
 The target is the crossing controller. On the controller's **Connections** tab, **Bell sound** offers **None**, **Default**, and the available Bell definitions. If the selected definition is missing at runtime, the modification fails and reports the identifier. See [choose a crossing bell sound](correcting-crossing-coverage.md#choose-the-crossing-bell-sound).
-[Explicit snapping](snapping-to-track.md) writes a fixed placement. The editor computes a point on the explicitly selected segment's cubic curve or uses the selected node's position, preserving rotation, activity, and logical binding. The graph selection and geometry checks belong to editing preflight and are not serialized. Runtime application and reload use the resulting absolute placement without querying a snap target. Snapping adds no dependency minimum; later track movement does not change the saved placement. Track-following placement is the separate mode above.
+[Explicit snapping](snapping-to-track.md) writes a fixed placement. The editor computes a point on the explicitly selected segment's cubic curve or uses the selected node's position, preserving rotation, activity, and logical binding. The graph selection and geometry checks belong to editing preflight and are not serialized. Runtime application and reload use the resulting absolute placement without querying a snap target. Snapping adds no dependency minimum; later track movement does not change the saved placement. Following placement is the separate mode above.
 
 ## Starter placement
 
@@ -466,7 +489,7 @@ A candidate without one of those components isn't listed at all. A collider buil
 
 Groups with a station click spot, spawn point, or map icon anywhere in their hierarchy are inspection only. The same applies to a group with a construction controller (`Game.Mow.TrackConstructionScenery`) unless it's a rail bridge construction. You can't move a group with a spawn point as a whole. Edit its spawn points individually in the [Spawn point](#spawn-point) family.
 
-An eligible group with track markers can move as a whole. Each marker keeps its track binding. Markers with a track-following placement stay at their track points, and the other markers move with the group. You can't set `active` for the group. See [Groups with track markers](moving-scene-objects.md#groups-with-track-markers).
+An eligible group with track markers can move as a whole. Each marker keeps its track binding. Markers with a following placement stay at their track points, and the other markers move with the group. You can't set `active` for the group. See [Groups with track markers](moving-scene-objects.md#groups-with-track-markers).
 
 Rail bridges outside Ela belong to this family. They appear under Bridge / Rail bridges as `World/Large Scenery/Bryson/Bridge 1`, `World/Large Scenery/Almond Bridge`, and `World/Large Scenery/Plate Girder Bridge`. The Plate Girder Bridge has five panels and two end sections as parts. A modification moves only the bridge. The track it carries is native map data and keeps its own trestle or steel flags.
 
@@ -474,9 +497,9 @@ Progression controllers switch the station groups `Cochran flagstopstation`, `Al
 
 Bryson Bridge 1 and the Almond Bridge are rail bridge constructions. Each has a construction controller (`Game.Mow.TrackConstructionScenery`) that lists its construction segments by ID. The controller switches the bridge's parts on or off based on the construction state of those track segments. `"active": false` keeps a group or part off even when the controller would switch it on. If you omit `"active": false` or set `"active": true`, the controller switches the object.
 
-A rail bridge or any of its parts can use fixed or [track-following placement](#placement). The placement anchor and the construction segments are separate references. The patcher reads construction segment IDs without resolving them, so a segment missing from the track graph doesn't cause a patcher failure. In Railroader 0.6.3, the parts of Bryson Bridge 1 stayed visible after a construction segment was removed, and the game reported an error on world load. See [Construction segments](#construction-segments).
+A rail bridge or any of its parts can use fixed or [following placement](#placement). The follow anchor and the construction segments are separate references. The patcher reads construction segment IDs without resolving them, so a segment missing from the track graph doesn't cause a patcher failure. In Railroader 0.6.3, the parts of Bryson Bridge 1 stayed visible after a construction segment was removed, and the game reported an error on world load. See [Construction segments](#construction-segments).
 
-Road bridges are groups of this family under Bridge / Road bridges. This includes every group whose name contains `Road Bridge` below `World/Large Scenery` or below the `World/Roads` objects that contain only other groups. `World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m` is one example. It shares its parent object with a grade-crossing setup. The road they carry is native map data; a modification moves only the bridge. A road bridge's `placement` must use `"mode": "fixed"`: a track-following placement of a road bridge or of one of its parts fails before changing anything, with `Road bridges use fixed placement. They don't support track-following placement.` Each road bridge has a renderer culler and a scene ground mask on the bridge itself. See [scene ground masks](#scene-ground-masks).
+Road bridges are groups of this family under Bridge / Road bridges. This includes every group whose name contains `Road Bridge` below `World/Large Scenery` or below the `World/Roads` objects that contain only other groups. `World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m` is one example. It shares its parent object with a grade-crossing setup. The road they carry is native map data; a modification moves only the bridge. A road bridge's `placement` must use `"mode": "fixed"`: a following placement of a road bridge or of one of its parts fails before changing anything, with `Road bridges use fixed placement. They don't support track-following placement.` Each road bridge has a renderer culler and a scene ground mask on the bridge itself. See [scene ground masks](#scene-ground-masks).
 
 Each crossbuck of an unprotected crossing is a group of this family under Grade crossing, wherever its crossing stands below `World`. The crossbuck itself is the group, such as `World/Roads Andrews/Crossing Unprotected - Robbinsville/Sign-Crossing0 (1)`. Its model and LOD levels aren't parts. A crossbuck accepts a fixed `placement` and `active`. The crossing pad and whistle signs beside it keep their own families and do not move with it.
 
@@ -523,7 +546,7 @@ A path that names no part or more than one fails before changing anything. A mod
 
 A recorded fixed placement is relative to the group. The values match the part's map coordinates when the group is at its map placement. Inside a mod object, the values are relative to the mod object at the origin with no rotation. Everything below the part moves with it. The group and other parts keep their placement and activity.
 
-A part with its own fixed placement moves with its group or with a part above it. If that object moves later, the part keeps its placement relative to it, regardless of scene patch file, key order, or load order. The patcher applies the group's placement first, then the parts' placements. A rail bridge part with a track-following placement takes its position and rotation from its track anchor and stored offset and rotation.
+A part with its own fixed placement moves with its group or with a part above it. If that object moves later, the part keeps its placement relative to it, regardless of scene patch file, key order, or load order. The patcher applies the group's placement first, then the parts' placements. A rail bridge part with a following placement takes its position and rotation from its follow anchor and stored offset and rotation.
 
 A part without a placement modification keeps its place relative to the object directly above it, whether the group or another part. Removing a part's modification in **Scene Patcher** returns it to its unmodified placement relative to that object at the object's current position.
 
@@ -585,7 +608,7 @@ The patcher recognizes every scene object with a `Character.SpawnPoint` componen
 
 The patcher moves the spawn point's transform and sets its activity. A spawn point has no renderer, collider, or culler. In Railroader 0.6.3, a new East Whittier company game started at its moved spawn point when the map had no native spawns. The `/tp` command used the moved Alarka point. Rescue and the precedence between native spawns and a company start setup remain unverified.
 
-The patcher applies eligible spawn point modifications before the new game reads the start point. Modifications with `dependsOn` entries or a `trackFollowing` placement wait for the normal world load. After a change, the patcher verifies placement and activity. If verification fails, it restores the captured state.
+The patcher applies eligible spawn point modifications before the new game reads the start point. Modifications with `dependsOn` entries or a following placement wait for the normal world load. After a change, the patcher verifies placement and activity. If verification fails, it restores the captured state.
 
 Native spawns in the `spawns` section of `Map.json` are native map data. The native map editor edits them in its **Spawns** category, and the patcher does not list or change them. See [move player spawn points](moving-spawn-points.md) for editing instructions.
 
@@ -610,7 +633,7 @@ A bell matches `existing-crossing-bell-v1` when it is the bell player created by
 
 A modification may set `placement`, `active`, or both. Each is a separate operation. The modification accepts no `trackMarker`, `coverage`, `equipment`, or `starter` relationship. Changing placement or activity preserves the equipment's logical binding to its crossing controller, which continues to drive the same mast or bell.
 
-`placement` uses fixed placement. Its values are recorded relative to the crossing controller: while the controller stands at its map placement, they equal the mast's or bell's map coordinates. The mast's light and gate move and rotate together. The crossing controller, other masts, and bell keep their physical placement. A whole move of the setup carries a mast or bell with its own placement along with the controller, and it keeps its placement relative to the controller. Without a placement modification, the mast or bell keeps the scene's placement relative to its parent. Removing the modification in **Scene Patcher** returns it there. A modification whose `placement.mode` is `trackFollowing` fails before changing anything and reports that track-following placement is unsupported. A bell's sound has no direction, so its rotation has no effect. The editor shows the rotation but does not let you set it.
+`placement` uses fixed placement. Its values are recorded relative to the crossing controller: while the controller stands at its map placement, they equal the mast's or bell's map coordinates. The mast's light and gate move and rotate together. The crossing controller, other masts, and bell keep their physical placement. A whole move of the setup carries a mast or bell with its own placement along with the controller, and it keeps its placement relative to the controller. Without a placement modification, the mast or bell keeps the scene's placement relative to its parent. Removing the modification in **Scene Patcher** returns it there. A modification whose `placement.mode` is `following` fails before changing anything and reports that masts and bells use fixed placement. A bell's sound has no direction, so its rotation has no effect. The editor shows the rotation but does not let you set it.
 
 `active` sets the activity of the mast's light object or the bell itself. The patcher applies `"active": false` on every load, and the equipment stays disabled as the game's culler hides and shows the crossing. Without that value, the equipment follows the game as before. The bell player discards its sound when disabled. When the bell is enabled again, the patcher configures the player with the crossing's loaded bell sound.
 
@@ -650,13 +673,13 @@ After a change, the patcher also verifies the subscription count and the observe
 
 #### Markers with a duplicate marker ID
 
-Removing one marker's named location removes every track location registered under its marker ID, on every segment. This removes the named location of every scene marker that uses that ID. If the target uses a duplicate marker ID, any modification that would change its activity, change its `trackMarker` binding, or set a `trackFollowing` placement fails before changing anything.
+Removing one marker's named location removes every track location registered under its marker ID, on every segment. This removes the named location of every scene marker that uses that ID. If the target uses a duplicate marker ID, any modification that would change its activity, change its `trackMarker` binding, or set a following placement fails before changing anything.
 
 The holders are the loaded scene markers with the target's marker ID and every scene marker owning a registration under it, whether loaded or not. This rule applies to Generic markers and crossing pads. The failure is an invalid supplied definition. Its diagnosis names the duplicate marker ID and every holder, including each holder's activity.
 
 The file's other modifications still apply, including a fixed `placement` of the same marker. The exception is a marker with a map label below it that caches a different track group from the one at its location. Correcting that cache would require registering the marker again. A value equal to the marker's current value changes nothing and still applies, such as `"active": false` on an inactive marker or the location the marker already has.
 
-The duplicate marker ID doesn't cause a refusal if the same modification sets the target's `markerId` to a different, unused ID. The patcher applies the replacement ID first. The target's activity, binding, and track-following settings then apply under its own ID, and the other holders keep their registrations. A holder that keeps the shared ID needs `dependsOn` for its own activity, binding, or track-following settings. See [replacement ID](#replacement-id).
+The duplicate marker ID doesn't cause a refusal if the same modification sets the target's `markerId` to a different, unused ID. The patcher applies the replacement ID first. The target's activity, binding, and following placement then apply under its own ID, and the other holders keep their registrations. A holder that keeps the shared ID needs `dependsOn` for its own activity, binding, or following placement. See [replacement ID](#replacement-id).
 
 Setting `markerId` to the marker's current ID doesn't lift the refusal. The patcher doesn't count another holder's registration as the target's own, so that registration doesn't fail the pre-change registration check.
 
@@ -692,7 +715,7 @@ The capability is incompatible with a game build whose milepost does more than c
 
 ### Crossing
 
-The patcher recognizes an object with one `Track.Crossings.GradeCrossingController` and at least one circuit in its circuit list. Each circuit uses an approach A span, an island span, and an approach B span. Each span has an ID. Set `component` to `Track.Crossings.GradeCrossingController` and `structure` to `crossing-coverage-v1`. A modification may set a fixed `placement`, `relationships.crossingCoverage`, and `relationships.crossingBell`. The patcher refuses `active`, `trackMarker`, or a `trackFollowing` placement before changing anything.
+The patcher recognizes an object with one `Track.Crossings.GradeCrossingController` and at least one circuit in its circuit list. Each circuit uses an approach A span, an island span, and an approach B span. Each span has an ID. Set `component` to `Track.Crossings.GradeCrossingController` and `structure` to `crossing-coverage-v1`. A modification may set a fixed `placement`, `relationships.crossingCoverage`, and `relationships.crossingBell`. The patcher refuses `active`, `trackMarker`, or a following placement before changing anything.
 
 A fixed `placement` moves the grade-crossing setup as a whole. The masts and bell keep their placement relative to the controller, including any mast or bell with its own placement and any duplicated mast that joined the controller. Crossing pads, whistle signs, and detection spans keep their map placement. The circuits and their detection spans don't change, so the crossing detects the same tracks. The patcher refreshes the culling spheres as it does for a [group](#group). It registers each ground mask at or below the controller again at its holder's placement.
 
@@ -718,7 +741,7 @@ For crossings without signals, the patcher recognizes the object that contains t
 
 A modification may set a fixed `placement`. It moves the whole crossing. The crossbucks move together and keep their placement relative to each other, a crossbuck with its own placement included. The crossing pads stay where they are and keep their track bindings. For a duplicated crossing, the `placement` is where the patcher builds the crossing and where a later move puts it.
 
-A modification with `active` is refused with `You can't enable or disable this crossing as a whole. Enable or disable its crossbucks separately.` A modification with a `trackFollowing` placement is refused with `A crossing without signals uses fixed placement. Track-following placement does not apply to it.` Individual crossbucks and crossing pads keep their own targets. See [move a crossing as a whole](moving-scene-objects.md#move-a-crossing-as-a-whole) for editing instructions.
+A modification with `active` is refused with `You can't enable or disable this crossing as a whole. Enable or disable its crossbucks separately.` A modification with a following placement is refused with `A crossing without signals uses fixed placement. Track-following placement does not apply to it.` Individual crossbucks and crossing pads keep their own targets. See [move a crossing as a whole](moving-scene-objects.md#move-a-crossing-as-a-whole) for editing instructions.
 
 ### Starter placement marker
 
@@ -738,7 +761,7 @@ The native map editor's Save writes indented UTF-8 JSON with line-feed line endi
 - `cover-<object name>` for crossing coverage.
 - `bell-<object name>` for a crossing bell sound choice.
 - `starter-<object name>` for a starter placement.
-- `follow-<object name>` for track following.
+- `follow-<object name>` for a following placement.
 - `marker-id-<object name>` for a replacement ID.
 - `place-<object name>` otherwise.
 
@@ -807,8 +830,9 @@ When Save writes the scene patch file, it uses this order:
 - `starterPlacement`: `setup`, `track`, `wreck`.
 - An entry under `circuits` or `additions`: `approachA`, `island`, `approachB`, `detach`.
 - A span: `from`, `to`.
-- A track location, including a `trackMarker` reference and a `starterPlacement` track: `segment`, `end`, `distance`. A track-following `track` that names an endpoint contains only `node`, and a detach object contains only `detach`.
-- For fixed `placement`, the order is `mode`, `position`, and `rotation`, followed by `separatePart` if present on an eligible part. For track-following placement, the order is `mode`, `track`, `offset`, and `rotation`.
+- A track location, including a `trackMarker` reference and a `starterPlacement` track: `segment`, `end`, `distance`. A detach object contains only `detach`.
+- For fixed `placement`, the order is `mode`, `position`, and `rotation`, followed by `separatePart` if present on an eligible part. For following placement, the order is `mode`, `anchor`, `offset`, and `rotation`.
+- `anchor`: `type` first. A track location continues with `segment`, `end`, and `distance`; a track node with `node`. In an anchor whose `type` this version doesn't know, every other member follows `type` in ordinal name order.
 - The values of a modification's `dependsOn` are in ordinal order, duplicates kept, when `dependsOn` is an array of strings; otherwise `dependsOn` keeps its source form, including the member order inside its items.
 - Every other array keeps its source order.
 - In every object, unknown members follow the known members, in ordinal name order. This applies at every depth, including inside unknown objects and inside the objects of unknown arrays.
@@ -831,7 +855,7 @@ The supplying mod's `Info.json` must list `crankyant/scene-patcher` under `depen
 | Any modification with `relationships`, a `Track.TrackMarker` target component, or target `structure` `track-marker-v1` | `0.5.0` |
 | Any modification with `markerId` | `0.5.0` |
 | Any modification with `active` whose target `structure` is `track-marker-v1` | `0.5.0` |
-| Any modification whose `placement.mode` is `trackFollowing` | `0.5.0` |
+| Any modification whose `placement.mode` is `following`, whatever its anchor type and even when its target isn't loaded | `0.5.0` |
 | Any modification whose target `structure` is `existing-crossing-mast-v1` or `existing-crossing-bell-v1` | `0.5.0` |
 | Any modification with `relationships.crossingCoverage`, including a detection addition, a `Track.Crossings.GradeCrossingController` target component, or target `structure` `crossing-coverage-v1` | `0.5.0` |
 | Any modification with `relationships.crossingBell` | `0.5.0` |

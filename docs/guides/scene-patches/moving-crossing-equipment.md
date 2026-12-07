@@ -29,7 +29,7 @@ In the native map editor, open **Scene Patcher** and click **Refresh** in the co
 
 The mast's light and gate move and rotate together. The crossing controller, the other mast, and the bell stay where they are. The mast still observes its crossing controller, which continues to switch its lights and lower its gate.
 
-Existing crossing equipment uses fixed placement. It cannot use track-following placement, so **Follow** is unavailable.
+Existing crossing equipment uses fixed placement. It cannot use a following placement, so **Follow** is unavailable.
 
 A bell's sound has no direction, so rotation has no effect. The **Rotation** values remain visible as text, and the gizmo's **Rotate** tool is disabled. Both explain why rotation isn't editable. **Snap** sets the bell's position and writes a rotation, but that rotation has no effect.
 
@@ -130,7 +130,7 @@ An operation can be unavailable even when other edits are supported. Its control
 - **Enable** and **Disable** are unavailable when a culler of the game itself enables and disables the equipment by camera distance. That culler would override a saved Enabled value. This was checked at one base-game map crossing in Railroader 0.6.3, Bryson Everett. Its culler lists each mast's parent, so Enabled is supported for those masts. **Runtime state** on the **Object** tab shows which object the culler lists for the inspected mast.
 - **Enable** and **Disable** are unavailable for a bell if the game build lacks the members Scene Patcher needs to reconfigure it when you enable it again. The tooltip names what the game build lacks.
 - For a mast or bell that a progression controller or map feature switches, **Disable** is unavailable if the patcher can't keep the mast or bell off. This happens if the patcher can't share control of its activity during this load or if the game's members for that switch are unavailable. The tooltip gives that reason. A scene patch file that disables such a mast or bell fails that modification before changing anything, and the file's other modifications still apply. No base-game crossing has such a mast or bell in Railroader 0.6.3.
-- **Follow** is unavailable for every existing mast and bell. A modification that gives one a `trackFollowing` placement fails before changing anything.
+- **Follow** is unavailable for every existing mast and bell. A modification that gives one a following placement fails before changing anything.
 - Rotation is unavailable for a bell.
 
 ## Multiplayer, later joins and reconnects

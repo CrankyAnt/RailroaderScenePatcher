@@ -139,8 +139,13 @@ _Avoid_: Placement
 **Broken binding**:
 A logical binding whose stored reference names something missing from the loaded map, such as a missing segment. It is distinct from a valid but incorrect logical binding.
 
-**Track-following placement**:
-Physical placement defined relative to a selected track or one of its endpoints.
+**Following placement**:
+Physical placement defined relative to a follow anchor, so that the scene object moves with it.
+_Avoid_: Track-following placement, track following, object following
+
+**Follow anchor**:
+The track location or track node that a following placement is defined relative to. A follow anchor is part of physical placement and is distinct from a logical binding.
+_Avoid_: Target, follow target, binding, parent, host
 
 **Existing target**:
 A supported scene object that already exists in the map context and is identified for a scene patch.
@@ -257,7 +262,7 @@ An entry in a scene patch file, identified by its modification ID, that holds th
 A supplying mod's declared dependency on the patcher, with the minimum patcher version that the mod requires.
 
 **Fixed placement**:
-Physical placement independent of any track, fixed in map coordinates for a scene object. The recorded fixed placement of a child object in its complex is its placement when its scene object is at its map placement, and the child moves with that scene object at the same relative placement. That of a separate child object is in map coordinates.
+Physical placement independent of any follow anchor, fixed in map coordinates for a scene object. The recorded fixed placement of a child object in its complex is its placement when its scene object is at its map placement, and the child moves with that scene object at the same relative placement. That of a separate child object is in map coordinates.
 
 **Owned state**:
 State that a supplying mod's coherent operation constructs or registers, such as an owned span or an added object. Cleanup removes only owned state.
@@ -445,7 +450,7 @@ _Avoid_: Listed track location
 The place on a scene marker, a crossing pad included, where the marker's track binding is held and edited on the Connections tab. Crossing coverage and construction segments are not binding slots.
 
 **Crossing pad**:
-A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows, so it takes no fixed or track-following placement of its own.
+A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows, so it takes no fixed or following placement of its own.
 
 **Wreck setting**:
 The setting of a new-game car placement that decides whether its cars start derailed as a wreck.

@@ -35,13 +35,16 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             "active"
         };
         internal static readonly string[] Placement = {
-            "mode", "position", "track", "offset", "rotation", Runtime.Placement.SeparatePartMember
+            "mode", "position", "anchor", "offset", "rotation", Runtime.Placement.SeparatePartMember
         };
         internal static readonly string[] FixedPlacement = {
             "mode", "position", "rotation", Runtime.Placement.SeparatePartMember
         };
-        internal static readonly string[] FollowingPlacementMembers = { "mode", "track", "offset", "rotation" };
-        internal static readonly string[] TrackNode = { "node" };
+        internal static readonly string[] FollowingPlacementMembers = { "mode", "anchor", "offset", "rotation" };
+        // Follow anchor members: type first, then the track shape (location or node).
+        internal static readonly string[] FollowAnchor = { "type", "segment", "end", "distance", "node" };
+        internal static readonly string[] TrackLocationAnchor = { "type", "segment", "end", "distance" };
+        internal static readonly string[] TrackNodeAnchor = { "type", "node" };
         internal static readonly string[] Location = { "segment", "end", "distance" };
         internal static readonly string[] Detach = { "detach" };
         internal static readonly string[] Relationships = {

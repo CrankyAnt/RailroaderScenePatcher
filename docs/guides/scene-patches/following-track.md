@@ -4,7 +4,7 @@
 
 Make a scene object move with a track or endpoint you select in the native map editor. You can use **Follow** on location signs, rail bridges and their editable parts, and Generic track markers. This guide also explains how to keep a marker disabled when its activity follows a track group.
 
-Track following stores the object's position and orientation relative to the track. When the track moves, the object moves with it and keeps that relationship. A [snap](snapping-to-track.md) moves the object once and stores a fixed map position.
+A following placement stores the object's position and orientation relative to the track. When the track moves, the object moves with it and keeps that relationship. A [snap](snapping-to-track.md) moves the object once and stores a fixed map position.
 
 ## Make an object follow a track
 
@@ -13,7 +13,7 @@ Track following stores the object's position and orientation relative to the tra
 3. On the **Placement** tab, click **Follow**. At the bottom of the tab, click **Track** and then a track segment, or click **Node** and then a track node. Check the candidate under **World choice** in the footer's first message slot. Click **Details** in the footer to read its identity, then click **Confirm**. The track the inspected object follows is marked green in the world and labeled `Follows: …`. That marking stays visible beside the blue candidate while you pick another track.
 4. Click **Start** at the bottom of the tab. The object stays where it is. For a segment, the patcher takes the location on that segment nearest to the object, measured from end `a`. For an endpoint, it uses the node.
 
-The **Placement** tab then shows the followed track under **Following** and the offset in the track's frame under **Offset**. The edit is one native Undo step. Save writes it to `Data/scene-patches.json` as [`placement.mode = "trackFollowing"`](scene-patch-file-v1.md#placement) and raises the patcher dependency to 0.5.0.
+The **Placement** tab then shows the followed track under **Following** and the offset in the track's frame under **Offset**. The edit is one native Undo step. Save writes it to `Data/scene-patches.json` as a [following placement](scene-patch-file-v1.md#placement), `"mode": "following"` with a follow anchor of type `track`, and raises the patcher dependency to 0.5.0.
 
 While the object follows the track:
 
@@ -26,7 +26,7 @@ On every world load the patcher places the object relative to the track's curren
 
 A failed move restores the object's previous state. When that restoration cannot be verified, the object refuses further edits and stops following until **Recheck** succeeds or the world reloads.
 
-Track following changes only placement. It does not change a marker's binding, its named location, or its activity. Change a binding as described in [repair, replace, or detach a track-marker binding](repairing-track-bindings.md).
+A following placement changes only placement. It does not change a marker's binding, its named location, or its activity. Change a binding as described in [repair, replace, or detach a track-marker binding](repairing-track-bindings.md).
 
 ## Disable an object whose activity follows a track group
 
@@ -44,4 +44,4 @@ A scene patch file with an `active` value on a track-marker object needs patcher
 
 ## Limits
 
-In the native map editor only the edited mod's scene patch file applies, and scene patch editing moves its following objects while their track moves. In ordinary play, every applicable scene patch file places its following objects from the track's current pose at world load. The automated tests cover track-following reconciliation, repeated application, refusal, restoration, explicit-disable precedence, native group activity, and their Undo, Redo, Save, and reload with controlled track and group fixtures. A Railroader journey is required for the native track and group behavior on a given build; the tested builds and fixtures are recorded with that journey. Group followers whose relative position activates another object, and objects whose group activation another component replaced, are refused. Multiplayer is not covered.
+In the native map editor only the edited mod's scene patch file applies, and scene patch editing moves its following objects while their track moves. In ordinary play, every applicable scene patch file places its following objects from the track's current pose at world load. The automated tests cover reconciliation of following placements, repeated application, refusal, restoration, explicit-disable precedence, native group activity, and their Undo, Redo, Save, and reload with controlled track and group fixtures. A Railroader journey is required for the native track and group behavior on a given build; the tested builds and fixtures are recorded with that journey. Group followers whose relative position activates another object, and objects whose group activation another component replaced, are refused. Multiplayer is not covered.

@@ -20,7 +20,7 @@ A scene patch file applies to its scene target map and any map that inherits it 
 
 ## Choose an operation
 
-Physical placement controls where an object stands. Depending on what the object supports, use [numeric placement](editing-placement-in-the-map-editor.md#set-a-numeric-placement), the [gizmo](using-transform-gizmos.md), a [one-time snap](snapping-to-track.md), or [track following](following-track.md). Track following places an object relative to the track and moves it when the track moves.
+Physical placement controls where an object stands. Depending on what the object supports, use [numeric placement](editing-placement-in-the-map-editor.md#set-a-numeric-placement), the [gizmo](using-transform-gizmos.md), a [one-time snap](snapping-to-track.md), or a [following placement](following-track.md). A following placement places an object relative to the track and moves it when the track moves.
 
 A logical binding identifies the track or other resource the game uses. For example, [rebinding a crossing pad](rebinding-crossing-pads.md) regenerates its geometry along the new track. [Repairing construction segments](repairing-construction-segments.md) makes bridge visibility follow the replacement segments.
 

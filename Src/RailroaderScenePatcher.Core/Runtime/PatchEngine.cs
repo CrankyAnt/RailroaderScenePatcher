@@ -110,7 +110,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public Placement(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
         public double[] Position { get; internal set; }
         public double[] Rotation { get; internal set; }
-        // For track-following placements, Position/Rotation hold the anchor evaluation (null until evaluated).
+        // For following placements, Position/Rotation hold the follow anchor evaluation (null until evaluated).
         public FollowingPlacement Following { get; internal set; }
         // Captures the moving frame's map placement at read time so reapplying returns the child to its place in that frame.
         public Placement Frame { get; internal set; }
@@ -472,7 +472,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var state = parsed.State;
                 if (parsed.Dependencies.Length != 0 || state.Placement?.Following != null || state.Marker != null || state.Coverage != null || state.CrossingBell != null ||
                     state.Starter != null || state.Segments != null || state.MarkerId != null || state.PadLength != null) {
-                    unavailable = "Operation " + id + " needs world-load scheduling for dependencies, track-following placement, or relationships.";
+                    unavailable = "Operation " + id + " needs world-load scheduling for dependencies, following placement, or relationships.";
                     return false;
                 }
                 try {
@@ -948,12 +948,12 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal static ObjectState Overlay(ObjectState under, ObjectState mod) =>
             new ObjectState(mod.Placement ?? under.Placement, mod.Active ?? under.Active, mod.Marker ?? under.Marker, CrossingCoverage.Overlay(under.Coverage, mod.Coverage), StarterSetting.Overlay(under.Starter, mod.Starter), mod.CrossingBell ?? under.CrossingBell)
                 .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments)).WithMarkerId(mod.MarkerId ?? under.MarkerId).WithPadLength(mod.PadLength ?? under.PadLength);
-        // Resolves track-following placements at the anchor's live pose; throws before mutation if unresolved.
+        // Resolves following placements at the follow anchor's live pose; throws before mutation if unresolved.
         internal ObjectState Evaluate(ObjectState state) {
             var following = state?.Placement?.Following;
             if (following == null) return state;
             var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
-            if (tracks == null) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
+            if (tracks == null) throw new InvalidOperationException("Following placement is unavailable in this scene");
             return state.At(following.Evaluate(tracks.TrackPose(following.Anchor)));
         }
         Modification Effective(string id, SortedDictionary<string, JObject> entries, Dictionary<string, Modification> effective, List<Modification> order, Dictionary<Modification, object> targets, HashSet<string> visiting, string owner, HashSet<string> shared) {
@@ -1165,21 +1165,34 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (problem != null) throw new InvalidPatchDefinitionException(problem);
             return id;
         }
-        public const string FollowingPlacementMode = "trackFollowing";
+        public const string FollowingPlacementMode = "following";
+        public const string TrackAnchorType = "track";
+        const string Following = "following placement";
+        // A follow anchor type this version does not know is unsupported (kept for a later version); every other anchor fault is invalid.
+        // Messages say "what the object follows" because the window never shows the word anchor.
         static FollowingPlacement ParseFollowing(JObject placement) {
-            var track = placement["track"] as JObject;
-            if (track == null) throw new InvalidOperationException("Invalid track-following placement: track must name a segment location or a node");
-            FollowAnchor anchor;
-            if (track["node"] != null) {
-                if (!ScenePatchSchema.Only(track, ScenePatchSchema.TrackNode) || !RequiredString(track, "node")) throw new InvalidOperationException("Invalid track-following placement: node must name a track node and stand alone");
-                anchor = FollowAnchor.Endpoint((string)track["node"]);
-            } else anchor = FollowAnchor.At(ParseLocation(track, "track-following placement"));
+            var anchor = placement["anchor"] as JObject;
+            if (anchor == null) throw new InvalidPatchDefinitionException("Invalid following placement: it must name what the object follows as an object with a type");
+            if (!RequiredString(anchor, "type")) throw new InvalidPatchDefinitionException("Invalid following placement: what the object follows needs a type, such as \"" + TrackAnchorType + "\"");
+            var type = (string)anchor["type"];
+            if (type != TrackAnchorType) throw new InvalidOperationException("Unsupported following placement: this patcher version can't follow type \"" + type + "\"");
+            FollowAnchor parsed;
+            if (anchor["node"] != null) {
+                if (!ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackNodeAnchor) || !RequiredString(anchor, "node")) throw new InvalidPatchDefinitionException("Invalid following placement: node must name a track node and stand alone beside type");
+                parsed = FollowAnchor.Endpoint((string)anchor["node"]);
+            } else {
+                if (!ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackLocationAnchor)) throw new InvalidPatchDefinitionException("Invalid following placement: a track location holds only type, segment, end, and distance");
+                parsed = FollowAnchor.At(LocationFields(anchor, Following));
+            }
             var offset = Numbers(placement["offset"], 3); var rotation = Numbers(placement["rotation"], 4);
             CheckPlacement(offset, rotation);
-            return new FollowingPlacement(anchor, offset, rotation);
+            return new FollowingPlacement(parsed, offset, rotation);
         }
         static TrackLocation ParseLocation(JObject marker, string what) {
             if (!ScenePatchSchema.Only(marker, ScenePatchSchema.Location)) throw new InvalidOperationException("Unsupported " + (what == "relationship" ? "relationship content" : what + " track content"));
+            return LocationFields(marker, what);
+        }
+        static TrackLocation LocationFields(JObject marker, string what) {
             if (!RequiredString(marker, "segment")) throw new InvalidOperationException("Invalid " + what + ": segment must name a track segment");
             if (marker["end"]?.Type != JTokenType.String || ((string)marker["end"] != "a" && (string)marker["end"] != "b")) throw new InvalidOperationException("Invalid " + what + ": end must be \"a\" or \"b\"");
             if (marker["distance"] == null || (marker["distance"].Type != JTokenType.Integer && marker["distance"].Type != JTokenType.Float)) throw new InvalidOperationException("Invalid " + what + ": distance must be a number");

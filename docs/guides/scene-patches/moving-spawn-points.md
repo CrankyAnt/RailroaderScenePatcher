@@ -21,7 +21,7 @@ On the **Object** tab, **Use in the game** lists how the game uses the inspected
 
 The game reads a spawn point's position and rotation each time it uses it. In Railroader 0.6.3, `/tp alarka` took the player to the moved Alarka point. A new East Whittier company game without native spawns used the moved spawn point named by its start setup. Removing the modification returned the new company's start to the position set by the loaded map.
 
-A new game reads its start spawn point while the map loads. The patcher applies spawn point modifications just before that read, ahead of the rest of the scene patch file. A spawn point modification that depends on another modification or uses track-following placement must wait for normal world-load application. In that case, the new game starts at the spawn point's position on the loaded map.
+A new game reads its start spawn point while the map loads. The patcher applies spawn point modifications just before that read, ahead of the rest of the scene patch file. A spawn point modification that depends on another modification or uses a following placement must wait for normal world-load application. In that case, the new game starts at the spawn point's position on the loaded map.
 
 ## Move a spawn point
 

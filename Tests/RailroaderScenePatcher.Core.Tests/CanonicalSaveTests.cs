@@ -142,6 +142,11 @@ static class CanonicalSaveTests {
     static string CanonFixed(string x, string y, string z) =>
         "      \"placement\": {\n        \"mode\": \"fixed\",\n        \"position\": " + JsonArr(8, x, y, z) + ",\n        \"rotation\": " + JsonArr(8, "0", "0", "0", "1") + "\n      }";
 
+    // A following placement in canonical order; anchorMembers are the anchor's member lines at 10 spaces, already joined.
+    static string CanonFollowing(string anchorMembers, params string[] offsetItems) =>
+        "      \"placement\": {\n        \"mode\": \"following\",\n        \"anchor\": {\n" + anchorMembers + "\n        },\n        \"offset\": " + JsonArr(8, offsetItems) + ",\n        \"rotation\": " + JsonArr(8, "0", "0", "0", "1") + "\n      }";
+    static string Members(params string[] lines) => String.Join(",\n", lines.Select(l => "          " + l));
+
     static void CanonicalOrderRoundTrips() {
         var fixedSource =
             "{\n  \"zeta\": { \"b\": 1, \"a\": { \"y\": 2.0, \"x\": [ 3, { \"q\": 1e0, \"p\": 2 } ] } },\n  \"modifications\": {\n"
@@ -158,23 +163,27 @@ static class CanonicalSaveTests {
 
         var allObjectsSource =
             "{\n  \"modifications\": {\n"
-            + "    \"wide\": {\n      \"active\": false,\n      \"dependsOn\": [\"move-p\"],\n      \"placement\": { \"rotation\": [0, 0, 0, 1], \"offset\": [1, 2, 3], \"track\": { \"distance\": 5.0, \"end\": \"a\", \"segment\": \"S1\" }, \"mode\": \"trackFollowing\" },\n"
+            + "    \"wide\": {\n      \"active\": false,\n      \"dependsOn\": [\"move-p\"],\n      \"placement\": { \"rotation\": [0, 0, 0, 1], \"offset\": [1, 2, 3], \"anchor\": { \"distance\": 5.0, \"end\": \"a\", \"segment\": \"S1\", \"type\": \"track\" }, \"mode\": \"following\" },\n"
             + "      \"relationships\": {\n        \"crossingSignal\": { \"z\": 1 },\n        \"crossingCoverage\": {\n"
             + "          \"additions\": { \"siding\": { \"island\": {}, \"approachB\": {}, \"approachA\": { \"to\": { \"distance\": 2, \"end\": \"a\", \"segment\": \"S\" }, \"from\": { \"distance\": 1, \"end\": \"a\", \"segment\": \"S\" } } } },\n"
             + "          \"circuits\": { \"Pzz\": { \"detach\": true }, \"Paa\": { \"detach\": true, \"island\": {}, \"bell\": { \"to\": 1, \"from\": 2, \"a\": 3 } } }\n        },\n"
             + "        \"trackMarker\": { \"distance\": 1, \"end\": \"b\", \"segment\": \"S2\" }\n      },\n"
             + "      \"target\": { \"structure\": \"x-v1\", \"component\": \"c\", \"path\": \"absent\", \"scene\": \"s\" }\n    },\n"
+            + "    \"future\": { \"dependsOn\": [], \"placement\": { \"rotation\": [0, 0, 0, 1], \"offset\": [0, 0, 0], \"anchor\": { \"zeta\": 1, \"segment\": \"S9\", \"type\": \"prop\", \"alpha\": true }, \"mode\": \"following\" }, \"target\": { \"component\": \"c\", \"path\": \"absent\", \"scene\": \"s\" } },\n"
+            + "    \"follow-node\": { \"dependsOn\": [], \"placement\": { \"rotation\": [0, 0, 0, 1], \"offset\": [0, 0, 0], \"anchor\": { \"node\": \"N1\", \"type\": \"track\" }, \"mode\": \"following\" }, \"target\": { \"component\": \"c\", \"path\": \"absent\", \"scene\": \"s\" } },\n"
             + "    \"odd\": { \"dependsOn\": [{ \"z\": 1, \"a\": 2 }, \"wide\", \"move-p\"], \"target\": { \"scene\": \"s\", \"path\": \"absent\", \"component\": \"c\" }, \"active\": true },\n"
             + "    \"move-p\": { \"dependsOn\": [], \"placement\": { \"rotation\": [0, 0, 0, 1], \"position\": [112, 2, 3], \"mode\": \"fixed\" }, \"target\": { \"component\": \"c\", \"path\": \"p\", \"scene\": \"s\" } }\n"
             + "  },\n  \"sourceMap\": { \"mapId\": \"map\" },\n  \"formatVersion\": 1\n}";
         var allObjectsExpected =
             "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\n    \"mapId\": \"map\"\n  },\n  \"modifications\": {\n"
+            + "    \"follow-node\": {\n" + CanonTarget("absent") + ",\n" + CanonFollowing(Members("\"type\": \"track\"", "\"node\": \"N1\""), "0", "0", "0") + ",\n      \"dependsOn\": []\n    },\n"
+            + "    \"future\": {\n" + CanonTarget("absent") + ",\n" + CanonFollowing(Members("\"type\": \"prop\"", "\"alpha\": true", "\"segment\": \"S9\"", "\"zeta\": 1"), "0", "0", "0") + ",\n      \"dependsOn\": []\n    },\n"
             + "    \"move-p\": {\n" + CanonTarget("p") + ",\n" + CanonFixed("130.0", "2", "3") + ",\n      \"dependsOn\": []\n    },\n"
             + "    \"odd\": {\n" + CanonTarget("absent") + ",\n      \"dependsOn\": " + JsonArr(6, "{\n          \"z\": 1,\n          \"a\": 2\n        }", "\"wide\"", "\"move-p\"") + ",\n      \"active\": true\n    },\n"
             + "    \"wide\": {\n" + CanonTarget("absent", "x-v1") + ",\n      \"relationships\": {\n"
             + "        \"trackMarker\": {\n          \"segment\": \"S2\",\n          \"end\": \"b\",\n          \"distance\": 1\n        },\n"
             + "        \"crossingCoverage\": {\n          \"circuits\": {\n            \"Paa\": {\n              \"island\": {},\n              \"detach\": true,\n              \"bell\": {\n                \"a\": 3,\n                \"from\": 2,\n                \"to\": 1\n              }\n            },\n            \"Pzz\": {\n              \"detach\": true\n            }\n          },\n          \"additions\": {\n            \"siding\": {\n              \"approachA\": {\n                \"from\": {\n                  \"segment\": \"S\",\n                  \"end\": \"a\",\n                  \"distance\": 1\n                },\n                \"to\": {\n                  \"segment\": \"S\",\n                  \"end\": \"a\",\n                  \"distance\": 2\n                }\n              },\n              \"island\": {},\n              \"approachB\": {}\n            }\n          }\n        },\n        \"crossingSignal\": {\n          \"z\": 1\n        }\n      },\n"
-            + "      \"placement\": {\n        \"mode\": \"trackFollowing\",\n        \"track\": {\n          \"segment\": \"S1\",\n          \"end\": \"a\",\n          \"distance\": 5.0\n        },\n        \"offset\": " + JsonArr(8, "1", "2", "3") + ",\n        \"rotation\": " + JsonArr(8, "0", "0", "0", "1") + "\n      },\n      \"dependsOn\": " + JsonArr(6, "\"move-p\"") + ",\n      \"active\": false\n    }\n  }\n}\n";
+            + CanonFollowing(Members("\"type\": \"track\"", "\"segment\": \"S1\"", "\"end\": \"a\"", "\"distance\": 5.0"), "1", "2", "3") + ",\n      \"dependsOn\": " + JsonArr(6, "\"move-p\"") + ",\n      \"active\": false\n    }\n  }\n}\n";
 
         var cases = new (string name, string source, string expected, Action<World> check)[] {
             ("reverse-order", fixedSource, fixedExpected, w => {
@@ -183,7 +192,8 @@ static class CanonicalSaveTests {
                 Assert(w.Session.Edit(P, null, false).Applied && !w.Box.Active && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Edit and Save write file");
             }),
             ("every-known-object", allObjectsSource, allObjectsExpected, w => {
-                Assert(w.Session.Blocked == null && w.Applied.Outcomes["move-p"].Applied && !w.Applied.Outcomes["wide"].Applied && w.Applied.Outcomes["wide"].MapEditorOnly, "Unsupported entry is not executed");
+                Assert(w.Session.Blocked == null && w.Applied.Outcomes["move-p"].Applied && !w.Applied.Outcomes["wide"].Applied && w.Applied.Outcomes["wide"].MapEditorOnly
+                    && !w.Applied.Outcomes["future"].Applied && w.Applied.Outcomes["future"].MapEditorOnly, "Unsupported entries are not executed");
                 Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Neighbor edit saves");
             }),
         };
