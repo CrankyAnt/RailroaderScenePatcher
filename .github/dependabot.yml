@@ -12,6 +12,7 @@ updates:
       - /Tools/SceneFactsDump
       - /Tools/SceneFaultSwitch
       - /Tools/TerrainHeightReadout
+      - /Tools/VisualPartsViewer
     schedule:
       interval: weekly
     cooldown:
