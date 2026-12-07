@@ -41,7 +41,7 @@ You can duplicate an entire group, such as a station building with its parts, or
 
    To stop placing without adding the object, click **Release** or press <kbd>Esc</kbd>. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
 
-After placement, the window shows all four tabs for the mod object. The outliner lists it under its new location. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
+After placement, the window shows all four tabs for the mod object. The outliner lists it under its new location, with the category and kind of its source object. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
 
 To stop duplicating without adding an object, click **Cancel**. The window returns to the source object. Closing the Scene Patcher window or reloading the map also stops the operation.
 
@@ -75,7 +75,7 @@ A duplicated Generic track marker, milepost, or crossing pad gets a new, unused 
 
 ## Edit or remove a mod object
 
-You can move, rotate, enable, or disable a mod object if its family supports that edit. Moving a duplicated spawn point keeps its teleport name. You can also duplicate a mod object. Scene Patcher uses the same original scene object for both mod objects.
+You can move, rotate, enable, or disable a mod object if its family supports that edit. Moving a duplicated spawn point keeps its teleport name. You can also duplicate a mod object. Scene Patcher uses the same original scene object for both mod objects. No edit changes the category or kind of a mod object or of the group that holds it.
 
 To remove a mod object, inspect it and click **Remove modification**. This removes the object and edits made to its parts. For a crossing without signals, select the crossing's row in the outliner and click **Remove modification**.
 

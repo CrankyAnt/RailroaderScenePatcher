@@ -39,6 +39,14 @@ namespace RailroaderScenePatcher.World {
         readonly Dictionary<GameObject, GameObject> mastControllers = new Dictionary<GameObject, GameObject>();
         internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
         internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && bridgeCopies.Contains(go);
+        // The scene object each mod object was duplicated from, so it keeps its source's category and kind.
+        static readonly Dictionary<GameObject, GameObject> sources = new Dictionary<GameObject, GameObject>();
+        internal static GameObject SourceOf(GameObject go) => go != null && sources.TryGetValue(go, out var source) && source != null ? source : null;
+        // A copy of a mod object records that mod object's own source, so removing the first copy keeps the chain.
+        static void Record(GameObject made, GameObject from) {
+            foreach (var gone in sources.Keys.Where(go => go == null).ToArray()) sources.Remove(gone);
+            sources[made] = SourceOf(from) ?? from;
+        }
         // True for a mod object or any descendant (e.g. a duplicated crossing's pad).
         internal static bool Within(GameObject go) {
             for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (standing.Contains(t.gameObject)) return true;
@@ -133,6 +141,7 @@ namespace RailroaderScenePatcher.World {
                 Physics.SyncTransforms();
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
+                Record(made, from);
                 foreach (var retired in mastControllers.Keys.Where(go => go == null).ToArray()) mastControllers.Remove(retired);
                 mastControllers.Add(made, controller);
                 CrossingMastBells.Register(made, controller);
@@ -200,6 +209,7 @@ namespace RailroaderScenePatcher.World {
                 if (SceneHierarchy.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
+                Record(made, from);
                 if (bridge) {
                     bridgeCopies.RemoveWhere(go => go == null);
                     bridgeCopies.Add(made);
@@ -486,7 +496,7 @@ namespace RailroaderScenePatcher.World {
             var made = modObject as GameObject;
             standing.Remove(made);
             bridgeCopies.Remove(made);
-            if (made != null) pathNames.Remove(made);
+            if (made != null) { pathNames.Remove(made); sources.Remove(made); }
             standing.RemoveWhere(go => go == null);
             if (made == null) return;
             if (mastControllers.TryGetValue(made, out var controller)) {

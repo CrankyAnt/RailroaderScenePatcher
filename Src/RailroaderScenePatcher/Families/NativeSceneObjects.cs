@@ -608,6 +608,12 @@ namespace RailroaderScenePatcher.Families {
                 }
             }
             public bool PatcherOwned => patcherOwned ?? (patcherOwned = ModObjectWorld.IsModObject(Transform.gameObject)).Value;
+            public IHierarchyNode Source {
+                get {
+                    var source = PatcherOwned ? ModObjectWorld.SourceOf(Transform.gameObject) : null;
+                    return source == null ? null : Get(source.transform, driven, cache);
+                }
+            }
             public override bool Equals(object obj) => obj is HierarchyNode node && Transform == node.Transform;
             public override int GetHashCode() => Transform.GetHashCode();
             public IReadOnlyList<IHierarchyNode> ConstructionTargets {

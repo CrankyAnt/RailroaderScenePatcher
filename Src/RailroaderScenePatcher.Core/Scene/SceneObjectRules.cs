@@ -24,6 +24,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         bool DirectionalLight { get; }
         bool Collider { get; }
         bool PatcherOwned { get; }
+        // The scene object a mod object was duplicated from; null for every other object.
+        IHierarchyNode Source { get; }
         IReadOnlyList<IHierarchyNode> ConstructionTargets { get; }
         // Read only for crossing pads of an unprotected crossing.
         string MarkerId { get; }
@@ -246,7 +248,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneSubcategory);
         }
 
+        // Category and kind come from the unpatched state, so no edit changes them and a mod object has its source's.
         public static SceneClass ClassOf(IHierarchyNode node, string path, string family, bool crossingSpan, Func<string, string> stripPlaces = null) {
+            node = UnpatchedState.Of(node);
             var certain = FamilyClass(family, crossingSpan) ?? (node == null ? null : OwnClass(node));
             if (certain != null) return certain;
             var types = new HashSet<string>(StringComparer.Ordinal);
@@ -431,7 +435,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 return;
             }
             if (!Physical(node)) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, NoPhysicalPresence)); return; }
-            var bridge = BridgeOf(node);
+            // A bridge's kind comes from its unpatched state, like its category.
+            var bridge = BridgeOf(UnpatchedState.Of(node));
             var excluded = FirstExclusion(node, bridge == BridgeKind.Rail ? ConstructionController : null);
             var reason = excluded?.Reason ?? (HasNativeDescendant(node) ? GroupContainsNativeData : null);
             var code = excluded != null ? excluded.RefusalCode : reason != null ? RefusalCode.Structure : RefusalCode.None;

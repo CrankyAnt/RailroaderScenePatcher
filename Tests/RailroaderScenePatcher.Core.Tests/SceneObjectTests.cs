@@ -17,6 +17,7 @@ class Node : IHierarchyNode {
     public bool DirectionalLight { get; set; }
     public bool Collider { get; set; }
     public bool PatcherOwned { get; set; }
+    public IHierarchyNode Source { get; set; }
     public IReadOnlyList<IHierarchyNode> ConstructionTargets { get; set; } = Array.Empty<IHierarchyNode>();
     public List<string> Own = new List<string>();
     public List<Node> Kids = new List<Node>();
@@ -42,6 +43,8 @@ class Node : IHierarchyNode {
     public Node Lod() { LodLevel = true; return this; }
     public Node Driven() { Animated = true; return this; }
     public Node Id(string id) { MarkerId = id; return this; }
+    // A mod object that Duplicate made from source.
+    public Node CopyOf(Node source) { PatcherOwned = true; Source = source; return this; }
 }
 // Quaternions in x, y, z, w order.
 static class Turn {

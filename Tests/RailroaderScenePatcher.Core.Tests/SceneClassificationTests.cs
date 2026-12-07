@@ -12,6 +12,7 @@ static class SceneClassificationTests {
     public static void Run() {
         ClassificationFollowsCharacteristics();
         SignKindsFollowObservedFields();
+        CategoryAndKindComeFromTheUnpatchedState();
         var map = new BaseMapFixture();
         TopObjectsAreTheInventorys(map);
         EveryListedObjectHasItsExpectedOutcome(map);
@@ -81,6 +82,35 @@ static class SceneClassificationTests {
             node.With(SceneObjectRules.CircleMask);
             Check(SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
                 "Circle mask does not establish a speed sign");
+        }
+    }
+
+    // Each world holds the scene objects after a Duplicate; the expected class is the one the object has without it.
+    static void CategoryAndKindComeFromTheUnpatchedState() {
+        Node Panel() => new Node("Panel").With("UnityEngine.MeshRenderer", "UnityEngine.MeshFilter").Solid();
+        Node End() => new Node("End", Panel(), Panel(), Panel(), Panel(), Panel(), Panel());
+        var depot = new Node("Hewitt Depot", new Node("Roof").With(Mesh).Solid());
+        var renamed = new Node("Platform shelter", new Node("Roof").With(Mesh).Solid()).CopyOf(depot);
+        var depotAgain = new Node("Hewitt Depot (2)", new Node("Roof").With(Mesh).Solid());
+        var copyOfCopy = new Node("Waiting room", new Node("Roof").With(Mesh).Solid()).CopyOf(depotAgain.CopyOf(new Node("Hewitt Depot", new Node("Roof").With(Mesh).Solid())));
+        var bridge = new Node("Almond Bridge").With(SceneObjectRules.ConstructionController, Culler).Solid();
+        var stripped = new Node("Almond Bridge").With(Culler).Solid().CopyOf(bridge);
+        var bin = new Node("Coal Bin").With(Mesh).Solid();
+        var lot = new Node("Bryson Lot", bin, new Node("Tool House").With(Mesh).Solid(), new Node("Coal Bin").With(Mesh).Solid().CopyOf(bin));
+        var panel = Panel();
+        var deck = new Node("Plate Girder Bridge", Panel(), panel, Panel(), Panel(), Panel(), End(), End(), Panel().CopyOf(panel)).With("UnityEngine.BoxCollider").Solid();
+        foreach (var (edit, world, path, node, category, kind) in new[] {
+            ("A copy that has another name", new Node("World", Node.Scenery(new Node("Hewitt", depot, renamed))), "World/Large Scenery/Hewitt/Platform shelter", renamed, "Station building", "Depots"),
+            ("A copy of a copy", new Node("World", Node.Scenery(new Node("Hewitt", copyOfCopy))), "World/Large Scenery/Hewitt/Waiting room", copyOfCopy, "Station building", "Depots"),
+            ("A copy without the construction controller of its source", new Node("World", new Node("Bridges", bridge, stripped)), "World/Bridges/Almond Bridge", stripped, "Bridge", "Rail bridges"),
+            ("A copy of a part beside its source", new Node("World", Node.Scenery(new Node("Bryson", lot))), "World/Large Scenery/Bryson/Bryson Lot", lot, "Railroad service building", "Tool House"),
+            ("A copy of a deck panel of a rail bridge", new Node("World", new Node("Bridges", deck)), "World/Bridges/Plate Girder Bridge", deck, "Bridge", "Rail bridges"),
+        }) {
+            var found = SceneObjectRules.ClassOf(node, path);
+            Check(found.Category == category && found.Kind == kind, edit + ": expected " + category + " / " + kind + ", got " + found);
+            var verdict = SceneObjectRules.Classify(world.With(SceneObjectRules.WorldTransformer)).LastOrDefault(v => ReferenceEquals(v.Node, node));
+            Check(verdict?.Category == category && verdict.Subcategory == (category == "Bridge" ? kind : null),
+                edit + ": expected the verdict " + category + " / " + kind + ", got " + verdict?.Category + " / " + verdict?.Subcategory);
         }
     }
 
