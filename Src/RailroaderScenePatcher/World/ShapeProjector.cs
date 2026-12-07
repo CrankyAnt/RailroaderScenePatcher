@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.World {
 
             // Near the camera, and wherever frames show at any distance, an object without a frame gets one around its marker.
             internal bool FramesMarker =>
-                FrameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker(View.DistanceTo(Candidate));
+                FrameDistance > ObjectMarkingGeometry.FrameDistance || MarkerShapes.FramesMarker(View.DistanceTo(Candidate));
         }
 
         internal ShapeProjector(
@@ -170,7 +170,7 @@ namespace RailroaderScenePatcher.World {
             var inScene = crossing ?? GroupPlacement.InScene(piece, root.transform, view.Origin);
             // A crossing's box keeps its whole footprint: its pads lie in the ballast.
             var cut = crossing != null ? null : (Func<double, double, double?>)ground.At;
-            var marking = ObjectMarkingGeometry.GroupFrame(inScene, view.Eye, cut, view.Projection, view.View, projection.Details);
+            var marking = GroupMarkingGeometry.GroupFrame(inScene, view.Eye, cut, view.Projection, view.View, projection.Details);
             shape = GroupShape(marking, view, projection.Details);
             if (shape != null) shape.Candidate = candidate;
             return true;
@@ -304,9 +304,9 @@ namespace RailroaderScenePatcher.World {
         static Vector3 ApplyVisibleFrame(
             MarkingShape shape, ScreenRect frame, IReadOnlyList<ScreenPoint> outline, PassView view, WorldPoint? marker,
             bool clipOutline = true) {
-            var rect = WorldSpace.ToUnityRect(ObjectMarkingGeometry.VisibleFrame(frame));
+            var rect = WorldSpace.ToUnityRect(MarkerShapes.VisibleFrame(frame));
             shape.Objects.Add(rect);
-            shape.Outline = clipOutline ? ObjectMarkingGeometry.VisibleOutline(outline) : outline;
+            shape.Outline = clipOutline ? MarkerShapes.VisibleOutline(outline) : outline;
             return MarkerOn(view, marker, rect);
         }
 
@@ -314,14 +314,14 @@ namespace RailroaderScenePatcher.World {
         static Vector3 MarkerOn(PassView view, WorldPoint? marker, Rect rect) {
             var point = marker.HasValue ? view.ScreenAt(WorldSpace.Vector(marker.Value)) : Vector3.zero;
             var inFront = marker.HasValue && view.InFront(point);
-            var at = ObjectMarkingGeometry.MarkerScreen(inFront, point.x, point.y, WorldSpace.ToScreenRect(rect));
+            var at = MarkerShapes.MarkerScreen(inFront, point.x, point.y, WorldSpace.ToScreenRect(rect));
             return new Vector3((float)at.X, (float)at.Y, inFront ? point.z : view.Camera.nearClipPlane);
         }
 
         // An object without a frame gets a frame around its marker.
         static void ApplyMarkerFrame(MarkingShape shape, Vector3 anchor) {
-            shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
-            var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
+            shape.Outline = MarkerShapes.MarkerOutline(anchor.x, anchor.y);
+            var half = (float)(MarkerShapes.MarkerSize / 2 + MarkerShapes.MarkerMargin);
             shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
         }
     }

@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.World {
             }
             var shadowsOnly = renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly;
             var level = LodsOf(go).TryGetValue(renderer, out var lod) ? lod.Level : 0;
-            return ObjectMarkingGeometry.KindOf(renderer.GetType().FullName, components, shadowsOnly, level);
+            return RendererOutlines.KindOf(renderer.GetType().FullName, components, shadowsOnly, level);
         }
 
         static Dictionary<Renderer, LodLevel> Lods(GameObject go) {

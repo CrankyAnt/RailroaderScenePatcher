@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.World {
         static bool Outlines(BulkScenery pile) {
             if (pile == null) return false;
             try {
-                return ObjectMarkingGeometry.Outlines(pile.enabled, false, MarkingLinks.AncestorChain(pile.transform));
+                return RendererOutlines.Outlines(pile.enabled, false, MarkingLinks.AncestorChain(pile.transform));
             } catch {
                 return pile.gameObject.activeInHierarchy;
             }
@@ -72,7 +72,7 @@ namespace RailroaderScenePatcher.World {
                 var profile = CullingAccess.BulkProfile(pond);
                 if (profile == null || !CullingAccess.HasLogPondDimensions) return null;
                 var d = CullingAccess.LogPondDimensions(pond);
-                var box = SceneObjectRules.LogPondBox(d.Width, d.Length, profile.EffectiveRadius);
+                var box = StorageDisplays.LogPondBox(d.Width, d.Length, profile.EffectiveRadius);
                 var centre = new Vector3((float)box.Item1[0], (float)box.Item1[1], (float)box.Item1[2]);
                 var half = new Vector3((float)box.Item2[0], (float)box.Item2[1], (float)box.Item2[2]);
                 return WorldSpace.TransformBoxCorners(pond.transform.localToWorldMatrix, centre, half);

@@ -36,10 +36,10 @@ namespace RailroaderScenePatcher.Railroader {
         static readonly bool hasPhotoMarker = MemberCheck.Field<BuilderPhotoController>("marker", typeof(TrackMarker));
         static readonly bool hasPropModel = MemberCheck.Field<PropInstance>("_model", typeof(GameObject));
 
-        static readonly Tuple<Type, FieldInfo>[] drivenFields = SceneObjectRules.DrivenFields
+        static readonly Tuple<Type, FieldInfo>[] drivenFields = AnimatedTransforms.DrivenFields
             .Select(d => { var type = ResolveComponentType(d.Component); return Tuple.Create(type, type?.GetField(d.Field, Flags)); })
             .Where(d => d.Item1 != null && d.Item2 != null && typeof(Component).IsAssignableFrom(d.Item2.FieldType)).ToArray();
-        static readonly Type[] animatorTypes = SceneObjectRules.Animators.Select(ResolveComponentType).Where(type => type != null).ToArray();
+        static readonly Type[] animatorTypes = AnimatedTransforms.Animators.Select(ResolveComponentType).Where(type => type != null).ToArray();
 
         internal static bool HasConstructionWrite => hasConstructionWrite;
         internal static bool HasProgressionLists => hasProgressionLists;

@@ -118,7 +118,7 @@ static class RoadBridgeTests {
     // its own family.
     static void InventoryListsEachRoadBridgeOnceWithItsParts() {
         var verdicts = SceneObjectRules.Classify(World());
-        var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
+        var parts = SceneObjectParts.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         foreach (var path in Roots) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
             Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Kind == SceneObjectCategories.RoadBridges,
@@ -127,7 +127,7 @@ static class RoadBridgeTests {
         }
         Assert(At(verdicts, GovIsland) == null && At(verdicts, GovIsland + "/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "US19 Gov Island stays a folder, and its grade-crossing setup keeps its family");
         Assert(!parts.Any(p => p.GroupPath == GovBridge && p.Path.Contains("Grade Crossing Setup")), "The grade-crossing setup is no part of the road bridge beside it");
-        Assert(SceneObjectRules.PartName(GovBridge, GovBridge + "/Deck") == "Concrete Road Bridge - 60m / Deck", "A part is named with its bridge");
+        Assert(SceneObjectParts.PartName(GovBridge, GovBridge + "/Deck") == "Concrete Road Bridge - 60m / Deck", "A part is named with its bridge");
     }
 
     // The 60-metre bridge inside US19 Gov Island and, as the unedited control, the 20-metre bridge beside its folder, as
@@ -160,7 +160,7 @@ static class RoadBridgeTests {
             Deck = Group.Parts[0]; Culler = Group.Cullers[0];
             var verdicts = SceneObjectRules.Classify(RoadBridgeTests.World());
             World.GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v);
-            World.Verdicts = SceneObjectRules.Parts(verdicts).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
+            World.Verdicts = SceneObjectParts.Parts(verdicts).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
             World.Objects[path] = new List<object> { Group }; World.Objects[Control] = new List<object> { Other };
             World.PartsAt[path + "/Deck"] = new List<object> { Deck };
             World.SetActive(Group, true); World.SetActive(Other, true); World.Mutations = 0;

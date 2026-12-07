@@ -265,7 +265,7 @@ static class SharedPathTargetTests {
             var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.All, null, null);
             var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", false, null);
             var labels = new Dictionary<SceneObservation, string>();
-            void Collect(IEnumerable<InventoryPresentationState.OutlineNode> nodes) { foreach (var n in nodes) { if (n.Row != null) labels[n.Row] = n.Label; Collect(n.Children); } }
+            void Collect(IEnumerable<OutlineNode> nodes) { foreach (var n in nodes) { if (n.Row != null) labels[n.Row] = n.Label; Collect(n.Children); } }
             Collect(tree.Tops);
             Check(labels[alarkaEnd] == "Speed - Alarka Branch (1)" && labels[junction] == "Speed - Alarka Branch (2)", "the Alarka branch signs are numbered from the Alarka end: " + labels[alarkaEnd] + " / " + labels[junction]);
             Check(labels[wilmot] == "Loc: Wilmot", "an object with a path of its own keeps the game's name: " + labels[wilmot]);

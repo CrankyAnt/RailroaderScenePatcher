@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.World {
             foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
                 var fill = new Color(shape.Color.r, shape.Color.g, shape.Color.b, CommandBand.WorldFill);
                 var ribbon = WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible);
-                foreach (var span in WorldStrokeGeometry.Coverage(ribbon)) {
+                foreach (var span in TriangleCoverage.Coverage(ribbon)) {
                     layer.Shapes.Quad(WorldSpace.ToUnityRect(span), fill);
                 }
                 PaintTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
@@ -83,7 +83,7 @@ namespace RailroaderScenePatcher.World {
             layer.Show();
             layer.Shapes.Clear();
             foreach (var shape in framed) {
-                var stroke = ObjectMarkingGeometry.OutlineStroke(shape.Outline, shape.Strong ? StrongOutlineWeight : OutlineWeight);
+                var stroke = MarkerShapes.OutlineStroke(shape.Outline, shape.Strong ? StrongOutlineWeight : OutlineWeight);
                 PaintTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(stroke, visible), shape.Color);
             }
             layer.Shapes.Apply();
@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher.World {
             mesh.Quad(marker, shape.Strong ? Color.white : shape.Color);
             mesh.Quad(Grown(marker, -MarkerEdge), shape.Strong ? shape.Color : MarkerDark);
             var symbol = shape.Strong ? MarkerDark : shape.Color;
-            foreach (var bar in ObjectMarkingGeometry.MarkerSymbol(shape.Group)) {
+            foreach (var bar in MarkerShapes.MarkerSymbol(shape.Group)) {
                 var x = marker.center.x + (float)bar.X;
                 var y = marker.center.y + (float)bar.Y;
                 mesh.Quad(new Rect(x, y, (float)bar.Width, (float)bar.Height), symbol);

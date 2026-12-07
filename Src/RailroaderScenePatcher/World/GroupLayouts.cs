@@ -75,7 +75,7 @@ namespace RailroaderScenePatcher.World {
             internal bool KeepsOwn(int candidate) => IsChosen(candidate) || IsInspected(candidate);
 
             internal bool ShowsOwn(GroupShows group, int candidate, bool standsForGroup) =>
-                Complexes.ShowsOwn(group, IsChosen(candidate), IsInspected(candidate), standsForGroup);
+                ComplexDisplay.ShowsOwn(group, IsChosen(candidate), IsInspected(candidate), standsForGroup);
         }
 
         internal GroupLayouts(
@@ -127,7 +127,7 @@ namespace RailroaderScenePatcher.World {
             // A crossing's box keeps its whole footprint: its pads lie in the ballast, where a cut at the ground would
             // take pieces out of it.
             var cut = isCrossingBox ? null : (Func<double, double, double?>)ground.At;
-            var marking = ObjectMarkingGeometry.GroupFrame(piece, view.Eye, cut, view.Projection, view.View);
+            var marking = GroupMarkingGeometry.GroupFrame(piece, view.Eye, cut, view.Projection, view.View);
             // Objects that lie spread out, such as trackside signs, stay ungrouped.
             if (marking.Spread) return;
             var stands = StandsFor(group, indices, members);
@@ -140,7 +140,7 @@ namespace RailroaderScenePatcher.World {
             foreach (var m in members) {
                 pass.Layout.Hidden[m] = !pass.ShowsOwn(marking.Shows, m, m == stands);
             }
-            var framesOwnBeyondObjects = Complexes.OwnFrameDistance(marking.Shows) > ObjectMarkingGeometry.FrameDistance;
+            var framesOwnBeyondObjects = ComplexDisplay.OwnFrameDistance(marking.Shows) > ObjectMarkingGeometry.FrameDistance;
             if (own.Length != 0 && framesOwnBeyondObjects) pass.Layout.OwnAtGroupDistance.AddRange(own);
             pass.Shown.Add(new ShownGroup {
                 Members = members,
@@ -215,7 +215,7 @@ namespace RailroaderScenePatcher.World {
             var root = group.Root;
             var orientation = root != null ? WorldSpace.Basis(root.transform) : (WorldBasis?)null;
             if (piece == null || !piece.Holds(anchors, frames, orientation, group.Listed)) {
-                piece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, group.Listed);
+                piece = GroupMarkingGeometry.GroupPieceOf(anchors, frames, orientation, group.Listed);
                 group.PartsPiece = piece;
             }
             return true;
@@ -234,7 +234,7 @@ namespace RailroaderScenePatcher.World {
             var controller = group.IsCrossing ? group.ChoiceRoot : -1;
             if (stands < 0 && controller >= 0 && group.Listed[controller]) stands = indices[controller];
             // An object offered without its parts is an object like any other.
-            return Complexes.RootStands(stands, members) ? stands : -1;
+            return ComplexDisplay.RootStands(stands, members) ? stands : -1;
         }
 
         static string MarkerText(InventoryGroup group) {

@@ -77,17 +77,17 @@ namespace RailroaderScenePatcher.World {
                 List<double> track = null;
                 foreach (var hit in Physics.RaycastAll(above, Vector3.down, 10000f, mask)) {
                     var onTerrainLayer = hit.collider.gameObject.layer == terrainLayer;
-                    switch (ObjectMarkingGeometry.HitKind(onTerrainLayer, inventory.Owns(hit.collider.transform))) {
-                        case ObjectMarkingGeometry.SurfaceHit.Terrain:
+                    switch (FrameGround.HitKind(onTerrainLayer, inventory.Owns(hit.collider.transform))) {
+                        case FrameGround.SurfaceHit.Terrain:
                             terrain = terrain.HasValue ? Math.Max(terrain.Value, hit.point.y) : hit.point.y;
                             break;
-                        case ObjectMarkingGeometry.SurfaceHit.Ballast:
+                        case FrameGround.SurfaceHit.Ballast:
                             track = track ?? new List<double>();
                             track.Add(hit.point.y);
                             break;
                     }
                 }
-                return ObjectMarkingGeometry.Surface(terrain, track);
+                return FrameGround.Surface(terrain, track);
             } catch {
                 return null;
             }

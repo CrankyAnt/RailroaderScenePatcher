@@ -274,7 +274,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string LanternSwitch = "Lantern switch", DoorToggle = "Door toggle", PlainToggle = "Toggle";
         internal static string ToggleKind(IEnumerable<string> components) {
             var types = (components ?? Enumerable.Empty<string>()).ToArray();
-            return types.Contains(LanternControl) ? LanternSwitch : SceneObjectRules.Animates(types) ? DoorToggle : PlainToggle;
+            return types.Contains(LanternControl) ? LanternSwitch : AnimatedTransforms.Animates(types) ? DoorToggle : PlainToggle;
         }
         const string TogglePrefix = "Toggle=", KeySeparator = ", key ";
         internal static string ToggleBinding(string kind, string key) => TogglePrefix + kind + (String.IsNullOrWhiteSpace(key) ? ", no key" : KeySeparator + key);

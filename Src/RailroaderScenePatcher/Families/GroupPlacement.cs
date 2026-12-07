@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher.Families {
                 if (member != null && !hasBounds.Contains(member.transform) && Moves(member.transform))
                     parts.Add((Local(member.transform.position), null, true));
 
-            return ObjectMarkingGeometry.MovingGroupPiece(parts);
+            return GroupMarkingGeometry.MovingGroupPiece(parts);
         }
 
         // Runtime objects stay out of the frame, except the model a PropInstance loads near the camera: the player sees it as the object.

@@ -10,11 +10,14 @@ namespace RailroaderScenePatcher.Core.Scene {
         double spent;
         // limit and clock() are in milliseconds.
         public ReadBudget(double limit, Func<double> clock) {
-            this.limit = limit; this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            this.limit = limit;
+            this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
         }
-        public void Begin() { spent = 0; }
+
+        public void Begin() => spent = 0;
         public bool Exhausted => spent > limit;
         public double Spent => spent;
+
         public T Read<T>(Func<T> read) {
             var start = clock();
             try { return read(); }

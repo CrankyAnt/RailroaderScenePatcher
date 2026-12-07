@@ -145,7 +145,7 @@ static class RailBridgeTests {
             Bridge1.Colliders.Add(new FakeGroupCollider { Id = "Steel|BoxCollider#12", Shape = "box size=3,1,90" });
             var verdicts = SceneObjectRules.Classify(RailBridgeTests.World());
             World.GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v);
-            World.Verdicts = SceneObjectRules.Parts(verdicts).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
+            World.Verdicts = SceneObjectParts.Parts(verdicts).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
             World.Objects[Bryson] = new List<object> { Bridge1 }; World.Objects[Girder] = new List<object> { Plate };
             World.PartsAt[Bryson + "/Abutments"] = new List<object> { Abutments }; World.PartsAt[Bryson + "/Steel"] = new List<object> { Steel };
             World.PartsAt[Bryson + "/Steel/Plate Girder E (4)"] = new List<object> { Beam };
@@ -390,21 +390,21 @@ static class RailBridgeTests {
                 path + " is listed once under Bridge / Rail bridges");
         }
         Assert(At(verdicts, Almond + "/Abutments") == null && At(verdicts, Almond + "/Steel") == null, "Almond Bridge parts are no top scene objects");
-        var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
+        var parts = SceneObjectParts.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         foreach (var path in new[] { Almond + "/Abutments", Almond + "/Steel", Almond + "/Steel/Truss", Bryson + "/Abutments", Bryson + "/Steel", Bryson + "/Steel/Plate Girder E (4)" })
             Assert(parts.Count(p => p.Path == path) == 1 && parts.Single(p => p.Path == path).GroupPath == (path.StartsWith(Almond, StringComparison.Ordinal) ? Almond : Bryson), path + " is one part of its construction");
         Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Duplicate girder paths are no parts");
         Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "Plate girder bridge lists five panels and two ends");
-        Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "Part is named with its construction");
+        Assert(SceneObjectParts.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "Part is named with its construction");
         var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
-        Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRules.ConstructionOutsideBridge && other.ReasonIsSentence,
+        Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRefusals.ConstructionOutsideBridge && other.ReasonIsSentence,
             "Controller outside supported rail bridge stays inspection only");
         var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Other Bridge", new Node("Deck").Solid().With("Character.SpawnPoint"))
             .With(RendererCuller, Controller)))), Large + "Other Bridge");
         Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Kind == SceneObjectCategories.RailBridges, "Excluded kind keeps rail bridge inspection only under Rail bridges");
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "Construction controller is no track-owned component");
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }).Contains("AutoTrestle.AutoTrestle")
-            && SceneObjectRules.TrackOwnedRefusal(new[] { "Track.TrackSegment" }) != null, "Generated trestle or track component refuses the bridge");
+        Assert(SceneObjectRefusals.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "Construction controller is no track-owned component");
+        Assert(SceneObjectRefusals.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }).Contains("AutoTrestle.AutoTrestle")
+            && SceneObjectRefusals.TrackOwnedRefusal(new[] { "Track.TrackSegment" }) != null, "Generated trestle or track component refuses the bridge");
         var road = At(verdicts, Large + "Almond/Almond Road Bridge");
         Assert(road?.Disposition == GroupDisposition.Group && road.Kind == SceneObjectCategories.RoadBridges, "Road bridge stands under Road bridges");
     }

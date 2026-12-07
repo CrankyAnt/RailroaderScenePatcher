@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.World {
             }
             var t = go.transform;
             var anchor = WorldSpace.Point(SceneCoordinates.ToScene(candidate.Position, origin));
-            var framesWhole = ObjectMarkingGeometry.FramesWhole(observation.Family);
+            var framesWhole = WholeFraming.FramesWhole(observation.Family);
             return new ObjectGeometry {
                 Piece = ObjectMarkingGeometry.PieceOf(anchor, measurement.Boxes, WorldSpace.Basis(t), framesWhole),
                 Waits = waits,
@@ -161,7 +161,7 @@ namespace RailroaderScenePatcher.World {
             lastShownBoxes.TryGetValue(renderer, out var lastShown);
             var toWorld = renderer.transform.localToWorldMatrix;
             WorldPoint InScene(WorldPoint local) => WorldSpace.Point(toWorld.MultiplyPoint3x4(WorldSpace.Vector(local)));
-            var box = ObjectMarkingGeometry.RendererBox(shows, shown, fitted, lastShown, InScene);
+            var box = RendererOutlines.RendererBox(shows, shown, fitted, lastShown, InScene);
             if (box == null) {
                 notes?.Skip(index, "it is hidden and its box is unknown");
                 if (!kinds.TryRead(renderer, measurement.Object, out var hiddenKind)) return false;

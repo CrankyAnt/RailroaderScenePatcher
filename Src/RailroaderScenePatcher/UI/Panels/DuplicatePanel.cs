@@ -183,7 +183,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void DrawContents(UIPanelBuilder builder, SceneObservation source) {
             ui.FieldLabel(builder, "Source");
-            Notice(builder, ScenePatcherUi.Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
+            Notice(builder, ScenePatcherUi.Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerNames.RowName(source)));
             var crossing = DuplicateState.IsCrossingSource(source);
             foreach (var notice in DuplicateState.ContentsNotices(source)) Notice(builder, notice);
             if (source.Handle is GameObject root && root != null && host.Scan.Inventory != null) {
@@ -194,7 +194,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))).ToArray();
                 if (parts.Length > 0) {
                     ui.FieldLabel(builder, "Parts included");
-                    var labels = crossing ? OutlinerGrouping.CrossingPartLabels(parts) : parts.Select(OutlinerGrouping.RowName);
+                    var labels = crossing ? CrossingMembers.PartLabels(parts) : parts.Select(OutlinerNames.RowName);
                     foreach (var label in labels) Notice(builder, ScenePatcherUi.Breakable(label));
                 }
             }
@@ -208,7 +208,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void Draw(UIPanelBuilder builder) {
             var source = duplicate.Source;
             ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
             ui.Heading(builder, "Object", null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 if (duplicate.Instruction != null) ui.PlainLabel(content, duplicate.Instruction);
@@ -226,7 +226,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                             .Tooltip("Crossing controller", reference);
                 }
                 DrawContents(content, source);
-                ui.Field(content, "Family", CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, source)));
+                ui.Field(content, "Family", CommandBand.ShownFamily(source, ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, source)));
                 ui.Field(content, "Position", DuplicateState.NotPlaced);
             });
             ui.ActionRow(builder, new[] {
@@ -281,7 +281,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var placed = placedModObject; placedModObject = null;
             if (placed == null || host.Scan.Inventory == null) return;
             var entry = host.Scan.Inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, placed) && (placed.Structure == null || e.Identity.Structure == placed.Structure));
-            if (entry == null && placed.Structure == CrossingObjectScene.Structure) host.Outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
+            if (entry == null && placed.Structure == CrossingObjectScene.Structure) host.Outliner.CrossingNodeKey = CrossingGrouping.NodeKey(placed.Scene, placed.Path, null);
             if (entry != null) {
                 host.Snapping.Clear();
                 host.Selected = entry;

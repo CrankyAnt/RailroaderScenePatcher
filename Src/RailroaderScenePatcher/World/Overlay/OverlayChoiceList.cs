@@ -121,16 +121,16 @@ namespace RailroaderScenePatcher.World.Overlay {
             var inner = zones.Where(zone => zone.width > 2 * Border && zone.height > 2 * Border)
                 .Select(zone => ScreenRect.FromEdges(zone.xMin + Border, zone.yMin + Border, zone.xMax - Border, zone.yMax - Border)).ToArray();
             var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + 2 * TextInset + .5f));
-            var area = inner.Length == 0 ? default : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner);
+            var area = inner.Length == 0 ? default : ChoiceListLayout.ChooseArea(anchor.x, anchor.y, width, heights, inner);
             if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = default; return false; }
             var rowWidth = Mathf.Min(width, (float)area.Width);
-            var layout = WorldPick.ListBeside(anchor.x, anchor.y, rowWidth, heights, area, scroll);
+            var layout = ChoiceListLayout.Beside(anchor.x, anchor.y, rowWidth, heights, area, scroll);
             var barWidth = 0f;
             if (layout.MaxScroll > 0) {
                 barWidth = Mathf.Min(style.BarWidth, rowWidth * .5f);
                 var outerWidth = Mathf.Min(rowWidth + barWidth, (float)area.Width);
                 rowWidth = outerWidth - barWidth;
-                layout = WorldPick.ListBeside(anchor.x, anchor.y, outerWidth, heights, area, scroll);
+                layout = ChoiceListLayout.Beside(anchor.x, anchor.y, outerWidth, heights, area, scroll);
             }
             var view = layout.Viewport;
             rowsView = Rect.MinMaxRect((float)view.X, (float)view.Y, (float)view.X + rowWidth, (float)view.Bottom);

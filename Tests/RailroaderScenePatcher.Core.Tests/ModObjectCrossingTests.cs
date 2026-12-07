@@ -643,7 +643,7 @@ static class ModObjectCrossingTests {
         }
         string Label(IReadOnlyList<SceneObservation> all, string path) {
             var scene = entries.First(e => e.Identity.Path == AlarkaPath + "/Crossing Pad").Identity.Scene;
-            return OutlinerGrouping.Build(all, all, "", false, null).GroupNodes.TryGetValue(OutlinerGrouping.CrossingNodeKey(scene, path, null), out var node) ? node.Label : null;
+            return OutlinerGrouping.Build(all, all, "", false, null).GroupNodes.TryGetValue(CrossingGrouping.NodeKey(scene, path, null), out var node) ? node.Label : null;
         }
         OutlinerGrouping.InvalidatePlaces();
         OutlinerGrouping.Scene = Map.Scene(facts);

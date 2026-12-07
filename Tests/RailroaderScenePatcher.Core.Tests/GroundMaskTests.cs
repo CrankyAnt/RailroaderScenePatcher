@@ -432,7 +432,7 @@ static class GroundMaskTests {
         var hemingway = SmallStation("Hemingway flagstopstation").With("Track.TrackMarker", "Track.TrackRelativePosition").Family();
         var towns = Stations.Select(s => new Node(s[0], SmallStation(s[1]))).Concat(Depots.Select(d => new Node(d[0], Depot(d[1])))).Append(new Node("Hemingway", hemingway)).ToArray();
         var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(towns)));
-        var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
+        var parts = SceneObjectParts.Parts(verdicts).ToDictionary(p => p.Path, p => p);
         foreach (var item in Stations.Concat(Depots)) {
             var path = "World/Large Scenery/" + item[0] + "/" + item[1];
             var v = verdicts.SingleOrDefault(x => x.Path == path);

@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.World {
                 .Concat(OtherMarkers(shape, shapes))
                 .Concat(OwnRibbon(shape))
                 .ToArray();
-            var under = ObjectMarkingGeometry.LabelUnder(
+            var under = LabelLayout.LabelUnder(
                 WorldSpace.ToScreenRect(shape.Marker), size.x, size.y, WorldSpace.WholeScreen(), placed, blocked);
             return WorldSpace.ToUnityRect(under);
         }

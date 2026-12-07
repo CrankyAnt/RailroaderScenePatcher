@@ -9,7 +9,7 @@ namespace RailroaderScenePatcher.World {
     // What one candidate or group takes up on the screen. Draw paints it and Pick tests the pointer against it, so both
     // always agree about where an object is.
     internal sealed class MarkingShape {
-        const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
+        const float MarkerSize = (float)MarkerShapes.MarkerSize;
 
         // Null for the marker of a group.
         internal SpatialCandidate Candidate;
@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.World {
 
         // Inside the frame or on the track ribbon, whatever the marker covers.
         internal bool InArea(Vector2 pointer) {
-            var inFrame = Outline != null && ObjectMarkingGeometry.Contains(Outline, pointer.x, pointer.y);
+            var inFrame = Outline != null && MarkerShapes.Contains(Outline, pointer.x, pointer.y);
             return inFrame || (Track != null && Track.Contains(new ScreenPoint(pointer.x, pointer.y)));
         }
 

@@ -228,13 +228,13 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     var text = item.Active ? ScenePatcherUi.Literal(label) : "<i>" + ScenePatcherUi.Literal(label) + "</i>";
                     if (dimmed) text = "<alpha=#99>" + text + "<alpha=#FF>";
                     var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
-                    return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(tree, item, changed, failure) };
+                    return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerTooltips.Row(tree, item, changed, failure) };
                 }
-                void Nest(UIOutlineItem holder, InventoryPresentationState.OutlineNode node, string[] above, IReadOnlyDictionary<InventoryPresentationState.OutlineNode, string> distinct) {
+                void Nest(UIOutlineItem holder, OutlineNode node, string[] above, IReadOnlyDictionary<OutlineNode, string> distinct) {
                     UIOutlineItem made; string key;
                     if (node.Row == null) {
                         key = view + node.Key;
-                        made = new UIOutlineItem(key, "<alpha=#99>(" + node.Count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(node.Label)) { Tooltip = OutlinerGrouping.FolderTooltip(node) };
+                        made = new UIOutlineItem(key, "<alpha=#99>(" + node.Count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(node.Label)) { Tooltip = OutlinerTooltips.Folder(node) };
                         if (tree.GroupNodes.ContainsKey(node.Key)) {
                             crossingKeys[key] = node.Key;
                             if (host.Selected == null && crossingNodeKey == node.Key) {

@@ -129,8 +129,8 @@ namespace RailroaderScenePatcher.World {
             var axes = WorldSpace.Basis(transform);
             var boxes = frame.Boxes == 1 ? "box" : "boxes";
             return text + $" The frame combines {frame.Boxes} {boxes}. " +
-                $"Object rotation about the vertical axis: {ObjectMarkingGeometry.Yaw(axes.X, axes.Z)}. " +
-                $"Frame box rotation about the vertical axis: {ObjectMarkingGeometry.Yaw(frame.Box)}.";
+                $"Object rotation about the vertical axis: {MarkingBoxes.Yaw(axes.X, axes.Z)}. " +
+                $"Frame box rotation about the vertical axis: {MarkingBoxes.Yaw(frame.Box)}.";
         }
 
         // Without a usable box the frame has no distance; the distance to the object's position stands in.

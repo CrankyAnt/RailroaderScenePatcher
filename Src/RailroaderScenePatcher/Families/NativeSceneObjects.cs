@@ -40,7 +40,7 @@ namespace RailroaderScenePatcher.Families {
             var found = new Dictionary<GameObject, GameObject>();
             foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>()) {
                 if (controller == null || !SceneHierarchy.Loaded(controller.gameObject)) continue;
-                if (SceneObjectRules.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
+                if (BridgeStructure.ControlledBridge(Facts(controller.gameObject)) is HierarchyNode root)
                     found[controller.gameObject] = root.Transform.gameObject;
             }
             return separateConstruction = found;
@@ -113,7 +113,7 @@ namespace RailroaderScenePatcher.Families {
                 return starters.Family(c, SceneFamilies.OfMarker(markerKind, Get(go, SceneObjectRules.PadBuilder) != null), starterHolders.Contains(c.transform.parent));
             }
             // Exclude runtime game spans; list only serialized and patcher-owned crossing spans.
-            if (kind == 5) return SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
+            if (kind == 5) return TrackSpanListing.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
                 CrossingDeviceWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null;
             if (kind == 6) return SceneFamilies.CrossingController;
             // Collapse crossing mast light + child gate into one row; orphan gates stay listed as non-conforming.
@@ -122,7 +122,7 @@ namespace RailroaderScenePatcher.Families {
                 return kind == 8 && CrossingDeviceWorld.OnLightObject(c.transform) ? null : MastFamily;
             }
             if (kind == 10 && IsBridge(go)) return SceneFamilies.Bridge;
-            if (kind == 10 && SceneObjectRules.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
+            if (kind == 10 && SceneSigns.LocationSign(Facts(go))) return SceneFamilies.LocationSign;
             if (kind == 11 && ConstructionSceneryForBridge(go)) return SceneFamilies.BridgeConstruction;
             if (kind == 12 && StationIcon(go)) return SceneFamilies.StationMapIcon;
             return null;
@@ -161,9 +161,9 @@ namespace RailroaderScenePatcher.Families {
             for (var i = 0; i < observations.Count; i++) {
                 var row = observations[i];
                 // Track spans are no world selection candidates, so they are no complex members either.
-                if (SceneObjectRules.SpanWithoutRow(row)) continue;
+                if (TrackSpanListing.SpanWithoutRow(row)) continue;
                 // A group the range dissolved is no group in the world either; its part stands alone.
-                if (OutlinerGrouping.IsDissolved(observations, row)) continue;
+                if (ObjectGroups.IsDissolved(observations, row)) continue;
                 // A separate part stands alone in the world too: its group's frame and marker don't reach out to it.
                 if (row.SeparatePart) continue;
                 if (OfferedOnlyByGroup(row)) {
@@ -182,7 +182,7 @@ namespace RailroaderScenePatcher.Families {
                     && currentVerdicts.TryGetValue(rootGo, out var verdict) && verdict != null
                     && (verdict.Disposition == GroupDisposition.Group || (verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Category != null));
                 roots[i] = isRoot;
-                var crossbuck = SceneObjectRules.IsCrossbuck(row);
+                var crossbuck = CrossbuckIdentity.IsCrossbuck(row);
                 if (isRoot || row.Family == SceneFamilies.CrossingController || row.Family == SceneFamilies.BridgeConstruction || crossbuck)
                     hasComplexCandidate = true;
                 // Shared-holder crossings use original pad marker ID to distinguish crossbucks and pads.
@@ -197,7 +197,7 @@ namespace RailroaderScenePatcher.Families {
                 : new HashSet<GameObject>(sharedPads.Select(pad => pad.Item1).Distinct().Where(CrossingObjectWorld.HasSeveralPads));
 
             object CrossingOf(SceneObservation row, Transform parent) {
-                var crossbuck = SceneObjectRules.IsCrossbuck(row);
+                var crossbuck = CrossbuckIdentity.IsCrossbuck(row);
                 if (!crossbuck && row.Family != SceneFamilies.CrossingPad) return null;
                 if (parent == null) return null;
                 var holder = parent.gameObject;
@@ -417,10 +417,10 @@ namespace RailroaderScenePatcher.Families {
                     var topObject = ((HierarchyNode)group.Node).Transform;
                     if (topObject.GetComponentsInChildren<KeyValuePickableToggle>(true).Length != 0) togglesNow.Add(topObject.gameObject);
                     groupSkips.ReadParts(() => GroupPath(topObject.gameObject), () => {
-                        foreach (var part in SceneObjectRules.Parts(new[] { group }, MapPosition)) {
+                        foreach (var part in SceneObjectParts.Parts(new[] { group }, MapPosition)) {
                             var go = ((HierarchyNode)part.Node).Transform.gameObject;
                             parts[go] = part;
-                            if (part.Disposition != PartDisposition.NotListed && !SceneObjectRules.StaysInPlace(part.Node)) roots[go] = topObject.gameObject;
+                            if (part.Disposition != PartDisposition.NotListed && !SceneObjectParts.StaysInPlace(part.Node)) roots[go] = topObject.gameObject;
                         }
                     });
                 }
@@ -433,7 +433,7 @@ namespace RailroaderScenePatcher.Families {
             }
             verdictHash = hash; hasVerdictHash = true; partVerdicts = parts; crossingMembership = crossings; driven = drivenNow; toggleRoots = togglesNow;
             membershipRoots = roots; rangeParts = roots.ToLookup(pair => pair.Value, pair => pair.Key);
-            sharedCrossingNames = SceneObjectRules.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
+            sharedCrossingNames = CrossbuckIdentity.SharedCrossingNames(found.Values.Where(v => v.Disposition == GroupDisposition.Group && v.Crossbuck).Select(v => v.Path));
             return verdicts = found;
         }
         static bool IsCrossingEquipment(Component component) {
@@ -445,7 +445,7 @@ namespace RailroaderScenePatcher.Families {
             Dictionary<GameObject, GameObject> roots, HashSet<Transform> drivenNow) {
             groupSkips.ReadParts(() => GroupPath(root.gameObject), () => {
                 var parts = eligible.Where(child => !Transient(child, root)).Select(child => new HierarchyNode(child, drivenNow)).ToArray();
-                var members = SceneObjectRules.GroupMembers(parts, MapPosition);
+                var members = GroupRange.GroupMembers(parts, MapPosition);
                 foreach (var part in parts) {
                     var go = part.Transform.gameObject;
                     crossings[go] = members.Contains(part);
@@ -453,7 +453,7 @@ namespace RailroaderScenePatcher.Families {
                 }
             });
         }
-        // Shared crossing names include their place in crossbuck names (SceneObjectRules.CrossbuckName).
+        // Shared crossing names include their place in crossbuck names (CrossbuckIdentity.CrossbuckName).
         static ISet<string> sharedCrossingNames = new HashSet<string>();
         internal static ISet<string> SharedCrossingNames() { Verdicts(); return sharedCrossingNames; }
         // Track roots containing pickable toggles so interactive bindings are only read for them.
@@ -462,8 +462,8 @@ namespace RailroaderScenePatcher.Families {
         internal static PartVerdict PartVerdictOf(GameObject go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
         internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
         static IEnumerable<GameObject> Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
-        internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.FormerBridgeGroup == true;
-        internal static bool ResolvesPart(GameObject go) => SceneObjectRules.Resolves(PartVerdictOf(go), VerdictOf(go));
+        internal static bool ResolvesGroup(GameObject go) => SceneObjectRefusals.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.FormerBridgeGroup == true;
+        internal static bool ResolvesPart(GameObject go) => SceneObjectRefusals.Resolves(PartVerdictOf(go), VerdictOf(go));
 
         internal static GameObject CrossingOfCrossbuck(GameObject go) {
             if (go == null || VerdictOf(go)?.Crossbuck != true || go.transform.parent == null) return null;

@@ -49,11 +49,11 @@ static class LakeSurfaceTests {
         }
         Assert(At(verdicts, LogPond).Category == SceneObjectCategories.StorageDisplay, "The log pond stands under Storage display: " + At(verdicts, LogPond).Category);
         Assert(At(verdicts, Fontana1).Category == SceneObjectCategories.Water && At(verdicts, Fontana2).Category == SceneObjectCategories.Water, "The Fontana lakes stand under Water");
-        var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
+        var parts = SceneObjectParts.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         Assert(parts.Count(p => p.Path == Water) == 1 && parts.Count(p => p.Path == Logs) == 1, "The water mesh and the logs are each one part of the log pond: " + String.Join(", ", parts.Select(p => p.Path)));
         Assert(parts.Where(p => p.Path.StartsWith(LogPond + "/", StringComparison.Ordinal)).All(p => p.GroupPath == LogPond), "The log pond's parts belong to its group");
         Assert(!parts.Any(p => p.GroupPath == Fontana1 || p.GroupPath == Fontana2), "A Fontana lake is one object without parts");
-        Assert(SceneObjectRules.PartName(LogPond, Logs) == "Whittier Log Pond / LogPond", "The logs are named with their group");
+        Assert(SceneObjectParts.PartName(LogPond, Logs) == "Whittier Log Pond / LogPond", "The logs are named with their group");
         // The logs have no renderer or collider in the scene: they count as physical presence, as a storage pile does,
         // so a log pond root that holds only its logs is still a listed group.
         var bare = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Log Pond", new Node("LogPond").With("Scenery.LogPond")))))), LogPond);
@@ -92,14 +92,14 @@ static class LakeSurfaceTests {
     // moves, and every transform check would pass. A move is refused before any mutation with the reason; an activity
     // edit still applies.
     static void StaticBatchRefusesAMove() {
-        var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
+        var reason = SceneObjectRefusals.StaticBatchRefusal("Fontana Lake (1)");
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains(reason) && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
             "A batched lake move is refused before mutation: " + outcome.Failure + " " + outcome.Error);
         var hide = f.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
         Assert(hide.Applied && !f.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
-        var part = new Lakes(); part.World.PlacementRefused[part.WaterMesh] = SceneObjectRules.StaticBatchRefusal("Whittier Saw Mill Log Pond");
+        var part = new Lakes(); part.World.PlacementRefused[part.WaterMesh] = SceneObjectRefusals.StaticBatchRefusal("Whittier Saw Mill Log Pond");
         outcome = part.Engine.Apply(Doc(Mod("move-water", Water, ChildObjects.Structure, LogsTarget))).Outcomes["move-water"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && part.World.Mutations == 0, "A batched water part move is refused before mutation: " + outcome.Error);
         var session = new Lakes(); session.World.PlacementRefused[session.Fontana] = reason;
@@ -121,9 +121,9 @@ static class LakeSurfaceTests {
     // The log pond's logs have no renderer: the world frames them with the box of the pond they lay out in, its width
     // across and its length plus width along, one log's radius up and down from the water line, as #98 frames a pile.
     static void LogPondFrameFollowsItsLayout() {
-        var box = SceneObjectRules.LogPondBox(4, 8, 0.25);
+        var box = StorageDisplays.LogPondBox(4, 8, 0.25);
         Assert(box.Item1.SequenceEqual(new[] { 0.0, 0, 0 }) && box.Item2.SequenceEqual(new[] { 2.0, 0.25, 6 }), "The log pond box: centre " + N(box.Item1) + " half " + N(box.Item2));
-        var round = SceneObjectRules.LogPondBox(10, 0, 0.3);
+        var round = StorageDisplays.LogPondBox(10, 0, 0.3);
         Assert(round.Item2.SequenceEqual(new[] { 5.0, 0.3, 5 }), "A pond without a straight section is as long as it is wide: " + N(round.Item2));
     }
 
@@ -142,7 +142,7 @@ static class LakeSurfaceTests {
             Fontana.Cullers.Add(FontanaCuller);
             var verdicts = SceneObjectRules.Classify(LakeSurfaceTests.World());
             World.GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v);
-            World.Verdicts = SceneObjectRules.Parts(verdicts).ToDictionary(v => v.Path, v => v);
+            World.Verdicts = SceneObjectParts.Parts(verdicts).ToDictionary(v => v.Path, v => v);
             World.Objects[LogPond] = new List<object> { Pond }; World.Objects[Fontana1] = new List<object> { Fontana };
             World.PartsAt[Water] = new List<object> { WaterMesh }; World.PartsAt[Logs] = new List<object> { LogsPart };
             World.SetActive(Pond, true); World.SetActive(Fontana, true); World.Mutations = 0;

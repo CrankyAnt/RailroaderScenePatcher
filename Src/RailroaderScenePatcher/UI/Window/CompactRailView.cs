@@ -179,7 +179,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
         bool ChangedSettings(UIPanelBuilder builder) {
             IReadOnlyList<string> lines = null;
-            try { lines = InventoryPresentationState.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, host.Selected, host.GroupPiece.Inspected(host.Selected) != null); } catch { }
+            try { lines = GroupChanges.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, host.Selected, host.GroupPiece.Inspected(host.Selected) != null); } catch { }
             if (lines == null || lines.Count == 0) return false;
             var full = String.Join("\n", lines);
             // Wrapped, so a long line such as a group's modification still shows its from and to values.

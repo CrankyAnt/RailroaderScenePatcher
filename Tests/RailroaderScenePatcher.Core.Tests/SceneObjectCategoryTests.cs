@@ -186,7 +186,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         Check(listed.Length == Rows.Count(r => !r.Container), "Catalogue group count mismatch: " + listed.Length);
         var stenzel = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Stenzel", new Node("Spotlight Outdoor").With("UnityEngine.Light").Solid(), new Node("Spotlight Outdoor (1)").With("UnityEngine.Light").Solid()))));
         var lights = SceneObjectRules.Classify(stenzel);
-        Check(At(lights, "World/Large Scenery/Whittier/Whittier Stenzel")?.Category == "Lights" && SceneObjectRules.Parts(lights).Count(p => p.Disposition == PartDisposition.Part && p.GroupPath == "World/Large Scenery/Whittier/Whittier Stenzel") == 2,
+        Check(At(lights, "World/Large Scenery/Whittier/Whittier Stenzel")?.Category == "Lights" && SceneObjectParts.Parts(lights).Count(p => p.Disposition == PartDisposition.Part && p.GroupPath == "World/Large Scenery/Whittier/Whittier Stenzel") == 2,
             "Whittier Stenzel is Lights with two spotlight parts");
     }
 
@@ -198,7 +198,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         Check(At(verdicts, Yard)?.Disposition == GroupDisposition.GroupHolder, "Bryson Yard is a group holder");
         var lamps = verdicts.Where(v => v.Path.StartsWith(Yard + "/", StringComparison.Ordinal)).ToArray();
         Check(lamps.Length == 13 && lamps.All(v => v.Disposition == GroupDisposition.Group && v.Category == "Lights") && posts.All(n => lamps.Any(v => v.Path == Yard + "/" + n)), "All 13 yard lamps are Lights groups");
-        var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
+        var parts = SceneObjectParts.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         Check(posts.All(n => parts.Count(p => p.GroupPath == Yard + "/" + n) == 2) && !parts.Any(p => p.GroupPath == Yard), "Parts belong to each lamp, none to the holder");
 
         var elsewhere = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("East Yard",
@@ -223,7 +223,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         var verdicts = SceneObjectRules.Classify(world);
         var cube = At(verdicts, "World/Large Scenery/Almond/Cube");
         Check(cube?.Disposition == GroupDisposition.NotListed && cube.Reason == SceneObjectRules.NoFunction && cube.Category == null, "The Almond cube is not listed");
-        Check(!SceneObjectRules.Parts(verdicts).Any(p => p.Path.StartsWith("World/Large Scenery/Almond/Cube/", StringComparison.Ordinal)), "Unlisted group lists no parts");
+        Check(!SceneObjectParts.Parts(verdicts).Any(p => p.Path.StartsWith("World/Large Scenery/Almond/Cube/", StringComparison.Ordinal)), "Unlisted group lists no parts");
         Check(At(verdicts, "World/Large Scenery/Almond/Cube (1)")?.Disposition == GroupDisposition.Group, "Only the Almond cube's own path is excluded");
         // Joint session 2026-12-07: the Hardwoods lamps move and stay lit with the patcher; the owner supports the group as lights.
         var hardwoods = At(verdicts, "World/Large Scenery/Bryson/Bryson Appalachian Hardwoods");
@@ -259,7 +259,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         Check(!found.Contains(dealerRow) && !dealerRow.MatchesItself("Heap") && dealerRow.MatchesItself("coal dealer") && !dealerRow.MatchesItself("colliders"),
             "Group matches its own name and path, not a dependency line");
         Check(InventoryPresentationState.Rows(inventory, "Rail bridges", OutlinerFilter.All, null).Select(r => r.Identity.Path).SequenceEqual(new[] { Bryson + "Bridge 1" }), "Search matches category");
-        Check(ReferenceEquals(InventoryPresentationState.GroupOf(inventory, part), group) && InventoryPresentationState.GroupOf(inventory, group) == null && InventoryPresentationState.GroupOf(inventory, sign) == null,
+        Check(ReferenceEquals(ObjectGroups.GroupOf(inventory, part), group) && ObjectGroups.GroupOf(inventory, group) == null && ObjectGroups.GroupOf(inventory, sign) == null,
             "GroupOf returns parent group only for parts");
         Check(InventoryPresentationState.PartOf(part).Contains("Bryson Coal Dealer") && InventoryPresentationState.PartOf(group) == null, "PartOf labels parts only");
     }
@@ -302,7 +302,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
     }
     static void OutlinerDissolvesGroupsWithOnePartAndNoGeometryOfTheirOwn() {
         const string Group = "World/Large Scenery/Ela/Signs";
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         foreach (var line in DissolveTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             var markers = cells[1] == "marker"; int inRange = Int32.Parse(cells[2]), splitOff = Int32.Parse(cells[3]);
@@ -321,7 +321,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
             try {
                 var tops = OutlinerGrouping.Build(rows, rows, "", false, null).Tops;
                 // A row stands on the group's level when no other row holds it; folders above it hold no row.
-                var holders = new Dictionary<SceneObservation, InventoryPresentationState.OutlineNode>();
+                var holders = new Dictionary<SceneObservation, OutlineNode>();
                 foreach (var node in All(tops)) foreach (var child in node.Children) if (child.Row != null) holders[child.Row] = node;
                 bool AtTop(SceneObservation r) => All(tops).Any(n => ReferenceEquals(n.Row, r)) && (!holders.TryGetValue(r, out var holder) || holder.Row == null);
                 var groupNode = All(tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
@@ -353,7 +353,7 @@ back in its group        | Bridge / Rail bridges  | Unclassified             | B
 back in its group        | Signs / Other signs    | Signs / Yard limit signs | Signs / Other signs      | Signs / Other signs   | Signs / Yard limit signs";
     static void SeparatePartsKeepTheirComplexsCategory() {
         const string Group = "World/Large Scenery/Whittier/Whittier Saw Mill", Holder = "World/Large Scenery/Whittier/Crossing Unprotected";
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         (string, string) Class(string text) { var at = text.IndexOf(" / ", StringComparison.Ordinal); return at < 0 ? (text, null) : (text.Substring(0, at), text.Substring(at + 3)); }
         foreach (var line in SeparatePartTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
@@ -388,18 +388,18 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
                 var built = OutlinerGrouping.Build(rows, rows, "", false, null);
                 var (category, kind) = Class(cells[3]);
                 // A part in its group is listed within the group's row; an object of its own is listed under its own class.
-                var listed = back ? OutlinerGrouping.ListedClass(rows, group) : OutlinerGrouping.ListedClass(rows, part);
+                var listed = back ? ListedClasses.Of(rows, group) : ListedClasses.Of(rows, part);
                 Check(listed.Category == category && listed.Kind == kind && built.Shown[part][0] == category, line + ": the part is listed as " + cells[3] + ", got " + listed);
                 var groupNode = All(built.Tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
                 Check((groupNode != null) == (cells[4] != "-"), line + ": the group row is listed only while the group stands");
                 if (groupNode != null) {
                     var (shownCategory, shownKind) = Class(cells[4]);
-                    var groupClass = OutlinerGrouping.ListedClass(rows, group);
+                    var groupClass = ListedClasses.Of(rows, group);
                     Check(groupClass.Category == shownCategory && groupClass.Kind == shownKind && built.Shown[group][0] == shownCategory, line + ": the group keeps " + cells[4] + ", got " + groupClass);
                 }
                 Check(!back || groupNode != null && groupNode.Children.Any(c => ReferenceEquals(c.Row, part)), line + ": the part back in range is listed in its group");
                 var (copyCategory, copyKind) = Class(cells[5]);
-                var copied = OutlinerGrouping.ListedClass(rows, copy);
+                var copied = ListedClasses.Of(rows, copy);
                 Check(copied.Category == copyCategory && copied.Kind == copyKind && built.Shown[copy][0] == copyCategory, line + ": a copy of the part is listed as " + cells[5] + ", got " + copied);
             } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
         }
@@ -418,9 +418,9 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
         Check(span?.Category == SceneObjectCategories.Unclassified && span.Bridge == BridgeKind.None, "A bridge name alone gives no class");
-        Check(SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Span", "Bridge", false).ToString() == "Bridge / Rail bridges"
-            && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Scenery", "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
-            && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Marker", "Generic track marker", false).ToString() == "Track marker",
+        Check(SceneClassification.ClassOf(null, "World/Large Scenery/Ela/Span", "Bridge", false).ToString() == "Bridge / Rail bridges"
+            && SceneClassification.ClassOf(null, "World/Large Scenery/Ela/Scenery", "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
+            && SceneClassification.ClassOf(null, "World/Large Scenery/Ela/Marker", "Generic track marker", false).ToString() == "Track marker",
             "Bridge families map to Bridge / Rail bridges regardless of name");
     }
 

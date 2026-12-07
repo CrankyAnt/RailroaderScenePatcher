@@ -237,13 +237,13 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string ChangesBadge(bool changed, FailureKind? failure) =>
             String.Join(" ", CommandBand.Badges(changed, IsAdded(host.Selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
         // Includes the modification of a group the range dissolved, shown on the part left in range.
-        internal bool IsChanged(SceneObservation entry) { try { return host.Editor.Attachment != null && InventoryPresentationState.IsChanged(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, entry); } catch { return false; } }
+        internal bool IsChanged(SceneObservation entry) { try { return host.Editor.Attachment != null && GroupChanges.IsChanged(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, entry); } catch { return false; } }
         internal FailureKind? FailureOf(SceneObservation entry) {
             try {
                 if (host.Editor.Attachment == null || entry == null) return null;
                 var session = host.Editor.Attachment.Session;
                 var entries = host.Scan.Inventory?.Entries;
-                return CommandBand.ShownFailure(InventoryPresentationState.IsChanged(session, entries, entry), InventoryPresentationState.NotApplied(session, entries, entry)?.Kind);
+                return CommandBand.ShownFailure(GroupChanges.IsChanged(session, entries, entry), GroupChanges.NotApplied(session, entries, entry)?.Kind);
             } catch { return null; }
         }
 
@@ -308,8 +308,8 @@ namespace RailroaderScenePatcher.UI.Window {
             "Guided", host.Guided.Enabled, host.Guided.Open, "Work through Target, Values, Review, and Apply to complete an edit.", compact: true);
 
         internal RectTransform ObjectHeading(UIPanelBuilder builder) =>
-            ui.Heading(builder, ScenePatcherUi.Literal(OutlinerGrouping.InspectorName(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint)),
-                "Object", OutlinerGrouping.InspectorPath(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint));
+            ui.Heading(builder, ScenePatcherUi.Literal(OutlinerNames.InspectorName(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint)),
+                "Object", OutlinerNames.InspectorPath(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint));
 
         // The object's state in two parts: the badges and the problem count, which a row never shortens,
         // and the kind and plain words, which shorten with an ellipsis.
@@ -325,7 +325,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal HeadingState StateOf() {
             var selected = host.Selected;
             if (selected == null) return null;
-            var standsAlone = OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, selected);
+            var standsAlone = ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, selected);
             var family = CommandBand.ShownFamily(selected, standsAlone);
             var badges = CommandBand.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
             var count = ProblemCount(selected.Problems.Count);
@@ -409,7 +409,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         // The category and kind the outliner lists the object under; the state line keeps the family.
-        string ListedCategory() => OutlinerGrouping.ListedLine(host.Scan.Inventory?.Entries, host.Selected);
+        string ListedCategory() => WholeOutline.ListedLine(host.Scan.Inventory?.Entries, host.Selected);
         const string CategoryTip = "The category and kind of this object's outliner row.";
         void DrawCategory(UIPanelBuilder builder) {
             var listed = ListedCategory();
@@ -448,9 +448,9 @@ namespace RailroaderScenePatcher.UI.Window {
         internal (string PartOf, string GroupPath) PartLine() {
             var selected = host.Selected;
             if (selected == null) return (null, null);
-            var groupPath = OutlinerGrouping.GroupPathOf(host.Scan.Inventory?.Entries, selected);
+            var groupPath = ObjectGroups.GroupPathOf(host.Scan.Inventory?.Entries, selected);
             // A separate part shows Separate part and Select group only for a listed group that still stands.
-            var partOf = groupPath != null || selected.SeparatePart && OutlinerGrouping.ShowsSeparateGroup(host.Scan.Inventory?.Entries, selected) ? InventoryPresentationState.PartOf(selected, groupPath) : null;
+            var partOf = groupPath != null || selected.SeparatePart && ObjectGroups.ShowsSeparateGroup(host.Scan.Inventory?.Entries, selected) ? InventoryPresentationState.PartOf(selected, groupPath) : null;
             // A crossing's parts lie under its controller or crossing object, which near the crossing has no mark to click.
             var crossing = partOf == null ? CrossingOfSelected() : null;
             if (crossing != null) { partOf = InventoryPresentationState.PartOf(selected, crossing.Label); groupPath = crossing.Path; }
@@ -484,8 +484,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (selected.Notes.Count != 0) { ui.Section(builder, "Inspection notes"); foreach (var note in selected.Notes) ui.PlainLabel(builder, ScenePatcherUi.Breakable(note)); }
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 ui.Section(builder, "Use in the game");
-                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Scan.Inventory, selected) : null, host.Scan.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, selected),
-                    host.Scan.Inventory == null ? null : OutlinerGrouping.ListedClass(host.Scan.Inventory.Entries, selected).Category));
+                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? ObjectGroups.GroupOf(host.Scan.Inventory, selected) : null, host.Scan.Inventory?.IsStale == true, ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, selected),
+                    host.Scan.Inventory == null ? null : ListedClasses.Of(host.Scan.Inventory.Entries, selected).Category));
             }
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
             if (selected.Family == SpawnPoints.Family) {
@@ -533,12 +533,12 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var line in HierarchyReference.Describe(selected.RuntimeReferences, selected.Identity, !runtimeLong, host.Scan.Inventory?.IsStale == true)) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
         }
 
-        OutlinerGrouping.CrossingHolder CrossingOfSelected() =>
-            OutlinerGrouping.GroupPathOf(host.Scan.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup ? null : OutlinerGrouping.CrossingOf(host.Scan.Inventory?.Entries, host.Selected);
+        CrossingHolder CrossingOfSelected() =>
+            ObjectGroups.GroupPathOf(host.Scan.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup ? null : WholeOutline.CrossingOf(host.Scan.Inventory?.Entries, host.Selected);
         // A separate part goes back only to a listed group that still stands.
-        bool SelectedSeparateFromGroup => host.Selected?.SeparatePart == true && OutlinerGrouping.ShowsSeparateGroup(host.Scan.Inventory?.Entries, host.Selected);
+        bool SelectedSeparateFromGroup => host.Selected?.SeparatePart == true && ObjectGroups.ShowsSeparateGroup(host.Scan.Inventory?.Entries, host.Selected);
         // True for a part of a group, a separate part of a standing group and a part of a crossing: each has a group to go back to.
-        internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(host.Scan.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup || CrossingOfSelected() != null;
+        internal bool SelectedHasGroup => ObjectGroups.GroupPathOf(host.Scan.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup || CrossingOfSelected() != null;
         internal UiAct SelectGroupAct() {
             if (CrossingOfSelected() != null)
                 return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, null, () => {
@@ -547,8 +547,8 @@ namespace RailroaderScenePatcher.UI.Window {
                     else if (crossing != null) host.Outliner.SelectCrossingNode(crossing.NodeKey, crossing.Node);
                 });
             return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
-                InventoryPresentationState.SelectableGroupOf(host.Scan.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
-                () => InspectHolder(InventoryPresentationState.SelectableGroupOf(host.Scan.Inventory, host.Selected)));
+                ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
+                () => InspectHolder(ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Selected)));
         }
 
         void InspectHolder(SceneObservation entry) {
@@ -890,7 +890,7 @@ namespace RailroaderScenePatcher.UI.Window {
             // An unchanged part still lists the modification of the group it moves with.
             if (host.Editor.Attachment != null) {
                 IReadOnlyList<string> lines = null;
-                try { lines = InventoryPresentationState.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, selected, host.GroupPiece.Inspected(selected) != null); } catch { }
+                try { lines = GroupChanges.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, selected, host.GroupPiece.Inspected(selected) != null); } catch { }
                 if (lines != null) foreach (var line in lines) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
             }
             if (!HasTerrain) return;
@@ -905,14 +905,14 @@ namespace RailroaderScenePatcher.UI.Window {
             failed = problem != null;
             var own = CommandBand.Terrain(problem, output.Error, output.Settled, TerrainOutputs.JoinItems(output.Completed), TerrainOutputs.JoinItems(output.Outstanding), output.Completed.Count != 0);
             if (problem != null || output.Error != null || output.Completed.Count != 0 || output.Outstanding.Count != 0 || host.Selected.GroupPath == null) return own;
-            var group = InventoryPresentationState.GroupOf(host.Scan.Inventory, host.Selected);
+            var group = ObjectGroups.GroupOf(host.Scan.Inventory, host.Selected);
             if (group == null || host.Editor.Attachment == null) return own;
             var groupProblem = (string)null;
             var held = inspectedGroupOutput.Of(host.Editor.Attachment.Session, group, out groupProblem);
             if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
             var text = CommandBand.Terrain(null, held.Error, held.Settled, TerrainOutputs.JoinItems(held.Completed), TerrainOutputs.JoinItems(held.Outstanding), held.Completed.Count != 0);
             return CommandBand.GroupTerrain(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true)),
-                text, held.Error != null, OutlinerGrouping.DissolvedGroupOf(host.Scan.Inventory?.Entries, host.Selected) != null);
+                text, held.Error != null, ObjectGroups.DissolvedGroupOf(host.Scan.Inventory?.Entries, host.Selected) != null);
         }
 
         internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || CommandBand.HoldsGroundMask(host.Selected.Dependencies));
@@ -990,7 +990,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var details = "";
                 if (candidate != null && candidateDetails) {
                     if (candidate.Observation != null)
-                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(host.Scan.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
+                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation, ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
                     if (!String.IsNullOrEmpty(candidate.Details))
                         details += "\n" + ScenePatcherUi.Literal(candidate.Details);
                 }
@@ -1061,7 +1061,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var inspected = host.Selected;
             var identity = inspected?.Identity;
             // The part left in a dissolved group owns the group's modification too, so removal takes both.
-            var targets = InventoryPresentationState.ChangeTargets(host.Scan.Inventory?.Entries, inspected);
+            var targets = GroupChanges.ChangeTargets(host.Scan.Inventory?.Entries, inspected);
             var unchanged = ModificationBlock() ?? (IsChanged(inspected) ? null : "This mod does not change this object.") ?? host.Blocks.SeveralModifications;
             var modObject = false;
             try { modObject = identity != null && host.Editor.Attachment != null && host.Editor.Attachment.Session.IsModObject(identity); } catch { }
@@ -1084,7 +1084,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var session = host.Editor.Attachment?.Session;
             var own = false; var group = false;
             try { own = session != null && session.IsChanged(targets[0]); group = session != null && session.IsChanged(targets[1]); } catch { }
-            var result = InventoryPresentationState.RemovalResult(own, group, targets[1]);
+            var result = GroupChanges.RemovalResult(own, group, targets[1]);
             host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(targets, FeedbackPlace.Modification, () => ReferenceEquals(inspected, host.Selected),
                 (choice, validateReview) => host.Edits.Edit(FeedbackPlace.Modification, "Removal", (current, inspection) => {
                     validateReview?.Invoke();
@@ -1180,7 +1180,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     if (idle == null) {
                         var output = host.InspectedOutput.Of(host.Editor.Attachment.Session, selected, out _);
                         // The part left in a dissolved group retries the group's terrain, which no other row can reach.
-                        var dissolved = output.Outstanding.Count == 0 ? OutlinerGrouping.DissolvedGroupOf(host.Scan.Inventory?.Entries, selected) : null;
+                        var dissolved = output.Outstanding.Count == 0 ? ObjectGroups.DissolvedGroupOf(host.Scan.Inventory?.Entries, selected) : null;
                         if (dissolved != null && inspectedGroupOutput.Of(host.Editor.Attachment.Session, dissolved, out _).Outstanding.Count != 0) retried = dissolved.Identity;
                         else if (output.Outstanding.Count == 0) idle = "No terrain output is pending.";
                     }

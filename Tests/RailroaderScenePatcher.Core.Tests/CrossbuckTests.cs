@@ -52,7 +52,7 @@ static class CrossbuckTests {
         const string ownPath = Own + "/Sign-Crossing0 (1)";
         fixture.World.CrossbuckIds[ownPath][0] = new CrossbuckPadIdentity(fixture.Bucks[ownPath], "Mown", newId);
         var unsharedTarget = new TargetIdentity(Scene, ownPath, SceneObjects.ComponentType, SceneObjects.Structure, newId);
-        Check(fixture.Scene.Resolve(unsharedTarget).Count == 0 && fixture.Scene.PadMarkerRefusal(unsharedTarget) == SceneObjectRules.PadMarkerUnshared, "Unshared path rejects padMarkerId");
+        Check(fixture.Scene.Resolve(unsharedTarget).Count == 0 && fixture.Scene.PadMarkerRefusal(unsharedTarget) == CrossbuckIdentity.PadMarkerUnshared, "Unshared path rejects padMarkerId");
         var reload = new Fixture();
         const string padPath = OldRiver + "/Crossing Pad", secondPath = OldRiver + "/Sign-Crossing0 (2)";
         var pad = new FakeMarker { Id = oldId, Segment = "Nnew", End = "a", Distance = 20 };
@@ -92,9 +92,9 @@ static class CrossbuckTests {
             && At(verdicts, Nantahala + "/Sign-Crossing0 (1)")?.Category == SceneObjectCategories.GradeCrossing
             && At(verdicts, Own + "/Sign-Crossing0 (2)")?.Category == SceneObjectCategories.GradeCrossing, "All crossbuck paths stand under Grade crossing");
         Check(verdicts.Count(v => v.Disposition == GroupDisposition.ExistingFamily && (v.Node.Name == "Crossing Pad" || v.Node.Name.StartsWith("Whistle Sign", StringComparison.Ordinal))) == 15, "Pads and whistle signs keep own families");
-        var parts = SceneObjectRules.Parts(verdicts);
+        var parts = SceneObjectParts.Parts(verdicts);
         var below = parts.Where(p => bucks.Any(b => b.Path == p.GroupPath)).ToArray();
-        Check(below.Length == 30 && below.All(p => p.Disposition == PartDisposition.NotListed && p.Reason == SceneObjectRules.CrossbuckModels)
+        Check(below.Length == 30 && below.All(p => p.Disposition == PartDisposition.NotListed && p.Reason == SceneObjectParts.CrossbuckModels)
             && parts.Any(p => p.Disposition == PartDisposition.Part && p.GroupPath == "World/Large Scenery/Nantahala/Nantahala Station"), "Crossbuck models/LODs excluded while other groups keep parts");
     }
 
@@ -168,7 +168,7 @@ static class CrossbuckTests {
     static void PadMarkerIdIsRefusedElsewhere() {
         var fixture = new Fixture();
         var result = new PatchEngine(fixture.Scene).Apply(Doc(Modification("own", Own + "/Sign-Crossing0 (1)", pad: "Mown"), Modification("station", "World/Large Scenery/Nantahala/Nantahala Station", pad: "Mbkd")));
-        Check(!result.Outcomes["own"].Applied && result.Outcomes["own"].Error.Contains(SceneObjectRules.PadMarkerUnshared)
+        Check(!result.Outcomes["own"].Applied && result.Outcomes["own"].Error.Contains(CrossbuckIdentity.PadMarkerUnshared)
             && !result.Outcomes["station"].Applied && result.Outcomes["station"].Error.Contains(TargetIdentity.PadMarkerNotAccepted), "Unshared path and non-crossbuck refuse padMarkerId");
         var childDoc = Doc(Modification("part", OldRiver + "/Sign-Crossing0 (1)", pad: "Mbkd").Replace("scene-object-v1", "child-object-v1"));
         var parts = new PatchEngine(new ChildObjects(fixture.World, new PartHolds())).Apply(childDoc).Outcomes["part"];
@@ -258,7 +258,7 @@ static class CrossbuckTests {
         const string Andrews = "World/Roads Andrews/Crossing Unprotected - Robbinsville", Topton = "World/Roads Topton/Crossing Unprotected - Robbinsville";
         var paths = new[] { OldRiver + "/Sign-Crossing0 (1)", OldRiver + "/Sign-Crossing0 (1)", Own + "/Sign-Crossing0 (1)", Nantahala + "/Sign-Crossing0 (1)",
             Andrews + "/Sign-Crossing0 (1)", Andrews + "/Sign-Crossing0 (2)", Topton + "/Sign-Crossing0 (1)", Topton + "/Sign-Crossing0 (2)" };
-        var shared = SceneObjectRules.SharedCrossingNames(paths);
+        var shared = CrossbuckIdentity.SharedCrossingNames(paths);
         Check(shared.SetEquals(new[] { "Crossing Unprotected", "Crossing Unprotected - Robbinsville" }), "Shared crossing names detected across distinct paths only");
         foreach (var (path, pad, expected) in new[] {
             (Own + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected (1)"),
@@ -266,11 +266,11 @@ static class CrossbuckTests {
             (Nantahala + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected in Nantahala"),
             (Andrews + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville in Andrews"),
             (Topton + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville in Topton")
-        }) Check(SceneObjectRules.CrossbuckName(path, pad, shared) == expected, "Crossbuck name mismatch: " + expected);
-        Check(SceneObjectRules.CrossbuckName(Andrews + "/Sign-Crossing0 (1)") == "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville", "Unshared crossbuck name");
+        }) Check(CrossbuckIdentity.CrossbuckName(path, pad, shared) == expected, "Crossbuck name mismatch: " + expected);
+        Check(CrossbuckIdentity.CrossbuckName(Andrews + "/Sign-Crossing0 (1)") == "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville", "Unshared crossbuck name");
         SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations,
-            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path, pad, shared), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+            new SceneObservationDetails { DisplayName = CrossbuckIdentity.CrossbuckName(path, pad, shared), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         var listed = new FakeInspectionScene();
         listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"), Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
         var inventory = new SceneInventory(listed); inventory.Refresh();
@@ -293,7 +293,7 @@ static class CrossbuckTests {
         var position = new double[] { 1, 2, 3 }; var rotation = new double[] { 0, 0, 0, 1 };
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
             SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), CommandBand.CrossbuckOperations,
-            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+            new SceneObservationDetails { DisplayName = CrossbuckIdentity.CrossbuckName(path), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         void AddCrossing(string crossing) {
             listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move",
                 new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing }));
@@ -301,12 +301,12 @@ static class CrossbuckTests {
         }
         foreach (var crossing in new[] { original, original + " (1)", copy }) AddCrossing(crossing);
         var inventory = new SceneInventory(listed); inventory.Refresh(); var copiedBuck = inventory.Entries.Single(e => e.Identity.Path == copy + sign);
-        Check(OutlinerGrouping.InspectorName(copiedBuck, inventory, null) == "Sign-Crossing0 (1)", "Heading uses crossbuck name");
-        IEnumerable<InventoryPresentationState.OutlineNode> Walk(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
+        Check(OutlinerNames.InspectorName(copiedBuck, inventory, null) == "Sign-Crossing0 (1)", "Heading uses crossbuck name");
+        IEnumerable<OutlineNode> Walk(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
         var copiedRows = inventory.Entries.Where(e => e.Identity.Path.StartsWith(copy, StringComparison.Ordinal)).ToArray();
         var copyLabel = Walk(OutlinerGrouping.Build(copiedRows, inventory.Entries, "", true, null).Tops).Single(node => node.Row?.Identity.Path == copy).Label;
         Check(CopyNumber(copyLabel) == 3, "Filtered build preserves copy number: " + copyLabel);
-        Check(OutlinerGrouping.InspectorPath(copiedBuck, inventory, null) == "World/Large Scenery/Alarka Jct/" + copyLabel + sign, "Tooltip shows full display path");
+        Check(OutlinerNames.InspectorPath(copiedBuck, inventory, null) == "World/Large Scenery/Alarka Jct/" + copyLabel + sign, "Tooltip shows full display path");
         var secondCopy = ModObjects.Path(original + " (1)", "author/pack", "mod-object-crossing--1-2");
         AddCrossing(secondCopy); inventory.Refresh();
         var labels = Walk(OutlinerGrouping.Build(inventory.Entries, inventory.Entries, "", false, null).Tops).Where(node => node.Row != null).ToDictionary(node => node.Row.Identity.Path, node => node.Label);

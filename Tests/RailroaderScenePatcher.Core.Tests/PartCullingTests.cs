@@ -419,7 +419,7 @@ static class PartCullingTests {
         void Mark(Node node) { node.Physical = markAll || node.Kids.Count == 0; node.HasFamily = node.Own.Contains(SceneObjectRules.CrossingController); foreach (var kid in node.Kids) Mark(kid); }
         Mark(world);
         var verdicts = SceneObjectRules.Classify(world);
-        return (At, verdicts, SceneObjectRules.Parts(verdicts).Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path).ToArray());
+        return (At, verdicts, SceneObjectParts.Parts(verdicts).Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path).ToArray());
     }
 
     static void GameObjectCullersAndListedChildObjects() {

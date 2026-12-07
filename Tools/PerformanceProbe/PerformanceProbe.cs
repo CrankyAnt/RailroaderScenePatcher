@@ -156,9 +156,9 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","InspectedEdits","0","","optional"},
         new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerPanel","Draw","1","","optional"},
         new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerPanel","DrawRows","3","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","PrepareWhole","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.WholeOutline","Prepare","2","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Build","5","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","SignGroupsFor","1","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.ObjectGroups","For","1","","optional"},
         new[]{"RailroaderScenePatcher.UI.Outliner.OutlinerScene","ReadUnlisted","2","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.InventoryPresentationState","Observe","5","","optional"},
         // Discovery, freshness comparison, and fingerprinting internals.
@@ -200,8 +200,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","Conclude","2","","optional"},
         // Outliner and UI rebuild sub-phases.
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Rows","5","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Shape","2","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Prepare","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlineShaping","Shape","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Scene.OutlinerPlaces","Prepare","2","","optional"},
         // The outliner a stepped scan builds for its entries before it shows them (one MoveNext per step).
         new[]{"RailroaderScenePatcher.Core.Scene.OutlinerGrouping","Prepared","2","iterator","optional"},
         // Inspector sub-phases of a full window build.

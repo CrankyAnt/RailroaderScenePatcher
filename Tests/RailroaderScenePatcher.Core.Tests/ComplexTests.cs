@@ -127,19 +127,19 @@ static class ComplexTests {
         Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7" && whole[0].Root == 0 && whole[1].Root == 4, "Nested piles belong to outermost display group");
 
         foreach (var shows in new[] { GroupShows.Objects, GroupShows.MarkerAndFrame, GroupShows.MarkerOnly }) {
-            Check(!Complexes.ShowsOwn(shows, false, false, root: true), "Group root hides own marker");
-            Check(Complexes.ShowsOwn(shows, true, false, root: true) && Complexes.ShowsOwn(shows, false, true, root: true), "Inspected or chosen root shows own marker");
+            Check(!ComplexDisplay.ShowsOwn(shows, false, false, root: true), "Group root hides own marker");
+            Check(ComplexDisplay.ShowsOwn(shows, true, false, root: true) && ComplexDisplay.ShowsOwn(shows, false, true, root: true), "Inspected or chosen root shows own marker");
         }
-        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false, root: false), "Near group part shows on its own");
-        Check(Complexes.RootStands(0, new[] { 0, 2 }) && !Complexes.RootStands(0, new[] { 0 }) && !Complexes.RootStands(-1, new[] { 1, 2 }) && !Complexes.RootStands(0, new[] { 1, 2 }),
+        Check(ComplexDisplay.ShowsOwn(GroupShows.Objects, false, false, root: false), "Near group part shows on its own");
+        Check(ComplexDisplay.RootStands(0, new[] { 0, 2 }) && !ComplexDisplay.RootStands(0, new[] { 0 }) && !ComplexDisplay.RootStands(-1, new[] { 1, 2 }) && !ComplexDisplay.RootStands(0, new[] { 1, 2 }),
             "Root stands for group only when choice holds root and another member");
         Check(Complexes.Of(new[] { Object("Bryson Signs", Town, baked: true), Object("Yard Limit", Town + "/Bryson Signs", marker: true) })[0].Root < 0, "Partless group keeps root visible");
 
-        var plus = ObjectMarkingGeometry.MarkerSymbol(false); var square = ObjectMarkingGeometry.MarkerSymbol(true);
+        var plus = MarkerShapes.MarkerSymbol(false); var square = MarkerShapes.MarkerSymbol(true);
         bool Covers(IReadOnlyList<ScreenRect> bars, double x, double y) => bars.Any(b => x >= b.X && x < b.Right && y >= b.Y && y < b.Bottom);
         Check(plus.Count == 2 && Covers(plus, 0, 0) && Covers(plus, -4, 0) && Covers(plus, 0, 4) && !Covers(plus, -4, -4), "Part marker shows plus");
         Check(!Covers(square, 0, 0) && Covers(square, -4, -4) && Covers(square, 4, 4) && Covers(square, -4, 4) && Covers(square, 0, -5), "Group marker shows hollow square");
-        Check(plus.Concat(square).All(b => b.X >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Right <= ObjectMarkingGeometry.MarkerSize / 2 && b.Y >= -ObjectMarkingGeometry.MarkerSize / 2 && b.Bottom <= ObjectMarkingGeometry.MarkerSize / 2), "Symbols stay inside marker");
+        Check(plus.Concat(square).All(b => b.X >= -MarkerShapes.MarkerSize / 2 && b.Right <= MarkerShapes.MarkerSize / 2 && b.Y >= -MarkerShapes.MarkerSize / 2 && b.Bottom <= MarkerShapes.MarkerSize / 2), "Symbols stay inside marker");
     }
 
     static void RoadBridgeGroup() {
@@ -160,23 +160,23 @@ static class ComplexTests {
                 ObjectMarkingGeometry.Frame(anchors[1], eye, new[] { Box("north", -30, 3, 1000, 1, 3, 1) }, Camera(eye), View, null),
                 ObjectMarkingGeometry.Frame(anchors[2], eye, new[] { Box("south", 30, 3, 1000, 1, 3, 1) }, Camera(eye), View, null),
             };
-            return ObjectMarkingGeometry.GroupFrame(eye, anchors, own, null, null, Camera(eye), View);
+            return GroupMarkingGeometry.GroupFrame(eye, anchors, own, null, null, Camera(eye), View);
         }
         var far = At(800, out var frames);
         Check(far.Shows == GroupShows.MarkerAndFrame && far.Frame.HasValue && Math.Abs(far.Distance - 196) < 1e-9, "Beyond 125m road bridge shows marker and frame");
         Check(frames.All(f => f.Frame.HasValue && far.Frame.Value.X <= f.Frame.Value.X + 1e-6 && far.Frame.Value.Right >= f.Frame.Value.Right - 1e-6 && far.Frame.Value.Y <= f.Frame.Value.Y + 1e-6 && far.Frame.Value.Bottom >= f.Frame.Value.Bottom - 1e-6),
             "Group frame surrounds bridge objects");
-        Check(Enumerable.Range(0, 3).All(i => !Complexes.ShowsOwn(far.Shows, false, false)), "Beyond 125m bridge objects hide own markers");
+        Check(Enumerable.Range(0, 3).All(i => !ComplexDisplay.ShowsOwn(far.Shows, false, false)), "Beyond 125m bridge objects hide own markers");
         var picked = WorldPick.Resolve(300, 300, new[] { T(260, 300), T(250, 300), T(350, 300), T(600, 300) }, new[] { new PickGroup(T(300, 300, true), groups[0].Members.ToArray(), new int[0]) });
         Check(Picked(picked) == "0,1,2 g0", "Click on road bridge marker picks its objects");
         foreach (var z in new double[] { 900, 871 }) {
             var near = At(z, out _);
-            Check(near.Shows == GroupShows.Objects && Enumerable.Range(0, 3).All(i => Complexes.ShowsOwn(near.Shows, false, false, i == groups[0].Root)), "At <=125m bridge objects show individually");
+            Check(near.Shows == GroupShows.Objects && Enumerable.Range(0, 3).All(i => ComplexDisplay.ShowsOwn(near.Shows, false, false, i == groups[0].Root)), "At <=125m bridge objects show individually");
         }
         Check(At(400, out _).Shows == GroupShows.MarkerOnly, "Beyond 500m road bridge shows only marker");
     }
     static void SkippedGroupLine() {
-        var line = Complexes.SkippedLine("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer", "none of its objects has a usable position");
+        var line = GroupSkips.SkippedLine("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer", "none of its objects has a usable position");
         Check(line.Contains("BrysonCoalDealer/World/Large Scenery/Bryson/Bryson Coal Dealer") && line.Contains("none of its objects has a usable position"), "Skipped line includes root path and reason");
     }
     static void SkippedFamilyOnce() {
@@ -248,18 +248,18 @@ static class ComplexTests {
     }
 
     static void Distances() {
-        Check(Complexes.GroupDistance == 125 && ObjectMarkingGeometry.FrameDistance == 500, "Group distance 125m, frame distance 500m");
+        Check(ComplexDisplay.GroupDistance == 125 && ObjectMarkingGeometry.FrameDistance == 500, "Group distance 125m, frame distance 500m");
         foreach (var (d, expected) in new[] {
             (0.0, GroupShows.Objects), (124.9, GroupShows.Objects), (125.0, GroupShows.Objects), (Double.NaN, GroupShows.Objects),
             (125.1, GroupShows.MarkerAndFrame), (499.9, GroupShows.MarkerAndFrame), (500.0, GroupShows.MarkerAndFrame),
             (500.1, GroupShows.MarkerOnly), (20000.0, GroupShows.MarkerOnly)
-        }) Check(Complexes.Shows(d) == expected, "Distance " + d + " shows " + expected);
+        }) Check(ComplexDisplay.Shows(d) == expected, "Distance " + d + " shows " + expected);
         foreach (var far in new[] { GroupShows.MarkerAndFrame, GroupShows.MarkerOnly }) {
-            Check(!Complexes.ShowsOwn(far, false, false), "Distant group member shows no own marker");
-            Check(Complexes.ShowsOwn(far, true, false) && Complexes.ShowsOwn(far, false, true), "Candidate or inspected member shows own marker");
+            Check(!ComplexDisplay.ShowsOwn(far, false, false), "Distant group member shows no own marker");
+            Check(ComplexDisplay.ShowsOwn(far, true, false) && ComplexDisplay.ShowsOwn(far, false, true), "Candidate or inspected member shows own marker");
         }
-        Check(Complexes.ShowsOwn(GroupShows.Objects, false, false), "Near group objects show on their own");
-        Check(Double.IsPositiveInfinity(Complexes.OwnFrameDistance(GroupShows.MarkerAndFrame)) && Complexes.OwnFrameDistance(GroupShows.MarkerOnly) == 500 && Complexes.OwnFrameDistance(GroupShows.Objects) == 500,
+        Check(ComplexDisplay.ShowsOwn(GroupShows.Objects, false, false), "Near group objects show on their own");
+        Check(Double.IsPositiveInfinity(ComplexDisplay.OwnFrameDistance(GroupShows.MarkerAndFrame)) && ComplexDisplay.OwnFrameDistance(GroupShows.MarkerOnly) == 500 && ComplexDisplay.OwnFrameDistance(GroupShows.Objects) == 500,
             "Candidate own frame follows group frame distance");
     }
 
@@ -285,7 +285,7 @@ static class ComplexTests {
                 ObjectMarkingGeometry.Frame(east, eye, new[] { Box("east", 10, 1, 1000, 1, 1, 1) }, Camera(eye), View, null),
                 null
             };
-            return ObjectMarkingGeometry.GroupFrame(eye, anchors, own, orientation, ground, Camera(eye), View);
+            return GroupMarkingGeometry.GroupFrame(eye, anchors, own, orientation, ground, Camera(eye), View);
         }
         var eye800 = new WorldPoint(0, 0, 800);
         var near = At(800, out var frames);
@@ -295,20 +295,20 @@ static class ComplexTests {
         ScreenRect a = frames[0].Frame.Value, b = frames[1].Frame.Value, g = near.Frame.Value;
         Check(Math.Abs(g.X - a.X) < 1e-6 && Math.Abs(g.Right - b.Right) < 1e-6 && Math.Abs(g.Y - a.Y) < 1e-6 && Math.Abs(g.Bottom - a.Bottom) < 1e-6, "Group frame surrounds objects");
         foreach (var frame in frames.Where(f => f != null))
-            foreach (var point in frame.Outline) Check(ObjectMarkingGeometry.Contains(near.Outline, point.X, point.Y), "Group frame holds object outline points");
+            foreach (var point in frame.Outline) Check(MarkerShapes.Contains(near.Outline, point.X, point.Y), "Group frame holds object outline points");
         var span = new WorldPoint(200, 0, 1300);
-        var spanned = ObjectMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View,
+        var spanned = GroupMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View,
             new[] { true, true, true, false });
         Check(Math.Abs(spanned.Distance - near.Distance) < 1e-9 && Math.Abs(spanned.Center.X - near.Center.X) < 1e-9 && Math.Abs(spanned.Center.Z - near.Center.Z) < 1e-9
             && spanned.Frame.HasValue && Math.Abs(spanned.Frame.Value.X - g.X) < 1e-6 && Math.Abs(spanned.Frame.Value.Right - g.Right) < 1e-6
             && Math.Abs(spanned.Frame.Value.Y - g.Y) < 1e-6 && Math.Abs(spanned.Frame.Value.Bottom - g.Bottom) < 1e-6, "Detection span excluded from bounds and frame");
-        var counted = ObjectMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View);
+        var counted = GroupMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View);
         Check(counted.Spread && !counted.Frame.HasValue, "Without listed members every object counts");
         var above = Screen(new WorldPoint(10, 5.5, 999), eye800);
-        Check(ObjectMarkingGeometry.Contains(near.Outline, above.X, above.Y) && !ObjectMarkingGeometry.Contains(frames[1].Outline, above.X, above.Y), "Group frame is one enclosing box");
+        Check(MarkerShapes.Contains(near.Outline, above.X, above.Y) && !MarkerShapes.Contains(frames[1].Outline, above.X, above.Y), "Group frame is one enclosing box");
         foreach (var corner in new[] { new ScreenPoint(g.X + 1, g.Y + 1), new ScreenPoint(g.Right - 1, g.Y + 1), new ScreenPoint(g.Right - 1, g.Bottom - 1), new ScreenPoint(g.X + 1, g.Bottom - 1) })
-            Check(ObjectMarkingGeometry.Contains(near.Outline, corner.X, corner.Y), "Outline fills enclosing rectangle");
-        Check(!ObjectMarkingGeometry.Contains(near.Outline, g.X - 5, (g.Y + g.Bottom) / 2), "Group frame excludes outside points");
+            Check(MarkerShapes.Contains(near.Outline, corner.X, corner.Y), "Outline fills enclosing rectangle");
+        Check(!MarkerShapes.Contains(near.Outline, g.X - 5, (g.Y + g.Bottom) / 2), "Group frame excludes outside points");
 
         var raised = At(800, out _, null, (x, z) => 1).Frame.Value;
         var level = Screen(new WorldPoint(0, 1, 1001), eye800);
@@ -319,13 +319,13 @@ static class ComplexTests {
 
         var diagonal = new[] { new WorldPoint(-10, 0, -10), new WorldPoint(10, 0, 10), new WorldPoint(-10, 6, -10), new WorldPoint(10, 6, 10) };
         double Edge(WorldPoint[] box, int bit) => Math.Sqrt(Math.Pow(box[bit].X - box[0].X, 2) + Math.Pow(box[bit].Y - box[0].Y, 2) + Math.Pow(box[bit].Z - box[0].Z, 2));
-        var straight = ObjectMarkingGeometry.Enclose(diagonal, WorldBasis.World);
-        var turned = ObjectMarkingGeometry.Enclose(diagonal, new WorldBasis(new WorldPoint(1, 0, 1), new WorldPoint(0, 2, 0), new WorldPoint(-1, 0, 1)));
+        var straight = MarkingBoxes.Enclose(diagonal, WorldBasis.World);
+        var turned = MarkingBoxes.Enclose(diagonal, new WorldBasis(new WorldPoint(1, 0, 1), new WorldPoint(0, 2, 0), new WorldPoint(-1, 0, 1)));
         Check(Math.Abs(Edge(straight, 1) - 20) < 1e-9 && Math.Abs(Edge(straight, 2) - 6) < 1e-9 && Math.Abs(Edge(straight, 4) - 20) < 1e-9, "World-aligned box around diagonal");
         Check(Math.Abs(Edge(turned, 1) - 20 * Math.Sqrt(2)) < 1e-9 && Math.Abs(Edge(turned, 2) - 6) < 1e-9 && Edge(turned, 4) < 1e-9, "Anchor-aligned box lies along diagonal");
         foreach (var point in diagonal) Check(turned.Any(c => Math.Abs(c.X - point.X) < 1e-9 && Math.Abs(c.Y - point.Y) < 1e-9 && Math.Abs(c.Z - point.Z) < 1e-9), "Turned box holds corners");
-        Check(ObjectMarkingGeometry.Enclose(new WorldPoint[0], WorldBasis.World) == null
-            && Edge(ObjectMarkingGeometry.Enclose(diagonal, new WorldBasis(new WorldPoint(0, 0, 0), new WorldPoint(0, 1, 0), new WorldPoint(0, 0, 1))), 1) == 20, "Empty and degenerate basis handling");
+        Check(MarkingBoxes.Enclose(new WorldPoint[0], WorldBasis.World) == null
+            && Edge(MarkingBoxes.Enclose(diagonal, new WorldBasis(new WorldPoint(0, 0, 0), new WorldPoint(0, 1, 0), new WorldPoint(0, 0, 1))), 1) == 20, "Empty and degenerate basis handling");
         var quarter = At(800, out _, new WorldBasis(new WorldPoint(1, 0, 1), new WorldPoint(0, 1, 0), new WorldPoint(-1, 0, 1))).Frame.Value;
         Check(Math.Abs(quarter.Right - g.Right) < 1e-6 && Math.Abs(quarter.X - g.X) < 1e-6 && Math.Abs(quarter.Y - g.Y) < 1e-6 && Math.Abs(quarter.Bottom - g.Bottom) < 1e-6,
             "Group box lies along objects, not turned anchor");
@@ -343,18 +343,18 @@ static class ComplexTests {
         ScreenPoint left = Screen(new WorldPoint(-11, 6, 999), edge), right = Screen(new WorldPoint(11, 0, 999), edge);
         Check(Math.Abs(mixed.Frame.Value.X - (left.X - ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Right - (right.X + ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Y - (left.Y - ObjectMarkingGeometry.Margin)) < 1e-3,
             "Group box surrounds objects with and without own frame");
-        var candidate = ObjectMarkingGeometry.Frame(west, edge, new[] { Box("west", -10, 3, 1000, 1, 3, 1) }, Camera(edge), View, null, Complexes.OwnFrameDistance(GroupShows.MarkerAndFrame));
-        var withCandidate = ObjectMarkingGeometry.GroupFrame(edge, anchors, new[] { candidate, frames[1], null }, null, null, Camera(edge), View);
+        var candidate = ObjectMarkingGeometry.Frame(west, edge, new[] { Box("west", -10, 3, 1000, 1, 3, 1) }, Camera(edge), View, null, ComplexDisplay.OwnFrameDistance(GroupShows.MarkerAndFrame));
+        var withCandidate = GroupMarkingGeometry.GroupFrame(edge, anchors, new[] { candidate, frames[1], null }, null, null, Camera(edge), View);
         Check(candidate.Frame.HasValue && candidate.Distance > 500 && Math.Abs(withCandidate.Frame.Value.X - mixed.Frame.Value.X) < 1e-6 && Math.Abs(withCandidate.Frame.Value.Right - mixed.Frame.Value.Right) < 1e-6 && Math.Abs(withCandidate.Center.X) < 1e-9,
             "Candidate frame does not alter group box");
 
-        var bare = ObjectMarkingGeometry.GroupFrame(eye800, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(eye800), View);
+        var bare = GroupMarkingGeometry.GroupFrame(eye800, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(eye800), View);
         Check(Math.Abs(bare.Distance - 200) < 1e-9 && bare.Shows == GroupShows.MarkerAndFrame && bare.Frame.HasValue && bare.Frame.Value.Height <= 2 * ObjectMarkingGeometry.Margin + 1e-3 && Math.Abs(bare.Frame.Value.Width - (72 + 2 * ObjectMarkingGeometry.Margin)) < 1e-3,
             "Partless group bounded by object positions");
         var behind = new WorldPoint(0, 0, 1200);
-        var unseen = ObjectMarkingGeometry.GroupFrame(behind, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(behind), View);
+        var unseen = GroupMarkingGeometry.GroupFrame(behind, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(behind), View);
         Check(unseen.Shows == GroupShows.MarkerAndFrame && !unseen.Frame.HasValue, "Group behind camera has no frame");
-        Check(Double.IsNaN(ObjectMarkingGeometry.GroupFrame(new WorldPoint(0, 0, 0), new WorldPoint[0], new ObjectMarkingFrame[0], null, null, Camera(new WorldPoint(0, 0, 0)), View).Distance), "Empty group has NaN distance");
+        Check(Double.IsNaN(GroupMarkingGeometry.GroupFrame(new WorldPoint(0, 0, 0), new WorldPoint[0], new ObjectMarkingFrame[0], null, null, Camera(new WorldPoint(0, 0, 0)), View).Distance), "Empty group has NaN distance");
     }
 
     static PickTarget T(double x, double y, bool marked = true, bool area = false) => new PickTarget(x, y, marked, area);

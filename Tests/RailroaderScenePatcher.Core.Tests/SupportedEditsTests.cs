@@ -70,7 +70,7 @@ static class SupportedEditsTests {
         var crossbuck = Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.CrossbuckOperations);
         var marker = Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations, active: false);
         foreach (var (name, refused, refusedLive, offered, offeredLive, key, code) in new (string, SceneObservation, SupportedEdits.Live, SceneObservation, SupportedEdits.Live, string, RefusalCode)[] {
-            ("group holding track markers", scenery, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) }, scenery, null, SupportedEdits.Activity, RefusalCode.MarkerActivity),
+            ("group holding track markers", scenery, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.MarkerActivity, SceneObjectRefusals.MarkerActivityRefusal) }, scenery, null, SupportedEdits.Activity, RefusalCode.MarkerActivity),
             ("crossing controller", Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations), null, mast, null, SupportedEdits.Activity, RefusalCode.CrossingNoActivity),
             ("crossing object", Entry(CrossingObjectScene.Family, CrossingObjectScene.Structure, CommandBand.CrossingObjectOperations), null, crossbuck, null, SupportedEdits.Activity, RefusalCode.CrossingObjectActivity),
             ("culler-switched mast", mast, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched) }, mast, null, SupportedEdits.Activity, RefusalCode.Camera),
@@ -233,7 +233,7 @@ static class SupportedEditsTests {
             if (o.TopSceneObject && o.Structure == null && verdict?.Disposition == GroupDisposition.Group) o.Structure = SceneObjects.Structure;
             if (o.TopSceneObject && o.Structure == null) { refusal = CommandBand.GroupInspectionOnlyRefusal(verdict, o.Family); only = refusal.Detail; cls = "inspection-only group"; }
             else if (o.TopSceneObject && o.Components.Contains(SceneObjectRules.ConstructionController)) { references.Add(ObservedReference.ForId("Construction segment", ReferenceKind.Segment, "s1", ReferenceStatus.Observed, isBinding: true)); cls = "construction root"; }
-            else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal); cls = "marker group"; }
+            else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = new Refusal(RefusalCode.MarkerActivity, SceneObjectRefusals.MarkerActivityRefusal); cls = "marker group"; }
             else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road ? "road bridge" : "scenery";
         } else if (o.Family == "Track span") {
             holder = map.Objects.Any(c => c.Listed && c.Path == parent && c.Structure == CrossingCoverageScene.Structure) ? parent : null;

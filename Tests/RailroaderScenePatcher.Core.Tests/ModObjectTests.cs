@@ -477,13 +477,13 @@ static class ModObjectTests {
         Assert(map.Places.Of(Made, station.At)?.Name == "Alarka Jct", "Beside its source it is listed under the source's place, by where it stands");
         var icon = ModObjects.Path(StationMapIconRules.IconsPath + "/Bryson", "author/pack", "mod-object-bryson");
         Assert(ScenePlaces.SourcesOf(StationMapIconRules.IconsPath + "/Bryson", new[] { 1.0, 2 }).Count() == 1 && !ScenePlaces.SourcesOf(icon, new[] { 1.0, 2 }).Any(), "A duplicated station map icon names no place");
-        var kind = SceneObjectRules.ClassOf(station.Node, Station).ToString();
-        Assert(SceneObjectRules.ClassOf(station.Node, Made).ToString() == kind, "The mod object has its source's kind: " + SceneObjectRules.ClassOf(station.Node, Made));
+        var kind = SceneClassification.ClassOf(station.Node, Station).ToString();
+        Assert(SceneClassification.ClassOf(station.Node, Made).ToString() == kind, "The mod object has its source's kind: " + SceneClassification.ClassOf(station.Node, Made));
     }
 
     static string OutlineLabel(SceneObservation entry, IReadOnlyList<SceneObservation> all) {
         var tree = OutlinerGrouping.Build(all, all, "", false, null);
-        IEnumerable<InventoryPresentationState.OutlineNode> Nodes(IEnumerable<InventoryPresentationState.OutlineNode> nodes) =>
+        IEnumerable<OutlineNode> Nodes(IEnumerable<OutlineNode> nodes) =>
             nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
         return Nodes(tree.Tops).Single(node => node.Row == entry).Label;
     }

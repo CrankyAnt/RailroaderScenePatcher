@@ -42,14 +42,14 @@ static class SceneClassificationTests {
             (SceneFamilies.Bridge, new[] { SceneObjectRules.RendererCuller }, "Bridge", "Rail bridges"),
             (SceneFamilies.BridgeConstruction, new[] { SceneObjectRules.ConstructionController }, "Bridge", "Rail bridges"),
             (SceneFamilies.SceneObject, new[] { SceneObjectRules.LakeSurface }, "Water", "Lake surfaces"),
-            (SceneFamilies.SceneObject, new[] { SceneObjectRules.StoragePile }, "Storage display", "Storage piles"),
-            (SceneFamilies.SceneObject, new[] { SceneObjectRules.LogPond }, "Storage display", "Log ponds"),
+            (SceneFamilies.SceneObject, new[] { StorageDisplays.StoragePile }, "Storage display", "Storage piles"),
+            (SceneFamilies.SceneObject, new[] { StorageDisplays.LogPond }, "Storage display", "Log ponds"),
         }) {
             foreach (var name in new[] { "Loc: Crossing Bridge", "Renamed object" }) {
                 var row = new SceneObservation(new object(), new TargetIdentity("Map", "World/Objects/" + name, "UnityEngine.Transform"),
                     family, true, new double[3], new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
                     "Placement", new SceneObservationDetails { HolderPath = family == SceneFamilies.TrackSpan ? "World/Objects/Holder" : null });
-                var found = SceneObjectRules.ClassOf(row, new Node(name).With(own));
+                var found = SceneClassification.ClassOf(row, new Node(name).With(own));
                 Check(found.Category == category && found.Kind == kind, family + " named " + name + " -> " + category + " / " + kind + " (got " + found + ")");
             }
         }
@@ -59,7 +59,7 @@ static class SceneClassificationTests {
             ("Platform", new[] { "UnityEngine.Light" }, "Spotlight Outdoor", "Lights / Spotlights"),
             ("Pavilion", Array.Empty<string>(), "Mill", "Unclassified"),
         }) {
-            var found = SceneObjectRules.ClassOf(new Node(name, new Node("Holder", new Node(heldName))).With(components), "Objects/" + name);
+            var found = SceneClassification.ClassOf(new Node(name, new Node("Holder", new Node(heldName))).With(components), "Objects/" + name);
             Check(found.ToString() == expected, "Names of " + name + " and what it holds give no class: expected " + expected + ", got " + found);
         }
     }
@@ -79,7 +79,7 @@ static class SceneClassificationTests {
             var root = new Node("World", holder(own));
             void Link(IHierarchyNode node) { foreach (var child in node.Children) Link(child); }
             Link(root);
-            var found = SceneObjectRules.ClassOf(own, "World/" + own.Name, family, false);
+            var found = SceneClassification.ClassOf(own, "World/" + own.Name, family, false);
             Check(found.Category == "Grade crossing" && found.Kind == kind, shape + " -> " + kind + " (got " + found + ")");
         }
     }
@@ -130,18 +130,18 @@ static class SceneClassificationTests {
         }) {
             foreach (var name in new[] { "Rail Bridge", "Renamed object" }) {
                 var node = new Node(name) { MarkerType = type, SynchronizedText = text, Layer = layer }.With(components);
-                var found = SceneObjectRules.ClassOf(node, "Objects/" + name, type == "Generic" ? SceneFamilies.TrackMarker : SceneFamilies.SceneObject, false);
+                var found = SceneClassification.ClassOf(node, "Objects/" + name, type == "Generic" ? SceneFamilies.TrackMarker : SceneFamilies.SceneObject, false);
                 Check(found.Category == "Signs" && found.Kind == kind, name + " expected Signs / " + kind + ", got " + found);
             }
         }
         foreach (var (name, expected) in new[] { ("Speed - Ela", "Signs / Painted signs"), ("Renamed object", "Signs / Painted signs") }) {
             var node = new Node(name) { MarkerType = "Generic", SynchronizedText = "not a speed", Layer = 0 }
                 .With(Culler, Marker, Relative, SceneObjectRules.TextSynchronizer);
-            Check(SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
+            Check(SceneClassification.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
                 "Without speed text, a name gives no speed sign");
             node.SynchronizedText = "25";
             node.With(SceneObjectRules.CircleMask);
-            Check(SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
+            Check(SceneClassification.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false).ToString() == expected,
                 "Circle mask does not establish a speed sign");
         }
         // The word rule reads the text the marker's boards show and, only where they show none, its own or held names.
@@ -153,7 +153,7 @@ static class SceneClassificationTests {
             ("Sign Begin CTC Andrews", "Board", null, "CTC signs"), ("Yard Office", "Board", null, "Painted signs"),
         }) {
             var node = new Node(name, new Node(held) { ShownText = shown }.With(shown == null ? new string[0] : new[] { "TMPro.TextMeshPro" })) { MarkerType = "Generic", Layer = 0 }.With(Culler, Marker, Relative);
-            var found = SceneObjectRules.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false);
+            var found = SceneClassification.ClassOf(node, "Objects/" + name, SceneFamilies.TrackMarker, false);
             Check(found.ToString() == "Signs / " + kind, name + " holding " + held + " showing " + shown + " expected Signs / " + kind + ", got " + found);
         }
     }
@@ -180,7 +180,7 @@ static class SceneClassificationTests {
             ("A copy of another object below a group that holds only lights", new Node("World", Node.Scenery(new Node("Bryson", lot))), "World/Large Scenery/Bryson/Bryson Lot", lot, "Lights", "Lamp posts"),
             ("A copy of a deck panel of a rail bridge", new Node("World", new Node("Bridges", deck)), "World/Bridges/Plate Girder Bridge", deck, "Bridge", "Rail bridges"),
         }) {
-            var found = SceneObjectRules.ClassOf(node, path);
+            var found = SceneClassification.ClassOf(node, path);
             Check(found.Category == category && found.Kind == kind, edit + ": expected " + category + " / " + kind + ", got " + found);
             var verdict = SceneObjectRules.Classify(world.With(SceneObjectRules.WorldTransformer)).LastOrDefault(v => ReferenceEquals(v.Node, node));
             Check(verdict?.Category == category && verdict.Kind == kind,
@@ -259,11 +259,11 @@ static class SceneClassificationTests {
     // the tree a build of those rows gives, its diagnostics included.
     static void RowsWithoutTrackSpansReadTheWholeOutliner(BaseMapFixture map) {
         var entries = map.Observations(out var facts);
-        var rows = entries.Where(e => !SceneObjectRules.SpanWithoutRow(e)).ToArray();
+        var rows = entries.Where(e => !TrackSpanListing.SpanWithoutRow(e)).ToArray();
         Check(rows.Length < entries.Count, "The fixture holds track spans");
         string Describe(OutlinerGrouping.Result result) {
             var lines = new List<string>();
-            void Walk(InventoryPresentationState.OutlineNode node, int depth) {
+            void Walk(OutlineNode node, int depth) {
                 lines.Add(depth + "|" + node.Key + "|" + node.Label + "|" + node.Count + "|" + node.Context + "|" + node.Row?.Identity.Path
                     + (node.Row != null && result.Shown.TryGetValue(node.Row, out var shown) ? "|" + String.Join("/", shown) : ""));
                 foreach (var child in node.Children) Walk(child, depth + 1);

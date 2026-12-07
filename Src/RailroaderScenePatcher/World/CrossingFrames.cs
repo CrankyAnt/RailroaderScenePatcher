@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.World {
                 frame.HasPad = hasPad;
                 frame.Along = along;
                 var padDirection = hasPad ? WorldSpace.Point(along) : (WorldPoint?)null;
-                frame.Piece = ObjectMarkingGeometry.CrossingPiece(PartsOf(crossing, frame), padDirection);
+                frame.Piece = GroupMarkingGeometry.CrossingPiece(PartsOf(crossing, frame), padDirection);
             }
             var framesAsOne = frame.Piece.Box != null && !frame.Piece.Spread;
             return framesAsOne ? frame.Piece : null;
@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.World {
                     continue;
                 }
                 foreach (var box in frame.Boxes[k]) {
-                    parts.Add(ObjectMarkingGeometry.CornersOf(box));
+                    parts.Add(MarkingBoxes.CornersOf(box));
                 }
             }
             return parts;

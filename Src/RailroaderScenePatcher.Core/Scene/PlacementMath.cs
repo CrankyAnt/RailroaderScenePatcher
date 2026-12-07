@@ -17,22 +17,26 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static bool IsFinitePosition(Placement placement) =>
             placement?.Position != null && placement.Position.Length == 3 && placement.Position.All(IsFinite);
 
-        public static bool IsFinite(Placement placement) =>
-            IsFinitePosition(placement) && placement.Rotation != null && placement.Rotation.Length == 4 && placement.Rotation.All(IsFinite);
+        public static bool IsFinite(Placement placement) {
+            if (!IsFinitePosition(placement)) return false;
+            return placement.Rotation != null && placement.Rotation.Length == 4 && placement.Rotation.All(IsFinite);
+        }
 
         public static void Check(Placement placement) {
-            if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4)
-                throw new InvalidOperationException("Invalid placement coordinates.");
-            if (placement.Position.Concat(placement.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v) || Math.Abs(v) > Single.MaxValue))
+            if (!HasShape(placement)) throw new InvalidOperationException("Invalid placement coordinates.");
+            var coordinates = placement.Position.Concat(placement.Rotation);
+            if (coordinates.Any(v => !IsFinite(v) || Math.Abs(v) > Single.MaxValue)) {
                 throw new InvalidOperationException("A coordinate is too large for the game.");
-            if (Math.Abs(placement.Rotation.Sum(x => x * x) - 1) > UnitQuaternionTolerance)
-                throw new InvalidOperationException("Rotation must be a unit quaternion.");
+            }
+            var notUnit = Math.Abs(placement.Rotation.Sum(x => x * x) - 1) > UnitQuaternionTolerance;
+            if (notUnit) throw new InvalidOperationException("Rotation must be a unit quaternion.");
         }
 
         public static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = PositionTolerance) {
             if (a == null || b == null || a.Count != b.Count) return false;
-            for (var i = 0; i < a.Count; i++)
+            for (var i = 0; i < a.Count; i++) {
                 if (Math.Abs(a[i] - b[i]) > tolerance) return false;
+            }
             return true;
         }
 
@@ -45,15 +49,21 @@ namespace RailroaderScenePatcher.Core.Scene {
                 lb += b[i] * b[i];
             }
             if (la <= 0 || lb <= 0) return false;
-            return 2 * Math.Acos(Math.Min(1, Math.Abs(dot) / Math.Sqrt(la * lb))) * 180 / Math.PI <= toleranceDegrees;
+            var degrees = 2 * Math.Acos(Math.Min(1, Math.Abs(dot) / Math.Sqrt(la * lb))) * 180 / Math.PI;
+            return degrees <= toleranceDegrees;
         }
 
-        public static bool SamePlacement(Placement a, Placement b, double positionTolerance = PositionTolerance, double angleToleranceDegrees = AngleToleranceDegrees) =>
-            a?.Position != null && b?.Position != null && a.Rotation != null && b.Rotation != null
-            && a.Position.Length == 3 && b.Position.Length == 3 && a.Rotation.Length == 4 && b.Rotation.Length == 4
-            && Near(a.Position, b.Position, positionTolerance) && SameRotation(a.Rotation, b.Rotation, angleToleranceDegrees);
+        public static bool SamePlacement(Placement a, Placement b, double positionTolerance = PositionTolerance,
+            double angleToleranceDegrees = AngleToleranceDegrees) {
+            if (!HasShape(a) || !HasShape(b)) return false;
+            return Near(a.Position, b.Position, positionTolerance) && SameRotation(a.Rotation, b.Rotation, angleToleranceDegrees);
+        }
 
         public static bool SamePlacement(ObjectState a, ObjectState b) =>
             a != null && b != null && SamePlacement(a.Placement, b.Placement);
+
+        // A position of three and a rotation of four coordinates.
+        static bool HasShape(Placement placement) =>
+            placement?.Position != null && placement.Rotation != null && placement.Position.Length == 3 && placement.Rotation.Length == 4;
     }
 }

@@ -285,7 +285,7 @@ static class SpawnPointCopyTests {
         var source = map.Objects.Single(o => o.Listed && o.Path == Alarka);
         string Label(SceneObservation entry, IReadOnlyList<SceneObservation> all) {
             var tree = OutlinerGrouping.Build(all, all, "", false, null);
-            IEnumerable<InventoryPresentationState.OutlineNode> Nodes(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
+            IEnumerable<OutlineNode> Nodes(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
             return Nodes(tree.Tops).Single(node => node.Row == entry).Label;
         }
         OutlinerGrouping.InvalidatePlaces();
@@ -298,7 +298,7 @@ static class SpawnPointCopyTests {
             all = entries.Concat(new[] { named }).ToArray();
             Assert(Label(named, all) == "Bryson Yard", "Outliner shows teleport name");
             var inventory = new SceneInventory(new FakeInspectionScene(all)); inventory.Refresh();
-            Assert(OutlinerGrouping.InspectorName(named, inventory, null) == "Bryson Yard", "Inspector heading shows teleport name");
+            Assert(OutlinerNames.InspectorName(named, inventory, null) == "Bryson Yard", "Inspector heading shows teleport name");
             Assert(Label(entries.Single(e => e.Identity.Path == Alarka), all) == "Alarka", "Map spawn point keeps its own name");
         } finally { OutlinerGrouping.InvalidatePlaces(); OutlinerGrouping.Scene = null; }
     }

@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.Families {
             }
             if (!hasPile && !hasPond) return null;
             if (CullingAccess.HasBulkMembers) return null;
-            return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(hasPile, hasPond));
+            return new Refusal(RefusalCode.Members, SceneObjectRefusals.BulkMembersRefusal(hasPile, hasPond));
         }
         // Static-batched LakePolygon water meshes render at their original scene position regardless of transform moves.
         internal static string BatchedLake(GameObject go) {
@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher.Families {
         // Objects holding static-batched LakePolygon water cannot be moved; activity remains editable.
         public string PlacementRefusal(object target) {
             var water = BatchedLake(target as GameObject);
-            return water == null ? null : SceneObjectRules.StaticBatchRefusal(water);
+            return water == null ? null : SceneObjectRefusals.StaticBatchRefusal(water);
         }
         // Pile rebuilds allocate a new collider mesh without destroying the old one; LogPond builds no collider.
         static Mesh ColliderMesh(BulkScenery bulk) {
@@ -112,7 +112,7 @@ namespace RailroaderScenePatcher.Families {
             if (ReferenceEquals(culling, own)) { culling = null; host = null; }
         }
         // Installs deferred own-culling hooks once native cullers start; logs failures once.
-        internal static void Tick() { try { culling?.Tick(); } catch (Exception e) { tickFailures.Warning(e.GetBaseException().Message, SceneObjectRules.CullingUpdateFailure(null), e); } }
+        internal static void Tick() { try { culling?.Tick(); } catch (Exception e) { tickFailures.Warning(e.GetBaseException().Message, PartCullingMessages.CullingUpdateFailure(null), e); } }
         static readonly LogOnce tickFailures = new LogOnce();
         internal static void WorldLoaded() => host?.WorldLoaded();
         internal static void ReportCulling() => culling?.Report();
@@ -167,7 +167,7 @@ namespace RailroaderScenePatcher.Families {
             return NativeSceneObjects.RangeParts(root).Any(other => other != null && other != go &&
                 !NativeSceneObjects.IsSeparatePart(other) && trackPlaced?.Contains(other) != true &&
                 (!other.transform.IsChildOf(go.transform) || held?.Invoke(other) == true) &&
-                !SceneObjectRules.WithinGroupRange(inMap.Position, Coordinates(NativeInventory.MapPosition(other.transform))));
+                !GroupRange.WithinGroupRange(inMap.Position, Coordinates(NativeInventory.MapPosition(other.transform))));
         }
         public void SetPartMembership(object part, bool? separate) {
             var go = MembershipObject(part);
@@ -195,7 +195,7 @@ namespace RailroaderScenePatcher.Families {
             if (!Loaded(root)) return new Refusal(RefusalCode.Scene, "The group's scene is not loaded");
             // Let holders (e.g. Bryson Yard) resolve so they report the structured refusal reason.
             var verdict = NativeSceneObjects.VerdictOf(root);
-            var refusal = SceneObjectRules.GroupRefusalDetail(verdict, NativeSceneObjects.PartVerdictOf(root));
+            var refusal = SceneObjectRefusals.GroupRefusalDetail(verdict, NativeSceneObjects.PartVerdictOf(root));
             if (refusal != null) return refusal;
             if (verdict?.Disposition != GroupDisposition.Group) return new Refusal(RefusalCode.Structure, "This object is not a listed group");
             var components = root.GetComponentsInChildren<Component>(true);
@@ -206,7 +206,7 @@ namespace RailroaderScenePatcher.Families {
             }
             // Rail bridge moves must leave track-owned scenery in place.
             if (verdict.Bridge == BridgeKind.Rail) {
-                var owned = SceneObjectRules.TrackOwnedRefusal(components.Select(c => c.GetType().FullName));
+                var owned = SceneObjectRefusals.TrackOwnedRefusal(components.Select(c => c.GetType().FullName));
                 if (owned != null) return new Refusal(RefusalCode.Structure, owned);
             }
             return PileRefusal(components) ?? MaskRefusal(root);
@@ -223,7 +223,7 @@ namespace RailroaderScenePatcher.Families {
         internal static Refusal PartProblemRefusal(GameObject part) => PartProblemRefusal(part, null);
         internal static Refusal PartProblemRefusal(GameObject part, Func<GameObject, Refusal> rootRefusal) {
             if (!Loaded(part)) return new Refusal(RefusalCode.Scene, "The part's scene is not loaded");
-            var rule = SceneObjectRules.PartRefusalDetail(NativeSceneObjects.PartVerdictOf(part), NativeSceneObjects.VerdictOf(part));
+            var rule = SceneObjectRefusals.PartRefusalDetail(NativeSceneObjects.PartVerdictOf(part), NativeSceneObjects.VerdictOf(part));
             if (rule != null) return rule;
             if (!NativeSceneObjects.IsPart(part)) return new Refusal(RefusalCode.Structure, "This object is not listed as a part");
             var root = NativeSceneObjects.TopObjectOf(part);
@@ -240,9 +240,9 @@ namespace RailroaderScenePatcher.Families {
         static Refusal MarkerActivityRefusal(GameObject go) {
             if (go == null) return null;
             var verdict = NativeSceneObjects.VerdictOf(go);
-            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRefusals.MarkerActivityRefusal) : null;
             if (!NativeSceneObjects.IsPart(go)) return null;
-            return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+            return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRefusals.MarkerActivityRefusal) : null;
         }
         static string MarkerActivityProblem(GameObject go) => MarkerActivityRefusal(go)?.Detail;
         // No group or part refuses a following placement: no real risk depends on its category or kind.
@@ -734,10 +734,10 @@ namespace RailroaderScenePatcher.Families {
                 }
                 var index = token.Index;
                 var all = CullingAccess.Spheres(token.Manager);
-                if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("The culling sphere of the " + SceneObjectRules.BulkKind(pile.GetType().FullName) + " " + pile.name + " isn't registered.");
+                if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("The culling sphere of the " + StorageDisplays.BulkKind(pile.GetType().FullName) + " " + pile.name + " isn't registered.");
                 var centre = Map(all[index].position, pile.transform);
                 if (Distance(centre, now.Position) > SphereDistance || Math.Abs(all[index].radius - CullingAccess.BulkCullingRadius(pile)) > SameDistance)
-                    throw new InvalidOperationException("The culling sphere of the " + SceneObjectRules.BulkKind(pile.GetType().FullName) + " " + pile.name + " didn't move with it to its new position.");
+                    throw new InvalidOperationException("The culling sphere of the " + StorageDisplays.BulkKind(pile.GetType().FullName) + " " + pile.name + " didn't move with it to its new position.");
                 laidOut[pile] = now;
             }
         }

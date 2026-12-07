@@ -19,7 +19,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Families {
     // Registration and inventory observation for SceneObject (top scene objects) and ChildObject (parts).
     internal sealed class SceneObjectFamily : ModFamily {
-        const string Pile = SceneObjectRules.StoragePile, LogPond = SceneObjectRules.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
+        const string Pile = StorageDisplays.StoragePile, LogPond = StorageDisplays.LogPond, LakeSurface = SceneObjectRules.LakeSurface;
         readonly bool isTop;
 
         SceneObjectFamily(bool isTop) { this.isTop = isTop; }
@@ -72,13 +72,13 @@ namespace RailroaderScenePatcher.Families {
             details.Crossbuck = verdict?.Crossbuck == true;
             if (verdict?.Crossbuck == true) context.Read(() => {
                 details.PadMarkerId = NativeSceneObjects.TargetPadMarkerId(go);
-                details.DisplayName = SceneObjectRules.CrossbuckName(verdict.Path, details.PadMarkerId, NativeSceneObjects.SharedCrossingNames());
+                details.DisplayName = CrossbuckIdentity.CrossbuckName(verdict.Path, details.PadMarkerId, NativeSceneObjects.SharedCrossingNames());
             });
         }
 
         void ObserveHierarchy(GameObject go, FamilyObservationContext context, FamilyObservationDetails details) {
             var components = context.Components;
-            details.Dependencies.Add(isTop ? "The group's culling and its parts' colliders move with the group." : SceneObjectRules.PartCullingDependency);
+            details.Dependencies.Add(isTop ? "The group's culling and its parts' colliders move with the group." : PartCullingMessages.PartCullingDependency);
             var hasPile = false;
             var pileCount = 0;
             Component firstPond = null;

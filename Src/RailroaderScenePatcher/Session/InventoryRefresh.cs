@@ -152,7 +152,7 @@ namespace RailroaderScenePatcher.Session {
             if (!PatcherLog.DebugEnabled) return;
             var entries = Inventory?.Entries;
             try {
-                var report = NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
+                var report = NativeSceneObjects.Report((scene, path) => ObjectGroups.IsDissolvedPath(entries, scene, path));
                 foreach (var line in SceneObjectChecks.Summary(report)) {
                     PatcherLog.Debug($"{LoadAttempt.Label}: {line}");
                 }

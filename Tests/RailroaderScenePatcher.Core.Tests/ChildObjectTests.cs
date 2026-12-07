@@ -126,14 +126,14 @@ static class ChildObjectTests {
                 new Node("Lamp", new Node("LOD0").Solid().Lod(), new Node("LOD1").Solid().Lod()).With("UnityEngine.LODGroup"),
                 new Node("Anchor"), spawned, new Node("Sign").Solid().Family())),
             new Node("Bryson", new Node("Bryson Depot", new Node("Agent").With("Model.StationAgent"), new Node("Bench").Solid()))));
-        var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));
+        var parts = SceneObjectParts.Parts(SceneObjectRules.Classify(world));
         PartVerdict At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
         Assert(parts.Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path.Substring(Mill.Length + 1)).OrderBy(p => p, StringComparer.Ordinal)
             .SequenceEqual(new[] { "Jetty", "Jetty/Piece", "Jetty/Piece (1)", "Lamp", "Platform" }), "Listed parts mismatch");
         Assert(parts.All(v => v.GroupPath == Mill), "Parts belong to Mill");
-        Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Reason == SceneObjectRules.AmbiguousParts), "Ambiguous siblings excluded");
+        Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Reason == SceneObjectParts.AmbiguousParts), "Ambiguous siblings excluded");
         foreach (var (name, disp, reason) in new[] {
-            ("Lamp/LOD0", PartDisposition.NotListed, SceneObjectRules.LodLevels), ("Lamp/LOD1", PartDisposition.NotListed, SceneObjectRules.LodLevels),
+            ("Lamp/LOD0", PartDisposition.NotListed, SceneObjectParts.LodLevels), ("Lamp/LOD1", PartDisposition.NotListed, SceneObjectParts.LodLevels),
             ("Anchor", PartDisposition.NotListed, SceneObjectRules.NoPhysicalPresence), ("Spawned Sawdust", PartDisposition.NotListed, SceneObjectRules.RuntimeObject),
             ("Sign", PartDisposition.ExistingFamily, (string)null),
         }) Assert(At(name)?.Disposition == disp && (reason == null || At(name).Reason == reason), name);
@@ -154,16 +154,16 @@ static class ChildObjectTests {
             new Node("Sylva", new Node("Sylva Culled", new Node("Depot Model").Solid(), new Node("Shed Model").Solid()).With(SceneObjectRules.SimpleCuller))));
         var verdicts = SceneObjectRules.Classify(world);
         Assert(verdicts.Single(v => v.Path == House).Disposition == GroupDisposition.Group && verdicts.Single(v => v.Path == Sylva).Disposition == GroupDisposition.Group, "Both groups listed");
-        var parts = SceneObjectRules.Parts(verdicts);
+        var parts = SceneObjectParts.Parts(verdicts);
         Assert(parts.Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path).OrderBy(p => p, StringComparer.Ordinal).SequenceEqual(new[] {
             House + "/Culled/Culled Ramp/Ramp", House + "/Culled/Wood Platform 2 x 2", House + "/Culled/Wood Platform 2 x 2 (1)", House + "/Lamp", House + "/Shed",
             House + "/Stenzel Mfg", House + "/Stenzel Mfg/Sign", House + "/Tall Post Shade (5)", House + "/Tall Post Shade (5)/Bulb",
             House + "/Tall Post Shade (5)/Spotlight Outdoor", House + "/Tall Post Shade (5)/Tall Post Shade", Sylva + "/Depot Model", Sylva + "/Shed Model" }), "Listed parts mismatch");
-        var containers = parts.Where(v => v.Reason == SceneObjectRules.CullerOnlyChildren).Select(v => v.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        var containers = parts.Where(v => v.Reason == SceneObjectParts.CullerOnlyChildren).Select(v => v.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         Assert(containers.SequenceEqual(new[] { House + "/Culled", House + "/Culled/Culled Ramp" }) && parts.Where(v => containers.Contains(v.Path)).All(v => v.Disposition == PartDisposition.NotListed && v.GroupPath == House), "Culler-only containers excluded at any depth");
-        Assert(parts.Single(v => v.Path == House + "/Pad").Disposition == PartDisposition.ExistingFamily && parts.Single(v => v.Path == House + "/Shed/LOD0").Reason == SceneObjectRules.LodLevels, "ExistingFamily and LOD keep rules");
-        Assert(SceneObjectRules.PartName(House, House + "/Culled/Wood Platform 2 x 2") == "Bryson House Track / Culled / Wood Platform 2 x 2", "Part name includes culler path");
-        Assert(SceneObjectRules.PartRefusal(parts.Single(v => v.Path == House + "/Culled")) == SceneObjectRules.CullerOnlyRefusal && SceneObjectRules.PartRefusal(parts.Single(v => v.Path == House + "/Lamp")) == null, "Culler-only child refused");
+        Assert(parts.Single(v => v.Path == House + "/Pad").Disposition == PartDisposition.ExistingFamily && parts.Single(v => v.Path == House + "/Shed/LOD0").Reason == SceneObjectParts.LodLevels, "ExistingFamily and LOD keep rules");
+        Assert(SceneObjectParts.PartName(House, House + "/Culled/Wood Platform 2 x 2") == "Bryson House Track / Culled / Wood Platform 2 x 2", "Part name includes culler path");
+        Assert(SceneObjectRefusals.PartRefusal(parts.Single(v => v.Path == House + "/Culled")) == SceneObjectRefusals.CullerOnlyRefusal && SceneObjectRefusals.PartRefusal(parts.Single(v => v.Path == House + "/Lamp")) == null, "Culler-only child refused");
     }
 
     static void GroupHolderAndTopObjectPathsFailBeforeMutation() {
@@ -174,9 +174,9 @@ static class ChildObjectTests {
             new Node("Tall Post Shade (1)", new Node("Bulb").Solid()).With(SceneObjectRules.RendererCuller))))));
         var yardVerdict = verdicts.Single(v => v.Path == Yard);
         var lamp = verdicts.Single(v => v.Path == Post);
-        Assert(yardVerdict.Disposition == GroupDisposition.GroupHolder && SceneObjectRules.GroupRefusal(yardVerdict) == SceneObjectRules.GroupHolderRefusal && SceneObjectRules.GroupRefusal(lamp) == null && SceneObjectRules.GroupRefusal(null) == null, "GroupHolder refusal");
-        Assert(SceneObjectRules.PartRefusal(null, lamp) == SceneObjectRules.TopObjectRefusal && SceneObjectRules.PartRefusal(null, null) == null, "TopObject refusal");
-        Assert(SceneObjectRules.ResolvesGroup(yardVerdict) && SceneObjectRules.ResolvesGroup(lamp) && !SceneObjectRules.ResolvesGroup(null), "Group resolution scope");
+        Assert(yardVerdict.Disposition == GroupDisposition.GroupHolder && SceneObjectRefusals.GroupRefusal(yardVerdict) == SceneObjectRefusals.GroupHolderRefusal && SceneObjectRefusals.GroupRefusal(lamp) == null && SceneObjectRefusals.GroupRefusal(null) == null, "GroupHolder refusal");
+        Assert(SceneObjectRefusals.PartRefusal(null, lamp) == SceneObjectRefusals.TopObjectRefusal && SceneObjectRefusals.PartRefusal(null, null) == null, "TopObject refusal");
+        Assert(SceneObjectRefusals.ResolvesGroup(yardVerdict) && SceneObjectRefusals.ResolvesGroup(lamp) && !SceneObjectRefusals.ResolvesGroup(null), "Group resolution scope");
         f.World.GroupVerdicts = verdicts.ToDictionary(v => v.Path);
         f.World.GroupVerdicts[Mill] = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Saw Mill", new Node("Platform").Solid()))))).Single();
         var post = new FakeGroup();
@@ -188,8 +188,8 @@ static class ChildObjectTests {
         var warning = diagnostics.Failures.Single(failure => failure.Operation == "yard");
         Assert(warning.Cause == FailureCause.InvalidDefinition && warning.Message.Contains(Yard) && warning.Message.Contains("Example author"), "Diagnostic attributes invalid definition");
         var yard = result.Outcomes["yard"]; var part = result.Outcomes["post-as-part"];
-        Assert(!yard.Applied && yard.Failure == FailureKind.Refused && (yard.Error ?? "").Contains(SceneObjectRules.GroupHolderRefusal), "Yard edit refused");
-        Assert(!part.Applied && part.Failure == FailureKind.Refused && (part.Error ?? "").Contains(SceneObjectRules.TopObjectRefusal), "Top object as part refused");
+        Assert(!yard.Applied && yard.Failure == FailureKind.Refused && (yard.Error ?? "").Contains(SceneObjectRefusals.GroupHolderRefusal), "Yard edit refused");
+        Assert(!part.Applied && part.Failure == FailureKind.Refused && (part.Error ?? "").Contains(SceneObjectRefusals.TopObjectRefusal), "Top object as part refused");
         Assert(result.Outcomes["move-jetty"].Applied && f.World.Mutations == before + 1 && Near(f.MapOf(f.Jetty).Position, JettyTarget), "Other modification applies");
         Assert(f.Scene.Resolve(new TargetIdentity(SceneName, Post, SceneObjects.ComponentType)).Single() == post && f.Engine.Apply(Doc(Mod("post", Post, SceneObjects.Structure, GroupTarget))).Outcomes["post"].Applied, "Top object resolves as group");
     }
@@ -198,14 +198,14 @@ static class ChildObjectTests {
         var f = new Fixture();
         var mill = new Node("Whittier Saw Mill", new Node("Platform").Solid(), new Node("Ramp").Solid(), new Node("Lamp").Solid(), new Node("Jetty", new Node("Post").Solid()).Solid(),
             new Node("Culled", new Node("Piece").Solid()).With(SceneObjectRules.SimpleCuller));
-        f.World.Verdicts = SceneObjectRules.Parts(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", mill))))).ToDictionary(v => v.Path);
+        f.World.Verdicts = SceneObjectParts.Parts(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", mill))))).ToDictionary(v => v.Path);
         f.World.PartsAt[Mill + "/Culled"] = new List<object> { f.Group.Add(new FakePart { Id = "Culled#8", Offset = new[] { 4.0, 0, 4 } }) };
         f.World.PartsAt[Mill + "/Culled/Piece"] = new List<object> { f.Group.Add(new FakePart { Id = "Culled/Piece#9", Offset = new[] { 4.0, 0, 5 } }) };
         Assert(f.World.FindParts(SceneName, Mill + "/Culled").Count == 1 && f.World.FindParts(SceneName, Mill + "/Culled/Piece").Count == 1, "Culler-only child resolves");
         var before = f.World.Mutations;
         var result = f.Engine.Apply(Doc(Part("container", "Culled", JettyTarget), Part("move-jetty", "Jetty", JettyTarget, JettyTurn)));
         var failure = result.Outcomes["container"];
-        Assert(!failure.Applied && failure.Failure == FailureKind.Refused && failure.Error == SceneObjectRules.CullerOnlyRefusal, "Culler-only child fails with refusal");
+        Assert(!failure.Applied && failure.Failure == FailureKind.Refused && failure.Error == SceneObjectRefusals.CullerOnlyRefusal, "Culler-only child fails with refusal");
         Assert(result.Outcomes["move-jetty"].Applied && f.World.Mutations == before + 1 && Near(f.MapOf(f.Jetty).Position, JettyTarget), "Sibling modification applies");
     }
 
@@ -380,7 +380,7 @@ remove    | yes";
             return new SceneObservation(part, PartId(name), SceneObjectRules.ChildFamily, true, placed.Position, placed.Rotation, new string[0], new string[0], new string[0], "part",
                 new SceneObservationDetails { GroupPath = separate ? null : Mill, SeparatePart = separate, SeparateFrom = separate ? Mill : null });
         }
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         foreach (var line in DissolveSteps.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             switch (cells[0]) {
@@ -397,8 +397,8 @@ remove    | yes";
             try {
                 var listed = cells[1] == "yes";
                 var groupNode = All(OutlinerGrouping.Build(rows, rows, "", false, null).Tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
-                Assert((groupNode != null) == listed && OutlinerGrouping.IsDissolved(rows, group) == !listed, line + ": group row and world selection");
-                Assert((OutlinerGrouping.GroupPathOf(rows, platform) == Mill) == listed && OutlinerGrouping.GameGroupPathOf(rows, platform) == Mill, line + ": Part of on the part left in range");
+                Assert((groupNode != null) == listed && ObjectGroups.IsDissolved(rows, group) == !listed, line + ": group row and world selection");
+                Assert((ObjectGroups.GroupPathOf(rows, platform) == Mill) == listed && ObjectGroups.GameGroupPathOf(rows, platform) == Mill, line + ": Part of on the part left in range");
                 Assert(jetty.SeparatePart == !listed && (groupNode?.Children.Any(c => ReferenceEquals(c.Row, jetty)) ?? false) == listed, line + ": the moved part nests only in a listed group");
             } finally { OutlinerGrouping.InvalidatePlaces(); }
         }
@@ -513,10 +513,10 @@ remove    | yes";
         var world = new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Saw Mill",
             new Node("Ramp").Solid(),
             new Node("Clock", new Node("Minutes", new Node("Hand", new Node("Tip").Solid()).Solid().Driven())).Solid()))));
-        var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));
+        var parts = SceneObjectParts.Parts(SceneObjectRules.Classify(world));
         PartVerdict At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
-        Assert(At("Clock/Minutes/Hand")?.Disposition == PartDisposition.NotListed && At("Clock/Minutes/Hand")?.Reason == SceneObjectRules.AnimatedParts
-            && At("Clock/Minutes/Hand/Tip")?.Reason == SceneObjectRules.AnimatedParts && At("Clock")?.Disposition == PartDisposition.Part && At("Ramp")?.Disposition == PartDisposition.Part, "Animated transform excluded");
+        Assert(At("Clock/Minutes/Hand")?.Disposition == PartDisposition.NotListed && At("Clock/Minutes/Hand")?.Reason == SceneObjectParts.AnimatedParts
+            && At("Clock/Minutes/Hand/Tip")?.Reason == SceneObjectParts.AnimatedParts && At("Clock")?.Disposition == PartDisposition.Part && At("Ramp")?.Disposition == PartDisposition.Part, "Animated transform excluded");
 
         var f = new Fixture(); var (_, _, session) = Session(f);
         var hand = f.Group.Add(new FakePart { Id = "Clock/Minutes/Hand#7", Offset = new[] { 2.0, 3, 0 }, Animated = true });

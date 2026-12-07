@@ -95,7 +95,7 @@ namespace RailroaderScenePatcher.Session {
                 feedback.AddNotice(place, "This part is within its group's range again. It now belongs to the group.");
                 return;
             }
-            if (OutlinerGrouping.SplitFromDissolved(host.Scan.Inventory?.Entries, after)) {
+            if (ObjectGroups.SplitFromDissolved(host.Scan.Inventory?.Entries, after)) {
                 var group = after.SeparateFrom.Substring(after.SeparateFrom.LastIndexOf('/') + 1);
                 var dissolved = $"This part is outside its group's range, so {group} is no longer a group.";
                 feedback.AddNotice(place, $"{dissolved} Its parts are now listed on their own.");

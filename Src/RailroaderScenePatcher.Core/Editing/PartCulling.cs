@@ -322,7 +322,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public IReadOnlyList<string> Leftovers => leftovers;
         int reportedLeftovers;
         public void Report() {
-            for (; reportedLeftovers < leftovers.Count; reportedLeftovers++) { var leftover = leftovers[reportedLeftovers]; PatcherLog.Debug(() => SceneObjectRules.LeftoverWrapper(leftover)); }
+            for (; reportedLeftovers < leftovers.Count; reportedLeftovers++) { var leftover = leftovers[reportedLeftovers]; PatcherLog.Debug(() => PartCullingMessages.LeftoverWrapper(leftover)); }
         }
         public int RegionCount => groups.Values.Sum(g => g.Regions.Count);
         public bool Waiting => groups.Values.Any(g => g.Pending || g.Dirty);
@@ -358,7 +358,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         void UpdateFailed(object group, Exception error) {
             string name = null;
             try { name = GroupName?.Invoke(group); } catch { }
-            updateFailures.Warning((name ?? "") + "\n" + error.GetBaseException().Message, SceneObjectRules.CullingUpdateFailure(name), error);
+            updateFailures.Warning((name ?? "") + "\n" + error.GetBaseException().Message, PartCullingMessages.CullingUpdateFailure(name), error);
         }
         public void ReleaseAll() {
             if (!host.Available) { Unload(); return; }

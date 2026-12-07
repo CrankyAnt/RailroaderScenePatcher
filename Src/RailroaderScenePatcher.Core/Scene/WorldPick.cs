@@ -6,27 +6,45 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     public readonly struct PickTarget {
-        public PickTarget(double x, double y, bool marked, bool area) { X = x; Y = y; Marked = marked; Area = area; }
+        public PickTarget(double x, double y, bool marked, bool area) {
+            X = x;
+            Y = y;
+            Marked = marked;
+            Area = area;
+        }
+
         public double X { get; }
         public double Y { get; }
         public bool Marked { get; }
         public bool Area { get; }
     }
+
     public sealed class PickGroup {
-        public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, ComplexKind? kind = null, int choiceRoot = -1) {
-            Target = target; Objects = objects ?? throw new ArgumentNullException(nameof(objects)); Own = own ?? Array.Empty<int>(); Kind = kind;
+        public PickGroup(
+            PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, ComplexKind? kind = null, int choiceRoot = -1) {
+            Target = target;
+            Objects = objects ?? throw new ArgumentNullException(nameof(objects));
+            Own = own ?? Array.Empty<int>();
+            Kind = kind;
             ChoiceRoot = choiceRoot;
         }
+
         public ComplexKind? Kind { get; }
         public PickTarget Target { get; }
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Own { get; }
         public int ChoiceRoot { get; }
     }
+
     public sealed class WorldPickResult {
-        internal WorldPickResult(IReadOnlyList<int> objects, IReadOnlyList<int> groups, IReadOnlyList<int> hoveredObjects, bool isCrossingSetup) {
-            Objects = objects; Groups = groups; HoveredObjects = hoveredObjects; IsCrossingSetup = isCrossingSetup;
+        internal WorldPickResult(
+            IReadOnlyList<int> objects, IReadOnlyList<int> groups, IReadOnlyList<int> hoveredObjects, bool isCrossingSetup) {
+            Objects = objects;
+            Groups = groups;
+            HoveredObjects = hoveredObjects;
+            IsCrossingSetup = isCrossingSetup;
         }
+
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Groups { get; }
         // Same-spot offers can include targets outside the pointer's own hit area.
@@ -34,158 +52,131 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool IsCrossingSetup { get; }
     }
 
-    public sealed class ChoiceListLayout {
-        internal ChoiceListLayout(ScreenRect viewport, IReadOnlyList<ScreenRect> rows, double scroll, double maxScroll) {
-            Viewport = viewport; Rows = rows; Scroll = scroll; MaxScroll = maxScroll;
-        }
-        public ScreenRect Viewport { get; }
-        public IReadOnlyList<ScreenRect> Rows { get; }
-        public double Scroll { get; }
-        public double MaxScroll { get; }
-
-        public ScreenRect VisibleRow(int index) {
-            var row = Rows[index];
-            var top = Math.Max(Viewport.Y, row.Y);
-            var bottom = Math.Min(Viewport.Bottom, row.Bottom);
-            return bottom <= top ? default : ScreenRect.FromEdges((float)row.X, (float)top, (float)row.Right, (float)bottom);
-        }
-    }
-
+    // What the pointer picks among the marked objects and complexes on screen.
     public static class WorldPick {
         // 12 px = half a 24 px marker; closer markers overlap crosses and cannot be aimed apart.
-        public const double SameSpot = ObjectMarkingGeometry.MarkerSize / 2;
-        static bool OnMarker(PickTarget target, double x, double y) => target.Marked &&
-            Math.Abs(target.X - x) <= SameSpot && Math.Abs(target.Y - y) <= SameSpot;
+        public const double SameSpot = MarkerShapes.MarkerSize / 2;
+
         // Shown "+" markers beat frame/ribbon areas; gathers all shown markers within SameSpot by screen distance.
         public static IReadOnlyList<int> Resolve(double x, double y, IReadOnlyList<PickTarget> targets) {
             if (targets == null || targets.Count == 0) return Array.Empty<int>();
-            double Distance(int i) { double dx = targets[i].X - x, dy = targets[i].Y - y; return dx * dx + dy * dy; }
+            double Distance(int i) {
+                var dx = targets[i].X - x;
+                var dy = targets[i].Y - y;
+                return dx * dx + dy * dy;
+            }
             // Loops, not queries: the hover runs this every frame over every candidate.
-            var winner = -1;
-            for (var pass = 0; pass < 2 && winner < 0; pass++)
-                for (var i = 0; i < targets.Count; i++)
-                    if (pass == 0 ? OnMarker(targets[i], x, y) : targets[i].Area)
-                        if (winner < 0 || Distance(i).CompareTo(Distance(winner)) < 0) winner = i;
-            if (winner < 0) return Array.Empty<int>();
-            var spot = new List<int>();
-            if (targets[winner].Marked)
+            int Nearest(bool markers) {
+                var nearest = -1;
                 for (var i = 0; i < targets.Count; i++) {
-                    if (i == winner || !targets[i].Marked) continue;
-                    double dx = targets[i].X - targets[winner].X, dy = targets[i].Y - targets[winner].Y;
-                    if (dx * dx + dy * dy < SameSpot * SameSpot) spot.Add(i);
+                    var hit = markers ? OnMarker(targets[i], x, y) : targets[i].Area;
+                    if (!hit) continue;
+                    if (nearest < 0 || Distance(i).CompareTo(Distance(nearest)) < 0) nearest = i;
                 }
-            spot.Sort((a, b) => { var order = Distance(a).CompareTo(Distance(b)); return order != 0 ? order : a.CompareTo(b); });
+                return nearest;
+            }
+            int ByDistance(int a, int b) {
+                var order = Distance(a).CompareTo(Distance(b));
+                return order != 0 ? order : a.CompareTo(b);
+            }
+            var winner = Nearest(markers: true);
+            if (winner < 0) winner = Nearest(markers: false);
+            if (winner < 0) return Array.Empty<int>();
+            var spot = MarkersOnSameSpot(targets, winner);
+            spot.Sort(ByDistance);
             var result = new int[spot.Count + 1];
             result[0] = winner;
             spot.CopyTo(result, 1);
             return result;
         }
+
         // Complex-aware pick: groups replace non-Own members; picked groups expand to ChoiceRoot then listed members.
         public static WorldPickResult Resolve(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups) {
-            targets = targets ?? Array.Empty<PickTarget>(); groups = groups ?? Array.Empty<PickGroup>();
-            var hidden = new HashSet<int>();
-            foreach (var group in groups) foreach (var member in group.Objects) if (!group.Own.Contains(member)) hidden.Add(member);
+            targets = targets ?? Array.Empty<PickTarget>();
+            groups = groups ?? Array.Empty<PickGroup>();
+            var hidden = HiddenMembers(groups);
             // Encode groups as negative indices (-1 - g) in the shared candidate list.
-            var entries = new List<int>(); var shown = new List<PickTarget>();
-            for (var i = 0; i < targets.Count; i++) if (!hidden.Contains(i)) { entries.Add(i); shown.Add(targets[i]); }
-            for (var g = 0; g < groups.Count; g++) { entries.Add(-1 - g); shown.Add(groups[g].Target); }
-            var hits = Resolve(x, y, shown).Select(index => entries[index]).ToArray();
-            var picked = hits.Where(entry => entry < 0).Select(entry => -1 - entry).ToArray();
-            var objects = new List<int>();
-            bool Listed(PickGroup group, int member) => member == group.ChoiceRoot || group.Objects.Contains(member);
-            foreach (var entry in hits) {
-                if (entry >= 0) {
-                    // Skip own-marker members already listed through a picked complex.
-                    if (!picked.Any(g => Listed(groups[g], entry)) && !objects.Contains(entry)) objects.Add(entry);
-                    continue;
-                }
-                var group = groups[-1 - entry];
-                var root = group.ChoiceRoot;
-                if (root >= 0 && root < targets.Count && !objects.Contains(root)) objects.Add(root);
-                foreach (var member in group.Objects) if (member >= 0 && member < targets.Count && !objects.Contains(member)) objects.Add(member);
+            var entries = new List<int>();
+            var shown = new List<PickTarget>();
+            for (var i = 0; i < targets.Count; i++) {
+                if (hidden.Contains(i)) continue;
+                entries.Add(i);
+                shown.Add(targets[i]);
             }
-            var hovered = objects.Where(i => !hidden.Contains(i) && (targets[i].Area || OnMarker(targets[i], x, y))).ToArray();
+            for (var g = 0; g < groups.Count; g++) {
+                entries.Add(GroupEntry(g));
+                shown.Add(groups[g].Target);
+            }
+            var hits = Resolve(x, y, shown)
+                .Select(index => entries[index])
+                .ToArray();
+            var picked = hits
+                .Where(IsGroupEntry)
+                .Select(GroupIndex)
+                .ToArray();
+            var objects = ListedObjects(hits, picked, groups, targets.Count);
+            var hovered = objects
+                .Where(i => !hidden.Contains(i) && (targets[i].Area || OnMarker(targets[i], x, y)))
+                .ToArray();
             var onlyGroup = picked.Length == 1 ? groups[picked[0]] : null;
-            var isCrossingSetup = onlyGroup?.Kind == ComplexKind.GradeCrossingSetup && objects.Count > 0 &&
-                objects.All(i => Listed(onlyGroup, i));
+            var onlyCrossingSetupPicked = onlyGroup?.Kind == ComplexKind.GradeCrossingSetup;
+            var isCrossingSetup = onlyCrossingSetupPicked && objects.Count > 0 && objects.All(i => Listed(onlyGroup, i));
             return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
         }
-        // Prefer the available rect that shows the most list area, breaking ties nearest the click.
-        public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
-            IEnumerable<ScreenRect> available) {
-            var total = ListHeight(heights);
-            return available.Select(area => new { Area = area, View = ListViewport(x, y, width, total, area) })
-                .OrderByDescending(item => item.View.Width * item.View.Height)
-                .ThenBy(item => Math.Max(0, Math.Max(item.View.X - x, x - item.View.Right)) +
-                    Math.Max(0, Math.Max(item.View.Y - y, y - item.View.Bottom)))
-                .ThenByDescending(item => item.View.X)
-                .Select(item => item.Area).FirstOrDefault();
-        }
 
-        static double ListHeight(IReadOnlyList<double> heights) =>
-            heights.Sum() + ObjectMarkingGeometry.LabelStack * Math.Max(0, heights.Count - 1);
+        static bool OnMarker(PickTarget target, double x, double y) =>
+            target.Marked && Math.Abs(target.X - x) <= SameSpot && Math.Abs(target.Y - y) <= SameSpot;
 
-        static ScreenRect ListViewport(double x, double y, double width, double height, ScreenRect area) {
-            const double gap = 16;
-            width = Math.Min(width, area.Width);
-            height = Math.Min(height, area.Height);
-            var left = x + gap + width <= area.Right ? x + gap : x - gap - width;
-            left = Math.Max(area.X, Math.Min(left, area.Right - width));
-            var top = Math.Max(area.Y, Math.Min(y, area.Bottom - height));
-            return ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
-        }
-
-        // A bounded viewport beside the click. Row coordinates move with scroll, but only their visible parts take clicks.
-        public static ChoiceListLayout ListBeside(double x, double y, double width, IReadOnlyList<double> heights,
-            ScreenRect area, double scroll = 0) {
-            var total = ListHeight(heights);
-            var viewport = ListViewport(x, y, width, total, area);
-            var maxScroll = Math.Max(0, total - viewport.Height);
-            scroll = Math.Max(0, Math.Min(scroll, maxScroll));
-            var top = viewport.Y - scroll;
-            var rows = new List<ScreenRect>();
-            foreach (var height in heights) {
-                rows.Add(ScreenRect.FromEdges((float)viewport.X, (float)top, (float)viewport.Right, (float)(top + height)));
-                top += height + ObjectMarkingGeometry.LabelStack;
+        // The other shown markers closer than SameSpot to a marked winner, in index order.
+        static List<int> MarkersOnSameSpot(IReadOnlyList<PickTarget> targets, int winner) {
+            var spot = new List<int>();
+            if (!targets[winner].Marked) return spot;
+            for (var i = 0; i < targets.Count; i++) {
+                if (i == winner || !targets[i].Marked) continue;
+                var dx = targets[i].X - targets[winner].X;
+                var dy = targets[i].Y - targets[winner].Y;
+                if (dx * dx + dy * dy < SameSpot * SameSpot) spot.Add(i);
             }
-            return new ChoiceListLayout(viewport, rows, scroll, maxScroll);
+            return spot;
         }
-    }
 
-    public sealed class WorldPickShield {
-        readonly Action resolutionFailed;
-        Action click;
-        public bool Captured { get; private set; }
-        public event Action ChoiceEnded;
-
-        public WorldPickShield() { }
-        internal WorldPickShield(Action resolutionFailed) { this.resolutionFailed = resolutionFailed; }
-
-        public bool Press(Func<(bool Hit, Action Apply)> resolve) {
-            if (Captured) return true;
-            try {
-                var result = resolve();
-                click = result.Apply;
-                return Captured = result.Hit;
-            } catch {
-                click = null;
-                resolutionFailed?.Invoke();
-                throw;
+        // Members that a complex's own marker does not show stay hidden behind the complex.
+        static HashSet<int> HiddenMembers(IReadOnlyList<PickGroup> groups) {
+            var hidden = new HashSet<int>();
+            foreach (var group in groups) {
+                foreach (var member in group.Objects) {
+                    if (!group.Own.Contains(member)) hidden.Add(member);
+                }
             }
+            return hidden;
         }
 
-        public Action TakeClick() {
-            var result = click;
-            click = null;
-            return result;
+        // Objects in hit order: a hit object once, a picked complex as its choice root and then its members.
+        static List<int> ListedObjects(int[] hits, int[] picked, IReadOnlyList<PickGroup> groups, int targetCount) {
+            var objects = new List<int>();
+            void AddOnce(int index) {
+                if (index >= 0 && index < targetCount && !objects.Contains(index)) objects.Add(index);
+            }
+            foreach (var entry in hits) {
+                if (!IsGroupEntry(entry)) {
+                    // Skip own-marker members already listed through a picked complex.
+                    var listedByPick = picked.Any(g => Listed(groups[g], entry));
+                    if (!listedByPick) AddOnce(entry);
+                    continue;
+                }
+                var group = groups[GroupIndex(entry)];
+                AddOnce(group.ChoiceRoot);
+                foreach (var member in group.Objects) AddOnce(member);
+            }
+            return objects;
         }
 
-        public void ReleasePointer() { Captured = false; }
+        static bool Listed(PickGroup group, int member) => member == group.ChoiceRoot || group.Objects.Contains(member);
 
-        internal void EndChoice() {
-            Captured = false;
-            click = null;
-            ChoiceEnded?.Invoke();
-        }
+        static int GroupEntry(int group) => -1 - group;
+
+        static bool IsGroupEntry(int entry) => entry < 0;
+
+        static int GroupIndex(int entry) => -1 - entry;
     }
 }

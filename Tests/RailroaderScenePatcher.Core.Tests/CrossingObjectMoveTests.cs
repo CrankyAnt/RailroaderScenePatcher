@@ -343,7 +343,7 @@ static class CrossingObjectMoveTests {
     static void TheCrossingObjectIsTheRowOfItsNode() {
         var f = new Fixture(); var entries = new Inspection(f.Tree).Discover().ToList();
         var tree = OutlinerGrouping.Build(entries, entries, "", false, null);
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         var nodes = All(tree.Tops).ToList(); var crossings = entries.Where(e => e.Family == CrossingObjectScene.Family).ToList();
         foreach (var crossing in crossings) {
             var rows = nodes.Where(n => ReferenceEquals(n.Row, crossing)).ToList();
