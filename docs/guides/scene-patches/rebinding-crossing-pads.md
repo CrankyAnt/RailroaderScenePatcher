@@ -4,7 +4,7 @@
 
 A crossing pad is the road surface laid across the rails at a grade crossing. To move it in the native map editor, set or replace its track binding. This guide explains how to change that binding and what happens to the pad's geometry.
 
-The pad object has a `Track.TrackMarker` and a `Track.TrackCurveMeshBuilder`. The builder generates the pad mesh along the track curves around the marker's location, so the binding determines where the pad lies. The **Placement** tab shows the object's placement, but **Numeric**, **Gizmo**, **Snap**, and **Follow** are inactive for pads. None of these modes changes the binding used to generate the geometry. Use the gizmo on the **Connections** tab to move the pad by changing its binding.
+The track binding places the pad along the track curves. The **Placement** tab has no edits for a pad. Use the gizmo on the **Connections** tab to move it along its track.
 
 The game generates a pad once, when the pad first comes into view or close to the camera, and does not generate it again by itself. Writing a new location alone leaves the old mesh where it was. The patcher therefore runs the game's own pad generation after every binding change, so the visible pad and its culling follow the mod's location. A scene patch file with a crossing-pad modification needs patcher version 0.5.0 or later; the native map editor's Save writes that dependency.
 
@@ -67,11 +67,13 @@ To restore the pad's length without this mod's setting, click **Clear length**, 
 
 A pad without a track location has no geometry. The game logs an error each time it tries to generate one. **Detach** at the bottom of the tab is unavailable for pads, with a tooltip explaining why. A scene patch file that detaches a pad fails before anything changes. To hide a pad, disable it.
 
-## Placement and activity
+## Activity
 
-Placement and activity are separate settings of the same modification. The pad mesh follows the track, not the pad object. After a placement change the patcher generates the pad again, so the mesh stays on the track at the bound location while the object moves. A disabled pad keeps its binding without a registration and without a culling sphere; enabling it registers it again.
+A disabled pad keeps its binding without a registration or a culling sphere. Enabling it registers it again.
 
-When you edit a pad, Scene Patcher records the track curves the game uses to build it. The game reads the curves from the marker location out to half the pad's length in each direction. Moving a track node can change those curves while the pad's binding and placement stay the same.
+## Track changes
+
+When you edit a pad, Scene Patcher records the track curves the game uses to build it. The game reads the curves from the marker location out to half the pad's length in each direction. Moving a track node can change those curves while the pad's track binding stays the same.
 
 While you edit, the patcher checks the curves a few times a second. It regenerates the pad once the changed curves stay still between two checks, about half a second. A single track edit, including a drag, therefore regenerates the pad once. Both the track edit and its native Undo or Redo leave the pad on the current track. While the track is unchanged, the check compares a short summary of the nearby track without building curves.
 
@@ -79,7 +81,7 @@ When you remove the modification, Scene Patcher restores the loaded map's bindin
 
 ## Undo, clear and remove
 
-Native Undo and Redo reverse and reapply each binding edit together with its registration and a new generation, so the pad returns to the earlier mesh. **Clear binding** at the bottom of the tab removes only the relationship from this mod's modification. The pad returns to the binding the loaded map gives it, with matching geometry, while the mod's placement or activity stays. **Remove modification** in the footer returns binding, registration, placement, activity, and geometry to the loaded map's values.
+Native Undo and Redo reverse and reapply each binding edit together with its registration and a new generation, so the pad returns to the earlier mesh. **Clear binding** at the bottom of the tab removes only the relationship from this mod's modification. The pad returns to the binding the loaded map gives it, with matching geometry, while the mod's other settings stay in effect. **Remove modification** in the footer restores the loaded map's binding, registration, activity, and pad length, and rebuilds the geometry if needed.
 
 If an edit fails and the patcher cannot verify the restoration, it reports incomplete cleanup and refuses further edits of the pad until **Recheck** in the footer succeeds or the world reloads.
 
@@ -103,6 +105,8 @@ Copy the inspected identity with **Copy ID** in the command band and add a modif
 ```
 
 Use `"end": "a"` if the distance counts from end A, or `"end": "b"` if it counts from end B. For end B, Scene Patcher subtracts your distance from the loaded segment's length and registers the pad at the result measured from end A. The game builds the pad at the point you specified. Scene Patcher leaves the file as written.
+
+Scene Patcher refuses a modification that sets `placement` on an existing pad. Use `relationships.trackMarker` to move it.
 
 Each time the world loads, Scene Patcher applies the binding and builds the pad once. Applying the same binding again leaves the geometry in place and keeps one registration.
 

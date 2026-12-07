@@ -17,16 +17,13 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
     public double PadLength(object target) => lengths.TryGetValue(target, out var value) ? value : 20;
     public void SetPadLength(object target, double length) { Mutations++; lengths[target] = length; }
     public void CheckPadLength(TrackLocation location, double length) { }
-    public int Generations, Resolutions, PatternChecks, CurveBuilds, CurveTokens, Confirmations, PlacementChecks, WarningReconciliations;
+    public int Generations, Resolutions, PatternChecks, CurveBuilds, CurveTokens;
     public readonly Dictionary<FakeMarker, int> PadGenerations = new Dictionary<FakeMarker, int>();
     public readonly Dictionary<string, string> Shapes = new Dictionary<string, string>();
     public readonly Dictionary<FakeMarker, bool> Visible = new Dictionary<FakeMarker, bool>();
     public bool FailGenerate, EmptyGenerate, StaleCulling, TokenUnavailable;
     public override string PatternProblem(object target) { PatternChecks++; return base.PatternProblem(target); }
-    public override string PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern; }
-    public override void AfterVerifiedState(object target) => WarningReconciliations++;
     public override bool StillIdentifies(object target, TargetIdentity identity) {
-        Confirmations++;
         return identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target);
     }
     public string CurveToken(object target) { CurveTokens++; return TokenUnavailable ? null : Curves((FakeMarker)target); }
@@ -89,7 +86,6 @@ static class CrossingPadTests {
     static string Binding(string id, string marker, string path = PadPath, string deps = "[]", string extra = "") =>
         $"\"{id}\":{{{Target(path)},\"relationships\":{{\"trackMarker\":{marker}}}{extra},\"dependsOn\":{deps}}}";
     static string At(string segment, string end, double distance) => $"{{\"segment\":\"{segment}\",\"end\":\"{end}\",\"distance\":{distance.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
-    static string Placed(string id, string extra = "") => $"\"{id}\":{{{Target()},{FixedPlacement(new[] { 1025.0, 1, 2 })}{extra},\"dependsOn\":[]}}";
     static (FakePadWorld world, FakeMarker pad, FakeMarker rear, CrossingPadScene scene) Setup() {
         var world = new FakePadWorld(); world.Segments["Sj7c"] = new List<double> { 400 };
         var pad = new FakeMarker { Id = "Mg74", Segment = "Sj7c", End = "a", Distance = 185.9477 };
@@ -114,7 +110,6 @@ static class CrossingPadTests {
     static string Mesh(FakePadWorld world, FakeMarker pad) => world.Geometry(pad).Signature ?? "none";
 
     public static void Run() {
-        GroundMaskTests.HeldMaskFollowsItsHolder("Crossing pad", masks => { var (world, pad, _, _) = Setup(); return (pad, new CrossingPadScene(world, Capability.Unchecked, masks)); }, Doc(Placed("move-pad")));
         RebindRegeneratesGeometry();
         DragRebuildsOnlyForANewLocationOncePerFrame();
         CancelRestoresTheCapturedMeshAndReleaseBindsTheLatestPoint();
@@ -125,9 +120,10 @@ static class CrossingPadTests {
         UnknownGeneratedSourceIsRegeneratedOnce();
         UnresolvedInputsChangeNothing();
         DetachIsRefusedBeforeMutation();
+        AFileRefusesPadPlacementBeforeMutation();
         AnEndBBindingIsStoredFromEndA();
         AFileBindingFromEndBBuildsThePadAtTheSameTrackPoint();
-        PlacementAndActivityKeepTheBinding();
+        ActivityKeepsTheBinding();
         PadsComposeWithGenericMarkers();
         PreflightRefusalChangesNothing();
         GenerationFailureRestoresCapturedState();
@@ -135,9 +131,7 @@ static class CrossingPadTests {
         CullingTogglesKeepTheInspectedPadFresh();
         SavedPadBindingsRegenerateWithoutPlacement();
         EditedPadsRegenerateWhenTheirCurvesChange();
-        InspectChooseAndFollowAPad();
         CurveChangesAndRemovalRegenerateFromTheCurrentTrack();
-        PlacementUpdatesOfAHeldPadDoNoSceneWideWork();
         Console.WriteLine("PASS: crossing-pad rebinding with regenerated geometry and culling");
     }
 
@@ -294,10 +288,28 @@ static class CrossingPadTests {
         Assert(session.Recheck(Pad).Applied && Entry(world, pad) == "Sj7c|a|370" && world.Generations == generations, "Recheck accepts end a equivalence without rebuild");
     }
 
-    static void PlacementAndActivityKeepTheBinding() {
+    static void AFileRefusesPadPlacementBeforeMutation() {
+        var following = FollowingPlacementJson(TrackLocationAnchor("Sj7c", distance: 190));
+        foreach (var placement in new[] { FixedPlacement(new[] { 1025.0, 1, 2 }), following }) {
+            foreach (var target in new[] { Target(), Target().Replace(",\"structure\":\"crossing-pad-v1\"", "") }) {
+                var (world, pad, rear, scene) = Setup();
+                var rejected = $"\"move\":{{{target},{placement},\"active\":false,\"dependsOn\":[]}}";
+                var store = new Store { Patch = Doc(rejected + "," + Binding("rear", At("Sj7c", "a", 211), RearPath)) };
+                var engine = new PatchEngine(scene);
+                var result = engine.Apply(store.Patch);
+                var outcome = result.Outcomes["move"];
+                Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.PadFollowsTrack, "A file refuses pad placement: " + outcome.Error);
+                var session = new PatchEditingSession(engine, new NativeMapEditor(), store);
+                Assert(session.Refusal(Pad)?.Contains("track binding") == true, "The editor reports why the pad modification was refused");
+                Assert(!session.Recheck(Pad).Applied && !session.ReconcileFollowingAndPads().Any(), "Later checks leave the refused entry unapplied");
+                Assert(pad.Active && Mesh(world, pad) == Baseline && pad.Position[0] == 20 && Entry(world, pad) == "Sj7c|a|185.9477", "Refusal leaves the entire pad modification unapplied");
+                Assert(result.Outcomes["rear"].Applied && Entry(world, rear) == "Sj7c|a|211", "An independent pad modification still applies");
+            }
+        }
+    }
+
+    static void ActivityKeepsTheBinding() {
         var (world, pad, _, scene) = Setup();
-        Assert(ApplyOne(scene, Placed("move"), "move").Applied && pad.Position[0] == 25 && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == "Sj7c|a|185.9477@1025", "Placement keeps binding and updates mesh");
-        (world, pad, _, scene) = Setup();
         Assert(ApplyOne(scene, $"\"off\":{{{Target()},\"active\":false,\"dependsOn\":[]}}", "off").Applied && !pad.Active && world.Registrations(pad).Count == 0 && pad.Segment == "Sj7c", "Disable unregisters while keeping binding");
         Assert(ApplyOne(scene, Binding("on", At("Sj7c", "a", 186.9477), extra: ",\"active\":true"), "on").Applied && pad.Active && Entry(world, pad) == "Sj7c|a|186.9477" && Mesh(world, pad) == Rebound, "Enable with rebind activates and rebuilds");
     }
@@ -347,9 +359,8 @@ static class CrossingPadTests {
         var detach = session.Bind(Pad, MarkerBinding.Detached);
         Assert(!detach.Applied && detach.Failure == FailureKind.Refused && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText == before && world.Mutations == 0, "Session pad detach refused without history");
         Assert(session.Bind(Pad, AtLoc(8, "Nnew")).Applied && Mesh(world, pad) == "Nnew|a|8@1020", "Session rebind regenerates mesh");
-        Assert(session.Edit(Pad, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && Mesh(world, pad) == "Nnew|a|8@1030" && Entry(world, pad) == "Nnew|a|8", "Placement edit keeps binding");
-        Assert(session.Bind(Pad, null).Applied && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == "Sj7c|a|185.9477@1030", "Clear binding restores native binding");
-        mapEditor.Undo(); Assert(Mesh(world, pad) == "Nnew|a|8@1030" && Mesh(world, rear) == "Sj7c|a|210@1045", "Undo restores cleared binding without touching rear");
+        Assert(session.Bind(Pad, null).Applied && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == Baseline, "Clear binding restores native binding");
+        mapEditor.Undo(); Assert(Mesh(world, pad) == "Nnew|a|8@1020" && Mesh(world, rear) == "Sj7c|a|210@1045", "Undo restores cleared binding without touching rear");
     }
 
     static void CullingTogglesKeepTheInspectedPadFresh() {
@@ -367,34 +378,24 @@ static class CrossingPadTests {
         inventory.CheckFreshness(); Assert(inventory.IsStale, "Non-pad control marks culling toggle stale");
     }
 
-    static (FakePadWorld world, FakeMarker pad, FakeMarker rear, SceneCapabilities capabilities, FakeTrackPoses tracks, PatchEditingSession session, NativeMapEditor mapEditor) TrackSession(bool withInspection = false, bool available = true, bool tokenUnavailable = false) {
-        var (world, pad, rear, pads) = Setup(); world.TokenUnavailable = tokenUnavailable;
-        var capabilities = new SceneCapabilities(() => world.MapIds, withInspection ? new FakePadInspection(world) : null);
-        if (available) capabilities.Add(pads); else capabilities.AddUnavailable(CrossingPadScene.Structure, "Object reference not set to an instance of an object");
-        var tracks = new FakeTrackPoses { Poses = { ["Sj7c|a|185.9477"] = new TrackPose(new double[] { 1020, 1, 2 }, new double[] { 0, 0, 0, 1 }) } };
-        capabilities.Tracks = tracks;
-        var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(capabilities), mapEditor, new Store()); mapEditor.Session = session;
-        return (world, pad, rear, capabilities, tracks, session, mapEditor);
-    }
-
     static void EditedPadsRegenerateWhenTheirCurvesChange() {
-        var (world, pad, rear, _, _, session, mapEditor) = TrackSession();
+        var (world, pad, rear, session, mapEditor, _) = Session();
         Assert(session.Bind(Rear, AtLoc(211)).Applied && Mesh(world, rear) == "Sj7c|a|211@1045" && session.HasTrackUpdates && !session.HasFollowingPlacement, "Rear pad bound and requests track reconciliation");
-        Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied && pad.Position[0] == 20 && Mesh(world, pad) == Baseline && !session.ReconcileFollowingAndPads().Any(), "Pad follows track");
+        Assert(session.Bind(Pad, AtLoc(186.9477)).Applied && Mesh(world, pad) == Rebound && !session.ReconcileFollowingAndPads().Any(), "Front pad is bound and its geometry is current");
         var savedEdits = session.ScenePatchFileText; var undoCount = mapEditor.UndoGroups.Count;
         var padGen = world.PadGenerations[pad]; var rearGen = world.PadGenerations[rear];
         world.Shapes["Sj7c"] = "longer"; Assert(!session.ReconcileFollowingAndPads().Any() && world.PadGenerations[pad] == padGen, "Curve change waits one check");
         var moved = session.ReconcileFollowingAndPads();
         Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGen + 1 && world.PadGenerations[rear] == rearGen + 1
-            && Mesh(world, pad) == Baseline + "~longer" && Mesh(world, rear) == "Sj7c|a|211@1045~longer" && !session.ReconcileFollowingAndPads().Any(), "Curve change regenerates both pads once");
+            && Mesh(world, pad) == Rebound + "~longer" && Mesh(world, rear) == "Sj7c|a|211@1045~longer" && !session.ReconcileFollowingAndPads().Any(), "Curve change regenerates both pads once");
         world.Shapes.Remove("Sj7c"); Assert(!session.ReconcileFollowingAndPads().Any(), "Undone curve waits one check");
         moved = session.ReconcileFollowingAndPads();
         Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGen + 2 && world.PadGenerations[rear] == rearGen + 2
-            && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|211@1045" && !session.ReconcileFollowingAndPads().Any(), "Undo of curve change restores meshes");
+            && Mesh(world, pad) == Rebound && Mesh(world, rear) == "Sj7c|a|211@1045" && !session.ReconcileFollowingAndPads().Any(), "Undo of curve change restores meshes");
         padGen = world.PadGenerations[pad]; var lines = 0;
         foreach (var shape in new[] { "drag-1", "drag-2", "drag-3", "drag-3", "drag-3", "drag-3" }) { world.Shapes["Sj7c"] = shape; lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied); }
         Assert(lines == 2 && world.PadGenerations[pad] == padGen + 1 && world.PadGenerations[rear] == rearGen + 3
-            && Mesh(world, pad) == Baseline + "~drag-3" && Mesh(world, rear) == "Sj7c|a|211@1045~drag-3"
+            && Mesh(world, pad) == Rebound + "~drag-3" && Mesh(world, rear) == "Sj7c|a|211@1045~drag-3"
             && session.ScenePatchFileText == savedEdits && mapEditor.UndoGroups.Count == undoCount && Entry(world, rear) == "Sj7c|a|211", "Drag regenerates once at final curve without altering file or history");
         int resolutions = world.Resolutions, patterns = world.PatternChecks, builds = world.CurveBuilds, tokens = world.CurveTokens, generations = world.Generations;
         for (var i = 0; i < 8; i++) Assert(!session.ReconcileFollowingAndPads().Any(), "Unchanged pad skips follow");
@@ -403,64 +404,15 @@ static class CrossingPadTests {
         world.Objects[PadPath] = new List<object> { pad };
     }
 
-    static void InspectChooseAndFollowAPad() {
-        foreach (var available in new[] { true, false }) {
-            var (world, pad, _, capabilities, _, session, mapEditor) = TrackSession(withInspection: true, available: available);
-            var inventory = new SceneInventory(capabilities); inventory.Refresh();
-            var selected = inventory.Entries.Single(e => ReferenceEquals(e.Handle, pad));
-            var snapTracks = new FakeSnapTracks();
-            var segment = new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, "Sj7c"), "Track segment Sj7c", "N385-N28g");
-            snapTracks.Items.Add(new SnapGeometry(segment, new[] { new double[] { 1020, 1, 2 } }));
-            var choice = new PendingSelection(snapTracks, SelectionKind.TrackSegment, "Follow track"); choice.Offer(new[] { segment });
-            Assert(choice.Confirm() && choice.Confirmed.Identity.Identifier == "Sj7c", "Segment confirmed");
-            var feedback = new EditFeedback(); var anchor = FollowAnchor.At(Loc(185.9477));
-            var followed = feedback.Run("follow", "Track following", null, inventory, selected, inspection => session.Follow(selected.Identity, anchor, inspection));
-            if (available) {
-                Assert(followed && session.FollowingOf(Pad) != null && Mesh(world, pad) == Baseline, "Inspected pad follows confirmed segment");
-                for (var i = 0; i < 3; i++) Assert(!session.ReconcileFollowingAndPads().Any(), "Held pad is current");
-                inventory.Refresh(); var refreshed = inventory.Entries.Single(e => ReferenceEquals(e.Handle, pad));
-                Assert(feedback.Run("follow", "Track following", null, inventory, refreshed, inspection => session.Follow(refreshed.Identity, anchor, inspection)), "Refreshed re-follow applies");
-            } else {
-                Assert(!followed && feedback.Recovery?.Kind == FailureKind.Refused && world.Mutations == 0 && mapEditor.UndoGroups.Count == 0 && Mesh(world, pad) == Baseline, "Unavailable capability refuses follow without mutation");
-            }
-        }
-    }
-
     static void CurveChangesAndRemovalRegenerateFromTheCurrentTrack() {
         foreach (var tokenUnavailable in new[] { false, true }) {
-            var (world, pad, rear, _, tracks, session, _) = TrackSession(tokenUnavailable: tokenUnavailable);
-            const string anchor = "Sj7c|a|185.9477"; var unit = new double[] { 0, 0, 0, 1 };
-            Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied && Mesh(world, pad) == Baseline, "Pad follows Sj7c");
-            int Settle() { var lines = 0; for (var i = 0; i < 3; i++) lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied); return lines; }
-            world.Shapes["Sj7c"] = "longitudinal"; Assert(Settle() == 1 && Mesh(world, pad) == Baseline + "~longitudinal", "Longitudinal change regenerates once");
-            world.Shapes["Sj7c"] = "lateral"; tracks.Poses[anchor] = new TrackPose(new double[] { 1021, 1, 2 }, unit);
-            Settle(); Assert(pad.Position[0] == 21 && Mesh(world, pad) == "Sj7c|a|185.9477@1021~lateral", "Lateral move regenerates on current curve");
-            world.Shapes["Sj7c"] = "longitudinal"; tracks.Poses[anchor] = new TrackPose(new double[] { 1020, 1, 2 }, unit);
-            Settle(); Assert(pad.Position[0] == 20 && Mesh(world, pad) == Baseline + "~longitudinal", "Undo lateral returns longitudinal mesh");
-            world.Shapes.Remove("Sj7c"); Assert(Settle() == 1 && Mesh(world, pad) == Baseline, "Undo longitudinal restores baseline mesh once");
-            world.Shapes["Sj7c"] = "longitudinal"; Settle(); Assert(Mesh(world, pad) == Baseline + "~longitudinal", "Pad follows edited track");
-            world.Shapes.Remove("Sj7c");
-            Assert(session.Remove(Pad).Applied && session.FollowingOf(Pad) == null && Mesh(world, pad) == Baseline && pad.Position[0] == 20 && Mesh(world, rear) == "Sj7c|a|210@1045", "Remove regenerates from restored track");
+            var (world, pad, rear, session, _, _) = Session();
+            world.TokenUnavailable = tokenUnavailable;
+            Assert(session.Bind(Pad, AtLoc(186.9477)).Applied && Mesh(world, pad) == Rebound, "Pad starts at its edited track location");
+            world.Shapes["Sj7c"] = "edited";
+            for (var i = 0; i < 3; i++) session.ReconcileFollowingAndPads();
+            Assert(Mesh(world, pad) == Rebound + "~edited", "Track edit regenerates geometry from the current curve");
+            Assert(session.Remove(Pad).Applied && Mesh(world, pad) == Baseline + "~edited" && Mesh(world, rear) == "Sj7c|a|210@1045", "Remove restores the original binding on the current curve");
         }
-    }
-
-    static void PlacementUpdatesOfAHeldPadDoNoSceneWideWork() {
-        var (world, pad, _, _, tracks, session, mapEditor) = TrackSession();
-        const string anchor = "Sj7c|a|185.9477"; var unit = new double[] { 0, 0, 0, 1 };
-        Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied, "Pad follows Sj7c"); session.ReconcileFollowingAndPads();
-        int resolutions = world.Resolutions, patterns = world.PatternChecks, warnings = world.WarningReconciliations, placements = world.PlacementChecks, lines = 0;
-        for (var step = 1; step <= 6; step++) {
-            world.Shapes["Sj7c"] = "drag-" + step; tracks.Poses[anchor] = new TrackPose(new double[] { 1020 + step * 0.1, 1, 2 }, unit);
-            lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied);
-        }
-        Assert(lines == 6 && Math.Abs(pad.Position[0] - 20.6) < 1e-9 && Mesh(world, pad) == "Sj7c|a|185.9477@1020.6~drag-6", "Each drag step updates mesh");
-        Assert(world.Resolutions == resolutions && world.PatternChecks == patterns && world.WarningReconciliations == warnings && world.PlacementChecks >= placements + 6, "Follow updates skip scene-wide checks");
-        pad.Pattern = "Missing script on the pad object"; tracks.Poses[anchor] = new TrackPose(new double[] { 1021, 1, 2 }, unit);
-        var refused = session.ReconcileFollowingAndPads();
-        Assert(refused.Count == 1 && !refused[0].Value.Applied && refused[0].Value.Failure == FailureKind.Refused && Math.Abs(pad.Position[0] - 20.6) < 1e-9, "Broken pattern refuses follow update");
-        pad.Pattern = null; Assert(session.ReconcileFollowingAndPads().Count(r => r.Value.Applied) == 1 && pad.Position[0] == 21, "Restored pattern follows again");
-        warnings = world.WarningReconciliations; Assert(session.Bind(Pad, AtLoc(186)).Applied && world.WarningReconciliations > warnings, "Bind reconciles warnings");
-        warnings = world.WarningReconciliations; mapEditor.Undo(); Assert(world.WarningReconciliations > warnings && pad.Distance == 185.9477, "Undo reconciles warnings");
-        warnings = world.WarningReconciliations; Assert(session.Remove(Pad).Applied && world.WarningReconciliations > warnings, "Remove reconciles warnings");
     }
 }

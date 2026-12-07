@@ -471,6 +471,10 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string EditUnavailable(string edit) => SupportedEdits.ReasonOf(InspectedEdits(), edit);
 
         internal void DrawPlacement(UIPanelBuilder builder) {
+            if (host.IsPad) {
+                ui.PlainLabel(builder, "The track binding places this pad. Use the Connections tab to move it along the track.");
+                return;
+            }
             var selected = host.Selected;
             var edits = InspectedEdits();
             var moveBlock = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
@@ -494,9 +498,9 @@ namespace RailroaderScenePatcher.UI.Window {
             builder.AddSegmentedControlCompact(segments => {
                 foreach (var i in SupportedEdits.PlacementModes(selected)) {
                     var mode = i;
-                    var padMode = SupportedEdits.ModeBlock(edits, i, !host.IsPad && !host.IsRefusedEquipment);
-                    segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (padMode == null) host.ChangePlacementMode(mode); }))
-                        .Inactive(padMode != null).Tooltip(PlacementModes[i], CommandBand.ModeTip(i, tips[i], padMode, moveBlock ?? host.EditBlock()));
+                    var modeBlock = SupportedEdits.ModeBlock(edits, i, !host.IsRefusedEquipment);
+                    segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (modeBlock == null) host.ChangePlacementMode(mode); }))
+                        .Inactive(modeBlock != null).Tooltip(PlacementModes[i], CommandBand.ModeTip(i, tips[i], modeBlock, moveBlock ?? host.EditBlock()));
                 }
             }, true);
             var block = moveBlock ?? host.EditBlock();
@@ -953,9 +957,10 @@ namespace RailroaderScenePatcher.UI.Window {
             var identity = selected?.Identity;
             switch (id) {
                 case ScenePatcherUi.PlacementTab:
+                    if (host.IsPad) return Array.Empty<UiAct>();
                     block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
                     if (selected != null && SupportedEdits.PlacementModes(selected, block).Count == 0) return Array.Empty<UiAct>();
-                    if (placementMode == 0 || host.IsPad) {
+                    if (placementMode == 0) {
                         var placementBlock = block;
                         return new[] {
                             ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the entered position and rotation. Placement does not change a track binding.", null, ApplyPlacement),

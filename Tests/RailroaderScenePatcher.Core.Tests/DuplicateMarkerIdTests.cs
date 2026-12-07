@@ -200,7 +200,8 @@ static class DuplicateMarkerIdTests {
         var enable = inactive.Session.Edit(id, null, true);
         Assert(!enable.Applied && enable.Error.Contains("Mpad") && enable.Error.Contains(MarkerIdTestWorld.OtherPadPath) && !inactive.Pad.Active, "Inactive pad refuses enable");
         var follow = new PatchEngine(inactive.Capabilities).Apply(Doc(MarkerIdTestWorld.PadItem("follow-pad", MarkerIdTestWorld.PadPath, FollowingPlacementJson(TrackNodeAnchor("N1")))));
-        Assert(!follow.Outcomes["follow-pad"].Applied && follow.Outcomes["follow-pad"].Cause == FailureCause.InvalidDefinition && follow.Outcomes["follow-pad"].Error.Contains("Mpad") && inactive.World.Mutations == 0 && !inactive.Editor.CanUndo, "Pad refuses track following");
+        var refusal = follow.Outcomes["follow-pad"];
+        Assert(!refusal.Applied && refusal.RefusalCode == RefusalCode.PadFollowsTrack && inactive.World.Mutations == 0 && !inactive.Editor.CanUndo, "Pad refuses following placement even when the marker ID is duplicated");
     }
 
     static void RegistrationOwnerOutsideTheLoadedMarkersIsAHolder() {

@@ -563,6 +563,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 if (IsUnsafe(resolved)) throw Guarded(resolved, "Cleanup for this object could not be verified");
                 Observe("preflight", scenePatchFileKey, id, identity.Path);
                 Preflight(resolved, parsed.State.MarkerId);
+                CheckModificationPlacement(resolved, parsed);
                 var state = Evaluate(RecordedState(resolved, parsed.State).LeavingActivity());
                 CheckRelationships(resolved, state);
                 if (revision != null && earlyMarkers.TryGetValue((scenePatchFileKey, id), out var early) &&
@@ -956,6 +957,12 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (tracks == null) throw new InvalidOperationException("Following placement is unavailable in this scene");
             return state.At(following.Evaluate(tracks.TrackPose(following.Anchor)));
         }
+        internal void CheckModificationPlacement(object target, Modification modification) {
+            var placement = modification.State.Placement;
+            // A pad copy's fixed placement is the origin used to build the copy.
+            if (placement != null && (modification.Source == null || placement.Following != null) && scene.IsCrossingPad(target))
+                throw new InvalidPatchDefinitionException(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
+        }
         Modification Effective(string id, SortedDictionary<string, JObject> entries, Dictionary<string, Modification> effective, List<Modification> order, Dictionary<Modification, object> targets, HashSet<string> visiting, string owner, HashSet<string> shared) {
             Modification known;
             if (effective.TryGetValue(id, out known)) return known;
@@ -964,7 +971,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 try {
                     var parsed = Parse(entries[id], owner, id);
                     if (!AdditionIds(entries[id]).Any(shared.Contains) && parsed.Dependencies.All(d => entries.ContainsKey(d) && Effective(d, entries, effective, order, targets, visiting, owner, shared) != null)) {
-                        targets[parsed] = ResolveUnique(parsed.Identity);
+                        var target = ResolveUnique(parsed.Identity);
+                        CheckModificationPlacement(target, parsed);
+                        targets[parsed] = target;
                         result = parsed; order.Add(parsed);
                     }
                 } catch (InvalidOperationException) { }
@@ -1002,7 +1011,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var parsed = Parse(entries[id], owner, id);
                 var addition = AdditionIds(entries[id]).FirstOrDefault(shared.Contains);
                 if (addition != null) return SharedAddition(addition);
-                ResolveUnique(parsed.Identity);
+                CheckModificationPlacement(ResolveUnique(parsed.Identity), parsed);
                 return null;
             } catch (InvalidOperationException e) {
                 return PatcherLog.Reason(e);
@@ -1097,6 +1106,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (item["placement"] != null) {
                 var placement = item["placement"] as JObject;
                 var mode = placement?["mode"]?.Type == JTokenType.String ? (string)placement["mode"] : null;
+                if (source != null && identity.Structure == CrossingPadScene.Structure && mode == FollowingPlacementMode)
+                    throw new InvalidPatchDefinitionException(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
                 if (mode == "fixed" && ScenePatchSchema.Only(placement, ScenePatchSchema.FixedPlacement)) {
                     checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
                     var separate = placement[Placement.SeparatePartMember];

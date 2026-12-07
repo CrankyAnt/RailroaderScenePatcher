@@ -37,6 +37,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal const string LengthMember = "padLength";
         internal const string LengthOnlyForPads = "Only crossing pads have an editable pad length.";
         internal const string NeedsTrack = "Set the pad's track binding before changing its length.";
+        internal const string PlacementRefusal = "This crossing pad's track binding places it. Remove placement from the modification and set relationships.trackMarker to move the pad along the track.";
         public const string InvalidLength = "Enter a positive number of meters for the pad length.";
         internal static double CheckedLength(double value) {
             var length = (float)value;

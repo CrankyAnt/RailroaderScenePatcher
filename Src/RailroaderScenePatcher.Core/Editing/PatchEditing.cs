@@ -626,6 +626,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (held != null) { results.Add(new KeyValuePair<string, Outcome>(parsed.Id, held)); continue; }
                 object resolved;
                 try { resolved = engine.ResolveUnique(parsed.Identity); } catch (InvalidOperationException) { heldTargets.Remove(parsed.Id); continue; }
+                try { engine.CheckModificationPlacement(resolved, parsed); } catch (InvalidPatchDefinitionException) { continue; }
                 if (!following && !scene.IsCrossingPad(resolved)) {
                     heldTargets.Remove(parsed.Id);
                     continue;
@@ -1415,8 +1416,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             try {
                 var desired = engine.Desired(scenePatchFile.Modifications, target, scenePatchFileKey);
                 if (value != null) {
+                    var modification = PatchEngine.Parse(value, scenePatchFileKey, key);
+                    engine.CheckModificationPlacement(target, modification);
                     engine.Plan(scenePatchFile.Modifications, scenePatchFileKey);
-                    try { engine.CheckRelationships(target, PatchEngine.Parse(value, scenePatchFileKey, key).State); }
+                    try { engine.CheckRelationships(target, modification.State); }
                     finally { engine.Unplan(); }
                 }
                 CheckEffectiveCoverage(target, desired.Coverage);
@@ -1453,6 +1456,12 @@ namespace RailroaderScenePatcher.Core.Editing {
                 outcome.ResolvedTarget = resolved;
                 var mapContext = scene.MapIds.ToArray();
                 scene.Preflight(resolved);
+                foreach (var item in Own(resolved)) {
+                    PatchEngine.Modification modification;
+                    try { modification = PatchEngine.Parse(item, scenePatchFileKey, ScenePatchFile.Key(item)); }
+                    catch (InvalidOperationException) { continue; }
+                    engine.CheckModificationPlacement(resolved, modification);
+                }
                 var desired = engine.Desired(scenePatchFile.Modifications, resolved, scenePatchFileKey);
                 // Pre-check effective entries before mutating so refused targets remain refusals rather than incomplete cleanups.
                 foreach (var own in engine.EffectiveFor(scenePatchFile.Modifications, resolved, scenePatchFileKey))
