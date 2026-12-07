@@ -142,9 +142,11 @@ namespace RailroaderScenePatcher.UI.Window {
             var circuit = host.CrossingConnections.ActiveCircuit;
             if (circuit != null) {
                 var label = host.CrossingConnections.ActiveCircuitName();
-                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Select the circuit route in the world. In the full window, check the island span and click Preview before you click Apply.", ScenePatcherUi.LineHeight);
-                var route = host.CrossingConnections.RouteSummary();
-                ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(route)).Tooltip("Circuit route", route);
+                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label
+                    + ". Pick the start and the end of the circuit route in the world. In the full window, check the island span and "
+                    + "click Preview before you click Apply.", ScenePatcherUi.LineHeight);
+                var step = host.CrossingConnections.NextStep();
+                ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
             } else {
                 PositionOnlyLine(builder);
                 ui.Line(builder, "<style=Footnote>Switch to the full window to edit coverage.</style>", null, null, ScenePatcherUi.LineHeight);
@@ -261,9 +263,6 @@ namespace RailroaderScenePatcher.UI.Window {
             area.flexibleHeight = ui.Presentation.CompactOutlinerShown || !FillsRail(view) ? 10000 : 0;
             var acts = host.Selection?.Pending != null || host.Gizmo?.Active == true ? inspector.FooterActs()
                 : host.Selected == null && !host.Guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
-            // While the circuit route is picked, Finish route takes the place of Cancel: both end the world choice, and the route text names Finish route.
-            if (host.Selection?.Pending != null && host.CrossingConnections.PickingRoute)
-                acts = acts.Select(act => act.Label == "Cancel" ? host.CrossingConnections.RouteAct() : act).ToArray();
             ui.ActionRow(builder, acts, null);
         }
 
@@ -278,7 +277,7 @@ namespace RailroaderScenePatcher.UI.Window {
         UiAct[] ConnectionsActs() {
             var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
             if (coverage && host.CrossingConnections.ActiveCircuit != null)
-                return new[] { host.CrossingConnections.RouteAct(), host.CrossingConnections.IslandAct() };
+                return host.CrossingConnections.PickActs();
             if (coverage && host.Attachment != null) return inspector.ReplacementActs();
             if (!host.IsStarter && !host.HoldsConstructionSegments && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
             var row = inspector.TrackLocationActs(host.EditBlock());

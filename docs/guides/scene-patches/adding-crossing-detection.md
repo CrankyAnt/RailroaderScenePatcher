@@ -33,13 +33,14 @@ Pick the track and its limits explicitly. The addition detects only the track yo
 1. Open **Scene Patcher**. Select the crossing controller under **Grade crossing** in the outliner, or use **Select in world**.
 2. On the **Connections** tab, under **Change this crossing**, click **Add detection**.
 3. In **Detection addition ID**, enter an unused ID or click **Generate**. You can edit the generated ID. An example is `SP_Pk3x9qa`, which starts with your [ID prefix](repairing-duplicate-marker-ids.md#use-your-own-id-prefix) and follows the pattern of the game's span IDs. Editing the prefix here affects only this addition's ID.
-4. Under **Circuit route**, click **Pick circuit route**.
+4. Under **Circuit route**, pick the two ends of the circuit's track. The editor tells you which step comes next.
 
-   1. Click the far end of approach A on the track and click **Confirm**.
-   2. Click the next track segment and click **Confirm**. Repeat in order for each segment before the last one. A thin line marks the segments you confirmed. Through a switch, pick from the track that leads into the switch onto a branch, or from the branch back onto that track.
-   3. On the last segment, click the far end of approach B. Click **Confirm**, then **Finish route**.
+   1. Click **Pick start**. Click the track at the far end of one approach, away from the crossing, and click **Confirm**. A white bar across the track marks the start.
+   2. Click **Pick end**. Click the track past the crossing, at the far end of the other approach, and click **Confirm**. A pink bar across the track marks the end.
 
-   To use a whole segment as the circuit route, click it once, click **Confirm**, then click **Finish route**. In the compact window, **Finish route** replaces **Cancel** while you pick segments.
+   Scene Patcher finds the circuit route between the two ends with the game's route search, which is the search the game uses for a track span. A thin line marks the route, and the editor lists both ends and the track segments between them. Through a switch, the search goes from the track that leads into the switch onto a branch, or from a branch back onto that track.
+
+   To change one end, click **Pick start** or **Pick end** again. The other end stays where it is. In the compact window, the same buttons are in the footer.
 
    Add one circuit per track. For two extra tracks, add two circuits.
 5. Check the island span. Scene Patcher proposes an island span over the road with a margin on both sides. It centers the span on the crossing pad on the circuit route or, if there is no pad, where the road crosses the track. If the editor finds neither, click **Place island**, click the track where the road crosses it, then click **Confirm**.
@@ -49,20 +50,19 @@ Pick the track and its limits explicitly. The addition detects only the track yo
 
    When a fault blocks **Apply**, follow the instruction in the preview.
 
-   - If two consecutive segments don't join, pick the circuit route again and include every segment between them.
-   - If a segment branches off at a point you've already passed, pick one track and use **Add detection** for the other.
-   - If the circuit route goes between branches of a switch, trains can't follow it. Pick through the track that leads into the switch. Preview can report this fault even if you skip the segments between the branches.
-   - If the game takes a different track between the ends of a span, pick the track its route search takes or end the circuit route before the other track joins. The game searches for the shortest track between the ends of a span.
+   - If the game finds no route between the start and the end, click **Pick start** or **Pick end** and click the track again. Both ends must be on one line of track that a train can run along without reversing: not on the two branches of one switch, not on separate tracks, and not too far apart. For a second track, use **Add detection**.
+   - If the circuit route starts and ends at the same point, pick one of the ends again, farther from the crossing.
+   - If the game takes a different track between the ends of a span, pick the start or the end again, on the track its route search takes or before the other track joins. The game searches for the shortest track between the ends of a span.
 
    Warnings under **Detection spans** let you apply the circuit. Check what each warning means at the crossing.
 
    - If the island span misses part of the pad or road, the gates can rise while a car is on that part. Preview gives the location in meters along the circuit route. Move or resize the island span to cover the road.
-   - If an approach span is too short, a train at line speed gets less warning. Preview tells you how much track the span lacks. Pick a circuit route that extends farther from the crossing on that side.
+   - If an approach span is too short, a train at line speed gets less warning. Preview tells you how much track the span lacks. The warning names the button for that side: click **Pick start** or **Pick end**, then click the track farther from the crossing.
 
    For line speed, Preview uses the lowest limit along the approach span and counts any segment with no limit as 45 mph. Preview uses the crossing controller's own lights warning time. On the base-game map it is 25 seconds, which at 45 mph takes about 503 m of track.
 7. Click **Apply** to add the detection. To return to the crossing summary without adding it, click **Close editor**.
 
-To change an addition, select its row under **At this crossing** and click **Edit detection addition** under **Change this crossing**. The editor opens with the current circuit route and island span. Pick a different circuit route or change the island span, then click **Preview** and **Apply**. Scene Patcher keeps the circuit and replaces its spans. The row shows the span count and the island span's length. Expand **Details** to see each span's length and endpoints.
+To change an addition, select its row under **At this crossing** and click **Edit detection addition** under **Change this crossing**. The editor opens with the current circuit route and island span. Pick a new start or end, or change the island span, then click **Preview** and **Apply**. Scene Patcher keeps the circuit and replaces its spans. The row shows the span count and the island span's length. Expand **Details** to see each span's length and endpoints.
 
 To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. Scene Patcher removes the circuit and its spans. The remaining circuits keep their coverage.
 

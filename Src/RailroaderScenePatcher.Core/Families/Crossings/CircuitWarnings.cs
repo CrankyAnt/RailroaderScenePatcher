@@ -70,7 +70,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                     found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
                         + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s at a line speed of " + speed + " mph ("
                         + (ownLimit ? "the lowest speed limit on the span" : "a track on the span has no speed limit")
-                        + "). The crossing warns late for a train at line speed. To extend this approach span, select a circuit route that goes farther from the crossing on this side.") {
+                        + "). The crossing warns late for a train at line speed. To extend this approach span, click "
+                        + (role == 0 ? "Pick start" : "Pick end") + " and click the track farther from the crossing.") {
                         Role = CircuitCoverage.Roles[role], Length = length, Needed = needed, LineSpeed = speed,
                     });
                 }

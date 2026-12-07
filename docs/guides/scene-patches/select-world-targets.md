@@ -132,7 +132,7 @@ On a part's **Object** tab, **Part of** names the group. Click **Select group** 
 
 ## Confirm a target for an edit
 
-On the inspected object's **Connections** tab, click **Object**, **Segment**, or **Node**. To select crossing coverage, open a circuit or detection addition and click **Pick circuit route**. After you confirm a segment, Scene Patcher opens the choice for the next one until you click **Finish route** or **Cancel**. The compact window shows **Finish route** in the **Cancel** slot. The object you're editing keeps its gold frame.
+On the inspected object's **Connections** tab, click **Object**, **Segment**, or **Node**. To select crossing coverage, open a circuit or detection addition and click **Pick start** or **Pick end**. Each button picks one end of the circuit route. The object you're editing keeps its gold frame.
 
 Click a track segment or a node marking in the world. **World choice** in the footer shows the blue candidate and its choice list number, if it has one. Click **Details** to check the segment and endpoint IDs or the node ID and map position.
 

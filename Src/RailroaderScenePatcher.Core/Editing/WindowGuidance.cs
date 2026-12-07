@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ChangeDependentsFirst = "Change or remove those modifications first.";
         public const string ReloadMapEditorBeforeEditing = "Reload the Map Editor before editing it.";
         public const string ReloadBeforeEditing = "Reload before editing it.";
-        public const string SelectSpanTracks = "Select a circuit route, then check the island span.";
+        public const string SelectSpanTracks = "Pick the start and the end of a circuit route, then check the island span.";
         public const string Recheck = "Click Recheck or reload the Map Editor.";
         public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
         public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";

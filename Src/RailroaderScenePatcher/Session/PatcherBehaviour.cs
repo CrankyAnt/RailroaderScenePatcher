@@ -999,8 +999,12 @@ namespace RailroaderScenePatcher.Session {
                 // A circuit route may run over any track, the segments the circuit covers now included.
                 IReadOnlyList<SelectionIdentity> excluded = coveragePick.HasValue ? null
                     : own ? CommandBand.TrackPickExclusions(trackPurpose, CurrentSegments, origin.MarkerLocation?.Segment) : null;
-                var purpose = coveragePick == CoveragePick.Route ? (CrossingConnections.RouteStarted ? "Select the next track segment of the circuit route" : "Select the track at one end of the circuit route")
-                    : coveragePick == CoveragePick.Island ? "Select where the road crosses the circuit route" : null;
+                string purpose = null;
+                switch (coveragePick) {
+                    case CoveragePick.Start: purpose = "Select the track where the circuit route starts"; break;
+                    case CoveragePick.End: purpose = "Select the track where the circuit route ends"; break;
+                    case CoveragePick.Island: purpose = "Select where the road crosses the circuit route"; break;
+                }
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
                 CrossingConnections.Choosing = coveragePick;
                 selectionProblem = null;

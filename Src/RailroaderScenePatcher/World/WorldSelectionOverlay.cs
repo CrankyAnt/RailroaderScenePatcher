@@ -1465,6 +1465,8 @@ namespace RailroaderScenePatcher.World {
             }
             if (routeTriangles != null) DrawTriangles(layer.Shapes, routeTriangles, routes.Color);
             if (islandTriangles != null) DrawTriangles(layer.Shapes, islandTriangles, CoverageRoutes.IslandColor);
+            if (routes != null)
+                foreach (var mark in routes.EndMarks) DrawTriangles(layer.Shapes, Stroke(new[] { mark.Path }, 7), mark.Color);
             layer.Shapes.Apply();
             if (routeTriangles != null) routes.LogDraw(routeTriangles.Count);
         }

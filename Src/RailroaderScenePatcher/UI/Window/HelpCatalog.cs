@@ -41,13 +41,16 @@ namespace RailroaderScenePatcher.UI.Window {
             [ScenePatcherUi.ConnectionsTab] = new HelpText { Title = "Connections", Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
                 Terms = new[] {
                     new[] { "Track bindings", "Click Set, Detach, or Clear binding. Only crossing pads move when you change their binding." },
-                    new[] { "Crossing coverage", "Select a circuit route. Click Preview to check it, then click Apply." },
+                    new[] { "Crossing coverage",
+                        "Pick the start and the end of a circuit route. Click Preview to check it, then click Apply." },
                     new[] { "Approach & island spans", "Approach spans warn of an approaching train. A and B work the same way. The island span keeps the crossing active while a car is on it." },
                     new[] { "Marker IDs & segments", "Set a replacement marker ID to fix a duplicate. Update construction segments after rebuilding track." } },
                 GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
             [ScenePatcherUi.CircuitEditorHelp] = new HelpText { Title = "Circuit editor", Intro = "Set the tracks on which this circuit detects trains.",
                 Terms = new[] {
-                    new[] { "Circuit route", "Click Pick circuit route. Click the track at one end of the route and click Confirm. Then select and confirm each track segment in order to the other end, and click Finish route." },
+                    new[] { "Circuit route", "Click Pick start, click the track where the circuit starts, and click Confirm. Click Pick "
+                        + "end and do the same where the circuit ends. Scene Patcher finds the route between the two ends with the "
+                        + "game's route search. To change one end, pick it again." },
                     new[] { "Island span", "The island span centers on the crossing pad or the road. If neither is on the route, click Place island, then click where the road crosses the route and click Confirm. To adjust the island span, change Center and Length." },
                     new[] { "Preview & Apply", "Click Preview to check the route and see the approach spans and the island span. Preview changes nothing. Click Apply to use the previewed coverage." },
                     new[] { "Close editor", "Click Close editor to return to the crossing. If you entered values that you didn't apply, you can keep editing or discard them." } },
