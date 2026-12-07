@@ -376,6 +376,11 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.Section(builder, "Use in the game");
                 foreach (var use in SpawnPoints.Uses(selected.Bindings, SpawnPointFamily.NativeSpawnCount(), SpawnPoints.Rank(selected, host.Inventory?.Entries))) ui.PlainLabel(builder, use);
             }
+            if (selected.FamilyId == FamilyId.BridgeConstruction) {
+                ui.Section(builder, "Use in the game");
+                ui.PlainLabel(builder, "This controller shows or hides the objects it lists, such as bridge steel and abutments, based on the construction state of its construction segments.");
+                ui.PlainLabel(builder, "If you rebuild the track, set the construction segments again on the Connections tab.");
+            }
             ui.Section(builder, "State");
             if (HoldWarning is string warning) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
             ui.Field(builder, "Enabled", EnabledText()).Tooltip("Enabled", "Whether this object is active in the scene.");
@@ -1061,7 +1066,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
         }
 
-        internal bool IsController => host.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;
+        bool IsController => host.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;
         string ControllerActivity => IsController ? CommandBand.ControllerNoActivity : CommandBand.EditsCoverage(host.Selected?.Identity) ? SupportedEdits.CrossingNoActivity : null;
 
         internal static bool OwnActivity(SceneObservation observation) {

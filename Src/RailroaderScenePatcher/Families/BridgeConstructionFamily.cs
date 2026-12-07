@@ -49,6 +49,7 @@ namespace RailroaderScenePatcher.Families {
     internal sealed class BridgeConstructionFamily : UnityTargetWorld<ObjectState>, IConstructionSegmentWorld {
         public override FamilyId FamilyId => FamilyId.BridgeConstruction;
         public override bool MovesGroundMasks => false;
+        protected override bool SyncPhysics => false;
         protected override string DependencyText => BridgeFamily.BridgeDependency;
         protected override string OperationsText => CommandBand.ConstructionSceneryOperations;
         protected override string ExpectedComponent => ConstructionSceneryScene.ComponentType;
@@ -71,7 +72,6 @@ namespace RailroaderScenePatcher.Families {
 
         protected override ObjectState ObserveObject(GameObject go) => ReadRootState(go);
 
-        public override void SetPlacement(object target, Placement placement) => throw new NotSupportedException(ConstructionSceneryScene.NoPlacement);
         public override void SetActive(object target, bool active) => throw new NotSupportedException(ConstructionSceneryScene.NoActivity);
 
         static TrackConstructionScenery Controller(object target) => ConstructionSegmentNative.On(target as GameObject);

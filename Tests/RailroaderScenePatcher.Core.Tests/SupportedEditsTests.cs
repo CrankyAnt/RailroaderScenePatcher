@@ -213,7 +213,7 @@ static class SupportedEditsTests {
         ["milepost"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-", ["mast"] = "+" + Placed + ",Duplicate|-",
         ["bell"] = "+" + Placed + "|-",
         ["crossing controller"] = "+Move,Rotate,Follow a track,Edit crossing coverage,Set crossing bell sound,Duplicate|-Activity=CrossingNoActivity",
-        ["construction controller"] = "+Set construction segments|-Move=ControllerNoPlacement,Rotate=ControllerNoPlacement,Follow a track=ControllerNoPlacement,Activity=ControllerNoActivity",
+        ["construction controller"] = "+Move,Rotate,Follow a track,Set construction segments|-Activity=ControllerNoActivity",
         ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set Start derailed=NoReader",
         ["detection span"] = "+|-Move=Crossing,Rotate=Crossing,Follow a track=Crossing,Activity=Crossing",
         ["marker group"] = "+Move,Rotate,Follow a track|-Activity=MarkerActivity",

@@ -801,7 +801,7 @@ The comparison runs when the game regains focus and when you click **Refresh** o
 `constructionSegments` sets the construction segments of a rail bridge construction. Its construction controller (`Game.Mow.TrackConstructionScenery`) reads these track segments' construction state to show or hide the bridge's parts. This setting requires patcher 0.5.0 or later and supports two kinds of target:
 
 - The group of a rail bridge construction that carries its controller: `World/Large Scenery/Bryson/Bridge 1` and `World/Large Scenery/Almond Bridge`, with `UnityEngine.Transform` as `component` and `scene-object-v1` as `structure`.
-- A construction controller on an object of its own, `World/Large Scenery/Ela/Ela Bridge Scenery`, with `Game.Mow.TrackConstructionScenery` as `component` and `bridge-construction-scenery-v1` as `structure`. Its construction segments are its only setting: a `placement` or `active` that differs from the object's own fails before changing anything, because the controller's position has no effect in the game and the bridge's construction visibility runs on it.
+- A construction controller on an object of its own, `World/Large Scenery/Ela/Ela Bridge Scenery`, with `Game.Mow.TrackConstructionScenery` as `component` and `bridge-construction-scenery-v1` as `structure`. A modification can set a fixed or following `placement`, `relationships.constructionSegments`, or both. Placement moves the controller's helper marker without changing which parts it shows. The patcher refuses `active` before changing anything because disabling the controller would stop the objects it controls from following construction state.
 
 | Setting | Meaning |
 | --- | --- |

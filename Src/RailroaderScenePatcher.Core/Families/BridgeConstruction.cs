@@ -74,11 +74,9 @@ namespace RailroaderScenePatcher.Core.Families {
         }
     }
 
-    // Separate construction controller ignores placement and activity; only constructionSegments is editable.
     public sealed class ConstructionSceneryScene : SceneTargetHandler {
         public const string Structure = "bridge-construction-scenery-v1", ComponentType = "Game.Mow.TrackConstructionScenery";
-        public const string NoPlacement = "A construction controller switches the bridge's parts on or off regardless of its own position. Moving it has no effect in the game. Move the bridge or its parts instead.";
-        public const string NoActivity = "This controller switches the bridge's parts on or off as construction progresses. Disabling it would stop the game from doing this. Disable the bridge or its parts instead.";
+        public const string NoActivity = "Disabling this controller would stop the objects it controls from following construction state. To hide the bridge, disable the bridge or its parts.";
 
         readonly ITargetWorld<ObjectState> world;
         readonly IConstructionSegmentWorld segments;
@@ -106,31 +104,33 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override void CheckRelationships(object target, ObjectState state) {
             base.CheckRelationships(target, state);
-            // Full desired states carry current placement/active, which are allowed when unchanged.
-            var current = world.Observe(target);
-            var placement = state?.Placement;
-            if (placement != null && (placement.Following != null || !PlacementMath.SamePlacement(placement, current.Placement)))
-                throw new InvalidPatchDefinitionException(NoPlacement, refusalCode: RefusalCode.ControllerNoPlacement);
-            if (state?.Active != null && state.Active != current.Active)
+            if (state?.Active != null)
                 throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.ControllerNoActivity);
             ConstructionSegmentRule.Check(segments, target, state?.Segments);
         }
 
-        public override object Capture(object target) => ConstructionSegmentRule.Read(segments, target);
+        public override object Capture(object target) => Read(target);
         public override ObjectState Read(object target) => world.Observe(target).WithSegments(ConstructionSegmentRule.Read(segments, target));
 
         // Verifies segments after write because the controller updates construction visibility immediately.
         public override void Apply(object target, ObjectState state) {
+            var placement = state?.Placement;
+            if (placement != null) {
+                PlacementMath.Check(placement);
+                if (!PlacementMath.SamePlacement(world.Observe(target).Placement, placement))
+                    world.SetPlacement(target, placement);
+            }
             ConstructionSegmentRule.Apply(segments, target, state?.Segments);
+            if (placement != null && !PlacementMath.SamePlacement(world.Observe(target).Placement, placement))
+                throw new InvalidOperationException("Applied construction controller placement did not verify.");
             var problem = ConstructionSegmentRule.Verify(segments, target, state?.Segments);
             if (problem != null) throw new InvalidOperationException("Applied construction segments did not verify: " + problem);
         }
 
         public override bool Restore(object target, object snapshot) {
             try {
-                var captured = (ConstructionSegments)snapshot;
-                ConstructionSegmentRule.Apply(segments, target, captured);
-                return ConstructionSegmentRule.Verify(segments, target, captured) == null;
+                Apply(target, (ObjectState)snapshot);
+                return true;
             } catch { return false; }
         }
 

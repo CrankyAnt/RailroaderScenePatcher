@@ -60,8 +60,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 : !editable ? (entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations)))
                 : null;
             var move = own ?? live?.WholeMoveReason
-                ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack)
-                    : controller ? new Refusal(RefusalCode.ControllerNoPlacement) : null);
+                ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
             var edits = new List<Edit> {
                 new Edit(Move, Move, move),
                 new Edit(Rotate, Rotate, move),

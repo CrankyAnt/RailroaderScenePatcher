@@ -19,8 +19,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             identity != null && (identity.Structure == CrossingCoverageScene.Structure || (identity.Structure == null && identity.Component == CrossingCoverageScene.ComponentType))
                 && kind == GuidedTaskKind.Activity
                 ? SupportedEdits.CrossingNoActivity
-            // Construction controller position has no effect; activity controls visibility.
-            : identity?.Structure == ConstructionSceneryScene.Structure && (kind == GuidedTaskKind.Placement || kind == GuidedTaskKind.Snap) ? CommandBand.ControllerNoPlacement
             : identity?.Structure == ConstructionSceneryScene.Structure && kind == GuidedTaskKind.Activity ? CommandBand.ControllerNoActivity
             : identity?.Structure == ConstructionSceneryScene.Structure ? ControllerTaskBlock(kind) : null;
         static string ControllerTaskBlock(GuidedTaskKind kind) {

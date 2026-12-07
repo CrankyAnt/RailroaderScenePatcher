@@ -92,7 +92,7 @@ static class ConstructionSegmentTests {
         RepairInScenePatchEditing();
         FileRoutesRefuseADetach();
         StaleRefusalLeavesAMissingTargetIncomplete();
-        ElaControllerHoldsOnlyItsSegments();
+        ElaControllerPlacementAndSegmentsAreIndependent();
         ConnectionsTabTexts();
         Console.WriteLine("PASS: construction segments");
     }
@@ -103,32 +103,39 @@ static class ConstructionSegmentTests {
         public readonly Dictionary<string, int> Graph = new Dictionary<string, int>(StringComparer.Ordinal) { ["S-ela"] = 1, ["S-ela-a"] = 1, ["S-ela-b"] = 1 };
         public int Writes;
         public bool FailOnce, Sticky;
+        public Placement Placement = new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 });
         string[] native;
         public Scenery() { RequiredScene = SceneName; Add(Ela, Controller); }
-        public override ObjectState Observe(object controller) => new ObjectState(new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 }), true);
+        public override ObjectState Observe(object controller) => new ObjectState(Placement, true);
         protected override void ApplyActive(object target, bool active) => throw new NotSupportedException();
-        protected override void ApplyPlacement(object target, Placement placement) => throw new NotSupportedException();
+        protected override void ApplyPlacement(object target, Placement placement) => Placement = placement;
         public IReadOnlyList<string> ConstructionSegments(object target) => ReferenceEquals(target, Controller) ? Ids.ToArray() : null;
         public IReadOnlyList<string> NativeConstructionSegments(object target) => native ?? (native = Ids.ToArray());
         public int SegmentMatches(string id) => Graph.TryGetValue(id, out var count) ? count : 0;
         public void SetConstructionSegments(object target, IReadOnlyList<string> ids) {
             NativeConstructionSegments(target); Writes++;
-            if (FailOnce) { FailOnce = false; throw new InvalidOperationException("injected segment failure"); }
             if (Sticky) { Ids = new[] { "S-ela-a" }; throw new InvalidOperationException("injected sticky segment failure"); }
             Ids = ids.ToArray();
+            if (FailOnce) { FailOnce = false; throw new InvalidOperationException("injected segment failure"); }
         }
     }
     const string Ela = "World/Large Scenery/Ela/Ela Bridge Scenery";
-    static void ElaControllerHoldsOnlyItsSegments() {
+    static void ElaControllerPlacementAndSegmentsAreIndependent() {
         string Item(string id, double[] pos = null, bool? active = null, string extra = "") =>
             SceneMod(id, SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure, pos, active: active, extra: extra);
         var world = new Scenery(); var scene = new SceneCapabilities(() => world.MapIds, null); scene.Add(new ConstructionSceneryScene(world)); var engine = new PatchEngine(scene);
         var result = engine.Apply(Doc(Item("segments", extra: "\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela-a\",\"S-ela-b\"]}}"),
-            Item("move", new[] { 0.0, 0, 0 }), Item("off", active: false)));
+            Item("move", new[] { 0.0, 0, 0 }), Item("off", active: false), Item("on", active: true)));
         Assert(result.Outcomes["segments"].Applied && String.Join(",", world.Ids) == "S-ela-a,S-ela-b", "Ela controller takes construction segments");
-        Assert(!result.Outcomes["move"].Applied && result.Outcomes["move"].Failure == FailureKind.Refused && result.Outcomes["move"].Error == ConstructionSceneryScene.NoPlacement, "Placement of controller is refused");
-        Assert(!result.Outcomes["off"].Applied && result.Outcomes["off"].Failure == FailureKind.Refused && result.Outcomes["off"].Error == ConstructionSceneryScene.NoActivity, "Activity of controller is refused");
-        Assert(world.Writes == 1, "Only segments were written");
+        Assert(result.Outcomes["move"].Applied && world.Placement.Position.SequenceEqual(new[] { 0.0, 0, 0 }) && world.Writes == 1,
+            "Moving the controller applies placement without rewriting its segments");
+        Assert(new[] { "off", "on" }.All(key => !result.Outcomes[key].Applied && result.Outcomes[key].RefusalCode == RefusalCode.ControllerNoActivity)
+            && world.Mutations == 1, "Explicit activity is refused before mutation");
+        world.FailOnce = true;
+        var failed = engine.Apply(Doc(Item("combined", new[] { 40.0, 50, 60 },
+            extra: "\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela\"]}}"))).Outcomes["combined"];
+        Assert(failed.Failure == FailureKind.Restored && world.Placement.Position.SequenceEqual(new[] { 0.0, 0, 0 })
+            && world.Ids.SequenceEqual(new[] { "S-ela-a", "S-ela-b" }), "A failed combined edit restores placement and segments");
         var detached = new Scenery(); var detachScene = new SceneCapabilities(() => detached.MapIds, null); detachScene.Add(new ConstructionSceneryScene(detached));
         var refused = new PatchEngine(detachScene).Apply(Doc(Item("detach", extra: "\"relationships\":{\"constructionSegments\":{\"detach\":true}}"))).Outcomes["detach"];
         Assert(!refused.Applied && refused.Error == ConstructionSegmentRule.NoDetach && detached.Writes == 0, "Ela controller refuses detach before mutation");
@@ -271,15 +278,11 @@ static class ConstructionSegmentTests {
             ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure })
             Assert(CommandBand.EditableStructure(structure), "Editable: " + structure);
         Assert(!CommandBand.EditableStructure(null) && CommandBand.EditableStructure(StarterPlacementScene.Structure), "Null is not editable; a starter placement marker is");
-        var controllerEdits = SupportedEdits.Of(EditEntries.Of(SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, CommandBand.ConstructionSceneryOperations));
-        Assert(SupportedEdits.ReasonOf(controllerEdits, SupportedEdits.Move) != null && SupportedEdits.ModeBlock(controllerEdits, CommandBand.NumericMode, true) == null, "Numeric stays open for Ela controller while Move is blocked");
         var ela = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
         foreach (var task in Enum.GetValues(typeof(GuidedTaskKind)).Cast<GuidedTaskKind>())
-            Assert(GuidedTaskState.TargetBlock(task, ela) != null, "Guided task " + task + " of Ela controller is unavailable");
+            Assert((GuidedTaskState.TargetBlock(task, ela) == null) == (task == GuidedTaskKind.Placement || task == GuidedTaskKind.Snap),
+                "Guided task " + task + " availability for Ela controller");
         Assert(GuidedTaskState.Tasks.Count == 8 && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null && CommandBand.InspectionOnlyRefusal(SceneFamilies.BridgeConstruction, false) == null,
             "Task count, rail bridge move, and inspection refusal hold");
-        for (var mode = 0; mode < 4; mode++)
-            Assert((SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, null)), mode, true) == null) == (mode == CommandBand.NumericMode),
-                "Only Numeric mode is available for controller");
     }
 }

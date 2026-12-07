@@ -447,8 +447,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string SharersCaption(string underlying, string current) =>
             current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
                 : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
-        internal const string ConstructionSceneryOperations = "Set this controller's construction segments.";
-        internal const string ControllerNoPlacement = "Its placement has no effect in the game", ControllerNoActivity = "The game needs it to show bridge parts";
+        internal const string ConstructionSceneryOperations = "Move or rotate the controller, make it follow a track, or set its construction segments.";
+        internal const string ControllerNoActivity = "Disabling it would stop bridge parts from following construction state";
         internal const string ConstructionHoldWarning = GameSwitchActivity.ConstructionHoldWarning;
         internal const string SwitchedOffByGame = "Yes, but currently switched off by the game";
         const string GroundMaskPrefix = "Ground mask: ";

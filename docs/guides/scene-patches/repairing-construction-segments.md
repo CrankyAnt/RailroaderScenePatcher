@@ -48,7 +48,9 @@ If **Clear segments**, **Remove modification**, or **Undo** restores a segment t
 
 ## Ela Bridge Scenery
 
-You can edit only the construction segments of `Ela Bridge Scenery`. Placement is unavailable because the controller's position has no effect in the game. It switches the bridge's parts wherever it stands. **Enable** and **Disable** are unavailable because the controller manages the bridge's construction visibility. Move or disable `Ela Bridge` instead.
+On the **Placement** tab, you can move or rotate `Ela Bridge Scenery` or make it follow a track. This moves the controller's helper marker. The bridge stays in place, and the same construction segments still determine which parts the game shows. If you rebuild the bridge's track, set the construction segments again on the **Connections** tab.
+
+Disabling the controller would stop the bridge parts from following construction state, so **Enable** and **Disable** are unavailable. To hide the bridge, disable `Ela Bridge` or its parts. **Duplicate** is unavailable for the controller.
 
 ## Write the relationship by hand
 

@@ -209,11 +209,6 @@ namespace RailroaderScenePatcher.UI.Window {
         void HonestPlacement(UIPanelBuilder builder) {
             if (host.IsStarter) { StarterLines(builder); return; }
             if (host.IsPad) { BindingLine(builder); EnabledLine(builder); return; }
-            if (inspector.IsController) {
-                ui.Line(builder, ScenePatcherUi.Literal("Construction controller: no editable placement or activity."), "Controller",
-                    "This controller sets visibility from its construction segments on the Connections tab.", ScenePatcherUi.LineHeight);
-                return;
-            }
             var values = host.CurrentPlacement();
             if (values == null || values.Length < 6) {
                 ui.Line(builder, ScenePatcherUi.Literal("This object has no placement of its own."), "Placement", "This object has no placement of its own.", ScenePatcherUi.LineHeight);

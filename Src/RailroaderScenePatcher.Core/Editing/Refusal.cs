@@ -43,7 +43,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         Groups,
         CrossingNoActivity,
         PadFollowsTrack,
-        ControllerNoPlacement,
         ControllerNoActivity,
         GroupEnable,
         SharedPath,
