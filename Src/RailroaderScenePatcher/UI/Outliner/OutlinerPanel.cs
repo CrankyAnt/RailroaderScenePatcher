@@ -87,6 +87,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
         OutlinerGrouping.GroupNode crossingNode;
         SceneObservation clickedSelection;
         string clickedCrossingNodeKey;
+        UIPanel rows;
 
         internal OutlinerPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
@@ -105,6 +106,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
         internal void ForgetSelection() { expansion.ForgetSelection(); state.ScrollOffset = 0f; }
         internal void ScrollToNextSelection() => expansion.ScrollToNextSelection();
         internal bool ScrollRequested => expansion.ScrollRequested;
+        // Builds the rows again at the end of this frame, without the rest of the window.
+        internal void RebuildRows() => rows?.SetNeedsRebuild();
         // Every group closes, as in the outliner after a reload. The inspected object stays inspected; its row opens
         // again only when it is chosen again.
         void CollapseAll() { state = new UIOutlineViewState(); }
@@ -175,6 +178,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 OutlinerViewIcons.DrawSwitch(countRow, ui);
             });
             results = DrawRows(builder, measure, summary => "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>");
+            rows = results;
             builder.AddHRule();
             builder.Spacer(4f);
             ui.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);

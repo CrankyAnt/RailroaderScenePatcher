@@ -777,6 +777,7 @@ namespace RailroaderScenePatcher.Session {
                     if (CommandBand.ClosesHelp(presentation.HelpRegion, Inspector.HelpRegionOf(Inspector.ActiveTab), ScenePatcherUi.TabHelpRegions)) presentation.CloseHelp();
                     var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
                     if (snapshot != presentationSnapshot || inventoryChanged) { presentationSnapshot = snapshot; presentation.RequestRefresh(); }
+                    Inspector.BuildDeferredRows();
                 }
                 presentation.Tick(); SyncInputRegions();
             }

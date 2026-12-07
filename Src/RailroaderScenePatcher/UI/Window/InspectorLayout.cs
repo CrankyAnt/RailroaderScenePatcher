@@ -51,6 +51,7 @@ namespace RailroaderScenePatcher.UI.Window {
         string builtOutlinerEmptyReason, builtOutlinerChangeKey, builtOutlinerCrossingKey;
         OutlinerFilter builtOutlinerFilter;
         SceneObservation builtOutlinerSelected;
+        int rowsDueFrame = -1;
 
         internal InspectorLayout(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
@@ -66,18 +67,30 @@ namespace RailroaderScenePatcher.UI.Window {
             if (builtOutlinerFilter != host.Outliner.Filter || builtOutlinerByPlace != OutlinerGrouping.ByPlace) return false;
             if (builtOutlinerChangeKey != OutlinerChangeKey()) return false;
             if ((host.Outliner.SearchText ?? "") != (host.Outliner.DrawnSearch ?? "")) return false;
-            // A confirm in the world on the object already inspected still scrolls its row into view; only a full build draws the rows.
-            if (host.Outliner.ScrollRequested) return false;
-            var sameSelection = ReferenceEquals(builtOutlinerSelected, host.Selected) && builtOutlinerCrossingKey == host.Outliner.CrossingNodeKey;
-            if (!sameSelection) {
-                if (!host.Outliner.SelectionMatchesOutlinerClick(host.Selected, host.Outliner.CrossingNodeKey)) return false;
-                builtOutlinerSelected = host.Selected;
-                builtOutlinerCrossingKey = host.Outliner.CrossingNodeKey;
+            var sameCrossing = builtOutlinerCrossingKey == host.Outliner.CrossingNodeKey;
+            var sameSelection = ReferenceEquals(builtOutlinerSelected, host.Selected) && sameCrossing;
+            var clicked = sameSelection || host.Outliner.SelectionMatchesOutlinerClick(host.Selected, host.Outliner.CrossingNodeKey);
+            // A selection made outside the outliner, such as a confirm in the world, and a requested scroll to its row
+            // need the rows built again. The rows follow a frame later, so that the first draw of the picked object
+            // and the rows' rebuild don't share one frame. A new crossing node takes a full build: the rows resolve it
+            // before the inspector draws it.
+            if (host.Outliner.ScrollRequested || !clicked) {
+                if (!sameCrossing) return false;
+                rowsDueFrame = Time.frameCount + 1;
             }
+            builtOutlinerSelected = host.Selected;
+            builtOutlinerCrossingKey = host.Outliner.CrossingNodeKey;
             ui.Presentation.ClearInspectorScroll();
             leftBandSection.SetNeedsRebuild();
             inspectorSection.SetNeedsRebuild();
             return true;
+        }
+
+        // Called every frame while the window is open. A pressed mouse button holds the rows, as it holds a refresh.
+        internal void BuildDeferredRows() {
+            if (rowsDueFrame < 0 || Time.frameCount < rowsDueFrame || Input.GetMouseButton(0)) return;
+            rowsDueFrame = -1;
+            host.Outliner.RebuildRows();
         }
 
         internal void DrawLeftBandSection(UIPanelBuilder builder) {
@@ -98,7 +111,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void ResetLiveDragVisuals() { gizmoPlacement = null; gizmoDragMessage = null; padDragMessage = null; }
 
         internal void DrawWindow(UIPanelBuilder builder) {
-            leftBandSection = null; inspectorSection = null;
+            leftBandSection = null; inspectorSection = null; rowsDueFrame = -1;
             if (ui.Presentation.Compact && !host.FilePanel.Locked) { builtCompact = true; host.CompactRail.Draw(builder); return; }
             builtCompact = false;
             builtLocked = host.FilePanel.Locked;
