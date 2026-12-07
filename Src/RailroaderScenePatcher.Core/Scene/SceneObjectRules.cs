@@ -289,11 +289,12 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static string CrossingKind(string family) =>
             family == SceneFamilies.CrossingController ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings;
 
-        // Runtime ops-data spans are not serialized and not listed; patcher-added crossing spans are.
+        // Runtime ops-data spans are not serialized and stay out of the inventory; serialized and patcher-added crossing spans enter it.
         public static bool SpanListed(bool serialized, bool patcherOwned, bool crossingHeld) => serialized || patcherOwned || crossingHeld;
         public const string CrossingCoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
-        public static bool NativeSpanInOutliner(SceneObservation row) =>
-            row.Family == SceneFamilies.TrackSpan && row.HolderPath == null && !row.PatcherOwnedSpan;
+        // Track spans stay in the inventory for crossing coverage, but get no outliner row, marker or world selection candidate:
+        // the modder reaches a detection span only through its controller's circuits.
+        public static bool SpanWithoutRow(SceneObservation row) => row?.Family == SceneFamilies.TrackSpan;
         // Place folders sit beside AreaProgression peers; direct scenery objects (e.g., Almond Bridge) and copied parts are candidates themselves.
         static IEnumerable<(IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {
             if (!category.Children.Any(child => child.Components.Contains(AreaProgression))) {

@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.World {
             var found = new List<SelectionCandidate>();
             foreach (var target in SceneHierarchy.LoadedAt(identity.Target.Scene, identity.Target.Path)) {
                 var observation = inventory.Observe(target, identity.Target);
-                if (observation != null) found.Add(Observe(observation).Choice);
+                if (observation != null && !SceneObjectRules.SpanWithoutRow(observation)) found.Add(Observe(observation).Choice);
             }
             return found;
         }
@@ -74,9 +74,11 @@ namespace RailroaderScenePatcher.World {
         internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind, bool inspectOnly = false) {
             if (kind == SelectionKind.SceneObject) {
                 var snapshot = entries?.Invoke();
-                // Unprotected crossing objects are only offered via their complex choice list, not picked standalone in the world.
+                // Track spans are never candidates, so they get no marker and no choice-list entry. Unprotected crossing objects
+                // are only offered via their complex choice list, not picked standalone in the world.
                 foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
-                    if (inspectOnly || !NativeSceneObjects.OfferedOnlyByGroup(observation)) yield return Observe(observation);
+                    if (!SceneObjectRules.SpanWithoutRow(observation) && (inspectOnly || !NativeSceneObjects.OfferedOnlyByGroup(observation)))
+                        yield return Observe(observation);
                 yield break;
             }
 

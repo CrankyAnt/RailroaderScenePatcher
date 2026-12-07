@@ -43,14 +43,13 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static double[] MarkPosition(IReadOnlyList<double> mapPosition, IReadOnlyList<double> originOffset) =>
             ScenePosition(mapPosition, originOffset, true);
     }
-    // Track spans and starter placements focus on their resolved track locations because their transforms can sit at origin.
+    // Starter placements focus on their resolved track location because their transforms can sit at origin.
     public static class FocusTarget {
-        public const string Span = "Track span";
         public static double[] Point(string family, IReadOnlyList<double> mapPosition, IReadOnlyList<double[]> trackPositions, out string refusal) {
             refusal = null;
-            if (family != Span && family != StarterPlacements.Family) return mapPosition?.ToArray();
+            if (family != StarterPlacements.Family) return mapPosition?.ToArray();
             var found = (trackPositions ?? new double[0][]).Where(p => p != null && p.Length == 3 && p.All(v => !Double.IsNaN(v) && !Double.IsInfinity(v))).ToArray();
-            if (found.Length == 0) { refusal = family == Span ? "the span's track locations do not resolve" : StarterPlacements.NoTrackPoint; return null; }
+            if (found.Length == 0) { refusal = StarterPlacements.NoTrackPoint; return null; }
             return Enumerable.Range(0, 3).Select(axis => found.Sum(p => p[axis]) / found.Length).ToArray();
         }
     }

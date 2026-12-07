@@ -568,9 +568,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
         internal const string BellOperations = "Move, enable, or disable this bell (rotation does not apply).";
         internal const string DetectionSpanOperations = NotEditablePrefix + "Edit coverage on the crossing controller's Connections tab.";
-        internal const string DetectionSpanNoBinding = EditReasons.Crossing;
         internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
-        internal static string NoBindingReason(SceneObservation entry) => entry?.HolderPath != null ? DetectionSpanNoBinding : NoTrackBinding;
         internal static bool RefusedEquipment(FamilyId family, string operations) =>
             (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
         internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);

@@ -356,9 +356,6 @@ namespace RailroaderScenePatcher.UI.Window {
             var partOf = InventoryPresentationState.PartOf(selected, groupPath);
             if (partOf != null)
                 ui.HRow(builder, row => { ui.Line(row, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0); ui.ActButton(row, SelectGroupAct()); }, spacing: 0f);
-            var heldBy = InventoryPresentationState.HeldBy(selected);
-            if (heldBy != null)
-                ui.HRow(builder, row => { ui.Line(row, ScenePatcherUi.Literal(heldBy), "Grade crossing controller", selected.HolderPath, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0); ui.ActButton(row, SelectControllerAct()); }, spacing: 0f);
             if (selected.InspectionOnly != null) { ui.Section(builder, "Inspection only"); ui.PlainLabel(builder, selected.InspectionOnly); }
             ui.Section(builder, "Detected problems");
             if (host.Inventory == null || host.Inventory.IsStale || host.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.StaleProblems));
@@ -421,9 +418,6 @@ namespace RailroaderScenePatcher.UI.Window {
         internal UiAct SelectGroupAct() => ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
             InventoryPresentationState.GroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
             () => InspectHolder(InventoryPresentationState.GroupOf(host.Inventory, host.Selected)));
-        internal UiAct SelectControllerAct() => ScenePatcherUi.Slot("Select controller", "Inspect the crossing controller that uses this detection span. Set crossing coverage on its Connections tab.",
-            InventoryPresentationState.HolderOf(host.Inventory, host.Selected) == null ? "this detection span's crossing controller isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
-            () => InspectHolder(InventoryPresentationState.HolderOf(host.Inventory, host.Selected)));
 
         void InspectHolder(SceneObservation entry) {
             if (entry == null || !host.InventoryPresentation.CanSelect(host.Inventory, entry)) return;
@@ -609,7 +603,7 @@ namespace RailroaderScenePatcher.UI.Window {
             sharedName && option.Identifier != CrossingBellChoice.None && option.Identifier != CrossingBellChoice.Default
                 ? option.Name + " (" + option.Identifier + ")" : option.Name;
 
-        internal string BindingUnavailable() => EditUnavailable(SupportedEdits.Binding) ?? CommandBand.NoBindingReason(host.Selected);
+        internal string BindingUnavailable() => EditUnavailable(SupportedEdits.Binding) ?? CommandBand.NoTrackBinding;
         internal bool HoldsBinding => SupportedEdits.HoldsBinding(host.Selected?.Family);
         internal string CoveragePickBlock => ChoiceBlock ?? host.EditBlock() ?? (host.Selection == null ? "World selection is unavailable." : null);
 

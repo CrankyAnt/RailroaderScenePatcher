@@ -282,7 +282,6 @@ static class SelectionTests {
             (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { crossing }), Pool: offered, Expected: new[] { source, members[0], members[1], members[2] }, ListOpen: true),
             (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { new PickGroup(marker, new[] { 0, 1 }, kind: ComplexKind.SceneObject, choiceRoot: 1) }), Pool: stationOffers, Expected: new[] { station, platform }, ListOpen: true),
             (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { new PickGroup(marker, new[] { 0, 1 }, own: new[] { 0 }, choiceRoot: 1) }), Pool: stationOffers, Expected: new[] { station, platform }, ListOpen: true),
-            (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { new PickGroup(marker, new[] { 1, 2, 3 }, unlisted: new[] { 1 }, kind: ComplexKind.GradeCrossingSetup) }), Pool: offered, Expected: new[] { source, members[1], members[2] }, ListOpen: true),
             (Pick: WorldPick.Resolve(900, 300, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing }), Pool: offered, Expected: new[] { source }, ListOpen: false),
         };
         foreach (var gc in groupCases) {

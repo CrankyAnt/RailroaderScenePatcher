@@ -1463,7 +1463,6 @@ namespace RailroaderScenePatcher.Session {
 
         internal double[][] TrackPoints(SceneObservation entry) {
             if (trackPoses == null || !(entry?.Handle is GameObject target) || target == null) return null;
-            if (entry.Family == FocusTarget.Span) return trackPoses.SpanPositions(target);
             if (entry.Family != StarterPlacements.Family) return null;
             var point = trackPoses.MarkerPoint(target);
             return point == null ? Array.Empty<double[]>() : new[] { point };

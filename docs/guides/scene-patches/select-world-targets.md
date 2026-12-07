@@ -71,6 +71,8 @@ An invisible object has no visible model and no object frame of its own. Instead
 - An object with only colliders, such as a click spot. Its helper marker also shows a frame for its colliders' bounds. This frame is never cut off at the ground. The `+` stays on the pivot, which can be at the edge of the frame rather than its middle.
 - An object whose renderers are all switched off or show only effects or shadows.
 
+A crossing's detection spans are invisible too, but they have no square marker or helper marker, and no click in the world selects them or lists them. They have no outliner row either. To see or change them, select the crossing controller and open its **Connections** tab, as described in [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
+
 A static-batched building part that has not appeared since the map loaded is not invisible. Until it appears, it has a small object frame around its `+`.
 
 The collider frame follows the rules of an object frame: it includes the collider at the pivot and the colliders next to it, and leaves out a collider that is far away or much larger. A trigger zone counts only for an object that has no other collider, and a terrain collider never counts.
@@ -93,23 +95,23 @@ A group contains scene objects that the game handles together. Some follow a sha
 
 For an object that contains only other groups, the inventory lists the objects below it by their own family or group. Bryson Yard has 13 yard lamp posts. Each lamp post is its own group. Proximity alone doesn't group objects. An object outside every group appears on its own. Whistle signs remain separate objects at every distance.
 
-Grouping changes only how objects appear in the world. Each object keeps its inventory entry, outliner row, and edits. A grade-crossing setup's invisible detection spans remain under their controller in the outliner. They don't appear in the group's object frame or choice list. To change detection, use the controller's **Connections** tab.
+Grouping changes only how objects appear in the world. Each object keeps its inventory entry, outliner row, and edits.
 
 ### Select at different distances
 
-The patcher measures camera distance to the bounds of the group's visible objects. It excludes a grade-crossing setup's detection spans.
+The patcher measures camera distance to the bounds of the group's visible objects.
 
 At 125 meters or less, each object has its own square marker and object frame and can be selected individually. A group with parts shows only its parts at this distance. To inspect the group, click **Select group** on a part's **Object** tab or select the group's outliner row.
 
 Beyond 125 meters, only the group appears, with one square marker and one object frame around its visible objects. Its square marker contains a small hollow square rather than the `+` used for an object or part. Its object frame is one box, turned with the crossing or top scene object and cut off at the ground like an object's frame. The square marker stays at the center of this box as you zoom and turn the camera. The object frame appears within 500 meters; beyond that, only the square marker remains. A setup with just one inventory object appears as that object.
 
-Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The frame turns blue where a click would select the group. If you can select the group itself, it appears first, followed by its eligible objects. The list excludes detection spans in a grade-crossing setup. If other markers overlap the group's square marker at the pointer, their objects appear in the same list.
+Beyond 125 meters, click the group's square marker or object frame to open a choice list next to the pointer. The frame turns blue where a click would select the group. If you can select the group itself, it appears first, followed by its eligible objects. If other markers overlap the group's square marker at the pointer, their objects appear in the same list.
 
 When you select a single grade-crossing setup and the list contains only its objects, the footer says `N objects from the crossing you clicked are listed next to the pointer. More than one world-choice candidate is available. Select a row from that list.`
 
 Select a row to make that object the candidate, then click **Confirm** to inspect it. The candidate has its own blue square marker and object frame. The inspected object has its own gold square marker and object frame. The rest of the group keeps its shared marking. Opening, using or closing the choice list changes no scene objects, scene patch data, or completed edits. You can still navigate the world while it is open.
 
-These rules apply to every scene-object choice. If a replacement choice offers only some objects in a group, the group still appears, but its choice list contains only those objects. If a choice offers only a setup's detection spans, the spans appear individually and no group appears.
+These rules apply to every scene-object choice. If a replacement choice offers only some objects in a group, the group still appears, but its choice list contains only those objects.
 
 ### Find a group in the outliner
 

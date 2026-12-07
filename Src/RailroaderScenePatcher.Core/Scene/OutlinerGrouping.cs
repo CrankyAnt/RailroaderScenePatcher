@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var names = new Dictionary<SceneObservation, string>();
             if (entries.Any(e => ModObjects.IsPath(e.Identity.Path))) {
                 var hidden = SignGroupsFor(entries).Hidden;
-                var groups = entries.Where(e => !hidden.Contains(e) && !SceneObjectRules.NativeSpanInOutliner(e))
+                var groups = entries.Where(e => !hidden.Contains(e) && !SceneObjectRules.SpanWithoutRow(e))
                     .GroupBy(e => {
                         var kind = ClassOf(e);
                         return (kind.Category, Kind: kind.Kind ?? e.Family);
@@ -212,8 +212,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (groups.Movable.Contains(new ScenePath(row.Identity.Scene, path))) return path;
             return null;
         }
-        // Native scene spans without a controller are hidden; runtime ops-data spans never enter the inventory.
-        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(SceneObjectRules.NativeSpanInOutliner);
+        // Track spans are hidden; runtime ops-data spans never enter the inventory.
+        internal static int HiddenCount(IReadOnlyList<SceneObservation> entries) => entries == null ? 0 : SignGroupsFor(entries).Hidden.Count + entries.Count(SceneObjectRules.SpanWithoutRow);
         internal static string Summary(Result result, IReadOnlyList<SceneObservation> entries) =>
             result.Listed.ToString(CultureInfo.InvariantCulture) + " of " + Math.Max(0, (entries?.Count ?? 0) - HiddenCount(entries)).ToString(CultureInfo.InvariantCulture) + " objects";
 
@@ -235,7 +235,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
         static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
-        // Starter placements and track spans act at their resolved track point, not their transform.
+        // Starter placements act at their resolved track point, not their transform.
         static bool UsesTrackPoint(FamilyId family) => FamilyDescriptors.ById(family)?.UsesTrackPoint == true;
         // Position fallback order: track point (when used) -> scene bounds -> observed transform position.
         static double[] Measure(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
@@ -308,7 +308,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("The patcher couldn't read the world's places: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             // Use authored map positions so scene edits never shift place origins.
-            foreach (var e in entries.Where(e => e.GroupPath == null && e.HolderPath == null)) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint)));
+            foreach (var e in entries.Where(e => e.GroupPath == null && e.HolderPath == null && !SceneObjectRules.SpanWithoutRow(e))) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint)));
             places = ScenePlaces.From(sources);
             NumberSharedPaths(entries);
             NameModObjects(entries, trackPoint);
@@ -344,7 +344,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             Prepare(inventory.Entries, trackPoint);
             var hasSearch = !String.IsNullOrEmpty(search);
             var matched = hasSearch ? new HashSet<SceneObservation>(inventory.Search(search)) : null;
-            return inventory.Entries.Where(entry => InventoryPresentationState.Passes(entry, filter, changed) && (!hasSearch || matched.Contains(entry) || MatchesGrouping(entry, search, trackPoint))).ToArray();
+            return inventory.Entries.Where(entry => !SceneObjectRules.SpanWithoutRow(entry) && InventoryPresentationState.Passes(entry, filter, changed) && (!hasSearch || matched.Contains(entry) || MatchesGrouping(entry, search, trackPoint))).ToArray();
         }
 
         // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
@@ -400,9 +400,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return result;
         }
-        // Pipeline: hide containers/native spans -> build units -> group protected -> group unprotected -> assign places.
+        // Pipeline: hide containers/track spans -> build units -> group protected -> group unprotected -> assign places.
         static BuildContext Shape(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings = null) {
-            HideContainersAndNativeSpans(b);
+            HideContainersAndSpans(b);
             BuildUnits(b);
             GroupProtectedCrossings(b);
             GroupUnprotectedCrossings(b);
@@ -422,18 +422,18 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // Index all root entries before filtering so hidden parents can still be materialized as dimmed context.
-        static void HideContainersAndNativeSpans(BuildContext b) {
+        static void HideContainersAndSpans(BuildContext b) {
             var signContainers = b.Signs.Hidden;
-            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || SceneObjectRules.NativeSpanInOutliner(r))) {
+            foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
                 b.Hidden.Add(r);
-                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : "native track span ") + r.Identity.Path);
+                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : "track span ") + r.Identity.Path);
             }
             foreach (var e in b.Entries) {
                 var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
                 if (e.GroupPath == null && e.HolderPath == null && !b.RootEntries.ContainsKey(at)) b.RootEntries[at] = e;
             }
         }
-        // Promote unlisted holders of matching parts/spans as dimmed context rows.
+        // Promote unlisted holders of matching parts as dimmed context rows.
         static void BuildUnits(BuildContext b) {
             var parts = new List<(SceneObservation Row, string Holder)>();
             foreach (var row in b.Rows.Where(r => !b.Hidden.Contains(r))) {

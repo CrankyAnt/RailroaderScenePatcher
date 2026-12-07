@@ -143,7 +143,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 FamilyId.TrackSpan,
                 SceneFamilies.TrackSpan,
                 "Track.TrackSpan",
-                usesTrackPoint: true,
                 crossingRank: 6),
             new FamilyDescriptor(
                 FamilyId.Bridge,

@@ -144,10 +144,10 @@ namespace RailroaderScenePatcher.Families {
         internal sealed class SceneComplex {
             internal GameObject Anchor { get; }
             internal ComplexKind Kind { get; }
-            internal IReadOnlyList<(SceneObservation Row, bool Listed, bool Stands, bool ChoiceRoot)> Members { get; }
+            internal IReadOnlyList<(SceneObservation Row, bool Stands, bool ChoiceRoot)> Members { get; }
             internal SceneObservation WholeCrossing { get; }
 
-            internal SceneComplex(GameObject anchor, ComplexKind kind, IReadOnlyList<(SceneObservation, bool, bool, bool)> members, SceneObservation wholeCrossing) {
+            internal SceneComplex(GameObject anchor, ComplexKind kind, IReadOnlyList<(SceneObservation, bool, bool)> members, SceneObservation wholeCrossing) {
                 Anchor = anchor;
                 Kind = kind;
                 Members = members;
@@ -160,6 +160,8 @@ namespace RailroaderScenePatcher.Families {
             Dictionary<object, List<SceneObservation>> crossingObjects = null;
             for (var i = 0; i < observations.Count; i++) {
                 var row = observations[i];
+                // Track spans are no world selection candidates, so they are no complex members either.
+                if (SceneObjectRules.SpanWithoutRow(row)) continue;
                 if (OfferedOnlyByGroup(row)) {
                     if (crossingObjects == null) crossingObjects = new Dictionary<object, List<SceneObservation>>();
                     if (!crossingObjects.TryGetValue(row.Handle, out var list)) crossingObjects[row.Handle] = list = new List<SceneObservation>();
@@ -227,18 +229,15 @@ namespace RailroaderScenePatcher.Families {
                     targetsAbove = targetChains;
                 }
                 facts[i] = new GroupObject(go, AncestorsOf(parent), row.Family == SceneFamilies.CrossingController, row.Family == SceneFamilies.TrackMarker,
-                    row.Family == SceneFamilies.TrackSpan, roots[i], row.GroupPath != null, targets != null, targets, targetsAbove, CrossingOf(row, parent));
+                    roots[i], row.GroupPath != null, targets != null, targets, targetsAbove, CrossingOf(row, parent));
             }
             foreach (var group in Complexes.Of(facts)) {
                 var root = group.Anchor as GameObject ?? (group.Anchor as Tuple<GameObject, string>)?.Item1;
-                var allListed = group.Listed.Count == group.Members.Count;
-                var listedSet = allListed ? null : new HashSet<int>(group.Listed);
-                var members = new (SceneObservation Row, bool Listed, bool Stands, bool ChoiceRoot)[group.Members.Count];
+                var members = new (SceneObservation Row, bool Stands, bool ChoiceRoot)[group.Members.Count];
                 for (var m = 0; m < group.Members.Count; m++) {
                     var idx = group.Members[m];
                     var row = all[idx];
-                    var listed = allListed || listedSet.Contains(idx);
-                    members[m] = (row, listed, idx == group.Root, listed && ReferenceEquals(row.Handle, root) && OffersComplex(row.Family));
+                    members[m] = (row, idx == group.Root, ReferenceEquals(row.Handle, root) && OffersComplex(row.Family));
                 }
                 // Pad key distinguishes whole crossings at shared paths unless split by pad.
                 SceneObservation crossing = null;

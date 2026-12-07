@@ -21,23 +21,7 @@ namespace RailroaderScenePatcher.Railroader {
             } catch (Exception) { return ReferenceStatus.Unverified; }
         }
         internal NativeTrackPoses() {
-            TrackMarkerAccess.RequireSpanBounds();
             if (!TrackMarkerAccess.HasMarkerLocation) throw new MissingFieldException(typeof(TrackMarker).FullName, "_location");
-        }
-        // Returns resolved map positions for a TrackSpan's lower/upper locations, skipping unresolved ends.
-        internal double[][] SpanPositions(GameObject go) {
-            var span = go == null ? null : go.GetComponent<TrackSpan>();
-            var found = new List<double[]>();
-            if (span == null) return found.ToArray();
-            foreach (var at in new[] { TrackMarkerAccess.SpanLower(span), TrackMarkerAccess.SpanUpper(span) }) {
-                try {
-                    var segment = at.segmentId;
-                    if (String.IsNullOrEmpty(segment)) continue;
-                    var end = at.end == TrackSegment.End.A ? "a" : "b";
-                    found.Add(TrackPose(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position);
-                } catch (InvalidOperationException) { }
-            }
-            return found.ToArray();
         }
         // Track-graph point of a marker's serialized location (used by starter car placements, ignoring transform).
         internal double[] MarkerPoint(GameObject go) {

@@ -13,8 +13,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool Area { get; }
     }
     public sealed class PickGroup {
-        public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, IReadOnlyList<int> unlisted = null, ComplexKind? kind = null, int choiceRoot = -1) {
-            Target = target; Objects = objects ?? throw new ArgumentNullException(nameof(objects)); Own = own ?? Array.Empty<int>(); Unlisted = unlisted ?? Array.Empty<int>(); Kind = kind;
+        public PickGroup(PickTarget target, IReadOnlyList<int> objects, IReadOnlyList<int> own = null, ComplexKind? kind = null, int choiceRoot = -1) {
+            Target = target; Objects = objects ?? throw new ArgumentNullException(nameof(objects)); Own = own ?? Array.Empty<int>(); Kind = kind;
             ChoiceRoot = choiceRoot;
         }
         public ComplexKind? Kind { get; }
@@ -22,8 +22,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<int> Objects { get; }
         public IReadOnlyList<int> Own { get; }
         public int ChoiceRoot { get; }
-        // Group members excluded from choice lists (e.g., crossing detection spans).
-        public IReadOnlyList<int> Unlisted { get; }
     }
     public sealed class WorldPickResult {
         internal WorldPickResult(IReadOnlyList<int> objects, IReadOnlyList<int> groups, IReadOnlyList<int> hoveredObjects, bool isCrossingSetup) {
@@ -94,8 +92,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var hits = Resolve(x, y, shown).Select(index => entries[index]).ToArray();
             var picked = hits.Where(entry => entry < 0).Select(entry => -1 - entry).ToArray();
             var objects = new List<int>();
-            bool Listed(PickGroup group, int member) => !group.Unlisted.Contains(member) &&
-                (member == group.ChoiceRoot || group.Objects.Contains(member));
+            bool Listed(PickGroup group, int member) => member == group.ChoiceRoot || group.Objects.Contains(member);
             foreach (var entry in hits) {
                 if (entry >= 0) {
                     // Skip own-marker members already listed through a picked complex.
@@ -104,8 +101,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 }
                 var group = groups[-1 - entry];
                 var root = group.ChoiceRoot;
-                if (root >= 0 && root < targets.Count && !group.Unlisted.Contains(root) && !objects.Contains(root)) objects.Add(root);
-                foreach (var member in group.Objects) if (member >= 0 && member < targets.Count && !group.Unlisted.Contains(member) && !objects.Contains(member)) objects.Add(member);
+                if (root >= 0 && root < targets.Count && !objects.Contains(root)) objects.Add(root);
+                foreach (var member in group.Objects) if (member >= 0 && member < targets.Count && !objects.Contains(member)) objects.Add(member);
             }
             var hovered = objects.Where(i => !hidden.Contains(i) && (targets[i].Area || OnMarker(targets[i], x, y))).ToArray();
             var onlyGroup = picked.Length == 1 ? groups[picked[0]] : null;

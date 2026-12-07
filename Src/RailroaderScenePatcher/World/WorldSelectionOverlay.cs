@@ -368,10 +368,10 @@ namespace RailroaderScenePatcher.World {
             var targets = new PickTarget[shapes.Length];
             // Near-group roots hide their own shape so only their parts pick.
             for (var i = 0; i < shapes.Length; i++) targets[i] = groups.Absent[i] ? Target(null, false) : Target(shapes[i], shapes[i] != null && Marked(shapes[i], candidates[i], camera, origin));
-            return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Unlisted, group.Kind, group.ChoiceRoot)).ToArray());
+            return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Kind, group.ChoiceRoot)).ToArray());
         }
 
-        sealed class ShownGroup { internal int[] Members; internal int[] Own; internal int[] Unlisted; internal int ChoiceRoot; internal GroupShows Shows; internal Shape Shape; internal ComplexKind Kind; internal string Text; }
+        sealed class ShownGroup { internal int[] Members; internal int[] Own; internal int ChoiceRoot; internal GroupShows Shows; internal Shape Shape; internal ComplexKind Kind; internal string Text; }
         // Visibility layout for grouped complexes at this camera distance (inspected objects always keep own frames).
         sealed class GroupLayout {
             internal ShownGroup[] Shown = new ShownGroup[0]; internal bool[] Hidden; internal readonly List<int> OwnAtGroupDistance = new List<int>();
@@ -445,7 +445,7 @@ namespace RailroaderScenePatcher.World {
                         for (var m = 0; m < group.Members.Count; m++) {
                             var member = group.Members[m];
                             var obj = CandidateFor(member.Row);
-                            if (obj.Points.Length != 0) placed.Add((obj, member.Listed, member.Stands, member.ChoiceRoot));
+                            if (obj.Points.Length != 0) placed.Add((obj, true, member.Stands, member.ChoiceRoot));
                         }
                         if (placed.Count == 0) {
                             NativeSceneObjects.SkipGroup(group.Anchor, "none of its objects has a usable position");
@@ -525,7 +525,7 @@ namespace RailroaderScenePatcher.World {
                     if (passProjected != null && idx < passProjected.Length && passProjected[idx] != null) anyProjected = true;
                     if (Same(candidates[idx], chosen) || Inspected(candidates[idx])) anySpecial = true;
                 }
-                // Skip groups with no listed candidates offered (detection spans stay standalone).
+                // Skip groups with no listed candidates offered.
                 if (!hasListed) continue;
                 var root = groups[g].Root;
                 // Distant groups off-screen with no projected or active member cannot appear on screen.
@@ -584,10 +584,9 @@ namespace RailroaderScenePatcher.World {
                 var ownDistance = Complexes.OwnFrameDistance(marking.Shows);
                 if (own.Length != 0 && ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
                 var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
-                var unlisted = indices.Where((i, k) => i >= 0 && !listed[k] && i != choiceRoot).ToArray();
                 var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
                 var text = CommandBand.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), CommandBand.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
-                shown.Add(new ShownGroup { Members = members, Own = own, Unlisted = unlisted, ChoiceRoot = choiceRoot, Shows = marking.Shows, Shape = GroupShape(marking, camera), Kind = groups[g].Kind, Text = text });
+                shown.Add(new ShownGroup { Members = members, Own = own, ChoiceRoot = choiceRoot, Shows = marking.Shows, Shape = GroupShape(marking, camera), Kind = groups[g].Kind, Text = text });
             }
             layout.Shown = shown.ToArray();
             return layout;

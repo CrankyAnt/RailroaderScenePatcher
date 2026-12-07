@@ -100,7 +100,6 @@ static class ExistingEquipmentTests {
         RejoinAppliesOnceToTheRebuiltCrossing();
         PatternsNameWhyEquipmentDoesNotConform();
         Assert(ExistingEquipmentScene.MastStructure == "existing-crossing-mast-v1" && ExistingEquipmentScene.BellStructure == "existing-crossing-bell-v1", "Structure names match");
-        DetectionSpansNameTheirController();
         InspectorNamesWhatAppliesAndWhy();
         Console.WriteLine("PASS: existing crossing equipment: mast and bell placement, rotation and Enabled, own culling, refusal, restoration, history, save, reload and removal");
     }
@@ -378,18 +377,8 @@ static class ExistingEquipmentTests {
         new SceneObservation(new object(), new TargetIdentity(SceneName, path, component, structure), family, true, new double[] { 1, 2, 3 }, Identity, new string[0], new string[0], new string[0], operations,
             new SceneObservationDetails { InspectionOnly = inspectionOnly, DisplayName = displayName, HolderPath = holder, Refusal = refusal });
 
-    static void DetectionSpansNameTheirController() {
-        var controller = Entry(Crossing, CrossingCoverageScene.ComponentType, "Grade crossing controller", structure: CrossingCoverageScene.Structure);
-        var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.MastOperations, displayName: "Signal 1 at Bryson Everett", structure: ExistingEquipmentScene.MastStructure);
-        var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.BellOperations, structure: ExistingEquipmentScene.BellStructure);
-        var island = Entry(Crossing + "/Track 1 Island", "Track.TrackSpan", "Track span", CommandBand.DetectionSpanOperations, holder: Crossing);
-        var east = Entry(Crossing + "/Track 1 East", "Track.TrackSpan", "Track span", CommandBand.DetectionSpanOperations, holder: Crossing);
+    static void SpanEditabilityFollowsItsHolder() =>
         Assert(CommandBand.SpanInspectionOnlyRefusal(true) == null && CommandBand.SpanInspectionOnlyRefusal(false)?.Code == RefusalCode.Family, "Holder decides span editability");
-        var loose = Entry("World/Loose Span", "Track.TrackSpan", "Track span", "x", CommandBand.SpanInspectionOnlyRefusal(false).Detail);
-        var inventory = new SceneInventory(new Scene { Maps = new[] { "map" }, Observations = () => new[] { island, mast, loose, controller, east, bell } }); inventory.Refresh();
-        Assert(ReferenceEquals(InventoryPresentationState.HolderOf(inventory, island), controller) && InventoryPresentationState.HolderOf(inventory, mast) == null
-            && InventoryPresentationState.HeldBy(island) != null && InventoryPresentationState.HeldBy(mast) == null, "Detection span resolves controller");
-    }
 
     static void InspectorNamesWhatAppliesAndWhy() {
         var mastEdits = SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations));
@@ -420,10 +409,6 @@ static class ExistingEquipmentTests {
         }) Assert(SupportedEdits.HoldsBinding(row.Family) && SupportedEdits.ReasonOf(SupportedEdits.Of(row), SupportedEdits.Binding) == CommandBand.EditReason(row), "Refused " + row.Family + " preserves binding reason");
         Assert(!SupportedEdits.HoldsBinding(Row("World/Carrier", "Station", bindings: new[] { "Marker segment: Abc", "Other: x" }).Family)
             && !SupportedEdits.HoldsBinding(Row("World/Named", "Station", bindings: new[] { "Registered track location: Segment Abc / end a / 1 m" }).Family), "Station lacks editable binding fields");
-        Assert(CommandBand.NoBindingReason(span) == CommandBand.DetectionSpanNoBinding
-            && CommandBand.NoBindingReason(Row(span.Identity.Path, "Track span", Crossing, "changed")) == CommandBand.DetectionSpanNoBinding, "Holder decides detection-span no-binding reason");
-        foreach (var row in new[] { looseSpan, controller, mast, bell, board, null })
-            Assert(CommandBand.NoBindingReason(row) == CommandBand.NoTrackBinding, "Non-binding objects use generic reason");
     }
 
     static void NonconformingEquipmentHasItsOperationsDisabled() {

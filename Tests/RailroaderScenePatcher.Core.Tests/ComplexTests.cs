@@ -7,8 +7,8 @@ using RailroaderScenePatcher.Core.Scene;
 
 // Complexes: group membership, display distance tiers, bounding frames, and click picking.
 static class ComplexTests {
-    static GroupObject Object(string at, string above, bool controller = false, bool marker = false, bool span = false, bool baked = false) =>
-        new GroupObject(at, above.Length == 0 ? new string[0] : above.Split('/').Reverse().ToArray(), controller, marker, span, baked);
+    static GroupObject Object(string at, string above, bool controller = false, bool marker = false, bool baked = false) =>
+        new GroupObject(at, above.Length == 0 ? new string[0] : above.Split('/').Reverse().ToArray(), controller, marker, baked);
     static string Members(IReadOnlyList<Complex> groups) =>
         String.Join(" | ", groups.Select(g => g.Kind + ":" + String.Join(",", g.Members)));
 
@@ -56,7 +56,7 @@ static class ComplexTests {
         };
         var groups = Complexes.Of(coal);
         Check(Members(groups) == "SceneObject:0,1,2,3,8 | SceneObject:4,5", "Scene object group holds root and nested inventory objects: " + Members(groups));
-        Check(ReferenceEquals(groups[0].Anchor, coal[0].Node) && groups[0].Listed.SequenceEqual(groups[0].Members), "Group anchored by root and lists all members");
+        Check(ReferenceEquals(groups[0].Anchor, coal[0].Node), "Group anchored by root");
         Check(!groups.Any(g => g.Members.Contains(6) || g.Members.Contains(7)), "Proximity and childless roots form no group");
         var nested = new[] { Object("Yard", Town, baked: true), Object("Setup", Town + "/Yard", controller: true), Object("Bell", Town + "/Yard/Setup") };
         Check(Members(Complexes.Of(nested)) == "SceneObject:0,1,2", "Outermost group owns nested crossing");
@@ -124,7 +124,7 @@ static class ComplexTests {
             new GroupObject("Pile (1)", Up("World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles"), childObject: true),
         };
         var whole = Complexes.Of(connelly);
-        Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7" && whole[0].Root == 0 && whole[1].Root == 4 && whole[1].Listed.Contains(6) && whole[1].Listed.Contains(7), "Nested piles belong to outermost display group");
+        Check(Members(whole) == "SceneObject:0,1,2,3 | SceneObject:4,5,6,7" && whole[0].Root == 0 && whole[1].Root == 4, "Nested piles belong to outermost display group");
 
         foreach (var shows in new[] { GroupShows.Objects, GroupShows.MarkerAndFrame, GroupShows.MarkerOnly }) {
             Check(!Complexes.ShowsOwn(shows, false, false, root: true), "Group root hides own marker");
@@ -151,7 +151,7 @@ static class ComplexTests {
         Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", "Road bridge classified as top group");
         var objects = new[] { Object("Sylva Road Bridge", Road, baked: true), Object("Sign N", Bridge, marker: true), Object("Sign S", Bridge, marker: true), Object("Milepost", Road) };
         var groups = Complexes.Of(objects);
-        Check(Members(groups) == "SceneObject:0,1,2" && groups[0].Listed.SequenceEqual(new[] { 0, 1, 2 }) && groups[0].Root < 0, "Road bridge with signs forms one group");
+        Check(Members(groups) == "SceneObject:0,1,2" && groups[0].Root < 0, "Road bridge with signs forms one group");
         var anchors = new[] { new WorldPoint(0, 0, 1000), new WorldPoint(-30, 0, 1000), new WorldPoint(30, 0, 1000) };
         GroupMarking At(double z, out ObjectMarkingFrame[] own) {
             var eye = new WorldPoint(0, 0, z);
@@ -225,26 +225,6 @@ static class ComplexTests {
         Check(Members(groups) == "GradeCrossingSetup:0,1,2,3,4,5", "a grade-crossing setup holds its controller and the inventory objects below the controller's root, without its whistle signs and without what stands beside it (got " + Members(groups) + ")");
         Check(ReferenceEquals(groups[0].Anchor, andrews[0].Node), "the group is anchored by its controller's scene object");
         Check(Complexes.Of(andrews.Reverse().ToArray())[0].Members.SequenceEqual(new[] { 3, 4, 5, 6, 7, 8 }), "membership does not depend on the order of the inventory");
-
-        // The detection spans below the controller's root are members of the setup, but its controller manages them:
-        // the setup's choice list and frame leave them out, which the listed members say.
-        var spans = new[] {
-            Object("Setup", "World/Roads", controller: true),           // 0
-            Object("Approach A", "World/Roads/Setup/Spans", span: true), // 1
-            Object("Light 1", "World/Roads/Setup/Signal 1"),             // 2
-            Object("Island", "World/Roads/Setup/Spans", span: true),     // 3
-            Object("Bell", "World/Roads/Setup"),                         // 4
-            Object("Whistle E", "World/Roads/Setup", marker: true),      // 5
-            Object("Approach B", "World/Roads/Setup", span: true),       // 6
-            Object("Loose span", "World/Roads", span: true),             // 7
-        };
-        var spanned = Complexes.Of(spans);
-        Check(Members(spanned) == "GradeCrossingSetup:0,1,2,3,4,6", "the detection spans below the controller's root are members of the setup (got " + Members(spanned) + ")");
-        Check(spanned[0].Listed.SequenceEqual(new[] { 0, 2, 4 }), "the setup lists and frames its members other than its detection spans (got " + String.Join(",", spanned[0].Listed) + ")");
-        Check(groups[0].Listed.SequenceEqual(groups[0].Members), "a setup without detection spans lists and frames every member");
-        // A setup whose only other members are detection spans is still a group of its objects; its list holds the controller.
-        var bare = Complexes.Of(new[] { Object("Setup", "World", controller: true), Object("Island", "World/Setup", span: true) });
-        Check(Members(bare) == "GradeCrossingSetup:0,1" && bare[0].Listed.SequenceEqual(new[] { 0 }), "a setup of a controller and its spans lists the controller");
 
         // A whistle sign is its own object at any depth below the controller's root, and a track marker outside a
         // setup is no whistle sign of it.
@@ -382,7 +362,6 @@ static class ComplexTests {
     static void Picking() {
         PickTarget[] Objects(bool frame4 = false, double boardX = 600) => new[] { T(280, 300), T(290, 300), T(310, 300), T(320, 300), T(400, 300, true, frame4), T(boardX, 300) };
         PickGroup Setup(bool framed = false, params int[] own) => new PickGroup(T(300, 300, true, framed), new[] { 0, 1, 2, 3 }, own);
-        PickGroup Spanned(params int[] own) => new PickGroup(T(300, 300), new[] { 0, 1, 2, 3 }, own, new[] { 1, 3 });
         var away = new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 });
         var second = new PickGroup(T(304, 300), new[] { 4, 5 });
         foreach (var (x, y, objs, grps, expected, label) in new[] {
@@ -406,11 +385,6 @@ static class ComplexTests {
             (604.0, 300.0, Objects(), new[] { away }, "5", "board in view picked beside unseen group"),
             (322.0, 300.0, Objects(), new[] { new PickGroup(T(0, 0, false, false), new[] { 0, 1, 2, 3 }, new[] { 3 }) }, "3", "candidate of unseen group picked"),
             (2.0, 2.0, new[] { T(0, 0), T(50, 50), T(60, 60) }, new[] { new PickGroup(T(0, 0, false, false), new[] { 1, 2 }) }, "0", "marker on unseen group spot picked alone"),
-            (300.0, 300.0, Objects(), new[] { Spanned() }, "0,2 g0", "setup marker omits detection spans"),
-            (290.0, 300.0, Objects(), new[] { Spanned() }, "0,2 g0", "setup marker near span"),
-            (330.0, 300.0, Objects(), new[] { Spanned() }, "", "span of distant setup has no own marker"),
-            (300.0, 300.0, Objects(boardX: 306), new[] { Spanned() }, "0,2,5 g0", "spanned group with overlapping board"),
-            (322.0, 300.0, Objects(), new[] { Spanned(3) }, "3", "candidate detection span picked on own marker"),
             (402.0, 300.0, Objects(), null, "4", "null groups"),
             (402.0, 300.0, Objects(), new PickGroup[0], "4", "empty groups")
         }) {

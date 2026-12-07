@@ -150,15 +150,6 @@ namespace RailroaderScenePatcher.Core.Scene {
             var path = part.Identity.Path; var group = part.GroupPath;
             return group != null && path.StartsWith(group + "/", StringComparison.Ordinal) ? path.Substring(group.Length + 1).Replace("/", " / ") : part.DisplayName;
         }
-        internal const string HolderFamily = SceneFamilies.CrossingController;
-        internal static SceneObservation HolderOf(SceneInventory inventory, SceneObservation held) {
-            if (inventory == null || held?.HolderPath == null) return null;
-            var found = inventory.Entries.Where(entry => entry.HolderPath == null && entry.Family == HolderFamily && entry.Identity.Scene == held.Identity.Scene && entry.Identity.Path == held.HolderPath).Take(2).ToArray();
-            return found.Length == 1 ? found[0] : null;
-        }
-        internal static string HeldBy(SceneObservation entry) =>
-            entry?.HolderPath == null ? null : "Detection span of: " + entry.HolderPath.Substring(entry.HolderPath.LastIndexOf('/') + 1);
-
         internal static SceneObservation GroupOf(SceneInventory inventory, SceneObservation part) {
             var path = OutlinerGrouping.GroupPathOf(inventory?.Entries, part);
             if (inventory == null || path == null) return null;
