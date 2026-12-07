@@ -1028,9 +1028,11 @@ namespace RailroaderScenePatcher.UI.Window {
             }, false);
             var messageScroll = messageArea.GetComponent<ScrollRect>();
             ScenePatcherUi.ReserveScrollbarWidth(messageScroll);
-            if (host.CrossingConnections.ActiveCircuit != null) ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
+            ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
             var area = messageArea.GetComponent<LayoutElement>();
             area.preferredHeight = messageHeight; area.flexibleHeight = 0;
+            var fit = messageArea.gameObject.AddComponent<MessageAreaFit>();
+            fit.Set(messageScroll, area, messageHeight, messageHeight * ScenePatcherUi.MessageAreaMaximumScale);
             return area;
         }
 

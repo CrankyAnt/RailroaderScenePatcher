@@ -517,7 +517,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string GroupCaption(string caption, string unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
         internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
         // A track location's segment ID needs the most room and its end only one letter, so the row shares its width unequally.
-        internal static float FieldWeight(string label) => label == "Segment" ? 2f : label == "End" ? 0.5f : 1f;
+        // Distance gets more than the default share so a value such as 44.285 keeps its first digit at the narrowest width.
+        internal static float FieldWeight(string label) =>
+            label == "Segment" ? 2f : label == "End" ? 0.5f : label == "Distance" ? 1.5f : 1f;
         internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string unit) =>
             String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "") + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-"))) + (unit == null ? "" : " (" + unit + ")");
         internal static string EditReason(SceneObservation entry) {

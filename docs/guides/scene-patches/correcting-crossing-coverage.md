@@ -52,13 +52,13 @@ Pick the track explicitly to include it in detection.
 2. On the **Connections** tab, select the circuit row under **At this crossing**. If there's only one circuit, Scene Patcher selects it for you.
 
    The row identifies the circuit by the map's island span. Look for **Map spans**, **Selected tracks**, or **Detached**, followed by the span count and island span length, for example **Map spans · 3 spans, island 8.33 m**. Expand **Details** below that line to see each span's length and endpoints.
-3. Under **Change this crossing**, click **Edit circuit**. The editor opens with the current circuit route and island span. For a detached circuit, it shows the map's own spans. If the spans don't lie along one track, pick a start and an end to rebuild them. To change the spans, pick a new start or end, or move or resize the island span. Until you do, the circuit keeps its spans.
+3. Under **Change this crossing**, click **Edit circuit**. The editor opens with the current circuit route and island span. For a detached circuit, it shows the map's own spans. If the spans don't lie along one track, or lie along a route that turns back at a switch, the editor says so; pick a start and an end to rebuild them. To change the spans, pick a new start or end, or move or resize the island span. Until you do, the circuit keeps its spans.
 4. Under **Circuit route**, pick the two ends of the circuit's track. The editor tells you which step comes next.
 
    1. Click **Pick start**. Click the track at the far end of one approach, away from the crossing, and click **Confirm**. A white bar across the track marks the start.
    2. Click **Pick end**. Click the track past the crossing, at the far end of the other approach, and click **Confirm**. A pink bar across the track marks the end.
 
-   Scene Patcher finds the circuit route between the two ends with the game's route search, which is the search the game uses for a track span. A thin line marks the route, and the editor lists both ends and the track segments between them. Through a switch, the search goes from the track that leads into the switch onto a branch, or from a branch back onto that track.
+   Scene Patcher finds the circuit route between the two ends with the game's route search, which is the search the game uses for a track span. A thin line marks the route, and the editor lists both ends and the track segments between them. A circuit route passes a switch only from the track that leads into the switch onto a branch, or from a branch back onto that track.
 
    To change one end, click **Pick start** or **Pick end** again. The other end stays where it is. In the compact window, the same buttons are in the footer.
 
@@ -71,6 +71,7 @@ Pick the track explicitly to include it in detection.
    When a fault blocks **Apply**, follow the instruction in the preview.
 
    - If the game finds no route between the start and the end, click **Pick start** or **Pick end** and click the track again. Both ends must be on one line of track that a train can run along without reversing: not on the two branches of one switch, not on separate tracks, and not too far apart. For a second track, use **Add detection**.
+   - If the route between the start and the end turns back at a switch, no train can run it: it goes from one branch of the switch onto the other. The fault names the two segments where it turns back. Click **Pick start** or **Pick end**, then click the track that leads into that switch instead of one of its branches.
    - If the circuit route starts and ends at the same point, pick one of the ends again, farther from the crossing.
    - If the game takes a different track between the ends of a span, pick the start or the end again, on the track its route search takes or before the other track joins. The game searches for the shortest track between the ends of a span.
 

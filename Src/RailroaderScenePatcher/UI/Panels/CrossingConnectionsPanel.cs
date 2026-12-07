@@ -414,7 +414,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void ReadForm(CircuitCoverage value) {
-            ICircuitRoutes routes = null;
+            ICircuitTrack routes = null;
             try { routes = CrossingDetectionTrack.Routes(); } catch (Exception) { }
             draft.Open(value, routes);
             draftRoutes = null; draftRoutesStamp = null;
