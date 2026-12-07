@@ -25,15 +25,33 @@ namespace VisualPartsViewer {
             var segments = path.Split('/');
             if (segments.Any(string.IsNullOrWhiteSpace)) return Array.Empty<Transform>();
 
+            // The patcher's Identity line and scene patch targets start a path with the scene name;
+            // a path may also start at a root object of any loaded scene.
             var matches = new List<Transform>();
             for (var i = 0; i < SceneManager.sceneCount; i++) {
                 var scene = SceneManager.GetSceneAt(i);
                 if (!scene.isLoaded) continue;
-                foreach (var root in scene.GetRootGameObjects()) {
-                    if (root.name == segments[0]) matches.Add(root.transform);
-                }
+                if (scene.name == segments[0] && segments.Length > 1)
+                    matches.AddRange(Descend(scene, segments.Skip(1).ToArray()));
+                matches.AddRange(Descend(scene, segments));
             }
+            return matches.Distinct().ToArray();
+        }
 
+        // True when the path is only the name of a loaded scene, which names no object.
+        internal static bool NamesScene(string path) {
+            for (var i = 0; i < SceneManager.sceneCount; i++) {
+                var scene = SceneManager.GetSceneAt(i);
+                if (scene.isLoaded && scene.name == path) return true;
+            }
+            return false;
+        }
+
+        static IEnumerable<Transform> Descend(Scene scene, string[] segments) {
+            var matches = scene.GetRootGameObjects()
+                .Where(root => root.name == segments[0])
+                .Select(root => root.transform)
+                .ToList();
             foreach (var segment in segments.Skip(1)) {
                 var children = new List<Transform>();
                 foreach (var parent in matches) {
@@ -43,7 +61,7 @@ namespace VisualPartsViewer {
                 }
                 matches = children;
             }
-            return matches.ToArray();
+            return matches;
         }
 
         internal static IEnumerable<RendererGroup> Read(Transform target) {

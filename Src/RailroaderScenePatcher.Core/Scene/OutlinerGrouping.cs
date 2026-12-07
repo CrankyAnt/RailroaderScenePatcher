@@ -484,9 +484,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             var text = String.Join(" ", new[] { found?.Category, found?.Kind, crossing }.Concat(place?.Names ?? new string[0]).Where(s => !String.IsNullOrEmpty(s)));
             return searchTags[e] = text;
         }
+        // The row's shown name covers the numbers the outliner adds, such as a shared path's "(2)" and a copy's name.
         static bool MatchesGrouping(SceneObservation e, string search, Func<SceneObservation, double[]> trackPoint) =>
             !String.IsNullOrEmpty(search) && (GroupingSearchText(e, trackPoint).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
-                || modObjectNames.TryGetValue(e, out var name) && name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
+                || RowName(e).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
 
         internal static IReadOnlyList<SceneObservation> Rows(SceneInventory inventory, string search, OutlinerFilter filter, Func<SceneObservation, bool> changed, Func<SceneObservation, double[]> trackPoint) {
             if (inventory == null) return Array.Empty<SceneObservation>();

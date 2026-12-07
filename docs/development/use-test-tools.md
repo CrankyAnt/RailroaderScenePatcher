@@ -20,6 +20,6 @@ dotnet build Tools/<Tool> -c Release -p:GameManaged="<Railroader_Data/Managed>" 
 ## Inspect renderers with VisualPartsViewer
 
 1. In the Map Editor, press <kbd>Ctrl</kbd>+<kbd>F7</kbd> to open the window.
-1. Enter the full hierarchy path and click **Inspect**. For Ela, use `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge`, then `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge Scenery`.
+1. Enter the full hierarchy path and click **Inspect**. Start the path with the scene name, as Scene Patcher's **Identity** shows it, or with a root object of a loaded scene. For Ela, use `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge`, then `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge Scenery`.
 1. Click **Hide** or **Hide group** to see what disappears.
 1. Click **Restore all** when you're done. Closing the window, inspecting another path, or unloading the map also restores the hidden renderers.

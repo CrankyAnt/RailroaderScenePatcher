@@ -61,7 +61,9 @@ namespace VisualPartsViewer {
             ClearTarget();
             var matches = RendererInventory.Find(path.Trim());
             if (matches.Length != 1) {
-                status = matches.Length == 0 ? "No object matches this path." : $"This path matches {matches.Length} objects.";
+                status = matches.Length > 1 ? $"This path matches {matches.Length} objects."
+                    : RendererInventory.NamesScene(path.Trim()) ? "This is a scene name. Add the object's path after it, separated by a slash (/)."
+                    : "No object matches this path.";
                 return;
             }
 

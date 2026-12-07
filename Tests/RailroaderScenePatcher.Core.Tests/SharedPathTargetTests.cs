@@ -271,6 +271,16 @@ static class SharedPathTargetTests {
             Check(labels[wilmot] == "Loc: Wilmot", "an object with a path of its own keeps the game's name: " + labels[wilmot]);
             Check(InventoryPresentationState.Name(alarkaEnd) == "Speed - Alarka Branch (1)", "the window names the object with its number too");
             Check(alarkaEnd.Identity.Path == Shared && alarkaEnd.DisplayName == "Speed - Alarka Branch", "the object keeps the game's name and path");
+            // Search finds an object by the numbered name the outliner shows, as the modder reads and types it.
+            foreach (var (search, expected) in new[] {
+                ("Speed - Alarka Branch (1)", new[] { alarkaEnd }),
+                ("speed - alarka branch (2)", new[] { junction }),
+                ("Branch (2)", new[] { junction }),
+                ("Speed - Alarka", new[] { alarkaEnd, junction }),
+                ("Loc: Wilmot (1)", new SceneObservation[0]) }) {
+                var found = OutlinerGrouping.Rows(inventory, search, OutlinerFilter.All, null, null);
+                Check(found.Count == expected.Length && expected.All(found.Contains), "search '" + search + "' finds " + expected.Length + " objects, not " + found.Count);
+            }
         } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
     }
 }
