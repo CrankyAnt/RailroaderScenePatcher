@@ -60,7 +60,7 @@ Click **Fit** to widen the outliner for most names, up to 40 percent of the wind
 
 The **Placement** tab opens in **Follow** if the object follows a track, or **Numeric** otherwise. Click **Inspector** or **Guided** to switch between inspection and guided tasks. See [complete a guided task](completing-guided-tasks.md).
 
-Hold the pointer over the object heading to see its full path. The state line shows `* CHANGED` for a changed object and `× REFUSED` or `× NOT APPLIED` for a modification that does not apply. It also shows the problem count, family, and **Inactive** when applicable. It calls a part **Part**, as world selection does.
+Hold the pointer over the object name to see its full path. Below the name, the heading shows the object's kind in small grey text. It calls a part **Part**, as world selection does. The next line shows the object's state, with the **Inspector** and **Guided** switch at its right: `+ ADDED` for an object this mod adds, `* CHANGED` for a changed object, and `× REFUSED` or `× NOT APPLIED` for a modification that does not apply. It also shows the problem count in red and **Inactive** when applicable. If the window is too narrow for the whole state, the problem count shows only its number. Hold the pointer over the state to see it in full.
 
 The **Object** tab starts with **Origin**. For an object in the outliner, **Category** shows where the tree lists it, including its kind when the tree uses kind folders. For example, a speed sign can show `Signs / Speed signs`. In the compact window, **Origin** and **Category** share a line.
 

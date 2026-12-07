@@ -43,15 +43,19 @@ namespace RailroaderScenePatcher.UI.Window {
             var standsAlone = ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, selected);
             var family = CommandBand.ShownFamily(selected, standsAlone);
             var badges = inspector.ModChanges.Badges(selected);
-            var count = ProblemCount(selected.Problems.Count);
+            var problemCount = selected.Problems.Count;
+            var count = ProblemCount(problemCount);
             var inactive = selected.Active ? null : "Inactive";
             var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
-            var problems = count == null ? null : $"<color={ScenePatcherUi.Red}>{count}</color>";
-            var fixedParts = CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, problems);
             var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
+            string FixedWith(string problems) {
+                var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
+                return String.Join("   ", CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+            }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
-                Fixed = String.Join("   ", fixedParts),
+                Fixed = FixedWith(count),
+                ShortFixed = FixedWith(count == null ? null : $"{problemCount}"),
                 Rest = String.Join("   ", restParts),
                 Plain = PlainState(selected, family, badges, count),
             };
@@ -65,14 +69,15 @@ namespace RailroaderScenePatcher.UI.Window {
             }, height, spacing: 12f);
         }
 
+        // The same three lines as an inspected object, so the switch stays in place when an object gets selected.
         RectTransform DrawEmpty(UIPanelBuilder builder) {
-            var headingRow = ui.HRow(builder, row => {
-                host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0);
-                DrawModeSwitch(row);
-            }, spacing: 0f);
+            var crossingLabel = host.Duplicate.CrossingNodeLabel();
+            var headingRow = host.Duplicate.EmptyHeading(builder).Height(ScenePatcherUi.RowHeight);
             host.FilePanel.LockControls(headingRow);
-            var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
-            if (instruction != null) ui.Heading(builder, instruction, null, null, wrap: true);
+            var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
+            var markup = $"<style=Footnote>{ScenePatcherUi.Literal(subtitle)}</style>";
+            ui.Line(builder, markup, DuplicateState.EmptyHeading(crossingLabel), subtitle);
+            DrawSwitchRow(builder, row => ui.Line(row, "", null, null, ScenePatcherUi.RowHeight));
             var crossingSelected = host.Outliner.CrossingNode?.Identity != null;
             if (crossingSelected && !host.FilePanel.Locked && !host.Guided.Enabled) host.Duplicate.DrawCrossingNode(builder);
             return headingRow;
@@ -85,16 +90,26 @@ namespace RailroaderScenePatcher.UI.Window {
             return headingRow;
         }
 
-        // The kind is a small subtitle under the name, beside the switch; the state row below has the full width,
-        // so the badges and the problem count fit even at the narrowest window.
+        // The kind is a small subtitle under the name; the badges share the row below with the switch, close to the tabs.
+        // When the badges do not fit beside the switch, the problem count shows as a number only, so nothing wraps or shortens.
         void DrawStateRows(UIPanelBuilder builder) {
             var state = State();
-            var kindRow = ui.HRow(builder, row => {
-                ui.Line(row, state.Kind, "State", state.Plain, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
+            ui.Line(builder, state.Kind, "State", state.Plain);
+            var full = state.Badges(shortProblems: false);
+            DrawSwitchRow(builder, row => {
+                var badges = ui.Line(row, full, "State", state.Plain, ScenePatcherUi.RowHeight);
+                ProblemBadgeFit.Attach(badges, full, state.Badges(shortProblems: true));
+                return badges;
+            });
+        }
+
+        // The third heading line: what the caller draws on the left, and the switch at the right, close to the tabs.
+        void DrawSwitchRow(UIPanelBuilder builder, Func<UIPanelBuilder, RectTransform> drawLeft) {
+            var switchRow = ui.HRow(builder, row => {
+                drawLeft(row).EqualFlexibleWidth(0);
                 DrawModeSwitch(row);
-            }, spacing: 0f);
-            host.FilePanel.LockControls(kindRow);
-            StateRow(builder, state, kind: false, ScenePatcherUi.LineHeight);
+            }, spacing: 12f);
+            host.FilePanel.LockControls(switchRow);
         }
 
         void DrawModeSwitch(UIPanelBuilder row) {
