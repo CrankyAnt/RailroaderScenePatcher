@@ -30,6 +30,8 @@ namespace RailroaderScenePatcher.World {
             internal Rect Marker;
             // Group markings render a group symbol instead of a '+'.
             internal bool Group;
+            // The helper marker icon of an invisible object, painted under its square marker.
+            internal HelperIcon? Icon;
             internal readonly List<Rect> Objects = new List<Rect>();
             internal IReadOnlyList<MarkingPoint> Outline;
             internal bool InFrame(Vector2 pointer) => Outline != null && ObjectMarkingGeometry.Contains(Outline, pointer.x, pointer.y);
@@ -162,7 +164,7 @@ namespace RailroaderScenePatcher.World {
             } catch { return null; }
         }
         const string TerrainColliderType = "UnityEngine.TerrainCollider";
-        sealed class Framed { internal Collider[] All; internal IReadOnlyList<int> Framing; internal int Until; }
+        sealed class Framed { internal Collider[] All; internal IReadOnlyList<int> Framing; internal bool Light; internal int Until; }
         readonly Dictionary<GameObject, Framed> colliders = new Dictionary<GameObject, Framed>();
         IReadOnlyList<ObjectMarkingBox> Colliders(GameObject go) {
             if (!colliders.TryGetValue(go, out var kept) || Time.frameCount >= kept.Until) {
@@ -172,9 +174,14 @@ namespace RailroaderScenePatcher.World {
                     try { return new HelperCollider(collider.enabled, collider.isTrigger, collider.GetType().FullName == TerrainColliderType, AncestorChain(collider.transform)); }
                     catch { return new HelperCollider(false, false, false, null); }
                 }).ToArray();
-                colliders[go] = kept = new Framed { All = all, Framing = HelperMarkers.Framing(facts), Until = CacheUntil(go) };
+                colliders[go] = kept = new Framed { All = all, Framing = HelperMarkers.Framing(facts), Light = go.GetComponentInChildren<Light>(true) != null, Until = CacheUntil(go) };
             }
             return HelperMarkers.ColliderBoxes(kept.Framing, i => kept.All[i] == null ? null : GroupWorld.Corners(kept.All[i]).Select(Point).ToArray());
+        }
+        // Reads the colliders and lights that Colliders(go) cached.
+        HelperIcon IconOf(SpatialCandidate candidate, GameObject go) {
+            var kept = colliders[go];
+            return HelperIcons.For(candidate.Observation.Family, kept.Light, kept.Framing.Count != 0);
         }
         // Prefer live transform position so gizmo previews and Undo update without waiting for re-observation.
         static Vector3 Live(SpatialCandidate candidate, Vector3 origin) =>
@@ -839,6 +846,7 @@ namespace RailroaderScenePatcher.World {
             }
             DrawTracks(shapes, canvas.Layer(OverlayLayerId.Ribbons), routes, origin);
             DrawOutlines(shapes, canvas.Layer(OverlayLayerId.Frames));
+            DrawIcons(shapes, canvas);
             var markers = canvas.Layer(OverlayLayerId.Markers);
             markers.Show();
             markers.Shapes.Clear();
@@ -856,10 +864,27 @@ namespace RailroaderScenePatcher.World {
             } finally { observing = false; }
         }
 
-        OverlayCanvas surface, labelViewsOn;
+        OverlayCanvas surface, labelViewsOn, iconsOn;
+        OverlayIcons icons;
+        // Icons sit on their own layer under every square marker, so no icon covers another object's marker.
+        void DrawIcons(List<Shape> shapes, OverlayCanvas canvas) {
+            var shown = false;
+            foreach (var shape in shapes) {
+                if (!shape.Icon.HasValue || shape.Marker.width == 0) continue;
+                if (!shown) {
+                    shown = true;
+                    var layer = canvas.Layer(OverlayLayerId.HelperIcons);
+                    if (!ReferenceEquals(iconsOn, canvas)) { iconsOn = canvas; icons = new OverlayIcons(canvas, layer.Root); }
+                    layer.Show();
+                    icons.Clear();
+                }
+                icons.Add(shape.Icon.Value, shape.Marker.center);
+            }
+            if (shown) icons.Apply();
+        }
         OverlayPool<OverlayLabel> labelViews;
         internal static void Hide(OverlayCanvas canvas) {
-            foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.Markers, OverlayLayerId.Labels, OverlayLayerId.ChoiceList }) canvas.Layer(id).Hide();
+            foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.HelperIcons, OverlayLayerId.Markers, OverlayLayerId.Labels, OverlayLayerId.ChoiceList }) canvas.Layer(id).Hide();
         }
 
         static void AddGoldMark(List<Shape> shapes, Shape mark, string text) {
@@ -1006,7 +1031,11 @@ namespace RailroaderScenePatcher.World {
                     if (!InFront(camera, anchor)) return null;
                     if (FinalizeMarker(shape, anchor) == null) return null;
                     var farKey = KeyOf(candidate, go);
-                    if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position)) return shape;
+                    if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position)) {
+                        // Unmeasured far objects show an icon only where their family is always invisible.
+                        shape.Icon = HelperIcons.ForFamily(candidate.Observation.Family);
+                        return shape;
+                    }
                 }
                 var decisions = observing ? new List<string>() : null;
                 var skipped = observing ? new List<string>() : null;
@@ -1038,6 +1067,7 @@ namespace RailroaderScenePatcher.World {
                     } else {
                         var pivot = go.transform.position;
                         var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
+                        shape.Icon = IconOf(candidate, go);
                         anchor = ScreenPoint(camera, pivot, Vector3.zero);
                         if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
                     }

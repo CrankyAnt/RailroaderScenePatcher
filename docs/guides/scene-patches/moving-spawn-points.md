@@ -26,7 +26,7 @@ A new game reads its start spawn point while the map loads. The patcher applies 
 ## Move a spawn point
 
 1. Open **Scene Patcher**, click **Refresh** in the command band, open the **Spawn point** category, and select the spawn point's row in the outliner. The **Identity** section of the **Object** tab shows the structure `spawn-point-v1`. If **Supported edits** lists the spawn point's edits under **Unavailable:**, the reason on that line follows.
-2. Click **Focus** in the command band. A spawn point has no model, so it shows a [helper marker](select-world-targets.md#helper-markers-for-invisible-objects): a `+` on its pivot.
+2. Click **Focus** in the command band. A spawn point has no model, so it shows a [helper marker](select-world-targets.md#helper-markers-for-invisible-objects): a square marker with a `+` on its pivot, inside the spawn point icon, a standing figure.
 3. On the **Placement** tab, enter the position in map coordinates and the rotation in degrees in **Numeric** mode and click **Apply**, or drag the [transform gizmo](using-transform-gizmos.md).
 
 The spawn point moves at once, and its helper marker moves with it. Save, Undo, Redo, and **Remove modification** in the footer work as for other objects. Removal returns the spawn point to the placement the loaded map gives it.

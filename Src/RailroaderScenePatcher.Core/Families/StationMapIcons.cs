@@ -21,7 +21,12 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!(place.W > 0) || !PlacementMath.IsFinite(place.X) || !PlacementMath.IsFinite(place.Y) || !(aspect > 0) || !PlacementMath.IsFinite(aspect)) return null;
             double x = view.X + (place.X / place.W + 1) * view.Width / 2, y = view.Y + (1 - place.Y / place.W) * view.Height / 2;
             if (!PlacementMath.IsFinite(x) || !PlacementMath.IsFinite(y)) return null;
-            double halfHeight = WorldIconHeight / 2, halfWidth = halfHeight * aspect;
+            return Centered(x, y, WorldIconHeight, aspect);
+        }
+
+        // A world icon's screen rectangle: centred on its object's screen point at a fixed height, as wide as its picture's aspect.
+        public static ScreenRect Centered(double x, double y, double height, double aspect) {
+            double halfHeight = height / 2, halfWidth = halfHeight * aspect;
             return ScreenRect.FromEdges((float)(x - halfWidth), (float)(y - halfHeight), (float)(x + halfWidth), (float)(y + halfHeight));
         }
     }

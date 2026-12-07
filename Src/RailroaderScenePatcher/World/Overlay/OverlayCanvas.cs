@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.World.Overlay {
     // Paint order of the world overlay, bottom first. It is the order the IMGUI overlay painted in.
-    internal enum OverlayLayerId { PlacingMark, MapIcon, Ribbons, Frames, Markers, Labels, ChoiceList }
+    internal enum OverlayLayerId { PlacingMark, MapIcon, Ribbons, Frames, HelperIcons, Markers, Labels, ChoiceList }
 
     // The screen canvas of the world overlay: above the world view, below every native canvas.
     // One canvas unit is one screen pixel, and nothing on the canvas takes pointer input.

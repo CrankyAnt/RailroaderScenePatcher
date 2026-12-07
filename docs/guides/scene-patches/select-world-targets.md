@@ -64,14 +64,19 @@ The box stops where the object, including its wider parts, meets the terrain or 
 
 ### Helper markers for invisible objects
 
-An invisible object has no visible model and no object frame of its own. Instead, it shows a helper marker. This is its square marker, with the `+` on the object's pivot, at the position shown on the **Placement** tab. Invisible objects include:
+An invisible object has no visible model and no object frame of its own. Instead, it shows a helper marker: its square marker, with the `+` on the object's pivot, at the position shown on the **Placement** tab, and around it an icon that tells what the object is. Invisible objects include:
 
-- A light-only object, such as the `Spotlight Outdoor` groups at Whittier under the **Lights** category.
-- A spawn point, such as `World/POIs/Alarka` in the **Spawn point** family.
+- A spawn point, such as `World/POIs/Alarka` in the **Spawn point** family. Its icon is a standing figure, with the square marker as its body.
+- A crossing bell, in the **Crossing bell** family. Its icon is a bell around the square marker.
+- A light-only object, such as the `Spotlight Outdoor` groups at Whittier under the **Lights** category. Its icon is a ring of light rays around the square marker.
 - An object with only colliders, such as a click spot. Its helper marker also shows a frame for its colliders' bounds. This frame is never cut off at the ground. The `+` stays on the pivot, which can be at the edge of the frame rather than its middle.
 - An object whose renderers are all switched off or show only effects or shadows.
 
-A crossing's detection spans are invisible too, but they have no square marker or helper marker, and no click in the world selects them or lists them. They have no outliner row either. To see or change them, select the crossing controller and open its **Connections** tab, as described in [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
+Every invisible object that isn't a spawn point, a crossing bell, or a light-only object, such as an object with only colliders, shows the generic icon: four corner brackets around the square marker.
+
+The icons are simple white line drawings in the style of the game's station map icon. Like the station map icon, each icon keeps the same size on screen at every distance and is centered on the object's position, with the square marker in its open middle. An icon shows where the object is, not its rotation or its exact shape. A spawn point or crossing bell more than 500 meters away shows its icon at once; another invisible object shows its icon there after the patcher has measured it at least once.
+
+A crossing's detection spans are invisible too, but they have no square marker, helper marker, or icon, and no click in the world selects them or lists them. They have no outliner row either. To see or change them, select the crossing controller and open its **Connections** tab, as described in [correct the detection coverage of an existing crossing](correcting-crossing-coverage.md).
 
 A static-batched building part that has not appeared since the map loaded is not invisible. Until it appears, it has a small object frame around its `+`.
 
@@ -79,9 +84,9 @@ The collider frame follows the rules of an object frame: it includes the collide
 
 Without colliders, a helper marker has a small object frame around its `+` within 500 meters of the camera. Beyond 500 meters, only the `+` shows, except on the inspected object, which keeps its frame at every distance.
 
-A helper marker appears wherever the object's marking would appear. It uses the same colors: blue for the candidate, gold for the inspected object, and green for a confirmed target. During **Select in world**, click its `+` or inside its frame to select the invisible object. **Focus** moves the camera to the object's pivot. The gizmo also stands on the pivot. The helper marker follows the object during and after a drag and after native **Undo** and **Redo**.
+A helper marker appears wherever the object's marking would appear. It uses the same colors: blue for the candidate, gold for the inspected object, and green for a confirmed target. The icon stays white. During **Select in world**, click its `+` or inside its frame to select the invisible object; a click on the icon around it selects nothing. **Focus** moves the camera to the object's pivot. The gizmo also stands on the pivot. The helper marker follows the object during and after a drag and after native **Undo** and **Redo**.
 
-The patcher draws the helper marker on screen only during scene patch editing. It isn't part of the scene and is never saved in the scene patch file.
+The patcher draws the helper marker and its icon on screen only during scene patch editing. It isn't part of the scene and is never saved in the scene patch file.
 
 ## Select objects in a group
 
