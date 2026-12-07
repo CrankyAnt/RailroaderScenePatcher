@@ -157,7 +157,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         bool SameObject(JObject a, JObject b) {
             if (a == null || b == null) return false;
             if (PreservingJson.SameContent(a, b)) return true;
-            try { return ReferenceEquals(session.Engine.ResolveUnique(PatchEngine.ParseTarget(a)), session.Engine.ResolveUnique(PatchEngine.ParseTarget(b))); }
+            try { return ReferenceEquals(session.Engine.ResolveUnique(TargetIdentity.Parse(a)), session.Engine.ResolveUnique(TargetIdentity.Parse(b))); }
             catch (InvalidOperationException) { return false; }
         }
 
@@ -274,17 +274,17 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         var item = pair.Item1;
                         if (item == null) continue;
                         var executable = true;
-                        try { PatchEngine.Parse(item, session.ScenePatchFileKey, key); } catch (InvalidOperationException) { executable = false; }
+                        try { ModificationParser.Parse(item, session.ScenePatchFileKey, key); } catch (InvalidOperationException) { executable = false; }
                         if (pair.Item2 && !executable) unapplied.Add(key);
                         TargetIdentity identity; object resolved;
-                        try { identity = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(identity); }
+                        try { identity = TargetIdentity.Parse(item["target"] as JObject); resolved = engine.ResolveUnique(identity); }
                         catch (InvalidOperationException e) {
                             if (pair.Item2 && executable && changed.Contains(key)) notApplied.Add(key + ": " + ScenePatchFile.Sentence(PatcherLog.Reason(e)));
                             if (pair.Item2) unapplied.Add(key);
                             continue;
                         }
                         if (targets.Any(t => ReferenceEquals(t.Item2, resolved))) continue;
-                        if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for the object of modification " + key + " could not be verified. Click Recheck or reload the Map Editor before importing.");
+                        if (engine.Guards.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for the object of modification " + key + " could not be verified. Click Recheck or reload the Map Editor before importing.");
                         scene.Preflight(resolved);
                         targets.Add(Tuple.Create(identity, resolved));
                     }
@@ -302,9 +302,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         var item = Entry(modifications, key);
                         if (item == null) continue;
                         ObjectState state;
-                        try { state = PatchEngine.Parse(item, session.ScenePatchFileKey, key).State; } catch (InvalidOperationException) { continue; }
+                        try { state = ModificationParser.Parse(item, session.ScenePatchFileKey, key).State; } catch (InvalidOperationException) { continue; }
                         object owner;
-                        try { owner = engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject)); } catch (InvalidOperationException) { continue; }
+                        try { owner = engine.ResolveUnique(TargetIdentity.Parse(item["target"] as JObject)); } catch (InvalidOperationException) { continue; }
                         try { engine.CheckRelationships(owner, state); }
                         catch (InvalidOperationException e) { throw new InvalidOperationException("Modification " + key + " cannot be applied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e))); }
                     }

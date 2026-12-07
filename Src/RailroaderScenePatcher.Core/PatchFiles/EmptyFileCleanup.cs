@@ -144,10 +144,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     var value = (JObject)session.Document.Modifications[key];
                     var notApplied = session.NotAppliedOf(key);
                     TargetIdentity target = null;
-                    try { target = PatchEngine.ParseTarget(value["target"] as JObject); }
+                    try { target = TargetIdentity.Parse(value["target"] as JObject); }
                     catch (InvalidOperationException) when (notApplied != null) { }
                     var resolved = target == null ? null : session.Resolve(target);
-                    if (target != null && (session.CleanupUnverified(target) || resolved != null && session.Engine.IsUnsafe(resolved)))
+                    if (target != null && (session.CleanupUnverified(target) || resolved != null && session.Engine.Guards.IsUnsafe(resolved)))
                         throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
                     if (notApplied != null) {
                         ReplayUnappliedRemoval(key, null, notApplied.Reason, session.VersionRecovery.VersionGeneration, session.Imports.KeyGeneration(key));

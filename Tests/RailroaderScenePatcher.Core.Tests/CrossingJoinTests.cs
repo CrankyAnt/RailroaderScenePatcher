@@ -135,7 +135,7 @@ static class CrossingJoinTests {
             && noTrack.OwnedSpans.Count == 3 && noTrack.Crossing.Circuits.Count == 2, "Missing track refuses only addition on that peer");
         var twin = new World(); twin.Local.Enter("map", new object()); twin.Coverage.Objects[CrossingPath].Add(new FakeCrossing());
         result = twin.Local.Engine.Apply(File, Pack);
-        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Error.Contains(PatchEngine.TargetAmbiguous)) && twin.Coverage.Mutations == 0 && host.Counters == hostState && host.Problem == null, "Ambiguous crossing changes nothing and keeps host intact");
+        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Error.Contains(TargetResolution.TargetAmbiguous)) && twin.Coverage.Mutations == 0 && host.Counters == hostState && host.Problem == null, "Ambiguous crossing changes nothing and keeps host intact");
     }
 
     static void AnEarlyCheckKeepsCoverageOfACrossingWhoseSceneIsNotLoaded() {

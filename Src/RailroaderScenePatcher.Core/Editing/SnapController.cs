@@ -55,14 +55,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (confirmedCandidate == null || !confirmedCandidate.Matches(geometry.Candidate))
                 throw new InvalidOperationException("Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
             var resolved = scene.Matching(target);
-            var unresolved = PatchEngine.InspectedUnresolved(target, resolved);
+            var unresolved = TargetResolution.InspectedUnresolved(target, resolved);
             if (unresolved != null) throw new InvalidOperationException(unresolved);
             inspected.Validate(scene, target, resolved[0]);
             // Snap computes in map coordinates; SceneTargetHandler converts from recorded coordinates.
             var prior = scene.InMap(resolved[0], scene.Read(resolved[0]).Placement);
-            PatchEngine.CheckPlacement(prior.Position, prior.Rotation);
+            Placement.Checked(prior.Position, prior.Rotation);
             var position = TrackSnapGeometry.Position(geometry, prior.Position);
-            PatchEngine.CheckPlacement(position, prior.Rotation);
+            Placement.Checked(position, prior.Rotation);
             CheckMaps(maps);
             return new SnapRequest { Owner = this, Target = target, Inspected = inspected, Geometry = geometry, Maps = maps,
                 Desired = new Placement(position, (double[])prior.Rotation.Clone()) };

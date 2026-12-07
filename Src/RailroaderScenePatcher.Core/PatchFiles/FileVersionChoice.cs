@@ -220,31 +220,31 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (!snapshots.Any(pair => ReferenceEquals(pair.Item1, resolved))) snapshots.Add(Tuple.Create(resolved, scene.Capture(resolved)));
                 }
                 foreach (var item in session.Document.Items) {
-                    try { PatchEngine.Parse(item, session.ScenePatchFileKey, ScenePatchFile.Key(item)); } catch (InvalidOperationException) { continue; }
+                    try { ModificationParser.Parse(item, session.ScenePatchFileKey, ScenePatchFile.Key(item)); } catch (InvalidOperationException) { continue; }
                     TargetIdentity target; object resolved;
-                    try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
+                    try { target = TargetIdentity.Parse(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                     catch (InvalidOperationException) { continue; }
-                    if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                    if (engine.Guards.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                     // Unapplied modifications changed nothing, so skip snapshot/restore to keep them isolated.
                     if (session.NotAppliedOf(ScenePatchFile.Key(item)) != null) continue;
                     Capture(target, resolved);
                 }
                 foreach (var item in loaded.Items) {
                     try {
-                        var target = PatchEngine.ParseTarget(item["target"] as JObject);
+                        var target = TargetIdentity.Parse(item["target"] as JObject);
                         var resolved = engine.ResolveUnique(target);
-                        if (engine.IsUnsafe(resolved)) continue;
+                        if (engine.Guards.IsUnsafe(resolved)) continue;
                         Capture(target, resolved);
                     } catch (Exception) { }
                 }
                 foreach (var property in session.Document.Modifications.Properties().ToArray()) {
                     var item = property.Value as JObject;
                     if (item == null) continue;
-                    try { PatchEngine.Parse(item, session.ScenePatchFileKey, property.Name); } catch (InvalidOperationException) { continue; }
+                    try { ModificationParser.Parse(item, session.ScenePatchFileKey, property.Name); } catch (InvalidOperationException) { continue; }
                     TargetIdentity target; object resolved;
-                    try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
+                    try { target = TargetIdentity.Parse(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                     catch (InvalidOperationException) { continue; }
-                    if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                    if (engine.Guards.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                     if (session.NotAppliedOf(property.Name) != null) continue;
                     scene.Preflight(resolved);
                     mutationStarted = true;
@@ -266,7 +266,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 foreach (var snapshot in mutationStarted ? snapshots : Enumerable.Empty<Tuple<object, object>>()) {
                     var restored = false;
                     try { restored = session.Scene.Restore(snapshot.Item1, snapshot.Item2); } catch { }
-                    if (!restored) { session.Engine.SetUnsafe(snapshot.Item1, true); unverified = true; }
+                    if (!restored) { session.Engine.Guards.SetUnsafe(snapshot.Item1, true); unverified = true; }
                 }
                 outcome.Error = PatcherLog.Reason(e) + (unverified ? ". The patcher couldn't verify cleanup. The affected objects stay locked for editing" : "");
             }

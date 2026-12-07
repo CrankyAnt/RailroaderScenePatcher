@@ -574,7 +574,7 @@ namespace RailroaderScenePatcher.UI.Window {
             sharedOf = selected; sharedFrame = Time.frameCount;
             try {
                 var count = host.Capabilities?.Matching(selected.Identity).Count ?? 1;
-                shared = count > 1 ? new Refusal(RefusalCode.SharedPath, PatchEngine.InspectedShared(selected.Identity, count).TrimEnd('.')) : null;
+                shared = count > 1 ? new Refusal(RefusalCode.SharedPath, TargetResolution.InspectedShared(selected.Identity, count).TrimEnd('.')) : null;
             } catch { shared = null; }
             return shared;
         }

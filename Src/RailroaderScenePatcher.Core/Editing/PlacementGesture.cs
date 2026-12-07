@@ -39,14 +39,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (scene.Capability == Capability.Incompatible) throw new InvalidOperationException("Placement isn't supported on this game build");
             if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
             target = engine.ResolveUnique(identity); maps = scene.MapIds.ToArray();
-            if (engine.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
+            if (engine.Guards.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
             engine.GuardMutation(identity, target, maps, inspected);
             var own = ScenePatchFile.Load(session.ScenePatchFileText).Items.Where(item => {
-                try { return ReferenceEquals(engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject)), target); }
+                try { return ReferenceEquals(engine.ResolveUnique(TargetIdentity.Parse(item["target"] as JObject)), target); }
                 catch (InvalidOperationException) { return false; }
             }).ToArray();
             if (own.Length > 1) throw new InvalidOperationException(PatchEditingSession.SeveralModifications);
-            foreach (var item in own) PatchEngine.Parse(item);
+            foreach (var item in own) ModificationParser.Parse(item);
             before = scene.Read(target);
             beforeInMap = scene.InMap(target, before.Placement);
             // Pre-check relationships (e.g. static-batched lakes) before any preview mutates the target.
@@ -59,7 +59,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var result = new Outcome { ResolvedTarget = target };
             try {
                 if (!active) throw new InvalidOperationException("The gizmo gesture has ended");
-                var checkedPlacement = Copy(PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation));
+                var checkedPlacement = Copy(Placement.Checked(placement?.Position, placement?.Rotation));
                 engine.GuardMutation(identity, target, maps, expected);
                 var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
                 engine.CheckRelationships(target, previewState);
@@ -88,10 +88,10 @@ namespace RailroaderScenePatcher.Core.Editing {
                 engine.GuardMutation(identity, target, maps, expected);
                 var restored = mutated;
                 Restore(); active = false;
-                if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) { engine.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
+                if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) { engine.Guards.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
                 // Re-observe after Restore because native transform read-back can differ by 1 ULP from initial inspection.
                 var result = session.Edit(identity, desired, null, restored ? Observed() : original);
-                if (!result.Applied) engine.AwaitOutput(target);
+                if (!result.Applied) engine.Guards.AwaitOutput(target);
                 return result;
             } catch (Exception e) {
                 var restored = Cancel();
@@ -101,9 +101,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome Cancel() {
             if (!active) return new Outcome { Applied = true, ResolvedTarget = target };
             active = false;
-            try { Restore(); engine.AwaitOutput(target); return new Outcome { Applied = true, ResolvedTarget = target }; }
+            try { Restore(); engine.Guards.AwaitOutput(target); return new Outcome { Applied = true, ResolvedTarget = target }; }
             catch (Exception e) {
-                engine.SetUnsafe(target, true);
+                engine.Guards.SetUnsafe(target, true);
                 CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: " + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
                 return new Outcome { Error = CleanupFailure, ResolvedTarget = target };
             }

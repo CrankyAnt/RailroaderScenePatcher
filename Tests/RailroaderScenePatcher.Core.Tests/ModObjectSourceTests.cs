@@ -148,7 +148,7 @@ static class ModObjectSourceTests {
     static void TargetsHaveNoFallback() {
         var world = new World((Dillsboro, 1000, Build));
         var outcome = world.Engine.Apply(Doc(Edit("station", Station)), "author/pack").Outcomes["station"];
-        Assert(!outcome.Applied && outcome.Error != null && outcome.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && world.At[Dillsboro].Active, "Target has no fallback");
+        Assert(!outcome.Applied && outcome.Error != null && outcome.Error.StartsWith(TargetResolution.TargetMissing, StringComparison.Ordinal) && world.At[Dillsboro].Active, "Target has no fallback");
     }
 
     static JObject Modifications(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];

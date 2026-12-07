@@ -23,7 +23,7 @@ static class FailureRecoveryTests {
         GuidanceNamesCorrectionAndOperationGuide(); PanelResultsDistinguishOutcomesAndKeepTheGuide();
         GameCallFailuresGiveTheGameReason(); PendingRestoredOutputIsNoIncompleteCleanup();
         RetryAfterIncompleteCleanupIsBlockedNotStale(); FailureColourFollowsTheFailureKind();
-        PlayerMessagesDoNotSendPlayersToTheJson();
+        PlayerMessagesDoNotSendPlayersToTheJson(); SkippedFailureLeavesTheOutputGuardAlone();
         Console.WriteLine("PASS: failure classification, remaining state, guarded retry, recheck reconciliation and recovery guidance");
     }
     static (Scene scene, Box p, Box q, Box r) World() {
@@ -48,7 +48,11 @@ static class FailureRecoveryTests {
     }
     sealed class OutputScene : Scene {
         public bool Pending;
-        public override DependentOutput Output(object target) => Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
+        public int OutputCalls;
+        public override DependentOutput Output(object target) {
+            OutputCalls++;
+            return Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
+        }
         public override void RetryOutput(object target) { }
     }
 
@@ -187,6 +191,17 @@ static class FailureRecoveryTests {
         Assert(engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"].Failure == FailureKind.AwaitingOutput
             && engine.Apply(Doc(Item("other", "p", 91)), "other").Outcomes["other"].Failure == FailureKind.AwaitingOutput, "World-load failure with pending output waits");
     }
+    // A pass that doesn't retry failures skips a failed modification without asking whether its object's output settled.
+    static void SkippedFailureLeavesTheOutputGuardAlone() {
+        var scene = new OutputScene { Origin = 0, FailNextApplies = 1, Pending = true };
+        scene.Objects["p"] = new List<object> { NewBox(4) };
+        var engine = new PatchEngine(scene);
+        var file = Doc(Item("move", "p", 90));
+        Assert(engine.Apply(file, "pack").Outcomes["move"].Failure == FailureKind.AwaitingOutput, "Restored change waits for output");
+        var asked = scene.OutputCalls;
+        var skipped = engine.Apply(file, "pack").Outcomes["move"];
+        Assert(skipped.Failure == FailureKind.AlreadyFailed && scene.OutputCalls == asked, "Skipped failure leaves the output guard alone");
+    }
     static void RetryAfterIncompleteCleanupIsBlockedNotStale() {
         var w = new EditWorld(); var entry = w.Inventory.Entries.Single(e => e.Identity.Path == "p"); var feedback = new EditFeedback();
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
@@ -215,6 +230,6 @@ static class FailureRecoveryTests {
         var info = "{\"id\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}";
         runtime.ApplyLoaded(new[] { LoadedMod.Read("author/pack", info, Doc(Item("move", "p", 90) + "," + Item("missing", "absent"))) }, null);
         Assert(rows.Failures.Count == 2 && rows.Failures.All(r => !r.Message.Contains("Recheck"))
-            && rows.Failures.Single(f => f.Operation == "missing").Message.Contains(PatchEngine.TargetMissingAction), "Player rows omit Recheck and include TargetMissingAction");
+            && rows.Failures.Single(f => f.Operation == "missing").Message.Contains(TargetResolution.TargetMissingAction), "Player rows omit Recheck and include TargetMissingAction");
     }
 }

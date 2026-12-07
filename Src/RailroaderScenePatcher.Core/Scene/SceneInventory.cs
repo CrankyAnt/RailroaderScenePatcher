@@ -463,7 +463,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (!scenePatchFile.CanWrite) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { scenePatchFile.Error }) };
             if (!maps.Contains((string)scenePatchFile.Root["sourceMap"]["mapId"], StringComparer.Ordinal))
                 return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { "This file is for a different map. The patcher skipped its targets" }) };
-            var entries = PatchEngine.Entries(scenePatchFile.Modifications);
+            var entries = ModificationParser.Entries(scenePatchFile.Modifications);
             var results = new List<DefinitionInspection>();
             foreach (var entry in entries) {
                 var problems = new List<string>(); var matches = 0; var id = entry.Key; var item = entry.Value;
@@ -485,7 +485,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return results.AsReadOnly();
         }
         int CrossingObjects(JObject target) {
-            try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene.HolderOf); } catch (InvalidOperationException) { return 0; }
+            try { return CrossingObjectScene.Observed(Entries, TargetIdentity.Parse(target), scene.HolderOf); } catch (InvalidOperationException) { return 0; }
         }
         // Refreshes one edited entry in place; returns null so callers fall back to full Refresh if missing.
         public SceneObservation Reobserve(SceneObservation entry) {

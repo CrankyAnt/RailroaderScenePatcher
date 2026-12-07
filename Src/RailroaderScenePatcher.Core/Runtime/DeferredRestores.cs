@@ -24,9 +24,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     if (!file.CanWrite) continue;
                     var map = (string)file.Root["sourceMap"]["mapId"];
                     if (!maps.Contains(map, StringComparer.Ordinal) || patches.Contains(map, StringComparer.Ordinal)) continue;
-                    foreach (var entry in PatchEngine.Entries(file.Modifications)) {
+                    foreach (var entry in ModificationParser.Entries(file.Modifications)) {
                         try {
-                            var parsed = PatchEngine.Parse(entry.Value, mod.Source.Identifier, entry.Key);
+                            var parsed = ModificationParser.Parse(entry.Value, mod.Source.Identifier, entry.Key);
                             found.Add(new KeyValuePair<TargetIdentity, ObjectState>(parsed.Identity, parsed.State));
                         } catch (InvalidOperationException) { }
                     }

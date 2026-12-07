@@ -178,8 +178,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             }
             if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
             // TargetMissing/TargetAmbiguous already state the problem; append only the action.
-            if (Mentions(problem, PatchEngine.TargetAmbiguous)) return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
-            if (Mentions(problem, "resolve uniquely", PatchEngine.TargetMissing)) return "Nothing changed. Click Refresh, then inspect the object again.";
+            if (Mentions(problem, TargetResolution.TargetAmbiguous)) return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
+            if (Mentions(problem, "resolve uniquely", TargetResolution.TargetMissing)) return "Nothing changed. Click Refresh, then inspect the object again.";
             if (Mentions(problem, "protected from overwrite")) return "Nothing changed. This scene patch file cannot be overwritten.";
             if (Mentions(problem, "Reload before", "Reload the Map Editor before")) return "";
             // ReplacementMarkerIds refusals already state the fix; ReplacementMarkerIdTests pins them.

@@ -80,9 +80,9 @@ static class DetectionAdditionTests {
         var m = new Fixture(); var mismatch = new PatchEngine(m.Scene).Apply(DocFor("other-map", Add("add", Addition("siding"))));
         Assert(mismatch.Error != null && mismatch.Outcomes.Count == 0 && m.World.Mutations == 0 && m.Native, "Map mismatch rejects file");
         var u = new Fixture(); var unknown = ApplyOne(u, Add("add", Addition("siding"), "World/Crossings/Gone"), "add");
-        Assert(!unknown.Applied && unknown.Error == PatchEngine.TargetMissing + " " + PatchEngine.TargetMissingAction && u.World.Mutations == 0, "Missing crossing refused");
+        Assert(!unknown.Applied && unknown.Error == TargetResolution.TargetMissing + " " + TargetResolution.TargetMissingAction && u.World.Mutations == 0, "Missing crossing refused");
         u.World.Objects[CrossingPath].Add(u.Other); var ambiguous = ApplyOne(u, Add("add", Addition("siding")), "add");
-        Assert(!ambiguous.Applied && ambiguous.Error == PatchEngine.TargetAmbiguous + " " + PatchEngine.TargetAmbiguousAction && u.World.Mutations == 0, "Ambiguous crossing refused");
+        Assert(!ambiguous.Applied && ambiguous.Error == TargetResolution.TargetAmbiguous + " " + TargetResolution.TargetAmbiguousAction && u.World.Mutations == 0, "Ambiguous crossing refused");
     }
 
     static void AdditionIdentityIsScopedToItsScenePatchFile() {

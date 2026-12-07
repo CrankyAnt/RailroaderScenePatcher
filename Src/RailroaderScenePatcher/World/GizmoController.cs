@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.World {
 
         object Checked(InspectedTarget inspection) => EditRefusal.Check(() => {
             var matches = scene.Matching(identity);
-            var unresolved = PatchEngine.InspectedUnresolved(identity, matches);
+            var unresolved = TargetResolution.InspectedUnresolved(identity, matches);
             if (unresolved != null) throw new InvalidOperationException(unresolved);
             inspection.Validate(scene, identity, matches[0]); scene.Preflight(matches[0]);
             return matches[0];

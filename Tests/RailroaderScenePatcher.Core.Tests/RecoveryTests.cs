@@ -251,10 +251,10 @@ static class RecoveryTests {
     static void TargetRefusalsGetTheirOwnGuidance() {
         var gone = new World(Doc("")); gone.Scene.Objects["p"] = new List<object>();
         var missing = gone.Session.Edit(P, At(150), null);
-        Assert(!missing.Applied && missing.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && RecoveryGuidance.For(missing)?.Kind == FailureKind.Refused, "Missing target refused");
+        Assert(!missing.Applied && missing.Error.StartsWith(TargetResolution.TargetMissing, StringComparison.Ordinal) && RecoveryGuidance.For(missing)?.Kind == FailureKind.Refused, "Missing target refused");
         var twin = new World(Doc("")); twin.Scene.Objects["p"].Add(new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } });
         var ambiguous = twin.Session.Edit(P, At(150), null);
-        Assert(!ambiguous.Applied && ambiguous.Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal) && RecoveryGuidance.For(ambiguous)?.Kind == FailureKind.Refused, "Ambiguous target refused");
+        Assert(!ambiguous.Applied && ambiguous.Error.StartsWith(TargetResolution.TargetAmbiguous, StringComparison.Ordinal) && RecoveryGuidance.For(ambiguous)?.Kind == FailureKind.Refused, "Ambiguous target refused");
     }
 
     static void EditsOfIneffectiveModificationsAreRefused() {
@@ -301,7 +301,7 @@ static class RecoveryTests {
         var result = f.Engine.Apply(storage.ReadScenePatchFile(), "author/pack");
         Assert(result.Error == null, "Mixed retired/valid file loads");
         foreach (var id in new[] { "group-old", "part-old", "sign-old" })
-            Assert(!result.Outcomes[id].Applied && (result.Outcomes[id].Error ?? "").StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), id + " fails cleanly");
+            Assert(!result.Outcomes[id].Applied && (result.Outcomes[id].Error ?? "").StartsWith(TargetResolution.TargetMissing, StringComparison.Ordinal), id + " fails cleanly");
         foreach (var id in new[] { "group", "part", "sign" })
             Assert(result.Outcomes[id].Applied, id + " applies");
         Assert(files.Writes == 0 && files.Data[storage.PatchPath].SequenceEqual(written), "Runtime leaves source bytes untouched");

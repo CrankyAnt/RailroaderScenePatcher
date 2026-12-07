@@ -172,7 +172,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             };
             // A track anchor orders its known members after type; any other type orders all members after type ordinally.
             static readonly Shape Anchor = new Shape {
-                KnownOf = anchor => anchor["type"]?.Type == JTokenType.String && (string)anchor["type"] == PatchEngine.TrackAnchorType
+                KnownOf = anchor => anchor["type"]?.Type == JTokenType.String && (string)anchor["type"] == PlacementParser.TrackAnchorType
                     ? ScenePatchSchema.FollowAnchor : new[] { "type" }
             };
             static readonly Shape Placement = new Shape {
@@ -284,7 +284,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var loaded = new ScenePatchFile(source, null, json);
                 // Unrecognized modifications remain intact in the file with a diagnostic explaining why.
                 foreach (var property in modifications.Properties()) {
-                    try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
+                    try { ModificationParser.Parse((JObject)property.Value, null, property.Name); }
                     catch (InvalidOperationException e) {
                         loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " won't apply. " + Sentence(e.Message),
                             "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside scene patch editing. Keep any content that needs a newer patcher", property.Value));

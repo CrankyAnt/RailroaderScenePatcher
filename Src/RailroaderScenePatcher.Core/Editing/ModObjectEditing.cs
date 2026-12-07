@@ -24,13 +24,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static TargetIdentity DuplicateSource(PatchEditingSession session, TargetIdentity target) {
             var key = ModObjectKey(session, target);
             if (key == null) return target == null || !ModObjects.Within(target.Path) ? target : new TargetIdentity(target.Scene, ModObjects.Plain(target.Path), target.Component, target.Structure);
-            try { return PatchEngine.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Source ?? target; }
+            try { return ModificationParser.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Source ?? target; }
             catch (InvalidOperationException) { return target; }
         }
 
         internal static IReadOnlyList<TargetIdentity> MastControllersAt(PatchEditingSession session, Placement placement) {
             var world = ModObjects.MastScene(session.Scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-            var at = PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation);
+            var at = Placement.Checked(placement?.Position, placement?.Rotation);
             return ModObjects.NearestMastControllers(world, at.Position);
         }
 
@@ -43,10 +43,10 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
                 if (inspectedObject == null) throw new ArgumentNullException(nameof(inspectedObject));
                 if (ModObjects.Scene(scene) == null) throw new InvalidOperationException(ModObjects.Unavailable);
-                var at = PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation);
+                var at = Placement.Checked(placement?.Position, placement?.Rotation);
                 var origin = engine.ResolveUnique(inspectedObject);
                 inspected?.Validate(scene, inspectedObject, origin);
-                var mastSource = engine.MastCopyOf(origin);
+                var mastSource = engine.BuiltObjects.MastCopyOf(origin);
                 var from = mastSource?.Source ?? DuplicateSource(session, inspectedObject);
                 var key = session.NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
                 // Crossing pad copies stand beside the holding crossing, like part copies beside their group.
@@ -120,7 +120,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return id;
         }
 
-        static JObject SourceJson(PatchEditingSession session, TargetIdentity inspectedObject, TargetIdentity from, object origin, PatchEngine.Modification mastSource) {
+        static JObject SourceJson(PatchEditingSession session, TargetIdentity inspectedObject, TargetIdentity from, object origin, Modification mastSource) {
             var key = ModObjectKey(session, inspectedObject);
             if (key != null && session.Document.Modifications[key]?[ModObjects.SourceMember] is JObject written) return (JObject)written.DeepClone();
             var json = from.ToJson();
@@ -134,8 +134,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             session.Document.Replace(key, value);
             object built = null;
             try {
-                var parsed = PatchEngine.Parse(value, session.ScenePatchFileKey, key);
-                built = session.Engine.Build(parsed, session.ScenePatchFileKey);
+                var parsed = ModificationParser.Parse(value, session.ScenePatchFileKey, key);
+                built = session.Engine.Builder.Build(parsed, session.ScenePatchFileKey);
                 var resolved = session.Engine.ResolveUnique(identity);
                 if (!ReferenceEquals(resolved, built)) throw new InvalidOperationException(ModObjects.Taken);
                 session.Scene.Preflight(resolved);
@@ -147,7 +147,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return resolved;
             } catch (Exception failure) {
                 session.Document.Replace(key, null);
-                if (built != null && session.Engine.CleanupFailedModObject(session.ScenePatchFileKey, key, built, failure) is AttemptFailure incomplete)
+                if (built != null && session.Engine.BuiltObjects.CleanupFailed(session.ScenePatchFileKey, key, built, failure) is AttemptFailure incomplete)
                     throw incomplete;
                 throw;
             }
@@ -158,7 +158,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var outcome = new Outcome();
             try {
                 if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
-                var identity = PatchEngine.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Identity;
+                var identity = ModificationParser.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Identity;
                 var resolved = session.Resolve(identity);
                 if (resolved != null) inspected?.Validate(session.Scene, target, resolved);
                 var entries = Withdraw(session, key, identity);
@@ -182,7 +182,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             // A modification elsewhere that names it in dependsOn would stop taking effect.
             session.CheckDependentsBeforeRemoval(key, inside);
             var resolved = session.Resolve(identity);
-            if (resolved != null) session.Engine.RemoveModObject(session.ScenePatchFileKey, key, resolved);
+            if (resolved != null) session.Engine.BuiltObjects.Remove(session.ScenePatchFileKey, key, resolved);
             var entries = new List<KeyValuePair<string, JObject>>();
             foreach (var slot in new[] { key }.Concat(inside)) {
                 entries.Add(new KeyValuePair<string, JObject>(slot, (JObject)session.Document.Modifications[slot]));
@@ -196,7 +196,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             Establish(session, key, identity, entries[0].Value);
             foreach (var entry in entries.Skip(1)) {
                 try {
-                    var target = PatchEngine.ParseTarget(entry.Value["target"] as JObject);
+                    var target = TargetIdentity.Parse(entry.Value["target"] as JObject);
                     session.Commit(target, session.Engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
                 } catch (Exception e) {
                     session.Document.Replace(entry.Key, entry.Value);
