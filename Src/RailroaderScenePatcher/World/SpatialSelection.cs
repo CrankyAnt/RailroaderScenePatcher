@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.World {
             var b = segment.b;
             if (a == null || b == null) {
                 return new SpatialCandidate(new SelectionCandidate(segment, identity, ReferenceReadout.Selection(identity, ReferenceStatus.Observed), "Missing endpoints"),
-                    Array.Empty<Vector3>(), "Endpoints unavailable");
+                    Array.Empty<Vector3>(), "The track segment's endpoints are unavailable");
             }
             var endA = a.id;
             var endB = b.id;
@@ -239,7 +239,7 @@ namespace RailroaderScenePatcher.World {
             this.excluded = excluded;
             var current = Offered(kind, inspectOnly);
             var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
-            if (current.Length == 0) throw new InvalidOperationException("No eligible objects or tracks were found in the loaded map. Check scene objects in the outliner or tracks in the Map Editor.");
+            if (current.Length == 0) throw new InvalidOperationException("Nothing in the loaded map matches this selection. Check the outliner for scene objects or the Map Editor for tracks.");
             purpose = purpose ?? (kind == SelectionKind.SceneObject
                 ? (origin == null ? "Select scene object" : "Select replacement scene object")
                 : (kind == SelectionKind.TrackSegment ? "Select replacement track segment" : "Select replacement track node"));

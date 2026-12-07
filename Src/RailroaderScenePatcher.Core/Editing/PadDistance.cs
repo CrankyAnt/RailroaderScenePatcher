@@ -29,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public static string CannotBuild(TrackLocation location, double? padLength) =>
             "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at " + location.Display
-            + ": its pad builder fails there, as where the pad runs into a short neighbouring segment. Move the pad along the track";
+            + ". This can happen when the pad extends onto a short neighboring segment. Move the pad along the track";
         public static TrackLocation Start(ISegmentGeometry geometry, string segment, TrackLocation entered) {
             var length = Length(geometry, segment);
             if (length == null) return null;

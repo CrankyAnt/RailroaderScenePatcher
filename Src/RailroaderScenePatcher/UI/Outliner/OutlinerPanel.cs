@@ -149,14 +149,14 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 ui.HelpButton(row, "outliner", "Outliner");
                 IConfigurableElement fit = null;
                 fit = ui.Button(row, "Fit", () => Fit(fit.RectTransform.GetComponentInChildren<TMP_Text>(true)));
-                fit.Tooltip("Fit names", "Size this column to most names shown. Drag the divider for another width.");
+                fit.Tooltip("Fit names", "Fit the column to most names. Drag the divider to adjust the width.");
             }).Height(30);
             builder.AddSegmentedControlCompact(segments => {
                 var filters = new[] {
                     (OutlinerFilter.All, CommandBand.AllFilter, "Show all objects."),
                     (OutlinerFilter.Changed, CommandBand.ChangedFilter, "Show the objects this mod changes."),
-                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show the objects that are switched off, whatever their parents are."),
-                    (OutlinerFilter.Problems, CommandBand.ProblemsFilter, "Show the objects with a detected problem.")
+                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show objects that are themselves switched off."),
+                    (OutlinerFilter.Problems, CommandBand.ProblemsFilter, "Show objects with detected problems.")
                 };
                 foreach (var (kind, caption, tip) in filters) {
                     var target = kind;
@@ -176,8 +176,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
             results = DrawRows(builder, measure, summary => "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>");
             builder.AddHRule();
             builder.Spacer(4f);
-            ui.Line(builder, "<style=Footnote>Save, Undo, Redo: Map Editor</style>", null, null);
-            ui.Line(builder, "<style=Footnote>Refresh after native edits</style>", null, null);
+            ui.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);
+            ui.Line(builder, "<style=Footnote>Click Refresh after Map Editor edits</style>", null, null);
             ui.Line(builder, "<style=Footnote>Reload clears Undo history</style>", null, null);
             builder.Spacer(4f);
         }
@@ -314,7 +314,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var divider = NativePresentation.DividerWidth + 26;
             Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
             var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + "; the column stops at " + Mathf.RoundToInt(width) + ", 40 percent of the window. Widen the window for more.");
+            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.");
         }
     }
 }

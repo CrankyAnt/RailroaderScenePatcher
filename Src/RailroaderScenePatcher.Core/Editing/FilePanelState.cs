@@ -24,20 +24,20 @@ namespace RailroaderScenePatcher.Core.Editing {
             session == null || Of(session) != drawnFor || !String.Equals(session.ObservedVersion, drawnVersion, StringComparison.Ordinal);
         internal static string Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
         internal static string Reason(Kind kind) =>
-            kind == Kind.VersionChoice ? "Choose a version in the Version choice panel first."
-            : kind == Kind.Repair ? "The scene patch file needs repair. Use the Repair panel first."
+            kind == Kind.VersionChoice ? "In the Version choice panel, choose which version to use."
+            : kind == Kind.Repair ? "Open the Repair panel to fix the scene patch file."
             : kind == Kind.Import ? "Complete or cancel Import first."
             : null;
         internal const string UseFile = "Use file version", KeepEditor = "Keep editor version", Import = "Import", Details = "Details", Copy = "Copy to clipboard", Cancel = "Cancel";
-        internal const string UseFileEffect = "Applies the file immediately and discards your unsaved scene patch edits. Their steps remain in Undo and Redo but no longer change anything. Your other map edits stay as they are. No reload is needed.";
+        internal const string UseFileEffect = "Applies the file immediately and discards your unsaved scene patch edits. Their Undo and Redo steps have no effect. You can still undo and redo other map edits.";
         internal const string KeepEditorEffect = "The next Save replaces the file with the editor version.";
-        internal const string ImportEffect = "Shows the file's changes and any conflicts with your edits before applying anything. Your other edits keep their values.";
+        internal const string ImportEffect = "Review changes from the file and choose how to resolve conflicts before applying them. Import keeps your other edits.";
         internal static string RepairKeepEffect(PatchEditingSession session) => session.VersionFileMissing
-            ? "There is no file to back up. The next Save creates the file from the editor version."
+            ? "The file is missing. The next Save creates it from the editor version."
             : session.BackupPreview == null ? "The backup path is unavailable."
             : "Writes a backup to " + session.BackupPreview + ". " + KeepEditorEffect;
         internal const string ImportOutdated = "Import closed because the file changed again. Review the updated version choice.";
-        internal const string ImportIntro = "Import applies all changes below and your choices for all conflicts together. It adds no Undo step. Nothing is written until you click Save in the Map Editor.";
+        internal const string ImportIntro = "Import applies the changes below and your conflict choices in one step. You can't undo the import. Click Save in the Map Editor to write the scene patch file.";
         internal static string KindLabel(ImportChangeKind kind) => kind == ImportChangeKind.New ? "New" : kind == ImportChangeKind.Removed ? "Removed" : "Changed";
         internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
         // Distinguishes Refused (kept in file) from other failures like incomplete cleanup.
@@ -62,7 +62,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var applied = result.Changes + result.FileChoices;
             var parts = new[] {
                 applied == 0 ? "No changes applied" : applied == 1 ? "1 change applied" : applied + " changes applied",
-                result.EditorChoices == 0 ? null : result.EditorChoices == 1 ? "1 conflict kept at the editor version" : result.EditorChoices + " conflicts kept at the editor version"
+                result.EditorChoices == 0 ? null : result.EditorChoices == 1 ? "1 conflict resolved with the editor version" : result.EditorChoices + " conflicts resolved with the editor version"
             }.Where(p => p != null).ToArray();
             return "Import completed. " + String.Join(", ", parts) + "."
                 + (result.NotApplied.Count == 0 ? "" : " Kept in the scene patch file but not applied: " + String.Join("; ", result.NotApplied) + ".")

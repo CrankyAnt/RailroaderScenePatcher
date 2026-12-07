@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string SourceMember = "source", BuildMember = "build", RequiredVersion = "0.5.0", KeyPrefix = "mod-object-";
         const string Open = " [mod object ", Close = "]";
         public const string Unavailable = "Mod objects are unavailable in this scene.";
-        public const string NeedsPlacement = "Invalid mod object: a mod object needs a placement.";
+        public const string NeedsPlacement = "Add a placement to the mod object's modification.";
         public const string TargetShape = "Invalid mod object. Use the source's scene, component, and structure in the target. If the source is a part, use scene-object-v1 for the structure. End the target path with [mod object <mod ID> <modification ID>]. Use the ID of the mod that supplies the scene patch file.";
         public const string SourceMissing = "The source of this mod object doesn't match any object in the loaded map.";
         public const string SourceAmbiguous = "The source of this mod object matches more than one object in the loaded map.";
@@ -61,12 +61,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static string FallbackWarning(string scenePatchFile, string id, string original, string instance) =>
             "The patcher built mod object " + id + " in " + scenePatchFile + " from " + instance + " because its source " + original + " isn't in the loaded map.";
         public const string Taken = "Another object already has this mod object's path.";
-        public const string UnfinishedRemoval = "The unfinished mod object still needs to be removed.";
+        public const string UnfinishedRemoval = "Scene Patcher hasn't removed the unfinished mod object.";
         public const string NeedsMarkerId = "Invalid mod object: a mod object that is a scene marker needs a marker ID of its own.";
         public const string TeleportNameMember = "teleportName";
         public const string TeleportNameNotAString = "Invalid teleport name: a teleport name must be a non-empty string.";
         public const string TeleportNameOnlySpawnPoints = "Invalid teleport name: only a duplicated spawn point can have a teleport name.";
-        public const string TeleportNameSlash = "A teleport name can't contain a slash (/), because a slash splits the hierarchy path.";
+        public const string TeleportNameSlash = "Remove any slashes (/) from the teleport name. Slashes separate parts of an object's path.";
         public const string NamesUnavailable = "Mod object names are unavailable in this scene.";
         public static string TeleportNameProblem(string name) =>
             name == null || name.Length == 0 ? null : name.Trim().Length == 0 ? TeleportNameNotAString : name.IndexOf('/') >= 0 ? TeleportNameSlash : null;
@@ -74,9 +74,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
         public const string NoPadTrack = "The game couldn't find track near the crossing pad. Place it closer to the track.";
         public const string DestinationControllerMember = "destinationController";
-        public const string NoMastController = "No crossing controller is near enough for the mast to work. Place it within 100 m of a crossing controller.";
-        public const string ChooseMastController = "Select a crossing controller. The nearest controllers are equally close.";
-        public const string MastControllerChanged = "The nearest crossing controller changed. Choose a placement again.";
+        public const string NoMastController = "Place the mast within 100 m of a crossing controller.";
+        public const string ChooseMastController = "The nearest crossing controllers are the same distance away. Select one.";
+        public const string MastControllerChanged = "The nearest crossing controller changed. Place the mast again.";
         internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
         internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
         internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
@@ -100,7 +100,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public const string PartMarkerIdsMember = "partMarkerIds";
         public const string PartTrackLocationsMember = "partTrackLocations";
-        public const string PartTrackLocationsShape = "A crossing copy needs one track location for each of its pad marker IDs.";
+        public const string PartTrackLocationsShape = "A mod object made from a crossing needs one track location for each pad marker ID.";
         internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
         internal static ModObjectHost PadScene(SceneTargetHandler scene) {
             var host = Host(scene);

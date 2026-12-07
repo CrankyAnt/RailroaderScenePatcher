@@ -45,12 +45,12 @@ namespace RailroaderScenePatcher.Core.Families {
             var before = world.Observe(group);
             if (!GroupChecks.Finite(before.Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
             var staying = Staying(group);
-            if (staying.Any(handle => !before.Parts.Any(part => ReferenceEquals(part.Handle, handle)))) throw new InvalidOperationException("An object that stays in place isn't listed below the group");
+            if (staying.Any(handle => !before.Parts.Any(part => ReferenceEquals(part.Handle, handle)))) throw new InvalidOperationException("The patcher couldn't find a part that should stay in place under this group");
             masks.Write(group, () => {
                 Place(group, placement, staying);
                 var plan = Refresh(group);
                 var after = world.Observe(group);
-                if (!GroupChecks.SamePlacement(after.Root.Placement, placement)) throw new InvalidOperationException("Applied group placement did not verify");
+                if (!GroupChecks.SamePlacement(after.Root.Placement, placement)) throw new InvalidOperationException("The group's placement didn't match the edit");
                 var difference = GroupChecks.Layout(before, after, Framed(staying), groupMove: true) ?? GroupChecks.Culling(after, after.Root.Active != false, plan);
                 if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
             });

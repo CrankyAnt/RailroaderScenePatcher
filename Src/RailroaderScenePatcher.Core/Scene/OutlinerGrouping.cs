@@ -350,11 +350,11 @@ namespace RailroaderScenePatcher.Core.Scene {
                 try {
                     var point = trackPoint(e);
                     if (point != null && point.Length >= 2 && Finite(point[0], point[1])) result = new[] { point[0], point[1] };
-                } catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("track point", "The patcher couldn't find an object's position on its track. The outliner will try the object's visible shape or its own position to find its place: " + PatcherLog.Reason(ex, useBaseException: true)); }
+                } catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("track point", "The patcher couldn't find an object's track position. To assign a place, the outliner will try its visible shape or its position: " + PatcherLog.Reason(ex, useBaseException: true)); }
             }
             if (result == null && Scene != null) {
                 try { result = Scene.Bounds(e); }
-                catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("bounds", "The patcher couldn't read an object's drawing components. The outliner uses the object's own position to find its place: " + PatcherLog.Reason(ex, useBaseException: true)); }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("bounds", "The patcher couldn't read an object's shape. The outliner uses its position to assign a place: " + PatcherLog.Reason(ex, useBaseException: true)); }
             }
             if (result == null && HasPosition(e) && Finite(e.Position[0], e.Position[2])) result = new[] { e.Position[0], e.Position[2] };
             return measured[e] = result;
@@ -367,14 +367,14 @@ namespace RailroaderScenePatcher.Core.Scene {
             double[] by = null;
             if (at != null && Scene != null) {
                 try { by = Scene.Displacement(e); }
-                catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("displacement", "The patcher couldn't read an object's original position. The outliner uses its current position to pick a place. Details: " + PatcherLog.Reason(ex, useBaseException: true)); }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { WarnOnce("displacement", "The patcher couldn't read an object's position before scene patches. The outliner uses its current position instead: " + PatcherLog.Reason(ex, useBaseException: true)); }
             }
             return placed[e] = at == null || by == null || by.Length < 2 || !Finite(by[0], by[1]) ? at : new[] { at[0] - by[0], at[1] - by[1] };
         }
         static T ReadFacts<T>(SceneObservation e, Func<IHierarchyNode, T> read) {
             try { return read(Scene?.Facts(e)); }
             catch (Exception ex) when (!(ex is OutOfMemoryException)) {
-                WarnOnce("facts", "The patcher couldn't read an object's scene characteristics: " + PatcherLog.Reason(ex, useBaseException: true));
+                WarnOnce("facts", "The patcher couldn't read the details it uses to classify an object: " + PatcherLog.Reason(ex, useBaseException: true));
                 return read(null);
             }
         }
@@ -716,7 +716,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return String.Join("\n", lines).Replace("<", "\\u003c").Replace(">", "\\u003e");
         }
-        internal const string ChangedLine = "Changed: this mod's scene patch file (Data/scene-patches.json) changes this object. The Changes tab lists the changes.";
+        internal const string ChangedLine = "This mod changes the object. See the Changes tab for details.";
         internal static string FolderTooltip(OutlineNode node) =>
             (node.Label + "\n" + node.Count.ToString(CultureInfo.InvariantCulture) + (node.Count == 1 ? " object" : " objects")).Replace("<", "\\u003c").Replace(">", "\\u003e");
 

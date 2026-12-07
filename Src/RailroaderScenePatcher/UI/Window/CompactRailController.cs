@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.UI.Window {
             TitleIcon = host.TryAddTitleIcon(manager, parent, "Compact window", "CrankyAnt Scene Patcher compact window",
                 ModeGlyph(true), Toggle,
                 () => new TooltipInfo(Compact ? "Full window" : "Compact window",
-                    CommandBand.Tooltip(Compact ? "Show the full window again." : "Switch to a compact side rail that leaves more of the world in view.", host.LockReason)),
+                    CommandBand.Tooltip(Compact ? "Show the full window again." : "Switch to the compact side rail.", host.LockReason)),
                 out compactGlyph);
         }
 

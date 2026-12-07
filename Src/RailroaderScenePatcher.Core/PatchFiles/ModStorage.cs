@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         // The owner learns of each own write, so its own Save doesn't count as an outside change. A write the owner couldn't
         // record stays pending and is announced again before the next read, so the check for outside changes still sees it as own.
         bool pending; string pendingText;
-        public const string UnrecordedSave = "Scene Patcher saved the scene patch file but couldn't record the save as its own. It records it again before it next checks the file for outside changes.";
+        public const string UnrecordedSave = "Scene Patcher saved the file but couldn't record the save. It will try again before it checks for outside changes.";
         internal bool WritePending => pending;
         void Announce(string text) {
             pending = true; pendingText = text;
@@ -89,14 +89,14 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (files.Exists(path)) throw new IOException("The backup name is already in use: " + path);
             try {
                 files.Write(path, original);
-                if (!files.Read(path).SequenceEqual(original)) throw new IOException("The backup does not match the original file: " + path);
+                if (!files.Read(path).SequenceEqual(original)) throw new IOException("The backup differs from the original file: " + path);
             } catch (Exception error) {
                 var mayRemain = true;
                 try {
                     if (files.Exists(path) && (removePartial || Digest(files.Read(path)).SequenceEqual(Digest(original)))) files.Delete(path);
                     mayRemain = files.Exists(path);
                 } catch { }
-                if (mayRemain) throw new IOException("The failed backup might remain at " + path + ". " + WindowGuidance.DeleteBackup + " " + error.Message, error);
+                if (mayRemain) throw new IOException("The incomplete backup might still be at " + path + ". " + WindowGuidance.DeleteBackup + " " + error.Message, error);
                 throw;
             }
             backups[path] = Digest(original);
@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public void RemoveVersionBackupIfUnchanged(string path) {
             try {
                 if (backups.TryGetValue(path, out var digest) && files.Exists(path) && Digest(files.Read(path)).SequenceEqual(digest)) files.Delete(path);
-                if (files.Exists(path)) throw new IOException("The failed backup remains at " + path + ". " + WindowGuidance.DeleteBackup);
+                if (files.Exists(path)) throw new IOException("The incomplete backup is still at " + path + ". " + WindowGuidance.DeleteBackup);
             } finally { backups.Remove(path); }
         }
         // Byte-level copy handles non-UTF-8 files and verifies contents before returning.

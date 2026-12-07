@@ -18,8 +18,8 @@ namespace RailroaderScenePatcher.Core.Editing {
     // Unplaced mod object exists only in UI state until the placing click.
     internal sealed class DuplicateState {
         internal const string Label = "Duplicate", Tip = "Create a mod object from this object and place it in the world.";
-        internal const string PlaceLabel = "Place", PlaceTip = "Show a ghost at the pointer. Left-click the ground to place the object there.";
-        internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the ghost and return to the Place button. Nothing is placed.";
+        internal const string PlaceLabel = "Place", PlaceTip = "Show a ghost of the object at the pointer. Left-click the ground to place the object there.";
+        internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the ghost and return to the Place button without placing the object.";
         internal const string CancelLabel = "Cancel", CancelTip = "Discard the unplaced mod object and return to the source object.";
         internal const string BlankInstruction = "Move the camera to the new location, then click Place.";
         internal const string PlacingInstruction = "Left-click the ground to place the object. Click Release or press Esc to stop placing.";
@@ -49,23 +49,23 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         internal const double CalloutRight = 12, CalloutBelow = 4;
         internal const string LockReason = "Place the object or click Cancel first.";
-        internal const string NoGround = "There's no ground under the pointer. Move it over the ground and left-click.";
+        internal const string NoGround = "Move the pointer over the ground and left-click to place the object.";
         internal const string NotPlaced = "Not placed";
         internal const string Placed = "Mod object placed. Click Save when you're done.";
         internal const string RemoveTip = "Remove this mod object and any edits you made to its parts.";
         internal const string CrossingField = "Crossing", NotThisMods = "This mod doesn't change this object.", Removed = "Mod object removed. Click Save when you're done.";
         // A copy is a marker no new-game setup reads: excluded below a setup (SceneObjectRules.ScopeExclusion) and outside the
         // starter family (StarterSetups.Use), so no family could resolve the copy's target to save or edit it again.
-        internal const string StarterMarker = "A copy would be a starter placement marker that no new-game setup reads. The patcher can't find such a marker again, so it couldn't save or edit the copy.",
+        internal const string StarterMarker = "No new-game setup would read the new starter placement marker. Scene Patcher couldn't find it again to save or edit it.",
             InspectionOnly = "You can only inspect this object.";
         // Each refusal names its real risk. A copy keeps every reference that points outside the copied objects, so a copied
         // construction controller would drive the same objects as its source.
-        internal const string ConstructionController = "A copy would be a second construction controller for the same objects. Both would show and hide them, so they could stop following the construction state of their construction segments.";
+        internal const string ConstructionController = "Both construction controllers would show and hide the same objects. The objects could stop reflecting the construction state of their track segments.";
         // A copied marker registers its ID on enable (ModObjectWorld.Build), and the copy of a group keeps the IDs of the markers it holds.
-        internal const string HeldMarkers = "A copy would repeat the marker IDs of the track markers it contains. The game registers a marker ID only once, so the copies would take the original markers' place on the track.";
+        internal const string HeldMarkers = "The new mod object would reuse the original track markers' IDs. The game registers each ID only once, so the new markers would replace the originals on the track.";
         // Only the families in Copied, Marked and the crossings have a saved form for a copy.
-        internal static string NoCopyForm(string family) => "Scene Patcher has no saved form for a copy of a " + Lower(family) + ", so it couldn't save or apply the copy.";
-        internal static string HeldNoCopyForm(string family) => "It contains a " + Lower(family) + ". Scene Patcher has no saved form for a copy of one, so it couldn't save or apply the copy.";
+        internal static string NoCopyForm(string family) => "Scene Patcher can't save or apply a mod object made from a " + Lower(family) + ".";
+        internal static string HeldNoCopyForm(string family) => "It contains a " + Lower(family) + ". Scene Patcher can't save or apply a mod object made from it.";
         static string Lower(string family) => String.IsNullOrEmpty(family) ? "object" : Char.ToLowerInvariant(family[0]) + family.Substring(1);
         // The real risk of copying an object that holds the given family.
         internal static string HoldsRisk(string family) =>
@@ -91,7 +91,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         static readonly string[] Marked = { SceneFamilies.TrackMarker, SceneFamilies.Milepost, SceneFamilies.CrossingPad };
         // Duplicated crossings omit detection spans, whistle signs, and mod-added children.
         static readonly string[] CrossingHolds = Copied.Concat(SceneFamilies.Crossing).Concat(new[] { SceneFamilies.TrackMarker }).ToArray();
-        internal static string EmptyHeading(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? "No Selection" : crossingNodeLabel;
+        internal static string EmptyHeading(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? "No selection" : crossingNodeLabel;
         internal static string EmptyHeadingTooltip(string crossingNodeLabel, string crossingPath) => String.IsNullOrEmpty(crossingNodeLabel) || String.IsNullOrEmpty(crossingPath) ? null : crossingPath;
         internal static string EmptyInstruction(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? CommandBand.SelectInstruction : null;
         internal const string Gone = "This object no longer exists. " + WindowGuidance.ClickRefresh;

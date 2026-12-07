@@ -75,8 +75,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 var spans = new[] { set.approachA, set.island, set.approachB };
                 for (var i = 0; i < CircuitCoverage.Roles.Length; i++) {
                     var value = spans[i];
-                    if (value == null) return new Refusal(RefusalCode.Structure, "A circuit lacks its " + CircuitCoverage.Roles[i] + " span");
-                    if (String.IsNullOrWhiteSpace(value.id)) return new Refusal(RefusalCode.Structure, "The " + CircuitCoverage.Roles[i] + " span of a circuit has no ID");
+                    if (value == null) return new Refusal(RefusalCode.Structure, "A circuit is missing its " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span");
+                    if (String.IsNullOrWhiteSpace(value.id)) return new Refusal(RefusalCode.Structure, "The " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span of a circuit has no ID");
                 }
             }
             return null;
@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         static SerializableLocation Serializable(TrackLocation value) {
             if (value.End != "a" && value.End != "b") throw new InvalidOperationException("End must be a or b");
             var distance = (float)value.Distance;
-            if (Single.IsNaN(distance) || Single.IsInfinity(distance)) throw new InvalidOperationException("Distance exceeds native precision");
+            if (Single.IsNaN(distance) || Single.IsInfinity(distance)) throw new InvalidOperationException("The distance exceeds the game's numeric precision");
             return new SerializableLocation(value.Segment, distance, value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
         }
         // Host owned spans under one root per map scene so they unload with the map without being saved.
@@ -159,7 +159,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var component = (TrackSpan)value;
             if (component == null) return;
             var go = component.gameObject;
-            if (Lookup(component.id) is TrackSpan registered && !ReferenceEquals(registered, component)) throw new InvalidOperationException("Span ID " + component.id + " belongs to another span; it is not removed");
+            if (Lookup(component.id) is TrackSpan registered && !ReferenceEquals(registered, component)) throw new InvalidOperationException("Span ID " + component.id + " belongs to another span. The patcher kept that span");
             go.SetActive(false);
             UnityEngine.Object.Destroy(go);
         }

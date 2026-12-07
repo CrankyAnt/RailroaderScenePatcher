@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         // Added at runtime the first time crossing equipment animates near the camera; excluded from observation fingerprints.
         internal static bool IsRuntimeComponent(string typeName) => typeName == "Helpers.Animation.PlayableGraphAnimatorAdapter";
-        internal const string GeneratedPad = "Generated pad mesh and culling sphere, rebuilt by native generation from the marker location";
+        internal const string GeneratedPad = "The game rebuilds the pad and its visibility bounds from its track location";
         internal static IEnumerable<string> Describe(bool crossingPad, IEnumerable<HierarchyComponent> components) {
             if (crossingPad) yield return GeneratedPad;
             foreach (var component in components) {

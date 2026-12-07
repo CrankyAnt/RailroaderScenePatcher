@@ -181,7 +181,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var pending = host.Selection?.Pending != null;
             var select = CommandBand.SelectInWorld(host.Selection != null, pending);
             ui.Button(row, "Select in world", () => host.BeginSelection(SelectionKind.SceneObject, null)).Inactive(select != null)
-                .Tooltip("Select in world", CommandBand.Tooltip("Click a marking in the world to choose the object to inspect.", select));
+                .Tooltip("Select in world", CommandBand.Tooltip("Select a world marking to inspect its object.", select));
             var groupNode = selected == null ? host.Outliner.CrossingNode : null;
             var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : CommandBand.Focus(selected != null, host.FocusUnavailable());
             var starter = selected != null && selected.Family == StarterPlacements.Family;
@@ -278,7 +278,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void DrawModeSwitch(UIPanelBuilder row) => ui.TwoSegmentSwitch(row,
             "Inspector", !host.Guided.Enabled, host.Guided.Leave, "Show the object's values and edits in tabs. An unfinished guided task ends without writing anything.",
-            "Guided", host.Guided.Enabled, host.Guided.Open, "Complete one edit step by step: Target, Values, Review, and Apply.", compact: true);
+            "Guided", host.Guided.Enabled, host.Guided.Open, "Work through Target, Values, Review, and Apply to complete an edit.", compact: true);
 
         internal RectTransform ObjectHeading(UIPanelBuilder builder) =>
             ui.Heading(builder, ScenePatcherUi.Literal(OutlinerGrouping.InspectorName(host.Selected, host.Inventory, host.Outliner.TrackPoint)),
@@ -333,7 +333,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The category and kind the outliner lists the object under; the state line keeps the family.
         string ListedCategory() => OutlinerGrouping.ListedLine(host.Inventory?.Entries, host.Selected);
-        const string CategoryTip = "The category and kind the outliner lists this object under.";
+        const string CategoryTip = "The category and kind of this object's outliner row.";
         void DrawCategory(UIPanelBuilder builder) {
             var listed = ListedCategory();
             if (listed != null) ui.Line(builder, "<style=FieldLabel>Category</style> " + ScenePatcherUi.Literal(listed), "Category", listed + "\n" + CategoryTip, ScenePatcherUi.LineHeight);
@@ -413,7 +413,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             if (selected.FamilyId == FamilyId.BridgeConstruction) {
                 ui.Section(builder, "Use in the game");
-                ui.PlainLabel(builder, "This controller shows or hides the objects it lists, such as bridge steel and abutments, based on the construction state of its construction segments.");
+                ui.PlainLabel(builder, "This controller uses its construction segments' state to show or hide the objects it lists, such as bridge steel and abutments.");
                 ui.PlainLabel(builder, "If you rebuild the track, set the construction segments again on the Connections tab.");
             }
             ui.Section(builder, "State");
@@ -482,7 +482,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string EnabledText() {
             var own = OwnActivity(host.Selected);
             var switchedOff = host.Selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
-            return own ? (switchedOff ? CommandBand.SwitchedOffByGame : host.Selected.Active ? "Yes" : "Yes; a parent is inactive") : "No";
+            return own ? (switchedOff ? CommandBand.SwitchedOffByGame : host.Selected.Active ? "Yes" : "Yes (a parent is inactive)") : "No";
         }
         internal static bool IsReader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
 
@@ -569,7 +569,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (placementMode == 0) {
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, group == 0 ? "Map coordinates" : "Euler angles", column => true);
+                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                 }
             } else if (placementMode == 1) {
                 builder.AddSegmentedControlCompact(tools => {
@@ -585,7 +585,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var live = new TMP_Text[2];
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    live[group] = ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, "The object's placement now; it follows the gizmo while you drag.", null, column => true);
+                    live[group] = ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
                 }
                 gizmoPlacement = live;
                 ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(block ?? ChoiceBlock ?? (host.Gizmo?.Shown == true ? host.Gizmo.State : "The gizmo appears on the object in the world.")) + "</style>", null, null);
@@ -594,10 +594,10 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.Field(builder, "Target", host.PreparedSnap != null ? ReferenceReadout.Selection(host.PreparedSnap.Identity, ReferenceStatus.Observed)
                     : offered != null ? "Candidate: " + ReferenceReadout.Selection(offered.Choice.Identity, ReferenceStatus.Observed) : "None");
                 ui.Field(builder, "Position", host.PreparedSnap == null ? "None" : String.Join(", ", host.PreparedSnap.Placement.Position.Select(CommandBand.Number)));
-                ui.Line(builder, "<style=Footnote>" + (host.PreparedSnap != null ? "Next: Apply moves the object to this position."
-                    : offered != null ? "Next: Confirm takes the candidate; Apply then moves the object."
-                    : host.ChoosingSnap ? "Next: click a track or endpoint in the world."
-                    : "Next: Track or Node, then click in the world, Confirm, and Apply.") + "</style>", null, null);
+                ui.Line(builder, "<style=Footnote>" + (host.PreparedSnap != null ? "Click Apply to move the object to this position."
+                    : offered != null ? "Click Confirm to select this candidate, then click Apply to move the object."
+                    : host.ChoosingSnap ? "Select a track or endpoint in the world."
+                    : "Click Track or Node and select it in the world. Click Confirm, then Apply.") + "</style>", null, null);
             } else {
                 FollowingPlacement following = null;
                 if (block == null && host.TrackPoses != null) try { following = host.Attachment.Session.FollowingOf(selected.Identity); } catch { }
@@ -608,9 +608,9 @@ namespace RailroaderScenePatcher.UI.Window {
                 }
                 if (picked != null) ui.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
                 if (following == null && picked == null) ui.Field(builder, "Following", "Nothing");
-                ui.Line(builder, "<style=Footnote>" + (picked != null ? "Next: Start keeps the object's placement relative to the picked track."
-                    : following != null ? "Stop ends following. Track or Node picks another track to follow."
-                    : "Next: Track or Node, then click in the world, Confirm, and Start.") + "</style>", null, null);
+                ui.Line(builder, "<style=Footnote>" + (picked != null ? "Click Start to keep the object's placement relative to the selected track or endpoint."
+                    : following != null ? "Click Stop to end following, or click Track or Node to select a new follow anchor."
+                    : "Click Track or Node and select it in the world. Click Confirm, then Start.") + "</style>", null, null);
             }
         }
 
@@ -686,8 +686,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 ReplacementRow(builder);
                 ui.Section(builder, pad ? "Crossing pad binding" : "Track binding");
                 var locationTip = pad
-                    ? "This is where the pad's marker is registered on the track. Set a location to rebuild the pad there. The pad object stays in place. Enter a or b in End and a value in Distance. The distance counts in meters from that end along the segment. The patcher stores the same location from End a even if you enter End b. Drag the gizmo to move the pad along the segment."
-                    : "The track location this marker is registered at. A binding edit does not move the object. End is a or b.";
+                    ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from end a. You can also drag the gizmo to move the pad along the segment."
+                    : "The marker's registered track location. Enter a or b in End. Changing the binding leaves the object in place.";
                 ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, host.BindingFields, 0, block,
                     locationTip, column => column == 2, pad ? SegmentLengthLabel : (Action<UIPanelBuilder>)null);
                 if (pad) host.PadBinding.SetPadEndNote(ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(host.PadBinding.PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true));
@@ -731,7 +731,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             if (host.HoldsConstructionSegments) {
                 var busy = host.EditBlock() ?? (host.Selection == null ? "World selection is unavailable." : ChoiceBlock);
-                return new[] { ScenePatcherUi.Slot("Segment", "Choose a track segment in the world and confirm its identity. Click Picked to add it to the segments whose construction state decides which parts of this bridge the game shows.", busy, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
+                return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
             }
             var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
             var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
@@ -739,9 +739,9 @@ namespace RailroaderScenePatcher.UI.Window {
             // A crossing pad is bound only to track, so no scene object can stand in for its binding.
             var pad = selected.Identity.Structure == CrossingPadScene.Structure;
             return new[] {
-                pad ? ScenePatcherUi.Empty : ScenePatcherUi.Slot("Object", "Choose a replacement object in the world and confirm its identity.", reason, () => host.BeginSelection(SelectionKind.SceneObject, selected), "Replacement object"),
-                ScenePatcherUi.Slot("Segment", "Choose a track segment in the world and confirm its identity.", reason, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: marker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other), "Replacement segment"),
-                ScenePatcherUi.Slot("Node", "Choose a track node in the world and confirm its identity.", reason, () => host.BeginSelection(SelectionKind.TrackNode, selected), "Replacement node")
+                pad ? ScenePatcherUi.Empty : ScenePatcherUi.Slot("Object", "Select a replacement object in the world and click Confirm.", reason, () => host.BeginSelection(SelectionKind.SceneObject, selected), "Replacement object"),
+                ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm.", reason, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: marker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other), "Replacement segment"),
+                ScenePatcherUi.Slot("Node", "Select a track node in the world and click Confirm.", reason, () => host.BeginSelection(SelectionKind.TrackNode, selected), "Replacement node")
             }.Where(act => act.Label != null).ToArray();
         }
 
@@ -754,7 +754,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Section(builder, "Construction segments");
             ui.PlainLabel(builder, CommandBand.ConstructionSegmentsEffect);
             ui.ValueRow(builder, "Segments", null, new[] { "IDs" }, host.SegmentFields, 0, block,
-                "The track segments whose construction state decides which parts of this bridge the game shows. Separate the IDs with commas. Click Set to use exactly these segments. The bridge doesn't move.", column => false);
+                "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.", column => false);
             ui.ObservedBindings(builder, host.Selected.ConnectionReferences, host.Selected.Bindings.Where(line => !IsReader(line)), showNoneIfEmpty: true);
         }
 
@@ -777,7 +777,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ReplacementRow(builder);
             ui.Section(builder, "Track location");
             ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, host.BindingFields, 0, block,
-                "Where the start setup places the front of this marker's car cut; the cut extends from there towards the end the distance counts from. Set checks the whole cut with the setup's other cuts by the game's placement rule. End is a or b.", column => column == 2);
+                "The front of the car cut starts at this track location. The cut extends toward the end you enter (a or b). When you click Set, the patcher uses the game's placement rule to check this cut with the setup's other cuts.", column => column == 2);
             ui.DrawBindingProposal(builder, host.BindingFields, block);
             ui.CurrentMarkerBinding(builder, "Current track location");
             foreach (var reference in selected.ConnectionReferences) ui.ReferenceField(builder, reference);
@@ -791,7 +791,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 row.AddLabel("Start derailed");
             }).Height(ScenePatcherUi.RowHeight);
             if (wreckBlock != null) foreach (var text in wreckRow.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-            wreckRow.Tooltip("Start derailed", CommandBand.Tooltip("Start this car cut derailed, like the wrecks the game places itself. To remove the mod's value, choose the setting the car cut has without this mod.", wreckBlock));
+            wreckRow.Tooltip("Start derailed", CommandBand.Tooltip("Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.", wreckBlock));
             ui.Section(builder, "Used by");
             if (readers.Length == 0) ui.Line(builder, "No active setup", null, null);
             foreach (var line in readers) ui.PlainLabel(builder, line.Substring("Read by ".Length));
@@ -899,7 +899,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     var choice = CommandBand.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
                     var action = host.ChoosingSnap
                         ? (host.Guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object.")
-                        : pending.InspectOnly ? " Confirm inspects this object." : " Confirm chooses this target.";
+                        : pending.InspectOnly ? " Click Confirm to inspect this object." : " Click Confirm to select this target.";
                     candidateLine = "\n" + ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(choice)) + ScenePatcherUi.Literal(action);
                 }
                 var details = "";
@@ -955,13 +955,13 @@ namespace RailroaderScenePatcher.UI.Window {
                 var candidate = host.Selection.Find(pending.Candidate);
                 var none = candidate == null ? "Click a marking or track in the world first." : null;
                 return new[] {
-                    ScenePatcherUi.Slot("Confirm", "Confirm the candidate's identity. Confirming changes nothing.", none, host.ConfirmSelection),
+                    ScenePatcherUi.Slot("Confirm", "Confirm the current candidate. This leaves the scene unchanged.", none, host.ConfirmSelection),
                     ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, host.CancelSelection),
                     ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () => {
                         try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
                         catch (Exception e) { host.SelectionProblem = "Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
                     }),
-                    ScenePatcherUi.Slot("Details", "Show or hide the clicked candidate's details in the message area.", CommandBand.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
+                    ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", CommandBand.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
                 };
             }
             if (host.Gizmo?.Active == true) return new[] { ScenePatcherUi.Slot("Cancel", "Cancel the drag and restore the placement.", null, () => host.Gizmo?.Cancel(), "Cancel gizmo drag") };
@@ -1028,7 +1028,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal UiAct GuideAct() {
             var recovery = host.Feedback.Recovery;
             return ScenePatcherUi.Slot("Guide", "Open the guide for the failed action.",
-                recovery == null ? "There is no failed action to show a guide for." : null, () => { if (host.Feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
+                recovery == null ? "No failed action to show here." : null, () => { if (host.Feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
         }
 
         internal UiAct[] TabActs(string id) {
@@ -1045,7 +1045,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         return new[] {
                             ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the entered position and rotation. Placement does not change a track binding.", null, ApplyPlacement),
                                 () => CommandBand.NumericActionReasons(placementBlock, placementBlock == null ? CommandBand.FieldReason(null, host.PlacementFields, host.CurrentPlacement(), CommandBand.SamePlacement) : null).Apply),
-                            ScenePatcherUi.Slot("Read", "Fill the fields with the inspected values.", CommandBand.NumericActionReasons(placementBlock, null).Read, host.ReadNumericPlacement), ScenePatcherUi.Empty, ScenePatcherUi.Empty };
+                            ScenePatcherUi.Slot("Read", "Fill the fields with the object's current placement.", CommandBand.NumericActionReasons(placementBlock, null).Read, host.ReadNumericPlacement), ScenePatcherUi.Empty, ScenePatcherUi.Empty };
                     }
                     if (placementMode == 1) return Array.Empty<UiAct>();
                     if (placementMode == 2) {
@@ -1053,23 +1053,23 @@ namespace RailroaderScenePatcher.UI.Window {
                         var unprepared = unavailable ?? (host.PreparedSnap == null ? "Choose a track or endpoint and confirm it first." : null);
                         return new[] {
                             ScenePatcherUi.Slot("Track", "Choose the track to snap to.", unavailable, () => host.BeginSnap(SelectionKind.TrackSegment)),
-                            ScenePatcherUi.Slot("Node", "Choose the track node, an endpoint, to snap to.", unavailable, () => host.BeginSnap(SelectionKind.TrackNode)),
+                            ScenePatcherUi.Slot("Node", "Choose the endpoint to snap to.", unavailable, () => host.BeginSnap(SelectionKind.TrackNode)),
                             ScenePatcherUi.Slot("Apply", "Move the object once to the snap position. Rotation and binding stay.", unprepared, () => {
                                 var request = host.PreparedSnap;
                                 host.Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => host.Snap.Apply(request), true);
                             }),
                             ScenePatcherUi.Slot(CommandBand.DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
                     } else {
-                        var unavailable = block ?? (host.TrackPoses == null ? "Track-following placement is unavailable in this game build." : null);
+                        var unavailable = block ?? (host.TrackPoses == null ? "Follow is unavailable in this game build." : null);
                         var picked = FollowTarget();
                         FollowingPlacement following = null;
                         if (unavailable == null) try { following = host.Attachment.Session.FollowingOf(identity); } catch { }
                         return new[] {
                             ScenePatcherUi.Slot("Track", "Choose the track to follow.", unavailable, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.Follow)),
-                            ScenePatcherUi.Slot("Node", "Choose the track node, an endpoint, to follow.", unavailable, () => host.BeginSelection(SelectionKind.TrackNode, selected)),
-                            ScenePatcherUi.Slot("Start", "Start following: keep the current placement relative to the picked track or endpoint.", unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null), () => {
+                            ScenePatcherUi.Slot("Node", "Choose the endpoint to follow.", unavailable, () => host.BeginSelection(SelectionKind.TrackNode, selected)),
+                            ScenePatcherUi.Slot("Start", "Keep the current placement relative to the selected track or endpoint.", unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null), () => {
                                 var maps = picked.MapIds.ToArray();
-                                host.Edit(PatcherBehaviour.FollowPlace, "Track following", (current, inspection) => {
+                                host.Edit(PatcherBehaviour.FollowPlace, "Follow", (current, inspection) => {
                                     if (!maps.SequenceEqual(host.Capabilities.MapIds)) throw new InvalidOperationException("The map context changed after the track was selected. Select the track again.");
                                     var anchor = picked.Identity.Kind == SelectionKind.TrackNode ? FollowAnchor.Endpoint(picked.Identity.Identifier)
                                         : FollowAnchor.At(host.TrackPoses.Nearest(picked.Identity.Identifier, ((GameObject)selected.Handle).transform.position));
@@ -1098,7 +1098,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         else if (output.Outstanding.Count == 0) idle = "No terrain is pending.";
                     }
                     return new[] {
-                        ScenePatcherUi.Slot("Retry", "Ask the game to rebuild the pending terrain again.", idle, () => {
+                        ScenePatcherUi.Slot("Retry", "Ask the game to rebuild the pending terrain.", idle, () => {
                             var outcome = host.TrackEditTerrain(() => host.Attachment.Session.RetryOutput(retried));
                             host.Feedback.Report(PatcherBehaviour.TerrainPlace, outcome.Applied ? "Terrain requested again." : "Terrain retry refused: " + outcome.Error);
                         }, "Retry terrain output") };
@@ -1108,7 +1108,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     var activity = selected == null ? null : EditUnavailable(SupportedEdits.Activity);
                     return new[] {
                         ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; host.Edit(PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", (current, inspection) => current.Edit(identity, null, enable, inspection)); }, other: enabled ? "Enable" : "Disable"),
-                        ScenePatcherUi.Slot(CommandBand.ClearActivity, "Clear this mod's value for the activity; the object returns to its underlying activity.", block ?? ControllerActivity ?? CommandBand.ClearActivityReason(HasActivityValue(identity)),
+                        ScenePatcherUi.Slot(CommandBand.ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerActivity ?? CommandBand.ClearActivityReason(HasActivityValue(identity)),
                             () => host.Edit(PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection))),
                         host.Duplicate.DuplicateAct() };
                 }
@@ -1122,10 +1122,10 @@ namespace RailroaderScenePatcher.UI.Window {
                 var confirmedTrack = ConfirmedForInspected?.Identity;
                 var picked = confirmedTrack != null && confirmedTrack.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
-                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Place the front of the car cut at the entered track location. The whole cut is checked first; the object does not move.", null, ApplyStarterLocation, "Set track location"),
+                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Set where the front of the car cut starts. The patcher checks the whole cut first. The marker object stays in place.", null, ApplyStarterLocation, "Set track location"),
                         () => CommandBand.FieldReason(block, host.BindingFields, host.CurrentBinding(), CommandBand.SameLocation, CommandBand.BindingIds)),
                     ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location"),
-                    ScenePatcherUi.Slot(CommandBand.ClearLocation, "Clear this mod's value for the track location; the marker returns to its underlying track location.", block ?? CommandBand.ClearLocationReason(HasStarterTrack(identity)),
+                    ScenePatcherUi.Slot(CommandBand.ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? CommandBand.ClearLocationReason(HasStarterTrack(identity)),
                         () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", (current, inspection) => current.ClearStarterTrack(identity, inspection))),
                     host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current track location in the fields.", null, host.CancelPickedBinding) :
                     ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { host.BindingFields[0] = confirmedTrack.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
@@ -1135,10 +1135,10 @@ namespace RailroaderScenePatcher.UI.Window {
                 var chosen = ConfirmedForInspected?.Identity;
                 var pickedSegment = chosen != null && chosen.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
-                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Make the game show or hide this bridge's parts by the construction state of exactly the segments in the field. The bridge doesn't move.", null, ApplySegments, "Set construction segments"),
+                    ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Use the entered segments' construction state to show or hide bridge parts. The bridge stays in place.", null, ApplySegments, "Set construction segments"),
                         () => CommandBand.SegmentsReason(block, host.SegmentFields[0], current)),
                     ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? CommandBand.SegmentDetachReason, () => { }, "Detach construction segments"),
-                    ScenePatcherUi.Slot(CommandBand.ClearSegments, "Clear this mod's construction segments value to return the construction to its underlying segments.", block ?? CommandBand.ClearSegmentsReason(HasSegmentValue(identity)),
+                    ScenePatcherUi.Slot(CommandBand.ClearSegments, "Clear this mod's construction segments to restore the segments the bridge uses without this setting.", block ?? CommandBand.ClearSegmentsReason(HasSegmentValue(identity)),
                         () => host.Edit(PatcherBehaviour.SegmentsPlace, "Clearing the construction segments value", (edit, inspection) => edit.SetConstructionSegments(identity, null, inspection))),
                     ScenePatcherUi.Slot("Picked", "Add the confirmed segment to the segments field and remove segments that no longer exist.", block ?? (pickedSegment ? null : "Click Segment to choose a segment, then confirm it."),
                         () => { host.SegmentFields[0] = CommandBand.AddSegment(host.SegmentFields[0], chosen.Identifier, host.Selected?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment"));
@@ -1152,7 +1152,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     () => CommandBand.FieldReason(unavailable, host.BindingFields, host.CurrentBinding(), CommandBand.SameBinding, CommandBand.BindingIds)),
                 ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad cannot be detached. Disable it on the Object tab to hide it." : host.CurrentBinding()[0].Length == 0 ? CommandBand.AlreadyDetached : null),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Track detachment", (current, inspection) => current.Bind(identity, MarkerBinding.Detached, inspection)), "Detach binding"),
-                ScenePatcherUi.Slot(CommandBand.ClearBinding, "Clear this mod's value for the binding; the marker returns to its underlying binding.", unavailable ?? CommandBand.ClearBindingReason(HasBindingValue(identity)),
+                ScenePatcherUi.Slot(CommandBand.ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? CommandBand.ClearBindingReason(HasBindingValue(identity)),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", (current, inspection) => current.Bind(identity, null, inspection))),
                 host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current binding in the fields.", null, host.CancelPickedBinding) :
                 ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
@@ -1180,21 +1180,21 @@ namespace RailroaderScenePatcher.UI.Window {
         void ApplyStarterLocation() {
             var identity = host.Selected.Identity;
             var location = EnteredEditValues.TrackLocation(host.BindingFields);
-            if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track location", "the segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
+            if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track location", "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
             host.Edit(PatcherBehaviour.BindingPlace, CommandBand.StarterAction(location.Segment, location.End, location.Distance), (current, inspection) => current.PlaceStarter(identity, location, inspection), true, submitted: host.BindingFields);
         }
 
         void ApplyPlacement() {
             var identity = host.Selected.Identity;
             var placement = EnteredPlacement(host.PlacementFields, host.PlacementValues(), host.Selected);
-            if (placement == null) { host.Feedback.Refuse(PatcherBehaviour.PlacementPlace, "Placement", "the six position and rotation values aren't valid numbers. " + WindowGuidance.EnterPlacement); return; }
+            if (placement == null) { host.Feedback.Refuse(PatcherBehaviour.PlacementPlace, "Placement", "one or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement); return; }
             host.Edit(PatcherBehaviour.PlacementPlace, "Placement", (current, inspection) => current.Edit(identity, placement, null, inspection), submitted: host.PlacementFields);
         }
 
         internal void ApplyBinding() {
             var identity = host.Selected.Identity;
             var location = EnteredEditValues.TrackLocation(host.BindingFields);
-            if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", "the segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
+            if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
             location = host.PadBinding.StoredBinding(location);
             var value = MarkerBinding.At(location);
             host.Edit(PatcherBehaviour.BindingPlace, CommandBand.BindingAction(location.Segment, location.End, location.Distance), (current, inspection) => current.Bind(identity, value, inspection), true, submitted: host.BindingFields);
@@ -1209,7 +1209,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
             if (pending.Problem != null) builder.AddLabel(PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem));
             var candidate = host.Selection.Find(pending.Candidate);
-            if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Nothing clicked yet. Click a marking or track in the world.", null, null);
+            if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) {
                 builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, CommandBand.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + CommandBand.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)));
@@ -1235,7 +1235,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.PlainLabel(builder, ScenePatchFileRecoveryPanel.FullDiagnosis(host.Attachment.Session));
                 host.Recovery.DrawReferenceButtons(builder);
                 ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(host.Attachment.Session))
-                    .Tooltip("Copy to clipboard", "Copy the full diagnosis to share or save it.");
+                    .Tooltip("Copy to clipboard", "Copy the full diagnosis.");
                 DrawReloadButton(builder);
                 return;
             }
@@ -1258,7 +1258,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     builder.AddLabel(ScenePatcherUi.Tint(
                         ScenePatcherUi.Red,
                         "Last Save failed: " + session.LastSave.Error + " Completed: " + completed
-                            + ". Outstanding: " + outstanding + ". Edits remain in memory; correct the cause and Save again."));
+                            + ". Outstanding: " + outstanding + ". Your edits are still in the editor. Correct the cause and click Save again."));
                 }
                 if (session.IncompleteOperation != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, "Incomplete operation: " + session.IncompleteOperation));
                 if (host.Attachment.Fault.Text != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, host.Attachment.Fault.Text));

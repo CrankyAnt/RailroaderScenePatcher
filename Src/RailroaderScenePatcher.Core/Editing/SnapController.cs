@@ -45,12 +45,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public SnapRequest Prepare(TargetIdentity target, InspectedTarget inspected, ConfirmedSelection selected, SelectionCandidate confirmedCandidate) {
             if (selected == null || selected.Identity.Kind == SelectionKind.SceneObject)
-                throw new InvalidOperationException("No track segment or endpoint is selected for snapping. Select a track segment or endpoint first.");
-            if (inspected == null) throw new InvalidOperationException("Snapping failed because no object is inspected. Inspect the object before snapping.");
+                throw new InvalidOperationException("Select a track segment or endpoint to snap to.");
+            if (inspected == null) throw new InvalidOperationException("Inspect an object before snapping.");
             var maps = selected.MapIds.ToArray();
             CheckMaps(maps);
             if (selected.Source != null && !selected.Source.Equals(SelectionIdentity.SceneObject(target)))
-                throw new InvalidOperationException("The selected snap target belongs to another inspected object");
+                throw new InvalidOperationException("The selected snap target was for a different object. Select a new target.");
             var geometry = Resolve(selected.Identity);
             if (confirmedCandidate == null || !confirmedCandidate.Matches(geometry.Candidate))
                 throw new InvalidOperationException("Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
@@ -69,7 +69,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public Outcome Apply(SnapRequest request) {
             try {
-                if (request == null || !ReferenceEquals(request.Owner, this)) throw new InvalidOperationException("No snap is prepared for this scene patch editing session. Prepare a snap for this scene patch editing session first.");
+                if (request == null || !ReferenceEquals(request.Owner, this)) throw new InvalidOperationException("Select a new snap target for this Map Editor session.");
                 Validate(request);
                 return session.Edit(request.Target, request.Desired, null, request.Inspected, () => Validate(request));
             } catch (Exception e) { return new Outcome { Error = PatcherLog.Reason(e) }; }
@@ -81,12 +81,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         SnapGeometry Resolve(SelectionIdentity identity) {
             var matches = tracks.DiscoverSnapTargets(identity.Kind).Where(g => g.Candidate.Identity.Equals(identity)).Take(2).ToArray();
-            if (matches.Length != 1) throw new InvalidOperationException(matches.Length == 0 ? "Snap target is missing. " + WindowGuidance.SelectAgain : "Snap target is ambiguous. Select a unique identity.");
+            if (matches.Length != 1) throw new InvalidOperationException(matches.Length == 0 ? "Snap target is missing. " + WindowGuidance.SelectAgain : "More than one track or endpoint matches this snap target. Select a different one.");
             return matches[0];
         }
         void CheckMaps(string[] maps) {
             if (maps.Length == 0 || !maps.SequenceEqual(scene.MapIds) || !maps.SequenceEqual(tracks.MapIds))
-                throw new InvalidOperationException("Snap map context changed. Select the target again.");
+                throw new InvalidOperationException("The map changed. Select the snap target again.");
         }
     }
 }

@@ -173,7 +173,7 @@ namespace RailroaderScenePatcher.Families {
             var go = MembershipObject(part);
             if (go == null || NativeSceneObjects.PartMembership(go) == separate) return;
             var root = NativeSceneObjects.MembershipRoot(go);
-            if (separate.HasValue && root == null) throw new InvalidOperationException("This object has no group membership to change");
+            if (separate.HasValue && root == null) throw new InvalidOperationException("This object doesn't belong to a group");
             var wasSeparate = NativeSceneObjects.IsSeparatePart(go);
             NativeSceneObjects.RecordPartMembership(go, separate);
             membershipEdits.RemoveWhere(member => member == null);
@@ -202,7 +202,7 @@ namespace RailroaderScenePatcher.Families {
             for (var i = 0; i < components.Length; i++) {
                 var c = components[i];
                 if (c == null) return new Refusal(RefusalCode.Structure, "Missing script in the group hierarchy");
-                if (c is Rigidbody) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody; only static colliders are supported");
+                if (c is Rigidbody) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody. The patcher only supports static colliders");
             }
             // Rail bridge moves must leave track-owned scenery in place.
             if (verdict.Bridge == BridgeKind.Rail) {
@@ -214,7 +214,7 @@ namespace RailroaderScenePatcher.Families {
         internal static string Problem(GameObject root) => ProblemRefusal(root)?.Detail;
         // Refuse edits on mask-holding groups when ground mask members are unavailable.
         internal static Refusal MaskRefusal(GameObject root) =>
-            root != null && !GroundMaskWorld.Available && GroundMaskWorld.Holds(root) ? new Refusal(RefusalCode.Members, "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.") : null;
+            root != null && !GroundMaskWorld.Available && GroundMaskWorld.Holds(root) ? new Refusal(RefusalCode.Members, "The patcher can't update this group's ground masks in this game build. You can't move, enable, or disable the group or its parts.") : null;
         internal static string MaskProblem(GameObject root) => MaskRefusal(root)?.Detail;
         // Resolve SimpleCuller-only children and top objects so they fail with PartRefusal.
         public IReadOnlyList<object> FindParts(string scene, string path) =>
@@ -227,7 +227,7 @@ namespace RailroaderScenePatcher.Families {
             if (rule != null) return rule;
             if (!NativeSceneObjects.IsPart(part)) return new Refusal(RefusalCode.Structure, "This object is not listed as a part");
             var root = NativeSceneObjects.TopObjectOf(part);
-            return root == null ? new Refusal(RefusalCode.Structure, "The group of this part is no longer listed")
+            return root == null ? new Refusal(RefusalCode.Structure, "This part's group is no longer listed")
                 : (rootRefusal != null ? rootRefusal(root) : ProblemRefusal(root));
         }
         internal static string PartProblem(GameObject part) => PartProblemRefusal(part)?.Detail;
@@ -354,7 +354,7 @@ namespace RailroaderScenePatcher.Families {
         // GameObjectCuller-switched parts cannot hold an explicit Enabled setting.
         internal static Refusal SwitchedPartRefusal(GameObject part) {
             var root = NativeSceneObjects.TopObjectOf(part);
-            return root != null && ListingCuller(part, root) != null ? new Refusal(RefusalCode.Camera, "The game's culler enables and disables this part based on camera distance. It would override a saved Enabled setting, so the patcher cannot keep that setting applied") : null;
+            return root != null && ListingCuller(part, root) != null ? new Refusal(RefusalCode.Camera, "The game turns this part on or off based on camera distance. That would override a saved Enabled setting") : null;
         }
         static GameObjectCuller ListingCuller(GameObject go, GameObject root) {
             if (root == null) return null;
@@ -524,7 +524,7 @@ namespace RailroaderScenePatcher.Families {
         }
         public PartObservation ObservePart(object target) {
             var part = PartObject(target);
-            var root = NativeSceneObjects.TopObjectOf(part) ?? throw new InvalidOperationException("The group of this part is no longer listed");
+            var root = NativeSceneObjects.TopObjectOf(part) ?? throw new InvalidOperationException("This part's group is no longer listed");
             var group = Observe(root);
             var position = NativeInventory.MapPosition(part.transform);
             // Unpinned parts stay relative to their immediate parent.

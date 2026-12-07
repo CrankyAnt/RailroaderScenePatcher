@@ -225,7 +225,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var native = window.NativeWindow;
                 var content = native.contentRectTransform;
                 close = native.GetComponentsInChildren<Button>(true).FirstOrDefault(b => content == null || !b.transform.IsChildOf(content));
-                if (close == null) { TitleHelpProblem = "the window has no close button to stand beside"; return; }
+                if (close == null) { TitleHelpProblem = "the patcher couldn't find the window's Close button"; return; }
                 titleClose = (RectTransform)close.transform;
                 titleHelp = BareTitleButton(manager, close.transform.parent, "CrankyAnt Scene Patcher window help", () => ToggleHelp(WindowHelpRegion), out var label);
                 if (label != null) {
@@ -239,7 +239,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     }
                 }
                 titleHelp.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
-                    new TooltipInfo("Window help", CommandBand.Tooltip(HelpRegion == WindowHelpRegion ? "Close the help for the whole window." : "Open Scene Patcher help.", null));
+                    new TooltipInfo("Window help", CommandBand.Tooltip(HelpRegion == WindowHelpRegion ? "Close Scene Patcher help." : "Open Scene Patcher help.", null));
                 titleHelp.SetAsLastSibling();
             } catch (Exception e) {
                 if (titleHelp != null) UnityEngine.Object.Destroy(titleHelp.gameObject);
@@ -249,9 +249,9 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             var parent = close.transform.parent;
             titleReset = TryAddTitleIcon(manager, parent, "Reset layout", "CrankyAnt Scene Patcher reset layout", ResetGlyph(), () => ResetRequested?.Invoke(),
-                () => new TooltipInfo("Reset layout", CommandBand.Tooltip("Put the window at its default place again, restore the outliner width, and move the help and session details back beside it. The compact window returns to the full window.", lockReason)), out _);
+                () => new TooltipInfo("Reset layout", CommandBand.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", lockReason)), out _);
             titleDetails = TryAddTitleIcon(manager, parent, "Session details", "CrankyAnt Scene Patcher session details", DetailsGlyph(), ToggleDetails,
-                () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open the session details in their own window: the edited mod's scene patch file, supplied definitions, diagnostics, and the candidates of a world choice."), out detailsGlyph);
+                () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open Session details to see the edited mod's scene patch file, supplied definitions, diagnostics, and world choice candidates."), out detailsGlyph);
             compact.AddIcon(manager, parent);
             PlaceTitleHelp();
             SetTitleControls();
@@ -441,7 +441,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 manager.builderAssets.labelControl == null || manager.builderAssets.labelEmpty == null || manager.builderAssets.sectionHeader == null ||
                 manager.builderAssets.fieldRow == null || manager.builderAssets.tabView == null || manager.builderAssets.segment.left == null ||
                 manager.builderAssets.segmentSelected.left == null || manager.builderAssets.scrollRectVertical == null)
-                throw new InvalidOperationException("Native map editor window or control assets unavailable");
+                throw new InvalidOperationException("The Map Editor window or controls are unavailable.");
             try {
                 var saved = Game.GlobalPreferences.GetString("window." + ScenePatchWindow.WindowIdentifier);
                 hadSavedBounds = !String.IsNullOrEmpty(saved);
@@ -454,7 +454,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 window.NativeWindow.OnShownDidChange += ShownChanged;
                 try { entry = StripEntry(manager); stripEntry = true; }
                 catch (Exception e) {
-                    EntryProblem = "The entry icon could not join the native top-right strip (" + PatcherLog.Reason(e, useBaseException: true) + "); a floating entry button replaces it.";
+                    EntryProblem = "Scene Patcher couldn't add its icon to the Map Editor's top-right button bar (" + PatcherLog.Reason(e, useBaseException: true) + "). Use the floating Scene Patcher button.";
                     if (entrySprite != null) UnityEngine.Object.Destroy(entrySprite);
                     if (entryTexture != null) UnityEngine.Object.Destroy(entryTexture);
                     entrySprite = null; entryTexture = null;
@@ -508,17 +508,17 @@ namespace RailroaderScenePatcher.UI.Window {
 
         GameObject StripEntry(WindowManager manager) {
             var area = UnityEngine.Object.FindAnyObjectByType<global::UI.TopRightArea>();
-            if (area == null) throw new InvalidOperationException("the strip was not found");
+            if (area == null) throw new InvalidOperationException("the patcher couldn't find the button bar");
             var strip = area.GetComponentsInChildren<Button>(true).Where(b => b.transform.parent != null).GroupBy(b => b.transform.parent)
                 .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault();
-            if (strip == null || strip.GetComponent<LayoutGroup>() == null) throw new InvalidOperationException("the strip has no laid-out buttons");
+            if (strip == null || strip.GetComponent<LayoutGroup>() == null) throw new InvalidOperationException("the button bar has no buttons to use for placement");
             var children = Enumerable.Range(0, strip.childCount).Select(i => strip.GetChild(i)).ToArray();
             bool IsIcon(Transform child) => child.GetComponent<Button>() != null && child.GetComponentsInChildren<TMP_Text>(true).Length == 0;
             var template = children.FirstOrDefault(child => IsIcon(child) && child.gameObject.activeInHierarchy) ?? children.FirstOrDefault(IsIcon);
-            if (template == null) throw new InvalidOperationException("the strip has no icon button to follow");
+            if (template == null) throw new InvalidOperationException("the button bar has no icon button to copy");
             var bytes = System.IO.File.ReadAllBytes(IconPath);
             entryTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "CrankyAnt Scene Patcher icon", hideFlags = HideFlags.DontSave };
-            if (!UiAccess.LoadImage(entryTexture, bytes, false)) throw new InvalidOperationException("the icon could not be read");
+            if (!UiAccess.LoadImage(entryTexture, bytes, false)) throw new InvalidOperationException("the patcher couldn't read the icon");
             entrySprite = Sprite.Create(entryTexture, IconFrame(entryTexture), new Vector2(0.5f, 0.5f), 100f);
             entrySprite.name = entryTexture.name; entrySprite.hideFlags = HideFlags.DontSave;
             var holder = new GameObject("CrankyAnt Scene Patcher entry holder"); holder.SetActive(false); holder.transform.SetParent(manager.transform, false);

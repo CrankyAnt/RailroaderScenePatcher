@@ -93,9 +93,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         // Converts Unavailable placeholders and incompatible capabilities into build-mismatch exceptions.
         SceneTargetHandler Owner(object target) {
-            if (target is Unavailable missing) throw new InvalidOperationException("The patcher cannot edit this object on this game build. Details: " + missing.Reason?.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
-            if (target == null || !owners.TryGetValue(target, out var owner)) throw new InvalidOperationException("The patcher could not find this object");
-            if (owner.Capability == Capability.Incompatible) throw new InvalidOperationException("The patcher cannot edit this object on this game build. " + PatcherLog.ReportToAuthor);
+            if (target is Unavailable missing) throw new InvalidOperationException("The patcher can't edit this object in this game build. Details: " + missing.Reason?.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
+            if (target == null || !owners.TryGetValue(target, out var owner)) throw new InvalidOperationException("The patcher couldn't find this object");
+            if (owner.Capability == Capability.Incompatible) throw new InvalidOperationException("The patcher can't edit this object in this game build. " + PatcherLog.ReportToAuthor);
             return owner;
         }
         public override void Preflight(object target) { Owner(target).Preflight(target); }

@@ -386,10 +386,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             new Exclusion(SpawnPoints.Component, "spawn point", SpawnPointReason, RefusalCode.SpawnPoints),
             new Exclusion("UI.Map.MapIcon", "map icon", MapIconReason, RefusalCode.MapIcon),
         });
-        public const string MapIconReason = "This group contains a map icon, which the patcher can't move with the group.";
+        public const string MapIconReason = "The patcher can't move this group because it contains a map icon.";
         public const string StationAgentReason = "This group can't be moved as a whole because it contains a station click spot. Edit station click spots in the Map Editor.";
-        public const string CrossingPadReason = "This group can't be moved as a whole because it contains a crossing pad, which its track binding places. Edit its crossing pad in the Crossing pad marker family.";
-        public const string SpawnPointReason = "This group can't be moved as a whole because it contains spawn points. Edit its spawn points individually in the Spawn point family.";
+        public const string CrossingPadReason = "A track binding places this group's crossing pad, so the group can't move as a whole. Edit the crossing pad marker separately.";
+        public const string SpawnPointReason = "This group contains spawn points and can't move as a whole. Edit its spawn points separately.";
         // Disabling a group with track markers would deactivate the markers and drop their track registrations.
         public const string MarkerActivityRefusal = "This object contains track markers, so you can't enable or disable it. Disabling it would take its markers off the track.";
         public static bool HoldsTrackMarker(IHierarchyNode node) {
@@ -404,7 +404,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static readonly string[] MarkerComponents = { "Track.TrackMarker", "Track.TrackRelativePosition" };
         public static string TrackOwnedRefusal(IEnumerable<string> types) {
             var owned = (types ?? Enumerable.Empty<string>()).FirstOrDefault(type => type != null && !MarkerComponents.Contains(type) && (type.StartsWith("Track.", StringComparison.Ordinal) || type.StartsWith("AutoTrestle.", StringComparison.Ordinal)));
-            return owned == null ? null : "This rail bridge contains the track-owned component " + owned + ", which belongs to the native track. The bridge can't be moved, enabled, or disabled.";
+            return owned == null ? null : "This rail bridge contains " + owned + ", which belongs to the track. The bridge can't be moved, enabled, or disabled.";
         }
         public const string CrossingController = "Track.Crossings.GradeCrossingController", PadBuilder = "Track.TrackCurveMeshBuilder", Marker = "Track.TrackMarker",
             RendererCuller = CullerTypes.RendererCuller, GroupHolderRule = "Objects that only hold other scene objects";
@@ -506,14 +506,14 @@ namespace RailroaderScenePatcher.Core.Scene {
         public const string StoragePile = "Scenery.Pile";
         public static string BulkKind(string type) => type == LogPond ? "log pond" : "storage pile";
         public static string BulkMembersRefusal(bool piles, bool ponds) =>
-            piles && ponds ? "The game's storage pile and log pond members are unavailable. This group, its piles, and its log pond can't be moved, enabled, or disabled."
-            : ponds ? "The game's log pond members are unavailable. This group and its log pond can't be moved, enabled, or disabled."
-            : "The game's storage pile members are unavailable. This group and its piles can't be moved, enabled, or disabled.";
+            piles && ponds ? "The patcher can't check storage piles and log ponds in this game build. You can't move, enable, or disable this group or those parts."
+            : ponds ? "The patcher can't check log ponds in this game build. You can't move, enable, or disable this group or its log pond."
+            : "The patcher can't check storage piles in this game build. You can't move, enable, or disable this group or its piles.";
         // LogPond.ComputeLayout places logs at water height 0; capsule extents span X=width, Z=length+width, Y=+-radius.
         public static Tuple<double[], double[]> LogPondBox(double width, double length, double radius) =>
             Tuple.Create(new[] { 0.0, 0, 0 }, new[] { width / 2, radius, (Math.Max(length, 0) + width) / 2 });
         public static string StaticBatchRefusal(string lake) =>
-            "The lake surface " + lake + " is part of a static batch. The game would keep drawing it at its old position, so this lake surface can't be moved.";
+            "The lake surface " + lake + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.";
         // LogPond renders instanced logs without a serialized renderer or collider.
         public const string LogPond = "Scenery.LogPond";
         public const string LakeSurface = "LakePolygon";
@@ -533,7 +533,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static Refusal PartRefusalDetail(PartVerdict verdict) => verdict?.Reason == CullerOnlyChildren ? new Refusal(RefusalCode.Parts, CullerOnlyRefusal)
             : verdict?.Reason == BridgeModelRefusal ? new Refusal(RefusalCode.Structure, BridgeModelRefusal) : null;
         public static string PartRefusal(PartVerdict verdict) => PartRefusalDetail(verdict)?.Detail;
-        public const string GroupHolderRefusal = "This path names an object that only contains other groups, which isn't a group itself. Edit the groups inside it.";
+        public const string GroupHolderRefusal = "This object only holds other groups. Edit the groups inside it.";
         public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
         public static Refusal GroupRefusalDetail(SceneObjectVerdict verdict, PartVerdict part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.Structure, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
         public static string GroupRefusal(SceneObjectVerdict verdict) => GroupRefusalDetail(verdict)?.Detail;
@@ -661,7 +661,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public const string PartCullingDependency = "Culling and colliders move with the part. A part moved outside the sphere of a culler above it keeps its own culling, and that culler keeps its radius.";
         public static string CullingUpdateFailure(string group) =>
             "The patcher couldn't update visibility for " + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group) + ". " + PatcherLog.ReportToAuthor;
-        public static string LeftoverWrapper(string culler) => "Released visibility rules for game culler " + culler + "; another component replaced its handler; replacement handler retained";
+        public static string LeftoverWrapper(string culler) => "Released visibility rules for game culler " + culler + ". Another component had already replaced the game's visibility handler, so that handler stays in use.";
         // Terrain and vegetation shaping masks under Map.Runtime.MaskComponents.
         public const string GroundMasks = "Map.Runtime.MaskComponents.";
         public static bool HoldsGroundMask(IEnumerable<string> components) => components != null && components.Any(type => type != null && type.StartsWith(GroundMasks, StringComparison.Ordinal));

@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             this.identity = identity ?? throw new ArgumentNullException(nameof(identity));
             original = expected = inspected ?? throw new ArgumentNullException(nameof(inspected));
             scene = engine.Scene;
-            if (scene.Capability == Capability.Incompatible) throw new InvalidOperationException("Placement capability is incompatible");
+            if (scene.Capability == Capability.Incompatible) throw new InvalidOperationException("Placement isn't supported on this game build");
             if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
             target = engine.ResolveUnique(identity); maps = scene.MapIds.ToArray();
             if (engine.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 mutated = true; writingPreview = true;
                 // Preview modifies placement only, leaving activity (including explicit disables) untouched.
                 scene.Apply(target, previewState);
-                if (!SamePlacement(scene.Read(target).Placement, previewState.Placement)) throw new InvalidOperationException("Gizmo preview did not verify");
+                if (!SamePlacement(scene.Read(target).Placement, previewState.Placement)) throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
                 expected = Observed();
                 writingPreview = false; desired = checkedPlacement; result.Applied = true;
             } catch (Exception e) {
@@ -79,7 +79,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         InspectedTarget Observed() {
             var observed = ((IInspectionScene)scene).Observe(target, identity);
             if (observed == null || !ReferenceEquals(observed.Handle, target) || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path || observed.Identity.Component != identity.Component)
-                throw new InvalidOperationException("The gizmo target is no longer observed");
+                throw new InvalidOperationException("Scene Patcher can no longer find the object you were moving");
             return new InspectedTarget(maps, observed);
         }
         public Outcome Complete() {
@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             try { Restore(); engine.AwaitOutput(target); return new Outcome { Applied = true, ResolvedTarget = target }; }
             catch (Exception e) {
                 engine.SetUnsafe(target, true);
-                CleanupFailure = "Gizmo cleanup is unverified: " + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
+                CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: " + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
                 return new Outcome { Error = CleanupFailure, ResolvedTarget = target };
             }
         }

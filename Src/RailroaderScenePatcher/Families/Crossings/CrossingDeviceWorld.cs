@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             : base(groups) {
             if (Unavailable != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + Unavailable);
             this.bells = bells; this.reconfigure = reconfigure; this.reconfigureUnavailable = reconfigureUnavailable;
-            if (bells) bellEnable = reconfigure == null ? new Refusal(RefusalCode.GameBuild, "This game build cannot reconfigure the bell when it is enabled again: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
+            if (bells) bellEnable = reconfigure == null ? new Refusal(RefusalCode.GameBuild, "The patcher can't restore the bell sound when you enable the bell in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
         }
         // Shared with inspector to explain disabled-bell refusals.
         static Refusal bellEnable = new Refusal(RefusalCode.Members, "Existing crossing bells are unavailable");
@@ -113,10 +113,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static IEnumerable<string> Describe(GameObject go) {
             var lines = new List<string>();
             if (Unavailable != null || go == null) return lines;
-            foreach (var l in All<KeyValueLampMaterialController>(go)) lines.Add("Mast light " + l.name + " observes key '" + l.key + "'");
-            foreach (var g in All<KeyValueBoolAnimator>(go)) lines.Add("Mast gate " + g.name + " observes key '" + g.key + "'");
+            foreach (var l in All<KeyValueLampMaterialController>(go)) lines.Add("Mast light " + l.name + " uses key '" + l.key + "'");
+            foreach (var g in All<KeyValueBoolAnimator>(go)) lines.Add("Mast gate " + g.name + " uses key '" + g.key + "'");
             var owner = ControllerOf(go);
-            if (owner != null) lines.Add("Driven by crossing controller " + SceneHierarchy.PathOf(owner.transform));
+            if (owner != null) lines.Add("Controlled by crossing controller " + SceneHierarchy.PathOf(owner.transform));
             return lines;
         }
         // Live culling readout for inspector (culler lists, own-culling removals, active spheres); pins nothing.
@@ -237,7 +237,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var refusal = new Refusal(RefusalCode.State, "Existing crossing equipment editing is unavailable");
             context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
             if (!bells && refusal == null && target.GetType().FullName != ExistingEquipmentScene.MastComponent)
-                refusal = new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
+                refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");
             if (!bells) context.Read(() => details.Bindings.AddRange(CrossingDeviceWorld.Describe(go)));
             context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
             for (var t = go.transform.parent; t != null; t = t.parent)

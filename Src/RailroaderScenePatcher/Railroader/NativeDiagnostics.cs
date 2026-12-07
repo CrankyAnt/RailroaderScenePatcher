@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Railroader {
                 if (method?.ReturnType != typeof(void) || !TrackMarkerAccess.HasRelativeMarker)
                     throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(BeforeObserver)));
-            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare track group observation before the game reads the binding: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't set up early track marker repairs for track group checks: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
         internal static void Reset() { warnings.Clear(); checkedMarkers.Clear(); graph = null; }
         internal static void Remove() { harmony?.Dispose(); harmony = null; owner = null; Reset(); }

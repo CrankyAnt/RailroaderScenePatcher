@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 open = true; startedHere = false; ReentryError = null;
                 if (State == null) { Start(); return; }
                 try { reenter(State); return; }
-                catch (Exception e) { ReentryError = "The patcher couldn't check its earlier changes when loading again in the same world: " + PatcherLog.Reason(e, useBaseException: true); }
+                catch (Exception e) { ReentryError = "The patcher couldn't check its previous changes when the same world loaded again: " + PatcherLog.Reason(e, useBaseException: true); }
                 Discard();
                 this.world = world; bound = true; open = true;
                 Start();
@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         void Start() {
             startedHere = true;
-            try { State = create() ?? throw new InvalidOperationException("Local world state unavailable"); Error = null; }
+            try { State = create() ?? throw new InvalidOperationException("The patcher couldn't read the loaded world"); Error = null; }
             catch (Exception e) { State = null; Error = "The patcher couldn't prepare to apply scene patch files: " + PatcherLog.Reason(e, useBaseException: true); }
         }
         void Discard() {

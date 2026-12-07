@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher.Families {
 
         void ObserveHierarchy(GameObject go, FamilyObservationContext context, FamilyObservationDetails details) {
             var components = context.Components;
-            details.Dependencies.Add(isTop ? "Culling and colliders of every part follow the group." : SceneObjectRules.PartCullingDependency);
+            details.Dependencies.Add(isTop ? "The group's culling and its parts' colliders move with the group." : SceneObjectRules.PartCullingDependency);
             var hasPile = false;
             var pileCount = 0;
             Component firstPond = null;
@@ -100,14 +100,14 @@ namespace RailroaderScenePatcher.Families {
             }
             if (!isTop && hasPile) context.Read(() => {
                 var storage = PileStorage(go);
-                if (storage != null) { details.Bindings.Add(storage.Item1); details.StorageName = storage.Item2; details.Dependencies.Add("Industry storage display: the pile rebuilds its logs and collider at its current position."); }
+                if (storage != null) { details.Bindings.Add(storage.Item1); details.StorageName = storage.Item2; details.Dependencies.Add("Moving the pile rebuilds its logs and collider at the new position."); }
             });
             if (!hasPile && pondCount != 0) context.Read(() => {
                 var self = firstPond.gameObject == go;
                 var storage = PileStorage(firstPond.gameObject);
                 details.StorageName = storage?.Item2;
                 details.Bindings.AddRange(CommandBand.LogPondBindings(self, self ? 0 : pondCount, storage?.Item1));
-                if (self) details.Dependencies.Add("Industry storage display: the log pond lays out its logs at its current position.");
+                if (self) details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
             });
             if (hasLakeSurface)
                 details.Dependencies.Add(CommandBand.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
@@ -141,7 +141,7 @@ namespace RailroaderScenePatcher.Families {
                     if (!String.IsNullOrWhiteSpace(text.text)) bindings.Add(CommandBand.NameTextBinding(String.Join(" ", text.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
                 }
             }
-            if (toggles != 0) dependencies.Add("Pickable toggle: clicks reach it through its collider at its current position. The game reads its state by key from the key-value object above it.");
+            if (toggles != 0) dependencies.Add("The game uses this toggle's collider to detect clicks. It reads the toggle's setting from the key-value object above it.");
             var saved = go.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0).Select(c => c.GetType().FullName).ToArray();
             var holdersBelow = saved.Count(type => type == CommandBand.KeyValueObject) - holders;
             if (holdersBelow > 0) bindings.Add(CommandBand.KeyObjectsBelowBinding(holdersBelow));

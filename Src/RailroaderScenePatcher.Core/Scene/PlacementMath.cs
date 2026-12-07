@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4)
                 throw new InvalidOperationException("Invalid placement coordinates.");
             if (placement.Position.Concat(placement.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v) || Math.Abs(v) > Single.MaxValue))
-                throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
+                throw new InvalidOperationException("A coordinate is too large for the game.");
             if (Math.Abs(placement.Rotation.Sum(x => x * x) - 1) > UnitQuaternionTolerance)
                 throw new InvalidOperationException("Rotation must be a unit quaternion.");
         }

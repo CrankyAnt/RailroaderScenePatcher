@@ -127,7 +127,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (state?.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
             var group = world.GroupActivity(target);
             if (group != null && state?.Active == true)
-                throw new InvalidPatchDefinitionException("The object's activity follows track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + "; only an explicit disable is supported. Omit active to keep group-driven activity.", refusalCode: RefusalCode.GroupEnable);
+                throw new InvalidPatchDefinitionException("The game enables or disables this object with track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + ". You can disable the object. Omit active to let the track group control it.", refusalCode: RefusalCode.GroupEnable);
             var location = state?.Marker?.Location;
             if (location == null) return;
             var problem = Unresolved(location);
@@ -189,7 +189,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var idBefore = world.MarkerId(target);
             var relationshipWritten = Write(target, location, state.Placement?.Position, state.Placement?.Rotation, active, !TrackLocation.Same(before, location), following, true, state.MarkerId);
             var difference = Verify(target, location, state.Placement, active, following, true, state.MarkerId);
-            if (difference != null) throw new InvalidOperationException("Applied marker state did not verify: " + difference);
+            if (difference != null) throw new InvalidOperationException("The marker's state didn't match the edit: " + difference);
             var unchangedBrokenBinding = !followUpdate && state.Placement != null && !following && SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore);
             if (!unchangedBrokenBinding && (!followUpdate || relationshipWritten || world.Active(target) != activeBefore)) world.AfterVerifiedState(target);
         }
@@ -258,8 +258,8 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!TrackLocation.Same(current, location))
                 return "stored binding is " + (current?.Display ?? "detached") + ", expected " + (location?.Display ?? "detached");
             var group = world.GroupActivity(target);
-            if (group == null ? world.Active(target) != active : group.Held != (active == false)) return "activity differs";
-            if (placement != null && (!PlacementMath.Near(world.Position(target), placement.Position) || !PlacementMath.SameRotation(world.Rotation(target), placement.Rotation))) return "placement differs";
+            if (group == null ? world.Active(target) != active : group.Held != (active == false)) return "the marker's activity differs from what the edit requires";
+            if (placement != null && (!PlacementMath.Near(world.Position(target), placement.Position) || !PlacementMath.SameRotation(world.Rotation(target), placement.Rotation))) return "the marker's placement differs from what the edit requires";
             return Coherence(target, false, acceptPeerBucket: markerId != null)
                 ?? world.DependentProblem(target) ?? GroupProblem(target) ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
         }
@@ -267,7 +267,7 @@ namespace RailroaderScenePatcher.Core.Families {
         string GroupProblem(object target) {
             var group = world.GroupActivity(target);
             if (group == null) return null;
-            if (!group.LocationResolves) return group.Observing || group.Subscriptions != 0 ? "track-group subscription remains for unresolved location" : null;
+            if (!group.LocationResolves) return group.Observing || group.Subscriptions != 0 ? "the marker still follows a track group even though its track location is unresolved" : null;
             var expected = String.IsNullOrEmpty(group.LocationGroup) ? 0 : 1;
             if (!group.Observing || (group.ObservedGroup ?? "") != (group.LocationGroup ?? "") || group.Subscriptions != expected)
                 return "observes track group " + (group.Observing ? group.ObservedGroup ?? "none" : "none") + " (" + group.Subscriptions + " subscriptions) instead of " + (group.LocationGroup ?? "none") + " (" + expected + ")";

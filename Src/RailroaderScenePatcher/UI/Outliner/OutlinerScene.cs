@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
         static OpsController Ops(List<string> notes) {
             try { return OpsController.Shared; }
             catch (Exception e) when (e is InvalidOperationException || e is MissingMemberException) {
-                notes?.Add("OpsController.Shared could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return null;
+                notes?.Add("Couldn't read the game's operations data: " + PatcherLog.Reason(e, useBaseException: true)); return null;
             }
         }
 
@@ -91,13 +91,13 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var sources = new List<PlaceSource>();
             // The game's map data: the areas and passenger stops of the operations data.
             var ops = Ops(notes);
-            if (ops == null) notes.Add("the game's operations data is not loaded");
+            if (ops == null) notes.Add("the game hasn't loaded its operations data");
             else {
-                ReadOps("Areas", () => ops.Areas, area => area?.name, area => area.Position, PlaceSourceKind.MapDataArea, sources, notes);
-                ReadOps("AllPassengerStops", () => ops.AllPassengerStops, stop => stop?.name, stop => stop.CenterPoint, PlaceSourceKind.MapDataPassengerStop, sources, notes);
+                ReadOps("areas", () => ops.Areas, area => area?.name, area => area.Position, PlaceSourceKind.MapDataArea, sources, notes);
+                ReadOps("passenger stops", () => ops.AllPassengerStops, stop => stop?.name, stop => stop.CenterPoint, PlaceSourceKind.MapDataPassengerStop, sources, notes);
             }
             try { ReadUnlisted(entries, sources); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("the scenes could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("couldn't read the loaded scenes: " + PatcherLog.Reason(e, useBaseException: true)); }
             return sources;
         }
         // One list of the operations data (areas or passenger stops): each item's name and position. One unreadable item

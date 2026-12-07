@@ -5,7 +5,7 @@ using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Editing {
     internal static class EditReasons {
-        internal const string Structure = "Its structure isn't supported", State = "Its state can't be read",
+        internal const string Structure = "This object type isn't supported", State = "Its state can't be read",
             Scene = "Its scene isn't loaded", Members = "Required game support is unavailable",
             References = "Its marker references can't be read", Family = "This family has no supported edits",
             Crossing = "Edit it on its crossing controller",
@@ -13,15 +13,15 @@ namespace RailroaderScenePatcher.Core.Editing {
             NoReader = "No new-game car placement uses it", SeveralReaders = "Several new-game car placements use it",
             Setups = "The new-game setups can't be read", CurrentId = "Its current ID can't be read",
             UniqueId = "No other object uses its marker ID", Camera = "The game switches it by camera distance",
-            ParentInactive = "Its parent object must be active", AttachedOutOfDate = "Its attached object is out of date",
+            ParentInactive = "Its parent object must be active", AttachedOutOfDate = "The attached object has changed",
             ControllerDisabled = "Its crossing controller is disabled", GameBuild = "Not supported on this game build",
             ProgressionUnread = "Progression data can't be read", MapFeatureUnread = "Map feature data can't be read",
             SharedActivity = "Progression or a map feature controls it", TrackGroupActivity = "Its track group controls its activity",
             CrossingPad = "Edit its crossing pad separately", SpawnPoints = "Edit its spawn points one by one",
-            MapIcon = "Edit its map icon separately", StationClickSpots = "Contains a station click spot",
+            MapIcon = "Edit its map icon separately", StationClickSpots = "It contains a station click spot",
             ConstructionController = "It has a construction controller", OnMilepost = "Edit it on its milepost",
             OnCrossingPad = "Edit it on its crossing pad", OnGroup = "Edit it on its group",
-            WholeGroup = "Edit the whole group instead", Parts = "Edit its parts directly", Groups = "Edit its groups instead";
+            WholeGroup = "Edit the whole group", Parts = "Edit its parts directly", Groups = "Edit its groups";
 
         internal static string Text(RefusalCode code) {
             switch (code) {

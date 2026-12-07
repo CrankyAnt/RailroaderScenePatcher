@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ChangeDependentsFirst = "Change or remove those modifications first.";
         public const string ReloadMapEditorBeforeEditing = "Reload the Map Editor before editing it.";
         public const string ReloadBeforeEditing = "Reload before editing it.";
-        public const string SelectSpanTracks = "Select those tracks explicitly.";
+        public const string SelectSpanTracks = "Select a circuit route, then check the island span.";
         public const string Recheck = "Click Recheck or reload the Map Editor.";
         public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
         public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
@@ -24,13 +24,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ClickRefresh = "Click Refresh.";
         public const string CancelAndStartAgain = "Cancel and start a new selection.";
         public const string SelectAgain = "Select it again.";
-        public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a point for decimals.";
-        public const string EnterPlacement = "Enter a number in each of the six fields. Use a point for decimals.";
-        public const string EnterByHand = "Enter end and distance by hand.";
+        public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a decimal point.";
+        public const string EnterPlacement = "Enter a number in each of the six fields. Use a decimal point.";
+        public const string EnterByHand = "Type the end and distance.";
         public const string SelectActionAgain = "Select the action again.";
         public const string ReloadMap = "Reload the map.";
         public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
-        public const string PlacementKeptUntilReload = "The object keeps its applied placement. Reloading the map regenerates the output.";
+        public const string PlacementKeptUntilReload = "The object stays at its current placement. Reload the map to regenerate the output.";
         public const string RetryOnChanges = "Click Retry on the Changes tab.";
     }
 }

@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!facts.HasCuller || !facts.CullerEnabled) return new Refusal(RefusalCode.Structure, "The board's renderer culler must be present and enabled");
             if (facts.Masks != 1 || !facts.MaskEnabled) return new Refusal(RefusalCode.Structure, "The board must carry exactly one enabled circle map mask");
             if (!facts.ParentsActive) return new Refusal(RefusalCode.ParentInactive, "The board's parents must be active");
-            if (facts.UnexpectedDependency != null) return new Refusal(RefusalCode.AttachedOutOfDate, "Editing this board would leave one of its attached objects out of date: " + facts.UnexpectedDependency);
+            if (facts.UnexpectedDependency != null) return new Refusal(RefusalCode.AttachedOutOfDate, "Editing this board would leave an attached object in its old state: " + facts.UnexpectedDependency);
             return null;
         }
 
@@ -86,7 +86,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (refusal != null) throw new RefusalException(refusal);
             var pos = current.Root.Placement?.Position;
             if (pos == null || pos.Any(v => Double.IsNaN(v) || Double.IsInfinity(v) || Math.Abs(v) > Single.MaxValue))
-                throw new InvalidOperationException("Coordinate exceeds native precision");
+                throw new InvalidOperationException("A coordinate is too large for the game");
         }
 
         protected override void Write(object target, BoardObservation before, Placement placement, bool active) {
@@ -113,9 +113,9 @@ namespace RailroaderScenePatcher.Core.Families {
 
         protected override void VerifyAfterApply(object target, BoardObservation before, Placement expectedPlacement, bool expectedActive, BoardObservation after) {
             if (!PlacementMath.SamePlacement(after.Root.Placement, expectedPlacement))
-                throw new InvalidOperationException("Applied placement did not verify");
+                throw new InvalidOperationException("The board's placement didn't match the edit");
             if (after.Root.Active != expectedActive)
-                throw new InvalidOperationException("Applied activity did not verify");
+                throw new InvalidOperationException("The board's activity didn't match the edit");
             var registrationProblem = VerifyRegistration(after);
             if (registrationProblem != null) throw new InvalidOperationException(registrationProblem);
         }
@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher.Core.Families {
         static string VerifyRegistration(BoardObservation after) {
             var registration = after.Registration;
             if (registration.MissingMaskKeys != 0)
-                return "The terrain system no longer stores the board's mask registration";
+                return "The terrain system no longer has the board's mask";
             if (after.Root.Active != true) {
                 if (registration.CullingCenter != null || registration.MaskCenters.Count != 0)
                     return "A disabled board still has culling or mask registrations";
@@ -153,9 +153,9 @@ namespace RailroaderScenePatcher.Core.Families {
         public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
         public string Status {
             get {
-                if (output.Stopped != 0) return "Terrain output stopped without completing for " + output.Stopped + " board(s); retry it from the inspected board";
+                if (output.Stopped != 0) return "Terrain output stopped without completing for " + output.Stopped + " board(s). Select a board and click Retry on the Changes tab";
                 var outstanding = output.Outstanding;
-                return outstanding == 0 ? "No terrain output outstanding" : "Terrain output outstanding at " + outstanding + " position(s); the game is regenerating it";
+                return outstanding == 0 ? "No terrain output outstanding" : "Terrain output outstanding at " + outstanding + " position(s). The game is still regenerating terrain";
             }
         }
 

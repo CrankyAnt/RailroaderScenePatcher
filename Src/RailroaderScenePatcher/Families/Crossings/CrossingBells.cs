@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             Sources = new[] { CrossingAccess.DefaultCrossingBellId };
         }
         static IContentLibrary Library() {
-            var shared = TrainController.Shared ?? throw new InvalidOperationException("The train controller is not loaded, so the content library is unavailable");
+            var shared = TrainController.Shared ?? throw new InvalidOperationException("The content library is unavailable because the train controller isn't loaded");
             return shared.ContentLibrary ?? throw new InvalidOperationException("The content library is unavailable");
         }
         static IReadOnlyList<BellSource> All(IContentLibrary library) =>
@@ -194,7 +194,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
                 if (selection == null || selection.Refresh == null) { _ = task.Exception; return; }
                 if (task.IsFaulted) throw task.Exception.GetBaseException();
-                if (result == null) throw new InvalidOperationException("the audio load returned no reference");
+                if (result == null) throw new InvalidOperationException("the game returned no reference to the bell audio");
                 var audio = result.Asset;
                 if (audio == null) throw new InvalidOperationException("the loaded audio clip is missing");
                 var problem = BellPattern.ClipProblem(audio.samples, audio.frequency, selection.Facts.Indexes);

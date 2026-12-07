@@ -197,14 +197,14 @@ namespace RailroaderScenePatcher.Core.Families {
     public static class StarterPlacements {
         public const string Family = "Starter placement marker";
         public static string Unreadable(string error) => "Inspection unavailable: " + UnreadableReason(error);
-        public static string UnreadableReason(string error) => "the new-game setups could not be read, so starter placement markers cannot be identified: " + error;
+        public static string UnreadableReason(string error) => "The patcher couldn't identify starter placement markers because it couldn't read the new-game setups: " + error;
         public const string ReaderPrefix = "Read by setup ";
         public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
-        public const string Operations = "Track location: place the marker on the track under Connections. Once the whole car cut passes the game's placement rule, the new-game setup places its front there. Start derailed: choose under Connections whether the cut starts derailed as a wreck. The object's placement and activity do not change where its cars start.";
+        public const string Operations = "On the Connections tab, set the marker's track location. The start setup places the front of the cut there if all the cars fit. Use Start derailed to start the cut as a wreck. The object's placement and activity don't change where the cars start.";
         public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
         public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";
-        public const string NoDetach = "The track location of a starter placement marker cannot be detached: the new-game car placement reads it to place its cars, and a missing location stops the whole setup";
-        public const string MarkerCapabilityRefusal = "This is a starter placement marker: a new-game car placement reads its track location, which belongs to the starter placement workflow";
+        public const string NoDetach = "The new-game setup needs this marker's track location to place the cars. Without it, the whole setup stops";
+        public const string MarkerCapabilityRefusal = "A new-game setup uses this marker. Set its track location on the Connections tab";
         public static string Place(StarterCarPlacement placement) => "setup " + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count;
         public const string NoReader = "No new-game car placement in an active setup reads this marker, so it is not a starter placement marker";
         public static string SeveralReaders(IReadOnlyList<string> places) =>
@@ -215,7 +215,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var colon = rest.IndexOf(':');
             return colon < 0 ? rest : rest.Substring(0, colon);
         }
-        public const string NotAStarter = "This object is no starter placement marker; a starter placement applies to a marker that a new-game car placement reads";
+        public const string NotAStarter = "A new-game setup doesn't use this marker to place cars, so you can't set its starter placement";
         public static string Reader(StarterCarPlacement placement) =>
             ReaderPrefix + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count + ": cars "
             + (placement.Cars.Count == 0 ? "none" : String.Join(", ", placement.Cars)) + "; wreck: " + (placement.Wreck ? "yes" : "no");
@@ -344,7 +344,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 double length;
                 try { length = starterWorld.CutLength(placement.Cars); }
                 catch (Exception e) {
-                    if (own) return "The whole car cut cannot be checked: the length of " + StarterPlacements.Place(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
+                    if (own) return "The patcher can't check whether the whole cut fits because it couldn't read the length of " + StarterPlacements.Place(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
                     continue;
                 }
                 TrackLocation front;

@@ -55,10 +55,10 @@ namespace RailroaderScenePatcher.Core.Families {
 
         protected override void PreflightObserved(object target, BridgeObservation current) {
             if (current.Colliders.Count == 0)
-                throw new RefusalException(RefusalCode.Structure, "The bridge has no colliders; this is not the supported bridge pattern");
+                throw new RefusalException(RefusalCode.Structure, "The patcher can't edit this bridge because it has no colliders");
             var difference = Layout(Reference(target), current);
             if (difference != null)
-                throw new InvalidOperationException("The bridge's collider state differs from its first observation in this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
+                throw new InvalidOperationException("The bridge's collider state changed since the patcher first checked it on this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
         }
 
         public override object Capture(object target) { Reference(target); return base.Capture(target); }
@@ -66,13 +66,13 @@ namespace RailroaderScenePatcher.Core.Families {
 
         protected override void VerifyAfterApply(object target, BridgeObservation before, Placement expectedPlacement, bool expectedActive, BridgeObservation after) {
             if (VerifyRoot(after.Root, expectedPlacement, expectedActive) != null)
-                throw new InvalidOperationException("Applied bridge placement or activity did not verify");
+                throw new InvalidOperationException("The bridge's placement or activity didn't match the edit");
             var difference = VerifyExtra(target, before, after, restoring: false);
             if (difference != null) throw new InvalidOperationException("Bridge collider state did not verify: " + difference);
         }
 
         protected override string VerifyExtra(object target, BridgeObservation before, BridgeObservation after, bool restoring) {
-            if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "bridge hierarchy activity did not restore";
+            if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "the activity of the bridge and its parts didn't return to its previous state";
             return Layout(Reference(target), after)
                 ?? Activity(before, after)
                 ?? (after.SeparateScenery == before.SeparateScenery ? null : "separate track-owned scenery changed");

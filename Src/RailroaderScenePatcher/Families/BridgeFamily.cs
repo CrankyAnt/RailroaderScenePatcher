@@ -46,17 +46,17 @@ namespace RailroaderScenePatcher.Families {
 
         protected override Refusal CheckTarget(GameObject bridge) {
             if (bridge == null || !Loaded(bridge) || !NativeSceneObjects.IsBridge(bridge))
-                return new Refusal(RefusalCode.Structure, "This object has no implemented bridge-placement capability");
+                return new Refusal(RefusalCode.Structure, "This object isn't a supported bridge in the loaded map");
             // Parents and root culler must be active even if the bridge root is explicitly disabled.
             if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy)
-                return new Refusal(RefusalCode.ParentInactive, "The bridge's parents must be active");
+                return new Refusal(RefusalCode.ParentInactive, "The objects above the bridge must be active");
             var rootCuller = bridge.GetComponent<RendererCuller>();
             if (rootCuller == null || !rootCuller.enabled)
                 return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
             var components = bridge.GetComponentsInChildren<Component>(true);
             var common = CheckStaticComponents(components,
                 "Missing script in the bridge hierarchy",
-                "The bridge hierarchy contains a rigidbody; only static bridge colliders are supported");
+                "The bridge contains a rigidbody. The patcher only supports static bridge colliders");
             if (common != null) return common;
             var owned = components.FirstOrDefault(c => {
                 var n = c.GetType().FullName ?? "";

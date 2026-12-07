@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     if (row.Notice) output.Notice(row.Originator, row.Message, row.Key);
                     else output.Warning(row.Originator, row.Message, row.Key);
                 } catch (Exception e) {
-                    PatcherLog.Debug(() => In(row) + "Log window message delivery failed for row " + row.Key + " from " + row.Originator + ": " + e);
+                    PatcherLog.Debug(() => In(row) + "Couldn't show a message in the Log window. Row " + row.Key + " from " + row.Originator + ": " + e);
                     Abandon();
                     return;
                 }
@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var rows = pending.ToArray();
             pending.Clear();
             foreach (var row in rows) {
-                var warning = In(row) + "Log window message delivery failed or the Log window wasn't ready: " + row.Originator + ": " + row.Message;
+                var warning = In(row) + "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message;
                 PatcherLog.Warning(warning.EndsWith(PatcherLog.ReportToAuthor, StringComparison.Ordinal) ? warning : warning + " " + PatcherLog.ReportToAuthor);
             }
         }

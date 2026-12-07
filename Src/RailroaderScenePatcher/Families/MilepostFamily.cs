@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher.Families {
             if (posts.Length != 1) return new Refusal(RefusalCode.Structure, posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component");
             var markers = go.GetComponents<TrackMarker>();
             if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The milepost has no track marker" : "The milepost has more than one track marker");
-            if (go.GetComponent<TrackCurveMeshBuilder>() != null) return new Refusal(RefusalCode.Structure, "The milepost also has a crossing-pad builder. This combination is not supported");
+            if (go.GetComponent<TrackCurveMeshBuilder>() != null) return new Refusal(RefusalCode.Structure, "The milepost also builds a crossing pad. The patcher can't edit an object that does both");
             if (go.GetComponent<TextSynchronizer>() == null) return new Refusal(RefusalCode.Structure, "The milepost has no text synchronizer");
             var m = markers[0];
             var type = m.type.ToString();

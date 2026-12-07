@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var import = session.Import;
             ui.PlainLabel(builder, FilePanelState.ImportIntro);
             ui.Section(builder, "Changes (" + import.Changes.Count + ")");
-            if (import.Changes.Count == 0) ui.PlainLabel(builder, "There are no changes without conflicts.");
+            if (import.Changes.Count == 0) ui.PlainLabel(builder, "No changes without a conflict.");
             foreach (var change in import.Changes)
                 builder.AddLabel("<b>" + FilePanelState.KindLabel(change.Kind) + "</b> " + ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(change.Description)));
             ui.Section(builder, "Conflicts (" + import.Conflicts.Count + ")");
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.PlainLabel(builder, conflict.FileSide);
                 ui.TwoSegmentSwitch(builder,
                     FilePanelState.ChoiceLabel(false), conflict.UseFile == false, () => ChooseImportVersion(number, false), "Keep your edits for this conflict.",
-                    FilePanelState.ChoiceLabel(true), conflict.UseFile == true, () => ChooseImportVersion(number, true), "Use the file version for this conflict and discard your edits for it.");
+                    FilePanelState.ChoiceLabel(true), conflict.UseFile == true, () => ChooseImportVersion(number, true), "Use the file version and discard your edits for this conflict.");
             }
         }
 
@@ -84,11 +84,11 @@ namespace RailroaderScenePatcher.UI.Panels {
                     ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
                 case FilePanelState.Kind.Repair: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !session.VersionFileMissing && session.BackupPreview == null ? "The backup path is unavailable." : null, Current(() => host.Recovery.ChooseFileVersion(false))),
-                    ScenePatcherUi.Slot(FilePanelState.Details, "Open Details to read the full diagnosis for this session.", null, () => ui.Presentation.ToggleDetails()),
+                    ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.Presentation.ToggleDetails()),
                     ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard."); }) };
                 case FilePanelState.Kind.Import: return new[] {
-                    ScenePatcherUi.Slot(FilePanelState.Import, "Apply all changes and your choices for all conflicts in this overview together.", session.Import?.ApplyRefusal, Current(ApplyImport)),
-                    ScenePatcherUi.Slot(FilePanelState.Cancel, "Close the overview and discard your conflict choices. Nothing changes. You still need to choose a version.", null, Current(CancelImport)) };
+                    ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.", session.Import?.ApplyRefusal, Current(ApplyImport)),
+                    ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, Current(CancelImport)) };
                 default: return Array.Empty<UiAct>();
             }
         }

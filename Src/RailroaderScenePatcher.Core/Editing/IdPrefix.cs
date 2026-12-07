@@ -52,12 +52,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             var prefix = Of(committed);
             if (prefix == null || prefix == Of(generated)) return null;
             if (IsValid(prefix)) return prefix;
-            problem = "Scene Patcher didn't remember " + (prefix.Length == 0 ? "the empty ID prefix" : "the ID prefix " + prefix)
+            problem = "Scene Patcher couldn't save " + (prefix.Length == 0 ? "the empty ID prefix" : "the ID prefix " + prefix)
                 + " because an ID prefix can contain " + Allowed + ". " + LaterIds;
             return null;
         }
 
-        static string LaterIds => "Later generated IDs start with " + Current + Separator + ".";
+        static string LaterIds => "Scene Patcher will generate IDs starting with " + Current + Separator + ".";
 
         // Returns the window notice for an applied marker ID edit, or null when it taught nothing.
         internal static string Learn(string generated, string committed) {

@@ -24,10 +24,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         static string ControllerTaskBlock(GuidedTaskKind kind) {
             switch (kind) {
                 case GuidedTaskKind.Binding:
-                case GuidedTaskKind.DetachBinding: return "The construction controller has no marker track location. Set its construction segments on the Connections tab.";
+                case GuidedTaskKind.DetachBinding: return "To change which track the construction controller uses, set its construction segments on the Connections tab.";
                 case GuidedTaskKind.StarterPlacement:
                 case GuidedTaskKind.Wreck: return "The construction controller isn't a starter placement marker.";
-                case GuidedTaskKind.MarkerId: return "The construction controller isn't a track marker, so you can't give it a Replacement ID.";
+                case GuidedTaskKind.MarkerId: return "The construction controller has no marker ID to replace.";
                 default: return null;
             }
         }
@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void SetValues(string[] values) { if (Step == GuidedTaskStep.Values) draft = (string[])values.Clone(); }
         internal bool Select(SceneObservation target) {
             if ((Step == GuidedTaskStep.Values || Step == GuidedTaskStep.Review) && !(Target != null && target != null && ReferenceEquals(Target.Handle, target.Handle) && Target.Identity.Scene == target.Identity.Scene && Target.Identity.Path == target.Identity.Path && Target.Identity.Component == target.Identity.Component && Target.Identity.Structure == target.Identity.Structure)) {
-                Message = "The selection can't change while a guided task is at Values or Review. Finish this task or return to Inspector before clearing the selection or selecting another object."; return false;
+                Message = "Finish this guided task or return to Inspector before clearing the selection or selecting another object."; return false;
             }
             if (Step == GuidedTaskStep.Target) Target = target;
             Message = null; return true;
@@ -71,8 +71,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             Success = applied; Message = message; Recovery = recovery;
             if (applied) { Step = GuidedTaskStep.Applied; appliedStep = step; }
         }
-        internal const string AppliedComplete = "The edit is complete. Save when you're done.", AppliedUndone = "Undo reversed this edit. Redo in the Map Editor applies it again.",
-            AppliedDiscarded = "Undo reversed this edit, and a later edit removed it from Redo.";
+        internal const string AppliedComplete = "The edit is complete. Save when you're done.", AppliedUndone = "You undid this edit. Click Redo in the Map Editor to apply it again.",
+            AppliedDiscarded = "You undid this edit. A later edit removed it from Redo.";
         internal string AppliedText(Func<long, HistoryStep> stepOf) {
             if (Step != GuidedTaskStep.Applied) return null;
             if (appliedStep == null || stepOf == null) return AppliedComplete;

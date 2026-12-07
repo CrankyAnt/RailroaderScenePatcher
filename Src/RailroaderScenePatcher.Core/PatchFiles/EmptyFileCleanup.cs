@@ -140,7 +140,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     var keys = session.Document.Modifications.Properties().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
                     // Withdraw dependents before prerequisites; a cycle has no scene effect if all its entries failed to apply.
                     var key = keys.FirstOrDefault(k => session.Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => session.NotAppliedOf(k) != null);
-                    if (key == null) throw new InvalidOperationException("The modifications could not be removed in dependency order.");
+                    if (key == null) throw new InvalidOperationException("The patcher couldn't remove the modifications in dependency order.");
                     var value = (JObject)session.Document.Modifications[key];
                     var notApplied = session.NotAppliedOf(key);
                     TargetIdentity target = null;
@@ -156,7 +156,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         var entries = ModObjectOperations.Withdraw(session, key, target);
                         session.RecordStep(RemoveAllName, key, (g, kg) => ModObjectOperations.ReplayModObject(session, RemoveAllName, key, target, entries, g, kg));
                     } else {
-                        if (resolved == null) throw new InvalidOperationException("The object of modification " + key + " could not be found.");
+                        if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                         session.Scene.Preflight(resolved);
                         session.Commit(target, resolved, null, key, value, null);
                         session.RecordStep(RemoveAllName, key, (g, kg) => session.Replay(RemoveAllName, key, target, value, g, kg));
@@ -239,7 +239,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (hadFile) { session.Storage.DeleteScenePatchFile(); session.Written.Add(PatchEditingSession.PatchData); }
                     deletedForCleanup = hadFile;
                     session.AdoptSavedText(null);
-                } catch (Exception e) { throw new InvalidOperationException("The scene patch file was not removed. " + PatcherLog.Reason(e), e); }
+                } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
             }
             try {
                 var fresh = ReadCleanupInfo();
@@ -248,7 +248,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (next != null) { session.Storage.WriteModInfo(next); session.InfoText = next; removedDependency = removed; session.Written.Add(PatchEditingSession.Metadata); }
                 }
                 emptyFileRemoval.Completed = true;
-            } catch (Exception e) { throw new InvalidOperationException("The Scene Patcher dependency was not removed. " + PatcherLog.Reason(e), e); }
+            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
         }
 
         // Deleting a dependency requires an unchanged, readable Info.json; a failed read withholds consent.
@@ -266,7 +266,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 if (next != null) { session.Storage.WriteModInfo(next); session.Written.Add(PatchEditingSession.Metadata); }
                 session.InfoText = next ?? fresh;
                 removedDependency = null;
-            } catch (Exception e) { throw new InvalidOperationException("The Scene Patcher dependency was not restored. " + PatcherLog.Reason(e), e); }
+            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't restore the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
         }
     }
 }

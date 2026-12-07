@@ -23,7 +23,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string Structure = "crossing-object-v1", ComponentType = "UnityEngine.Transform", RequiredVersion = "0.5.0";
         public const string Family = "Crossing without signals";
         public const string NoEdits = "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
-        public const string NoActivity = "You can't enable or disable this crossing as a whole, because disabling it would take its crossing pads off the track. Enable or disable its crossbucks separately.";
+        public const string NoActivity = "Disabling this crossing would take its pads off the track. Enable or disable its crossbucks separately.";
         readonly ICrossingObjectWorld world;
         readonly WholeMove crossing;
         public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }

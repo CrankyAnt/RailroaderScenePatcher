@@ -75,7 +75,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var text = guided ? "<color=" + ScenePatcherUi.Blue + "><b>Guided</b></color>" : "<alpha=#99>" + ScenePatcherUi.Literal(view.Title) + "<alpha=#FF>";
             var title = guided ? "Guided mode" : "Active tab";
             var tip = guided
-                ? "Guided mode is active. Switch to the full window to finish or leave the guided task."
+                ? "Switch to the full window to finish or leave the guided task."
                 : "Compact mode follows the " + view.Title + " tab. Switch to the full window to change tabs or modes.";
             var rect = row.AddLabel(text, label => label.alignment = TextAlignmentOptions.Right)
                 .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap).Height(ScenePatcherUi.RowHeight).Tooltip(title, tip);
@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var circuit = host.CrossingConnections.ActiveCircuit;
             if (circuit != null) {
                 var label = host.CrossingConnections.ActiveCircuitName();
-                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Pick the circuit route in the world, then switch to the full window to check the island span, preview, and apply.", ScenePatcherUi.LineHeight);
+                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Select the circuit route in the world. In the full window, check the island span and click Preview before you click Apply.", ScenePatcherUi.LineHeight);
                 var route = host.CrossingConnections.RouteSummary();
                 ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(route)).Tooltip("Circuit route", route);
             } else {
@@ -189,7 +189,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void GuidedContext(UIPanelBuilder builder) {
-            var summary = host.Guided.Kind == null ? "No task chosen yet" : GuidedTaskPanel.Name(host.Guided.Kind.Value) + " (" + host.Guided.Step + ")";
+            var summary = host.Guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(host.Guided.Kind.Value) + " (" + host.Guided.Step + ")";
             ui.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
             if (host.Selected != null) HonestPlacement(builder);
             if (host.Guided.SnapValues) {
@@ -206,7 +206,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var bindingText = ui.StoredBindingReadout();
             ui.Line(builder, "<style=FieldLabel>" + (host.IsPad ? "PAD BINDING" : "TRACK BINDING") + "</style> " + ScenePatcherUi.Literal(bindingText),
                 host.IsPad ? "Crossing pad binding" : "Track binding",
-                host.IsPad ? "Track location: " + bindingText + ". The pad is generated along this binding and moves by it, not by its object position."
+                host.IsPad ? "Track location: " + bindingText + ". Changing this binding rebuilds the pad at the new location."
                     : "Track location: " + bindingText + ". Changing a binding does not move the object.", ScenePatcherUi.LineHeight);
         }
 
@@ -238,7 +238,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ? "None (" + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
                 : CommandBand.RunningLine(CommandBand.Axes, point.Select(CommandBand.Number).ToArray(), CommandBand.PlacementUnits[0]);
             ui.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
-                "Where the start setup places the front of this marker's car cut, in map coordinates: " + pointText + ". The marker's object position is not used.", ScenePatcherUi.LineHeight);
+                "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
             var picked = host.HasPickedBinding;
             var locationText = picked ? CompactRail.LocationText(host.BindingFields, ReferenceStatus.Observed) : ui.StoredBindingReadout();
             ui.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
@@ -307,7 +307,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 countLine = countRect.GetComponent<TMP_Text>() ?? countRect.GetComponentInChildren<TMP_Text>(true);
                 var toggle = ui.Button(row, open ? "Hide outliner" : "Show outliner", () => ui.Presentation.ToggleCompactOutliner());
                 ui.FitButton(toggle, "Hide outliner", "Show outliner");
-                toggle.Tooltip(open ? "Hide outliner" : "Show outliner", open ? "Hide the outliner to leave more of the world in view." : "Show the outliner in this rail.");
+                toggle.Tooltip(open ? "Hide outliner" : "Show outliner", open ? "Hide the outliner to leave more of the world in view." : "Show the outliner in the compact window.");
             });
             if (!open) return;
             var outliner = builder.VStack(column => host.Outliner.DrawRows(column, countLine, countMarkup)).gameObject.AddComponent<LayoutElement>();

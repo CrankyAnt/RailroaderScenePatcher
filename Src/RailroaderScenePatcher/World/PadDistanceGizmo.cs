@@ -39,7 +39,7 @@ namespace RailroaderScenePatcher.World {
             this.attachment = attachment; this.track = track; this.identity = identity; this.start = start;
             this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
             try {
-                if (current != null || GizmoController.IsShown) throw new EditRefusal("Another scene-patch gizmo is shown");
+                if (current != null || GizmoController.IsShown) throw new EditRefusal("Close the other Scene Patcher gizmo first");
                 RequireController();
                 RequireIdleNativeGizmo();
                 var pose = Pose(start);

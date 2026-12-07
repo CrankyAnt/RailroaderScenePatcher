@@ -21,11 +21,11 @@ namespace RailroaderScenePatcher.Families {
         public override FamilyId FamilyId => FamilyId.LocationSign;
         public override bool MovesGroundMasks => false;
         protected override string DependencyText => null;
-        protected override string OperationsText => "Move, rotate, enable, or disable this board.";
+        protected override string OperationsText => "Move, rotate, enable, or disable this location sign.";
         protected override bool KeepStructureWhenRefused => true;
-        protected override string UnavailableRefusalText => "Board editing is unavailable";
+        protected override string UnavailableRefusalText => "Location sign editing is unavailable";
         protected override string ExpectedComponent => LocationSigns.CullerType;
-        protected override string MissingTargetMessage => "The board no longer exists";
+        protected override string MissingTargetMessage => "The location sign no longer exists";
         protected override bool FloatingOriginOnly => true;
         protected override bool SyncPhysics => false;
 
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         protected override Refusal CheckTarget(GameObject board) =>
-            board == null ? new Refusal(RefusalCode.Scene, "The board's scene is not loaded") : LocationSigns.RefusalDetail(ReadFacts(board));
+            board == null ? new Refusal(RefusalCode.Scene, "The location sign's scene isn't loaded") : LocationSigns.RefusalDetail(ReadFacts(board));
 
         protected override BoardObservation ObserveObject(GameObject board) =>
             new BoardObservation(ReadRootState(board), ReadFacts(board), ReadRegistration(board));
@@ -120,6 +120,6 @@ namespace RailroaderScenePatcher.Families {
         }
 
         internal static string Label(object board) =>
-            board is GameObject go && go != null ? SceneHierarchy.Label(go) : "missing board";
+            board is GameObject go && go != null ? SceneHierarchy.Label(go) : "missing location sign";
     }
 }

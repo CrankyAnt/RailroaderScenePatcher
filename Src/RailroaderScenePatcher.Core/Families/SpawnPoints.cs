@@ -14,7 +14,7 @@ namespace RailroaderScenePatcher.Core.Families {
     public static class SpawnPoints {
         public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
         public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
-        public const string Dependency = "Player start, rescue, and teleport read this spawn point's placement when they run. Only active spawn points are offered. A start setup reads it even when it's disabled.";
+        public const string Dependency = "Player start, rescue, and teleport use this spawn point's position when they run. The game offers active spawn points. A start setup can use this one even when it's disabled.";
         const string NamePrefix = "Spawn point name=", PriorityPrefix = "Spawn point priority=", SetupPrefix = "Start setup=", SetupsUnreadPrefix = "Start setups unread=";
         public static string NameBinding(string name) => NamePrefix + name;
         public static string PriorityBinding(int priority) => PriorityPrefix + priority.ToString(CultureInfo.InvariantCulture);
@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
                 var hidden = rank.UnreadPriority;
                 var start = rank.SamePriority > 0
-                    ? "a new game without a start setup is expected to start at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), this one among them. Which one isn't fixed."
+                    ? "a new game without a start setup is expected to start at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
                         + (hidden > 0 ? " The priority of " + Count(hidden, "other active spawn point") + " couldn't be read, so the game might start there instead." : "")
                     : "a new game without a start setup is expected to start here, at the active spawn point with the highest priority (" + priority + ")"
                         + (hidden == 0 ? "." : hidden == 1 ? ", unless the other active spawn point whose priority couldn't be read has a higher one."
@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var setups = After(lines, SetupPrefix).ToArray();
             var disabledToo = " This also applies when this spawn point is disabled.";
             var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " is expected to start here when the setup is applied to a company that has no cars and no balance yet";
-            uses.Add(unread != null ? "Start setup: the start setups couldn't be read. Reason: " + unread + "."
+            uses.Add(unread != null ? "Start setup: the patcher couldn't read the start setups. Reason: " + unread + "."
                 : setups.Length == 0 ? "No start setup names this spawn point."
                 : nativeSpawns == null ? setupStart + ". The map's native spawns couldn't be read; if the map declares any, the game might start there instead." + disabledToo
                 : nativeSpawns > 0 ? "Start setup: named by " + String.Join(", ", setups) + ". The map declares " + Count(nativeSpawns.Value, "native spawn")
@@ -84,7 +84,7 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     public static class SpawnPointCopies {
-        public const string Unavailable = "The patcher can't build the duplicated spawn point because it can't read the priorities of the map's spawn points.";
+        public const string Unavailable = "The patcher can't duplicate this spawn point because it can't read the other spawn points' priorities.";
         public static int Priority(IEnumerable<int> mapPriorities, int sourcePriority) {
             var lowest = (mapPriorities ?? Enumerable.Empty<int>()).DefaultIfEmpty(sourcePriority).Min();
             return lowest == Int32.MinValue ? Int32.MinValue : lowest - 1;
@@ -117,7 +117,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         protected override void VerifyAfterApply(object target, ObjectState before, Placement expectedPlacement, bool expectedActive, ObjectState after) {
             if (VerifyRoot(after, expectedPlacement, expectedActive) != null)
-                throw new InvalidOperationException("Applied spawn point placement or activity did not verify.");
+                throw new InvalidOperationException("The spawn point's placement or activity didn't match the edit.");
         }
     }
 }

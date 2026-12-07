@@ -35,17 +35,17 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case EditingFailure.ReloadStopped:
                 case EditingFailure.HookUnavailable: return detail;
                 case EditingFailure.ReloadCancelled: return "Reload cancelled: " + detail;
-                case EditingFailure.ReturnTimedOut: return "The return to your working location timed out after five minutes. Check the Player log for loading errors before trying again.";
+                case EditingFailure.ReturnTimedOut: return "Scene Patcher couldn't return to your working location within five minutes. Check the Player log for loading errors before trying again.";
                 case EditingFailure.LocationNotRestored: return "The Map Editor reloaded, but your working location could not be restored: " + detail;
-                case EditingFailure.OutstandingUnknown: return "The patcher couldn't check for unsaved changes. It treats the Map Editor as unsaved: " + detail;
-                case EditingFailure.HistoryError: return "A Map Editor Undo or Redo step failed, so scene patch editing may not match the scene: " + detail;
+                case EditingFailure.OutstandingUnknown: return "Scene Patcher couldn't check for unsaved changes. It assumes there are unsaved changes. Details: " + detail;
+                case EditingFailure.HistoryError: return "A Map Editor Undo or Redo step failed. The scene and scene patch file may differ. Details: " + detail;
                 case EditingFailure.ExitCancelled: return "The Map Editor stayed open because the patcher couldn't check for unsaved changes. " + detail;
-                case EditingFailure.FileCheck: return "Could not check the scene patch file: " + detail;
+                case EditingFailure.FileCheck: return "Couldn't check the scene patch file: " + detail;
                 case EditingFailure.GizmoRestore: return detail;
                 case EditingFailure.GizmoPreview: return "The gizmo drag failed: " + detail;
                 case EditingFailure.GizmoUnavailable: return "The patcher couldn't show the gizmo: " + detail;
-                case EditingFailure.GizmoCleanup: return "The patcher couldn't confirm removal of the gizmo's temporary changes. " + WindowGuidance.ReloadMapEditor + " " + detail;
-                case EditingFailure.HistoryTracking: return "The patcher couldn't track an Undo or Redo history change in the Map Editor: " + detail;
+                case EditingFailure.GizmoCleanup: return "Scene Patcher couldn't verify that it reverted the gizmo preview. " + WindowGuidance.ReloadMapEditor + " " + detail;
+                case EditingFailure.HistoryTracking: return "Scene Patcher couldn't record a change to the Map Editor's Undo or Redo history: " + detail;
                 case EditingFailure.ChromeRefresh: return "The Map Editor title and Save button couldn't be updated: " + detail;
                 case EditingFailure.HistoryCheck: return "The Map Editor Undo or Redo step couldn't be checked: " + detail;
                 default: throw new ArgumentOutOfRangeException(nameof(failure));

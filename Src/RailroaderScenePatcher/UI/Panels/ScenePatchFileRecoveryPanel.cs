@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (useFile) { ReplaceDiagnostics(session.LastVersionApplication); host.Inspect(); }
                 host.ReadPlacement();
                 if (useFile) host.Feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(session.LastVersionApplication));
-                else host.Feedback.Report(RecoveryPlace, "Editor version kept.");
+                else host.Feedback.Report(RecoveryPlace, "Kept the editor version.");
             }
             host.VersionChanged();
             host.Attachment.RefreshChrome();
@@ -109,35 +109,35 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.FieldMarkup(builder, "Backup of the original", ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(session.LastBackup + (session.FreshStartPending ? " (Save replaces the original with the new empty scene patch file)" : ""))));
             if (problems.Count != 0)
                 ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = FullDiagnosis(session))
-                    .Tooltip("Copy to clipboard", "Copy the full diagnosis to share or save it.");
+                    .Tooltip("Copy to clipboard", "Copy the full diagnosis.");
             if (session.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
             switch (recoveryStep) {
                 case RecoveryStep.ReviewReread:
-                    ui.PlainLabel(builder, "The patcher reads the current file and applies its modifications to the objects immediately. You can then edit it in this session. The file is not written. Anything you deleted stays deleted, including content this patcher does not understand.");
+                    ui.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file as it is, including any deletions of content the patcher doesn't recognize.");
                     DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover("Read again", session.Reread(true, host.Attachment.NativeDirty)));
                     break;
                 case RecoveryStep.ReviewFreshStart when session.CanStartFresh:
-                    ui.PlainLabel(builder, "Start fresh removes all content from the scene patch file, including content this patcher does not understand. The original is first copied to a backup beside it. Save then replaces the original with an empty scene patch file.");
+                    ui.PlainLabel(builder, "Start fresh discards all content, including content the patcher doesn't recognize. The patcher makes a backup beside the original. The next Save replaces the original with an empty scene patch file.");
                     DrawConfirmation(builder, "Back up and start fresh", "Click only if you intend to replace the entire file.", () => Recover("Start fresh", session.FreshStart(true, host.Attachment.NativeDirty)));
                     break;
                 default:
                     ui.HRow(builder, row => {
-                        ui.Button(row, "Read again", () => recoveryStep = RecoveryStep.ReviewReread).Tooltip("Read again", "Review the option to read the scene patch file again after correcting it outside the Map Editor.");
+                        ui.Button(row, "Read again", () => recoveryStep = RecoveryStep.ReviewReread).Tooltip("Read again", "Review what happens when you read the file again after correcting it outside the Map Editor.");
                         if (session.CanStartFresh)
-                            ui.Button(row, "Start fresh", () => recoveryStep = RecoveryStep.ReviewFreshStart).Tooltip("Start fresh", "Review the option to back up the original scene patch file and replace it with an empty one.");
+                            ui.Button(row, "Start fresh", () => recoveryStep = RecoveryStep.ReviewFreshStart).Tooltip("Start fresh", "Review the steps to back up the scene patch file and replace it with an empty one.");
                     }, spacer: true);
                     break;
             }
         }
 
         internal void DrawReferenceButtons(UIPanelBuilder builder) => ui.HRow(builder, row => {
-            ui.Button(row, "Format reference", () => GuideLinks.Open(GuideLinks.FormatReference)).Tooltip("Format reference", "Open in your browser the scene patch file reference. It describes each field and its values.");
-            ui.Button(row, "Recovery guide", () => GuideLinks.Open(GuideLinks.Recovery)).Tooltip("Recovery guide", "Open in your browser the guide to correcting a protected scene patch file.");
+            ui.Button(row, "Format reference", () => GuideLinks.Open(GuideLinks.FormatReference)).Tooltip("Format reference", "Open the scene patch file reference in your browser to check fields and values.");
+            ui.Button(row, "Recovery guide", () => GuideLinks.Open(GuideLinks.Recovery)).Tooltip("Recovery guide", "Open the guide to correcting a protected scene patch file in your browser.");
         }, spacer: true);
 
         void DrawConfirmation(UIPanelBuilder builder, string label, string tooltip, Action confirm) => ui.HRow(builder, row => {
             ui.Button(row, label, confirm).Tooltip(label, tooltip);
-            ui.Button(row, "Cancel", () => recoveryStep = RecoveryStep.None).Tooltip("Cancel", "Keep the scene patch file protected and change nothing.");
+            ui.Button(row, "Cancel", () => recoveryStep = RecoveryStep.None).Tooltip("Cancel", "Close the confirmation and keep the file protected.");
         }, spacer: true);
 
         void Recover(string action, Outcome outcome) {

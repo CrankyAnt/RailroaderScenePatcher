@@ -57,7 +57,7 @@ namespace RailroaderScenePatcher.World {
         // Game teleport reads GameObject.name; keep path lookup mapped to the original target name.
         public override void Name(object modObject, string name) {
             var made = modObject as GameObject;
-            if (made == null || !standing.Contains(made)) throw new InvalidOperationException("This object is not a mod object of this patcher.");
+            if (made == null || !standing.Contains(made)) throw new InvalidOperationException("The patcher can only rename a mod object it built.");
             pathNames.Keys.Where(go => go == null).ToList().ForEach(go => pathNames.Remove(go));
             if (!pathNames.TryGetValue(made, out var pathName)) pathName = made.name;
             if (name == null || name == pathName) { pathNames.Remove(made); made.name = pathName; }
@@ -166,7 +166,7 @@ namespace RailroaderScenePatcher.World {
             while (parent != null && SceneHierarchy.PathOf(parent) != within) parent = parent.parent;
             var above = parent == null ? null : SceneHierarchy.PathOf(parent);
             if (from.scene.name != identity.Scene || above != within)
-                throw new InvalidOperationException("The target of this mod object doesn't stand beside its source. " + ModObjects.TargetShape);
+                throw new InvalidOperationException("The mod object's scene path must be beside its source. " + ModObjects.TargetShape);
             var name = above == null ? identity.Path : identity.Path.Substring(above.Length + 1);
             var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
             var rotation = CopyRotation(placement);
@@ -206,7 +206,7 @@ namespace RailroaderScenePatcher.World {
                         throw new InvalidOperationException("The game couldn't build a crossing pad at its track location.");
                 }
                 Physics.SyncTransforms();
-                if (SceneHierarchy.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object did not get its target path.");
+                if (SceneHierarchy.PathOf(made.transform) != identity.Path) throw new InvalidOperationException("The mod object ended up at a different scene path than requested.");
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
                 Record(made, from);
@@ -227,7 +227,7 @@ namespace RailroaderScenePatcher.World {
             var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
             var lengths = world.SegmentLengths(location.Segment);
             if (lengths.Count != 1 || location.Distance > lengths[0] + 0.001)
-                throw new InvalidOperationException("The patcher can't rebuild the mod object because the crossing pad's saved location is no longer on the track. Correct the location in the scene patch file and reload the map. Once the pad loads, you can rebind it on the Connections tab.");
+                throw new InvalidOperationException("The patcher can't place the crossing pad at its saved track location. In the scene patch file, use a unique segment ID from the map and a distance within that segment.");
             var fromA = location.End == "a" ? location.Distance : lengths[0] - location.Distance;
             world.SetLocation(pad, PadDistance.Along(location.Segment, fromA, lengths[0]));
         }
@@ -403,7 +403,7 @@ namespace RailroaderScenePatcher.World {
             for (var i = 0; paired && i < sources.Length; i++) paired = (sources[i] == null) == (copies[i] == null) && (sources[i] == null || sources[i].GetType() == copies[i].GetType());
             Component Twin(Component source) { var at = paired && source != null ? Array.IndexOf(sources, source) : -1; return at < 0 ? null : copies[at]; }
             void Step(string what, Action run) {
-                try { run(); } catch (Exception e) { PatcherLog.Debug("A mod object could not be prepared (" + what + "): " + PatcherLog.Reason(e, useBaseException: true)); }
+                try { run(); } catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare this mod object (" + what + "): " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             string TypeOf(Component component) => component == null ? null : component.GetType().FullName;
             // RendererCuller captures enabled renderers on start; re-enable renderers hidden by the source's cullers.

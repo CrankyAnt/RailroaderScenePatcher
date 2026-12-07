@@ -267,7 +267,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // A listener's failure never stops the edit that notifies it, but leaves a trace in the debug log.
         static void Notify(string what, Action notify) {
             try { notify(); }
-            catch (Exception e) { PatcherLog.Debug("A listener of the " + what + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) { PatcherLog.Debug("A listener for " + what + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         public FileVersionState VersionState => versionRecovery.VersionState;
@@ -336,7 +336,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // mapIds is ordered topmost-first, so the last entry is the bottom map layer (ADR 0006).
         public static string SceneTargetMapFor(IEnumerable<string> mapIds) {
             var last = (mapIds ?? throw new ArgumentNullException(nameof(mapIds))).LastOrDefault();
-            if (String.IsNullOrWhiteSpace(last)) throw new InvalidOperationException("Loaded map context unavailable");
+            if (String.IsNullOrWhiteSpace(last)) throw new InvalidOperationException("The loaded map context is unavailable");
             return last;
         }
         public string SceneTargetMap => scenePatchFile == null ? null : (string)scenePatchFile.Root["sourceMap"]["mapId"];
@@ -472,7 +472,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var resolved = engine.ResolveUnique(target);
                 inspected?.Validate(scene, target, resolved);
                 outcome.ResolvedTarget = resolved;
-                if (engine.Output(resolved).Outstanding.Count == 0) throw new InvalidOperationException("No dependent output is outstanding");
+                if (engine.Output(resolved).Outstanding.Count == 0) throw new InvalidOperationException("There is no pending output to retry");
                 scene.RetryOutput(resolved);
                 var output = engine.Output(resolved);
                 if (output.Error != null) throw new InvalidOperationException(output.Error);
@@ -507,7 +507,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public Outcome Follow(TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) {
             return Change("Follow track", target, inspected, existing => {
-                if (anchor == null) throw new InvalidOperationException("No track or endpoint is selected for track following. Select a track or endpoint to follow.");
+                if (anchor == null) throw new InvalidOperationException("Select a track or endpoint to follow.");
                 if (existing != null) PatchEngine.Parse(existing);
                 var current = CurrentInMap(target);
                 PatchEngine.CheckPlacement(current?.Position, current?.Rotation);
@@ -560,7 +560,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             : target["structure"] == null && target["component"]?.Type == JTokenType.String && (string)target["component"] == SceneObjectRules.Marker);
         public Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) {
             return Change("Stop following track", target, inspected, existing => {
-                if (existing == null || PatchEngine.Parse(existing).State.Placement?.Following == null) throw new InvalidOperationException("This object does not follow a track in the active scene patch file");
+                if (existing == null || PatchEngine.Parse(existing).State.Placement?.Following == null) throw new InvalidOperationException("The edited mod doesn't set a following placement for this object");
                 var current = CurrentInMap(target);
                 return WithPlacement(target, existing, FixedJson(Recorded(target, PatchEngine.CheckPlacement(current.Position, current.Rotation))));
             });
@@ -750,7 +750,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Change(binding == null ? "Clear track binding" : "Edit track binding", target, inspected, existing =>
                 SetRelationship(target, existing, "trackMarker",
                     binding == null ? null : binding.IsDetached ? new JObject { ["detach"] = true } : LocationJson(binding.Location),
-                    "This object has no relationship set by this mod in the active scene patch file"),
+                    "This mod doesn't set a track binding for this object"),
                 null, "bind-");
         }
         public Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) {
@@ -794,7 +794,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (modObject && id == null) throw new InvalidOperationException(ModObjects.KeepsMarkerId);
                 var clearing = !modObject && (id == null || (existing?[ReplacementMarkerIds.Member] != null && id == engine.Underlying(engine.ResolveUnique(target))?.MarkerId));
                 if (clearing) {
-                    if (existing?[ReplacementMarkerIds.Member] == null) throw new InvalidOperationException("This mod doesn't set a replacement ID for this marker, so there's nothing to clear.");
+                    if (existing?[ReplacementMarkerIds.Member] == null) throw new InvalidOperationException("This mod doesn't set a replacement ID for this marker.");
                     var rest = (JObject)existing.DeepClone();
                     rest.Remove(ReplacementMarkerIds.Member);
                     // Only entries remaining in the file need checking here; full removal hits CheckDependentsBeforeRemoval.
@@ -906,7 +906,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Change(ids == null && !detach ? "Clear construction segments" : "Edit construction segments", target, inspected, existing =>
                 SetRelationship(target, existing, "constructionSegments",
                     ids == null && !detach ? null : detach ? new JObject { ["detach"] = true } : new JObject { ["segments"] = new JArray(ConstructionSegments.Of(ids).Sorted.Select(id => (JToken)id).ToArray()) },
-                    "This mod doesn't set construction segments for this object in the active scene patch file."),
+                    "This mod doesn't set construction segments for this object."),
                 null, "segments-");
         }
         public Outcome Cover(TargetIdentity target, string circuit, CircuitCoverage coverage) { return Cover(target, circuit, coverage, null); }
@@ -915,7 +915,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public Outcome AddDetection(TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) {
             return Change("Add crossing detection", target, inspected, existing => {
-                if (tracks == null || tracks.Kind != CircuitKind.Added) throw new InvalidOperationException("The addition has no explicit tracks for its approach A, island, and approach B spans. " + WindowGuidance.SelectSpanTracks);
+                if (tracks == null || tracks.Kind != CircuitKind.Added) throw new InvalidOperationException("The detection addition needs an approach A span, an island span, and an approach B span. " + WindowGuidance.SelectSpanTracks);
                 return CoverageValue(target, existing, id, tracks, true);
             }, null, "cover-");
         }
@@ -923,7 +923,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Change("Delete crossing detection", target, inspected, existing => CoverageValue(target, existing, id, null, true), null, "cover-");
         }
         public CoveragePreview PreviewAddition(TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) {
-            if (tracks != null && tracks.Kind != CircuitKind.Added) return new CoveragePreview(Array.Empty<string>(), "The addition has no explicit tracks for its approach A, island, and approach B spans. " + WindowGuidance.SelectSpanTracks);
+            if (tracks != null && tracks.Kind != CircuitKind.Added) return new CoveragePreview(Array.Empty<string>(), "The detection addition needs an approach A span, an island span, and an approach B span. " + WindowGuidance.SelectSpanTracks);
             return Preview(target, id, tracks, inspected, true);
         }
         public ConstructionSegments ConstructionSegmentsOf(TargetIdentity target) {
@@ -985,12 +985,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (desired != null) engine.CheckRelationships(target, new ObjectState(null, null, null, desired));
         }
         JObject CoverageValue(TargetIdentity target, JObject existing, string circuit, CircuitCoverage coverage, bool addition) {
-            if (String.IsNullOrWhiteSpace(circuit)) throw new InvalidOperationException(addition ? "The addition has no ID. Give the addition an ID." : "No crossing circuit is selected. Choose a circuit of the crossing.");
-            if (coverage != null && coverage.Kind == CircuitKind.Native) throw new InvalidOperationException("A native circuit's original detection can't be set as explicit mod coverage. Clear the coverage set by this mod for the circuit to return it to the map's own detection spans.");
-            if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "An addition needs its own selected tracks" : "A native circuit can't take addition coverage; it accepts selected tracks or detachment. Add detection for extra tracks as an addition.");
+            if (String.IsNullOrWhiteSpace(circuit)) throw new InvalidOperationException(addition ? "Enter an ID for the detection addition." : "Select a circuit for this crossing.");
+            if (coverage != null && coverage.Kind == CircuitKind.Native) throw new InvalidOperationException("To restore the circuit's original detection spans, clear the coverage set by this mod.");
+            if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "Select the tracks for the detection addition" : "For a native circuit, select tracks or detach the circuit. To cover extra tracks, add a detection addition.");
             if (existing != null) PatchEngine.Parse(existing);
             if (addition && coverage != null && scenePatchFile.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
-                throw new InvalidOperationException("Addition ID " + circuit + " is already used by another modification of this scene patch file; an addition ID must identify one addition. " + WindowGuidance.ChooseAnotherId);
+                throw new InvalidOperationException("Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
             var name = addition ? "additions" : "circuits";
             var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
             var relationships = value["relationships"] as JObject ?? new JObject();
@@ -998,7 +998,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var entries = crossing[name] as JObject ?? new JObject();
             if (coverage == null && entries.Property(circuit) == null)
                 throw new InvalidOperationException(
-                    addition ? "Addition " + circuit + " is not set in the active scene patch file for this crossing" : "Circuit " + circuit + " has no coverage set by this mod in the active scene patch file");
+                    addition ? "Addition " + circuit + " isn't set by this mod for this crossing" : "Circuit " + circuit + " has no coverage set by this mod");
             if (coverage == null) entries.Remove(circuit); else entries[circuit] = CircuitJson(coverage);
             if (entries.Count == 0) crossing.Remove(name); else if (entries.Parent == null) crossing[name] = entries;
             if (crossing.Count == 0) relationships.Remove("crossingCoverage"); else if (crossing.Parent == null) relationships["crossingCoverage"] = crossing;
@@ -1040,7 +1040,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             }, prefix: "bell-");
         public Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) {
             return Change("Clear activity", target, inspected, existing => {
-                if (existing?["active"] == null) throw new InvalidOperationException("This object has no activity set by this mod in the active scene patch file");
+                if (existing?["active"] == null) throw new InvalidOperationException("This mod doesn't set activity for this object");
                 PatchEngine.Parse(existing);
                 var rest = (JObject)existing.DeepClone();
                 rest.Remove("active");
@@ -1060,13 +1060,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public Outcome PlaceStarter(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) {
             return Change("Place starter marker", target, inspected, existing => {
-                if (location == null) throw new InvalidOperationException("No track location is selected. Choose a location on the track.");
+                if (location == null) throw new InvalidOperationException("Select a location on the track.");
                 return SetStarterField(target, existing, "track", LocationJson(location));
             }, null, "starter-");
         }
         public Outcome ClearStarterTrack(TargetIdentity target, InspectedTarget inspected = null) {
             return Change("Clear starter track location", target, inspected, existing => {
-                if (existing?["starterPlacement"]?["track"] == null) throw new InvalidOperationException("This mod does not set a track location for this marker, so there is nothing to clear");
+                if (existing?["starterPlacement"]?["track"] == null) throw new InvalidOperationException("This mod doesn't set a track location for this marker");
                 PatchEngine.Parse(existing);
                 var rest = (JObject)existing.DeepClone();
                 var starter = (JObject)rest["starterPlacement"];
@@ -1100,7 +1100,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var modObject = ModObjectOperations.ModObjectKey(this, target);
             if (modObject != null) return ModObjectOperations.RemoveModObject(this, target, modObject, inspected);
             return Change("Remove scene modification", target, inspected, existing => {
-                if (existing == null) throw new InvalidOperationException("This object has no modification in the active scene patch file");
+                if (existing == null) throw new InvalidOperationException("The edited mod has no modification for this object");
                 PatchEngine.Parse(existing);
                 return null;
             });
@@ -1127,7 +1127,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 JObject value;
                 try { value = next(existing); }
                 catch (InvalidOperationException e) when (existing != null && e.Message.StartsWith("Unsupported", StringComparison.Ordinal)) {
-                    throw new InvalidOperationException("The existing modification contains content this patcher version does not understand; it is preserved and cannot be edited or removed here");
+                    throw new InvalidOperationException("This version of Scene Patcher doesn't recognize some content in the modification. It keeps the modification intact and blocks editing and removal");
                 }
                 // Preserve mod-object metadata when an edit rebuilds the modification from scratch.
                 if (value != null && existing?[ModObjects.SourceMember] != null) {
@@ -1345,7 +1345,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void Replay(string name, string slot, TargetIdentity target, JObject value, int generation, int keyGeneration) {
             if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(slot)) {
                 RegisterPatchAction(() => Replay(name, slot, target, value, generation, keyGeneration), name);
-                NotifyHistory("This discarded scene patch step no longer changes the scene patch file.");
+                NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;
             }
             var current = scenePatchFile.Modifications[slot] as JObject;
@@ -1478,7 +1478,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (!mutating) throw;
                 if (!TryRestoreAndDescribe(target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))
                     throw FailureWithReason(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
-                if (engine.AwaitOutput(target)) throw FailureWithReason(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still regenerating its dependent output. Editing can resume once that output is verified. Reason: ", e);
+                if (engine.AwaitOutput(target)) throw FailureWithReason(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still updating the output affected by this edit. Wait for Scene Patcher to verify it before editing again. Reason: ", e);
                 throw FailureWithReason(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);
             }
             Reapplied(key);
@@ -1532,7 +1532,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void CheckDependentsBeforeRemoval(string key, IEnumerable<string> exempt = null) {
             var dependents = exempt == null ? Dependents(key) : Dependents(key).Except(exempt, StringComparer.Ordinal).ToList();
             if (dependents.Count != 0)
-                throw new InvalidOperationException("Modification " + key + " cannot leave the scene patch file because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name") + " it in dependsOn. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst) + " Nothing was changed");
+                throw new InvalidOperationException("Modification " + key + " can't be removed because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name") + " it in dependsOn. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst) + " Nothing was changed");
         }
         public const string SeveralModifications = "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
         public string SeveralModificationsBlock(TargetIdentity target) => scenePatchFile != null && Blocked == null &&

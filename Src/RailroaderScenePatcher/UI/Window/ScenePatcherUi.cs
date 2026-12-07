@@ -458,7 +458,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             PlainLabel(builder, proposal.Candidates.Count == 1
                 ? "Use this location to fill the fields."
-                : "Several track locations fit. Choose one to fill the fields.");
+                : "Select one of the proposed track locations to fill the fields.");
             foreach (var at in proposal.Candidates) {
                 PlainLabel(builder, Breakable(ReferenceReadout.Location(at, ReferenceStatus.Observed)));
                 ActButton(builder, Slot("Use location", "Fill the fields with this track location.", block, () => {

@@ -127,13 +127,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             crossingSetup = false;
             Problem = null;
         }
-        public const string SeveralOffers = "More than one world-choice candidate is available. Select a row from the list next to the pointer.";
-        public string OfferCountText => Offers.Count + (crossingSetup && ListOpen ? " objects from the crossing you clicked are listed next to the pointer." :
+        public const string SeveralOffers = "Select a row from the list.";
+        public string OfferCountText => Offers.Count + (crossingSetup && ListOpen ? " objects from the selected crossing." :
             Kind == SelectionKind.SceneObject ? " objects." : " candidates.");
-        public string OfferListInstruction => crossingSetup && ListOpen ? "More than one world-choice candidate is available. Select a row from that list." : SeveralOffers;
-        public const string NoOffer = NoOfferStart + "Nothing available for this selection is at that point.";
+        public string OfferListInstruction => crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
+        public const string NoOffer = NoOfferStart + "Try a different point.";
         const string NoOfferStart = "No candidate where you clicked. ";
-        public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is the current binding, so it can't be picked.";
+        public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is already the current binding.";
         public static bool IsInstruction(string problem) => problem == SeveralOffers || (problem != null && problem.StartsWith(NoOfferStart, StringComparison.Ordinal));
         public int Number(SelectionCandidate candidate) {
             for (var i = 0; i < Offers.Count; i++) if (ReferenceEquals(Offers[i], candidate)) return i + 1;
@@ -157,21 +157,21 @@ namespace RailroaderScenePatcher.Core.Editing {
         public bool Confirm() {
             if (!IsPending || Candidate == null) return false;
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
-                return Refuse("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
+                return Refuse("The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain);
             // Shared identities cannot be targeted uniquely in a scene patch file.
             var sharedSource = false;
             var difference = Source == null ? null : Difference(Source, out sharedSource);
             if (difference != null)
                 return Refuse(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a scene patch cannot target it. Cancel; a choice for this object can't be confirmed."
-                    : "The source object changed or no longer resolves uniquely: " + difference + ". Cancel and inspect it again.");
+                    : "Scene Patcher couldn't confirm the inspected object. Details: " + difference + ". Cancel and inspect it again.");
             difference = Difference(Candidate, out var sharedCandidate);
             // InspectOnly skips shared-identity rejection because no patch entry will name the target.
             if (difference != null && sharedCandidate && InspectOnly && Source == null && Kind == SelectionKind.SceneObject && StillOffered(Candidate)) difference = null;
             if (difference != null)
                 return Refuse(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
-                    : "The candidate changed or no longer resolves uniquely: " + difference + ". Pick again.");
+                    : "Scene Patcher couldn't confirm the selected object. Details: " + difference + ". Pick again.");
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
-                return Refuse("The loaded map changed during world choice. " + WindowGuidance.CancelAndStartAgain);
+                return Refuse("The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain);
             Confirmed = new ConfirmedSelection(Candidate.Identity, Source?.Identity, Source ?? Candidate, maps);
             End();
             return true;
@@ -183,8 +183,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             var matches = current.Where(c => c.Identity.Equals(candidate.Identity)).Take(2).ToArray();
             if (matches.Length == 1 && candidate.Matches(matches[0])) return null;
             if (matches.Length > 1) { shared = true; return "several candidates share its identity"; }
-            if (matches.Length == 1) return ReferenceEquals(matches[0].Handle, candidate.Handle) ? "its observed geometry changed" : "another object has its identity";
-            return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle)) ? "its identity or its supported edits changed" : "it is no longer found";
+            if (matches.Length == 1) return ReferenceEquals(matches[0].Handle, candidate.Handle) ? "its shape or placement changed" : "another object has its identity";
+            return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle)) ? "its identity or its supported edits changed" : "Scene Patcher can no longer find it";
         }
 
         bool StillOffered(SelectionCandidate candidate) =>

@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Meter tolerance for single-precision mapPosition keys; never a nearest-object search radius.
         public const double MapPositionTolerance = 0.05;
         public bool Keyed => MarkerId != null || MapPosition != null;
-        public const string PadMarkerNotAccepted = "The target doesn't accept padMarkerId because it isn't a crossbuck at an unprotected crossing with a shared path. " + WindowGuidance.RemovePadMarkerId;
+        public const string PadMarkerNotAccepted = "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. " + WindowGuidance.RemovePadMarkerId;
         internal static bool SameObject(JObject target, TargetIdentity identity) {
             if (target == null || identity == null) return false;
             try { return SameObject(PatchEngine.ParseTarget(target), identity); }
@@ -273,7 +273,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var removed = awaitingRelease.Contains(target);
                 bool present;
                 try { present = !removed && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || scene.Unsettled(target)); }
-                catch (Exception e) { failures.Add(Describe(identity) + ": the retained object could not be checked, so its state is kept: " + PatcherLog.Reason(e)); retained++; continue; }
+                catch (Exception e) { failures.Add(Describe(identity) + ": the patcher couldn't check the existing object and left it unchanged: " + PatcherLog.Reason(e)); retained++; continue; }
                 if (present) { retained++; continue; }
                 try { Forget(target); }
                 catch (Exception e) {
@@ -362,7 +362,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 // Remove mod objects dropped from the file; skip on early routes which apply only a subset.
                 if (early == null) foreach (var gone in BuiltFor(scenePatchFileKey).Where(pair => !entries.TryGetValue(pair.Key, out var entry) || entry[ModObjects.SourceMember] == null)
                     .OrderByDescending(pair => identities.TryGetValue(pair.Value, out var known) ? Standing(known).Path.Length : 0).ToArray())
-                    try { RemoveModObject(scenePatchFileKey, gone.Key, gone.Value); } catch (Exception e) { PatcherLog.Debug("A mod object that left its scene patch file could not be removed: " + PatcherLog.Reason(e)); }
+                    try { RemoveModObject(scenePatchFileKey, gone.Key, gone.Value); } catch (Exception e) { PatcherLog.Debug("The patcher couldn't remove a mod object that is no longer in its scene patch file: " + PatcherLog.Reason(e)); }
             } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); }
             finally { Unplan(); }
             return result;
@@ -402,14 +402,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
             try {
                 if (roots.Length > 1) roots = roots.Where(HasReadableDefinition).ToArray();
                 if (roots.Length == 0) return null;
-                if (roots.Length != 1) throw new InvalidOperationException("More than one modification addresses this marker.");
+                if (roots.Length != 1) throw new InvalidOperationException("More than one modification targets this marker.");
                 Check(roots[0].Key, true);
                 // Out-of-order early application is safe only if skipped work cannot touch any target in this chain.
                 var skipped = entries.Where(item => !checkedIds.Contains(item.Key));
                 if (paths.Any(path => skipped.Any(item => item.Value["target"] is JObject target && (string)target["scene"] == path.Scene &&
                         RelatedMarkerPath((string)target["path"], path.Path) && HasReadableDefinition(item)) ||
                     otherTargets != null && otherTargets.Any(target => target.Scene == path.Scene && RelatedMarkerPath(target.Path, path.Path))))
-                    throw new InvalidOperationException("Another modification overlaps a target in the early application.");
+                    throw new InvalidOperationException("Another modification targets the same object before the map has finished loading.");
                 return roots[0].Key;
             } catch (Exception e) {
                 unavailable = "Early marker application deferred: " + PatcherLog.Reason(e);
@@ -435,7 +435,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     state.Coverage != null || state.Segments != null ||
                     state.Placement?.Following != null || state.Placement?.SeparatePart != null ||
                     (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
-                    throw new InvalidOperationException("This modification needs world-load scheduling.");
+                    throw new InvalidOperationException("Apply this modification after the world loads.");
                 if (conflicts != null && MarkerIdClaims.Declarations(entry).Any(conflicts.ContainsKey))
                     throw new InvalidOperationException("A declared marker ID conflicts with another scene patch file.");
                 if (state.MarkerId != null && entries.Any(item => item.Key != id && MarkerIdClaims.Declarations(item.Value).Contains(state.MarkerId)))
@@ -474,13 +474,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var state = parsed.State;
                 if (parsed.Dependencies.Length != 0 || state.Placement?.Following != null || state.Marker != null || state.Coverage != null || state.CrossingBell != null ||
                     state.Starter != null || state.Segments != null || state.MarkerId != null || state.PadLength != null) {
-                    unavailable = "Operation " + id + " needs world-load scheduling for dependencies, following placement, or relationships.";
+                    unavailable = "Modification " + id + " must wait for the world to load because it has dependencies, following placement, or relationships.";
                     return false;
                 }
                 try {
                     var matches = Matches(identity);
                     if (matches == null || matches.Count != 1 || matches[0] == null) throw new InvalidOperationException("The target isn't yet uniquely identified and available.");
-                    if (IsUnsafe(matches[0])) throw new InvalidOperationException("Cleanup for this object couldn't be verified.");
+                    if (IsUnsafe(matches[0])) throw new InvalidOperationException("The patcher couldn't verify cleanup for this object.");
                     scene.Preflight(matches[0]);
                     return true;
                 } catch (Exception e) { unavailable = "A prerequisite for placing spawn points before the new game starts is unavailable: " + PatcherLog.Reason(e); return false; }
@@ -606,7 +606,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                         SetUnsafe(resolved, true, left);
                         throw AttemptFailureWithReason(FailureKind.IncompleteCleanup, "The change failed. Cleanup could not be verified. Reason: ", e, left);
                     }
-                    if (AwaitOutput(resolved)) throw AttemptFailureWithReason(FailureKind.AwaitingOutput, "The change failed and the object is back as it was. The game is still regenerating its dependent output. Further changes must wait until that output is verified. Reason: ", e);
+                    if (AwaitOutput(resolved)) throw AttemptFailureWithReason(FailureKind.AwaitingOutput, "The change failed. The object is back as it was. Wait for the game to finish regenerating terrain before editing it again. Reason: ", e);
                     throw AttemptFailureWithReason(FailureKind.Restored, "The change failed. The object is back as it was. Reason: ", e);
                 }
                 outcome.Applied = true;
@@ -749,14 +749,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (priorities == null) throw new InvalidOperationException(SpawnPointCopies.Unavailable);
             var priority = SpawnPointCopies.Priority(priorities.MapPriorities(parsed.Identity.Scene), priorities.Priority(source));
             priorities.SetPriority(built, priority);
-            if (priorities.Priority(built) != priority) throw new InvalidOperationException("The priority of the duplicated spawn point did not verify.");
+            if (priorities.Priority(built) != priority) throw new InvalidOperationException("The mod object's spawn point priority didn't match the expected value.");
             if (parsed.TeleportName != null) Name(built, parsed.TeleportName);
         }
         internal void Name(object modObject, string name) {
             var names = ModObjects.Host(scene);
             if (names == null || !names.SupportsNames) throw new InvalidOperationException(ModObjects.NamesUnavailable);
             names.Name(modObject, name);
-            if (name != null && names.NameOf(modObject) != name) throw new InvalidOperationException("The object name of the mod object did not verify.");
+            if (name != null && names.NameOf(modObject) != name) throw new InvalidOperationException("The mod object's name didn't match the expected name.");
         }
         // Maps mod-object marks to live paths so child targets resolve even when the parent mod object moved.
         readonly Dictionary<string, string> standingRoots = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -814,7 +814,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return scene.Matching(identity);
         }
         public const string TargetMissing = "This target doesn't match any object in the loaded map.";
-        public const string TargetMissingAction = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
+        public const string TargetMissingAction = "Select the intended object in Scene Patcher. Compare Identity on the Object tab with scene, path, and component in the file. Correct the target or remove the modification.";
         public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
         public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
         // Refusal for an inspected object: the modder picked it, so name it and say why the patcher can't hold on to it.
@@ -925,7 +925,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         const string MarkerIdKey = "marker ID ";
         internal static string SharedAddition(string id) => id.StartsWith(MarkerIdKey, StringComparison.Ordinal) ? ReplacementMarkerIds.Shared(id.Substring(MarkerIdKey.Length))
-            : "Addition ID " + id + " is used by more than one modification; an addition ID names one addition in its scene patch file";
+            : "Addition ID " + id + " is used by more than one modification. Use each addition ID only once in the scene patch file";
         // Applies only parseable entries with non-shared addition IDs whose dependencies succeeded.
         internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "") {
             var entries = Entries(modifications);
@@ -1000,13 +1000,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             chain.Add(id);
             try {
                 string[] dependencies;
-                try { dependencies = Dependencies(entries[id]); } catch (InvalidOperationException) { return "the dependsOn of modification " + id + " is not a list of modification IDs"; }
+                try { dependencies = Dependencies(entries[id]); } catch (InvalidOperationException) { return "the dependsOn of modification " + id + " must list modification IDs"; }
                 foreach (var dependency in dependencies) {
                     var loop = chain.IndexOf(dependency);
                     if (loop >= 0) return "its dependencies form the cycle " + String.Join(" -> ", chain.Skip(loop).Concat(new[] { dependency }));
                     if (!entries.ContainsKey(dependency)) return "dependency " + dependency + " is missing from the scene patch file";
                     var failure = DependencyFailure(dependency, entries, shared, owner);
-                    if (failure != null) return "dependency " + dependency + " does not take effect (" + ScenePatchFile.Sentence(failure) + ")";
+                    if (failure != null) return "dependency " + dependency + " didn't apply (" + ScenePatchFile.Sentence(failure) + ")";
                     var deeper = DependencyProblem(dependency, entries, shared, owner, chain);
                     if (deeper != null) return deeper;
                 }
@@ -1047,13 +1047,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Reject non-finite coordinates and zero quaternions before reaching Unity transforms.
         internal static Placement CheckPlacement(double[] position, double[] rotation) {
             if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4) throw new InvalidOperationException("Invalid placement coordinates");
-            if (position.Concat(rotation).Any(x => Double.IsNaN(x) || Double.IsInfinity(x))) throw new InvalidOperationException("Nonfinite placement coordinates");
+            if (position.Concat(rotation).Any(x => Double.IsNaN(x) || Double.IsInfinity(x))) throw new InvalidOperationException("Placement coordinates must be finite numbers");
             if (rotation.All(x => x == 0)) throw new InvalidOperationException("Zero rotation quaternion");
             return new Placement { Position = position, Rotation = rotation };
         }
         static string[] Dependencies(JObject item) {
             var dependencies = item["dependsOn"] as JArray;
-            if (dependencies == null || dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)x))) throw new InvalidOperationException("Invalid dependencies");
+            if (dependencies == null || dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)x))) throw new InvalidOperationException("dependsOn must list modification IDs");
             return dependencies.Select(x => (string)x).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
         // Sorted ordinally by key so execution order is independent of JSON property order.
@@ -1124,13 +1124,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 else if (mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
                 else throw new InvalidOperationException("Unsupported placement");
             }
-            if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("Invalid activity");
+            if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("active must be true or false");
             MarkerBinding marker = null; CrossingCoverage coverage = null; ConstructionSegments segments = null; string crossingBell = null;
             if (item["relationships"] != null) {
                 if (relationships == null || !ScenePatchSchema.Only(relationships, ScenePatchSchema.Relationships) || !relationships.HasValues) throw new InvalidOperationException("Unsupported relationships");
                 if (relationships[CrossingBellChoice.Member] is JToken choice) {
                     if (choice.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)choice))
-                        throw new InvalidPatchDefinitionException("The crossing bell sound must be none, default, or a Bell definition identifier.");
+                        throw new InvalidPatchDefinitionException("Set the crossing bell sound to none, default, or a Bell definition ID.");
                     crossingBell = (string)choice;
                 }
                 if (relationships["trackMarker"] != null) marker = ParseTrackMarker(relationships["trackMarker"]);
@@ -1190,8 +1190,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Messages say "what the object follows" because the window never shows the word anchor.
         static FollowingPlacement ParseFollowing(JObject placement) {
             var anchor = placement["anchor"] as JObject;
-            if (anchor == null) throw new InvalidPatchDefinitionException("Invalid following placement: it must name what the object follows as an object with a type");
-            if (!RequiredString(anchor, "type")) throw new InvalidPatchDefinitionException("Invalid following placement: what the object follows needs a type, such as \"" + TrackAnchorType + "\"");
+            if (anchor == null) throw new InvalidPatchDefinitionException("Following placement needs an object with a type to say what the object follows");
+            if (!RequiredString(anchor, "type")) throw new InvalidPatchDefinitionException("Set the type of what the object follows, for example \"" + TrackAnchorType + "\"");
             var type = (string)anchor["type"];
             if (type != TrackAnchorType) throw new InvalidOperationException("Unsupported following placement: this patcher version can't follow type \"" + type + "\"");
             FollowAnchor parsed;
@@ -1215,7 +1215,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (marker["end"]?.Type != JTokenType.String || ((string)marker["end"] != "a" && (string)marker["end"] != "b")) throw new InvalidOperationException("Invalid " + what + ": end must be \"a\" or \"b\"");
             if (marker["distance"] == null || (marker["distance"].Type != JTokenType.Integer && marker["distance"].Type != JTokenType.Float)) throw new InvalidOperationException("Invalid " + what + ": distance must be a number");
             var distance = (double)marker["distance"];
-            if (Double.IsNaN(distance) || Double.IsInfinity(distance) || distance < 0) throw new InvalidOperationException("Invalid " + what + ": distance must be finite and not negative");
+            if (Double.IsNaN(distance) || Double.IsInfinity(distance) || distance < 0) throw new InvalidOperationException("Invalid " + what + ": distance must be a nonnegative finite number");
             return new TrackLocation((string)marker["segment"], (string)marker["end"], distance);
         }
         static bool ParseDetach(JObject obj, string context) {
@@ -1232,12 +1232,12 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Parse detach on constructionSegments so the capability can refuse it with its domain reason.
         static ConstructionSegments ParseSegments(JToken token) {
             var value = token as JObject;
-            if (value == null) throw new InvalidOperationException("Invalid relationship: constructionSegments must be an object whose segments member lists the IDs of the bridge's track segments.");
+            if (value == null) throw new InvalidOperationException("Invalid relationship: set constructionSegments to an object with a segments list of track segment IDs.");
             if (ParseDetach(value, "relationship")) return ConstructionSegments.Detached;
             if (!ScenePatchSchema.Only(value, ScenePatchSchema.ConstructionSegmentsList)) throw new InvalidOperationException("Unsupported relationship content");
             var ids = value["segments"] as JArray;
             if (ids == null || ids.Count == 0) throw new InvalidOperationException("Invalid relationship: segments must list at least one track segment ID.");
-            if (ids.Any(id => id.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)id))) throw new InvalidOperationException("Invalid relationship: each construction segment must be a track segment ID.");
+            if (ids.Any(id => id.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)id))) throw new InvalidOperationException("Invalid relationship: give each construction segment as a track segment ID.");
             var duplicate = ids.Select(id => (string)id).GroupBy(id => id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
             if (duplicate != null) throw new InvalidOperationException("Invalid relationship: construction segment " + duplicate.Key + " is listed more than once.");
             return ConstructionSegments.Of(ids.Select(id => (string)id));
@@ -1245,9 +1245,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Parse detach on starterPlacement so the capability can refuse it; omitted wreck keeps the native setting.
         static StarterSetting ParseStarter(JToken token) {
             var starter = token as JObject;
-            if (starter == null) throw new InvalidOperationException("Invalid starter placement: starterPlacement must be an object with setup, and track, wreck or both");
+            if (starter == null) throw new InvalidOperationException("Invalid starter placement: include setup and at least one of track or wreck in starterPlacement");
             if (!ScenePatchSchema.Only(starter, ScenePatchSchema.Starter)) throw new InvalidOperationException("Unsupported starter placement content");
-            if (!RequiredString(starter, "setup")) throw new InvalidOperationException("Invalid starter placement: setup must name the setup whose car placement reads the marker");
+            if (!RequiredString(starter, "setup")) throw new InvalidOperationException("Invalid starter placement: set setup to the start setup that places cars at this marker");
             bool? wreck = null;
             if (starter.Property("wreck") != null) {
                 if (starter["wreck"].Type != JTokenType.Boolean) throw new InvalidOperationException("Invalid starter placement: wreck must be true or false");
@@ -1274,14 +1274,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var entries = coverage[name] as JObject;
                 if (entries == null || !entries.HasValues) throw new InvalidOperationException("Invalid relationship: " + name + " must be an object with at least one entry, keyed by " + (addition ? "addition ID" : "the island span ID of the circuit"));
                 foreach (var property in entries.Properties().OrderBy(p => p.Name, StringComparer.Ordinal)) {
-                    if (String.IsNullOrWhiteSpace(property.Name)) throw new InvalidOperationException("Invalid relationship: a key of " + name + " is empty; " + (addition ? "an addition is keyed by its ID" : "a circuit is keyed by its island span ID"));
+                    if (String.IsNullOrWhiteSpace(property.Name)) throw new InvalidOperationException("Invalid relationship: a key of " + name + " is empty. " + (addition ? "Use the addition ID as the key" : "Use the island span ID as the circuit key"));
                     var label = (addition ? "addition " : "circuit ") + property.Name;
                     var circuit = property.Value as JObject;
                     if (circuit == null) throw new InvalidOperationException("Invalid relationship: " + label + " must be an object");
                     var key = addition ? DetectionAddition.Key("", property.Name) : property.Name;
                     if (!addition && DetectionAddition.Id(key) != null) throw new InvalidOperationException("Invalid relationship: " + key + " is not the ID of an island span");
                     if (circuit["detach"] != null) {
-                        if (addition) throw new InvalidOperationException("Invalid relationship: an addition cannot be detached. Omit it to delete it.");
+                        if (addition) throw new InvalidOperationException("Invalid relationship: to delete an addition, remove its entry.");
                         ParseDetach(circuit, "relationship");
                         parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, CircuitCoverage.Detached));
                         continue;
@@ -1301,7 +1301,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return new CrossingCoverage(parsed);
         }
         static TrackLocation RangeEnd(JToken token) {
-            if (!(token is JObject location)) throw new InvalidOperationException("Invalid relationship: a track location needs segment, end, and distance");
+            if (!(token is JObject location)) throw new InvalidOperationException("Invalid relationship: include segment, end, and distance for the track location");
             return ParseLocation(location, "relationship");
         }
         static bool RequiredString(JObject obj, string name) { return obj[name]?.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string)obj[name]); }

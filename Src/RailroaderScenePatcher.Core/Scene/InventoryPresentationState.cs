@@ -95,7 +95,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static IReadOnlyList<SceneObservation> Rows(SceneInventory inventory, string search, OutlinerFilter filter, Func<SceneObservation, bool> changed) =>
             inventory == null ? Array.Empty<SceneObservation>() : inventory.Search(search).Where(entry => Passes(entry, filter, changed)).ToArray();
         internal const string NoEditableObjectsTerm = "No objects the patcher can edit";
-        internal const string NoEditableObjects = "This map has no objects the patcher can edit. While the map is running, the game creates all the scene objects the patcher checks for editing.";
+        internal const string NoEditableObjects = "The patcher found no editable objects. The game creates all the objects it checks on this map while the map runs.";
         // Only show empty-list reason when every checked object was unlisted because it is runtime-created; filtered/searched empty lists keep their count line.
         internal static string EmptyListReason(SceneInventory inventory) {
             if (inventory == null || inventory.CheckedCount == 0 || inventory.UnlistedReasons.Count != inventory.CheckedCount) return null;
@@ -227,8 +227,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static string Notice(SceneInventory inventory, bool definitionsStale) {
             if (inventory != null && !inventory.IsStale && !definitionsStale) return "The inventory is up to date. You can inspect and edit objects.";
             var refuses = inventory == null || inventory.IsStale;
-            return (inventory == null ? "inspection is unavailable" : inventory.IsStale ? inventory.StaleReason : "the supplied definitions changed or were not read") +
-                ". Click Refresh to update the inventory." + (refuses ? " Edits are refused until then." : "");
+            return (inventory == null ? "inspection is unavailable" : inventory.IsStale ? inventory.StaleReason : "loaded scene patch files changed or couldn't be read") +
+                ". Click Refresh to update the inventory." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
         }
 
         // Stale snapshot rows remain inspectable; edits are still guarded by pinning.

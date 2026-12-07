@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Railroader {
             if (current == null || !ReferenceEquals(readMapEditor?.Invoke(__instance), current.MapEditor)) return true;
             string refusal;
             try { refusal = current.Session.SaveRefusalBeforeWrite(); }
-            catch (Exception e) { refusal = "The scene patch file could not be checked before saving: " + PatcherLog.Reason(e, useBaseException: true); }
+            catch (Exception e) { refusal = "The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true); }
             if (refusal == null) return true;
             try { PatcherLog.Debug("Save refused for " + current.FileLabel + ": " + refusal); current.SaveRefused(refusal); }
             finally { current.VersionChanged(); current.RefreshChrome(); }

@@ -64,10 +64,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, string reason = null) {
             ObjectState now;
             try { now = readNow(); }
-            catch (Exception e) { return new[] { "The object's current state could not be read. Every setting is uncertain. Reason: " + PatcherLog.Reason(e) }; }
-            if (before == null) return new[] { "The state before the attempt could not be read. No comparison is possible, so every setting is uncertain" };
+            catch (Exception e) { return new[] { "The patcher couldn't read the object's current settings. Reason: " + PatcherLog.Reason(e) }; }
+            if (before == null) return new[] { "The patcher couldn't read the settings before the edit, so it can't tell what changed" };
             var lines = ObjectStateFormatter.RemainingLines(before, now);
-            if (lines.Count == 0) lines.Add("The settings match their values before the attempt. The patcher could not verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+            if (lines.Count == 0) lines.Add("The object's settings match their values before the edit. The patcher couldn't verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
             return lines;
         }
     }
@@ -80,13 +80,13 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var lines = new List<string>();
             var was = before.Placement; var placement = now?.Placement;
             if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
-            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation: does not match its value before the attempt");
-            if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) lines.Add("Group membership: does not match its value before the attempt");
+            if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation differs from its value before the edit");
+            if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) lines.Add("Group membership differs from its value before the edit");
             if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active, "group-driven") + ", before " + Activity(before.Active, "group-driven"));
             if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker));
             if (before.PadLength != now?.PadLength) lines.Add("Pad length: now " + CrossingPadScene.DisplayLength(now?.PadLength) + ", before " + CrossingPadScene.DisplayLength(before.PadLength) + " m");
             if (before.MarkerId != null && before.MarkerId != now?.MarkerId) lines.Add("Marker ID: now " + (now?.MarkerId ?? "unknown") + ", before " + before.MarkerId);
-            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) lines.Add("Crossing coverage: does not match its value before the attempt");
+            if (!CrossingCoverage.Same(before.Coverage, now?.Coverage)) lines.Add("Crossing coverage differs from its value before the edit");
             if (before.Segments != null && !ConstructionSegments.Same(before.Segments, now?.Segments)) lines.Add("Construction segments: now " + (now?.Segments?.Display ?? "none") + ", before " + before.Segments.Display);
             if (now?.Coverage?.Residue?.Count > 0) lines.Add("Owned spans still registered: " + String.Join(", ", now.Coverage.Residue));
             return lines;
@@ -105,7 +105,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     var turned = placement.Rotation != null && !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
                     if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
                     if (turned) lines.Add("Rotation: changed");
-                    if (!moved && !turned && !added) lines.Add("Placement: set to the placement the object has without this mod");
+                    if (!moved && !turned && !added) lines.Add("Placement: restored to its value without this mod");
                 }
             }
             if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : Activity(before.Active, "controlled by its track group")) + " to " + Activity(state.Active, "unknown"));
@@ -134,8 +134,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             get {
                 switch (Kind) {
                     case FailureKind.Restored: return "failed and was undone";
-                    case FailureKind.AwaitingOutput: return wasGuarded ? "is waiting for terrain" : "was undone; waiting for terrain";
-                    case FailureKind.IncompleteCleanup: return "failed; cleanup is incomplete";
+                    case FailureKind.AwaitingOutput: return wasGuarded ? "is waiting for terrain" : "was undone. The game is still regenerating terrain";
+                    case FailureKind.IncompleteCleanup: return "failed. Cleanup is incomplete";
                     case FailureKind.Blocked: return "is blocked by incomplete cleanup";
                     default: return "refused";
                 }
@@ -164,7 +164,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         public const string DetectionAddition = "Detection addition";
         public static Recovery For(Outcome outcome) {
             if (outcome == null || outcome.Applied) return null;
-            var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "no reason was reported for the failure" : outcome.Error;
+            var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "the patcher has no reason for the failure" : outcome.Error;
             return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), outcome.Remaining, outcome.WasGuarded);
         }
         // Maps FailureKind and known refusal patterns to the matching WindowGuidance action.
@@ -174,7 +174,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 case FailureKind.AwaitingOutput: return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
                 case FailureKind.IncompleteCleanup:
                 case FailureKind.Blocked: return "Cleanup remains unverified. " + WindowGuidance.Recheck;
-                case FailureKind.DependencyFailed: return "The prerequisite modification failed. First correct the modification that this one depends on.";
+                case FailureKind.DependencyFailed: return "Correct the modification that this one depends on, then try again.";
             }
             if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
             // TargetMissing/TargetAmbiguous already state the problem; append only the action.

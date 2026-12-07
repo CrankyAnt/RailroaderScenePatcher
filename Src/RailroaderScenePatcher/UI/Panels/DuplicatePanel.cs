@@ -170,7 +170,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     onCancel: dismiss => Choose(false, dismiss));
             } catch (Exception e) {
                 duplicate.KeepDuplicate();
-                host.Feedback.Report(DuplicatePlace, "Couldn't ask whether to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.");
+                host.Feedback.Report(DuplicatePlace, "Couldn't open the confirmation to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.");
             }
             return true;
         }
@@ -253,7 +253,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (Placing && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source)) {
                 var turn = duplicate.Source.Rotation;
                 try { placingGhost.Show(source, duplicate.Ghost, new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])); }
-                catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placing ghost is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
+                catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placement preview is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             else placingGhost.Hide();
             if (!Placing || duplicate.Message != message) host.Presentation?.RequestRefresh();

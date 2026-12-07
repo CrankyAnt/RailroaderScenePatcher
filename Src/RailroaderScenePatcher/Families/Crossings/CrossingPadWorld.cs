@@ -70,16 +70,16 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
             var builders = go.GetComponents<TrackCurveMeshBuilder>();
             if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
-            if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Use the milepost's own settings to edit it");
+            if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");
             var m = markers[0];
             var type = m.type.ToString();
-            if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "Only Crossing and Generic pad markers are supported; this marker is " + type);
+            if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "The patcher can edit pad markers of type Crossing or Generic. This marker is " + type);
             if (CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null)
-                return new Refusal(RefusalCode.Structure, "The pad builder has no mesh container or mesh profile; native generation cannot produce its geometry");
+                return new Refusal(RefusalCode.Structure, "The game can't build the crossing pad without its mesh container and mesh profile");
             // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders and track-group activity.
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
                 ((c is TrackRelativePosition && field == "_marker") || (c is TrackCurveMeshBuilder && field == "_marker")), placementOnly,
-                groupActivityRefusal: "The pad's activity follows a track group; the crossing-pad operation does not support group-driven activity");
+                groupActivityRefusal: "The track group switches this crossing pad on and off. The patcher can't edit this pad");
         }
         internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) =>
             PadRefusal(go, references, setups, placementOnly)?.Detail;
@@ -289,7 +289,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             catch (ArgumentException inner) when (inner.Message.Contains("is greater than length")) {
                 // Translate native short-segment ArgumentException into an actionable window error.
                 var location = Location(target);
-                if (location == null) throw new InvalidOperationException("The game's pad builder fails at this track location. Move the pad along the track", inner);
+                if (location == null) throw new InvalidOperationException("The game can't build the pad at this track location. Move it along the track", inner);
                 var length = PadLength(target);
                 throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
             }

@@ -18,14 +18,14 @@ namespace RailroaderScenePatcher.Railroader {
         // Only write to the active edited mod; layer/terrain-only mods are not edit targets.
         internal static ModStorage ActiveStorage() {
             var root = ActiveRoot();
-            if (root == null || !Directory.Exists(root)) throw new InvalidOperationException("The edited mod has no known writable location");
+            if (root == null || !Directory.Exists(root)) throw new InvalidOperationException("The patcher couldn't find a writable folder for the edited mod");
             return new ModStorage(root, null, text => Written?.Invoke(text));
         }
         internal static string[] MapIds() {
             var id = ActiveMapDefinition.Identifier;
-            if (String.IsNullOrEmpty(id)) throw new InvalidOperationException("No active map definition");
+            if (String.IsNullOrEmpty(id)) throw new InvalidOperationException("No map definition is loaded");
             var layers = ActiveMapDefinition.MapLayerIdentifiers;
-            if (layers == null) throw new InvalidOperationException("Resolved map layers unavailable");
+            if (layers == null) throw new InvalidOperationException("The patcher couldn't read the loaded map's layers");
             return new[] { id }.Concat(layers).Distinct(StringComparer.Ordinal).ToArray();
         }
         // Reads Patch-role MapDefinitions from editor context (absent in saves); falls back to pre-0.6.3 behavior if unreadable.
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Railroader {
                     var store = entry.Store;
                     if (String.Equals(Path.GetFullPath(store.BasePath), root, StringComparison.OrdinalIgnoreCase)) return store.Identifier;
                 }
-            throw new InvalidOperationException("Edited mod owner unavailable");
+            throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
         }
         // Returns mods with scene-patches.json in AssetPackManager.OrderedPacks order (editor restricts to the edited mod).
         internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Railroader {
             string editedModRoot = null;
             if (IsMapEditor) {
                 editedModRoot = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
-                if (editedModRoot == null) throw new InvalidOperationException("Edited mod owner unavailable");
+                if (editedModRoot == null) throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
                 editedModRoot = Path.GetFullPath(editedModRoot);
             }
             var found = new List<LoadedMod>();
@@ -100,7 +100,7 @@ namespace RailroaderScenePatcher.Railroader {
                     if (String.IsNullOrWhiteSpace(identifier)) throw new InvalidOperationException("Mod identifier unavailable");
                     string info = null, json = null, error = null;
                     try { info = ReadUtf8(Path.Combine(root, "Info.json")); json = ReadUtf8(path); }
-                    catch (Exception e) { error = "Cannot read scene patch file or supplying metadata: " + e.GetType().Name; }
+                    catch (Exception e) { error = "Couldn't read the scene patch file or its mod's Info.json: " + e.GetType().Name; }
                     var mod = error == null ? LoadedMod.Read(identifier, info, json, editTarget) : new LoadedMod(new PatchSource(identifier, identifier, null), null, null, editTarget, error);
                     found.Add(mod);
                 } catch (Exception e) {

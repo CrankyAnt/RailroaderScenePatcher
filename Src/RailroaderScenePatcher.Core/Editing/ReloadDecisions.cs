@@ -10,14 +10,14 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     internal static class ReloadAdvisor {
         internal static string ReloadPrompt(PatchEditingSession session, bool nativeDirty) {
-            var warning = ReloadWarning(session, nativeDirty, out var changes) ?? "All required work is saved.";
+            var warning = ReloadWarning(session, nativeDirty, out var changes) ?? "All changes are saved.";
             string choices;
             if (!session.CanSaveForReload) choices = warning + " Resolve the scene patch file version choice before saving.";
             else if (changes == null) choices = warning;
             else choices = "Save and Reload saves changes to the " + changes + " before reloading. " + warning;
-            return "Reload the Map Editor? Reloading ends the Map Editor's Undo and Redo history. "
+            return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "
                 + choices
-                + " Cancel keeps the Map Editor open. Your working location is restored when available.";
+                + " Click Cancel to keep editing. If you reload, Scene Patcher will try to return you to your working location.";
         }
 
         internal static bool ReloadDiscardsWork(PatchEditingSession session, bool nativeDirty) => session.Outstanding(nativeDirty).Count != 0;
@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var unsaved = outstanding.Count != 0;
             if (!unsaved && session.CanSaveForReload) return null;
             var incomplete = unsaved && session.IncompleteOperation != null ? " " + ScenePatchFile.Sentence(session.IncompleteOperation) + "." : "";
-            var pending = session.VersionState == FileVersionState.Changed ? " A file version choice is still pending."
+            var pending = session.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
                 : session.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
             var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(outstanding) + "."
                 : " Exit discards unsaved work.";

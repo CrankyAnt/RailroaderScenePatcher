@@ -47,10 +47,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool WordsFit(float band) => LeftBandWidth <= band + 0.5f;
         internal static (string Title, string Body) LampTooltip(Lamp lamp, string reason) => (lamp.Word, Sentence(reason));
         internal static string SelectInWorld(bool available, bool pending) =>
-            !available ? "World selection is unavailable." : pending ? "Confirm or cancel the pending world choice first." : null;
+            !available ? "World selection is unavailable." : pending ? "Confirm or cancel the current selection first." : null;
         internal static string Focus(bool inspected, string noTarget = null) => !inspected ? "Inspect an object first." : String.IsNullOrEmpty(noTarget) ? null : noTarget;
         internal static string CopyId(bool inspected, string refusal = null) => inspected ? refusal : "Inspect an object first.";
-        internal static string Clear(bool inspected, bool pending) => inspected || pending ? null : "Nothing is inspected and no world choice is pending.";
+        internal static string Clear(bool inspected, bool pending) => inspected || pending ? null : "There is no selection to clear.";
         internal static string Tooltip(string description, string reason) =>
             String.IsNullOrEmpty(reason) ? description : Sentence(reason);
         static readonly string[] ReasonLabels = { "Not editable: ", "Not yet supported: ", "Not editable as a group: ", "Track binding unavailable: ", "Pad binding unavailable: " };
@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 ? "Nothing was saved. The scene patch file changed outside the Map Editor. Open Scene Patcher to choose which version to keep."
                 : "Nothing was saved. " + Sentence(reason));
         internal const string ClearActivity = "Clear activity", DiscardPrepared = "Discard", RemoveModification = "Remove modification", ClearBinding = "Clear binding", ClearCircuit = "Clear circuit", ClearLocation = "Clear location", ClearSegments = "Clear segments";
-        static string NothingToClear(bool hasValue, string subject) => hasValue ? null : "This mod sets no " + subject + ", so there is nothing to clear.";
+        static string NothingToClear(bool hasValue, string subject) => hasValue ? null : "This mod sets no " + subject + ".";
         internal static string ClearBindingReason(bool hasValue) => NothingToClear(hasValue, "track binding for this object");
         internal static string ClearLocationReason(bool hasValue) => NothingToClear(hasValue, "track location for this marker");
         internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
@@ -197,7 +197,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             : anyCompleted ? "Terrain updated: " + completed + "." : "Terrain unchanged.";
         // A dissolved group has no Changes tab of its own, so its part offers the Retry.
         internal static string GroupTerrain(string group, string groupResult, bool retry, bool retryHere = false) =>
-            "By the edit of its group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
+            "Result of editing the group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
         internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
             "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
             + ", at " + Number(bounds[0]) + ", " + Number(bounds[1]) + " size " + Number(bounds[2]) + " x " + Number(bounds[3]) + " on a screen of " + Number(bounds[4]) + " x " + Number(bounds[5]) + ".";
@@ -249,14 +249,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
         }
         internal const string GroupOperations = "Move, rotate, enable, or disable the whole group.";
-        internal const string Decorative = "Decorative. Moving or disabling this group changes no game function.";
-        const string MarkerGroupUse = "Moving preserves track-marker bindings; disabling removes their registrations.";
-        internal const string CrossingObjectOperations = "Move or rotate the whole crossing. Crossbucks move together; pads stay on their tracks.";
+        internal const string Decorative = "Decorative. Moving or disabling this group has no effect on gameplay.";
+        const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
+        internal const string CrossingObjectOperations = "Move or rotate the whole crossing. The crossbucks move together. The pads stay on their tracks.";
         internal const string CrossbuckOperations = "Move, rotate, enable, or disable this crossbuck.";
-        internal const string CrossbuckUse = "Decorative crossbuck. Moving or disabling it does not affect game functions.";
+        internal const string CrossbuckUse = "Decorative. Moving or disabling this crossbuck has no effect on gameplay.";
         internal const string PartOperations = "Move, rotate, enable, or disable this part.";
-        internal const string PartDecorative = "Decorative. Moving or disabling this part changes no game function.";
-        internal const string ObjectDecorative = "Decorative. Moving or disabling this object changes no game function.";
+        internal const string PartDecorative = "Decorative. Moving or disabling this part has no effect on gameplay.";
+        internal const string ObjectDecorative = "Decorative. Moving or disabling this object has no effect on gameplay.";
         internal static string UseInGame(bool part, string category, string storage, bool holdsPiles, bool standsAlone = false) {
             if (storage != null) return "Displays " + storage + ". Moving or disabling it does not change industry storage.";
             if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return CrossbuckUse;
@@ -293,11 +293,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var line in lines.Where(l => l.StartsWith(SavedStatesPrefix, StringComparison.Ordinal))) {
                 var value = line.Substring(SavedStatesPrefix.Length);
                 said.Add(value.StartsWith(SavedIdPrefix, StringComparison.Ordinal)
-                    ? "Stores toggle states under saved ID " + value.Substring(SavedIdPrefix.Length) + "; saving while disabled may lose them."
+                    ? "Stores toggle states under saved ID " + value.Substring(SavedIdPrefix.Length) + ". Saving while disabled may erase those states."
                     : "Holds toggle states with no saved ID (not saved).");
             }
             if (lines.Any(l => l.StartsWith(SavedStatesBelowPrefix, StringComparison.Ordinal)))
-                said.Add("Disabling also disables child state storage; saving while disabled may lose toggle states.");
+                said.Add("Disabling this object stops its parts from storing toggle states. Saving while disabled may erase those states.");
             foreach (var line in lines.Where(l => l.StartsWith(NameTextPrefix, StringComparison.Ordinal)))
                 said.Add("Stores name text \"" + line.Substring(NameTextPrefix.Length) + "\", which moves with this object.");
             var below = lines.Where(l => l.StartsWith(TogglesBelowPrefix, StringComparison.Ordinal)).Select(l => l.Substring(TogglesBelowPrefix.Length)).FirstOrDefault();
@@ -318,8 +318,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of " + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
         // The Connections tab's explanation of a construction segments edit, in the words of the Object tab.
         internal const string ConstructionSegmentsEffect = "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of these track segments. Setting other segments changes which parts the game shows. The bridge doesn't move.";
-        internal const string RoadBridgeDecorative = "Decorative bridge; edit its road in the Map Editor.";
-        internal const string GroundMaskHolderUse = "Ground mask shapes terrain and vegetation here; moving or disabling changes terrain.";
+        internal const string RoadBridgeDecorative = "This bridge is decorative. Edit its road in the Map Editor.";
+        internal const string GroundMaskHolderUse = "This object's ground mask shapes terrain and vegetation. Moving or disabling the object changes the terrain.";
         internal static string GroundMaskUse(string use, bool part, IEnumerable<string> dependencies, bool roadBridge = false) {
             var hasMask = HoldsGroundMask(dependencies);
             if (roadBridge && !part && use == Decorative)
@@ -410,14 +410,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (block != null) return block;
             var ids = SegmentIds(text);
             if (ids.Count == 0) return "Enter at least one segment ID.";
-            return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current) ? "The field already lists the construction's current segments." : null;
+            return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current) ? "The field already lists the current construction segments." : null;
         }
-        internal const string SegmentDetachReason = "The construction needs track segments. Select the segments of the bridge's track instead.";
+        internal const string SegmentDetachReason = "Select the bridge's track segments. The construction controller needs them to show or hide parts of the bridge.";
         internal static string ClearSegmentsReason(bool hasValue) => NothingToClear(hasValue, "construction segments for this object");
         internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate marker ID";
         internal const string GenerateId = "Generate";
         internal static string GenerateMarkerIdTip => "Fill the field with a random, unused ID that starts with " + ReplacementMarkerIds.GeneratedPrefix
-            + ". You can edit the ID. If you replace the ID prefix before the underscore with your own unaccented letters and digits, later generated IDs start with your prefix.";
+            + ". You can edit the ID. To use a different prefix for future IDs, replace the text before the underscore with unaccented letters and digits.";
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
         internal const string SetIdOnConnectionsTip = "Open the Connections tab. In its Replacement marker ID section, enter a replacement ID and click Set replacement ID.";
         internal static bool ShowsDuplicateRepairs(string structure, bool offersRepair, bool hasReplacementId) =>
@@ -428,7 +428,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool OffersDuplicateRepair(string structure, bool duplicateMarkerId) =>
             SupportsMarkerId(structure) && duplicateMarkerId;
         internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
-            ? "None while inactive. Repair the duplicate marker ID before editing activity, binding, or track following."
+            ? "None while inactive. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
             : "None detected";
         internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
         internal const string StaleProblems = "Problems may be out of date. " + WindowGuidance.ClickRefresh;
@@ -482,7 +482,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool EditsCoverage(TargetIdentity identity) => identity?.Structure == CrossingCoverageScene.Structure;
         internal static bool HoldsGroundMask(IEnumerable<string> dependencies) => dependencies?.Any(line => line != null && line.StartsWith(GroundMaskPrefix, StringComparison.Ordinal)) == true;
         internal static string LakeSurfaceDependency(bool batched) => batched
-            ? "Lake surface is static-batched and cannot move. Edit native lake masks in the Map Editor."
+            ? "This lake surface is fixed in the scene. Edit its lake masks in the Map Editor."
             : "Lake surface moves with this object. Edit native lake masks in the Map Editor.";
         internal static string StorageName(string industry, string load, string industryComponentId, string loadId) =>
             !String.IsNullOrWhiteSpace(industry) && !String.IsNullOrWhiteSpace(load) ? Lower(load) + " storage of " + industry : "storage of load " + loadId + " at industry component " + industryComponentId;
@@ -572,7 +572,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool BuildsPresentation(bool presentationStands, bool inputAvailable, bool buildFailed) =>
             !presentationStands && inputAvailable && !buildFailed;
         internal static string InventoryRead(bool inspectedGone) =>
-            "The last full read included the inventory and the supplied definitions. It made no changes." + (inspectedGone ? " The inspected object is no longer present." : "");
+            "Refresh checked the inventory and the loaded scene patch files. The scene stayed as it was." + (inspectedGone ? " The inspected object is no longer present." : "");
         internal const string CrossingControllerOperations = "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
         internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) => InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
         internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
@@ -587,7 +587,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
         internal static string SegmentLength(string segment, double? length) =>
             String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + Number(length.Value) + " m";
-        internal const string SegmentLengthTip = "Shows the length of the segment you entered. Distance counts from the End you enter and can range from 0 to the full length.";
+        internal const string SegmentLengthTip = "Shows the length of the segment you entered. Enter a distance from the chosen end, from 0 to the full segment length.";
         internal static string MarkedEnds(bool fieldEdited, bool dragging, string segment) =>
             (fieldEdited || dragging) && !String.IsNullOrWhiteSpace(segment) ? segment.Trim() : null;
         internal static string EndMark(string end, string segment) =>
@@ -625,7 +625,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string PadGizmoState(bool dragging) => dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
         internal const string PadFollowsTrack = "Placed by its track binding";
         internal const string MilepostOperations = "Move, rotate, enable, disable, or change the milepost's track binding.";
-        internal const string PadOperations = "Change the pad's track location to move it, or enable/disable it.";
+        internal const string PadOperations = "Change the pad's track location to move it. You can also enable or disable it.";
         // Numbers compare numerically; identifiers in exact compare case-sensitively (e.g. segment IDs).
         internal static bool SameFields(IReadOnlyList<string> entered, IReadOnlyList<string> current, params int[] exact) {
             if (entered == null || current == null || entered.Count != current.Count) return false;
@@ -643,11 +643,11 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal static bool NumericEditBlocksWorld(bool focused, IReadOnlyList<string> entered, IReadOnlyList<string> current) =>
             focused || !SameFields(entered, current);
-        internal const string SamePlacement = "The fields already show the object's current placement.", SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is detached already.",
+        internal const string SamePlacement = "The fields already show the object's current placement.", SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is already detached.",
             SameLocation = "The fields already show the marker's current track location.", SameActivity = "The object already has the selected enabled or disabled state.";
         internal static string EditResult(string action, bool unchanged, bool reverted, string completed) =>
             unchanged ? UnchangedResult
-            : reverted ? action + " completed. The value equals the object's value without this mod, so the modification no longer sets it."
+            : reverted ? action + " completed. This matches the value the object has without this mod, so Scene Patcher cleared the mod value."
             : completed ?? action + " completed.";
         internal const string SelectInstruction = "Select an object in the outliner or click Select in world.";
         internal static (string Caption, string Reason) EntryStatus(bool open, string reloadRequirement) =>

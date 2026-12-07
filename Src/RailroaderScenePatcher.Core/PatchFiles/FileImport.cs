@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal string Fingerprint { get; }
         internal string Text { get; }
         public bool Ready => Conflicts.All(c => c.UseFile.HasValue);
-        public string ApplyRefusal => Ready ? null : "The import has unresolved file/editor version conflicts. Choose the editor version or the file version for each conflict first.";
+        public string ApplyRefusal => Ready ? null : "Choose the editor version or the file version for each conflict before importing.";
     }
     public sealed class ImportResult {
         public ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string> notApplied = null) { Changes = changes; FileChoices = fileChoices; EditorChoices = editorChoices; NotApplied = notApplied ?? Array.Empty<string>(); }
@@ -109,7 +109,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
         internal void ChooseImportVersion(int conflict, bool useFile) {
             var found = Import?.Conflicts.FirstOrDefault(c => c.Number == conflict);
-            if (found == null) throw new InvalidOperationException("There is no such conflict in the open Import");
+            if (found == null) throw new InvalidOperationException("This conflict is no longer in the import preview");
             found.UseFile = useFile;
         }
 
@@ -148,7 +148,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var mine = fileRoot[member]; var theirs = readRoot?[member];
                 if (mine != null && theirs != null && PreservingJson.SameContent(mine, theirs)) continue;
                 changes.Add(new ImportChange(member, theirs == null ? ImportChangeKind.New : mine == null ? ImportChangeKind.Removed : ImportChangeKind.Changed, null,
-                    "Content outside the modifications: " + member + ".", true));
+                    "Changes outside the modifications: " + member + ".", true));
             }
             return new ImportOverview(changes, conflicts, fingerprint, text);
         }
@@ -198,7 +198,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var names = new List<string>();
             bool Differs(JToken a, JToken b) => against == null ? a != null : !(a == null ? b == null : b != null && PreservingJson.SameContent(a, b));
             void Add(string member) {
-                var label = SettingLabels.TryGetValue(member, out var known) ? known : "content this patcher version does not apply (" + member + ")";
+                var label = SettingLabels.TryGetValue(member, out var known) ? known : "content this patcher version can't apply (" + member + ")";
                 if (!names.Contains(label)) names.Add(label);
             }
             foreach (var member in UnionKeys(entry, against)) {
@@ -223,15 +223,15 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var fileSide = String.Join(" ", keys.Where(k => !SameEntry(Entry(editor, k), Entry(file, k))).Select(k => DescribeEntry(k, name, Entry(editor, k), Entry(file, k))));
             return new ImportConflict(number, kind, keys, name,
                 "Modification " + subject + reason,
-                ("Editor version: keeps session state. " + editorSide).TrimEnd(),
-                ("File version: uses file state (session Undo/Redo steps become no-ops). " + fileSide).TrimEnd());
+                ("Editor version: keeps your current edits. " + editorSide).TrimEnd(),
+                ("File version: uses the file's changes. Undo and Redo steps for the edits you give up have no effect. " + fileSide).TrimEnd());
         }
 
         // Captures pre-import snapshots and restores them if any target fails mid-Import.
         internal Outcome ApplyImport() {
             var outcome = new Outcome();
             var overview = Import;
-            if (overview == null) { outcome.Error = "There is no open Import"; return outcome; }
+            if (overview == null) { outcome.Error = "Open Import first"; return outcome; }
             if (!overview.Ready) { outcome.Error = overview.ApplyRefusal; return outcome; }
             var original = session.Document;
             var snapshots = new List<(object Target, object Snapshot, ObjectState Before)>();
@@ -316,7 +316,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     engine.GuardMutation(target.Item1, target.Item2, context, null);
                     mutationStarted = true;
                     session.ApplyAndVerify(target.Item2, desired, tripFault: true,
-                        failureMessage: "The applied state of " + target.Item1.Path + " did not verify");
+                        failureMessage: "The patcher couldn't verify the changes to " + target.Item1.Path + ".");
                 }
                 session.AdoptSavedText(text);
                 var fileChoices = overview.Conflicts.Where(c => c.UseFile == true).ToList();
@@ -343,7 +343,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     outcome.Error = "Cleanup is incomplete. Some objects may still have changes from Import. " + reason + " " + WindowGuidance.Recheck;
                 } else {
                     outcome.Failure = mutationStarted ? FailureKind.Restored : FailureKind.Refused;
-                    outcome.Error = "Your editing session is back as it was before Import. " + reason;
+                    outcome.Error = "The patcher restored your edits to their state before Import. " + reason;
                 }
             }
 #if SCENE_PATCHER_FAULTS

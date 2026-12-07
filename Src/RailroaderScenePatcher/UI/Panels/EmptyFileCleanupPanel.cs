@@ -111,7 +111,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     RemoveAllWithCleanup))
                     .Disable(blocked != null).Tooltip(RemoveAllModifications, CommandBand.Tooltip(tip, blocked));
             } else if (session.CanOfferEmptyFileCleanup) {
-                const string tip = "Review whether to remove the empty scene patch file and the Scene Patcher dependency on the next Save.";
+                const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
                 ui.Button(builder, RemoveEmptyFile, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile,
                     "The scene patch file has no modifications.",
                     current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,

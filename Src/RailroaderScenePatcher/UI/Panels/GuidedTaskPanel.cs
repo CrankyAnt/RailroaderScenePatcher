@@ -108,7 +108,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal string Block(GuidedTaskKind kind) {
             var selected = host.Selected;
-            if (selected == null) return "No object is inspected. Inspect an object first.";
+            if (selected == null) return "Inspect an object first.";
             var block = (host.IsStarter ? host.StarterEditBlock() : host.EditBlock()) ?? GuidedTaskState.TargetBlock(kind, selected.Identity);
             if (block != null) return block;
             switch (kind) {
@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Wreck: return CommandBand.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(InspectorLayout.IsReader).ToArray());
                 case GuidedTaskKind.MarkerId: return host.MarkerIds.MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
-                    if (host.IsPad) return "A crossing pad can't be detached. Disable it instead.";
+                    if (host.IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
                     if (host.IsStarter) return StarterPlacements.NoDetach;
                     return selected.Identity.Structure != TrackMarkerScene.Structure ? host.Inspector.BindingUnavailable() : null;
                 default: return GuidedTaskState.BindingTaskBlock(selected, host.Inspector.BindingUnavailable);
@@ -197,10 +197,10 @@ namespace RailroaderScenePatcher.UI.Panels {
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
                     for (var group = 0; group < 2; group++)
-                        ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Euler angles", column => true);
+                        ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                     break;
                 case GuidedTaskKind.Snap:
-                    ui.Field(builder, "Snap target", host.PreparedSnap == null ? "Choose a track or endpoint in the world and confirm it."
+                    ui.Field(builder, "Snap target", host.PreparedSnap == null ? "Select a track or endpoint in the world and click Confirm."
                         : ScenePatcherUi.Breakable(ReferenceReadout.Selection(host.PreparedSnap.Identity, ReferenceStatus.Observed)));
                     if (host.PreparedSnap != null) ui.Field(builder, "Position", String.Join(", ", host.PreparedSnap.Placement.Position.Select(CommandBand.Number)));
                     break;
@@ -242,12 +242,12 @@ namespace RailroaderScenePatcher.UI.Panels {
         string ValuesBlock() {
             if (guided.Kind == GuidedTaskKind.Snap) {
                 var request = guided.Step == GuidedTaskStep.Review ? guidedSnap : host.PreparedSnap;
-                return request == null ? "No track or endpoint is confirmed. Choose and confirm a track or endpoint first." : null;
+                return request == null ? "Choose a track or endpoint and click Confirm." : null;
             }
-            if (guided.Kind == GuidedTaskKind.Placement) return host.Inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null ? "The six position and rotation values aren't valid numbers. " + WindowGuidance.EnterPlacement
+            if (guided.Kind == GuidedTaskKind.Placement) return host.Inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null ? "One or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement
                 : CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SamePlacement);
             if (guided.Kind == GuidedTaskKind.Binding || guided.Kind == GuidedTaskKind.StarterPlacement) {
-                return EnteredEditValues.TrackLocation(guidedFields) == null ? "The segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation
+                return EnteredEditValues.TrackLocation(guidedFields) == null ? "One or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation
                     : CommandBand.FieldReason(null, guidedFields, guidedBefore, guided.Kind == GuidedTaskKind.StarterPlacement ? CommandBand.SameLocation : CommandBand.SameBinding, CommandBand.BindingIds);
             }
             if (guided.Kind == GuidedTaskKind.DetachBinding) return String.IsNullOrWhiteSpace(guidedBefore[0]) ? CommandBand.AlreadyDetached : null;
@@ -259,7 +259,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         string Unchanged() {
             var follow = host.Attachment?.Session.FollowingOf(guided.Target.Identity) != null;
-            const string track = " The object keeps following the same track at the new offset.";
+            const string track = " The object keeps the same follow anchor at the new offset.";
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement: return "Activity and logical bindings." + (follow ? track : "");
                 case GuidedTaskKind.Snap: return "Rotation, activity, and logical bindings." + (follow ? track : "");
@@ -267,7 +267,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.StarterPlacement: return "The marker's position and activity, the wreck setting, and other car placements.";
                 case GuidedTaskKind.Wreck: return "Other car placements and the marker's position, activity, and track location.";
                 case GuidedTaskKind.MarkerId: return "Placement, activity, and track binding. Every other scene marker that uses the old ID keeps its registration.";
-                default: return host.IsPad ? "Activity. The pad follows its marker to the new location." : "Physical placement and activity.";
+                default: return host.IsPad ? "Activity. The patcher rebuilds the pad at the new track location." : "Physical placement and activity.";
             }
         }
 
@@ -359,7 +359,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     beforeSegment?.Invoke();
                     host.BeginSelection(SelectionKind.TrackSegment, host.Selected, trackPurpose: guided.Kind == GuidedTaskKind.Binding ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other);
                 }),
-                ScenePatcherUi.Slot("Picked", "Fill the fields from the confirmed track location.", wait ?? (PickedTarget() != null ? null : "Choose and confirm a track segment first."), UsePicked) };
+                ScenePatcherUi.Slot("Picked", "Fill the fields from the confirmed track location.", wait ?? (PickedTarget() != null ? null : "Select a track segment and click Confirm."), UsePicked) };
             return Array.Empty<UiAct>();
         }
 
@@ -374,11 +374,11 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Binding:
                 case GuidedTaskKind.StarterPlacement:
                     var location = EnteredEditValues.TrackLocation(guidedFields);
-                    if (location == null) throw new InvalidOperationException("The segment ID, end a or b, or numeric distance is missing or invalid. " + WindowGuidance.EnterTrackLocation);
+                    if (location == null) throw new InvalidOperationException("One or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation);
                     return guided.Kind == GuidedTaskKind.StarterPlacement ? session.PlaceStarter(identity, location, guidedInspection) : session.Bind(identity, MarkerBinding.At(location), guidedInspection);
                 default:
                     var placement = host.Inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target);
-                    if (placement == null) throw new InvalidOperationException("The six position and rotation values aren't valid numbers. " + WindowGuidance.EnterPlacement);
+                    if (placement == null) throw new InvalidOperationException("One or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement);
                     return session.Edit(identity, placement, null, guidedInspection);
             }
         }

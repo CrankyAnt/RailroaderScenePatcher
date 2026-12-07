@@ -20,7 +20,7 @@ namespace RailroaderScenePatcher.Session {
         static readonly UIState<bool> expanded = new UIState<bool>(true);
         internal const string Title = "Scene Patcher";
         internal const string DebugLabel = "Debug logging";
-        internal const string DebugTooltip = "Records load steps, scene patch file results, edits, saves, and diagnostics in the Player log. Turn this on before reproducing a problem you want to report. Turn it off when you're done.";
+        internal const string DebugTooltip = "Adds details about loads, edits, and saves to the Player log. Turn this on before reproducing a problem you want to report. Turn it off afterward.";
         internal static DebugOption Install(string modDirectory) {
             var available = false;
             string settings = null;
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Session {
         static void DrawTab(UIPanelBuilder builder) {
             builder.VScrollView(scroll => {
                 scroll.ConfigureLayout(null, new RectOffset(0, 4, 0, 0), null);
-                scroll.AddLabel("<style=Footnote>Settings for the mods you have that offer them, saved on this computer.</style>");
+                scroll.AddLabel("<style=Footnote>Mod settings are saved on this computer.</style>");
                 var list = Sections(false);
                 if (list == null) return;
                 Action<UIPanelBuilder>[] sections;
@@ -80,7 +80,7 @@ namespace RailroaderScenePatcher.Session {
                     catch (Exception e) {
                         var report = ReferenceEquals(draw, section) ? PatcherLog.ReportToAuthor : PatcherLog.ReportToModAuthor;
                         var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
-                        PatcherLog.Warning((owner ?? "A mod") + " couldn't draw its section in Preferences > Mods. " + report, e);
+                        PatcherLog.Warning((owner ?? "A mod") + " couldn't display its settings in Preferences > Mods. " + report, e);
                     }
                 }
             });

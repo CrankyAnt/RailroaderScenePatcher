@@ -55,7 +55,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 }
                 if (missed.Count > 0)
                     found.Add(new CircuitWarning(CircuitWarningKind.IslandMisses, "The island span (" + Range(island.Value.From, island.Value.To) + " along the circuit route) doesn't cover " + String.Join(" or ", missed)
-                        + ". A car on the uncovered part of the road doesn't hold the gates down, so they can rise while it is there. To cover the road, move or resize the island span.") {
+                        + ". The gates can rise while a car stands on that part of the road. Move or resize the island span to cover it.") {
                         MissedPad = missedPad, MissedRoad = missedRoad,
                     });
             }
@@ -69,8 +69,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                     if (length >= needed - Tolerance) continue;
                     found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
                         + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s at a line speed of " + speed + " mph ("
-                        + (ownLimit ? "the lowest track speed limit along it" : "a track along it sets no speed limit")
-                        + "). A train at line speed gets the lights, the bell and the gates late. To lengthen it, pick a circuit route that runs further from the crossing on that side.") {
+                        + (ownLimit ? "the lowest speed limit on the span" : "a track on the span has no speed limit")
+                        + "). The crossing warns late for a train at line speed. To extend this approach span, select a circuit route that goes farther from the crossing on this side.") {
                         Role = CircuitCoverage.Roles[role], Length = length, Needed = needed, LineSpeed = speed,
                     });
                 }

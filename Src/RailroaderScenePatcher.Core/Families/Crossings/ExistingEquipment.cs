@@ -55,17 +55,17 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (keys == null || keys.Count == 0) throw new ArgumentException("The controller's keys are required", nameof(keys));
             if (m.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
             if (m.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
-            if (!m.BelowController) return new Refusal(RefusalCode.Structure, "its nearest key-value object does not belong to a crossing controller, so no crossing controller drives it");
+            if (!m.BelowController) return new Refusal(RefusalCode.Structure, "no crossing controller drives its nearest key-value object");
             if (m.Lamps.Count == 0) return new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
             if (m.LampsBelow > 0) return new Refusal(RefusalCode.Structure, "there's another light object below it; the mast pattern covers one light object with its gates");
-            if (m.GatesBeside > 0) return new Refusal(RefusalCode.Structure, "a gate stands beside this light object rather than on or below it; moving the light object would leave the gate behind");
+            if (m.GatesBeside > 0) return new Refusal(RefusalCode.Structure, "a gate beside this light would stay in place if the light moved");
             if (m.Controllers > 0) return new Refusal(RefusalCode.Structure, "it contains a crossing controller");
             if (m.KeyValueObjects > 0) return new Refusal(RefusalCode.Structure, "it has its own key-value object, which intercepts the crossing controller's keys");
             if (m.Spans > 0) return new Refusal(RefusalCode.Structure, "it contains a detection span");
             if (m.Cullers > 0) return new Refusal(RefusalCode.Structure, "it has its own culler");
             if (m.Bells > 0) return new Refusal(RefusalCode.Structure, "it contains a bell player");
             if (m.Rigidbodies > 0) return new Refusal(RefusalCode.Structure, "it contains a rigidbody; only static colliders are supported");
-            if (m.FollowsTrackGroup) return new Refusal(RefusalCode.Structure, "a track-relative component switches it with a track group, which the mast pattern does not cover");
+            if (m.FollowsTrackGroup) return new Refusal(RefusalCode.Structure, "a track group controls this mast's activity, so the patcher can't edit it as a mast");
             foreach (var l in m.Lamps) {
                 if (!keys.Contains(l.Key)) return new Refusal(RefusalCode.Structure, "lamp " + l.Name + " observes key '" + l.Key + "', which the crossing controller does not publish");
                 if (l.OutsideTargets > 0) return new Refusal(RefusalCode.Structure, "lamp " + l.Name + " targets an object outside the mast, which would not move with it");

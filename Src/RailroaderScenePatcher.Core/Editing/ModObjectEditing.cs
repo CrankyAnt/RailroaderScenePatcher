@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static void ReplayModObject(PatchEditingSession session, string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation, int keyGeneration) {
             if (generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key)) {
                 session.RegisterPatchAction(() => ReplayModObject(session, name, key, identity, entries, generation, keyGeneration), name);
-                session.NotifyHistory("This discarded scene patch step no longer changes the scene patch file.");
+                session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;
             }
             List<KeyValuePair<string, JObject>> inverse;

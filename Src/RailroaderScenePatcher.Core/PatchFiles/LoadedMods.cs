@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var source = new PatchSource(identifier, Text(metadata, "name") ?? identifier, Text(metadata, "version"), Text(metadata, "author"), Text(metadata, "website"));
                 return new LoadedMod(source, json, dependencies, editTarget, json == null ? "Cannot read scene patch file" : null);
             } catch (Exception e) when (!(e is OutOfMemoryException)) {
-                return new LoadedMod(new PatchSource(identifier, identifier, null), json, null, editTarget, "Cannot read scene patch file or supplying metadata: " + e.GetType().Name);
+                return new LoadedMod(new PatchSource(identifier, identifier, null), json, null, editTarget, "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name);
             }
         }
         static string Text(JObject obj, string name) => obj[name]?.Type == JTokenType.String ? (string)obj[name] : null;
@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 " (layers " + (maps.Count < 2 ? "none" : String.Join(", ", maps.Skip(1))) + "): " + (source.Name ?? source.Identifier) + " [" + source.Identifier + "] scene patch file";
             var map = MapId;
             var named = start + (map == null ? "" : " for " + map);
-            if (Result == null) return named + " skipped: " + (Skipped ?? "no application result or reason for skipping the file was recorded");
+            if (Result == null) return named + " skipped: " + (Skipped ?? "the patcher recorded neither an application result nor a reason for skipping the file");
             if (ForOtherMap(maps)) return named + " skipped: not the loaded map or one of its layers";
             if (Result.Error != null) return named + " not applied: " + Result.Error;
             var outcomes = Result.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
@@ -105,8 +105,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         dependencies.Add(Name(dependent.Source) + " declares a dependency on " + Name(prerequisite.Source));
             Dependencies = dependencies;
             Message = "Supplying mods " + String.Join(", ", Mods.Select(Name)) + " each modify the existing target " + target.Label + ". " +
-                "This indicates a possible incompatibility, not a confirmed conflict. " + (dependencies.Count == 0 ? "" : String.Join("; ", dependencies) + "; a dependency does not establish that the changes are compatible. ") +
-                "Application continued in load order; no change was undone.";
+                "These changes may be incompatible. " + (dependencies.Count == 0 ? "" : String.Join("; ", dependencies) + "; a dependency does not establish that the changes are compatible. ") +
+                "The patcher continued applying modifications in load order.";
         }
         static string Name(PatchSource source) => (source.Name ?? source.Identifier) + " [" + source.Identifier + "]";
         public string Source => "Railroader Scene Patcher";

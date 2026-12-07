@@ -269,7 +269,7 @@ namespace RailroaderScenePatcher.Families {
                 }
                 return found.Distinct().ToArray();
             } catch (Exception e) {
-                SkipGroup(controller, "its construction targets could not be read: " + PatcherLog.Reason(e, useBaseException: true));
+                SkipGroup(controller, "the patcher couldn't read which objects it controls: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
         }
@@ -516,13 +516,13 @@ namespace RailroaderScenePatcher.Families {
                     : p.Value.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(p.Key, true)) +
                     Reason(p.Value.Reason))));
         }
-        const string DissolvedGroupReport = "No group row in the outliner: the group holds one part and no geometry of its own, so its parts are listed as objects of their own";
-        const string DissolvedPartReport = "Listed as an object of its own, because its group holds one part and no geometry of its own. Still moves with the object above it";
+        const string DissolvedGroupReport = "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own";
+        const string DissolvedPartReport = "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it";
         internal static IEnumerable<string> Checks() =>
             Verdicts().Values.Select(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly || v.Disposition == GroupDisposition.ExistingFamily ? null : v.Reason ?? v.Disposition.ToString())
                 .Concat(partVerdicts.Where(p => p.Key != null).Select(p => p.Value.Disposition == PartDisposition.NotListed ? p.Value.Reason ?? p.Value.Disposition.ToString() : null)).ToArray();
         static string ExistingFamilyReport(GameObject go, bool inGroup = false, bool dissolvedGroup = false) =>
-            (dissolvedGroup ? "Listed through its own object family as an object of its own, because its group holds one part and no geometry of its own. Still moves with the object above it. Object family: " :
+            (dissolvedGroup ? "This object is listed under its own family because its group has one part in range and no geometry of its own. It still moves with the object above it. Object family: " :
             inGroup ? "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. Gets its own outliner row, except for native track spans, which have no row. Object family: " :
                 "Listed for inspection and supported edits through its existing object family instead of as a group. Gets its own outliner row, except for native track spans, which have no row. Object family: ") + String.Join(", ",
             go.GetComponents<Component>().Where(c => c != null && !(c is Transform)).Select(FamilyOf).Where(f => f != null).Distinct().OrderBy(f => f, StringComparer.Ordinal));

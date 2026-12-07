@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Families {
 
         public void SetWreck(StarterCarPlacement placement, bool value) {
             var handle = placement?.Handle ?? throw new InvalidOperationException("The game's car placement is unavailable");
-            if (!(handle is SetupDescriptor.CarPlacement carPlacement)) throw new InvalidOperationException("The car placement is no " + typeof(SetupDescriptor.CarPlacement).FullName);
+            if (!(handle is SetupDescriptor.CarPlacement carPlacement)) throw new InvalidOperationException("The car placement has an unexpected type. Expected " + typeof(SetupDescriptor.CarPlacement).FullName);
             setupsFrame = -1;
             carPlacement.wreck = value;
         }
@@ -72,7 +72,7 @@ namespace RailroaderScenePatcher.Families {
             if (shapeRefusal != null) return shapeRefusal.Detail;
             return ConsumersRefusal(go, m, CurrentReferrers(), null,
                 (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker",
-                groupActivityRefusal: "The object's activity follows a track group; a starter placement marker with group-driven activity is not supported",
+                groupActivityRefusal: "The track group switches the starter placement marker on and off. The patcher can't edit this marker",
                 setupCheck: marker => Setups().Use(marker) != StarterUse.Used ? new Refusal(RefusalCode.Structure, StarterPlacements.NoReader) : null)?.Detail;
         }
 
@@ -86,18 +86,18 @@ namespace RailroaderScenePatcher.Families {
             catch (StarterTrackException) { throw; }
             catch (EndOfTrack) { throw new StarterTrackException("Not enough track."); }
             catch (SwitchAgainstMovement) { throw new StarterTrackException("Switch lined against."); }
-            catch (Exception e) { throw new StarterTrackException("The track could not be walked: " + e.Message); }
+            catch (Exception e) { throw new StarterTrackException("The patcher couldn't trace the track for car placement: " + e.Message); }
         }
 
         static TrackSegment Segment(string id) => Walk(() => Graph().GetSegment(id));
 
         static Location NativeLocation(TrackLocation at) {
-            var segment = Segment(at.Segment) ?? throw new StarterTrackException("No track there.");
+            var segment = Segment(at.Segment) ?? throw new StarterTrackException("No track at that location.");
             return Walk(() => new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B));
         }
 
         static TrackLocation Of(Location native) => Walk(() => {
-            var segment = native.segment ?? throw new StarterTrackException("No track there.");
+            var segment = native.segment ?? throw new StarterTrackException("No track at that location.");
             return new TrackLocation(segment.id, native.end == TrackSegment.End.A ? "a" : "b", native.distance);
         });
 
@@ -108,7 +108,7 @@ namespace RailroaderScenePatcher.Families {
 
         public string Unplaceable(TrackLocation at) {
             var segment = Segment(at.Segment);
-            if (segment == null) return "No track there.";
+            if (segment == null) return "No track at that location.";
             return Walk(() => segment.Available) ? null : "Track not available.";
         }
 

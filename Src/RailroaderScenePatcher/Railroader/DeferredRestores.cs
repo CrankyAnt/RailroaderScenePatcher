@@ -99,9 +99,9 @@ namespace RailroaderScenePatcher.Railroader {
                         if (call.Instance == null || !call.Instance.isActiveAndEnabled) continue;
                         var action = (Action)Delegate.CreateDelegate(typeof(Action), call.Instance, call.Hook.Method);
                         notifier.RegisterForRestore(MapEditorAccess.EnablePriorityOf(call.Instance), call.Instance, action);
-                    } catch (Exception e) { PatcherLog.Warning(Name(call.Instance) + " may not match its saved state because the patcher couldn't hand its restore step back to the game. " + PatcherLog.ReportToAuthor, e); }
+                    } catch (Exception e) { PatcherLog.Warning(Name(call.Instance) + " may not match its saved state because the patcher couldn't let the game finish restoring it. " + PatcherLog.ReportToAuthor, e); }
                 }
-            } catch (Exception e) { skipped.Clear(); PatcherLog.Warning("Some scene objects may not match their saved state because the patcher couldn't hand their restore steps back to the game. " + PatcherLog.ReportToAuthor, e); }
+            } catch (Exception e) { skipped.Clear(); PatcherLog.Warning("Some scene objects may not match their saved state because the patcher couldn't let the game finish restoring them. " + PatcherLog.ReportToAuthor, e); }
         }
         static string Name(object instance) =>
             instance is Component component && component != null ? SceneHierarchy.PathOf(component.transform) + " (" + component.GetType().Name + ")" : instance?.ToString() ?? "A scene object";

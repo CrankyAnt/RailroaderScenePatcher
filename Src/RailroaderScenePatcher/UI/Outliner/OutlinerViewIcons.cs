@@ -29,15 +29,15 @@ namespace RailroaderScenePatcher.UI.Outliner {
             try {
                 Register();
                 var items = new[] {
-                    (ByCategoryIcon, byCategorySprite, false, "By category", "List objects by what they are: category, then kind, then place."),
-                    (ByPlaceIcon, byPlaceSprite, true, "By place", "List objects by place, with the same categories and kinds under each place.")
+                    (ByCategoryIcon, byCategorySprite, false, "By category", "Group objects by category, then kind, then place."),
+                    (ByPlaceIcon, byPlaceSprite, true, "By place", "Group objects by place, then category, then kind.")
                 };
                 row.AddSegmentedControlCompact(segments => {
                     foreach (var (iconName, sprite, place, title, body) in items) {
                         var active = OutlinerGrouping.ByPlace == place;
                         var action = active ? (Action)(() => { }) : ui.Presentation.Action(() => Switch(place));
                         var segment = segments.AddSegment("", active, action);
-                        segment.Tooltip(title, body + (active ? " Shown now." : ""));
+                        segment.Tooltip(title, body + (active ? " This is the current view." : ""));
                         AttachViewIcon(segment.RectTransform, sprite, iconName);
                     }
                 });
@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         // A button of its own beside the view switch, not a segment of it.
         internal static void DrawCollapseAll(UIPanelBuilder row, ScenePatcherUi ui, Action collapse) {
-            const string title = "Collapse all", body = "Close every group in the outliner, as after a reload. During a search, groups stay open, as in the Map Editor, and a click closes them when you clear the search.";
+            const string title = "Collapse all", body = "Collapse every group in the outliner. If you click this during a search, the groups collapse when you clear the search.";
             try {
                 Register();
                 var button = ui.Button(row, "", collapse);

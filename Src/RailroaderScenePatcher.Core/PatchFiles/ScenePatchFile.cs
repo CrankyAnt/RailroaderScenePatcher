@@ -256,7 +256,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (source != null && !source.Exact) {
                 EditError = "Numeric content of this scene patch file cannot be preserved exactly by an edit";
                 var place = source.Inexact;
-                diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Numbers written as plain JSON literals; correct values such as NaN or Infinity outside scene patch editing", place ?? (JToken)Root));
+                diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Write numbers as JSON number literals. Correct values such as NaN or Infinity outside scene patch editing", place ?? (JToken)Root));
             }
         }
         static ScenePatchFile Protected(string json, string message, string path, string expected, JToken token = null, int line = 0, string technicalDetail = null, bool unreadable = false) {
@@ -264,7 +264,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             rejected.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
             return rejected;
         }
-        const string VersionExpected = "\"formatVersion\": 1 as the first thing the scene patch file declares; a newer scene patch file needs the patcher version that wrote it";
+        const string VersionExpected = "Start the file with \"formatVersion\": 1. To read a newer format, use a patcher version that supports it";
         public static ScenePatchFile Load(string json) {
             // Check formatVersion first so newer/unknown formats protect the file regardless of body content.
             var version = DeclaredVersion(json);
@@ -277,17 +277,17 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 if (!(root["sourceMap"] is JObject sceneTargetMap) || sceneTargetMap["mapId"]?.Type != JTokenType.String || String.IsNullOrWhiteSpace((string)sceneTargetMap["mapId"]))
                     return Protected(json, "The scene patch file needs a map ID", "sourceMap.mapId", "\"sourceMap\": { \"mapId\": \"<the scene target map>\" } with the ID of the edited map or one of its map layers. Use a map definition that is not a map patch, normally the bottom map layer", root["sourceMap"]?["mapId"] ?? root["sourceMap"]);
                 if (!(root["modifications"] is JObject modifications))
-                    return Protected(json, "Invalid scene patch file map context or modifications. The modifications must be an object keyed by modification ID", "modifications", "\"modifications\": { \"<modification ID>\": { ... } }", root["modifications"]);
+                    return Protected(json, "Set modifications to a JSON object keyed by modification ID", "modifications", "\"modifications\": { \"<modification ID>\": { ... } }", root["modifications"]);
                 foreach (var property in modifications.Properties())
                     if (String.IsNullOrWhiteSpace(property.Name) || !(property.Value is JObject))
-                        return Protected(json, "Every modification must be an object under a key that is not empty", property.Path, "\"<modification ID>\": { \"target\": { ... }, ... } under a key that is not empty", property);
+                        return Protected(json, "Give each modification a non-empty ID and a JSON object", property.Path, "\"<modification ID>\": { \"target\": { ... }, ... } with a non-empty modification ID", property);
                 var loaded = new ScenePatchFile(source, null, json);
                 // Unrecognized modifications remain intact in the file with a diagnostic explaining why.
                 foreach (var property in modifications.Properties()) {
                     try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
                     catch (InvalidOperationException e) {
-                        loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " is not executed. " + Sentence(e.Message),
-                            "A target, a placement and/or active, relationships, and a dependsOn list as the format reference describes. Correct known values outside scene patch editing; keep content of a newer patcher unless you mean to remove it", property.Value));
+                        loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " won't apply. " + Sentence(e.Message),
+                            "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside scene patch editing. Keep any content that needs a newer patcher", property.Value));
                     }
                 }
                 return loaded;
@@ -354,7 +354,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var digits = value != null && value.All(c => c >= '0' && c <= '9');
             if (digits && (value.Length > 1 || value[0] - '0' > CurrentFormat))
                 version.Problem = "Newer format version " + value + ". This patcher reads format version " + CurrentFormat + " and applies none of this scene patch file's content";
-            else version.Problem = "Unrecognized format version. The formatVersion must be the number " + CurrentFormat + "; none of this scene patch file's content is read";
+            else version.Problem = "Unrecognized format version. The formatVersion must be the number " + CurrentFormat + ". The patcher didn't read the rest of the file";
             return version;
         }
         // Semantic JSON comparison ignoring whitespace, key order, comments, and numeric literal formatting.
@@ -374,7 +374,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal static string Key(JObject item) { return (item?.Parent as JProperty)?.Name; }
         internal int Version { get; private set; }
         internal void Replace(string key, JObject value) {
-            if (String.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("A modification needs a key");
+            if (String.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Give the modification an ID");
             // Null detached property value so Undo restores the original JToken instance.
             var property = Modifications.Property(key);
             if (property == null) { if (value != null) Modifications.Add(key, value); }

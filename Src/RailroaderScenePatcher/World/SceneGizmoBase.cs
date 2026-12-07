@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.World {
         protected void RequireIdleNativeGizmo() {
             var native = MapEditorAccess.NativeVisual(controller.TransformGizmo);
             if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
-            if (native.IsDragging) throw new EditRefusal("The Map Editor gizmo is being dragged. Release the Map Editor gizmo first.");
+            if (native.IsDragging) throw new EditRefusal("Release the Map Editor gizmo before opening a Scene Patcher gizmo.");
         }
 
         protected void AttachVisual(string hookId, TransformGizmoMode mode, Vector3 position, Quaternion rotation, Func<GizmoConstraint, bool> constraintFilter = null) {

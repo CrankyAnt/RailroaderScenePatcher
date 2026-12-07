@@ -53,11 +53,11 @@ namespace RailroaderScenePatcher.Session {
             CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
-            catch (Exception e) { Unbound("The patcher couldn't read which map is loaded, so it applied no scene patch files in this load: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
+            catch (Exception e) { Unbound("The patcher couldn't identify the loaded map and skipped all scene patch files: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             var binding = Binding();
             if (binding.Enter(map, attempt) == WorldEntry.Repeated) LoadAttempt.Resume();
             var state = binding.State;
-            if (state == null) { PatcherLog.Error("Scene patch loading failed for the current map: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
+            if (state == null) { PatcherLog.Error("The patcher couldn't load scene patches for the current map: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
             if (binding.ReentryError != null) state.ReportWorld("Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ". " + PatcherLog.ReportToAuthor);
             if (!state.Initialized) state.Initialize(context); else state.ApplyScenePatchFiles();
         }
@@ -104,10 +104,10 @@ namespace RailroaderScenePatcher.Session {
             try {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());
-                if (state == null) { PatcherLog.Warning("Spawn point change preparation failed before the new game start: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
+                if (state == null) { PatcherLog.Warning("The patcher couldn't prepare spawn point changes before the new game started: " + binding.Error + ". " + PatcherLog.ReportToAuthor); return; }
                 var applied = state.BeforeNewGameStart(context);
-                if (applied > 0) PatcherLog.Debug(applied + " spawn point modification" + (applied == 1 ? "" : "s") + " applied before the new game start");
-            } catch (Exception e) { PatcherLog.Warning("Spawn point change preparation failed before the new game start. " + PatcherLog.ReportToAuthor, e); }
+                if (applied > 0) PatcherLog.Debug(applied + " spawn point modification" + (applied == 1 ? "" : "s") + " applied before the new game started");
+            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't prepare spawn point changes before the new game started. " + PatcherLog.ReportToAuthor, e); }
         }
 
         internal void WorldUnload() {

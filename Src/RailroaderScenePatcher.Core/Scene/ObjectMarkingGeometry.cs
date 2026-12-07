@@ -195,7 +195,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (project == null) throw new ArgumentNullException(nameof(project));
             return Frame(PieceOf(anchor, boxes, orientation, whole), camera, project, view, decisions, frameDistance);
         }
-        const string LargerReason = "its box is much larger than the box at the marker", ApartReason = "its box is too far from the boxes at the marker";
+        const string LargerReason = "its box is much larger than the marker's box", ApartReason = "its box is too far from the marker";
         // Computes the camera-independent framed piece around the anchor box.
         public static ObjectMarkingPiece PieceOf(WorldPoint anchor, IReadOnlyList<ObjectMarkingBox> boxes, WorldBasis? orientation = null, bool whole = false) {
             if (boxes == null) throw new ArgumentNullException(nameof(boxes));
@@ -292,7 +292,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (project == null) throw new ArgumentNullException(nameof(project));
             if (decisions != null) foreach (var note in kept.KindNotes) decisions.Add(note.Key.Name + ": Not used for the frame because " + note.Value + ".");
             if (kept.Boxes == null || !Valid(camera)) {
-                foreach (var box in kept.Counted) decisions?.Add(box.Name + ": Not used for the frame because the object or camera position is invalid.");
+                foreach (var box in kept.Counted) decisions?.Add(box.Name + ": Can't draw a frame because the object or camera position is invalid.");
                 return new ObjectMarkingFrame(null, Double.NaN);
             }
             if (decisions != null) foreach (var note in kept.PieceNotes) decisions.Add(note.Key.Name + ": Not used for the frame because " + note.Value + ".");
@@ -301,7 +301,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             double dx = Gap(bounds.Min.X, bounds.Max.X, camera.X, 0), dy = Gap(bounds.Min.Y, bounds.Max.Y, camera.Y, 0), dz = Gap(bounds.Min.Z, bounds.Max.Z, camera.Z, 0);
             var distance = Math.Sqrt(dx * dx + dy * dy + dz * dz);
             if (kept.Spread) {
-                foreach (var box in piece) decisions?.Add(box.Name + ": Not used for the frame because the object's boxes form separate sets with gaps over " + ShownNumber.Text(SpreadGap) + " m between them.");
+                foreach (var box in piece) decisions?.Add(box.Name + ": Can't draw a frame because the gaps between sets of boxes exceed " + ShownNumber.Text(SpreadGap) + " m.");
                 return new ObjectMarkingFrame(null, distance, null, bounds);
             }
             if (!(distance <= frameDistance)) {
@@ -321,7 +321,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             var standing = new List<KeyValuePair<ObjectMarkingBox, List<Piece>>>();
             foreach (var entry in cut) {
-                if (stands && !entry.Value.Any(q => q.Above)) decisions?.Add(entry.Key.Name + ": Selected as part of the object, but below the surface and not used for the frame.");
+                if (stands && !entry.Value.Any(q => q.Above)) decisions?.Add(entry.Key.Name + ": Part of the object, but below the surface and outside the frame.");
                 else standing.Add(entry);
             }
             List<ScreenPoint> points = null;

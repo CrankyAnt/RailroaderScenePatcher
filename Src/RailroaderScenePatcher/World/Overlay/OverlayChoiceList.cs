@@ -257,9 +257,9 @@ namespace RailroaderScenePatcher.World.Overlay {
             style.RowHover = new Color(hover[0], hover[1], hover[2], CommandBand.RowFill);
             var native = new List<string>();
             try { style.ReadNative(native); }
-            catch (Exception e) { PatcherLog.Debug("The native dropdown look could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) { PatcherLog.Debug("Couldn't read the game's dropdown style: " + PatcherLog.Reason(e, useBaseException: true)); }
             if (PatcherLog.DebugEnabled)
-                PatcherLog.Debug("World choice list look taken from the native dropdown: " + (native.Count == 0 ? "nothing" : String.Join(", ", native)) + ".");
+                PatcherLog.Debug("World choice list uses these parts of the game's dropdown style: " + (native.Count == 0 ? "none" : String.Join(", ", native)) + ".");
             return style;
         }
 

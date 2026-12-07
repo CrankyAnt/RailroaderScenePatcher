@@ -130,10 +130,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public void Unload() => diverted.Clear();
 
-        public const string ConstructionHoldWarning = "Your explicit disable keeps this object off in the game even when track construction progress switches it on. Click Enable or Clear activity to let construction progress control it again.";
-        public const string ProgressionHoldWarning = "Your explicit disable keeps this object off in the game even when progression switches it on. Click Enable or Clear activity to let progression control it again.";
-        public const string MapFeatureHoldWarning = "Your explicit disable keeps this object off in the game even when unlocking a map feature switches it on. Click Enable or Clear activity to let the map feature control it again.";
-        public const string ProgressionOrMapFeatureHoldWarning = "Your explicit disable keeps this object off in the game even when progression or a map feature switches it on. Click Enable or Clear activity to let them control it again.";
+        public const string ConstructionHoldWarning = "This object stays disabled even when track construction would switch it on. Click Enable or Clear activity to let construction progress control it again.";
+        public const string ProgressionHoldWarning = "This object stays disabled even when progression would switch it on. Click Enable or Clear activity to let progression control it again.";
+        public const string MapFeatureHoldWarning = "This object stays disabled even when unlocking a map feature would switch it on. Click Enable or Clear activity to let the map feature control it again.";
+        public const string ProgressionOrMapFeatureHoldWarning = "This object stays disabled even when progression or a map feature would switch it on. Click Enable or Clear activity to let them control it again.";
         public static string HoldWarning(GameSwitch held, bool clearOnly = false) {
             string text;
             if ((held & GameSwitch.Construction) != 0) text = ConstructionHoldWarning;
@@ -143,9 +143,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
             return text != null && clearOnly ? text.Replace("Click Enable or Clear activity", "Click Clear activity") : text;
         }
-        public const string UnsharedRefusal = "The patcher can't share control of this object's activity with the game's progression or map feature during this load. Disabling it wouldn't keep it off, so it can't be disabled.";
-        public const string ProgressionMembersRefusal = "The required members of the game's progression controller are unavailable. Disabling this object wouldn't keep it off against progression, so it can't be disabled.";
-        public const string MapFeatureMembersRefusal = "The required members of the game's map feature are unavailable. Disabling this object wouldn't keep it off against its map feature, so it can't be disabled.";
+        public const string UnsharedRefusal = "Scene Patcher can't keep this object disabled because progression or a map feature can still switch it on.";
+        public const string ProgressionMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. Progression could still switch it on.";
+        public const string MapFeatureMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. The map feature could still switch it on.";
         public static readonly Refusal UnsharedRefusalDetail = new Refusal(RefusalCode.SharedActivity, UnsharedRefusal);
         public static readonly Refusal ProgressionMembersRefusalDetail = new Refusal(RefusalCode.ProgressionUnread, ProgressionMembersRefusal);
         public static readonly Refusal MapFeatureMembersRefusalDetail = new Refusal(RefusalCode.MapFeatureUnread, MapFeatureMembersRefusal);

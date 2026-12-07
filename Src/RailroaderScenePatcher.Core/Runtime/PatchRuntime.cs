@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             error = PatcherLog.WithoutReportToAuthor(error);
             var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
             Message = (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + "; version " + (mod.Version ?? "not supplied") + "]. " +
-                (cause == FailureCause.NotApplicable ? "Definition Data/scene-patches.json. " : "Definition Data/scene-patches.json; operation " + operation + "; object " + (target == null ? "not resolved" : target.Label) + ". ") + error + endOfReason +
+                (cause == FailureCause.NotApplicable ? "Scene patch file: Data/scene-patches.json. " : "Data/scene-patches.json. Modification " + operation + ". Object: " + (target == null ? "not resolved" : target.Label) + ". ") + error + endOfReason +
                 "Patcher " + patcherVersion + "; game " + gameVersion + ".";
             var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
             // Mention only the relevant author once per row.
@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 markerConflicts.Add(claim.Key, message);
                 var signature = claim.Key + "\n" + String.Join("\n", claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal));
                 if (reportedMarkerConflicts.Add(signature))
-                    PatcherLog.Warning(message + " Report this to the mod author of each listed mod.");
+                    PatcherLog.Warning(message + " Report this to the author of each listed mod.");
             }
             var scenePatchFiles = new List<LoadedScenePatchFile>();
             foreach (var mod in mods) {
@@ -122,9 +122,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     ReportResult(scenePatchFile.Result, mod.Source);
                     if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget) Report(mod.Source, "document", null, scenePatchFile.Result.NotApplicable, FailureCause.NotApplicable, true);
                 }
-                catch (Exception e) { scenePatchFile.PresentationError = "Failure report delivery failed: " + PatcherLog.Reason(e); }
+                catch (Exception e) { scenePatchFile.PresentationError = "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e); }
                 try { ObserveOverlap(mod, scenePatchFile.Result, notices); }
-                catch (Exception e) { scenePatchFile.PresentationError = (scenePatchFile.PresentationError == null ? "" : scenePatchFile.PresentationError + "; ") + "Overlap notice delivery failed: " + PatcherLog.Reason(e); }
+                catch (Exception e) { scenePatchFile.PresentationError = (scenePatchFile.PresentationError == null ? "" : scenePatchFile.PresentationError + "; ") + "Couldn't show an overlap notice: " + PatcherLog.Reason(e); }
             }
             return scenePatchFiles;
         }

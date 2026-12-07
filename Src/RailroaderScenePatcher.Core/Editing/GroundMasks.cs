@@ -76,14 +76,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         static bool SameAxis(IReadOnlyList<double> a, IReadOnlyList<double> b) => (a == null) == (b == null) && (a == null || Turn(a, b) <= AxisToleranceDegrees);
         static string Stale(GroundMaskState mask) {
-            if (mask.MissingKeys != 0) return "the terrain system no longer stores a registration of the ground mask on " + mask.Holder;
+            if (mask.MissingKeys != 0) return "the terrain system has lost a registration for the ground mask on " + mask.Holder;
             if (!mask.Enabled) return mask.Registrations.Count == 0 ? null : "the disabled ground mask on " + mask.Holder + " still has a registration";
             if (mask.Registrations.Count != mask.Modifiers) return "the ground mask on " + mask.Holder + " has " + mask.Registrations.Count + " registrations instead of " + mask.Modifiers;
             foreach (var registration in mask.Registrations) {
                 // Compare against Expected when available; height only matters for flattening masks.
-                if (Flat(registration.Centre, mask.Expected ?? mask.Centre) > CentreTolerance) return "wrong center position for " + mask.Holder;
-                if (mask.Flattens && mask.Expected != null && Math.Abs(registration.Centre[1] - mask.Expected[1]) > CentreTolerance) return "wrong height for " + mask.Holder;
-                if (!SameAxis(registration.Axis, mask.Axis)) return "wrong rotation for " + mask.Holder;
+                if (Flat(registration.Centre, mask.Expected ?? mask.Centre) > CentreTolerance) return "the ground mask has the wrong center on " + mask.Holder;
+                if (mask.Flattens && mask.Expected != null && Math.Abs(registration.Centre[1] - mask.Expected[1]) > CentreTolerance) return "the ground mask has the wrong height on " + mask.Holder;
+                if (!SameAxis(registration.Axis, mask.Axis)) return "the ground mask has the wrong rotation on " + mask.Holder;
             }
             return null;
         }

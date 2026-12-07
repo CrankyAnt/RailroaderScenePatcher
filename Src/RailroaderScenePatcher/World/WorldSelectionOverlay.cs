@@ -255,8 +255,8 @@ namespace RailroaderScenePatcher.World {
             if (terrainLayer == -2) {
                 terrainLayer = LayerMask.NameToLayer("Terrain"); trackLayer = LayerMask.NameToLayer("Track");
                 // Missing Terrain/Track layers disable the corresponding clipping step; logged once.
-                if (terrainLayer < 0) PatcherLog.Debug("Object frame clipping: Terrain layer missing; no ground clipping.");
-                else if (trackLayer < 0) PatcherLog.Debug("Object frame clipping: Track layer missing; terrain clipping only.");
+                if (terrainLayer < 0) PatcherLog.Debug("Object frames won't clip against the ground because the Terrain layer is missing.");
+                else if (trackLayer < 0) PatcherLog.Debug("Object frames clip against terrain only because the Track layer is missing.");
             }
             if (terrainLayer < 0) return null;
             long key = ((long)Math.Floor(x * 2) << 32) ^ ((long)Math.Floor(z * 2) & 0xFFFFFFFFL);
@@ -1235,7 +1235,7 @@ namespace RailroaderScenePatcher.World {
                     if (trackRadius == 0) {
                         trackRadius = MapEditorAccess.TrackClickSnapRadius();
                         if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                            throw new InvalidOperationException("The patcher couldn't prepare track selection because TrackClickPicker.SnapRadius is invalid. Include the Player log. " + PatcherLog.ReportToAuthor);
+                            throw new InvalidOperationException("The game returned an invalid track selection radius. Include the Player log. " + PatcherLog.ReportToAuthor);
                     }
                     shape.Track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(Point).ToArray(), trackRadius, clipPoint, viewRect, TrackMinimumRadius);
                 }

@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher.Core.Families {
         void Verify(object target, PartObservation before, Placement placement, bool? active, CullingPlan plan) {
             var after = World.ObservePart(target);
             if (!GroupChecks.SamePlacement(after.Part.Placement, placement) || (active != null && after.Part.Active != active))
-                throw new InvalidOperationException(PartNoun + " placement or activity mismatch");
+                throw new InvalidOperationException(PartNoun + " placement or activity didn't match the edit");
             var group = before.GroupState.Root; var now = after.GroupState.Root;
             if (!ReferenceEquals(after.Group, before.Group) || !GroupChecks.SamePlacement(now.Placement, group.Placement) || now.Active != group.Active)
                 throw new InvalidOperationException("Editing " + PartNoun + " changed its " + GroupNoun);

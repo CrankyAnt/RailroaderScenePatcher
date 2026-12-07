@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.Families {
 
         protected TrackMarkerWorld(bool checkPrerequisites) {
             if (!checkPrerequisites) return;
-            if (!SceneCoordinates.Available) throw new InvalidOperationException("Track-marker prerequisites unavailable");
+            if (!SceneCoordinates.Available) throw new InvalidOperationException("The patcher couldn't prepare track marker editing");
             TrackMarkerAccess.RequireTrackMarkerMembers();
             TrackGraphAccess.RequireTrackMarkerMembers();
             SceneCoordinates.CheckHooks();
@@ -86,7 +86,7 @@ namespace RailroaderScenePatcher.Families {
             string unavailableDetail, string operationsText, Func<GameObject, ReferenceScan, HolderIndex, Refusal> check) {
             Refusal refusal = new Refusal(RefusalCode.State, unavailableDetail);
             context.Read(() => refusal = context.ReferrerError != null
-                ? new Refusal(RefusalCode.References, "the marker reference scan failed: " + context.ReferrerError)
+                ? new Refusal(RefusalCode.References, "the patcher couldn't check which objects use this marker: " + context.ReferrerError)
                 : check(go, context.MarkerReferrers, context.Setups));
             details.Refusal = refusal;
             details.Structure = refusal == null ? Structure : null;
@@ -212,19 +212,19 @@ namespace RailroaderScenePatcher.Families {
         internal static Refusal ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null, string groupActivityRefusal = null, Func<TrackMarker, Refusal> setupCheck = null) {
             var m = markerComponent as TrackMarker ?? throw new InvalidOperationException("The object has no track marker");
             if (String.IsNullOrWhiteSpace(m.id)) return new Refusal(RefusalCode.Structure, "The marker has no ID, so the patcher cannot find its track location");
-            if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return new Refusal(RefusalCode.Structure, "Another component consumes this marker's location changes; its dependent state is not supported");
+            if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return new Refusal(RefusalCode.Structure, "Another object switches this object on and off with the track group. The patcher can't update the marker safely");
             var relative = go.GetComponent<TrackRelativePosition>();
             if (relative != null && TrackMarkerAccess.FollowsTrackGroup(relative)) {
                 if (groupActivityRefusal != null) return new Refusal(RefusalCode.TrackGroupActivity, groupActivityRefusal);
-                if (!ReferenceEquals(TrackMarkerAccess.TargetTransform(relative), go.transform)) return new Refusal(RefusalCode.TrackGroupActivity, "The object's activity follows a track group through another object; only a follower that activates itself is supported");
-                if (TrackMarkerAccess.SetTargetActiveCallback(relative) is Delegate callback && !(callback.Target is HoldTarget)) return new Refusal(RefusalCode.Structure, "Another component replaced the track-group activation of this object; that consumer is not supported");
+                if (!ReferenceEquals(TrackMarkerAccess.TargetTransform(relative), go.transform)) return new Refusal(RefusalCode.TrackGroupActivity, "Another component took over switching this object on and off with the track group. The patcher can't update the marker safely");
+                if (TrackMarkerAccess.SetTargetActiveCallback(relative) is Delegate callback && !(callback.Target is HoldTarget)) return new Refusal(RefusalCode.Structure, "Another component took over switching this object on and off with the track group. The patcher can't edit activity through that component");
             }
             if (placementOnly) return null;
             if (setupCheck != null) {
                 var setupRefusal = setupCheck(m);
                 if (setupRefusal != null) return setupRefusal;
             } else if ((setups ?? SetupHolders()).Holds(m)) return new Refusal(RefusalCode.Structure, StarterPlacements.MarkerCapabilityRefusal);
-            if (references == null) return new Refusal(RefusalCode.References, "The direct-reference scan is unavailable; other holders of this marker are unknown");
+            if (references == null) return new Refusal(RefusalCode.References, "The patcher couldn't check which other objects use this marker");
             return references.RefusalDetail(m, allowed, Describe);
         }
 
@@ -320,7 +320,7 @@ namespace RailroaderScenePatcher.Families {
                     finally { collector.OnMessageAdded -= observe; collector.OnMessageUpdated -= observe; }
                     return emitted.Count == 1 ? emitted[0] : null;
                 });
-            } catch (Exception e) { PatcherLog.Debug("Restored marker " + (markerId ?? "with an unreadable ID") + " Log window row update failed: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { PatcherLog.Debug("Restored marker " + (markerId ?? "with an unreadable ID") + " Log window row couldn't be updated: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         IEnumerable<MapLabel> Labels(object target) {

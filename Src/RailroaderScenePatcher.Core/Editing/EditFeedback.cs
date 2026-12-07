@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return messages.Count != 0 && messages[0].Order > confirmedAt ? PrimaryMessage.Reported : PrimaryMessage.ConfirmedChoice;
         }
         internal static string BackupNotice(PatchEditingSession session) =>
-            "The original file is backed up at " + session.LastBackup + ". " + session.VersionMessage;
+            "Scene Patcher backed up the original file at " + session.LastBackup + ". " + session.VersionMessage;
 
         internal sealed class Message {
             internal string Source { get; }
@@ -129,7 +129,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 else Refuse(place, action, PatcherLog.Reason(e));
             }
             if (blocked != null) { Refuse(place, action, blocked); return false; }
-            if (inventory == null || selected == null) { Refuse(place, action, "no object is inspected. Refresh the inventory and inspect the object first."); return false; }
+            if (inventory == null || selected == null) { Refuse(place, action, "Click Refresh, then inspect an object."); return false; }
             // Check guard before pinning so incomplete cleanup reports its failure instead of a stale-scene error.
             Outcome guarded = null;
             try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseCaught(e); return false; }
@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             Outcome outcome;
             try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
             catch (Exception e) { RefuseCaught(e); return false; }
-            if (outcome == null) { Refuse(place, action, "the edit returned no outcome"); return false; }
+            if (outcome == null) { Refuse(place, action, "Scene Patcher couldn't determine the result of the edit"); return false; }
             if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
             // completed overrides "completed" when an edit applies with a different effect (e.g. crossing pad).
             Report(place, CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));

@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         internal static string Moved(IReadOnlyList<Kept> kept) =>
             (kept ?? Array.Empty<Kept>()).Any(PlacementChanged)
-                ? "a track marker that follows its track left its track placement" : null;
+                ? "a track marker moved or rotated away from its following placement" : null;
         static bool PlacementChanged(Kept one) =>
             !GroupChecks.Near(one.World.Position(one.Target), one.Position, GroupChecks.PositionTolerance) ||
             !GroupChecks.SameRotation(one.World.Rotation(one.Target), one.Rotation);

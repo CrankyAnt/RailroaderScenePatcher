@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             item.Error = null; item.Since = world.Now;
             item.Revision = ++Revision;
             var label = "terrain output at map x=" + Text(position[0]) + ", z=" + Text(position[2]);
-            if (!world.TileLoaded(position)) { item.Completed.Add(label + " (tile not built; it builds from the current mask)"); return; }
+            if (!world.TileLoaded(position)) { item.Completed.Add(label + " (the game will build this tile from the current mask)"); return; }
             var key = KeyOf(position);
             if (item.Outstanding.Any(w => w.Key == key)) { foreach (var w in item.Outstanding.Where(w => w.Key == key)) w.Built = false; return; }
             item.Outstanding.Add(new Write { Position = (double[])position.Clone(), Label = label, Key = key });
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var item in work.Values) {
                 if (item.Error != null || item.Outstanding.Count == 0) continue;
                 foreach (var write in item.Outstanding.ToArray())
-                    if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (tile unloaded; it builds from the current mask)"); }
+                    if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (the game will use the current mask when it loads this tile again)"); }
                 if (world.TerrainIdle) {
                     var done = item.Outstanding.Where(w => w.Built).ToArray();
                     foreach (var write in done) { item.Outstanding.Remove(write); item.Completed.Add(write.Label); }
@@ -83,7 +83,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             item.Error = null; item.Since = world.Now;
             item.Revision = ++Revision;
             foreach (var write in item.Outstanding.ToArray()) {
-                if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (tile unloaded; it builds from the current mask)"); continue; }
+                if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (the game will use the current mask when it loads this tile again)"); continue; }
                 write.Built = false;
                 try { world.InvalidateTile(write.Position); }
                 catch (Exception e) { item.Error = "Couldn't request terrain output again: " + PatcherLog.Reason(e); return; }

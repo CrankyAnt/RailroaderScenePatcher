@@ -194,7 +194,7 @@ namespace RailroaderScenePatcher.Session {
                         if (ids != null && idsAt == TrackMarkerWorld.IdWrites) return ids;
                         if (idsError == null) {
                             try { idsAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
-                            catch (Exception e) { idsError = "The scene's marker IDs couldn't be read: " + PatcherLog.Reason(e, useBaseException: true); PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
+                            catch (Exception e) { idsError = "The patcher couldn't read the scene's marker IDs: " + PatcherLog.Reason(e, useBaseException: true); PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
                         }
                         throw new InvalidOperationException(idsError);
                     };
@@ -385,10 +385,10 @@ namespace RailroaderScenePatcher.Session {
                     var condition = "state=" + Text(entry.trackConstructionState) + "; condition=" + Text(entry.condition);
                     foreach (var target in targets) {
                         if (target != null) hierarchyDependencies.Add(new HierarchyReference(ReferenceIdentity(target.transform), "Construction target ", " (" + condition + ")."));
-                        if (target == null) problems.Add(new InspectionProblem("Missing construction-scenery target"));
+                        if (target == null) problems.Add(new InspectionProblem("Missing object controlled by track construction"));
                     }
                 }
-                dependencies.Add("Native construction and track-group visibility control. Target placement is separate from controller placement.");
+                dependencies.Add("Construction state and track groups control which of these objects appear. Moving the controller doesn't move its objects.");
             });
             var controller = FindCrossingController(c);
             if (controller != null) Read(() => {
@@ -416,7 +416,7 @@ namespace RailroaderScenePatcher.Session {
                             : roleName == "approachB" ? set.approachB : null;
                         connectionReferences.Add(ObservedReference.ForTarget("Circuit " + index + " " + CircuitCoverage.RoleCaption(roleName),
                             ReferenceIdentity(span), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, "None"));
-                        if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing circuit " + index + " " + roleName, InspectionProblemKind.CrossingDetection)); continue; }
+                        if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing span for circuit " + index + ": " + CircuitCoverage.RoleCaption(roleName), InspectionProblemKind.CrossingDetection)); continue; }
                         if (span == null) continue;
                         // Keep listing remaining spans/circuits if one span fails to read.
                         try { read[role] = new DetectionSpan(span.id, StoredLocation(TrackMarkerAccess.SpanLower(span)), StoredLocation(TrackMarkerAccess.SpanUpper(span))); }
@@ -426,8 +426,8 @@ namespace RailroaderScenePatcher.Session {
                     index++;
                 }
             });
-            if (hasOwnRendererCuller) dependencies.Add("Culling registration and origin-dependent position.");
-            if (hasOwnCircleMask) dependencies.Add("Terrain mask registration and generated terrain/vegetation output.");
+            if (hasOwnRendererCuller) dependencies.Add("The game uses the object's scene position for culling. That position depends on the world origin.");
+            if (hasOwnCircleMask) dependencies.Add("The game registers this ground mask and uses it to update terrain and vegetation.");
             // Families that move ground masks report their mask holders.
             if (hasGroundMask && modFamily != null && modFamily.MovesGroundMasks) Read(() => {
                 var holders = GroundMaskWorld.Holders(go, out var flattens);

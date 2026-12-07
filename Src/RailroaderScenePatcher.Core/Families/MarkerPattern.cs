@@ -17,8 +17,8 @@ namespace RailroaderScenePatcher.Core.Families {
     internal static class MarkerPattern {
         internal static Refusal RefusalDetail(MarkerShape shape) {
             if (shape.Markers != 1) return new Refusal(RefusalCode.Structure, shape.Markers == 0 ? "The object has no track marker" : "The object has several track markers");
-            if (shape.MissingScript) return new Refusal(RefusalCode.Structure, "Missing script on the marker object");
-            if (shape.Milepost) return new Refusal(RefusalCode.OnMilepost, "Use the milepost's own settings to edit it");
+            if (shape.MissingScript) return new Refusal(RefusalCode.Structure, "The marker object is missing a script");
+            if (shape.Milepost) return new Refusal(RefusalCode.OnMilepost, "Edit this marker through its milepost");
             if (shape.PadBuilder) return new Refusal(RefusalCode.OnCrossingPad, "Edit this marker through its crossing pad");
             if (shape.Type != "Generic") return new Refusal(RefusalCode.Structure, "Only Generic track markers are supported; this marker is " + shape.Type);
             return null;

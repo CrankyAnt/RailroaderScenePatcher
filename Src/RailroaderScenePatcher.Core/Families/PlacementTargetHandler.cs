@@ -22,7 +22,7 @@ namespace RailroaderScenePatcher.Core.Families {
         protected ITargetWorld<TObservation> World { get; }
         protected virtual string ComponentType => FamilyDescriptors.ById(FamilyId).Component;
         protected virtual string StructureId => FamilyDescriptors.ById(FamilyId).Structure;
-        protected virtual string VerifyFailurePrefix => "Target did not verify: ";
+        protected virtual string VerifyFailurePrefix => "The object didn't match the edit: ";
 
         protected abstract ObjectState RootOf(TObservation observation);
 

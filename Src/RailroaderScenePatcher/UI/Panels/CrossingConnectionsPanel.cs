@@ -178,8 +178,8 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void DrawCircuitSummary(UIPanelBuilder builder, CrossingConnectionsState state, string key, string name, CircuitCoverage value, bool detachPrepared = false) {
             var detached = detachPrepared || value.Kind == CircuitKind.Detached;
-            var tip = detachPrepared ? "This circuit will be detached after you click Apply."
-                : detached ? "This circuit is detached. Its map spans are listed in Details." : "Show where this circuit detects trains.";
+            var tip = detachPrepared ? "Click Apply to detach this circuit."
+                : detached ? "This circuit is detached. Expand Details to see its map spans." : "Show where this circuit detects trains.";
             ui.HRow(builder, row => {
                 var button = ui.Button(row, name, () => {
                     state.Circuit = key;
@@ -279,7 +279,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 : addition != null && !OwnDetection(key) ? "Only the mod that added this detection can edit it." : null);
             ui.ActionRow(builder, new[] {
                 ScenePatcherUi.Slot(addition == null ? "Edit circuit" : "Edit detection addition",
-                    "Change where the selected circuit detects trains. The editor opens with the circuit's current route and island span.", editBlock,
+                    "Change where the selected circuit detects trains. The editor opens with its current circuit route and island span.", editBlock,
                     () => OpenEditor(key, current[key])),
                 ScenePatcherUi.Slot("Add detection", current?.Circuits.Count == 0 ? "Set up detection for this crossing's first track."
                     : "Add detection for an extra track. To move existing detection, use Edit circuit.", block, () => OpenEditor(null, null)),
@@ -394,12 +394,12 @@ namespace RailroaderScenePatcher.UI.Panels {
         TrackLocation ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked) {
             const string action = "Track location from the click";
             var segment = picked.Identity.Identifier;
-            if (host.TrackPoses == null) { host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, "the track graph is unavailable in this game build, so the click gives no place on the track"); return null; }
+            if (host.TrackPoses == null) { host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
             try {
                 var point = host.Selection.ClickedPoint(candidate);
-                if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
+                if (point == null) throw new InvalidOperationException("the patcher couldn't find the clicked point on the segment's curve");
                 var at = host.TrackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value));
-                if (at == null || at.Segment != segment) throw new InvalidOperationException("the click gave no distance on segment " + segment);
+                if (at == null || at.Segment != segment) throw new InvalidOperationException("the patcher couldn't measure the distance along segment " + segment);
                 return at;
             } catch (Exception e) {
                 host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click the track again.");
@@ -426,9 +426,9 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal UiAct RouteAct() {
-            if (draft.Picking) return ScenePatcherUi.Slot("Finish route", "Stop picking. The patcher builds the circuit route from the track segments you confirmed.", null, FinishRoute);
+            if (draft.Picking) return ScenePatcherUi.Slot("Finish route", "Build the circuit route from the track segments you confirmed.", null, FinishRoute);
             return ScenePatcherUi.Slot("Pick circuit route",
-                "Pick the track this circuit detects, from one end to the other. Click the track at one end and click Confirm. Then confirm each track segment in order to the other end, and click Finish route.",
+                "Click the first track segment and click Confirm. Select and confirm each segment in order to the other end, then click Finish route.",
                 host.Inspector.CoveragePickBlock, BeginRoute, "Pick the circuit route");
         }
 
@@ -457,7 +457,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case IslandBasis.Pad: return "Proposed at the crossing pad on the circuit route.";
                 case IslandBasis.Road: return "Proposed where the road crosses the circuit route.";
                 case IslandBasis.Click: return "Placed where you clicked.";
-                default: return "The island span this circuit has now.";
+                default: return "Current island span.";
             }
         }
 
@@ -470,7 +470,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
             if (!creating) ui.PlainLabel(builder, CoverageName(coverageCircuit, current));
             if (editorDetached)
-                ui.PlainLabel(builder, "Showing the map's own spans. Preview and apply to use them as selected tracks. Clear circuit restores the underlying coverage.");
+                ui.PlainLabel(builder, "These are the map's own spans. Click Preview, then Apply to use them as selected tracks. Click Clear circuit to restore the coverage without this mod's setting.");
             var block = host.EditBlock();
             if (creating) DrawNewDetectionId(builder, current, host.Inspector.ChoiceBlock ?? block);
 
@@ -484,7 +484,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (draft.Island == null) ui.PlainLabel(builder, CircuitDraft.PlaceIsland);
                 else {
                     ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandLabels, draft.IslandFields, 0, block,
-                        "Center is the middle of the island span, in meters from the start of the circuit route. Length is how much track the island span covers. Both approach spans start at its ends.", _ => true);
+                        "Measure Center from the start of the circuit route, in meters. Length is the amount of track the island span covers. Each approach span starts at one end of the island span.", _ => true);
                     ui.PlainLabel(builder, IslandNote());
                 }
             }
@@ -605,16 +605,16 @@ namespace RailroaderScenePatcher.UI.Panels {
             }));
             if (creating) return new[] { preview, apply, close };
             if (coverageAddition != null)
-                return new[] { preview, apply, ScenePatcherUi.Slot("Delete", "Preview deleting this detection addition. Apply removes its detection.",
+                return new[] { preview, apply, ScenePatcherUi.Slot("Delete", "Preview the removal. Click Apply to delete this detection addition.",
                     block ?? reason ?? (current?[circuit] == null ? "This addition isn't in the scene patch file yet."
                         : last ? "This is the crossing's last detection. Restore a native circuit's coverage first." : null),
                     () => Prepare(session, identity, circuit, null, coverageAddition)), close };
             return new[] { preview, apply,
-                ScenePatcherUi.Slot("Detach", "Preview stopping detection on this circuit. Apply leaves its map spans in place.",
+                ScenePatcherUi.Slot("Detach", "Preview detaching this circuit. Click Apply to stop detection and keep its map spans.",
                     block ?? reason ?? (last ? "This is the last covered circuit. Detaching it would leave the crossing without detection."
                         : DetachPrepared ? "The detach preview is ready." : null),
                     () => Prepare(session, identity, circuit, CircuitCoverage.Detached, null)),
-                ScenePatcherUi.Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Apply restores the coverage it has without this mod.", block ?? reason,
+                ScenePatcherUi.Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Click Apply to restore the coverage without that setting.", block ?? reason,
                     () => Prepare(session, identity, circuit, null, null)),
                 close };
         }
@@ -663,7 +663,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         IReadOnlyList<string> Warnings(IReadOnlyList<SpanRange> ranges) {
             try { return CircuitRouteWorld.Warnings(draft.Route, ranges, host.Selected?.Handle as GameObject, host.TrackPoses); }
             catch (Exception e) {
-                PatcherLog.Debug("Preview skipped the circuit warnings: " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug("Couldn't check for circuit warnings during Preview: " + PatcherLog.Reason(e, useBaseException: true));
                 return Array.Empty<string>();
             }
         }

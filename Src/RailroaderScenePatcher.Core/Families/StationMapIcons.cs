@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher.Core.Families {
         // Holder path; each child icon is an entry while the holder itself gets no row.
         public const string IconsPath = SceneObjectRules.WorldRoot + "/" + SceneObjectRules.MapLabels + "/" + SceneObjectRules.StationIcons;
         public const string Operations = "Move, rotate, enable, or disable this station map icon. Edit the station's track span, house, and station agent in the Map Editor.";
-        public const string Dependency = "Map window: the map shows the icon at its position. Enabling the icon registers it with the map.";
+        public const string Dependency = "The Map window shows the icon at its position when you enable it.";
 
         // Presentation-only world icon overlay for selected/placed map icons; never alters activity or map registration.
         public const double WorldIconHeight = 40;
@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher.Core.Families {
             : base(world, capability, masks) { }
 
         public override FamilyId FamilyId => FamilyId.StationMapIcon;
-        protected override string VerifyFailurePrefix => "The station map icon did not verify: ";
+        protected override string VerifyFailurePrefix => "The station map icon didn't match the edit: ";
         protected override ObjectState RootOf(MapIconObservation observation) => observation.Root;
 
         protected override void PreflightObserved(object target, MapIconObservation current) {

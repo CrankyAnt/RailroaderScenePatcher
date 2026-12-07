@@ -38,7 +38,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public sealed class MilepostScene : MarkerTargetHandler {
         public const string Structure = "milepost-v1", RequiredVersion = VersionRequirement.Delivery, Component = "Helpers.MilePost";
-        public const string ModObjectOrigin = "A copied milepost can't be the origin for its prefix.";
+        public const string ModObjectOrigin = "A mod object made from a milepost can't be the origin for its prefix.";
 
         readonly Func<object, MilepostState> readMilepost;
 

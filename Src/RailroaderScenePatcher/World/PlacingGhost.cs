@@ -60,8 +60,8 @@ namespace RailroaderScenePatcher.World {
             var loads = 0;
             foreach (var prop in Props(from).Where(p => Kept(p.transform) && Active(p, from.transform, culled) && Unloaded(p)))
                 if (Load(prop, frame)) loads++;
-            if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost of " + from.name + " has no mesh to show; the pointer mark stands alone.");
-            else if (count != 0) PatcherLog.Debug(() => "The placing ghost of " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach()) + " m across the ground from the pointer.");
+            if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost for " + from.name + " has no mesh to show. Only the pointer marker appears.");
+            else if (count != 0) PatcherLog.Debug(() => "The placing ghost for " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach()) + " m across the ground from the pointer.");
         }
         // Pads outside culling range lack generated meshes; synthesize the visual mesh from source curves without running Generate.
         bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame) {
@@ -189,7 +189,7 @@ namespace RailroaderScenePatcher.World {
                 if (model == null) throw new InvalidOperationException("the loaded model is missing");
                 var instance = at * Matrix4x4.Scale(model.transform.localScale) * model.transform.worldToLocalMatrix;
                 var count = Add(model.transform, renderer => Shows(renderer, model.transform), renderer => instance * renderer.transform.localToWorldMatrix);
-                if (count == 0) PatcherLog.Debug("The model of " + name + " has no mesh for the placing ghost.");
+                if (count == 0) PatcherLog.Debug("The model for " + name + " has no mesh for the placing ghost.");
             } catch (Exception e) {
                 PatcherLog.Debug("The placing ghost can't show the model of " + name + ": " + PatcherLog.Reason(e, useBaseException: true));
             }

@@ -44,8 +44,8 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         public static string Problem(BindingNeed need, bool enabled, string role, string segment, bool? resolves) {
             if (!Read(need, enabled)) return null;
-            var anyway = need == BindingNeed.ReadAnyway ? "; a new-game setup reads this marker whatever its activity" : "";
-            if (Empty(segment)) return need == BindingNeed.Optional ? null : role + " has an empty segment binding" + anyway;
+            var anyway = need == BindingNeed.ReadAnyway ? ". A new-game setup reads this marker even when it is inactive" : "";
+            if (Empty(segment)) return need == BindingNeed.Optional ? null : role + " has no segment in its track binding" + anyway;
             return resolves == false ? role + " broken binding: " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + anyway : null;
         }
 
@@ -60,8 +60,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static string Note(BindingNeed need, bool enabled, string segment, bool? resolves, bool followsGroup) {
             if (need == BindingNeed.Never) return null;
             if (Empty(segment)) {
-                if (need == BindingNeed.Optional) return "Empty; this kind needs no track binding" + (followsGroup ? ", but it does not follow a track group while unbound" : "");
-                return enabled || need == BindingNeed.ReadAnyway ? null : "Empty; a problem once the object is enabled";
+                if (need == BindingNeed.Optional) return "Empty. This kind can work without a track binding" + (followsGroup ? ". It won't follow its track group while unbound" : "");
+                return enabled || need == BindingNeed.ReadAnyway ? null : "Empty. This object needs a track binding when enabled";
             }
             if (resolves == false && !Read(need, enabled)) return "Names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ". The binding becomes a problem when the object is enabled.";
             return null;

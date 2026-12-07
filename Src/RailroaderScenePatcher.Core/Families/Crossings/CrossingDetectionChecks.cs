@@ -82,7 +82,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 catch (Exception e) { notes.Add(Unavailable(CircuitSpanProblems.SpanName(circuit, role, span.Id), e)); }
             }
             if (refusal != null) {
-                var reason = " The patcher cannot repair it, because crossing coverage editing is unavailable for this controller: " + refusal.TrimEnd('.') + ".";
+                var reason = " The patcher can't fix this because it can't edit this controller's crossing coverage: " + refusal.TrimEnd('.') + ".";
                 return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), missing.Select(m => m + ".").Concat(existing).Concat(faults).Select(f => f + reason), notes);
             }
             var recovery = named ? " " + CircuitSpanProblems.Recovery(circuit) : "";
@@ -99,11 +99,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length)) continue;
                 found.Add(name + " has its " + end.Key + " end outside its track segment. "
                     + ReferenceReadout.Location(at, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(length)
-                    + " long. The game detects no train on a span with an end outside its segment.");
+                    + " long. This span can't detect trains until both ends are on their segments.");
             }
             if (!Measurable(span.Lower, segments, track, out _) || !Measurable(span.Upper, segments, track, out _)) return found;
             if (!track.HasRoute(span.Lower, span.Upper))
-                found.Add(name + " has no track route between its two ends, so the game gives it length zero and detects no train on it.");
+                found.Add(name + " has no connected track between its ends. The game treats this span as zero length, so it can't detect trains.");
             return found;
         }
         static bool Measurable(TrackLocation at, ISet<string> segments, IDetectionTrack track, out double length) {
@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var at = (float)distance;
             return at >= -EndTolerance && at <= (float)length + EndTolerance;
         }
-        static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " could not be checked against the track: "
+        static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " couldn't be checked against the loaded track: "
             + PatcherLog.Reason(e, useBaseException: true);
     }
 }

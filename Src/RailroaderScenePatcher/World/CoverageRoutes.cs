@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.World {
                 var paths = Drawn(route);
                 return paths.Length == 0 ? null : new CoverageRoutes(paths, CommandBand.WorldMark.CandidateSelected, Drawn(island));
             } catch (Exception e) {
-                PatcherLog.Debug("Couldn't draw the picked circuit route: " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug("Couldn't draw the selected circuit route: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;
             }
         }

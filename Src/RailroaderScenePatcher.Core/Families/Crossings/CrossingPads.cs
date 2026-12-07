@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public override void CheckRelationships(object target, ObjectState state) {
             base.CheckRelationships(target, state);
             if (state?.Marker != null && state.Marker.IsDetached)
-                throw new InvalidPatchDefinitionException("A crossing pad cannot be detached: its geometry is generated from its track location. Bind it to a location, or disable the pad to hide it");
+                throw new InvalidPatchDefinitionException("This pad needs a track binding. To move it, bind it to another track location. To hide it, disable it");
             if (state?.PadLength is double length) {
                 var location = state.Marker?.Location ?? padWorld.Location(target);
                 if (location == null || (state.Marker == null && Relationship.Unresolved(location) != null))
@@ -83,7 +83,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (state.PadLength is double length && padWorld.PadLength(target) != length) padWorld.SetPadLength(target, length);
             Relationship.Apply(target, state, followUpdate);
             if (state.PadLength is double expected && padWorld.PadLength(target) != expected)
-                throw new InvalidOperationException("The pad's length did not verify after rebuilding its geometry.");
+                throw new InvalidOperationException("The rebuilt pad's length didn't match the new setting.");
         });
         public override void ApplyFollowUpdate(object target, ObjectState state) => Apply(target, state, true);
         // Debounces curve-changed reports across two checks so live track drags regenerate once settled.
@@ -113,10 +113,10 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 var geometry = world.Geometry(target) ?? throw new InvalidOperationException("The pad geometry is unavailable");
                 if (!resolvable) return geometry.Generated ? "the pad still has generated geometry although its marker location does not resolve" : null;
                 var location = world.Location(target);
-                if (!geometry.Generated) return "the pad has no generated geometry for its marker location " + location;
+                if (!geometry.Generated) return "the patcher couldn't find a pad mesh at " + location;
                 if (!TrackLocation.Same(geometry.Source, location)) return "the pad geometry was generated from " + (geometry.Source?.ToString() ?? "an unknown location") + " instead of " + location;
-                if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the pad geometry was generated at another pad position";
-                if (geometry.Length != world.PadLength(target)) return "the pad geometry was generated with a different length";
+                if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the game built the pad at a different position";
+                if (geometry.Length != world.PadLength(target)) return "the game built the pad at a different length";
                 if (!geometry.CullingAligned) return "the pad's culling sphere does not follow its generated geometry";
                 var checkCurves = following || (checkRecordedCurves && geometry.Curves != null);
                 if (checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry))) return CurvesChanged;

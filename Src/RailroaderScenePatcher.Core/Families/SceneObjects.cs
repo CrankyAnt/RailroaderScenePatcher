@@ -188,7 +188,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
     }
     static class OwnPlacement {
-        internal const string MembershipUnsupported = "This object does not support a separate part placement";
+        internal const string MembershipUnsupported = "This part can't have a placement separate from its group";
         internal static Placement Read(IGroupWorld world, PartHolds holds, object target, PartObservation observed) {
             var read = observed.Separate ? observed.Part.Placement : Read(world, holds, target, observed.Group, observed.Part.Placement, observed.ParentPlacement);
             return WithMembership(world, holds, target, read, observed.Separate);
@@ -203,7 +203,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var separate = desired.SerializedPart ? null : desired.SeparatePart;
             if (world.PartMembership(target) != separate) world.SetPartMembership(target, separate);
             if (desired.SeparatePart.HasValue && world.IsSeparatePart(target) != desired.SeparatePart.Value)
-                throw new InvalidOperationException("The part's group membership did not verify");
+                throw new InvalidOperationException("The part's group membership didn't match the edit");
         }
         internal static void CheckMembership(IGroupWorld world, object target, Placement placement) {
             if (placement?.SeparatePart != null && world?.PartGroup(target) == null)
@@ -333,7 +333,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 var a = expected.Colliders[i]; var b = current.Colliders[i];
                 if (a.Shape != b.Shape) return "collider " + b.Id + " shape changed";
                 if (a.Enabled != b.Enabled) return "collider " + b.Id + " enabled state changed";
-                if (!b.BoundsFollow) return "collider " + b.Id + " physics bounds out of sync";
+                if (!b.BoundsFollow) return "collider " + b.Id + " physics bounds don't match its position and shape";
             }
             return null;
         }
@@ -471,7 +471,7 @@ namespace RailroaderScenePatcher.Core.Families {
             holds.Remember(world, target);
             ConstructionSegmentRule.Apply(Segments, target, state.Segments);
             var segments = ConstructionSegmentRule.Verify(Segments, target, state.Segments);
-            if (segments != null) throw new InvalidOperationException("Applied construction segments did not verify: " + segments);
+            if (segments != null) throw new InvalidOperationException("The construction segments didn't match the edit: " + segments);
             var before = world.Observe(target);
             var masked = masks?.Observe(target);
             OwnPlacement.ApplyMembership(world, target, state.Placement);
@@ -482,7 +482,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!active && before.Root.Active != false) world.SetActive(target, false);
             var plan = Refresh(target);
             var after = world.Observe(target);
-            if (!GroupChecks.SamePlacement(after.Root.Placement, placement ?? before.Root.Placement) || after.Root.Active != active) throw new InvalidOperationException("Applied group placement or activity did not verify");
+            if (!GroupChecks.SamePlacement(after.Root.Placement, placement ?? before.Root.Placement) || after.Root.Active != active) throw new InvalidOperationException("The group's placement or activity didn't match the edit");
             // Separate parts and track followers retain map placement; other members keep root-relative placement.
             var difference = GroupChecks.Layout(before, after, Fixed(kept), groupMove: true) ?? GroupChecks.Colliders(before, after) ?? GroupChecks.Culling(after, active, plan) ?? GroupChecks.RootCuller(after, active) ?? TrackPlacedObjects.Moved(kept);
             if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);

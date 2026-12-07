@@ -393,14 +393,14 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Stepped passes span frames, so PinAfterPass still runs a single-frame guard before mutating (validateEvery forces all checks).
         public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
             if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
-            if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The scene comparison for this edit has not completed");
-            if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
+            if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The patcher hasn't finished checking the scene for this edit");
+            if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
             return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
         }
         // Pin without a whole-scene scan when already compared.
         public InspectedTarget PinCompared(SceneObservation entry) {
             if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
-            if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
+            if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
             return new InspectedTarget(maps, entry);
         }
         IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation> observations) => observations.Where(o => o != null);
@@ -453,7 +453,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var scenePatchFile = ScenePatchFile.Load(json);
             if (!scenePatchFile.CanWrite) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { scenePatchFile.Error }) };
             if (!maps.Contains((string)scenePatchFile.Root["sourceMap"]["mapId"], StringComparer.Ordinal))
-                return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { "Map context mismatch; targets were not resolved" }) };
+                return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { "This file is for a different map. The patcher skipped its targets" }) };
             var entries = PatchEngine.Entries(scenePatchFile.Modifications);
             var results = new List<DefinitionInspection>();
             foreach (var entry in entries) {
@@ -469,7 +469,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                     // Crossing objects have no entry of their own; resolve via observed crossbucks and pads.
                     matches = (string)target["structure"] == CrossingObjectScene.Structure ? CrossingObjects(target)
                         : Entries.Count(e => TargetIdentity.SameObject(target, e.Identity) && (target["structure"] == null || e.Identity.Structure == (string)target["structure"]));
-                    if (matches != 1) problems.Add(matches == 0 ? "Target is missing or has no inspection adapter" : "Target is ambiguous");
+                    if (matches != 1) problems.Add(matches == 0 ? "The target is missing or the patcher can't inspect it" : "More than one object matches the target");
                 }
                 results.Add(new DefinitionInspection(id, matches, dependencies, problems));
             }
@@ -557,7 +557,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 var entry = Entries[i];
                 if (SameObject(entry, current)) comparison.SameObjectObservations[i] = current;
                 if (entry.Matches(current) && ++comparison.Matches[i] > 1 && stopOnDuplicate)
-                    MarkStale(entry.Identity.Label + " is observed " + comparison.Matches[i] + " times");
+                    MarkStale(entry.Identity.Label + " matches " + comparison.Matches[i] + " objects");
             }
         }
         sealed class FreshnessComparison {
@@ -645,7 +645,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             (scene as SceneCapabilities)?.CheckAvailable(resolved);
             if (!maps.SequenceEqual(scene.MapIds) || !ReferenceEquals(resolved, observed.Handle) ||
                 !TargetIdentity.SameObject(identity, observed.Identity) || (identity.Structure != null && identity.Structure != observed.Identity.Structure) || !(scene is IInspectionScene inspection))
-                throw new InvalidOperationException("Inspected target context changed. " + WindowGuidance.RefreshAndInspect);
+                throw new InvalidOperationException("The map context for this object changed. " + WindowGuidance.RefreshAndInspect);
             if (ComparedNow) { ComparedNow = false; return; }
             // Re-observe target immediately before mutating (unless ComparedNow already did).
             var current = inspection.Observe(observed.Handle, identity);

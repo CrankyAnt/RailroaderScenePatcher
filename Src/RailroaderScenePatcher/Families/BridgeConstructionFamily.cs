@@ -15,7 +15,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Families {
     internal static class ConstructionSegmentNative {
         internal static Refusal RefusalDetail => !SceneryAccess.HasConstructionWrite
-            ? new Refusal(RefusalCode.Members, "The game's track construction members are unavailable, so you can't set construction segments.") : null;
+            ? new Refusal(RefusalCode.Members, "The patcher can't set construction segments in this game build.") : null;
         internal static string Problem => RefusalDetail?.Detail;
         static readonly Dictionary<TrackConstructionScenery, string[]> native = new Dictionary<TrackConstructionScenery, string[]>();
 
@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Families {
             c.segmentIds = values.ToArray();
             var refresh = c.isActiveAndEnabled && values.All(id => Matches(id) == 1);
             try { SceneryAccess.ResetAndRefreshConstruction(c, refresh); }
-            catch (Exception e) { throw new InvalidOperationException("The construction controller couldn't show the construction based on its segments: " + PatcherLog.Reason(e, useBaseException: true), e); }
+            catch (Exception e) { throw new InvalidOperationException("The construction controller couldn't update which parts appear for its construction segments: " + PatcherLog.Reason(e, useBaseException: true), e); }
         }
     }
 
@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher.Families {
 
         protected override Refusal CheckTarget(GameObject go) =>
             !Loaded(go) ? new Refusal(RefusalCode.Scene, "The controller's scene isn't loaded.")
-            : !NativeSceneObjects.ConstructionSceneryForBridge(go) ? new Refusal(RefusalCode.OnGroup, "This controller doesn't turn parts of a separate bridge on or off. If it's part of the bridge, set the construction segments on its group.")
+            : !NativeSceneObjects.ConstructionSceneryForBridge(go) ? new Refusal(RefusalCode.OnGroup, "This controller doesn't switch parts of a separate bridge on or off. If it belongs to a bridge group, set construction segments on that group.")
             : null;
 
         protected override ObjectState ObserveObject(GameObject go) => ReadRootState(go);

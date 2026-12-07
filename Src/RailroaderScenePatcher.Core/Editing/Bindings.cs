@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Prose.Join(Ordered(self).Select(h => h.Name + " (" + Activity(h) + ")"));
         }
         public string Refusal(object self) => "Duplicate marker ID " + Id + " is used by " + Holders.Count + " scene markers, " + Names(self) + ". " + Reason;
-        const string Reason = "When the game removes a marker's registration by marker ID, it removes the registration of every scene marker with that ID. You can't edit their activity, binding, or track-following placement until the duplicate marker ID is repaired. Reloading or choosing another track doesn't change the duplicate marker ID.";
+        const string Reason = "The game registers these markers under the same ID. Changing one can unregister them all. Set a replacement marker ID before changing whether the marker is enabled, what it binds to, or what it follows.";
         public string DependencySummary(bool offer = false) => ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous)
             + " is used by " + Holders.Count + " scene markers. " + Reason + (offer ? " " + ReplacementMarkerIds.Offer : "");
         public string Problem(object self, bool repairable, bool? enabled = null) {
@@ -283,10 +283,10 @@ namespace RailroaderScenePatcher.Core.Editing {
     public static class ReplacementMarkerIds {
         public const string Member = "markerId", RequiredVersion = "0.5.0";
         public static readonly IReadOnlyList<string> ReservedPrefixes = Array.AsReadOnly(new[] { "passengerStop:", "flare:" });
-        public const string Empty = "The replacement ID is empty. Enter an ID that no other scene marker or map object uses.";
+        public const string Empty = "Enter a replacement ID that no other scene marker or map object uses.";
         public const string NotAString = "The replacement ID must be a string.";
-        public const string NotSupported = "This object must be a supported scene marker to have a replacement ID.";
-        public const string Offer = "Give one of them a replacement ID to repair it.";
+        public const string NotSupported = "Only supported scene markers can have a replacement ID.";
+        public const string Offer = "Set a replacement ID for one of these markers.";
         public const string ForeignOwner = "an object that is not a scene marker";
         public static string Problem(string id) {
             if (String.IsNullOrWhiteSpace(id)) return Empty;
@@ -295,12 +295,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             return prefix == null ? null : "Replacement ID " + id + " begins with " + prefix + ", which the game uses for its own track registrations. Choose an ID without that prefix.";
         }
         public static string UsedBy(string id, string user) => "Replacement ID " + id + " is already used by " + (user == ForeignOwner ? user : "the scene marker " + user) + ". Choose an ID that no other scene marker uses.";
-        public static string UsedByMapObject(string id) => "Replacement ID " + id + " is already used by map object " + id + " in the map context. " + WindowGuidance.ChooseAnotherId;
-        public static string MapObjectsUnknown(string id) => "The game hasn't loaded the map objects in the map context, so replacement ID " + id + " couldn't be checked against them. " + WindowGuidance.TryAfterMapLoaded;
+        public static string UsedByMapObject(string id) => "The map already contains an object with ID " + id + ". " + WindowGuidance.ChooseAnotherId;
+        public static string MapObjectsUnknown(string id) => "The game hasn't loaded the map objects yet. Scene Patcher couldn't check whether any of them use the replacement ID " + id + ". " + WindowGuidance.TryAfterMapLoaded;
         public static string DependentRefusal(IReadOnlyList<string> dependents) => "This marker's replacement ID can't be cleared because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name")
-            + " its modification in dependsOn. Another holder's activity, binding, or track-following settings need this ID. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst);
+            + " its modification in dependsOn. Another holder's activity, binding, or following placement need this ID. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst);
         public static string Shared(string id) => "Replacement ID " + id + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
-        public static string ClearRefusal(string id, string user) => "Marker ID " + id + " is also used by " + user + ", so this marker's activity, binding, and track-following settings need its replacement ID. Clear those settings first, or click Remove modification.";
+        public static string ClearRefusal(string id, string user) => "Marker ID " + id + " is also used by " + user + ", so this marker's activity, binding, and following placement need its replacement ID. Clear those settings first, or click Remove modification.";
 
         internal static string CheckUse(SceneTargetHandler scene, object target, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.MarkerIdRefusal(target, id);

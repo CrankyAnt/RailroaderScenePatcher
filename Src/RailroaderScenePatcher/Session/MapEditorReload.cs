@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Session {
                     if (value == 0 || !ReferenceEquals(Hooks.Current, current)) return;
                     var choice = value == 1 ? ReloadChoice.Save : value == 2 ? ReloadChoice.Discard : ReloadChoice.Cancel;
                     var problem = current.Session.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
-                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Request reload again.");
+                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
                         CaptureLocation(current, mapIdentifier);
                         var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);
@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Session {
                     });
                     if (problem != null) {
                         current.Fault.Fail(EditingFailure.ReloadStopped, problem);
-                        ModalAlertController.Present("Reload Cancelled", problem + " The Map Editor remains open. You can try again, discard the remaining unsaved work, or cancel.", new[] { (0, "OK") }, _ => { });
+                        ModalAlertController.Present("Reload stopped", problem + " The Map Editor is still open. To try again or discard unsaved work, open the reload prompt again.", new[] { (0, "OK") }, _ => { });
                     }
                 };
                 confirming = true;
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Session {
                 if (dismissed) return;
                 // Keep prompt open if choice callback throws, matching native generic modal behavior.
                 try { choose(value); }
-                catch (Exception e) { PatcherLog.Error("The Map Editor couldn't carry out the reload choice. " + PatcherLog.ReportToAuthor, e); return; }
+                catch (Exception e) { PatcherLog.Error("The Map Editor couldn't finish the requested reload. " + PatcherLog.ReportToAuthor, e); return; }
                 dismissed = true;
                 dismiss();
             }
@@ -89,8 +89,8 @@ namespace RailroaderScenePatcher.Session {
             var terrain = controller.TerrainPaintTool;
             try { if (terrain != null) terrain.SaveEditedTiles(); }
             catch (Exception e) {
-                throw new InvalidOperationException("Native terrain data was not saved: " + PatcherLog.Reason(e, useBaseException: true)
-                    + ". Outstanding: terrain data, " + current.Outstanding() + ". No reload was started; edits remain in memory.");
+                throw new InvalidOperationException("The Map Editor couldn't save terrain data: " + PatcherLog.Reason(e, useBaseException: true)
+                    + ". Outstanding: terrain data, " + current.Outstanding() + ". The Map Editor stayed open with your unsaved edits.");
             }
             try { current.MapEditor.Save(); }
             catch (Exception e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }

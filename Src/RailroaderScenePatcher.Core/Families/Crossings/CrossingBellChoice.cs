@@ -9,7 +9,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     public static class CrossingBellChoice {
         public const string None = "none", Default = "default";
         internal const string Member = "crossingBell";
-        internal const string Unavailable = "The bell sound can't be changed on this object.";
+        internal const string Unavailable = "You can't change the bell sound on this object.";
         internal const string MissingGuidance = "Install the mod that provides it, or report this to the mod author.";
 
         public static InvalidPatchDefinitionException Missing(string identifier) =>
@@ -51,12 +51,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (b.DestinationKeyValueObjects != 1) return "the destination crossing controller has " + (b.DestinationKeyValueObjects == 0 ? "no" : "several") + " key-value objects, so it cannot address the bell";
             if (b.Kind != "Bell") return "it is " + (String.IsNullOrEmpty(b.Kind) ? "a definition of unknown kind" : "a " + b.Kind + " definition") + ", not a bell definition";
             if (!b.CrossingBell) return NotACrossingBell;
-            if (!b.AudioNamed) return "its definition does not specify an audio asset";
-            if (!b.AudioResolves) return "its audio asset " + b.Audio + " cannot be found in the content library";
+            if (!b.AudioNamed) return "the definition doesn't name an audio asset";
+            if (!b.AudioResolves) return "audio asset " + b.Audio + " is missing from the content library";
             if (Double.IsNaN(b.Volume) || Double.IsInfinity(b.Volume) || b.Volume <= 0) return "its volume " + b.Volume.ToString(CultureInfo.InvariantCulture) + " must be a finite number greater than 0";
             var indexes = b.Indexes ?? new double[0];
             for (var i = 0; i < indexes.Length; i++)
-                if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "its audio indexes must be finite times greater than 0, in strictly increasing order";
+                if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "its audio indexes must be finite times above zero, each later than the previous one";
             return null;
         }
         // Clip indexes must split the audio into non-empty sample segments (first and last included).
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             foreach (var index in indexes ?? new double[0]) {
                 var sample = (int)(index * frequency);
                 if (sample <= previous || sample >= samples)
-                    return "its audio index " + ShownNumber.Text(index) + " s does not split its clip of " + ShownNumber.Text((double)samples / frequency) + " s into parts of at least one sample";
+                    return "its audio index " + ShownNumber.Text(index) + " s does not split its clip of " + ShownNumber.Text((double)samples / frequency) + " s into parts of at least one audio sample each";
                 previous = sample;
             }
             return null;

@@ -34,8 +34,8 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public static class ConstructionSegmentRule {
         public const string RequiredVersion = "0.5.0";
-        public const string NoDetach = "The rail bridge's construction segments can't be detached because the bridge needs them. Select the segments of the bridge's track instead, or clear this mod's value to keep the native segments.";
-        public const string NoRelationship = "This object has no supported construction-segment relationship.";
+        public const string NoDetach = "A rail bridge needs construction segments. Select segments on its track, or clear this mod's value to restore the underlying segments.";
+        public const string NoRelationship = "The patcher can't edit construction segments on this object.";
         // Game shows construction parts when all track is complete under these condition/state pairs.
         public static bool ShownWhenComplete(string condition, int state) => condition == "NoOverlap" || (condition == "Equal" && state == 0);
         internal static string Missing(string id) => "Construction segment " + id + " is missing on the loaded track. No other segment is used.";
@@ -122,9 +122,9 @@ namespace RailroaderScenePatcher.Core.Families {
             }
             ConstructionSegmentRule.Apply(segments, target, state?.Segments);
             if (placement != null && !PlacementMath.SamePlacement(world.Observe(target).Placement, placement))
-                throw new InvalidOperationException("Applied construction controller placement did not verify.");
+                throw new InvalidOperationException("The construction controller's placement didn't match the edit.");
             var problem = ConstructionSegmentRule.Verify(segments, target, state?.Segments);
-            if (problem != null) throw new InvalidOperationException("Applied construction segments did not verify: " + problem);
+            if (problem != null) throw new InvalidOperationException("The construction segments didn't match the edit: " + problem);
         }
 
         public override bool Restore(object target, object snapshot) {

@@ -45,8 +45,8 @@ namespace RailroaderScenePatcher.World {
             IsShown && row != null && ReferenceEquals(current.target, row.Handle) && TargetIdentity.SameObject(current.identity, row.Identity)
                 ? current.groupPiece : null;
 
-        internal const string DraggingState = "Dragging. Release to apply; Escape restores the prior placement.";
-        internal string State => Active ? DraggingState : holding ? "Reading the object again; the gizmo takes a drag in a moment." : "Drag a gizmo handle in the world.";
+        internal const string DraggingState = "Dragging. Release to apply. Press Escape to cancel.";
+        internal string State => Active ? DraggingState : holding ? "Checking the object. Wait before dragging." : "Drag a gizmo handle in the world.";
         internal bool Holding => holding && Shown;
 
         internal void Hold() {
@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.World {
         }
 
         internal void Rebind(InspectedTarget inspection) {
-            if (!Shown || Active) throw new EditRefusal("The gizmo is not standing");
+            if (!Shown || Active) throw new EditRefusal("The gizmo is hidden or already being dragged");
             target = Checked(inspection); inspected = inspection;
             shown = ShownPlacement();
             Pose();
@@ -92,7 +92,7 @@ namespace RailroaderScenePatcher.World {
             this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
             try {
-                if (current != null) throw new EditRefusal("Another scene-patch gizmo is shown");
+                if (current != null) throw new EditRefusal("Close the other Scene Patcher gizmo first");
                 RequireController();
                 target = Checked(inspected);
                 shown = ShownPlacement();
@@ -121,7 +121,7 @@ namespace RailroaderScenePatcher.World {
 
         protected override void Preview(TransformGizmoDelta delta) {
             if (!Active) return;
-            if (delta.Kind != GizmoTransformKind.Move && delta.Kind != GizmoTransformKind.Rotate) { Fail("Scene-patch gizmos support movement and rotation only"); return; }
+            if (delta.Kind != GizmoTransformKind.Move && delta.Kind != GizmoTransformKind.Rotate) { Fail("The gizmo can only move or rotate objects"); return; }
             try {
                 var start = gesture.Initial;
                 var placement = delta.Kind == GizmoTransformKind.Move
@@ -164,7 +164,7 @@ namespace RailroaderScenePatcher.World {
                     var message = EditingFault.Describe(EditingFailure.GizmoCleanup, detail);
                     dragFault?.Fail(EditingFailure.GizmoCleanup, detail, identity?.Path);
                     if (notify) finished?.Invoke(result, message);
-                } else if (notify) finished?.Invoke(result, result?.Error == null ? "Gizmo drag cancelled; the prior placement is restored." : "Gizmo cancellation failed: " + result.Error);
+                } else if (notify) finished?.Invoke(result, result?.Error == null ? "Drag cancelled. Previous placement restored." : "Gizmo drag cancellation failed: " + result.Error);
             } finally { if (gameObject != null) Destroy(gameObject); }
         }
 
@@ -175,7 +175,7 @@ namespace RailroaderScenePatcher.World {
             SceneCoordinates.RequireShared();
             var map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
             var world = NativeInventory.MarkPosition(map);
-            if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f) throw new InvalidOperationException("Map/origin conversion did not round trip");
+            if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f) throw new InvalidOperationException("The map position changed when converted to a scene position and back");
             return world;
         }
     }
