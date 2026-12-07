@@ -99,6 +99,18 @@ Keep `README.md` user-facing: describe the product, its audience, and establishe
 - Keep `Tests/` to code whose run passes or fails and the fixtures it reads; a mod or probe that observes or drives the game belongs in its own folder under `Tools/`, even when a test uses it.
 - Track reusable tools under `Tools/` and extend existing ones instead of writing duplicates, committing changes with the work that needed them; keep single-test code untracked.
 
+### C# readability
+
+Write C# that a reader who does not know the code follows on the first pass. Every C# line stays within 140 characters, the limit in `.editorconfig`. Reach it by reshaping the code; wrap a line only when it is still long after reshaping.
+
+- One statement per line; a method that does more than one thing gets a block body.
+- A compound condition or an intermediate result gets a named local or a small named method before it is used.
+- A ternary chooses between two values; a choice with more outcomes is a `switch` expression or an `if` chain.
+- A LINQ query or fluent chain of more than two steps puts each step on its own line, starting with the dot.
+- Text for users or logs is built with string interpolation, one message per expression.
+- Values that travel together through several methods get a small type of their own.
+- A file holds one responsibility; split it when its parts change for different reasons.
+
 ## Writing style
 
 User-facing text, in the product and in `docs/guides/`, follows the [Google developer documentation style guide](https://developers.google.com/style). Where it does not cover a case or its term does not fit, follow the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/); these two are the only style guides. Buttons are clicked; rows, items and objects are selected.
