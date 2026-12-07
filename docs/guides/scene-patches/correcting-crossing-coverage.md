@@ -92,7 +92,7 @@ To restore a circuit's coverage without this mod, click **Clear circuit**. Check
 
 Click **Save** to write the coverage to `Data/scene-patches.json` and set the patcher dependency minimum to `0.5.0` or later in `Info.json`. Scene Patcher rebuilds its spans from the scene patch file when a world loads without duplicating them.
 
-If you remove or rebuild track, a circuit span can refer to a missing segment. The problem names the missing segment, the circuit as it appears on the **Connections** tab, and the span's role and ID. An example is `Circuit Pipr Approach A span Pdlh`.
+If you remove or rebuild track, a circuit span can refer to a missing segment. The problem names the missing segment, the circuit as it appears on the **Connections** tab, and the span's role and ID. An example is `Circuit Span ID Pipr Approach A Span ID Pdlh`.
 
 On the controller's **Connections** tab, pick a circuit route for the circuit or detach it. If the span belongs to a [detection addition](adding-crossing-detection.md), pick a new circuit route for the addition or delete it.
 

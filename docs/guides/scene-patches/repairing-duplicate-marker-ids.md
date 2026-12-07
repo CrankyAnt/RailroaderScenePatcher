@@ -45,7 +45,7 @@ IDs from **Generate** and marker IDs from **Duplicate** start with `SP_` until y
 1. In the **Replacement ID** field, replace the part before the underscore with your own prefix, and keep the underscore. For example, change `SP_Mk3x9qa` to `CA_Mk3x9qa`.
 1. Click **Set replacement ID**.
 
-After the edit, **Marker ID** in the footer confirms the prefix, for example `Later generated IDs start with CA_.` Scene Patcher remembers the last prefix you set and uses it for later IDs after a game restart. To return to the default, set `SP` in a generated ID the same way.
+After the edit, **Marker ID** in the footer confirms the prefix, for example `Scene Patcher will generate IDs starting with CA_.` Scene Patcher remembers the last prefix you set and uses it for later IDs after a game restart. To return to the default, set `SP` in a generated ID the same way.
 
 Use unaccented letters (A-Z and a-z) and digits (0-9) in a prefix you want to keep. A prefix with another character, such as a hyphen, space, or `É`, can go in the replacement ID. The footer explains why Scene Patcher didn't remember it. Editing the part after the underscore keeps the remembered prefix.
 

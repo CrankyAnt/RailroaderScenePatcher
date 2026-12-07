@@ -153,7 +153,7 @@ A mod object's behavior depends on its source family.
 - A mod object made from a station map icon appears on the map where you place it. It isn't linked to a station.
 - A mod object made from a spawn point uses its `teleportName` as its name in the game. The outliner and the inspector heading show that name.
 
-When you place a mod object made with **Duplicate** from a Generic track marker or milepost, the native map editor writes a generated `markerId` and a `relationships.trackMarker` value. It asks the game for the nearest track within 25 meters of the placement point and binds the mod object there. The editor uses the same radius to move a track-anchored object onto a track. If the game finds no track within that radius, the editor writes `{ "detach": true }` and the mod object has no binding. While the mod object is enabled, it has the problem `Marker has an empty segment binding` until you set its binding on the **Connections** tab.
+When you place a mod object made with **Duplicate** from a Generic track marker or milepost, the native map editor writes a generated `markerId` and a `relationships.trackMarker` value. It asks the game for the nearest track within 25 meters of the placement point and binds the mod object there. The editor uses the same radius to move a track-anchored object onto a track. If the game finds no track within that radius, the editor writes `{ "detach": true }` and the mod object has no binding. While the mod object is enabled, it has the problem `Marker has no segment in its track binding` until you set its binding on the **Connections** tab.
 
 On each world load, the patcher builds the mod object from its original if exactly one loaded map object matches `source`. If none matches, it looks in the same scene for a map object with the same component and `build`. It chooses by hierarchy path in ordinal order, then by position among siblings. Neither mod objects nor distance from the placement enter the search.
 
@@ -171,14 +171,14 @@ The patcher reports a failed mod object and continues with independent modificat
 | --- | --- |
 | `The source of this mod object doesn't match any object in the loaded map.` | The patcher couldn't find the original or a loaded object with the same `build`. For a spawn point, this means no map spawn point is loaded. Correct `source` or remove the mod object. |
 | `The source of this mod object matches more than one object in the loaded map.` | Add the `markerId` or `mapPosition` key of the source; see [Objects that share a hierarchy path](#objects-that-share-a-hierarchy-path). |
-| `Invalid mod object: a mod object needs a placement.` | Add `placement`. |
+| `Add a placement to the mod object's modification.` | Add `placement`. |
 | `Invalid mod object. Use the source's scene, component, and structure in the target. If the source is a part, use scene-object-v1 for the structure. End the target path with [mod object <mod ID> <modification ID>]. Use the ID of the mod that supplies the scene patch file.` | Write `target` as described above. |
 | `Invalid mod object: the source's build must be a non-empty string.` | Remove `build`, or duplicate the object again in the native map editor. |
 | `Another object already has this mod object's path.` | Remove the other object or choose a new modification ID. If you change the ID, update the mark, descendant paths, and any `dependsOn` lists that refer to the old ID. |
 | `Invalid mod object: a mod object that is a scene marker needs a marker ID of its own.` | Add a `markerId` that no other scene marker uses. |
 | `Invalid teleport name: only a duplicated spawn point can have a teleport name.` | Remove `teleportName`, or move it to the modification of a mod object made from a spawn point. |
 | `Invalid teleport name: a teleport name must be a non-empty string.` | Write the name as a non-empty string, or remove `teleportName`. |
-| `A teleport name can't contain a slash (/), because a slash splits the hierarchy path.` | Choose a name without `/`. |
+| `Remove any slashes (/) from the teleport name. Slashes separate parts of an object's path.` | Choose a name without `/`. |
 | `Replacement ID <ID> is already used by the scene marker <path>. ...` | Choose a `markerId` that differs from the source's and that no scene marker, registration, or map object uses. |
 | `Invalid mod object: partMarkerIds must contain a marker ID for each crossing pad of the source. The source has <number> pads, and partMarkerIds has <number> IDs.` | Write one marker ID for each crossing pad of the source, or duplicate the crossing again in the native map editor. |
 | `Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.` | Write `partMarkerIds` as an array of different strings. |
@@ -404,8 +404,8 @@ The patcher refuses to disable an object if it couldn't keep it disabled. This a
 
 **Disable** is unavailable in two cases.
 
-- Progression or a map feature switches the object, but the patcher cannot share its activity in this load. The reason is `The patcher can't share control of this object's activity with the game's progression or map feature during this load. Disabling it wouldn't keep it off, so it can't be disabled.`
-- A progression controller or map feature names the object, but the game's members for that switch are unavailable in the build. The reason is `The required members of the game's progression controller are unavailable. Disabling this object wouldn't keep it off against progression, so it can't be disabled.`, or `The required members of the game's map feature are unavailable. Disabling this object wouldn't keep it off against its map feature, so it can't be disabled.` The Player log also names the missing members.
+- Progression or a map feature switches the object, but the patcher cannot share its activity in this load. The reason is `Scene Patcher can't keep this object disabled because progression or a map feature can still switch it on.`
+- A progression controller or map feature names the object, but the game's members for that switch are unavailable in the build. The reason is `Scene Patcher can't keep this object disabled on this game build. Progression could still switch it on.`, or `Scene Patcher can't keep this object disabled on this game build. The map feature could still switch it on.` The Player log also names the missing members.
 
 The native map editor gives the same reason on **Disable**. These refusals still need live verification.
 
@@ -739,7 +739,7 @@ For crossings without signals, the patcher recognizes the object that contains t
 
 A modification may set a `placement`, fixed or `following`. It moves the whole crossing. The crossbucks move together and keep their placement relative to each other, a crossbuck with its own placement included. The crossing pads stay where they are and keep their track bindings. For a duplicated crossing, the `placement` is where the patcher builds the crossing and where a later move puts it.
 
-A modification with `active` is refused with `You can't enable or disable this crossing as a whole, because disabling it would take its crossing pads off the track. Enable or disable its crossbucks separately.` Individual crossbucks and crossing pads keep their own targets. See [move a crossing as a whole](moving-scene-objects.md#move-a-crossing-as-a-whole) for editing instructions.
+A modification with `active` is refused with `Disabling this crossing would take its pads off the track. Enable or disable its crossbucks separately.` Individual crossbucks and crossing pads keep their own targets. See [move a crossing as a whole](moving-scene-objects.md#move-a-crossing-as-a-whole) for editing instructions.
 
 ### Starter placement marker
 
