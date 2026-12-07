@@ -186,6 +186,10 @@ A loaded map whose scene objects a later load attempt in the same map context ma
 **Effective underlying state**:
 The state that remains for an existing target without a particular modification by its supplying mod, including the applicable native context and other retained modifications in that editing or runtime context.
 
+**Unpatched state**:
+A scene object as the map holds it before any scene patch applies. Unlike its effective underlying state, it keeps no modification of any supplying mod.
+_Avoid_: Unpatched traits, original state
+
 **Informational overlap notice**:
 A notice that applicable scene patch files from different supplying mods attempt to modify the same resolved existing target. It indicates possible incompatibility, not a proven conflict.
 
@@ -215,19 +219,35 @@ A scene object's dependence on its track group, through which enabling or disabl
 A mod value that holds a scene object inactive, which takes precedence over later activity that the game sets from track enablement.
 
 **Circuit**:
-One detection unit of an existing crossing's controller, whose detection spans, such as its approach and island spans, decide when the crossing's equipment activates.
+One detection unit of an existing crossing's controller: an island span and two approach spans, approach A and approach B, along one circuit route, whose detection spans decide when the crossing's equipment activates. Approach A and approach B are interchangeable, and a crossing over two tracks needs a circuit for each track.
+
+**Circuit route**:
+The continuous track along which a circuit's detection spans lie, from the far end of approach A through the island span to the far end of approach B. In scene patch editing a modder picks it to build a circuit, and an existing circuit opens with its current one.
+_Avoid_: Route, routed spans
 
 **Detection span**:
 A crossing's track span in the scene, which a circuit of that crossing uses to detect trains on the tracks in its crossing coverage; approach spans and island spans are detection spans. It is either one of the map's own detection spans or an owned span. The modder reaches it only through its crossing controller's circuits, not as an outliner row or a world selection candidate.
 
+**Island span**:
+The detection span of a circuit at the road, meant to cover the road on its circuit route with a short margin on each side. While any car overlaps it, moving or standing, the crossing keeps its lights on, its bell ringing and its gates down.
+
+**Approach span**:
+A detection span of a circuit that runs from the island span away from the crossing along the circuit route. When the car on it nearest the island span moves toward the crossing and would reach it within the crossing's warning time at its current speed, the crossing turns on its lights and bell, and later lowers its gates.
+
+**Warning time**:
+The time before a train reaches a crossing at which its controller acts: at the lights warning time it turns on the lights and bell, and at the shorter gates warning time it lowers the gates. Each crossing controller stores its own; on the base-game map they are 25 and 20 seconds.
+
+**Line speed**:
+The speed Scene Patcher assumes for a train on an approach span: the lowest track speed limit along it, or 45 mph, the game's default railroad speed limit, where a track sets none. An approach span shorter than the distance covered at line speed in the lights warning time warns later than the crossing intends.
+
 **Crossing coverage**:
-The tracks each circuit of an existing crossing detects, set per circuit by a supplying mod as omitted, explicitly selected tracks or explicitly detached. Proximity never assigns it.
+The tracks each circuit of an existing crossing detects, set per circuit by a supplying mod as omitted, explicitly selected tracks or explicitly detached. In scene patch editing the modder selects the tracks by picking a circuit route, never by proximity.
 
 **Owned span**:
 A detection span that a supplying mod's coherent operation constructs and registers for selected tracks. Removal and cleanup remove owned spans; the map's own detection spans are never removed.
 
 **Detection addition**:
-A circuit that a supplying mod adds at an existing crossing: explicitly selected tracks and areas for its detection spans, with an identity scoped to the supplying mod. It adds detection without changing the crossing's native circuits. It is not an added object.
+A circuit that a supplying mod adds at an existing crossing: an explicitly picked circuit route for its detection spans, with an identity scoped to the supplying mod. It adds detection without changing the crossing's native circuits. It is not an added object.
 _Avoid_: Authored addition
 
 **Modification**:
@@ -319,7 +339,7 @@ The distance of about 373 metres within which the child objects of a complex lie
 _Avoid_: Group radius
 
 **Separate child object**:
-A child object outside its complex's group range, by the map's placement or because a modder placed it there. Scene Patcher treats it as an object of its own: what a modder does with the complex leaves it as it is. The window calls it a separate part.
+A child object outside its complex's group range, by the map's placement or because a modder placed it there. Scene Patcher treats it as an object of its own: what a modder does with the complex leaves it as it is. It keeps its complex's category, and its own kind only when its own category is the same; otherwise it takes the complex's kind. While its complex exists, the window calls it a separate part.
 _Avoid_: Loose part
 
 **Child object**:
@@ -372,11 +392,11 @@ A bridge for a road, a complex whose top scene object holds no construction cont
 _Avoid_: Road bridge construction
 
 **Construction segment**:
-A track segment that the construction controller of a rail bridge construction reads to show or hide the construction's child objects. A rail bridge construction needs its construction segments.
+A track segment that a construction controller reads to show or hide the objects its entries name. A rail bridge construction needs its construction segments.
 _Avoid_: Construction scenery segment
 
 **Construction controller**:
-The game's controller on the top scene object of a rail bridge construction. It sets the activity of the objects its entries name whenever the construction state of its segments changes.
+The game's controller that sets the activity of the objects its entries name whenever the construction state of its construction segments changes. It stands on the top scene object of a rail bridge construction, or on an object of its own, such as Ela Bridge Scenery. Its own position has no effect in the game.
 _Avoid_: Track construction controller
 
 **Scene marker**:
@@ -421,7 +441,7 @@ _Avoid_: Listed track location
 The place on a scene marker, a crossing pad included, where the marker's track binding is held and edited on the Connections tab. Crossing coverage and construction segments are not binding slots.
 
 **Crossing pad**:
-A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows.
+A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows, so it takes no fixed or track-following placement of its own.
 
 **Wreck setting**:
 The setting of a new-game car placement that decides whether its cars start derailed as a wreck.
