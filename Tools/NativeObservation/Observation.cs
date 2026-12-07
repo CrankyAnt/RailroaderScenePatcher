@@ -100,7 +100,7 @@ public sealed class Observation : MonoBehaviour {
     // The one loaded object at a path whose crossbuck target carries this pad marker ID, as the patcher gives it to a
     // crossbuck that shares its path with other crossbucks, such as the three below World/Roads Bryson/Old River Rd.
     static Transform OneCrossbuck(string path, string padMarkerId) {
-        var world = TypeNamed("RailroaderScenePatcher.Families.NativeSceneObjects");
+        var world = TypeNamed("RailroaderScenePatcher.Families.SceneVerdicts");
         var a = Resources.FindObjectsOfTypeAll<Transform>().Where(t => t != null && t.gameObject.scene.IsValid() && t.gameObject.scene.isLoaded && PathOf(t) == path).ToArray();
         var b = a.Where(t => Convert.ToString(Call(world, "TargetPadMarkerId", t.gameObject)) == padMarkerId).ToArray();
         if (b.Length != 1) throw new InvalidOperationException(path + " with pad marker " + padMarkerId + " match count=" + b.Length + " of " + a.Length + " at the path");
@@ -213,7 +213,7 @@ public sealed class Observation : MonoBehaviour {
             var camera = Camera.main; if (camera != null) data["camera"] = new JObject { ["mapPosition"] = V(ConvertPosition("WorldToGame", camera.transform.position)), ["rotation"] = Q(camera.transform.rotation), ["distanceToGroup"] = (camera.transform.position - root.position).magnitude };
             data["cullers"] = new JArray(root.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.GetType().FullName == "Helpers.SimpleCuller" || c.GetType().FullName == "Helpers.Culling.RendererCuller" || c.GetType().FullName == "Helpers.Culling.GameObjectCuller")).Select(GameCuller));
             // The own spheres of moved parts, as the patcher's own-culling controller reports them.
-            var controller = TypeNamed("RailroaderScenePatcher.Families.GroupWorld").GetField("culling", F)?.GetValue(null);
+            var controller = TypeNamed("RailroaderScenePatcher.Families.WorldActivity").GetField("culling", F)?.GetValue(null);
             var own = new JArray(); var owners = new List<Transform>();
             if (controller != null)
                 foreach (var region in (IEnumerable)Call(controller, "Regions", root.gameObject)) {

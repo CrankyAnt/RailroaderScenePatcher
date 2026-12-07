@@ -20,8 +20,8 @@ namespace RailroaderScenePatcher.Session {
             host.Reports.FlushRows();
             ClickedTooltips.Tick();
             if (!host.Initialized || host.World.Engine == null) return;
-            GroupWorld.Tick();
-            GroupWorld.ReportCulling();
+            WorldActivity.Tick();
+            WorldActivity.ReportCulling();
             host.FileVersion.ObserveFocus(Application.isFocused);
             ChangeScene();
             FollowMapEditor();

@@ -397,7 +397,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // An empty map is a plain fact, not a failure, so its line keeps the neutral status style.
         string SelectionProblemMarkup => host.Choice.Problem == CommandBand.NothingToSelect
             ? ScenePatcherUi.Literal(host.Choice.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, host.Choice.Problem);
-        string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
+        string HoldWarning => host.Selected?.Handle is GameObject held ? WorldActivity.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
 
         internal void DrawOrigin(UIPanelBuilder builder, bool withCategory = false) {
@@ -562,7 +562,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal string EnabledText() {
             var own = OwnActivity(host.Selected);
-            var switchedOff = host.Selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
+            var switchedOff = host.Selected.Handle is GameObject shown && WorldActivity.OffThroughProgression(shown);
             return own ? (switchedOff ? CommandBand.SwitchedOffByGame : host.Selected.Active ? "Yes" : "Yes (a parent is inactive)") : "No";
         }
         internal static bool IsReader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
@@ -591,8 +591,8 @@ namespace RailroaderScenePatcher.UI.Window {
             live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
             if (editable && target != null) live.SharedTarget = SharedTarget(selected);
             if (editable && target != null) {
-                live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : host.Kind.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
-                live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
+                live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupRefusals.ForActivity(target) : host.Kind.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
+                live.DisableProblem = GroupRefusals.ForDisabling(target);
             }
             if (target != null) {
                 if (CommandBand.EditsCoverage(selected.Identity))
@@ -1250,7 +1250,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal static bool OwnActivity(SceneObservation observation) {
             var target = observation?.Handle as GameObject;
-            return target != null && (SceneObjectRules.InFamilies(observation.Family) || observation.Family == ExistingEquipmentScene.MastFamily ? observation.Enabled : GroupWorld.ProgressionEnabled(target) ?? target.activeSelf);
+            return target != null && (SceneObjectRules.InFamilies(observation.Family) || observation.Family == ExistingEquipmentScene.MastFamily ? observation.Enabled : WorldActivity.ProgressionEnabled(target) ?? target.activeSelf);
         }
 
         static double[] EnteredRotation(double x, double y, double z) {

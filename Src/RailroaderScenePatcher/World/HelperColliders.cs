@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.World {
         IReadOnlyList<WorldPoint> CornersOf(int index) {
             var collider = colliders[index];
             if (collider == null) return null;
-            return GroupWorld
+            return ObjectPresence
                 .Corners(collider)
                 .Select(WorldSpace.Point)
                 .ToArray();

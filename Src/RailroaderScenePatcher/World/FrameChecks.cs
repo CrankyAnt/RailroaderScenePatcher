@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.World {
         void Report(SpatialCandidate candidate, FrameCheckNotes notes, PassView view, string cameraLine) {
             var go = (GameObject)candidate.Choice.Handle;
             // An object that moves as a whole changes its box all the time.
-            if (NativeSceneObjects.MovesWhileRunning(go.transform)) return;
+            if (SceneVerdicts.MovesWhileRunning(go.transform)) return;
             // The key includes the instance, because sibling objects such as pads on a shared path share path and label.
             var key = LogOnChange.ObjectKey(SceneHierarchy.PathOf(go.transform), candidate.Choice.Label, go.GetInstanceID());
             if (!written.Changed(key, BoxSignature(notes.Frame, notes.Renderers))) return;
@@ -164,7 +164,7 @@ namespace RailroaderScenePatcher.World {
         static string BoxSignature(ObjectMarkingFrame frame, Renderer[] renderers) {
             var text = new StringBuilder();
             var moving = renderers
-                .Where(r => r != null && NativeSceneObjects.MovesWhileRunning(r.transform))
+                .Where(r => r != null && SceneVerdicts.MovesWhileRunning(r.transform))
                 .ToArray();
             if (moving.Length == 0) {
                 if (frame.Box == null) return "no box/" + renderers.Length;

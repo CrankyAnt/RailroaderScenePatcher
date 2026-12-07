@@ -18,6 +18,14 @@ namespace RailroaderScenePatcher.Session {
         internal static Component Get(GameObject go, string type) =>
             go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);
 
+        // True if child or an ancestor below root is one the game doesn't save with the scene.
+        internal static bool Transient(Transform child, Transform root) {
+            for (var t = child; t != null && t != root; t = t.parent) {
+                if ((t.gameObject.hideFlags & HideFlags.DontSave) != 0) return true;
+            }
+            return false;
+        }
+
         // Use TargetPath name for renamed mod objects (e.g. spawn points with teleport names) so hierarchy identity holds.
         internal static string PathOf(Transform t) =>
             t.parent == null ? ModObjectWorld.PathName(t) : PathOf(t.parent) + "/" + ModObjectWorld.PathName(t);
@@ -42,7 +50,7 @@ namespace RailroaderScenePatcher.Session {
             var roundTrip = floatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : NativeInventory.MapPosition(scene, moves);
             if ((roundTrip - map).sqrMagnitude > 0.0001f)
                 throw new InvalidOperationException("Converting the position to scene coordinates and back changed the map coordinates.");
-            NativeSceneObjects.RememberUnpatched(transform);
+            UnpatchedPoses.Remember(transform);
             transform.SetPositionAndRotation(scene, q);
         }
 

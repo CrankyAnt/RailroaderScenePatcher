@@ -36,12 +36,17 @@ namespace RailroaderScenePatcher.Families {
             if (common != null) return common;
             // Own cullers hold fixed-place spheres that cannot move with the icon.
             var culler = FindCuller(components);
-            if (culler != null) return new Refusal(RefusalCode.Structure, "The station map icon has a culler of type " + culler.GetType().FullName + ". The patcher can't move that culler with it.");
-            return null;
+            if (culler == null) return null;
+            var type = culler.GetType().FullName;
+            var detail = $"The station map icon has a culler of type {type}. The patcher can't move that culler with it.";
+            return new Refusal(RefusalCode.Structure, detail);
         }
 
-        protected override MapIconObservation ObserveObject(GameObject go) =>
-            new MapIconObservation(ReadRootState(go), go.activeInHierarchy, go.transform.parent == null ? null : go.transform.parent.gameObject, Registered(go));
+        protected override MapIconObservation ObserveObject(GameObject go) {
+            var parent = go.transform.parent;
+            var parentObject = parent == null ? null : parent.gameObject;
+            return new MapIconObservation(ReadRootState(go), go.activeInHierarchy, parentObject, Registered(go));
+        }
 
         static bool? Registered(GameObject go) {
             var map = MapBuilder.Shared;

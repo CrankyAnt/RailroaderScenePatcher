@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void LoadWorld() {
-            GroupWorld.WorldLoaded();
+            WorldActivity.WorldLoaded();
             CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }

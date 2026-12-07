@@ -45,15 +45,20 @@ namespace RailroaderScenePatcher.Families {
 
         /// <summary>Initializes terrain and ground-mask support and registers remaining world families.</summary>
         internal static IReadOnlyList<SceneTargetHandler> RegisterWorldCapabilities(FamilyRegistrationContext context) {
-            try { context.TerrainWorld = new NativeTerrainWorld(); }
-            catch { context.TerrainWorld = null; }
+            try {
+                context.TerrainWorld = new NativeTerrainWorld();
+            } catch {
+                context.TerrainWorld = null;
+            }
             try {
                 if (context.TerrainWorld == null) throw new InvalidOperationException("the terrain system is unavailable");
-                context.GroundMasks = new GroundMasks(context.GroundMaskWorld = new GroundMaskWorld(context.TerrainWorld));
+                context.GroundMaskWorld = new GroundMaskWorld(context.TerrainWorld);
+                context.GroundMasks = new GroundMasks(context.GroundMaskWorld);
             } catch (Exception e) {
                 context.GroundMasks = null;
                 context.GroundMaskWorld = null;
-                PatcherLog.Debug("The patcher couldn't prepare to change ground masks: " + PatcherLog.Reason(e, useBaseException: true));
+                var reason = PatcherLog.Reason(e, useBaseException: true);
+                PatcherLog.Debug($"The patcher couldn't prepare to change ground masks: {reason}");
             }
             AttachMasks(context.MaskHandlers, context.GroundMasks);
             return Register(Families.Where(family => !family.RegisterEarly), context);

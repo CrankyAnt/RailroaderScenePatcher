@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.World {
                 readFrame = Time.frameCount;
             }
             if (!offThroughCuller.TryGetValue(go, out var off)) {
-                off = GroupWorld.OffThroughCuller(go);
+                off = WorldActivity.OffThroughCuller(go);
                 offThroughCuller[go] = off;
             }
             return new MarkingLink(false, off);

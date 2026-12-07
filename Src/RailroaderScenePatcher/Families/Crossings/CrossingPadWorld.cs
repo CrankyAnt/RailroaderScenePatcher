@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System;
 using Core;
 using Helpers;
@@ -24,146 +21,116 @@ namespace RailroaderScenePatcher.Families.Crossings {
     // Queuing the culling token updates native visibility after rebuilding the mesh and moving its sphere.
     internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         // Last generated geometry inputs per builder, valid while its mesh matches.
-        sealed class Record { internal string Signature, Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; internal double Length; }
-        // Cache renderer content signature by array reference (Generate always allocates a new array).
-        sealed class Seen { internal Renderer[] Renderers; internal string Signature; }
-        readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
+        sealed class Record {
+            internal string Signature;
+            internal string Curves;
+            internal string CurveToken;
+            internal TrackLocation Source;
+            internal double[] Origin;
+            internal double Length;
+        }
+
+        // The message of the ArgumentException native generation throws when the track is too short for the pad.
+        internal const string ShortTrack = "is greater than length";
+
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
+        readonly PadMeshSignatures signatures;
+
+        internal CrossingPadWorld() : this(checkPrerequisites: true) { }
+
+        CrossingPadWorld(bool checkPrerequisites) : base(checkPrerequisites) {
+            signatures = new PadMeshSignatures(Position);
+            if (!checkPrerequisites) return;
+            CrossingAccess.RequirePadBuilderMembers();
+            CullingAccess.RequireManagerQueue();
+        }
 
         public override FamilyId FamilyId => FamilyId.CrossingPad;
         public override bool RegisterEarly => false;
         public override bool MovesGroundMasks => true;
         public override bool IsCrossingPad => true;
-        internal CrossingPadWorld() : this(checkPrerequisites: true) { }
-        CrossingPadWorld(bool checkPrerequisites) : base(checkPrerequisites) {
-            if (!checkPrerequisites) return;
-            CrossingAccess.RequirePadBuilderMembers();
-            CullingAccess.RequireManagerQueue();
-        }
+
         internal new static CrossingPadWorld Descriptor() => new CrossingPadWorld(checkPrerequisites: false);
+
+        internal static Refusal PadRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
+            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
+            var markers = go.GetComponents<TrackMarker>();
+            if (markers.Length != 1) {
+                return CountRefusal(markers.Length, "The object has no track marker", "The object has several track markers");
+            }
+            var missingScript = go.GetComponents<Component>().Any(c => c == null);
+            if (missingScript) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
+            var builders = go.GetComponents<TrackCurveMeshBuilder>();
+            if (builders.Length != 1) {
+                const string several = "The object has several crossing-pad builders";
+                return CountRefusal(builders.Length, "The object has no crossing-pad builder", several);
+            }
+            if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");
+            var marker = markers[0];
+            var type = marker.type.ToString();
+            if (type != "Crossing" && type != "Generic") {
+                var detail = $"The patcher can edit pad markers of type Crossing or Generic. This marker is {type}";
+                return new Refusal(RefusalCode.Structure, detail);
+            }
+            var unbuildable = CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null;
+            if (unbuildable) {
+                const string detail = "The game can't build the crossing pad without its mesh container and mesh profile";
+                return new Refusal(RefusalCode.Structure, detail);
+            }
+            // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders and
+            // track-group activity.
+            const string groupActivity = "The track group switches this crossing pad on and off. The patcher can't edit this pad";
+            return MarkerRefusals.Consumers(go, marker, references, setups, (owner, field) => ColocatedMarkerReference(go, owner, field),
+                placementOnly, groupActivityRefusal: groupActivity);
+        }
+
+        internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
+            return PadRefusal(go, references, setups, placementOnly)?.Detail;
+        }
+
+        internal static void QueueCulling(TrackCurveMeshBuilder builder) => CullingAccess.QueueUpdate(CrossingAccess.CullingToken(builder));
+
+        internal IPadBindingPreview Preview(object target) => new PadDragPreview(Builder(target));
+
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             var pads = new CrossingPadWorld { KnownReferrers = context.KnownReferrers };
             ((ModObjectWorld)context.Capabilities.ModObjectWorld).PadWorld = pads;
             return new CrossingPadScene(pads, Capability.Unchecked, context.GroundMasks);
         }
+
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
             var go = target.gameObject;
             details.Dependencies.Add(HierarchyDependencies.GeneratedPad);
             details.OriginalPadMarkerId = TargetKeyCache.Known(go)?.MarkerId;
-            ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", CommandBand.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
+            ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", CommandBand.PadOperations,
+                (g, refs, setups) => PadRefusal(g, refs, setups));
         }
-        public override void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) {
+
+        public override void ObserveAfterSharedPath(
+            GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) {
             if (structure != Structure) return;
             read(() => {
                 var builder = target.GetComponent<TrackCurveMeshBuilder>();
-                if (builder != null && CrossingAccess.Width(builder) is float length && length > 0 && !Single.IsInfinity(length)) details.PadLength = length;
+                if (builder == null) return;
+                var length = CrossingAccess.Width(builder);
+                if (length > 0 && !Single.IsInfinity(length)) details.PadLength = length;
             });
         }
 
-        protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
-        public override string PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
+        public override string PatternProblem(object target) {
+            var references = CurrentReferrers();
+            return PadProblem(target as GameObject, references, StarterSetupReader.LoadedHolders());
+        }
+
         public override string PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
-        internal static Refusal PadRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
-            if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
-            var markers = go.GetComponents<TrackMarker>();
-            if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The object has no track marker" : "The object has several track markers");
-            if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
-            var builders = go.GetComponents<TrackCurveMeshBuilder>();
-            if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
-            if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");
-            var m = markers[0];
-            var type = m.type.ToString();
-            if (type != "Crossing" && type != "Generic") return new Refusal(RefusalCode.Structure, "The patcher can edit pad markers of type Crossing or Generic. This marker is " + type);
-            if (CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null)
-                return new Refusal(RefusalCode.Structure, "The game can't build the crossing pad without its mesh container and mesh profile");
-            // Allow colocated TrackRelativePosition and TrackCurveMeshBuilder _marker refs; reject external caching holders and track-group activity.
-            return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
-                ((c is TrackRelativePosition && field == "_marker") || (c is TrackCurveMeshBuilder && field == "_marker")), placementOnly,
-                groupActivityRefusal: "The track group switches this crossing pad on and off. The patcher can't edit this pad");
-        }
-        internal static string PadProblem(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) =>
-            PadRefusal(go, references, setups, placementOnly)?.Detail;
-        TrackCurveMeshBuilder Builder(object target) => ((GameObject)target).GetComponent<TrackCurveMeshBuilder>() ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
-        internal IPadBindingPreview Preview(object target) => new DragPreview(this, Builder(target));
-
-        // Runs native Generate on a temporary container so native culling previews while preserving original mesh/graph state for Cancel.
-        sealed class DragPreview : IPadBindingPreview {
-            readonly CrossingPadWorld world;
-            readonly TrackCurveMeshBuilder builder;
-            readonly Transform container;
-            readonly GameObject temporary;
-            readonly Renderer[] originalRenderers;
-            readonly (Renderer Renderer, bool ForceOff)[] visibility;
-            readonly Vector3 center;
-            readonly float radius;
-            Mesh previewMesh;
-
-            internal DragPreview(CrossingPadWorld world, TrackCurveMeshBuilder builder) {
-                this.world = world;
-                this.builder = builder;
-                CrossingAccess.RequirePadPreviewMembers();
-                container = CrossingAccess.MeshContainer(builder);
-                if (container == null) throw new InvalidOperationException("The pad builder has no mesh container.");
-                originalRenderers = CrossingAccess.Renderers(builder);
-                visibility = container.GetComponentsInChildren<Renderer>(true).Select(r => (r, r.forceRenderingOff)).ToArray();
-                center = CrossingAccess.BoundsCenterLocal(builder);
-                radius = CrossingAccess.BoundsRadius(builder);
-                temporary = new GameObject("CrankyAnt Scene Patcher pad preview") { hideFlags = HideFlags.HideAndDontSave };
-                temporary.transform.SetParent(container, false);
-            }
-
-            public void Rebuild(TrackLocation location) {
-                var graph = Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-                var segment = graph.GetSegment(location.Segment);
-                if (segment == null) throw new InvalidOperationException("The pad's track segment is unavailable");
-                var trackPoint = new Location(segment, (float)location.Distance, TrackSegment.End.A).Clamped();
-                var length = CrossingAccess.Width(builder);
-                var previousMesh = previewMesh;
-                previewMesh = null;
-                try {
-                    var curves = CrossingAccess.GetCurvesFromLocation(trackPoint, length / 2);
-                    CrossingAccess.SetMeshContainer(builder, temporary.transform);
-                    CrossingAccess.GenerateCurves(builder, curves);
-                    var renderer = CrossingAccess.Renderers(builder)?.SingleOrDefault();
-                    previewMesh = renderer?.GetComponent<MeshFilter>()?.sharedMesh;
-                    if (previewMesh == null) throw new InvalidOperationException("The game didn't generate the pad's geometry.");
-                    foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = true;
-                    world.QueueCulling(builder);
-                } catch (ArgumentException inner) when (inner.Message.Contains("is greater than length")) {
-                    throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
-                } finally {
-                    if (previousMesh != null) UnityEngine.Object.Destroy(previousMesh);
-                }
-            }
-
-            public void Dispose() {
-                try {
-                    if (builder != null) {
-                        CrossingAccess.SetMeshContainer(builder, container);
-                        CrossingAccess.SetRenderers(builder, originalRenderers);
-                        CrossingAccess.SetBoundsCenterLocal(builder, center);
-                        CrossingAccess.SetBoundsRadius(builder, radius);
-                        var culling = CrossingAccess.CullingToken(builder);
-                        if (culling != null && !culling.IsRemoved)
-                            culling.UpdatePosition(builder.transform.position + center, radius);
-                        world.QueueCulling(builder);
-                    }
-                } finally {
-                    if (temporary != null) {
-                        temporary.SetActive(false);
-                        UnityEngine.Object.Destroy(temporary);
-                    }
-                    foreach (var item in visibility) if (item.Renderer != null) item.Renderer.forceRenderingOff = item.ForceOff;
-                    if (previewMesh != null) UnityEngine.Object.Destroy(previewMesh);
-                }
-            }
-        }
 
         // TrackCurveMeshBuilder walks width / 2 to each side of the marker location.
         public double PadLength(object target) => CrossingAccess.Width(Builder(target));
+
         public void SetPadLength(object target, double length) => CrossingAccess.SetWidth(Builder(target), (float)length);
+
         public void CheckPadLength(TrackLocation at, double length) {
-            var graph = Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var graph = Graph();
             var segment = graph.GetSegment(at.Segment);
             var end = at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
             var location = new Location(segment, (float)at.Distance, end).Clamped();
@@ -178,76 +145,28 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 throw new InvalidPatchDefinitionException("The pad would extend past the end of the track. Enter a shorter length.");
             }
         }
+
         public PadGeometry Geometry(object target) {
             var builder = Builder(target);
-            var signature = Signature(builder);
+            var signature = signatures.Of(builder);
             Record record = null;
             if (signature != null && records.TryGetValue(builder, out var known) && known.Signature == signature) record = known;
-            return new PadGeometry(signature, record?.Source, record?.Origin, CullingAligned(builder), record?.Curves, record?.CurveToken, record?.Length);
+            var aligned = CullingAligned(builder);
+            return new PadGeometry(
+                signature, record?.Source, record?.Origin, aligned, record?.Curves, record?.CurveToken, record?.Length);
         }
-        // Content hash of generated renderers (vertex count, local vertices, bounds, position); null if ungenerated.
-        string Signature(TrackCurveMeshBuilder builder) {
-            var generated = CrossingAccess.Renderers(builder);
-            if (generated == null || generated.Length == 0) return null;
-            if (signatures.TryGetValue(builder, out var seen) && ReferenceEquals(seen.Renderers, generated) && generated.All(r => r != null)) return seen.Signature;
-            var signature = Compute(generated);
-            signatures.Remove(builder);
-            signatures.Add(builder, new Seen { Renderers = generated, Signature = signature });
-            return signature;
-        }
-        string Compute(Renderer[] generated) {
-            var text = new StringBuilder();
-            foreach (var renderer in generated) {
-                if (renderer == null) throw new InvalidOperationException("A generated pad renderer was destroyed outside generation");
-                var mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
-                if (mesh == null) throw new InvalidOperationException("A generated pad renderer has no mesh");
-                if (!mesh.isReadable) throw new InvalidOperationException("The generated pad mesh is not readable; its geometry cannot be verified");
-                ulong hash = 14695981039346656037UL;
-                foreach (var v in mesh.vertices)
-                    foreach (var f in new[] { v.x, v.y, v.z })
-                        foreach (var b in BitConverter.GetBytes(f)) { hash ^= b; hash *= 1099511628211UL; }
-                var at = Position(renderer.gameObject);
-                var bounds = mesh.bounds;
-                text.Append(mesh.vertexCount.ToString(CultureInfo.InvariantCulture)).Append(':').Append(hash.ToString("X16", CultureInfo.InvariantCulture))
-                    .Append(':').Append(Round(bounds.center)).Append(':').Append(Round(bounds.extents)).Append('@').Append(Round(new Vector3((float)at[0], (float)at[1], (float)at[2]))).Append(';');
-            }
-            return text.ToString();
-        }
-        static string Round(Vector3 v) => String.Join(",", new[] { v.x, v.y, v.z }.Select(x => Math.Round(x, 2).ToString("0.00", CultureInfo.InvariantCulture)));
-        static string Millimetres(Vector3 v) => String.Join(",", new[] { v.x, v.y, v.z }.Select(x => Math.Round(x, 3).ToString("0.000", CultureInfo.InvariantCulture)));
-        static void AppendCurve(StringBuilder text, BezierCurve curve) {
-            text.Append(Millimetres(curve.P0)).Append(' ')
-                .Append(Millimetres(curve.P1)).Append(' ')
-                .Append(Millimetres(curve.P2)).Append(' ')
-                .Append(Millimetres(curve.P3)).Append(' ')
-                .Append(Millimetres(curve._up0)).Append(' ')
-                .Append(Millimetres(curve._up3)).Append(' ');
-        }
-        // Disabled pads hold no culling registration to align.
-        bool CullingAligned(TrackCurveMeshBuilder builder) {
-            var current = CrossingAccess.CullingToken(builder);
-            if (current == null || current.IsRemoved) return true;
-            var index = current.Index;
-            var all = CullingAccess.Spheres(current.Manager);
-            if (all == null || index < 0 || index >= all.Length) return false;
-            var expected = builder.transform.position + CrossingAccess.BoundsCenterLocal(builder);
-            return (all[index].position - expected).magnitude <= 0.01f && Math.Abs(all[index].radius - CrossingAccess.BoundsRadius(builder)) <= 0.01f;
-        }
+
         // GetCurves logs an error on unresolved locations; only call when resolvable.
         public string SourceCurves(object target) {
             var location = ResolvedLocation(target);
             if (!location.HasValue || location.Value.segment == null) return null;
-            var text = new StringBuilder();
             var builder = Builder(target);
-            foreach (var curve in CrossingAccess.GetCurves(builder)) {
-                AppendCurve(text, curve);
-                text.Append(';');
-            }
-            var result = text.ToString();
+            var result = PadCurveText.Curves(CrossingAccess.GetCurves(builder));
             // Refresh CurveToken when curves remain unchanged under a token bump so rebuilds are skipped.
             if (records.TryGetValue(builder, out var record) && record.Curves == result) record.CurveToken = CurveToken(target);
             return result;
         }
+
         // Hashes cached segment curves and node connections within half-pad + 1 m without building curves.
         public string CurveToken(object target) {
             var location = ResolvedLocation(target);
@@ -259,45 +178,70 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var length = start.GetLength();
             var distance = location.Value.distance;
             var fromA = location.Value.end == TrackSegment.End.A ? distance : length - distance;
-            var graph = Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-            var text = new StringBuilder();
-            var visited = new HashSet<TrackSegment>();
-            Segment(start, text, visited);
-            Reach(graph, start.a, reach - fromA, start, text, visited);
-            Reach(graph, start.b, reach - (length - fromA), start, text, visited);
-            return text.ToString();
+            var graph = Graph();
+            return PadCurveText.Neighbourhood(graph, start, reach - fromA, reach - (length - fromA));
         }
-        static void Segment(TrackSegment segment, StringBuilder text, HashSet<TrackSegment> visited) {
-            visited.Add(segment);
-            text.Append(segment.id).Append('=');
-            AppendCurve(text, segment.Curve);
-            text.Append(';');
-        }
-        static void Reach(Graph graph, TrackNode node, float remaining, TrackSegment from, StringBuilder text, HashSet<TrackSegment> visited) {
-            if (node == null || remaining <= 0) return;
-            var segments = graph.SegmentsConnectedTo(node).ToList();
-            text.Append('[').Append(node.id).Append(':').Append(String.Join(",", segments.Select(s => s == null ? "missing" : s.id))).Append(']');
-            foreach (var next in segments) {
-                if (next == null || ReferenceEquals(next, from) || visited.Contains(next)) continue;
-                Segment(next, text, visited);
-                Reach(graph, next.GetOtherNode(node), remaining - next.GetLength(), next, text, visited);
-            }
-        }
+
         public void Generate(object target) {
             var builder = Builder(target);
-            try { builder.Generate(); }
-            catch (ArgumentException inner) when (inner.Message.Contains("is greater than length")) {
-                // Translate native short-segment ArgumentException into an actionable window error.
-                var location = Location(target);
-                if (location == null) throw new InvalidOperationException("The game can't build the pad at this track location. Move it along the track", inner);
-                var length = PadLength(target);
-                throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
+            try {
+                builder.Generate();
+            } catch (ArgumentException inner) when (inner.Message.Contains(ShortTrack)) {
+                throw CannotBuild(target, inner);
             }
-            var signature = Signature(builder);
+            var signature = signatures.Of(builder);
             records.Remove(builder);
-            if (signature != null) records.Add(builder, new Record { Signature = signature, Source = Location(target), Origin = Position(target), Curves = SourceCurves(target), CurveToken = CurveToken(target), Length = PadLength(target) });
+            if (signature != null) records.Add(builder, NewRecord(target, signature));
             QueueCulling(builder);
         }
-        void QueueCulling(TrackCurveMeshBuilder builder) => CullingAccess.QueueUpdate(CrossingAccess.CullingToken(builder));
+
+        protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
+
+        static Refusal CountRefusal(int count, string none, string several) {
+            return new Refusal(RefusalCode.Structure, count == 0 ? none : several);
+        }
+
+        static bool ColocatedMarkerReference(GameObject go, object owner, string field) {
+            if (!(owner is Component c) || c.gameObject != go || field != "_marker") return false;
+            return c is TrackRelativePosition || c is TrackCurveMeshBuilder;
+        }
+
+        // Disabled pads hold no culling registration to align.
+        static bool CullingAligned(TrackCurveMeshBuilder builder) {
+            var current = CrossingAccess.CullingToken(builder);
+            if (current == null || current.IsRemoved) return true;
+            var index = current.Index;
+            var all = CullingAccess.Spheres(current.Manager);
+            if (all == null || index < 0 || index >= all.Length) return false;
+            var expected = builder.transform.position + CrossingAccess.BoundsCenterLocal(builder);
+            var placed = (all[index].position - expected).magnitude <= 0.01f;
+            return placed && Math.Abs(all[index].radius - CrossingAccess.BoundsRadius(builder)) <= 0.01f;
+        }
+
+        static TrackCurveMeshBuilder Builder(object target) {
+            var builder = ((GameObject)target).GetComponent<TrackCurveMeshBuilder>();
+            return builder ?? throw new InvalidOperationException("The object no longer has a crossing-pad builder");
+        }
+
+        // Translate native short-segment ArgumentException into an actionable window error.
+        Exception CannotBuild(object target, ArgumentException inner) {
+            var location = Location(target);
+            if (location == null) {
+                return new InvalidOperationException("The game can't build the pad at this track location. Move it along the track", inner);
+            }
+            var length = PadLength(target);
+            return new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
+        }
+
+        Record NewRecord(object target, string signature) {
+            return new Record {
+                Signature = signature,
+                Source = Location(target),
+                Origin = Position(target),
+                Curves = SourceCurves(target),
+                CurveToken = CurveToken(target),
+                Length = PadLength(target),
+            };
+        }
     }
 }

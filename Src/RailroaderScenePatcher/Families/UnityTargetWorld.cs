@@ -49,7 +49,11 @@ namespace RailroaderScenePatcher.Families {
 
         public IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (ExpectedComponent != null && identity.Component != ExpectedComponent) return Array.Empty<object>();
-            return SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && MatchesTarget(g)).Cast<object>().ToArray();
+            return SceneHierarchy
+                .LoadedAt(identity.Scene, identity.Path)
+                .Where(g => Loaded(g) && MatchesTarget(g))
+                .Cast<object>()
+                .ToArray();
         }
 
         public void Preflight(object target) {
@@ -70,12 +74,12 @@ namespace RailroaderScenePatcher.Families {
 
         public virtual void SetActive(object target, bool active) {
             var go = RequireObject(target);
-            if (!UsesGroupActivity || !GroupWorld.SetActivity(go, active, false)) go.SetActive(active);
+            if (!UsesGroupActivity || !WorldActivity.SetActivity(go, active, false)) go.SetActive(active);
             if (SyncPhysics) Physics.SyncTransforms();
         }
 
         public virtual string DisableRefusal(object target) =>
-            UsesGroupActivity ? GroupWorld.DisableProblem(target as GameObject) : null;
+            UsesGroupActivity ? GroupRefusals.DisablingDetail(target as GameObject) : null;
 
         protected GameObject RequireObject(object target) =>
             target as GameObject ?? throw new InvalidOperationException(MissingTargetMessage);
@@ -84,10 +88,9 @@ namespace RailroaderScenePatcher.Families {
             var t = go.transform;
             var position = FloatingOriginOnly ? SceneCoordinates.CheckedMap(t.position) : NativeInventory.MapPosition(t);
             var rotation = t.rotation;
-            var active = UsesGroupActivity ? GroupWorld.ReadActivity(go, false) : go.activeSelf;
-            return new ObjectState(
-                new Placement(new double[] { position.x, position.y, position.z }, new double[] { rotation.x, rotation.y, rotation.z, rotation.w }),
-                active);
+            var active = UsesGroupActivity ? WorldActivity.ReadActivity(go, false) : go.activeSelf;
+            var placement = new Placement(SceneHierarchy.Coordinates(position), SceneHierarchy.Coordinates(rotation));
+            return new ObjectState(placement, active);
         }
 
         protected static bool Loaded(GameObject go) => SceneHierarchy.Loaded(go);
@@ -95,7 +98,7 @@ namespace RailroaderScenePatcher.Families {
         protected static Component FindCuller(Component[] components) =>
             components.FirstOrDefault(c => {
                 var name = c?.GetType().FullName ?? "";
-                return name.StartsWith("Helpers.Culling.", StringComparison.Ordinal) || name == GroupWorld.SimpleCullerType;
+                return name.StartsWith("Helpers.Culling.", StringComparison.Ordinal) || name == CullerTypes.SimpleCuller;
             });
 
         protected static Refusal CheckStaticComponents(Component[] components, string missingScriptDetail, string rigidbodyDetail) {

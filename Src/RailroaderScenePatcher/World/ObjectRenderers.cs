@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.World {
             var moves = false;
             for (var i = 0; i < renderers.Length; i++) {
                 outlines[i] = Outlines(renderers[i]);
-                moves = moves || (renderers[i] != null && NativeSceneObjects.MovesWhileRunning(renderers[i].transform));
+                moves = moves || (renderers[i] != null && SceneVerdicts.MovesWhileRunning(renderers[i].transform));
             }
             return new RendererListing { Renderers = renderers, Outlines = outlines, Moves = moves, Until = ObjectCaches.RefreshFrame(go) };
         }

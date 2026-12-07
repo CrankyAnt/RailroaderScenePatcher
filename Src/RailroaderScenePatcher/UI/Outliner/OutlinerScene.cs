@@ -35,11 +35,11 @@ namespace RailroaderScenePatcher.UI.Outliner {
             }
         }
 
-        public IHierarchyNode Facts(SceneObservation entry) => NativeSceneObjects.ClassificationFacts(entry?.Handle as GameObject);
+        public IHierarchyNode Facts(SceneObservation entry) => SceneVerdicts.ClassificationFacts(entry?.Handle as GameObject);
 
         public double[] Bounds(SceneObservation entry) => Bounds(entry?.Handle as GameObject);
         public double[] Displacement(SceneObservation entry) => Displacement((entry?.Handle as GameObject)?.transform);
-        public ISceneEvidence Evidence => NativeSceneObjects.Evidence;
+        public ISceneEvidence Evidence => SceneVerdicts.Evidence;
         // How far an object stands from where the map placed it: from the key read before this mod changed it
         // (TargetKeyCache), its own or else that of the nearest object above it that was moved, since a moved group
         // moves what it holds. Null when no such key shows a move.

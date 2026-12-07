@@ -14,7 +14,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Railroader {
     // Reads the game data the name-free classification rules need, in map coordinates. One instance belongs to one
     // load attempt (map manager and track graph). Boxes use each transform's pose from before its first Scene Patcher
-    // write (NativeSceneObjects.UnpatchedMatrix), so the rules see where the map put the object.
+    // write (UnpatchedPoses.Matrix), so the rules see where the map put the object.
     sealed class ClassificationEvidence : ISceneEvidence {
         const float TrackStep = 2f;
         readonly Func<IHierarchyNode, Transform> transformOf;
@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Railroader {
             SceneBox box = null;
             // Mesh bounds, not Renderer.bounds: culled or disabled renderers report empty bounds. A statically batched
             // renderer's mesh spans the whole batch, so it gives no box.
-            var toMap = NativeSceneObjects.UnpatchedMatrix(at);
+            var toMap = UnpatchedPoses.Matrix(at);
             var filter = at.GetComponent<MeshFilter>();
             var renderer = at.GetComponent<Renderer>();
             if (filter != null && filter.sharedMesh != null && !(renderer != null && renderer.isPartOfStaticBatch) && !filter.sharedMesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal))

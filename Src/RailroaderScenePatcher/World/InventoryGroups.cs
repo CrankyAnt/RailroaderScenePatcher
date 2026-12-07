@@ -119,21 +119,21 @@ namespace RailroaderScenePatcher.World {
             SpatialCandidate CandidateFor(SceneObservation row) =>
                 offered.TryGetValue(row, out var existing) ? existing : SpatialSelectionScene.Observe(row);
             var found = new List<InventoryGroup>();
-            foreach (var complex in NativeSceneObjects.ComplexesOf(observations)) {
-                var group = NativeSceneObjects.ReadGroup(complex.Anchor, () => ReadGroup(complex, CandidateFor));
+            foreach (var complex in SceneComplexes.Of(observations)) {
+                var group = GroupReads.Read(complex.Anchor, () => ReadGroup(complex, CandidateFor));
                 if (group != null) found.Add(group);
             }
             return found.ToArray();
         }
 
-        static InventoryGroup ReadGroup(NativeSceneObjects.SceneComplex complex, Func<SceneObservation, SpatialCandidate> candidateFor) {
+        static InventoryGroup ReadGroup(SceneComplex complex, Func<SceneObservation, SpatialCandidate> candidateFor) {
             var placed = new List<(SpatialCandidate Object, bool Listed, bool Stands, bool ChoiceRoot)>(complex.Members.Count + 1);
             foreach (var member in complex.Members) {
                 var candidate = candidateFor(member.Row);
                 if (candidate.Points.Length != 0) placed.Add((candidate, true, member.Stands, member.ChoiceRoot));
             }
             if (placed.Count == 0) {
-                NativeSceneObjects.SkipGroup(complex.Anchor, "none of its objects has a usable position");
+                GroupReads.Skip(complex.Anchor, "none of its objects has a usable position");
                 return null;
             }
             var choiceRoot = placed.FindIndex(member => member.ChoiceRoot);

@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher.World {
                     throw new InvalidOperationException("The mod object didn't join the recorded crossing controller.");
                 problem = CrossingDeviceWorld.MastProblem(made);
                 if (problem != null) throw new InvalidOperationException(problem);
-                made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
+                made.SetActive(GroupCullers.RegisterCrossingMast(controller, made));
                 Physics.SyncTransforms();
                 standing.RemoveWhere(go => go == null);
                 standing.Add(made);
@@ -148,7 +148,7 @@ namespace RailroaderScenePatcher.World {
                 NativeSceneObjects.Invalidate();
                 return made;
             } catch {
-                GroupWorld.UnregisterCrossingMast(controller, made);
+                GroupCullers.UnregisterCrossingMast(controller, made);
                 Remove(made);
                 throw;
             }
@@ -501,7 +501,7 @@ namespace RailroaderScenePatcher.World {
             if (made == null) return;
             if (mastControllers.TryGetValue(made, out var controller)) {
                 CrossingMastBells.Unregister(made, controller);
-                GroupWorld.UnregisterCrossingMast(controller, made);
+                GroupCullers.UnregisterCrossingMast(controller, made);
                 mastControllers.Remove(made);
             }
             // Disable and reparent to Holder before Destroy so registrations release immediately and the target path is freed this frame.

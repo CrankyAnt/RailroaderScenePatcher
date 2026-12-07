@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher.Session {
     internal sealed class NativeInventory : IInspectionScene {
         // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
         public IEnumerable<string> CheckedObjects() {
-            try { return NativeSceneObjects.Checks(); }
+            try { return ClassificationReport.Checks(); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<string>(); }
         }
         // Set when a full discovery finishes with referrer, segment, and setup-holder knowledge.
@@ -48,13 +48,13 @@ namespace RailroaderScenePatcher.Session {
             var target = handle as GameObject;
             if (target == null || observer == null) return null;
             // Crossing edits may have added or removed detection spans this frame.
-            CrossingDeviceWorld.InvalidateHolders();
+            CrossingSpanHolders.Invalidate();
             // Part placement changes group/sibling membership and activity.
-            var root = NativeSceneObjects.MembershipRoot(target) ?? target;
+            var root = GroupMembership.RootOf(target) ?? target;
             var roots = new List<GameObject> { root };
             var found = new List<SceneObservation>();
             foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(root)) found.Add(observer(transform, family));
-            if (Get(target, Crossing) != null && CrossingCoverageWorld.OwnedRoot(target.scene) is GameObject coverage) roots.Add(coverage);
+            if (Get(target, Crossing) != null && CoverageSpanRoots.OwnedRoot(target.scene) is GameObject coverage) roots.Add(coverage);
             foreach (var hierarchy in roots)
                 foreach (var component in hierarchy.GetComponentsInChildren<MonoBehaviour>(true)) {
                     if (!Loaded(component)) continue;
@@ -114,8 +114,8 @@ namespace RailroaderScenePatcher.Session {
             if (whole) NativeSceneObjects.Invalidate();
             // Whole discovery clears cached detection routes; track node changes clear them independently.
             if (whole) CrossingDetectionTrack.Invalidate();
-            CrossingDeviceWorld.InvalidateHolders();
-            SceneObjectFamily.InvalidateStorage();
+            CrossingSpanHolders.Invalidate();
+            BulkSceneryStorage.Invalidate();
             SpawnPointFamily.InvalidateSetups();
             var incoming = new Dictionary<UnityEngine.Object, List<HierarchyReference>>(); var scanErrors = 0;
             // Non-serialized fields hold transient runtime manager state (culling/audio lists).
@@ -129,7 +129,7 @@ namespace RailroaderScenePatcher.Session {
             var crossingControllers = new Dictionary<Transform, GradeCrossingController>();
             Component lastOwner = null;
             TargetIdentity lastOwnerIdentity = null;
-            var walk = TrackMarkerWorld.ReferrerWalk((owner, field, value, error) => {
+            var walk = MarkerReferrers.Walk((owner, field, value, error) => {
                 if (error != null) { scanErrors++; return; }
                 // Ignore references held by this patcher's own assemblies.
                 if (owner.GetType().Assembly == typeof(NativeInventory).Assembly) return;
@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.Session {
                 try {
                     foreach (var reference in References(value)) {
                         // Unwrap switch stand-ins back to the real target object so dependencies remain unchanged.
-                        var target = (UnityEngine.Object)GroupWorld.HeldThrough(reference) ?? reference;
+                        var target = (UnityEngine.Object)WorldActivity.HeldThrough(reference) ?? reference;
                         var held = field.Serialized ? incoming : working;
                         if (!held.TryGetValue(target, out var refs)) held.Add(target, refs = new List<HierarchyReference>());
                         var ownerComponent = (Component)owner;
@@ -164,8 +164,8 @@ namespace RailroaderScenePatcher.Session {
             string graphError = null;
             var groupRefusals = new Dictionary<GameObject, Refusal>();
             Func<GameObject, Refusal> cachedGroupRefusal = root => {
-                if (root == null) return GroupWorld.ProblemRefusal(null);
-                if (!groupRefusals.TryGetValue(root, out var refusal)) groupRefusals[root] = refusal = GroupWorld.ProblemRefusal(root);
+                if (root == null) return GroupRefusals.ForGroup(null);
+                if (!groupRefusals.TryGetValue(root, out var refusal)) groupRefusals[root] = refusal = GroupRefusals.ForGroup(root);
                 return refusal;
             };
             // Include ListedTransforms because top scene objects and parts may carry no MonoBehaviour.
@@ -183,17 +183,17 @@ namespace RailroaderScenePatcher.Session {
                 () => {
                     if (walk != null) markerReferrers = walk.Finish();
                     // Re-include objects moved out of GameObjectCuller lists by own culling.
-                    foreach (var item in GroupWorld.HandedOver()) { culled[item.Item1] = Label(item.Item2); if (!item.Item3) hidden.Add(item.Item1); }
+                    foreach (var item in WorldActivity.HandedOver()) { culled[item.Item1] = Label(item.Item2); if (!item.Item3) hidden.Add(item.Item1); }
                     // Refresh starter setups before classifying markers below.
                     NativeSceneObjects.ReadStarters();
                     LastReferrers = referrerError == null ? markerReferrers : null;
-                    setups = TrackMarkerWorld.SetupHolders();
+                    setups = StarterSetupReader.LoadedHolders();
                     Dictionary<string, List<Component>> ids = null; string idsError = null; var idsAt = -1;
                     markerIds = () => {
                         // Cached marker ID index invalidates whenever TrackMarkerWorld.IdWrites increments.
                         if (ids != null && idsAt == TrackMarkerWorld.IdWrites) return ids;
                         if (idsError == null) {
-                            try { idsAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
+                            try { idsAt = TrackMarkerWorld.IdWrites; return ids = MarkerIdRegistry.MarkerIds(); }
                             catch (Exception e) { idsError = "The patcher couldn't read the scene's marker IDs: " + PatcherLog.Reason(e, useBaseException: true); PatcherLog.Warning(idsError + ". " + PatcherLog.ReportToAuthor); }
                         }
                         throw new InvalidOperationException(idsError);
@@ -217,8 +217,8 @@ namespace RailroaderScenePatcher.Session {
             if (!whole) {
                 // The first stepped scan after an invalidation reads the classification evidence and classifies the scene in steps
                 // of their own, so the frame that finds the components doesn't also read the track and classify every object.
-                foreach (var step in NativeSceneObjects.PrepareEvidence()) yield return null;
-                if (!NativeSceneObjects.VerdictsRead) { NativeSceneObjects.Verdicts(); yield return null; }
+                foreach (var step in SceneVerdicts.PrepareEvidence()) yield return null;
+                if (!SceneVerdicts.VerdictsRead) { SceneVerdicts.Verdicts(); yield return null; }
             }
             foreach (var step in steps) yield return step;
         }
@@ -250,7 +250,7 @@ namespace RailroaderScenePatcher.Session {
             string[] constructionIds = null;
             ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var modFamily);
             // Culler-hidden objects still count as enabled unless serialized or patched off.
-            var enabled = SerializedActivity.Enabled(GroupWorld.OwnActivity(go), culled.ContainsKey(go), !hidden.Contains(go));
+            var enabled = SerializedActivity.Enabled(WorldActivity.OwnActivity(go), culled.ContainsKey(go), !hidden.Contains(go));
             // Circuit spans read from the inspected crossing controller for detection checks.
             var detection = new List<Tuple<int, string, DetectionSpan[]>>();
             // Child behaviour existence is a dependency; enabled state is runtime-driven (e.g. audio distance).
@@ -292,7 +292,7 @@ namespace RailroaderScenePatcher.Session {
                 }
                 // Exclude runtime-created objects (pooled audio sources, generated pad meshes) from dependencies.
                 var below = containers != null && HierarchyDependencies.BelowContainer(childTransform, containers, t => t.parent);
-                if (HierarchyDependencies.IsOutput(NativeSceneObjects.Transient(childTransform, goTransform), below)) {
+                if (HierarchyDependencies.IsOutput(SceneHierarchy.Transient(childTransform, goTransform), below)) {
                     var kind = below ? "Generated pad object" : "Runtime object";
                     runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, TypeName(child)), kind + " ", componentState: " (" + kind.ToLowerInvariant() + ")"));
                     continue;
@@ -340,11 +340,11 @@ namespace RailroaderScenePatcher.Session {
                 markerLocation = StoredLocation(storedLocation);
                 markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, isPad);
                 bindings.AddRange(reading.Readers);
-                registrations = TrackMarkerWorld.RegistrationsOf(marker);
+                registrations = MarkerIdRegistry.RegistrationsOf(marker);
                 // Lead dependencies with duplicate marker ID holders and registration owners.
                 if (markerIds != null) {
                     markerIds().TryGetValue(markerId, out var holders);
-                    markerHolders = TrackMarkerWorld.HoldersOf(markerId, (holders ?? new List<Component>()).Where(Loaded)).With(registrations);
+                    markerHolders = MarkerIdRegistry.HoldersOf(markerId, (holders ?? new List<Component>()).Where(Loaded)).With(registrations);
                 }
             });
             var markerStatus = ReferenceReadout.Membership(markerLocation?.Segment, segmentIds);
@@ -464,14 +464,14 @@ namespace RailroaderScenePatcher.Session {
             }
             // Culling hides objects at range; report serialized/group activity rather than current activeInHierarchy.
             var active = go.activeInHierarchy;
-            if (modFamily?.UsesGroupEnabled == true) enabled = GroupWorld.Enabled(go);
+            if (modFamily?.UsesGroupEnabled == true) enabled = WorldActivity.Enabled(go);
             if (modFamily?.UsesCulledActivity == true) {
                 var chain = new List<KeyValuePair<bool, bool>>();
                 for (var t = goTransform; t != null; t = t.parent) {
                     var switched = culled.TryGetValue(t.gameObject, out var by);
-                    if (!switched && GroupWorld.SwitchesItself(t.gameObject)) { switched = true; by = GroupWorld.SimpleCullerType; }
+                    if (!switched && GroupCullers.SwitchesItself(t.gameObject)) { switched = true; by = CullerTypes.SimpleCuller; }
                     // Objects switched by own culling count as serialized-active.
-                    chain.Add(new KeyValuePair<bool, bool>(GroupWorld.OwnActivity(t.gameObject), switched));
+                    chain.Add(new KeyValuePair<bool, bool>(WorldActivity.OwnActivity(t.gameObject), switched));
                     if (switched) runtime.Add("Culled by " + by + ": " + SceneHierarchy.PathOf(t) + " active=" + t.gameObject.activeSelf);
                 }
                 active = SerializedActivity.Of(chain);
@@ -489,12 +489,12 @@ namespace RailroaderScenePatcher.Session {
             var rotation = go.transform.rotation;
             string groupPath = null;
             PartVerdict partVerdict = null;
-            Read(() => partVerdict = NativeSceneObjects.PartVerdictOf(go));
-            var separatePart = NativeSceneObjects.IsSeparatePart(go);
-            var separateFrom = separatePart && NativeSceneObjects.MembershipRoot(go) is GameObject membershipRoot ? SceneHierarchy.PathOf(membershipRoot.transform) : null;
+            Read(() => partVerdict = SceneVerdicts.PartVerdictOf(go));
+            var separatePart = GroupMembership.IsSeparate(go);
+            var separateFrom = separatePart && GroupMembership.RootOf(go) is GameObject membershipRoot ? SceneHierarchy.PathOf(membershipRoot.transform) : null;
             if (!separatePart && (modFamily?.IsChildPart == true || partVerdict?.Disposition == PartDisposition.ExistingFamily)) {
                 groupPath = partVerdict?.GroupPath;
-                if (groupPath == null && NativeSceneObjects.MembershipRoot(go) is GameObject root) groupPath = SceneHierarchy.PathOf(root.transform);
+                if (groupPath == null && GroupMembership.RootOf(go) is GameObject root) groupPath = SceneHierarchy.PathOf(root.transform);
             }
             Refusal onlyRefusal;
             string structure, operations;
@@ -520,7 +520,7 @@ namespace RailroaderScenePatcher.Session {
             if (details?.SkipStandardSharedPathCheck != true) Read(() => {
                 if (padMarkerId != null) {
                     if (only == null && structure != null) {
-                        var crossbucks = NativeSceneObjects.Crossbucks(go.scene.name, goPath).Count(pair => pair.Value == padMarkerId);
+                        var crossbucks = SceneVerdicts.Crossbucks(go.scene.name, goPath).Count(pair => pair.Value == padMarkerId);
                         var refused = CommandBand.SharedPathRefusal(crossbucks);
                         if (refused != null) { structure = null; operations = CommandBand.NotEditable(refused.Detail); observationRefusal = refused; sharedPath = refused.Detail; }
                     }
