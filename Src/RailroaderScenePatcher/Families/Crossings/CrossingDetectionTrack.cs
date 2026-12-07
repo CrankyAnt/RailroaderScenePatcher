@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
     // Queries live Track.Graph directly instead of TrackSpan's cached points (which go stale after native Move Node).
-    internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitRoutes {
+    internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitTrack {
         const int SpanIterations = 200;
         readonly Graph graph;
         CrossingDetectionTrack(Graph graph) { this.graph = graph; }
@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             subscribed.FindPoints(track.Clamped(range.From), track.Clamped(range.To), 10f, "Scene Patcher", points);
             return points;
         }
-        internal static ICircuitRoutes Routes() {
+        internal static ICircuitTrack Routes() {
             Current();
             return new CrossingDetectionTrack(subscribed);
         }
@@ -53,6 +53,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var segments = new List<TrackSegment>();
             graph.FindPoints(Clamped(from), Clamped(to), 10f, "Scene Patcher", new List<Vector3>(), segments);
             return segments.Select(Of).ToArray();
+        }
+        public string SwitchStem(string node) {
+            var found = String.IsNullOrWhiteSpace(node) ? null : graph.GetNode(node);
+            return found != null && graph.DecodeSwitchAt(found, out var enter, out _, out _) ? enter?.id : null;
         }
         static RouteSegment Of(TrackSegment segment) => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id, segment.speedLimit);
         public double? SegmentLength(string segment) {

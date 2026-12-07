@@ -6,6 +6,11 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
+    // The live track the route between two picked ends is found on and checked against.
+    public interface ICircuitTrack : ICircuitRoutes {
+        // The segment that leads into the switch at this node (the game's DecodeSwitchAt "enter"); null where the node is no switch.
+        string SwitchStem(string node);
+    }
     // A circuit route: one continuous run of track segments between two points. Route coordinates count metres from its start.
     public sealed class CircuitRoute {
         sealed class Leg { internal RouteSegment Segment; internal bool FromA; internal double Start; }
@@ -23,7 +28,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             + "far apart." + Again;
 
         // The route between the two picked ends, as the game's route search finds it for a track span. It runs from start to end.
-        internal static CircuitRoute Between(TrackLocation start, TrackLocation end, ICircuitRoutes routes, out CircuitFault fault) {
+        // A route that turns back at a switch counts as no route: no train can run it.
+        internal static CircuitRoute Between(TrackLocation start, TrackLocation end, ICircuitTrack routes, out CircuitFault fault) {
             fault = null;
             var found = (routes.Route(start, end) ?? Array.Empty<RouteSegment>()).ToList();
             if (found.Count == 0 || found.Any(segment => segment == null)) {
@@ -32,7 +38,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             }
             if (found[0].Segment != start.Segment) found.Reverse();
             var route = Chain(found, start, end);
-            if (route != null) return route;
+            if (route != null && !route.TurnsBackAtSwitch(routes)) return route;
+            if (route != null) {
+                fault = new CircuitFault(CircuitFaultKind.NoRoute, NoRoute);
+                return null;
+            }
             // The search found the track between the two ends, but they leave no length.
             var joinsEnds = found[0].Segment == start.Segment && found[found.Count - 1].Segment == end.Segment;
             fault = joinsEnds
@@ -63,6 +73,18 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var shared = Math.Min(chain.Count, next.Count);
             while (shared > 0 && !chain.Skip(chain.Count - shared).Select(s => s.Segment).SequenceEqual(next.Take(shared).Select(s => s.Segment))) shared--;
             chain.AddRange(next.Skip(shared));
+        }
+        // A train enters a switch's branches only from its stem and leaves a branch only onto it; a route that runs from one branch
+        // to the other turns back at the switch.
+        bool TurnsBackAtSwitch(ICircuitTrack track) {
+            for (var i = 1; i < legs.Length; i++) {
+                Leg before = legs[i - 1], next = legs[i];
+                var joint = before.FromA ? before.Segment.NodeB : before.Segment.NodeA;
+                var stem = track.SwitchStem(joint);
+                var throughStem = stem == null || stem == before.Segment.Segment || stem == next.Segment.Segment;
+                if (!throughStem) return true;
+            }
+            return false;
         }
         static string Other(RouteSegment segment, string node) => segment.NodeA == node ? segment.NodeB : segment.NodeA;
         static double FromA(TrackLocation at, RouteSegment segment) => at.End == "b" ? segment.Length - at.Distance : at.Distance;
@@ -357,7 +379,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         }
         // Sets one end and leaves the other as it is. With both ends the game's route search gives the circuit route between them;
         // the island span stays where it was when it lies on the new route, else it is proposed again.
-        internal void Pick(bool start, TrackLocation at, ICircuitRoutes routes, Func<CircuitRoute, IslandSpan> propose) {
+        internal void Pick(bool start, TrackLocation at, ICircuitTrack routes, Func<CircuitRoute, IslandSpan> propose) {
             if (at == null) return;
             if (Route != null && Island != null) kept = (Route.At(Island.Center), Island);
             if (start) Start = at;

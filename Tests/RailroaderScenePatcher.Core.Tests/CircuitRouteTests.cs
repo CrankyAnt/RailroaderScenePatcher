@@ -11,7 +11,7 @@ using static CoverageKit;
 // Main line N0 -S1- N1 -S2- N2 -S3- N3 -S4- N4, west to east; S1 and S3 run east to west. The siding S6 joins N1 and N2
 // the long way round, the branch S5 leaves the switch at N3 and runs on as S7, and T1 is a second track that joins nothing.
 // No segment sets a speed limit unless a test gives one.
-sealed class TrackNet : ICircuitRoutes {
+sealed class TrackNet : ICircuitTrack {
     readonly RouteSegment[] segments;
     public TrackNet(IReadOnlyDictionary<string, int> speedLimits = null) {
         int Limit(string id) => speedLimits != null && speedLimits.TryGetValue(id, out var limit) ? limit : 0;
@@ -23,20 +23,28 @@ sealed class TrackNet : ICircuitRoutes {
     }
     readonly Dictionary<string, string> stems = new Dictionary<string, string> { ["N1"] = "S1", ["N2"] = "S3", ["N3"] = "S3" };
     RouteSegment Segment(string id) => segments.FirstOrDefault(s => s.Segment == id);
-    string SwitchStem(string node) => stems.TryGetValue(node, out var stem) ? stem : null;
+    public string SwitchStem(string node) => stems.TryGetValue(node, out var stem) ? stem : null;
     static double FromA(TrackLocation at, RouteSegment s) => at.End == "a" ? at.Distance : s.Length - at.Distance;
     static string Other(RouteSegment s, string node) => s.NodeA == node ? s.NodeB : s.NodeA;
-    // Like the game's search: the shortest train-legal route, never from one branch of a switch to the other.
+    // The game's search for a span has no train length, so it passes a switch between any two of its segments (Searcher's
+    // _mustClearSwitches). This double keeps to the shortest route a train can run where there is one; where there is none it
+    // returns the shortest route that turns back at a switch from one branch onto the other, as the live search did at Allen.
     public IReadOnlyList<RouteSegment> Route(TrackLocation from, TrackLocation to) {
         RouteSegment first = Segment(from.Segment), last = Segment(to.Segment);
         if (first == null || last == null) return Array.Empty<RouteSegment>();
         if (first == last) return new[] { first };
+        return Shortest(from, to, throughStemOnly: true) ?? Shortest(from, to, throughStemOnly: false)
+            ?? (IReadOnlyList<RouteSegment>)Array.Empty<RouteSegment>();
+    }
+    List<RouteSegment> Shortest(TrackLocation from, TrackLocation to, bool throughStemOnly) {
+        RouteSegment first = Segment(from.Segment), last = Segment(to.Segment);
         List<RouteSegment> best = null; var shortest = Double.PositiveInfinity;
         void Walk(List<RouteSegment> path, string node, double length) {
             var here = path[path.Count - 1];
             foreach (var next in segments.Where(s => s != here && (s.NodeA == node || s.NodeB == node) && !path.Contains(s))) {
                 var stem = SwitchStem(node);
-                if (stem != null && stem != here.Segment && stem != next.Segment) continue;
+                var branchToBranch = stem != null && stem != here.Segment && stem != next.Segment;
+                if (throughStemOnly && branchToBranch) continue;
                 if (next == last) {
                     var total = length + (next.NodeA == node ? FromA(to, next) : next.Length - FromA(to, next));
                     if (total < shortest) { shortest = total; best = path.Concat(new[] { next }).ToList(); }
@@ -47,7 +55,7 @@ sealed class TrackNet : ICircuitRoutes {
         }
         Walk(new List<RouteSegment> { first }, first.NodeA, FromA(from, first));
         Walk(new List<RouteSegment> { first }, first.NodeB, first.Length - FromA(from, first));
-        return best ?? (IReadOnlyList<RouteSegment>)Array.Empty<RouteSegment>();
+        return best;
     }
     // Mirrors GetCarsOnSpan: from lower away from lower.end, onward through the far node while the next segment is on the route.
     public string Walked(SpanRange span) {
@@ -88,32 +96,41 @@ static class CircuitRouteTests {
     static string Text(SpanRange r) => r.From.Segment + " " + r.From.End + " " + N(r.From.Distance) + " / " + r.To.Segment + " " + r.To.End + " " + N(r.To.Distance);
     // The main line from 10 m inside S1 to 100 m into S4: 330 m, with S2 from 70 to 170.
     static readonly TrackLocation LineStart = At("S1", 70), LineEnd = At("S4", 100);
-    static CircuitRoute Between(TrackLocation start, TrackLocation end, ICircuitRoutes routes) => CircuitRoute.Between(start, end,
+    static CircuitRoute Between(TrackLocation start, TrackLocation end, ICircuitTrack routes) => CircuitRoute.Between(start, end,
         routes, out _);
     static CircuitRoute WholeLine(TrackNet net) => Between(LineStart, LineEnd, net);
 
     static void RouteBetweenTwoEndsIsTheGamesRouteOrNamesItsFault() {
-        var cases = new (string Name, TrackLocation Start, TrackLocation End, string Segments, double Length, CircuitFaultKind? Fault)[] {
-            ("along the main line", LineStart, LineEnd, "S1,S2,S3,S4", 330, null),
-            ("picked from the other end", LineEnd, LineStart, "S4,S3,S2,S1", 330, null),
-            ("both ends on one segment", At("S2", 20), At("S2", 90), "S2", 70, null),
-            ("both ends on one segment, measured from either end", At("S2", 10, "b"), At("S2", 20), "S2", 70, null),
-            ("through a switch from its stem onto the branch", At("S3", 30), At("S5", 40), "S3,S5", 70, null),
-            ("from the track beyond a branch back through the switch", At("S7", 40), At("S2", 50), "S7,S5,S3,S2", 240, null),
-            ("past a siding the search takes the shorter track", LineStart, At("S3", 30), "S1,S2,S3", 200, null),
-            ("an end on the siding goes over the siding", LineStart, At("S6", 100), "S1,S6", 170, null),
-            ("the two branches of one switch", At("S4", 100), At("S5", 40), null, 0, CircuitFaultKind.NoRoute),
-            ("one branch and the track beyond the other", At("S4", 100), At("S7", 40), null, 0, CircuitFaultKind.NoRoute),
-            ("the main line and its siding between the same switches", At("S2", 20), At("S6", 100), null, 0, CircuitFaultKind.NoRoute),
-            ("the second track of the crossing", At("S2", 20), At("T1", 30), null, 0, CircuitFaultKind.NoRoute),
-            ("an end on a segment that is gone", At("S2", 20), At("Sgone", 5), null, 0, CircuitFaultKind.NoRoute),
-            ("the same point twice", At("S2", 20), At("S2", 20), null, 0, CircuitFaultKind.SamePoint),
-            ("the same point named from the other end", At("S2", 20), At("S2", 80, "b"), null, 0, CircuitFaultKind.SamePoint),
+        // Searched: the segments the route search returns where a case expects a fault, empty where it finds none. The search
+        // returns a route that turns back at a switch, as the live search did at Allen; the circuit route refuses it.
+        var cases = new (string Name, TrackLocation Start, TrackLocation End, string Segments, double Length, CircuitFaultKind? Fault,
+            string Searched)[] {
+            ("along the main line", LineStart, LineEnd, "S1,S2,S3,S4", 330, null, null),
+            ("picked from the other end", LineEnd, LineStart, "S4,S3,S2,S1", 330, null, null),
+            ("both ends on one segment", At("S2", 20), At("S2", 90), "S2", 70, null, null),
+            ("both ends on one segment, measured from either end", At("S2", 10, "b"), At("S2", 20), "S2", 70, null, null),
+            ("through a switch from its stem onto the branch", At("S3", 30), At("S5", 40), "S3,S5", 70, null, null),
+            ("from the track beyond a branch back through the switch", At("S7", 40), At("S2", 50), "S7,S5,S3,S2", 240, null, null),
+            ("past a siding the search takes the shorter track", LineStart, At("S3", 30), "S1,S2,S3", 200, null, null),
+            ("an end on the siding goes over the siding", LineStart, At("S6", 100), "S1,S6", 170, null, null),
+            ("the two branches of one switch", At("S4", 100), At("S5", 40), null, 0, CircuitFaultKind.NoRoute, "S4,S5"),
+            ("one branch and the track beyond the other", At("S4", 100), At("S7", 40), null, 0, CircuitFaultKind.NoRoute, "S4,S5,S7"),
+            ("the main line and its siding between the same switches", At("S2", 20), At("S6", 100), null, 0, CircuitFaultKind.NoRoute,
+                "S2,S6"),
+            ("the second track of the crossing", At("S2", 20), At("T1", 30), null, 0, CircuitFaultKind.NoRoute, ""),
+            ("an end on a segment that is gone", At("S2", 20), At("Sgone", 5), null, 0, CircuitFaultKind.NoRoute, ""),
+            ("the same point twice", At("S2", 20), At("S2", 20), null, 0, CircuitFaultKind.SamePoint, "S2"),
+            ("the same point named from the other end", At("S2", 20), At("S2", 80, "b"), null, 0, CircuitFaultKind.SamePoint, "S2"),
         };
         foreach (var c in cases) {
-            var route = CircuitRoute.Between(c.Start, c.End, new TrackNet(), out var fault);
-            if (c.Fault != null) { Assert(route == null && fault != null && fault.Kind == c.Fault, c.Name + " is the fault " + c.Fault
-                + ": " + fault?.Kind); continue; }
+            var net = new TrackNet();
+            var route = CircuitRoute.Between(c.Start, c.End, net, out var fault);
+            if (c.Fault != null) {
+                var searched = String.Join(",", net.Route(c.Start, c.End).Select(s => s.Segment));
+                Assert(searched == c.Searched, c.Name + ": the route search returns " + searched);
+                Assert(route == null && fault != null && fault.Kind == c.Fault, c.Name + " is the fault " + c.Fault + ": " + fault?.Kind);
+                continue;
+            }
             Assert(route != null && fault == null && String.Join(",", route.Segments) == c.Segments && Math.Abs(route.Length - c.Length) < 1e-9, c.Name + ": " + (fault?.Text ?? String.Join(",", route.Segments) + " " + route.Length));
         }
         var main = WholeLine(new TrackNet());
