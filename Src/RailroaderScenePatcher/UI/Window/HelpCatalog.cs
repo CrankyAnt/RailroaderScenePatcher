@@ -20,20 +20,23 @@ namespace RailroaderScenePatcher.UI.Window {
                 GuideLabel = "Modder manual", GuideTopic = GuideLinks.Main },
             ["outliner"] = new HelpText { Title = "Outliner", Intro = "Find scene objects by category or place.",
                 Terms = new[] {
+                    new[] { "Search", "Type in the search field to list only the objects whose name, number, category, kind, place, path, or marker ID contains the text." },
+                    new[] { "Views", "By category groups the objects by category, then kind, then place. By place groups them by place, then category, then kind." },
                     new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
-                    new[] { "Filters", "Use Changed, Disabled, or Problems to filter the list. Dimmed groups contain matching parts." },
+                    new[] { "Filters", "Click Changed, Disabled, or Problems to list only those objects. A dimmed group doesn't match the search or filter itself, but it holds objects that do." },
+                    new[] { "Collapse all", "Click Collapse all to close every group in the list." },
                     new[] { "Focus & Fit names", "Click Focus to move the camera to the selection. Click Fit to size the name column." } },
                 GuideLabel = "Outliner guide", GuideTopic = GuideLinks.Outliner },
             [ScenePatcherUi.ObjectTab] = new HelpText { Title = "Object", Intro = "Check the selected object's state and what you can edit.",
                 Terms = new[] {
                     new[] { "Supported edits", "Hover over a disabled control to see why you can't use it." },
-                    new[] { "Detected problems", "Detected problems lists issues you can fix. See Information and Inspection notes for other findings." },
-                    new[] { "Duplicate & Copy ID", "Duplicate creates a mod object. Copy ID copies the object ID, placement, and map ID." } },
+                    new[] { "Detected problems", "Detected problems lists issues you can fix. Other findings, if the object has any, appear under Information or Inspection notes." },
+                    new[] { "Duplicate & Copy ID", "Click Duplicate to add a mod object: a new object like this one, which this mod adds at the place you choose. Copy ID copies the object ID, placement, and map ID." } },
                 GuideLabel = "Object guide", GuideTopic = GuideLinks.Object },
-            [ScenePatcherUi.PlacementTab] = new HelpText { Title = "Placement", Intro = "Move or rotate an object with Numeric, Gizmo, Snap, or Follow.",
+            [ScenePatcherUi.PlacementTab] = new HelpText { Title = "Placement", Intro = "Change where the object stands and which way it faces.",
                 Terms = new[] {
                     new[] { "Numeric & Gizmo", "Enter map coordinates and angles, or drag the gizmo handles. Press Escape to cancel a drag." },
-                    new[] { "Snap & Follow", "Snap moves the object to a track or node once. With Follow, the object moves with it." } },
+                    new[] { "Snap & Follow", "Snap moves the object to a track or node once. Follow keeps the object at its place relative to the track or node, so the object moves when the track moves." } },
                 GuideLabel = "Placement guide", GuideTopic = GuideLinks.Placement },
             [ScenePatcherUi.ConnectionsTab] = new HelpText { Title = "Connections", Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
                 Terms = new[] {
@@ -41,6 +44,13 @@ namespace RailroaderScenePatcher.UI.Window {
                     new[] { "Crossing coverage", "Select a circuit route. Click Preview to check it, then click Apply." },
                     new[] { "Approach & island spans", "Approach spans warn of an approaching train. A and B work the same way. The island span keeps the crossing active while a car is on it." },
                     new[] { "Marker IDs & segments", "Set a replacement marker ID to fix a duplicate. Update construction segments after rebuilding track." } },
+                GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
+            [ScenePatcherUi.CircuitEditorHelp] = new HelpText { Title = "Circuit editor", Intro = "Set the tracks on which this circuit detects trains.",
+                Terms = new[] {
+                    new[] { "Circuit route", "Click Pick circuit route. Click the track at one end of the route and click Confirm. Then select and confirm each track segment in order to the other end, and click Finish route." },
+                    new[] { "Island span", "The island span centers on the crossing pad or the road. If neither is on the route, click Place island, then click where the road crosses the route and click Confirm. To adjust the island span, change Center and Length." },
+                    new[] { "Preview & Apply", "Click Preview to check the route and see the approach spans and the island span. Preview changes nothing. Click Apply to use the previewed coverage." },
+                    new[] { "Close editor", "Click Close editor to return to the crossing. If you entered values that you didn't apply, you can keep editing or discard them." } },
                 GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
             [ScenePatcherUi.ChangesTab] = new HelpText { Title = "Changes", Intro = "Review or remove this mod's changes.",
                 Terms = new[] {

@@ -282,12 +282,17 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (placed == null || host.Inventory == null) return;
             var entry = host.Inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, placed) && (placed.Structure == null || e.Identity.Structure == placed.Structure));
             if (entry == null && placed.Structure == CrossingObjectScene.Structure) host.Outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
-            if (entry == null) return;
-            host.ClearSnap();
-            host.Selected = entry;
-            // The Placement tab, not the Object tab: the Object tab's first action, Disable, would sit where Release just was,
-            // so a click meant for Release would disable the new object. No Placement action changes anything on its first click.
-            host.Inspector.ActiveTab = ScenePatcherUi.PlacementTab;
+            if (entry != null) {
+                host.ClearSnap();
+                host.Selected = entry;
+                // The Placement tab, not the Object tab: the Object tab's first action, Disable, would sit where Release just was,
+                // so a click meant for Release would disable the new object. No Placement action changes anything on its first click.
+                host.Inspector.ActiveTab = ScenePatcherUi.PlacementTab;
+                host.Feedback.Inspecting(entry.Handle);
+                host.Feedback.View(host.Inspector.FeedbackView());
+            }
+            // The refresh after placing cleared the messages, and so would inspecting the new object: report the placing again as the confirmation.
+            host.Feedback.Report(DuplicatePlace, DuplicateState.Placed);
         }
 
         static float UiScale() { try { return Game.Settings.CanvasSettingsApplicator.EffectiveCanvasScale; } catch (Exception) { return 1f; } }

@@ -61,6 +61,8 @@ namespace RailroaderScenePatcher.UI.Panels {
         CrossingConnectionsState State => host.Selected == null ? null : states.GetValue(host.Selected.Handle, _ => new CrossingConnectionsState());
         internal string SelectedCircuit => State?.Circuit;
         internal string ActiveCircuit => coverageCircuit;
+        // Whether the circuit route being picked already has a confirmed track segment, so the world choice asks for the next one.
+        internal bool RouteStarted => draft.Picking && draft.PickedStretches.Count != 0;
         internal string ActiveAddition => coverageAddition;
         internal CoveragePick? Choosing { get => choosing; set => choosing = value; }
         internal string PreviewSnapshot => draft.Revision + (preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error);
@@ -198,7 +200,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             var spans = SpansSummary(value.CurrentRanges ?? value.SpanRanges);
             if (spans != null) status += " · " + spans;
             var expanded = state.Details.Contains(key);
-            ui.DisclosureSection(builder, status + " · Details", expanded, () => {
+            // The status wraps on its own line, so the Details toggle stays inside the window at the default width.
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(status));
+            ui.DisclosureSection(builder, "Details", expanded, () => {
                 if (expanded) state.Details.Remove(key); else state.Details.Add(key);
             }, divider: false);
             if (expanded) DrawCircuitDetails(builder, key, value);
@@ -369,7 +373,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.Presentation.RequestRefresh();
                 return;
             }
-            if (draft.RouteFault != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.RouteFault.Text);
+            // The Circuit route section already shows a route fault in red, so the status line stays clear.
+            if (draft.RouteFault != null) host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
             else if (draft.Route != null && draft.Changed)
                 host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.Island == null ? CircuitDraft.PlaceIsland : "Circuit route picked. Check the island span, then click Preview.");
             ui.Presentation.RequestRefresh();

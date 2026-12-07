@@ -47,7 +47,9 @@ namespace RailroaderScenePatcher.UI.Window {
     // Shared declarative UI-builder primitives, typography/markup helpers, live-validated controls, and scroll/row helpers.
     internal sealed class ScenePatcherUi {
         internal const string ObjectTab = "object", PlacementTab = "placement", ConnectionsTab = "connections", ChangesTab = "changes";
-        internal static readonly string[] TabIds = { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab };
+        // The circuit editor replaces the Connections tab's body and has help of its own.
+        internal const string CircuitEditorHelp = "circuit-editor";
+        internal static readonly string[] TabHelpRegions = { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab, CircuitEditorHelp };
         internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
             InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4;
         internal const string Red = "#FF8080", Amber = "#E8A33D", Green = "#7FB86B", Blue = "#4DCCFF";
@@ -266,7 +268,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     if (numeric(column)) AlignNumeric(input);
                     input.Tooltip(CommandBand.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                     var layout = input.Ensure<LayoutElement>();
-                    layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? 1 : 0; layout.layoutPriority = 2;
+                    layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? CommandBand.FieldWeight(label) : 0; layout.layoutPriority = 2;
                 }
                 if (fieldWidth > 0) row.Spacer();
                 if (valueActions != null) foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);

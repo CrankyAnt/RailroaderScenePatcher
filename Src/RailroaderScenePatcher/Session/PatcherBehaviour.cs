@@ -774,7 +774,7 @@ namespace RailroaderScenePatcher.Session {
                     Inspector.ShowLiveGizmoDrag();
                     LogChoiceProblem();
                     feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
-                    if (CommandBand.ClosesHelp(presentation.HelpRegion, Inspector.ActiveTab, ScenePatcherUi.TabIds)) presentation.CloseHelp();
+                    if (CommandBand.ClosesHelp(presentation.HelpRegion, Inspector.HelpRegionOf(Inspector.ActiveTab), ScenePatcherUi.TabHelpRegions)) presentation.CloseHelp();
                     var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
                     if (snapshot != presentationSnapshot || inventoryChanged) { presentationSnapshot = snapshot; presentation.RequestRefresh(); }
                 }
@@ -998,7 +998,7 @@ namespace RailroaderScenePatcher.Session {
                 // A circuit route may run over any track, the segments the circuit covers now included.
                 IReadOnlyList<SelectionIdentity> excluded = coveragePick.HasValue ? null
                     : own ? CommandBand.TrackPickExclusions(trackPurpose, CurrentSegments, origin.MarkerLocation?.Segment) : null;
-                var purpose = coveragePick == CoveragePick.Route ? "Select the next track segment of the circuit route"
+                var purpose = coveragePick == CoveragePick.Route ? (CrossingConnections.RouteStarted ? "Select the next track segment of the circuit route" : "Select the track at one end of the circuit route")
                     : coveragePick == CoveragePick.Island ? "Select where the road crosses the circuit route" : null;
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
                 CrossingConnections.Choosing = coveragePick;

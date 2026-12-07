@@ -240,10 +240,10 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         // Edits refuse only on missing/stale inventory; changed definitions alone remain editable.
         internal static string Notice(SceneInventory inventory, bool definitionsStale) {
-            if (inventory != null && !inventory.IsStale && !definitionsStale) return "The inventory is up to date. You can inspect and edit objects.";
+            if (inventory != null && !inventory.IsStale && !definitionsStale) return "The object list is up to date. You can inspect and edit objects.";
             var refuses = inventory == null || inventory.IsStale;
             return (inventory == null ? "inspection is unavailable" : inventory.IsStale ? inventory.StaleReason : "loaded scene patch files changed or couldn't be read") +
-                ". Click Refresh to update the inventory." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
+                ". Click Refresh to update the object list." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
         }
 
         // Stale snapshot rows remain inspectable; edits are still guarded by pinning.

@@ -115,6 +115,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
         internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
         internal static string ClearActivityReason(bool hasValue) => NothingToClear(hasValue, "activity for this object");
+        // Clear activity on a controller whose Disable and Enable are refused: its own reason, not the Disable reason.
+        internal const string ControllerNoClearActivity = "This mod can't change a construction controller's activity, so there's nothing to clear.",
+            CrossingNoClearActivity = "This mod can't change a crossing controller's activity, so there's nothing to clear.";
         internal static string CandidateDetailsReason(int offered) => offered == 0 ? "Select a marking or track in the world first." : null;
         internal static string NotEditable(string reason) => NotEditablePrefix + reason;
         const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
@@ -412,7 +415,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (ids.Count == 0) return "Enter at least one segment ID.";
             return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current) ? "The field already lists the current construction segments." : null;
         }
-        internal const string SegmentDetachReason = "Select the bridge's track segments. The construction controller needs them to show or hide parts of the bridge.";
+        internal const string SegmentDetachReason = "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
         internal static string ClearSegmentsReason(bool hasValue) => NothingToClear(hasValue, "construction segments for this object");
         internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate marker ID";
         internal const string GenerateId = "Generate";
@@ -511,6 +514,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             line != null && line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal) ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
         internal static string GroupCaption(string caption, string unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
         internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
+        // A track location's segment ID needs the most room and its end only one letter, so the row shares its width unequally.
+        internal static float FieldWeight(string label) => label == "Segment" ? 2f : label == "End" ? 0.5f : 1f;
         internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string unit) =>
             String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "") + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-"))) + (unit == null ? "" : " (" + unit + ")");
         internal static string EditReason(SceneObservation entry) {

@@ -213,7 +213,7 @@ static class SupportedEditsTests {
         ["bell"] = "+" + Placed + "|-Duplicate=Other",
         ["crossing controller"] = "+Move,Rotate,Follow a track,Edit crossing coverage,Set crossing bell sound,Duplicate|-Activity=CrossingNoActivity",
         ["construction controller"] = "+Move,Rotate,Follow a track,Set construction segments|-Activity=ControllerNoActivity,Duplicate=Other",
-        ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set Start derailed=NoReader,Duplicate=Other",
+        ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set whether the cars start derailed=NoReader,Duplicate=Other",
         ["detection span"] = "+|-Move=Crossing,Rotate=Crossing,Follow a track=Crossing,Activity=Crossing,Duplicate=Crossing",
         ["marker group"] = "+Move,Rotate,Follow a track,Duplicate|-Activity=MarkerActivity",
         ["refused marker"] = "+|-Move=Structure,Rotate=Structure,Follow a track=Structure,Activity=Structure,Set track binding=Structure,Duplicate=Structure",

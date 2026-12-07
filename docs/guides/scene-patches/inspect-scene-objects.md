@@ -51,7 +51,7 @@ Use the outliner's search field to find objects. The count shows how many match.
 
 - **All** shows all objects.
 - **Changed** shows objects the edited mod changes.
-- **Disabled** shows objects that are themselves switched off, regardless of their parents' state.
+- **Disabled** shows the disabled objects. An object that is only inactive because its parent is disabled isn't shown.
 - **Problems** shows objects with a detected problem.
 
 If the game creates all the objects Scene Patcher checks after the map starts, the outliner explains why there are no editable objects.

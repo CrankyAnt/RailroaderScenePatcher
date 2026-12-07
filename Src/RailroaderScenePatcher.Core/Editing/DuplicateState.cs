@@ -18,8 +18,8 @@ namespace RailroaderScenePatcher.Core.Editing {
     // Unplaced mod object exists only in UI state until the placing click.
     internal sealed class DuplicateState {
         internal const string Label = "Duplicate", Tip = "Create a mod object from this object and place it in the world.";
-        internal const string PlaceLabel = "Place", PlaceTip = "Show a ghost of the object at the pointer. Left-click the ground to place the object there.";
-        internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the ghost and return to the Place button without placing the object.";
+        internal const string PlaceLabel = "Place", PlaceTip = "Show a preview of the object at the pointer. Left-click the ground to place the object there.";
+        internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the preview and return to Place without placing the object.";
         internal const string CancelLabel = "Cancel", CancelTip = "Discard the unplaced mod object and return to the source object.";
         internal const string BlankInstruction = "Move the camera to the new location, then click Place.";
         internal const string PlacingInstruction = "Left-click the ground to place the object. Click Release or press Esc to stop placing.";
@@ -82,7 +82,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 yield return "The mod object keeps the mast's lights and any gate.";
                 yield break;
             }
-            yield return "Props placed in the Map Editor stay out of the mod object.";
+            yield return "Props near the object come from the Map Editor, so the mod object doesn't include them. To add props at the new place, use the Map Editor.";
             if (IsCrossingSource(source)) yield return "The mod object starts without detection.";
         }
         // Copied families rebuild cleanly; bridges lose construction controllers and spawn points take lower priority.

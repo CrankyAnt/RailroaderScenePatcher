@@ -51,7 +51,7 @@ Pick the track explicitly to include it in detection.
 1. Open **Scene Patcher**. Select the crossing controller under **Grade crossing** in the outliner, or use **Select in world**.
 2. On the **Connections** tab, select the circuit row under **At this crossing**. If there's only one circuit, Scene Patcher selects it for you.
 
-   The row identifies the circuit by the map's island span. Look for **Map spans**, **Selected tracks**, or **Detached**, followed by the span count and island span length, for example **Map spans · 3 spans, island 8.33 m · Details**. Expand **Details** to see each span's length and endpoints.
+   The row identifies the circuit by the map's island span. Look for **Map spans**, **Selected tracks**, or **Detached**, followed by the span count and island span length, for example **Map spans · 3 spans, island 8.33 m**. Expand **Details** below that line to see each span's length and endpoints.
 3. Under **Change this crossing**, click **Edit circuit**. The editor opens with the current circuit route and island span. For a detached circuit, it shows the map's own spans. If the spans don't lie along one track, pick a circuit route to rebuild them. To change the spans, pick a different circuit route or move or resize the island span.
 4. Under **Circuit route**, click **Pick circuit route**.
 

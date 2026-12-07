@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher.Core.Editing {
     internal static class SupportedEdits {
         internal const string Move = "Move", Rotate = "Rotate", Follow = "Follow a track", Activity = "Activity", Binding = "Set track binding",
             PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", BellSound = "Set crossing bell sound",
-            Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set Start derailed";
+            Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set whether the cars start derailed";
         internal sealed class Edit {
             internal Edit(string key, string name, Refusal refusal) {
                 Key = key; Name = name;

@@ -156,7 +156,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 var filters = new[] {
                     (OutlinerFilter.All, CommandBand.AllFilter, "Show all objects."),
                     (OutlinerFilter.Changed, CommandBand.ChangedFilter, "Show the objects this mod changes."),
-                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show objects that are themselves switched off."),
+                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
                     (OutlinerFilter.Problems, CommandBand.ProblemsFilter, "Show objects with detected problems.")
                 };
                 foreach (var (kind, caption, tip) in filters) {

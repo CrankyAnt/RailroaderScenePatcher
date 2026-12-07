@@ -49,22 +49,22 @@ namespace RailroaderScenePatcher.Core.Families {
             if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
                 var hidden = rank.UnreadPriority;
                 var start = rank.SamePriority > 0
-                    ? "a new game without a start setup is expected to start at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
+                    ? "a new game without a start setup starts at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
                         + (hidden > 0 ? " The priority of " + Count(hidden, "other active spawn point") + " couldn't be read, so the game might start there instead." : "")
-                    : "a new game without a start setup is expected to start here, at the active spawn point with the highest priority (" + priority + ")"
+                    : "a new game without a start setup starts here, at the active spawn point with the highest priority (" + priority + ")"
                         + (hidden == 0 ? "." : hidden == 1 ? ", unless the other active spawn point whose priority couldn't be read has a higher one."
                             : ", unless one of the " + Count(hidden, "other active spawn point") + " whose priority couldn't be read has a higher one.");
                 uses.Add(nativeSpawns == null ? "New game: the map's native spawns couldn't be read. If the map declares none, " + start
                     : "New game: the map declares no native spawns, so " + start);
             }
-            uses.Add(active ? "Rescue: a stuck player is expected to be moved to the closest active spawn point."
-                : "Rescue: a stuck player is expected to be moved to the closest active spawn point. This spawn point is disabled, so the game is expected to skip it.");
-            uses.Add(active ? "Teleport: the /tp console command is expected to list this spawn point as " + name + " and teleport you to its position."
-                : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command isn't expected to list it.");
+            uses.Add(active ? "Rescue: the game moves a stuck player to the closest active spawn point."
+                : "Rescue: the game moves a stuck player to the closest active spawn point. This spawn point is disabled, so the game skips it.");
+            uses.Add(active ? "Teleport: the /tp console command lists this spawn point as " + name + " and teleports you to its position."
+                : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it.");
             var unread = After(lines, SetupsUnreadPrefix).FirstOrDefault();
             var setups = After(lines, SetupPrefix).ToArray();
             var disabledToo = " This also applies when this spawn point is disabled.";
-            var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " is expected to start here when the setup is applied to a company that has no cars and no balance yet";
+            var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " starts here when the setup is applied to a company that has no cars and no balance yet";
             uses.Add(unread != null ? "Start setup: the patcher couldn't read the start setups. Reason: " + unread + "."
                 : setups.Length == 0 ? "No start setup names this spawn point."
                 : nativeSpawns == null ? setupStart + ". The map's native spawns couldn't be read; if the map declares any, the game might start there instead." + disabledToo

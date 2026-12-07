@@ -30,19 +30,19 @@ You can duplicate a whole group or one part. You can also duplicate station map 
 
 1. Move the camera to the new location. You can still use the native map editor. To use other Scene Patcher controls, including **Select in world**, place the object or click **Cancel**.
 
-1. Click **Place**. The ghost follows the pointer over the ground, with the label **Left-click to place**. It disappears when you move the pointer over the window or away from the ground.
+1. Click **Place**. A preview of the object follows the pointer over the ground, with the label **Left-click to place**. It disappears when you move the pointer over the window or away from the ground.
 
-   For a crossing, use the pads in the ghost to line it up with the destination tracks. The pointer can be away from the visible parts because it moves the crossing's placement point. The ghost leaves out the whistle signs. If a pad has no track nearby, Scene Patcher refuses placement.
+   For a crossing, use the pads in the preview to line it up with the destination tracks. The pointer can be away from the visible parts because it moves the crossing's placement point. The preview leaves out the whistle signs. If a pad has no track nearby, Scene Patcher refuses placement.
 
-   For a station map icon, the ghost shows the map's icon.
+   For a station map icon, the preview shows the map's icon.
 
-1. Left-click the ground to place the mod object where the ghost stands. It keeps the source object's rotation.
+1. Left-click the ground to place the mod object where the preview stands. It keeps the source object's rotation.
 
    For a crossing mast, see [Duplicate a crossing mast](#duplicate-a-crossing-mast).
 
-   To leave placement without adding the mod object, click **Release** or press <kbd>Esc</kbd>. The ghost disappears and **Place** and **Cancel** return.
+   To leave placement without adding the mod object, click **Release** or press <kbd>Esc</kbd>. The preview disappears and **Place** and **Cancel** return.
 
-After placement, the window opens the mod object's **Placement** tab so you can adjust it. The outliner uses its new place and the source object's category and kind. It uses the new place name and counts the map's own objects of that kind before it numbers the mod object. For example, duplicating Alarka Jct Station at Nantahala gives `Nantahala Station (2)`, because Nantahala already has one station building. A duplicated spawn point shows its teleport name if it has one. **Origin** shows **Mod** for the mod object and **Map** for the source.
+After placement, the window opens the mod object's **Placement** tab so you can adjust it, and the message area shows "Mod object placed. Click Save when you're done." The outliner uses its new place and the source object's category and kind. It uses the new place name and counts the map's own objects of that kind before it numbers the mod object. For example, duplicating Alarka Jct Station at Nantahala gives `Nantahala Station (2)`, because Nantahala already has one station building. A duplicated spawn point shows its teleport name if it has one. **Origin** shows **Mod** for the mod object and **Map** for the source.
 
 To abandon an unplaced mod object and return to the source, click **Cancel**. Closing **Scene Patcher** or reloading the map also cancels it.
 
