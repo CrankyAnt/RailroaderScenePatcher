@@ -53,12 +53,12 @@ static class RoadBridgeTests {
         TerrainWriteFailureIsIdentifiableAndRetryable();
         EditingHistorySaveAndReload();
         ObjectTabNamesTheMaskAndTheNativeRoad();
-        RoadBridgesDoNotFollowTrack();
+        RoadBridgesRefuseFollowingPlacement();
         UseInGameReadsTheRoadBridgeSubgroup();
         Console.WriteLine("PASS: road bridges");
     }
 
-    static void RoadBridgesDoNotFollowTrack() {
+    static void RoadBridgesRefuseFollowingPlacement() {
         Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) != null && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
             "Only road bridges refuse track following");
         var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, Upright));

@@ -41,7 +41,7 @@ static class GroupActivityTests {
         ExplicitEnableOfAFollowerIsRefused();
         RemovingTheDisableReturnsActivityToTheGroup();
         FailedApplicationRestoresSubscriptionAndHold();
-        TrackFollowingKeepsGroupActivity();
+        FollowingPlacementKeepsGroupActivity();
         SaveAndReloadReproduceTheHoldOnce();
         OmittedActivityKeepsAnotherModsDisable();
         OmittedActivityKeepsADisableInTheSameScenePatchFile();
@@ -135,19 +135,19 @@ static class GroupActivityTests {
         w2.FailHold = null;
         Assert(session.Recheck(Sign).Applied && s2.Held && !s2.Active && session.ClearActivity(Sign).Applied && !s2.Held && s2.Active, "Recheck unblocks");
     }
-    static void TrackFollowingKeepsGroupActivity() {
+    static void FollowingPlacementKeepsGroupActivity() {
         var tracks = new TrackScene();
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         var (world, sign, _, session, _, _) = Session(tracks: tracks);
-        Assert(session.Follow(Sign, TrackAnchor.Endpoint("N1")).Applied && Subscription(sign) == "ela|1" && sign.Active, "Follow keeps group subscription");
+        Assert(session.Follow(Sign, FollowAnchor.Endpoint("N1")).Applied && Subscription(sign) == "ela|1" && sign.Active, "Follow keeps group subscription");
         Assert(session.Edit(Sign, null, false).Applied && !sign.Active && sign.Activations == 0, "disabled");
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1060.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && sign.Position[0] == 30 && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "moved track keeps hold");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && sign.Position[0] == 30 && !sign.Active && sign.Activations == 0 && Subscription(sign) == "ela|1|held", "moved track keeps hold");
         world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
         Assert(!sign.Active && sign.Activations == 0 && session.ClearActivity(Sign).Applied && sign.Active && Subscription(sign) == "ela|1", "ClearActivity restores group activity");
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1070.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         world.SetGroupEnabled("ela", false);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && sign.Position[0] == 40 && !sign.Active, "reconcile does not override disabled group");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && sign.Position[0] == 40 && !sign.Active, "reconcile does not override disabled group");
     }
     static void SaveAndReloadReproduceTheHoldOnce() {
         var (_, _, _, session, mapEditor, store) = Session();

@@ -486,7 +486,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
         internal static Refusal InspectionOnlyRefusal(string family, bool supportedKind) =>
             supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
-        internal static SelectionIdentity Followed(TrackFollowing following) =>
+        internal static SelectionIdentity Followed(FollowingPlacement following) =>
             following == null ? null
             : following.Anchor.Node != null ? SelectionIdentity.Graph(SelectionKind.TrackNode, following.Anchor.Node)
             : SelectionIdentity.Graph(SelectionKind.TrackSegment, following.Anchor.Location.Segment);

@@ -159,7 +159,7 @@ static class MarkerGroupTests {
 
         var f = new Fixture();
         var session = f.Session(out var store, out var editor);
-        var anchor = TrackAnchor.At(new TrackLocation("Sitz", "a", 0));
+        var anchor = FollowAnchor.At(new TrackLocation("Sitz", "a", 0));
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(f.At(f.Yard), Identity);
         Assert(session.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows track");
         var trackPoint = f.At(f.Yard); var bindings = f.Bindings();
@@ -321,11 +321,11 @@ static class MarkerGroupTests {
 
     static void AMarkerThatFollowsItsTrackStaysOnItsTrackPoint() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        var anchor = TrackAnchor.At(new TrackLocation("Sitz", "a", 0));
+        var anchor = FollowAnchor.At(new TrackLocation("Sitz", "a", 0));
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 3920.16, 529, 5015.7 }, Identity);
         Assert(session.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows");
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4420.16, 529, 5015.7 }, Identity);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied, "reconciles 500m move");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied, "reconciles 500m move");
         var onTrack = f.At(f.Yard); var facing = (double[])f.Yard.Rotation.Clone();
         Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied && Near(f.Root(), Shifted) && f.Together(Shifted, 90, f.Yard)
             && Near(f.At(f.Yard), onTrack) && SameTurn(f.Yard.Rotation, facing) && f.Bindings() == Bound, "group moves around track-following yard limit");
@@ -339,7 +339,7 @@ static class MarkerGroupTests {
             Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90, fresh.Yard) && Near(fresh.At(fresh.Yard), onTrack) && fresh.Placed.Contains(fresh.Yard), "reload in either key order");
         }
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4430.16, 529, 5015.7 }, Identity);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Near(f.At(f.Yard), new[] { onTrack[0] + 10, onTrack[1], onTrack[2] }) && f.Together(Shifted, 90, f.Yard), "later track move carries yard limit");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.At(f.Yard), new[] { onTrack[0] + 10, onTrack[1], onTrack[2] }) && f.Together(Shifted, 90, f.Yard), "later track move carries yard limit");
         Assert(session.StopFollowing(MarkerId(YardPath)).Applied && !f.Placed.Contains(f.Yard), "StopFollowing releases track hold");
         var standing = f.At(f.Yard);
         editor.Undo(); Assert(f.Placed.Contains(f.Yard) && Near(f.At(f.Yard), standing), "Undo StopFollowing");

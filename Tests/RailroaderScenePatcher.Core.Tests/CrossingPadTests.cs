@@ -145,13 +145,13 @@ static class CrossingPadTests {
         var binding = Binding("bind", At("Sj7c", "a", 186.9477));
         foreach (var modification in new[] { binding, binding.Replace(",\"structure\":\"crossing-pad-v1\"", "") }) {
             var (world, pad, rear, session, _, _) = Session(Doc(modification));
-            Assert(session.HasTrackUpdates && !session.HasTrackFollowing, "Saved pad binding requests track reconciliation");
-            Assert(!session.ReconcileTrackFollowing().Any() && Mesh(world, pad) == Rebound, "Pad ready for reconciliation");
-            world.Shapes["Sj7c"] = "restored-curve"; Assert(!session.ReconcileTrackFollowing().Any(), "Curve change waits until next check");
+            Assert(session.HasTrackUpdates && !session.HasFollowingPlacement, "Saved pad binding requests track reconciliation");
+            Assert(!session.ReconcileFollowingAndPads().Any() && Mesh(world, pad) == Rebound, "Pad ready for reconciliation");
+            world.Shapes["Sj7c"] = "restored-curve"; Assert(!session.ReconcileFollowingAndPads().Any(), "Curve change waits until next check");
             world.FailGenerate = true;
-            var failure = session.ReconcileTrackFollowing().Single().Value;
+            var failure = session.ReconcileFollowingAndPads().Single().Value;
             Assert(!failure.Applied && failure.Failure == FailureKind.Restored && Mesh(world, pad) == Rebound, "Failed rebuild preserves original mesh");
-            Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Mesh(world, pad) == Rebound + "~restored-curve", "Later check rebuilds after recovery");
+            Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Mesh(world, pad) == Rebound + "~restored-curve", "Later check rebuilds after recovery");
             Assert(Mesh(world, rear) == "Sj7c|a|210@1045", "Unedited pad keeps its mesh");
         }
     }
@@ -379,27 +379,27 @@ static class CrossingPadTests {
 
     static void EditedPadsRegenerateWhenTheirCurvesChange() {
         var (world, pad, rear, _, _, session, mapEditor) = TrackSession();
-        Assert(session.Bind(Rear, AtLoc(211)).Applied && Mesh(world, rear) == "Sj7c|a|211@1045" && session.HasTrackUpdates && !session.HasTrackFollowing, "Rear pad bound and requests track reconciliation");
-        Assert(session.Follow(Pad, TrackAnchor.At(Loc(185.9477))).Applied && pad.Position[0] == 20 && Mesh(world, pad) == Baseline && !session.ReconcileTrackFollowing().Any(), "Pad follows track");
+        Assert(session.Bind(Rear, AtLoc(211)).Applied && Mesh(world, rear) == "Sj7c|a|211@1045" && session.HasTrackUpdates && !session.HasFollowingPlacement, "Rear pad bound and requests track reconciliation");
+        Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied && pad.Position[0] == 20 && Mesh(world, pad) == Baseline && !session.ReconcileFollowingAndPads().Any(), "Pad follows track");
         var savedEdits = session.ScenePatchFileText; var undoCount = mapEditor.UndoGroups.Count;
         var padGen = world.PadGenerations[pad]; var rearGen = world.PadGenerations[rear];
-        world.Shapes["Sj7c"] = "longer"; Assert(!session.ReconcileTrackFollowing().Any() && world.PadGenerations[pad] == padGen, "Curve change waits one check");
-        var moved = session.ReconcileTrackFollowing();
+        world.Shapes["Sj7c"] = "longer"; Assert(!session.ReconcileFollowingAndPads().Any() && world.PadGenerations[pad] == padGen, "Curve change waits one check");
+        var moved = session.ReconcileFollowingAndPads();
         Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGen + 1 && world.PadGenerations[rear] == rearGen + 1
-            && Mesh(world, pad) == Baseline + "~longer" && Mesh(world, rear) == "Sj7c|a|211@1045~longer" && !session.ReconcileTrackFollowing().Any(), "Curve change regenerates both pads once");
-        world.Shapes.Remove("Sj7c"); Assert(!session.ReconcileTrackFollowing().Any(), "Undone curve waits one check");
-        moved = session.ReconcileTrackFollowing();
+            && Mesh(world, pad) == Baseline + "~longer" && Mesh(world, rear) == "Sj7c|a|211@1045~longer" && !session.ReconcileFollowingAndPads().Any(), "Curve change regenerates both pads once");
+        world.Shapes.Remove("Sj7c"); Assert(!session.ReconcileFollowingAndPads().Any(), "Undone curve waits one check");
+        moved = session.ReconcileFollowingAndPads();
         Assert(moved.Count == 2 && moved.All(item => item.Value.Applied) && world.PadGenerations[pad] == padGen + 2 && world.PadGenerations[rear] == rearGen + 2
-            && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|211@1045" && !session.ReconcileTrackFollowing().Any(), "Undo of curve change restores meshes");
+            && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|211@1045" && !session.ReconcileFollowingAndPads().Any(), "Undo of curve change restores meshes");
         padGen = world.PadGenerations[pad]; var lines = 0;
-        foreach (var shape in new[] { "drag-1", "drag-2", "drag-3", "drag-3", "drag-3", "drag-3" }) { world.Shapes["Sj7c"] = shape; lines += session.ReconcileTrackFollowing().Count(r => r.Value.Applied); }
+        foreach (var shape in new[] { "drag-1", "drag-2", "drag-3", "drag-3", "drag-3", "drag-3" }) { world.Shapes["Sj7c"] = shape; lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied); }
         Assert(lines == 2 && world.PadGenerations[pad] == padGen + 1 && world.PadGenerations[rear] == rearGen + 3
             && Mesh(world, pad) == Baseline + "~drag-3" && Mesh(world, rear) == "Sj7c|a|211@1045~drag-3"
             && session.ScenePatchFileText == savedEdits && mapEditor.UndoGroups.Count == undoCount && Entry(world, rear) == "Sj7c|a|211", "Drag regenerates once at final curve without altering file or history");
         int resolutions = world.Resolutions, patterns = world.PatternChecks, builds = world.CurveBuilds, tokens = world.CurveTokens, generations = world.Generations;
-        for (var i = 0; i < 8; i++) Assert(!session.ReconcileTrackFollowing().Any(), "Unchanged pad skips follow");
+        for (var i = 0; i < 8; i++) Assert(!session.ReconcileFollowingAndPads().Any(), "Unchanged pad skips follow");
         Assert(world.Resolutions == resolutions && world.PatternChecks == patterns && world.CurveBuilds == builds && world.Generations == generations && world.CurveTokens > tokens, "Unchanged check uses curve token only");
-        world.Objects[PadPath] = new List<object>(); Assert(!session.ReconcileTrackFollowing().Any() && world.Resolutions > resolutions, "Unconfirmed target falls back to resolution");
+        world.Objects[PadPath] = new List<object>(); Assert(!session.ReconcileFollowingAndPads().Any() && world.Resolutions > resolutions, "Unconfirmed target falls back to resolution");
         world.Objects[PadPath] = new List<object> { pad };
     }
 
@@ -413,11 +413,11 @@ static class CrossingPadTests {
             snapTracks.Items.Add(new SnapGeometry(segment, new[] { new double[] { 1020, 1, 2 } }));
             var choice = new PendingSelection(snapTracks, SelectionKind.TrackSegment, "Follow track"); choice.Offer(new[] { segment });
             Assert(choice.Confirm() && choice.Confirmed.Identity.Identifier == "Sj7c", "Segment confirmed");
-            var feedback = new EditFeedback(); var anchor = TrackAnchor.At(Loc(185.9477));
+            var feedback = new EditFeedback(); var anchor = FollowAnchor.At(Loc(185.9477));
             var followed = feedback.Run("follow", "Track following", null, inventory, selected, inspection => session.Follow(selected.Identity, anchor, inspection));
             if (available) {
                 Assert(followed && session.FollowingOf(Pad) != null && Mesh(world, pad) == Baseline, "Inspected pad follows confirmed segment");
-                for (var i = 0; i < 3; i++) Assert(!session.ReconcileTrackFollowing().Any(), "Held pad is current");
+                for (var i = 0; i < 3; i++) Assert(!session.ReconcileFollowingAndPads().Any(), "Held pad is current");
                 inventory.Refresh(); var refreshed = inventory.Entries.Single(e => ReferenceEquals(e.Handle, pad));
                 Assert(feedback.Run("follow", "Track following", null, inventory, refreshed, inspection => session.Follow(refreshed.Identity, anchor, inspection)), "Refreshed re-follow applies");
             } else {
@@ -430,8 +430,8 @@ static class CrossingPadTests {
         foreach (var tokenUnavailable in new[] { false, true }) {
             var (world, pad, rear, _, tracks, session, _) = TrackSession(tokenUnavailable: tokenUnavailable);
             const string anchor = "Sj7c|a|185.9477"; var unit = new double[] { 0, 0, 0, 1 };
-            Assert(session.Follow(Pad, TrackAnchor.At(Loc(185.9477))).Applied && Mesh(world, pad) == Baseline, "Pad follows Sj7c");
-            int Settle() { var lines = 0; for (var i = 0; i < 3; i++) lines += session.ReconcileTrackFollowing().Count(r => r.Value.Applied); return lines; }
+            Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied && Mesh(world, pad) == Baseline, "Pad follows Sj7c");
+            int Settle() { var lines = 0; for (var i = 0; i < 3; i++) lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied); return lines; }
             world.Shapes["Sj7c"] = "longitudinal"; Assert(Settle() == 1 && Mesh(world, pad) == Baseline + "~longitudinal", "Longitudinal change regenerates once");
             world.Shapes["Sj7c"] = "lateral"; tracks.Poses[anchor] = new TrackPose(new double[] { 1021, 1, 2 }, unit);
             Settle(); Assert(pad.Position[0] == 21 && Mesh(world, pad) == "Sj7c|a|185.9477@1021~lateral", "Lateral move regenerates on current curve");
@@ -447,18 +447,18 @@ static class CrossingPadTests {
     static void PlacementUpdatesOfAHeldPadDoNoSceneWideWork() {
         var (world, pad, _, _, tracks, session, mapEditor) = TrackSession();
         const string anchor = "Sj7c|a|185.9477"; var unit = new double[] { 0, 0, 0, 1 };
-        Assert(session.Follow(Pad, TrackAnchor.At(Loc(185.9477))).Applied, "Pad follows Sj7c"); session.ReconcileTrackFollowing();
+        Assert(session.Follow(Pad, FollowAnchor.At(Loc(185.9477))).Applied, "Pad follows Sj7c"); session.ReconcileFollowingAndPads();
         int resolutions = world.Resolutions, patterns = world.PatternChecks, warnings = world.WarningReconciliations, placements = world.PlacementChecks, lines = 0;
         for (var step = 1; step <= 6; step++) {
             world.Shapes["Sj7c"] = "drag-" + step; tracks.Poses[anchor] = new TrackPose(new double[] { 1020 + step * 0.1, 1, 2 }, unit);
-            lines += session.ReconcileTrackFollowing().Count(r => r.Value.Applied);
+            lines += session.ReconcileFollowingAndPads().Count(r => r.Value.Applied);
         }
         Assert(lines == 6 && Math.Abs(pad.Position[0] - 20.6) < 1e-9 && Mesh(world, pad) == "Sj7c|a|185.9477@1020.6~drag-6", "Each drag step updates mesh");
         Assert(world.Resolutions == resolutions && world.PatternChecks == patterns && world.WarningReconciliations == warnings && world.PlacementChecks >= placements + 6, "Follow updates skip scene-wide checks");
         pad.Pattern = "Missing script on the pad object"; tracks.Poses[anchor] = new TrackPose(new double[] { 1021, 1, 2 }, unit);
-        var refused = session.ReconcileTrackFollowing();
+        var refused = session.ReconcileFollowingAndPads();
         Assert(refused.Count == 1 && !refused[0].Value.Applied && refused[0].Value.Failure == FailureKind.Refused && Math.Abs(pad.Position[0] - 20.6) < 1e-9, "Broken pattern refuses follow update");
-        pad.Pattern = null; Assert(session.ReconcileTrackFollowing().Count(r => r.Value.Applied) == 1 && pad.Position[0] == 21, "Restored pattern follows again");
+        pad.Pattern = null; Assert(session.ReconcileFollowingAndPads().Count(r => r.Value.Applied) == 1 && pad.Position[0] == 21, "Restored pattern follows again");
         warnings = world.WarningReconciliations; Assert(session.Bind(Pad, AtLoc(186)).Applied && world.WarningReconciliations > warnings, "Bind reconciles warnings");
         warnings = world.WarningReconciliations; mapEditor.Undo(); Assert(world.WarningReconciliations > warnings && pad.Distance == 185.9477, "Undo reconciles warnings");
         warnings = world.WarningReconciliations; Assert(session.Remove(Pad).Applied && world.WarningReconciliations > warnings, "Remove reconciles warnings");

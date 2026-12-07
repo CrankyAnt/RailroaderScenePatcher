@@ -111,7 +111,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public double[] Position { get; internal set; }
         public double[] Rotation { get; internal set; }
         // For track-following placements, Position/Rotation hold the anchor evaluation (null until evaluated).
-        public TrackFollowing Following { get; internal set; }
+        public FollowingPlacement Following { get; internal set; }
         // Captures the moving frame's map placement at read time so reapplying returns the child to its place in that frame.
         public Placement Frame { get; internal set; }
         internal bool? SeparatePart { get; set; }
@@ -1103,7 +1103,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     if (separate != null && separate.Type != JTokenType.Boolean) throw new InvalidPatchDefinitionException("Separate part must be true or false");
                     checkedPlacement.SeparatePart = (bool?)separate;
                 }
-                else if (mode == TrackFollowingMode && ScenePatchSchema.Only(placement, ScenePatchSchema.TrackFollowingPlacement)) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
+                else if (mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
                 else throw new InvalidOperationException("Unsupported placement");
             }
             if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("Invalid activity");
@@ -1165,18 +1165,18 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (problem != null) throw new InvalidPatchDefinitionException(problem);
             return id;
         }
-        public const string TrackFollowingMode = "trackFollowing";
-        static TrackFollowing ParseFollowing(JObject placement) {
+        public const string FollowingPlacementMode = "trackFollowing";
+        static FollowingPlacement ParseFollowing(JObject placement) {
             var track = placement["track"] as JObject;
             if (track == null) throw new InvalidOperationException("Invalid track-following placement: track must name a segment location or a node");
-            TrackAnchor anchor;
+            FollowAnchor anchor;
             if (track["node"] != null) {
                 if (!ScenePatchSchema.Only(track, ScenePatchSchema.TrackNode) || !RequiredString(track, "node")) throw new InvalidOperationException("Invalid track-following placement: node must name a track node and stand alone");
-                anchor = TrackAnchor.Endpoint((string)track["node"]);
-            } else anchor = TrackAnchor.At(ParseLocation(track, "track-following placement"));
+                anchor = FollowAnchor.Endpoint((string)track["node"]);
+            } else anchor = FollowAnchor.At(ParseLocation(track, "track-following placement"));
             var offset = Numbers(placement["offset"], 3); var rotation = Numbers(placement["rotation"], 4);
             CheckPlacement(offset, rotation);
-            return new TrackFollowing(anchor, offset, rotation);
+            return new FollowingPlacement(anchor, offset, rotation);
         }
         static TrackLocation ParseLocation(JObject marker, string what) {
             if (!ScenePatchSchema.Only(marker, ScenePatchSchema.Location)) throw new InvalidOperationException("Unsupported " + (what == "relationship" ? "relationship content" : what + " track content"));

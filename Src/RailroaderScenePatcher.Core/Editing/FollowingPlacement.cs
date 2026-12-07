@@ -7,16 +7,16 @@ using System;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    public sealed class TrackAnchor {
-        TrackAnchor(TrackLocation location, string node) { Location = location; Node = node; }
-        public static TrackAnchor At(TrackLocation location) => new TrackAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
-        public static TrackAnchor Endpoint(string node) {
+    public sealed class FollowAnchor {
+        FollowAnchor(TrackLocation location, string node) { Location = location; Node = node; }
+        public static FollowAnchor At(TrackLocation location) => new FollowAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
+        public static FollowAnchor Endpoint(string node) {
             if (String.IsNullOrWhiteSpace(node)) throw new ArgumentException("An endpoint anchor needs a node ID", nameof(node));
-            return new TrackAnchor(null, node);
+            return new FollowAnchor(null, node);
         }
         public TrackLocation Location { get; }
         public string Node { get; }
-        internal static bool Same(TrackAnchor a, TrackAnchor b) =>
+        internal static bool Same(FollowAnchor a, FollowAnchor b) =>
             a == null ? b == null : b != null && a.Node == b.Node && TrackLocation.Same(a.Location, b.Location);
         public override string ToString() => Node != null ? "node:" + Node : Location.ToString();
         public string Display => Node != null ? "node " + Node : Location.Display;
@@ -26,11 +26,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         public double[] Position { get; }
         public double[] Rotation { get; }
     }
-    public sealed class TrackFollowing {
-        public TrackFollowing(TrackAnchor anchor, double[] offset, double[] rotation) {
+    public sealed class FollowingPlacement {
+        public FollowingPlacement(FollowAnchor anchor, double[] offset, double[] rotation) {
             Anchor = anchor ?? throw new ArgumentNullException(nameof(anchor)); Offset = offset; Rotation = rotation;
         }
-        public TrackAnchor Anchor { get; }
+        public FollowAnchor Anchor { get; }
         public double[] Offset { get; }
         public double[] Rotation { get; }
         public Placement Evaluate(TrackPose track) {
@@ -42,17 +42,17 @@ namespace RailroaderScenePatcher.Core.Editing {
             var position = new[] { track.Position[0] + turned[0], track.Position[1] + turned[1], track.Position[2] + turned[2] };
             return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(frame, Rotation))) { Following = this };
         }
-        public static TrackFollowing Relative(TrackAnchor anchor, TrackPose track, double[] position, double[] rotation) {
+        public static FollowingPlacement Relative(FollowAnchor anchor, TrackPose track, double[] position, double[] rotation) {
             if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
             var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
             var offset = QuaternionMath.Rotate(inverse, new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] });
-            return new TrackFollowing(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));
+            return new FollowingPlacement(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));
         }
-        internal static bool Same(TrackFollowing a, TrackFollowing b) =>
-            a == null ? b == null : b != null && TrackAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
+        internal static bool Same(FollowingPlacement a, FollowingPlacement b) =>
+            a == null ? b == null : b != null && FollowAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
     }
     public interface ITrackPoseScene {
-        TrackPose TrackPose(TrackAnchor anchor);
+        TrackPose TrackPose(FollowAnchor anchor);
         TrackLocation TrackAt(double[] position);
     }
     // Quaternions in x, y, z, w order, as the game stores them.

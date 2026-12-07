@@ -107,10 +107,10 @@ static class BindingTests {
         Assert(session.Edit(sign, null, false).Applied && !whistle.Active && world.Registrations(whistle).Count == 0 && whistle.Segment == "S377" && whistle.Position[0] == 45 && Only(session)["active"] != null && !(bool)Only(session)["active"], "whistle disable withdraws registration");
         var enabled = session.Edit(sign, null, true);
         Assert(enabled.Applied && enabled.Reverted && Only(session)["active"] == null && whistle.Active && Entry(world, whistle) == "S377|a|7.511661" && whistle.Position[0] == 45 && !session.ClearActivity(sign).Applied, "whistle enable reverts active");
-        Assert(session.Follow(sign, TrackAnchor.Endpoint("N1")).Applied && Entry(world, whistle) == "S377|a|7.511661" && session.ReconcileTrackFollowing().Count == 0, "whistle follows track");
+        Assert(session.Follow(sign, FollowAnchor.Endpoint("N1")).Applied && Entry(world, whistle) == "S377|a|7.511661" && session.ReconcileFollowingAndPads().Count == 0, "whistle follows track");
         var at = whistle.Position[0]; var checks = world.PlacementChecks;
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1060.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && whistle.Position[0] == at + 10 && world.PlacementChecks > checks && Entry(world, whistle) == "S377|a|7.511661", "track move carries whistle via placement-only check");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && whistle.Position[0] == at + 10 && world.PlacementChecks > checks && Entry(world, whistle) == "S377|a|7.511661", "track move carries whistle via placement-only check");
         Assert(session.Bind(sign, MarkerBinding.Detached).Applied && whistle.Segment == null && world.Registrations(whistle).Count == 0 && whistle.CachedGroup == null, "whistle detaches");
         mapEditor.Undo(); Assert(Entry(world, whistle) == "S377|a|7.511661" && whistle.CachedGroup == "bryson", "Undo restores whistle binding");
 

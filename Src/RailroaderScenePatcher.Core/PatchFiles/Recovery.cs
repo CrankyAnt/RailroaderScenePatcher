@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             const ReferenceStatus stored = ReferenceStatus.Unverified;
             if (placement != null) {
                 var was = before?.Placement;
-                if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.Anchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
+                if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.FollowAnchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
                 else {
                     var moved = placement.Position != null && !PatchEditingSession.SamePosition(placement.Position, was?.Position);
                     var turned = placement.Rotation != null && !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);

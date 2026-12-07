@@ -11,7 +11,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Railroader {
     // Resolves Track.Graph poses in map coordinates (segment distance forward from named end, or node pose).
     internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry {
-        internal static ReferenceStatus AnchorStatus(TrackAnchor anchor) {
+        internal static ReferenceStatus FollowAnchorStatus(FollowAnchor anchor) {
             if (anchor == null) return ReferenceStatus.Unverified;
             try {
                 var graph = Graph.Shared;
@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.Railroader {
                     var segment = at.segmentId;
                     if (String.IsNullOrEmpty(segment)) continue;
                     var end = at.end == TrackSegment.End.A ? "a" : "b";
-                    found.Add(TrackPose(TrackAnchor.At(new TrackLocation(segment, end, at.distance))).Position);
+                    found.Add(TrackPose(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position);
                 } catch (InvalidOperationException) { }
             }
             return found.ToArray();
@@ -48,13 +48,13 @@ namespace RailroaderScenePatcher.Railroader {
                 var segment = at.segmentId;
                 if (String.IsNullOrEmpty(segment)) return null;
                 var end = at.end == TrackSegment.End.A ? "a" : "b";
-                return TrackPose(TrackAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
+                return TrackPose(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
             } catch (Exception) {
                 // Unreadable location, missing segment, or out-of-range distance yields null.
                 return null;
             }
         }
-        public TrackPose TrackPose(TrackAnchor anchor) {
+        public TrackPose TrackPose(FollowAnchor anchor) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             if (anchor.Node != null) {
                 var node = shared.GetNode(anchor.Node) ?? throw new InvalidOperationException("Track anchor " + anchor + " does not resolve: the node is missing");
@@ -103,14 +103,14 @@ namespace RailroaderScenePatcher.Railroader {
             var steps = Math.Max(1, Math.Min(4000, (int)Math.Ceiling(length / 0.5f)));
             for (var i = 0; i <= steps; i++) {
                 var d = length * i / steps;
-                var p = TrackPose(TrackAnchor.At(new TrackLocation(segmentId, "a", d))).Position;
+                var p = TrackPose(FollowAnchor.At(new TrackLocation(segmentId, "a", d))).Position;
                 var squared = (p[0] - target.x) * (p[0] - target.x) + (p[1] - target.y) * (p[1] - target.y) + (p[2] - target.z) * (p[2] - target.z);
                 if (squared < distance) { distance = squared; best = d; }
             }
             return new TrackLocation(segmentId, "a", Math.Round(best, 3));
         }
         static InvalidOperationException MissingSegment(string segmentId) => new InvalidOperationException("Segment " + segmentId + " is missing");
-        static TrackPose Pose(Vector3 p, Quaternion q, TrackAnchor anchor) {
+        static TrackPose Pose(Vector3 p, Quaternion q, FollowAnchor anchor) {
             if (Single.IsNaN(p.x + p.y + p.z + q.x + q.y + q.z + q.w) || Single.IsInfinity(p.x + p.y + p.z))
                 throw new InvalidOperationException("Track anchor " + anchor + " has no finite native pose");
             return new TrackPose(new double[] { p.x, p.y, p.z }, new double[] { q.x, q.y, q.z, q.w });

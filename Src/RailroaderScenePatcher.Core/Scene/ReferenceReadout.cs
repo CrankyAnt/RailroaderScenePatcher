@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             + (String.IsNullOrEmpty(component) ? "" : " [" + component + "]")
             + (String.IsNullOrEmpty(field) ? "" : "." + field);
 
-        public static string Anchor(TrackAnchor anchor, ReferenceStatus status) =>
+        public static string FollowAnchor(FollowAnchor anchor, ReferenceStatus status) =>
             anchor == null ? "None" : anchor.Node != null ? Id(ReferenceKind.Node, anchor.Node, status) : Location(anchor.Location, status);
 
         public static string Selection(SelectionIdentity selection, ReferenceStatus status) {

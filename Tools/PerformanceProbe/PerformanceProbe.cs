@@ -94,7 +94,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","AdvanceRefresh","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.InspectedTarget","Validate","3","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Inspect","1","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","ReconcileTrackFollowing","0","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","ReconcileFollowingAndPads","0","","optional"},
         new[]{"RailroaderScenePatcher.Families.LocationSignFamily","MatchesTarget","1","","optional"},
         // Scan is an iterator. The probe times each MoveNext call, including the final one.
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Step","1","","optional"},

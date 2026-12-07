@@ -40,7 +40,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal static readonly string[] FixedPlacement = {
             "mode", "position", "rotation", Runtime.Placement.SeparatePartMember
         };
-        internal static readonly string[] TrackFollowingPlacement = { "mode", "track", "offset", "rotation" };
+        internal static readonly string[] FollowingPlacementMembers = { "mode", "track", "offset", "rotation" };
         internal static readonly string[] TrackNode = { "node" };
         internal static readonly string[] Location = { "segment", "end", "distance" };
         internal static readonly string[] Detach = { "detach" };

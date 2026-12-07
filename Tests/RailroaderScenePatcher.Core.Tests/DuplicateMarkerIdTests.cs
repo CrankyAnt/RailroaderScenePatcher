@@ -113,7 +113,7 @@ static class DuplicateMarkerIdTests {
             ("disable speed", () => w.Session.Edit(Marker(MarkerIdTestWorld.SpeedPath), null, false), pair),
             ("disable whistle", () => w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), group),
             ("rebind whistle", () => w.Session.Bind(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerBinding.At(new TrackLocation("Sb", "a", 30))), group),
-            ("follow whistle", () => w.Session.Follow(Marker(MarkerIdTestWorld.WhistlePaths[2]), TrackAnchor.Endpoint("N1")), group),
+            ("follow whistle", () => w.Session.Follow(Marker(MarkerIdTestWorld.WhistlePaths[2]), FollowAnchor.Endpoint("N1")), group),
         }) AssertRefused(w, attempt(), before, file, name, holders);
 
         var whistleErr = w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false).Error;

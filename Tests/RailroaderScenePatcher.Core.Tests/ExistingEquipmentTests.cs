@@ -90,7 +90,7 @@ static class ExistingEquipmentTests {
         EnabledIsItsOwnOperation();
         MovedMastKeepsItsOwnCulling();
         DisabledFarMastNeedsNoCulling();
-        TrackFollowingPlacementIsRefused();
+        FollowingPlacementIsRefused();
         ActivityThatACullerSwitchesIsRefused();
         GroupDrivenActivityAndTheExplicitDisable();
         RefusalsLeaveSceneAndFileUnchanged();
@@ -228,7 +228,7 @@ static class ExistingEquipmentTests {
         Assert(session.Edit(MastId(), null, true).Applied && f.Mast1.Active && f.World.Native.Registered.Any(r => r.Owner == f.Mast1) && !f.Culler.Lists.Contains(f.Outer1), "Re-enabling far mast acquires sphere");
     }
 
-    static void TrackFollowingPlacementIsRefused() {
+    static void FollowingPlacementIsRefused() {
         var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
         string Follow(string id, string path, string component, string structure) =>
             $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{path}\",\"component\":\"{component}\",\"structure\":\"{structure}\"}},\"placement\":{{\"mode\":\"trackFollowing\",\"track\":{{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}},\"offset\":[2,0,0],\"rotation\":[0,0,0,1]}},\"dependsOn\":[]}}";

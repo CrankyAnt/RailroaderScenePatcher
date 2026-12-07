@@ -42,7 +42,7 @@ class FakeTrackPoses : ITrackPoseScene {
     public FakeTrackPoses(TrackPose defaultPose) { DefaultPose = defaultPose; }
     public FakeTrackPoses(Func<double[], TrackLocation> lookup) { Lookup = lookup; }
 
-    public virtual TrackPose TrackPose(TrackAnchor anchor) =>
+    public virtual TrackPose TrackPose(FollowAnchor anchor) =>
         Poses.TryGetValue(anchor.ToString(), out var pose) ? pose
         : DefaultPose ?? throw new InvalidOperationException("Track anchor " + anchor + " is missing");
 

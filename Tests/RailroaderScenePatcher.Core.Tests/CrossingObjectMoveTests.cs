@@ -102,7 +102,7 @@ static class CrossingObjectMoveTests {
     sealed class Builder : ModObjectHost, ITrackPoseScene {
         readonly Tree tree; public Builder(Tree tree) { this.tree = tree; }
         public override bool SupportsPads => true;
-        public TrackPose TrackPose(TrackAnchor anchor) => throw new NotSupportedException();
+        public TrackPose TrackPose(FollowAnchor anchor) => throw new NotSupportedException();
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
         public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) => At(placement.Position, placement.Rotation, ((Node)pad).Position);
         public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) => throw new NotSupportedException();

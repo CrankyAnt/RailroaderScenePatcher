@@ -539,11 +539,11 @@ namespace RailroaderScenePatcher.UI.Window {
                     : host.ChoosingSnap ? "Next: click a track or endpoint in the world."
                     : "Next: Track or Node, then click in the world, Confirm, and Apply.") + "</style>", null, null);
             } else {
-                TrackFollowing following = null;
+                FollowingPlacement following = null;
                 if (block == null && host.TrackPoses != null) try { following = host.Attachment.Session.FollowingOf(selected.Identity); } catch { }
                 var picked = FollowTarget();
                 if (following != null) {
-                    ui.Field(builder, "Following", ScenePatcherUi.Breakable(ReferenceReadout.Anchor(following.Anchor, NativeTrackPoses.AnchorStatus(following.Anchor))));
+                    ui.Field(builder, "Following", ScenePatcherUi.Breakable(ReferenceReadout.FollowAnchor(following.Anchor, NativeTrackPoses.FollowAnchorStatus(following.Anchor))));
                     ui.Field(builder, "Offset", String.Join(", ", following.Offset.Select(CommandBand.Number)));
                 }
                 if (picked != null) ui.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
@@ -990,7 +990,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     } else {
                         var unavailable = block ?? (host.TrackPoses == null ? "Track-following placement is unavailable in this game build." : null);
                         var picked = FollowTarget();
-                        TrackFollowing following = null;
+                        FollowingPlacement following = null;
                         if (unavailable == null) try { following = host.Attachment.Session.FollowingOf(identity); } catch { }
                         return new[] {
                             ScenePatcherUi.Slot("Track", "Choose the track to follow.", unavailable, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.Follow)),
@@ -999,8 +999,8 @@ namespace RailroaderScenePatcher.UI.Window {
                                 var maps = picked.MapIds.ToArray();
                                 host.Edit(PatcherBehaviour.FollowPlace, "Track following", (current, inspection) => {
                                     if (!maps.SequenceEqual(host.Capabilities.MapIds)) throw new InvalidOperationException("The map context changed after the track was selected. Select the track again.");
-                                    var anchor = picked.Identity.Kind == SelectionKind.TrackNode ? TrackAnchor.Endpoint(picked.Identity.Identifier)
-                                        : TrackAnchor.At(host.TrackPoses.Nearest(picked.Identity.Identifier, ((GameObject)selected.Handle).transform.position));
+                                    var anchor = picked.Identity.Kind == SelectionKind.TrackNode ? FollowAnchor.Endpoint(picked.Identity.Identifier)
+                                        : FollowAnchor.At(host.TrackPoses.Nearest(picked.Identity.Identifier, ((GameObject)selected.Handle).transform.position));
                                     return current.Follow(identity, anchor, inspection);
                                 }, true);
                             }, "Start following"),

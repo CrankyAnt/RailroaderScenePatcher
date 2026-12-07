@@ -34,7 +34,7 @@ static class ReplacementMarkerIdTests {
         IncompleteCleanupBlocksTheRetryUntilRecheck();
         AWorldReloadReleasesTheBlockedRetry();
         ScenePatchEditingAppliesUndoesRemovesAndSaves();
-        ReplacementIdAppliesBeforeTrackFollowing();
+        ReplacementIdAppliesBeforeFollowingPlacement();
         DependentEditsLoadAfterTheReplacementId();
         SettingTheUnderlyingIdIsAClear();
         StaleDependencyLeavesWithTheSetting();
@@ -302,7 +302,7 @@ static class ReplacementMarkerIdTests {
         Assert(placement.CheckReview((_, _) => "asked", "r") == null && w.Registrations() == before && w.Markers.Mutations == 0, "Non-ID guided task skips ID review");
     }
 
-    static void ReplacementIdAppliesBeforeTrackFollowing() {
+    static void ReplacementIdAppliesBeforeFollowingPlacement() {
         const string follow = "\"placement\":{\"mode\":\"trackFollowing\",\"track\":{\"node\":\"N1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}";
         Assert(!new MarkerIdTestWorld().Engine.Apply(Doc(Item("yard", YardPath, follow))).Outcomes["yard"].Applied, "Track following alone stays refused");
         var w = new MarkerIdTestWorld(); var speed = w.Own(w.Speed);
@@ -314,7 +314,7 @@ static class ReplacementMarkerIdTests {
         var yard = Marker(YardPath); var speed = Marker(SpeedPath);
         foreach (var isFollow in new[] { false, true }) {
             var w = new MarkerIdTestWorld();
-            Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && (isFollow ? w.Session.Follow(speed, TrackAnchor.Endpoint("N1")) : w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12)))).Applied, "Apply repair and dependent edit");
+            Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && (isFollow ? w.Session.Follow(speed, FollowAnchor.Endpoint("N1")) : w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12)))).Applied, "Apply repair and dependent edit");
             var items = ModsOf(w); var yardKey = items[YardPath].Name;
             Assert(String.CompareOrdinal(items[SpeedPath].Name, yardKey) < 0 && items[SpeedPath].Value["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { yardKey }), "Speed modification depends on Yard");
             if (!isFollow) Assert(!w.Session.Remove(yard).Applied && w.Session.Edit(yard, MarkerIdTestWorld.Place(1041), null).Applied && !w.Session.SetMarkerId(yard, null, null).Applied && w.Yard.Id == "Mg6m-yard", "Remove and clear refused while dependent exists");

@@ -15,14 +15,14 @@ class TrackScene : Scene, ITrackPoseScene {
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
     public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
     public int PoseQueries;
-    public TrackPose TrackPose(TrackAnchor anchor) {
+    public TrackPose TrackPose(FollowAnchor anchor) {
         PoseQueries++;
         if (!Poses.TryGetValue(anchor.ToString(), out var pose)) throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
         return pose;
     }
     public TrackLocation TrackAt(double[] position) => null;
 }
-static class TrackFollowingTests {
+static class FollowingPlacementTests {
     static readonly double S = Math.Sqrt(0.5);
     // Rotation of 90 degrees about the vertical axis: the track's forward axis turns from +z to +x and its +x offset to -z.
     static readonly double[] Quarter = { 0, S, 0, S };
@@ -98,25 +98,25 @@ static class TrackFollowingTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
     static void ReconciliationDoesNotSearchTheSceneEachTime() {
         var (scene, box, session, _, _) = Session();
-        session.Follow(P, TrackAnchor.At(new TrackLocation("S1", "a", 10)));
+        session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10)));
         var searches = scene.ResolveCalls;
-        for (var i = 0; i < 10; i++) session.ReconcileTrackFollowing();
+        for (var i = 0; i < 10; i++) session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls - searches >= 10, "without liveness check searches every reconciliation");
         scene.Live = (target, identity) => ReferenceEquals(target, box) && identity.Path == "p";
-        session.ReconcileTrackFollowing();
+        session.ReconcileFollowingAndPads();
         searches = scene.ResolveCalls;
-        for (var i = 0; i < 10; i++) session.ReconcileTrackFollowing();
+        for (var i = 0; i < 10; i++) session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls == searches, "live target not searched each time");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 1, 0 }, Quarter);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Near(box.Position, 15, 6, 7) && scene.ResolveCalls > searches, "moved track moves object and resolves target");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 15, 6, 7) && scene.ResolveCalls > searches, "moved track moves object and resolves target");
         searches = scene.ResolveCalls;
-        for (var i = 0; i < 25; i++) session.ReconcileTrackFollowing();
+        for (var i = 0; i < 25; i++) session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls == searches, "within 40 reconciliations does not search again");
-        for (var i = 0; i < 15; i++) session.ReconcileTrackFollowing();
+        for (var i = 0; i < 15; i++) session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls > searches && scene.ResolveCalls - searches <= 3, "re-searches on 40th reconciliation");
         scene.Live = (_, _) => false;
         searches = scene.ResolveCalls;
-        session.ReconcileTrackFollowing();
+        session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls > searches, "non-live target re-searched immediately");
     }
     static (TrackScene scene, Box box, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
@@ -129,76 +129,76 @@ static class TrackFollowingTests {
     static double[] Numbers(Newtonsoft.Json.Linq.JToken token) => token.Select(v => (double)v).ToArray();
     static void EditingFollowKeepsPlacementAndFollowsTrackMoves() {
         var (scene, box, session, mapEditor, _) = Session();
-        Assert(session.Follow(P, TrackAnchor.At(new TrackLocation("S1", "a", 10))).Applied && Near(box.Position, 5, 6, 7) && Near(box.Rotation, 0, 0, 0, 1), "Follow keeps current placement");
+        Assert(session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied && Near(box.Position, 5, 6, 7) && Near(box.Rotation, 0, 0, 0, 1), "Follow keeps current placement");
         var placement = Only(session)["placement"];
         Assert((string)placement["mode"] == "trackFollowing" && (string)placement["track"]["segment"] == "S1" && (string)placement["track"]["end"] == "a" && (double)placement["track"]["distance"] == 10
             && Near(Numbers(placement["offset"]), -7, 5, -95), "file records track and track-frame offset");
-        Assert(mapEditor.UndoGroups.Count == 1 && session.MinimumPatcherVersion == "0.5.0" && session.HasTrackFollowing && session.FollowingOf(P)?.Anchor.ToString() == "S1|a|10", "Follow records 1 group and version 0.5.0");
+        Assert(mapEditor.UndoGroups.Count == 1 && session.MinimumPatcherVersion == "0.5.0" && session.HasFollowingPlacement && session.FollowingOf(P)?.Anchor.ToString() == "S1|a|10", "Follow records 1 group and version 0.5.0");
         var text = session.ScenePatchFileText; var mutations = scene.MutationCalls;
-        Assert(session.ReconcileTrackFollowing().Count == 0 && scene.MutationCalls == mutations, "unchanged track mutates nothing");
+        Assert(session.ReconcileFollowingAndPads().Count == 0 && scene.MutationCalls == mutations, "unchanged track mutates nothing");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 2, 0 }, Quarter);
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Near(box.Position, 15, 7, 7) && Near(box.Rotation, 0, 0, 0, 1), "moved track carries object");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 15, 7, 7) && Near(box.Rotation, 0, 0, 0, 1), "moved track carries object");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 2, 0 }, new[] { 0.0, 0, 0, 1 });
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Near(box.Position, 103, 7, -95) && Near(box.Rotation, 0, -S, 0, S), "turned track turns object");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 103, 7, -95) && Near(box.Rotation, 0, -S, 0, S), "turned track turns object");
         Assert(session.ScenePatchFileText == text && mapEditor.UndoGroups.Count == 1, "reconcile writes neither file nor history");
         mapEditor.Undo();
-        Assert(Near(box.Position, 5, 6, 7) && session.ScenePatchFileText.Contains("\"modifications\": {}") && session.ReconcileTrackFollowing().Count == 0 && !session.HasTrackFollowing && session.FollowingOf(P) == null, "Undo removes following");
+        Assert(Near(box.Position, 5, 6, 7) && session.ScenePatchFileText.Contains("\"modifications\": {}") && session.ReconcileFollowingAndPads().Count == 0 && !session.HasFollowingPlacement && session.FollowingOf(P) == null, "Undo removes following");
         mapEditor.Redo();
         Assert(Near(box.Position, 103, 7, -95), "Redo follows current track pose");
-        Assert(!session.Follow(P, TrackAnchor.Endpoint("Nmissing")).Applied && mapEditor.UndoGroups.Count == 1, "unresolved track refused without history");
+        Assert(!session.Follow(P, FollowAnchor.Endpoint("Nmissing")).Applied && mapEditor.UndoGroups.Count == 1, "unresolved track refused without history");
     }
     static void SmallTrackTurnsAreFollowed() {
         var (scene, box, session, _, _) = Session();
         scene.Poses["node:N1"] = new TrackPose(new[] { 105.0, 6, 7 }, new[] { 0.0, 0, 0, 1 });
-        Assert(session.Follow(P, TrackAnchor.Endpoint("N1")).Applied && session.ReconcileTrackFollowing().Count == 0, "follows endpoint");
+        Assert(session.Follow(P, FollowAnchor.Endpoint("N1")).Applied && session.ReconcileFollowingAndPads().Count == 0, "follows endpoint");
         foreach (var degrees in new[] { 0.3, 0.35, 0.05 }) {
             var half = degrees * Math.PI / 360;
             scene.Poses["node:N1"] = new TrackPose(new[] { 105.0, 6, 7 }, new[] { 0.0, Math.Sin(half), 0, Math.Cos(half) });
-            var turned = session.ReconcileTrackFollowing();
+            var turned = session.ReconcileFollowingAndPads();
             Assert(turned.Count == 1 && turned[0].Value.Applied && Near(box.Rotation, 0, Math.Sin(half), 0, Math.Cos(half)) && Near(box.Position, 5, 6, 7)
-                && session.ReconcileTrackFollowing().Count == 0, "small turn " + degrees + " deg followed");
+                && session.ReconcileFollowingAndPads().Count == 0, "small turn " + degrees + " deg followed");
         }
     }
     static void PlacementEditsKeepFollowingUntilStopped() {
         var (scene, box, session, mapEditor, _) = Session();
-        session.Follow(P, TrackAnchor.Endpoint("N1"));
+        session.Follow(P, FollowAnchor.Endpoint("N1"));
         Assert(session.Edit(P, new Placement(new[] { 310.0, 2, 60 }, new[] { 0.0, 0, 0, 1 }), null).Applied && Near(box.Position, 210, 2, 60), "placement edit moves following object");
         var placement = Only(session)["placement"];
         Assert((string)placement["mode"] == "trackFollowing" && (string)placement["track"]["node"] == "N1" && Near(Numbers(placement["offset"]), 10, 0, 10), "placement edit keeps following with updated offset");
         scene.Poses["node:N1"] = new TrackPose(new[] { 320.0, 2, 50 }, new[] { 0.0, 0, 0, 1 });
-        session.ReconcileTrackFollowing();
+        session.ReconcileFollowingAndPads();
         Assert(Near(box.Position, 230, 2, 60), "edited offset follows endpoint");
         Assert(session.Edit(P, null, false).Applied && (string)Only(session)["placement"]["mode"] == "trackFollowing" && !box.Active, "activity edit keeps following");
         Assert(session.StopFollowing(P).Applied && Near(box.Position, 230, 2, 60) && (string)Only(session)["placement"]["mode"] == "fixed" && Only(session)["active"] != null, "StopFollowing converts to fixed keeping activity");
         scene.Poses["node:N1"] = new TrackPose(new[] { 400.0, 2, 50 }, new[] { 0.0, 0, 0, 1 });
-        Assert(session.ReconcileTrackFollowing().Count == 0 && Near(box.Position, 230, 2, 60) && !session.StopFollowing(P).Applied, "fixed placement no longer follows or stops again");
+        Assert(session.ReconcileFollowingAndPads().Count == 0 && Near(box.Position, 230, 2, 60) && !session.StopFollowing(P).Applied, "fixed placement no longer follows or stops again");
         mapEditor.Undo();
         Assert(Near(box.Position, 310, 2, 60) && (string)Only(session)["placement"]["mode"] == "trackFollowing", "Undo of Stop resumes following at current pose");
     }
     static void ReconciliationFailureRestoresAndGuards() {
         var (scene, box, session, _, _) = Session();
-        session.Follow(P, TrackAnchor.At(new TrackLocation("S1", "a", 10)));
+        session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10)));
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 1, 0 }, Quarter);
         scene.FailNextApplies = 1;
-        var failed = session.ReconcileTrackFollowing().Single().Value;
+        var failed = session.ReconcileFollowingAndPads().Single().Value;
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Near(box.Position, 5, 6, 7), "failed reconciliation restores captured placement");
-        Assert(session.ReconcileTrackFollowing().Single().Value.Applied && Near(box.Position, 15, 6, 7), "restored object follows on next reconciliation");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 15, 6, 7), "restored object follows on next reconciliation");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 220.0, 1, 0 }, Quarter);
         scene.FailApply = true;
-        var unverified = session.ReconcileTrackFollowing().Single().Value;
+        var unverified = session.ReconcileFollowingAndPads().Single().Value;
         scene.FailApply = false;
         Assert(!unverified.Applied && unverified.Failure == FailureKind.IncompleteCleanup, "unverified restoration reported");
-        var blocked = session.ReconcileTrackFollowing().Single().Value;
+        var blocked = session.ReconcileFollowingAndPads().Single().Value;
         var blockedEdit = session.Edit(P, null, false);
         Assert(!blocked.Applied && blocked.Failure == FailureKind.Blocked && !blockedEdit.Applied && blockedEdit.Failure == FailureKind.Blocked, "guarded object blocks reconciliation and edits");
         Assert(session.Recheck(P).Applied && Near(box.Position, 25, 6, 7), "Recheck reconciles and unblocks");
         scene.Poses.Remove("S1|a|10");
-        var lost = session.ReconcileTrackFollowing().Single().Value;
+        var lost = session.ReconcileFollowingAndPads().Single().Value;
         Assert(!lost.Applied && lost.Failure == FailureKind.Refused && Near(box.Position, 25, 6, 7), "unresolved track leaves object untouched");
     }
     static void SaveAndReloadReproduceFollowingOnce() {
         var (_, _, session, mapEditor, store) = Session();
-        session.Follow(P, TrackAnchor.At(new TrackLocation("S1", "a", 10)));
+        session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10)));
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && store.Patch.Contains("trackFollowing"), "Save writes following and 0.5.0 dependency");
         var (fresh, freshBox) = Setup();
         fresh.Poses["S1|a|10"] = new TrackPose(new[] { 250.0, 1, 0 }, Quarter);

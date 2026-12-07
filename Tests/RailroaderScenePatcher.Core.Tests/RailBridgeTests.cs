@@ -44,7 +44,7 @@ static class RailBridgeTests {
         ExplicitDisableHoldsAgainstTheController();
         OwnCullingFollowsTheController();
         OwnCullingTakesOverAnObjectOutOfView();
-        RailBridgesFollowTrack();
+        RailBridgesSupportFollowingPlacement();
         SeparateTrackSceneryStays();
         FailuresRestoreColliderState();
         LoadFailuresShowAsNotApplied();
@@ -271,8 +271,8 @@ static class RailBridgeTests {
         Assert(f.AlmondSteel.Active, "Controller show shows steel in view");
     }
 
-    static void RailBridgesFollowTrack() {
-        var anchor = TrackAnchor.At(new TrackLocation("S1", "a", 10));
+    static void RailBridgesSupportFollowingPlacement() {
+        var anchor = FollowAnchor.At(new TrackLocation("S1", "a", 10));
         foreach (var target in new[] { GroupId(Bryson), PartId(Bryson + "/Steel") }) {
             var group = target.Structure == SceneObjects.Structure;
             var f = new Bridges();
@@ -284,7 +284,7 @@ static class RailBridgeTests {
             var initial = group ? f.At(f.Bridge1) : f.At(f.Steel);
             Assert(session.Follow(target, anchor).Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial), target.Path + " starts following without moving");
             tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2416.0, 534, 4315 }, Upright);
-            var moved = session.ReconcileTrackFollowing().Single().Value;
+            var moved = session.ReconcileFollowingAndPads().Single().Value;
             var expected = new[] { initial[0] + 25, initial[1], initial[2] };
             Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeAuthored), target.Path + " moves with track");
             Assert(editor.Save() == null && store.Patch.Contains("trackFollowing"), target.Path + " saves following placement");

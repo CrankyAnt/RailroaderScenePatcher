@@ -392,7 +392,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                     if (item[ModObjects.SourceMember] != null) minimum = Max(minimum, ModObjects.RequiredVersion);
                     if (targetObj?[TargetIdentity.PadMarkerMember] != null) minimum = Max(minimum, SceneObjects.RequiredVersion);
                     if (targetObj?[TargetIdentity.MarkerIdMember] != null || targetObj?[TargetIdentity.MapPositionMember] != null) minimum = Max(minimum, TargetKeys.RequiredVersion);
-                    if ((item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.TrackFollowingMode) minimum = Max(minimum, TrackFollowingVersion);
+                    if ((item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.FollowingPlacementMode) minimum = Max(minimum, FollowingPlacementVersion);
                     if (rels != null) minimum = Max(minimum, TrackMarkerScene.RequiredVersion);
                     if (rels?["crossingCoverage"] != null) minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
                     if (rels?["constructionSegments"] != null) minimum = Max(minimum, ConstructionSegmentRule.RequiredVersion);
@@ -411,7 +411,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return minimum;
             }
         }
-        public const string TrackFollowingVersion = "0.5.0";
+        public const string FollowingPlacementVersion = "0.5.0";
         static string Max(string a, string b) => DependencyMetadata.Number(b) > DependencyMetadata.Number(a) ? b : a;
         public DependentOutput Output(TargetIdentity target) => OutputOf(Resolve(target));
 
@@ -485,7 +485,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (existing != null) PatchEngine.Parse(existing);
                 var following = existing == null ? null : PatchEngine.Parse(existing).State.Placement?.Following;
                 JObject nextPlacement = placement != null
-                    ? (following != null ? PlacementJson(TrackFollowing.Relative(following.Anchor, TrackPose(following.Anchor), placement.Position, placement.Rotation)) : FixedJson(Recorded(target, placement)))
+                    ? (following != null ? PlacementJson(FollowingPlacement.Relative(following.Anchor, TrackPose(following.Anchor), placement.Position, placement.Rotation)) : FixedJson(Recorded(target, placement)))
                     : (JObject)existing?["placement"]?.DeepClone();
                 return WithPlacement(target, existing, nextPlacement, active, preserveStarter: true);
             }, validateBeforeMutation);
@@ -497,13 +497,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             var resolved = engine.ResolveUnique(target);
             return scene.InMap(resolved, scene.Read(resolved).Placement);
         }
-        public Outcome Follow(TargetIdentity target, TrackAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) {
+        public Outcome Follow(TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) {
             return Change("Follow track", target, inspected, existing => {
                 if (anchor == null) throw new InvalidOperationException("No track or endpoint is selected for track following. Select a track or endpoint to follow.");
                 if (existing != null) PatchEngine.Parse(existing);
                 var current = CurrentInMap(target);
                 PatchEngine.CheckPlacement(current?.Position, current?.Rotation);
-                var following = TrackFollowing.Relative(anchor, TrackPose(anchor), current.Position, current.Rotation);
+                var following = FollowingPlacement.Relative(anchor, TrackPose(anchor), current.Position, current.Rotation);
                 return WithPlacement(target, existing, PlacementJson(following));
             }, validateBeforeMutation, "follow-");
         }
@@ -531,7 +531,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) => ObjectStateFormatter.ChangeLines(state, before, state?.Placement, false);
         static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before, Placement placement, bool added) => ObjectStateFormatter.ChangeLines(state, before, placement, added);
-        public TrackFollowing FollowingOf(TargetIdentity target) {
+        public FollowingPlacement FollowingOf(TargetIdentity target) {
             if (scenePatchFile == null) return null;
             try {
                 var resolved = engine.ResolveUnique(target);
@@ -539,13 +539,13 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return own.Count == 1 ? PatchEngine.Parse(own[0]).State.Placement?.Following : null;
             } catch (InvalidOperationException) { return null; }
         }
-        public bool HasTrackFollowing => scenePatchFile != null && Blocked == null && scenePatchFile.Items
-            .Any(HasFollowingPlacement);
+        public bool HasFollowingPlacement => scenePatchFile != null && Blocked == null && scenePatchFile.Items
+            .Any(RecordsFollowingPlacement);
         // Edited pads also need updates when their track curve changes under fixed placement.
         public bool HasTrackUpdates => scenePatchFile != null && Blocked == null && scenePatchFile.Items
-            .Any(m => HasFollowingPlacement(m) || MayTargetPad(m["target"] as JObject));
-        static bool HasFollowingPlacement(JObject item) =>
-            (item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.TrackFollowingMode;
+            .Any(m => RecordsFollowingPlacement(m) || MayTargetPad(m["target"] as JObject));
+        static bool RecordsFollowingPlacement(JObject item) =>
+            (item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string)item["placement"]["mode"] == PatchEngine.FollowingPlacementMode;
         static bool MayTargetPad(JObject target) => target != null && (target["structure"]?.Type == JTokenType.String
             ? (string)target["structure"] == CrossingPadScene.Structure
             : target["structure"] == null && target["component"]?.Type == JTokenType.String && (string)target["component"] == SceneObjectRules.Marker);
@@ -568,7 +568,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             value["dependsOn"] = existing?["dependsOn"]?.DeepClone() ?? new JArray();
             return value;
         }
-        TrackPose TrackPose(TrackAnchor anchor) {
+        TrackPose TrackPose(FollowAnchor anchor) {
             var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
             if (tracks == null) throw new InvalidOperationException("Track-following placement is unavailable in this scene");
             return tracks.TrackPose(anchor);
@@ -579,11 +579,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (separatePart.HasValue) value[Placement.SeparatePartMember] = separatePart.Value;
             return value;
         }
-        static JObject PlacementJson(TrackFollowing following) {
+        static JObject PlacementJson(FollowingPlacement following) {
             PatchEngine.CheckPlacement(following.Offset, following.Rotation);
             var anchor = following.Anchor;
             var track = anchor.Node != null ? new JObject { ["node"] = anchor.Node } : LocationJson(anchor.Location);
-            return new JObject { ["mode"] = PatchEngine.TrackFollowingMode, ["track"] = track,
+            return new JObject { ["mode"] = PatchEngine.FollowingPlacementMode, ["track"] = track,
                 ["offset"] = new JArray(following.Offset.Cast<object>().ToArray()), ["rotation"] = new JArray(following.Rotation.Cast<object>().ToArray()) };
         }
         // Caches resolved targets between reconciliations (4/sec) when liveness is supported, refreshing every 40 runs; mutations always resolve fresh.
@@ -603,7 +603,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             + (outcome.UpdatesPadGeometry
                 ? (outcome.Applied ? " updated its crossing pad geometry" : " could not update its crossing pad geometry: " + outcome.Error)
                 : (outcome.Applied ? " followed its track" : " could not follow its track: " + outcome.Error));
-        public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileTrackFollowing() {
+        public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileFollowingAndPads() {
             reconciliations++;
             engine.ResolveOverride = ReconcileTarget;
             try { return ReconcileFollowing(); }

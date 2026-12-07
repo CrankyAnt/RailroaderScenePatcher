@@ -113,8 +113,8 @@ static class CommandBandTests {
             && !HierarchyDependencies.IsRuntimeComponent("RollingStock.Controls.KeyValueBoolAnimator")
             && !HierarchyDependencies.IsRuntimeComponent("UnityEngine.Animator") && !HierarchyDependencies.IsRuntimeComponent(null), "IsRuntimeComponent");
 
-        var onSeg = CommandBand.Followed(new TrackFollowing(TrackAnchor.At(new TrackLocation("S12", "a", 3.5)), new double[3], new double[] { 0, 0, 0, 1 }));
-        var onNode = CommandBand.Followed(new TrackFollowing(TrackAnchor.Endpoint("N7"), new double[3], new double[] { 0, 0, 0, 1 }));
+        var onSeg = CommandBand.Followed(new FollowingPlacement(FollowAnchor.At(new TrackLocation("S12", "a", 3.5)), new double[3], new double[] { 0, 0, 0, 1 }));
+        var onNode = CommandBand.Followed(new FollowingPlacement(FollowAnchor.Endpoint("N7"), new double[3], new double[] { 0, 0, 0, 1 }));
         Check(CommandBand.Followed(null) == null && onSeg.Kind == SelectionKind.TrackSegment && onSeg.Identifier == "S12"
             && onNode.Kind == SelectionKind.TrackNode && onNode.Identifier == "N7", "Followed");
 

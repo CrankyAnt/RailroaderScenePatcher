@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Session {
         string worldEditActionTab, selectionProblem, scenePatchFileInspection = "", status = "Initializing", presentationSnapshot, reloadRequirement, editingStatus = "", severalModifications;
         string loadId = Guid.NewGuid().ToString("N"), idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, terrainState, lastWorldMarkingException, gizmoArmKey, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
         int worldEditActionMode, numericEditFocusFrame, refreshFrame, replayFrame, queuedPasses, gizmoEnded = -10, trackPointFrame = -1, cutFrame = -100, wreckFrame = -100;
-        float nextInventoryCheck, nextDefinitionCheck, nextReloadCheck, nextTrackFollow, comparedAt, nextFileVersionCheck, outstandingUntil;
+        float nextInventoryCheck, nextDefinitionCheck, nextReloadCheck, nextTrackUpdate, comparedAt, nextFileVersionCheck, outstandingUntil;
         object worldEditActionTarget, attachedMapEditor, refusedMapEditor, outstandingOwner, terrainFor, followedOf, modeOf, gizmoHandle, trackPointOf, cutOf, wreckOf;
         bool queuedCompared;
         bool? wreck;
@@ -723,7 +723,7 @@ namespace RailroaderScenePatcher.Session {
                 staleLogged = inventory.IsStale;
                 if (staleLogged) PatcherLog.Debug("Scene inventory became stale: " + inventory.StaleReason);
             }
-            FollowTracks();
+            UpdateFollowingAndPads();
             var surfaceKey = ChangeStamp();
             if (surfaceKey != surfaceStamp) { surfaceStamp = surfaceKey; selection?.ClearSurface(); }
             var terrainReadFailed = false;
@@ -772,12 +772,12 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        void FollowTracks() {
-            if (attachment == null || gizmo?.Active == true || PadBinding.Dragging || Time.unscaledTime < nextTrackFollow) return;
-            nextTrackFollow = Time.unscaledTime + 0.25f;
+        void UpdateFollowingAndPads() {
+            if (attachment == null || gizmo?.Active == true || PadBinding.Dragging || Time.unscaledTime < nextTrackUpdate) return;
+            nextTrackUpdate = Time.unscaledTime + 0.25f;
             try {
                 if (!attachment.Session.HasTrackUpdates) return;
-                foreach (var item in attachment.Session.ReconcileTrackFollowing())
+                foreach (var item in attachment.Session.ReconcileFollowingAndPads())
                     if (item.Value.Applied) {
                         PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                         if (item.Value.ResolvedTarget != null && !moved.Any(known => ReferenceEquals(known, item.Value.ResolvedTarget))) moved.Add(item.Value.ResolvedTarget);
@@ -1009,7 +1009,7 @@ namespace RailroaderScenePatcher.Session {
             var key = Selected == null ? null : ChangeStamp();
             if (ReferenceEquals(followedOf, Selected?.Handle) && key == followedKey) return;
             followedOf = Selected?.Handle; followedKey = key;
-            TrackFollowing following = null;
+            FollowingPlacement following = null;
             try { if (Selected != null && attachment != null) following = attachment.Session.FollowingOf(Selected.Identity); } catch { }
             if (Selected != null && !ReferenceEquals(modeOf, Selected.Handle)) { modeOf = Selected.Handle; Inspector.PlacementMode = CommandBand.PlacementMode(following != null); }
             if (Selected == null) modeOf = null;

@@ -158,8 +158,8 @@ namespace RailroaderScenePatcher.World {
             if (ends != null && ends.Segment == segment && Time.frameCount < ends.Read + 20) return ends;
             try {
                 if (PadDistance.Length(host.TrackPoses, segment) == null) return ends = null;
-                ends = new BindingEnds(segment, host.TrackPoses.TrackPose(TrackAnchor.At(new TrackLocation(segment, "a", 0))).Position,
-                    host.TrackPoses.TrackPose(TrackAnchor.At(new TrackLocation(segment, "b", 0))).Position, Time.frameCount);
+                ends = new BindingEnds(segment, host.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "a", 0))).Position,
+                    host.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "b", 0))).Position, Time.frameCount);
             } catch { ends = null; }
             return ends;
         }
