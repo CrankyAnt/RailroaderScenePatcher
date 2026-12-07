@@ -537,5 +537,5 @@ The camera distance beyond which a scene object or a complex shows only its squa
 The scene object that a click or a choice from the choice list proposes, framed in blue, before Confirm makes it the inspected object. A candidate in a complex beyond 125 metres shows its own square marker and object frame. No operation uses a candidate.
 
 **Choice list**:
-The native dropdown beside the pointer for overlapping square markers or a picked complex. A complex's list starts with the complex itself, followed by its eligible objects. When square markers overlap, the list includes the choices for each marker. Selecting a row makes its object the candidate.
+The native dropdown for overlapping square markers or a picked complex. It opens beside the pointer and then stays beside the object it was opened for while the camera moves. A complex's list starts with the complex itself, followed by its eligible objects. When square markers overlap, the list includes the choices for each marker. Selecting a row makes its object the candidate.
 _Avoid_: Picker, popup
