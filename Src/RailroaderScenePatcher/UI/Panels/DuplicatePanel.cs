@@ -242,7 +242,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void Tick(bool open) {
             if (!Open) { placingGhost.Clear(); return; }
             var source = duplicate.Source?.Handle as GameObject;
-            if (!open || host.Attachment == null || host.FilePanel.Locked || host.Presentation.Compact || source == null) { End(); placingGhost.Clear(); return; }
+            if (!open || host.Attachment == null || host.FilePanel.Locked || host.Presentation.Rail.Compact || source == null) { End(); placingGhost.Clear(); return; }
             if (!Placing || host.Requests.Busy) { placingGhost.Hide(); return; }
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);

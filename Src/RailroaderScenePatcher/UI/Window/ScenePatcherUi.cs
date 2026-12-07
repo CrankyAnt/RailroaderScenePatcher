@@ -201,9 +201,9 @@ namespace RailroaderScenePatcher.UI.Window {
                 heading.Ensure<LayoutElement>().flexibleWidth = 0;
                 foreach (var text in heading.GetComponentsInChildren<TMP_Text>(true)) text.textWrappingMode = TextWrappingModes.NoWrap;
                 var headingText = heading.GetComponentInChildren<TMP_Text>(true);
-                Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, CommandBand.DisclosureTip(longForm)));
+                Disclosure.AddTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, Presentation.Action(toggle), heading, new TooltipInfo(title, CommandBand.DisclosureTip(longForm)));
                 row.Spacer();
-            }).Height(NativePresentation.DisclosureHitSize);
+            }).Height(Disclosure.HitSize);
         }
 
         internal void BindingFields(UIPanelBuilder builder, string line) {
@@ -367,8 +367,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal RectTransform HelpButton(UIPanelBuilder row, string region, string scope) {
-            var open = Presentation.HelpRegion == region;
-            var button = Button(row, "?", () => Presentation.ToggleHelp(region));
+            var open = Presentation.Help.Region == region;
+            var button = Button(row, "?", () => Presentation.Help.Toggle(region));
             if (FitButton(button, "?") == 0) button.Width(28);
             button.Tooltip(scope + " help", open ? "Close the " + scope.ToLowerInvariant() + " help." : "Explain the " + scope.ToLowerInvariant() + ".");
             return button.RectTransform;

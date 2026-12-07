@@ -228,7 +228,7 @@ namespace RailroaderScenePatcher.Session {
                         inputBlocker.Initialize(selection.WorldInput);
                         inputBlocker.RefreshRegions = SyncInputRegions;
                         inputBlocker.ResolveInspectionClick = point => presentation?.IsOpen == true && !Requests.Busy
-                            ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds()) : default;
+                            ? selection.ResolveInspectionClick(point, presentation.WorldUi.WorldBounds()) : default;
                         inputBlocker.ScrollChoiceList = selection.ScrollChoiceList;
                     } catch (Exception e) {
                         inputBlocker?.Release(); inputBlocker = null;
@@ -404,15 +404,15 @@ namespace RailroaderScenePatcher.Session {
             try {
                 presentation = new NativePresentation(Inspector.DrawWindow, WindowClosed);
                 presentation.PartialRefresh = Inspector.TryPartialRefresh;
-                presentation.ResetRequested = ResetLayout;
-                presentation.CancelEdit = () => CancelRequest("you cancelled before the edit ran");
-                presentation.CompactSwitched = CompactRail.LogSwitch;
+                presentation.TitleBar.ResetRequested = ResetLayout;
+                presentation.Busy.CancelRequested = () => CancelRequest("you cancelled before the edit ran");
+                presentation.Rail.Switched = CompactRail.LogSwitch;
                 presentation.AutoOpenReady = SessionReady;
                 presentation.Logged = line => PatcherLog.Debug(line);
-                presentation.Details = builder => presentation.Scroll(builder, 120, content => { content.ConfigureLayout(4f); Inspector.DrawSession(content); }, false);
-                presentation.Help = (builder, region) => presentation.Scroll(builder, 80, content => { content.ConfigureLayout(4f); HelpCatalog.Draw(content, region, Ui, ResetLayout); }, false);
-                if (presentation.TitleIconProblem != null) PatcherLog.Debug("Scene Patcher title bar icon setup failed for Reset layout or Session details: " + presentation.TitleIconProblem);
-                if (presentation.TitleHelpProblem != null) PatcherLog.Debug("Scene Patcher title bar help button setup failed: " + presentation.TitleHelpProblem);
+                presentation.Details.Draw = builder => presentation.Scroll(builder, 120, content => { content.ConfigureLayout(4f); Inspector.DrawSession(content); }, false);
+                presentation.Help.Draw = (builder, region) => presentation.Scroll(builder, 80, content => { content.ConfigureLayout(4f); HelpCatalog.Draw(content, region, Ui, ResetLayout); }, false);
+                if (presentation.TitleBar.IconProblem != null) PatcherLog.Debug("Scene Patcher title bar icon setup failed for Reset layout or Session details: " + presentation.TitleBar.IconProblem);
+                if (presentation.TitleBar.HelpProblem != null) PatcherLog.Debug("Scene Patcher title bar help button setup failed: " + presentation.TitleBar.HelpProblem);
                 if (attachment != null) presentation.SetFileLock(FilePanel.LockReason);
             } catch (Exception e) {
                 presentation = null; presentationFailed = true;
@@ -457,7 +457,7 @@ namespace RailroaderScenePatcher.Session {
         void SyncInputRegions() {
             if (inputBlocker == null) return;
             var open = presentation != null && presentation.IsOpen;
-            inputBlocker.SetRegions(open, open ? presentation.PanelBounds : Rect.zero, presentation == null ? Rect.zero : presentation.EntryBounds);
+            inputBlocker.SetRegions(open, open ? presentation.PanelBounds : Rect.zero, presentation == null ? Rect.zero : presentation.Entry.Bounds);
             inputBlocker.ChoiceListBounds = open && !Requests.Busy && selection != null ? selection.ChoiceListBounds : default;
             var pendingInspectOnly = selection?.Pending?.InspectOnly == true;
             var pendingEdit = selection?.Pending != null && !pendingInspectOnly;
@@ -577,7 +577,7 @@ namespace RailroaderScenePatcher.Session {
 
         void LateUpdate() {
             if (capabilities != null) CrossingMastBells.Update();
-            presentation?.PauseTooltip();
+            presentation?.Tooltip.Tick();
         }
 
         void OnApplicationFocus(bool focused) {
@@ -604,7 +604,7 @@ namespace RailroaderScenePatcher.Session {
                 selection?.Cancel();
                 CancelRequest(reason);
                 EndWorldEditAction();
-                presentation?.ClearFocusForEdit();
+                presentation?.ClearFocus();
                 ReadPlacement();
             }
             presentation?.SetFileLock(reason);
@@ -698,7 +698,7 @@ namespace RailroaderScenePatcher.Session {
             if (attachment != null && Time.unscaledTime >= nextReloadCheck) { reloadRequirement = attachment.Session.ReloadRequirement; nextReloadCheck = Time.unscaledTime + 1f; }
             bool open = presentation != null && presentation.IsOpen;
             var entryStatus = CommandBand.EntryStatus(open, reloadRequirement);
-            presentation?.SetEntryStatus(entryStatus.Caption, entryStatus.Reason);
+            presentation?.Entry.SetStatus(entryStatus.Caption, entryStatus.Reason);
             if (!open) CancelGizmo();
             SyncInputRegions();
             Duplicate.Tick(open);
@@ -707,7 +707,7 @@ namespace RailroaderScenePatcher.Session {
             if (open && !Requests.Busy && selection?.Pending is PendingSelection pending && (pending.InspectOnly ? inspectionClick != null : worldClick.HasValue)) {
                 try {
                     if (pending.InspectOnly) inspectionClick();
-                    else selection.Pick(worldClick.Value, presentation.WorldUiBounds());
+                    else selection.Pick(worldClick.Value, presentation.WorldUi.WorldBounds());
                     selectionProblem = null;
                 } catch (Exception e) {
                     selection.Pending?.ClearOffers();
@@ -774,7 +774,7 @@ namespace RailroaderScenePatcher.Session {
                     Inspector.ShowLiveGizmoDrag();
                     LogChoiceProblem();
                     feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
-                    if (CommandBand.ClosesHelp(presentation.HelpRegion, Inspector.HelpRegionOf(Inspector.ActiveTab), ScenePatcherUi.TabHelpRegions)) presentation.CloseHelp();
+                    if (CommandBand.ClosesHelp(presentation.Help.Region, Inspector.HelpRegionOf(Inspector.ActiveTab), ScenePatcherUi.TabHelpRegions)) presentation.Help.Close();
                     var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
                     if (snapshot != presentationSnapshot || inventoryChanged) { presentationSnapshot = snapshot; presentation.RequestRefresh(); }
                     Inspector.BuildDeferredRows();
@@ -814,7 +814,7 @@ namespace RailroaderScenePatcher.Session {
                         session.IncompleteOperation + "|" + attachment.Fault.Text;
                 }
             } catch (Exception e) { outstanding = PatcherLog.Reason(e, useBaseException: true); }
-            return String.Join("|", Guided.Enabled, Guided.Step, Guided.Kind, Guided.Message, Guided.Recovery, Inspector.ActiveTab, presentation?.HelpRegion, Inspector.CandidateDetails, Inspector.GizmoTool, Requests.Place, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, DefinitionsStale, editingStatus, feedback.Place, feedback.Result,
+            return String.Join("|", Guided.Enabled, Guided.Step, Guided.Kind, Guided.Message, Guided.Recovery, Inspector.ActiveTab, presentation?.Help.Region, Inspector.CandidateDetails, Inspector.GizmoTool, Requests.Place, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, DefinitionsStale, editingStatus, feedback.Place, feedback.Result,
                 scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem, inputBlocker?.WorldInputProblem,
                 pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
                 pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
@@ -959,7 +959,7 @@ namespace RailroaderScenePatcher.Session {
                 var crossingNodeFrame = Duplicate.CrossingNodeFrame();
                 if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
                 DrawInspectedIcon();
-                selection.Draw(Selected, presentation.WorldUiBounds(), worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+                selection.Draw(Selected, presentation.WorldUi.WorldBounds(), worldOverlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
                 WorldMarkingDrawn(ref marksFailed, null);
             } catch (Exception e) {
                 worldOverlay.Layer(OverlayLayerId.MapIcon).Hide();
@@ -1232,7 +1232,7 @@ namespace RailroaderScenePatcher.Session {
                 else feedback.AddNotice(ModificationPlace, "Cleared unapplied values for " + draft.Label + " (" + String.Join(" / ", draft.Draft) + ").");
             }
         }
-        internal void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocusForEdit(); ReadPlacement(); }
+        internal void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
         internal void CancelPickedBinding() { ClearPickedTrack(); selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
 
         internal string[] CurrentPlacement() {
@@ -1294,7 +1294,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null) {
             EndWorldEditAction();
-            presentation?.ClearFocusForEdit();
+            presentation?.ClearFocus();
             Queue(place, action, pin => {
                 var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
                 var truthful = IsPad && (fixedPlacement || place == FollowPlace) ? CommandBand.PadPlacement(action) : null;
@@ -1347,7 +1347,7 @@ namespace RailroaderScenePatcher.Session {
         }
         void TrackEditTerrain(Action edit) { var revision = TerrainRevision(); try { edit(); } finally { WaitForEditTerrain(revision); } }
         internal T TrackEditTerrain<T>(Func<T> edit) { var revision = TerrainRevision(); try { return edit(); } finally { WaitForEditTerrain(revision); } }
-        void ShowEditBusy() { Requests.ShowBusyRefusals(); presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending); }
+        void ShowEditBusy() { Requests.ShowBusyRefusals(); presentation?.Busy.Set(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending); }
         internal void CancelRequest(string reason) {
             var snapPending = Requests.Place == SnapPlace;
             if (!Requests.Cancel(reason)) return;

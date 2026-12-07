@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.UI.Window {
         string OutlinerChangeKey() => (host.ChangeStamp() ?? "") + "|" + (host.Attachment?.Session.ModificationCount ?? 0);
 
         internal bool TryPartialRefresh() {
-            var compact = ui.Presentation.Compact && !host.FilePanel.Locked;
+            var compact = ui.Presentation.Rail.Compact && !host.FilePanel.Locked;
             if (compact || builtCompact || host.FilePanel.Locked || builtLocked || host.Duplicate.Open || builtDuplicate) return false;
             if (leftBandSection == null || inspectorSection == null) return false;
             var entries = host.Inventory?.Entries;
@@ -112,7 +112,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void DrawWindow(UIPanelBuilder builder) {
             leftBandSection = null; inspectorSection = null; rowsDueFrame = -1;
-            if (ui.Presentation.Compact && !host.FilePanel.Locked) { builtCompact = true; host.CompactRail.Draw(builder); return; }
+            if (ui.Presentation.Rail.Compact && !host.FilePanel.Locked) { builtCompact = true; host.CompactRail.Draw(builder); return; }
             builtCompact = false;
             builtLocked = host.FilePanel.Locked;
             builtDuplicate = host.Duplicate.Open;
@@ -127,14 +127,14 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.ClearTyped();
             builder.ConfigureLayout(4f);
             var columns = builder.HStack(row => {
-                if (ui.Presentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; host.Outliner.ResetWidth(); }
+                if (ui.Presentation.Layout.FirstOpen && !firstOpenDone) { firstOpenDone = true; host.Outliner.ResetWidth(); }
                 var width = Mathf.Clamp(host.Outliner.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
                 var outlinerRect = row.VStack(col => DrawOutlinerColumn(col, width));
                 if (host.FilePanel.Locked) host.FilePanel.LockControls(outlinerRect, refreshButton);
                 else if (host.Duplicate.Open) host.FilePanel.LockControls(outlinerRect, true);
                 var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
                 outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
-                ui.Presentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => host.Outliner.Width, w => host.Outliner.Width = w);
+                ui.Presentation.Divider.Add(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => host.Outliner.Width, w => host.Outliner.Width = w);
                 var inspectorRect = row.VStack(col => {
                     col.ConfigureLayout(0f);
                     inspectorSection = col.AddRebuildableSection(section => {
@@ -155,7 +155,7 @@ namespace RailroaderScenePatcher.UI.Window {
             host.Outliner.Draw(builder);
         }
 
-        float OutlinerMaximum() => Mathf.Max(OutlinerPanel.MinimumWidth, ui.Presentation.ContentWidth - NativePresentation.DividerWidth - ScenePatcherUi.InspectorMinimumWidth - 26);
+        float OutlinerMaximum() => Mathf.Max(OutlinerPanel.MinimumWidth, ui.Presentation.ContentWidth - OutlinerDivider.Width - ScenePatcherUi.InspectorMinimumWidth - 26);
 
         internal void DrawLeftBand(UIPanelBuilder builder, float? overrideWidth = null) {
             var bandWidth = overrideWidth ?? currentBandWidth;
@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Button(row, "Copy ID", CopyIdentity).Inactive(copy != null)
                 .Tooltip("Copy ID", CommandBand.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
             row.Spacer();
-            windowHelpButton = ui.Presentation.TitleHelp ? null : ui.HelpButton(row, NativePresentation.WindowHelpRegion, "Window");
+            windowHelpButton = ui.Presentation.TitleBar.HasHelp ? null : ui.HelpButton(row, HelpWindowController.WindowRegion, "Window");
         }).Height(ScenePatcherUi.RowHeight);
 
         bool Unsaved(out string text) {
@@ -389,8 +389,8 @@ namespace RailroaderScenePatcher.UI.Window {
             var crossing = id == ScenePatcherUi.ConnectionsTab && CommandBand.EditsCoverage(host.Selected?.Identity);
             var actions = ui.ActionRow(builder, TabActs(id), ChoiceBlock, fitFullLabels: crossing && host.CrossingConnections.ActiveCircuit != null);
             if (crossing) {
-                NativePresentation.BlockBackground(view.GetComponent<ScrollRect>().viewport);
-                NativePresentation.BlockBackground(actions);
+                ScrollViews.BlockBackground(view.GetComponent<ScrollRect>().viewport);
+                ScrollViews.BlockBackground(actions);
             }
         }
 
@@ -1353,8 +1353,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (String.IsNullOrEmpty(host.ScenePatchFileInspection)) ui.Line(builder, host.DefinitionsStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
             else ui.PlainLabel(builder, host.ScenePatchFileInspection);
             ui.Section(builder, "Diagnostics");
-            if (host.Diagnostics.Count == 0 && ui.Presentation.EntryProblem == null) ui.Line(builder, "None", null, null);
-            if (ui.Presentation.EntryProblem != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, ui.Presentation.EntryProblem));
+            if (host.Diagnostics.Count == 0 && ui.Presentation.Entry.Problem == null) ui.Line(builder, "None", null, null);
+            if (ui.Presentation.Entry.Problem != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, ui.Presentation.Entry.Problem));
             foreach (var diagnostic in host.Diagnostics) ui.PlainLabel(builder, diagnostic);
         }
 

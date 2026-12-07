@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal CoverageRoutes ShownRoutes() {
             if (host.Inspector.ActiveTab != ScenePatcherUi.ConnectionsTab || host.FilePanel.Locked || host.Guided.Enabled || host.Inventory?.IsStale == true) return null;
             // The compact window is where the modder picks in the world, so the picked route shows there too.
-            var full = !host.Presentation.Compact;
+            var full = !host.Presentation.Rail.Compact;
             if (full && preparedCoverage?.Matches(draft.Stamp) == true && preparedCoverage.Routes != null) {
                 if (coverageCircuit != null) preparedCoverage.Routes.EndMarks = EndMarks();
                 return preparedCoverage.Routes;

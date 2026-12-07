@@ -107,14 +107,14 @@ namespace RailroaderScenePatcher.UI.Panels {
                 const string tip = "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
                 ui.Button(builder, RemoveAllModifications, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications,
                     "Removing all modifications leaves the scene patch file empty.",
-                    current => current.ModificationCount > 0 ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
+                    current => current.ModificationCount > 0 ? current.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
                     RemoveAllWithCleanup))
                     .Disable(blocked != null).Tooltip(RemoveAllModifications, CommandBand.Tooltip(tip, blocked));
             } else if (session.CanOfferEmptyFileCleanup) {
                 const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
                 ui.Button(builder, RemoveEmptyFile, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile,
                     "The scene patch file has no modifications.",
-                    current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
+                    current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
                     (choice, _) => ChooseEmptyFileCleanup(choice)))
                     .Disable(blocked != null).Tooltip(RemoveEmptyFile, CommandBand.Tooltip(tip, blocked));
             }
@@ -122,7 +122,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
             host.EndWorldEditAction();
-            host.Presentation?.ClearFocusForEdit();
+            host.Presentation?.ClearFocus();
             host.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
                 if (host.Inventory.IsStale) {
                     host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, SceneInventory.StaleRefusal + ". Click Refresh and try again.");

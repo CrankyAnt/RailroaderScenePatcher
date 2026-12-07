@@ -316,7 +316,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
         void Fit(TMP_Text measure) {
             if (measure == null || host.Inventory == null) return;
             var widths = OutlinerGrouping.FitLabels().Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent).ToArray();
-            var divider = NativePresentation.DividerWidth + 26;
+            var divider = OutlinerDivider.Width + 26;
             Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
             var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
             if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.");
