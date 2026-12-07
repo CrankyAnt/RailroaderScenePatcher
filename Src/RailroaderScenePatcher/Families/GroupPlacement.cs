@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Families {
             }
             foreach (var component in root.GetComponentsInChildren<BulkScenery>(true)) {
                 if (component == null || (!(component is Pile) && !(component is LogPond)) || !Moves(component.transform) || Animated(component.transform)) continue;
-                Add(component.transform, WorldSelectionOverlay.PileBox(component)?.Select(point => Local(Vector(point))).ToArray());
+                Add(component.transform, ObjectPiles.Box(component)?.Select(point => Local(Vector(point))).ToArray());
             }
             foreach (var member in members)
                 if (member != null && !hasBounds.Contains(member.transform) && Moves(member.transform))
@@ -109,7 +109,7 @@ namespace RailroaderScenePatcher.Families {
             var mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
             if (mesh == null) return null;
             var matrix = renderer.transform.localToWorldMatrix;
-            return WorldSelectionOverlay.BoxCorners(mesh.bounds).Select(point => local(matrix.MultiplyPoint3x4(Vector(point)))).ToArray();
+            return WorldSpace.BoxCorners(mesh.bounds).Select(point => local(matrix.MultiplyPoint3x4(Vector(point)))).ToArray();
         }
 
         internal static ObjectMarkingGroupPiece InScene(ObjectMarkingGroupPiece piece, Transform root, Vector3 origin) {

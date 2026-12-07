@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Railroader {
                 }
             }
             if (LocalBox(renderer, out var local, out var matrix)) {
-                corners = ToWorld(WorldSelectionOverlay.BoxCorners(local), matrix);
+                corners = ToWorld(WorldSpace.BoxCorners(local), matrix);
                 source = OwnBoxSource.MeshBounds;
             }
             return true;
@@ -155,7 +155,7 @@ namespace RailroaderScenePatcher.Railroader {
                 }
                 part.Source = OwnBoxSource.BatchPoints;
                 part.Pending = new PointsRead { Points = points, Ranges = ranges, ToSpace = root != null ? root.localToWorldMatrix : Matrix4x4.identity,
-                    Builder = new BoxAlongBuilder(WorldSelectionOverlay.Basis(renderer.transform)) };
+                    Builder = new BoxAlongBuilder(WorldSpace.Basis(renderer.transform)) };
             } catch (Exception e) when (e is TargetInvocationException || e is InvalidCastException) {
                 Unavailable(renderer, PatcherLog.Reason(e, useBaseException: true));
                 part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null;

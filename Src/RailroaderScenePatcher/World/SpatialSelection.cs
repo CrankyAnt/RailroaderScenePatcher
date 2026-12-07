@@ -28,6 +28,10 @@ namespace RailroaderScenePatcher.World {
         // Parts lying on track (e.g. crossing pads) whose boxes are not clipped at the ground.
         internal IReadOnlyList<GameObject> UncutParts { get; }
 
+        // The same object under the same identity. Each repaint and click makes new candidates, so they don't compare by reference.
+        internal bool Is(SelectionCandidate choice) =>
+            choice != null && ReferenceEquals(Choice.Handle, choice.Handle) && Choice.Identity.Equals(choice.Identity);
+
         internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation observation = null, Vector3[] controlPoints = null, Vector3[] path = null, IReadOnlyList<GameObject> parts = null, IReadOnlyList<GameObject> uncutParts = null) {
             Parts = parts; UncutParts = uncutParts;
             Choice = choice;
@@ -153,7 +157,7 @@ namespace RailroaderScenePatcher.World {
     }
 
     internal sealed class SpatialSelection {
-        readonly WorldSelectionOverlay overlay = new WorldSelectionOverlay();
+        readonly WorldSelectionOverlay overlay;
         readonly SpatialSelectionScene scene;
         readonly SelectionSession session;
         SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
@@ -208,16 +212,14 @@ namespace RailroaderScenePatcher.World {
             Func<SceneObservation, ObjectMarkingGroupPiece> groupPlacement = null) {
             scene = new SpatialSelectionScene(inventory, entries);
             session = new SelectionSession(scene);
-            overlay.Inventory = entries;
-            overlay.GroupPlacementPiece = groupPlacement;
             IReadOnlyList<SceneObservation> known = null; HashSet<object> handles = null; var counted = -1;
-            overlay.IsInventory = go => {
+            overlay = new WorldSelectionOverlay(entries, groupPlacement, go => {
                 var now = entries?.Invoke();
                 if (now == null) return false;
                 // Rebuild handle set when the snapshot instance or count changes (multiple entries can share one GameObject).
                 if (!ReferenceEquals(now, known) || handles == null || counted != now.Count) { known = now; counted = now.Count; handles = new HashSet<object>(now.Select(e => e.Handle)); }
                 return handles.Contains(go);
-            };
+            });
         }
 
         SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly) {
@@ -257,7 +259,7 @@ namespace RailroaderScenePatcher.World {
             if (pending == null || pending.InspectOnly) return;
             // Ignore clicks over UI even if bounds shifted this frame.
             if (covered.Any(rect => rect.Contains(pointer))) return;
-            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) { overlay.PressChoiceChrome(pointer); return; }
+            if (pending.ListOpen && overlay.ChoiceList.IsChromeAt(pointer)) { overlay.ChoiceList.PressChrome(pointer); return; }
             var camera = Camera.main;
             if (camera == null) {
                 pending.Offer(Array.Empty<SelectionCandidate>());
@@ -272,7 +274,7 @@ namespace RailroaderScenePatcher.World {
         internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
             var pending = Pending;
             if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
-            if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) { overlay.PressChoiceChrome(pointer); return (true, null); }
+            if (pending.ListOpen && overlay.ChoiceList.IsChromeAt(pointer)) { overlay.ChoiceList.PressChrome(pointer); return (true, null); }
             var camera = Camera.main;
             if (camera == null) return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
             var pick = ResolvePick(pending, camera, pointer, covered);
@@ -306,7 +308,7 @@ namespace RailroaderScenePatcher.World {
             }
             candidates = pick.Candidates;
             lastPointer = pointer;
-            overlay.PlaceChoiceListAt(pointer);
+            overlay.ChoiceList.PlaceAt(pointer);
             pending.Offer(pick.Hits, pick.IsCrossingSetup, bound);
         }
         Vector2? lastPointer;
@@ -383,8 +385,8 @@ namespace RailroaderScenePatcher.World {
             var middle = overlay.FrameMiddle(SpatialSelectionScene.Observe(entry), SceneCoordinates.Offset());
             return middle.HasValue ? SceneCoordinates.CheckedMap(middle.Value) : (Vector3?)null;
         }
-        internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
-        internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
+        internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceList.Bounds : default;
+        internal void ScrollChoiceList(float wheel) => overlay.ChoiceList.Scroll(wheel);
         internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
 
         // Fills the overlay canvas for this frame. Call once the camera has moved.
