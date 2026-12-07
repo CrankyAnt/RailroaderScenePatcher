@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Collections.Generic;
 using System.Globalization;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -12,12 +13,16 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal readonly string[] Values = new string[Count];
         // Keeps exact read TrackLocations so unchanged fields preserve full precision on Preview/Apply.
         readonly TrackLocation[] read = new TrackLocation[6];
+        // The circuit's ranges as read, so ranges left unchanged keep their stored form.
+        readonly SpanRange[] stored = new SpanRange[3];
+        internal IReadOnlyList<SpanRange> Stored => stored;
         internal CoverageFormFields() { Clear(); }
         internal static int First(int role, bool to) => role * PerRole + (to ? PerEnd : 0);
         internal static string EndCaption(bool to) => to ? "To" : "From";
         internal void Clear() {
             for (var i = 0; i < Count; i++) Values[i] = i % PerEnd == 1 ? "a" : "";
             Array.Clear(read, 0, read.Length);
+            Array.Clear(stored, 0, stored.Length);
         }
         internal void Read(CircuitCoverage value) {
             Clear();
@@ -26,6 +31,15 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             for (var role = 0; role < 3; role++) {
                 Fill(role, false, ranges[role].From);
                 Fill(role, true, ranges[role].To);
+                stored[role] = ranges[role];
+            }
+        }
+        // Shows the ranges that Preview checks and Apply writes, such as picked ends turned into the game's inward form.
+        internal void Show(CircuitCoverage value) {
+            if (value?.Ranges == null) return;
+            for (var role = 0; role < 3; role++) {
+                Fill(role, false, value.Ranges[role].From);
+                Fill(role, true, value.Ranges[role].To);
             }
         }
         internal void Pick(int role, bool to, TrackLocation at) {

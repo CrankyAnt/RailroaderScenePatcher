@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -11,7 +12,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
     // Queries live Track.Graph directly instead of TrackSpan's cached points (which go stale after native Move Node).
-    internal sealed class CrossingDetectionTrack : IDetectionTrack {
+    internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitRoutes {
         const int SpanIterations = 200;
         readonly Graph graph;
         CrossingDetectionTrack(Graph graph) { this.graph = graph; }
@@ -41,6 +42,17 @@ namespace RailroaderScenePatcher.Families.Crossings {
             // Match TrackSpan's native 10f sampler step.
             subscribed.FindPoints(track.Clamped(range.From), track.Clamped(range.To), 10f, "Scene Patcher", points);
             return points;
+        }
+        internal static ICircuitRoutes Routes() {
+            Current();
+            return new CrossingDetectionTrack(subscribed);
+        }
+        // The segments TrackSpan routes through, from FindPoints as UpdateCachedPointsIfNeeded calls it.
+        public IReadOnlyList<RouteSegment> Route(TrackLocation from, TrackLocation to) {
+            if (graph.GetSegment(from.Segment) == null || graph.GetSegment(to.Segment) == null || !HasRoute(from, to)) return Array.Empty<RouteSegment>();
+            var segments = new List<TrackSegment>();
+            graph.FindPoints(Clamped(from), Clamped(to), 10f, "Scene Patcher", new List<Vector3>(), segments);
+            return segments.Select(segment => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id)).ToArray();
         }
         public double? SegmentLength(string segment) {
             var found = graph.GetSegment(segment);

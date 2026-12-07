@@ -35,6 +35,8 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 
    For each endpoint, enter the segment ID in **Segment**, `A` or `B` in **Segment end**, and the distance in **Distance (m)**. The distance counts from the end you enter. To set an endpoint from the world, click **Pick track** beside it, click the track, then click **Confirm**. This fills in the segment and the distance from end A to where you clicked. The other endpoint keeps its values. You can pick a segment another span uses.
 5. Click **Preview** and review the proposed routes in the world and the message in the tab. The crossing's detection stays as it was. Click **Preview** again after changing any field.
+
+   **Preview** first rewrites each span you changed in the form the game uses. For each approach, **From** becomes the endpoint nearer the island. Each endpoint gets the segment end that points out of the span, and its distance counts from that end. The endpoints stay in the same places. A span you didn't change keeps its endpoints.
 6. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
 
 To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor shows the current **From** and **To** endpoints. Change the endpoints, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
@@ -65,9 +67,9 @@ Target the crossing controller with `component` set to `Track.Crossings.GradeCro
     "crossingCoverage": {
       "additions": {
         "third-track": {
-          "approachA": { "from": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 308 }, "to": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 550 } },
-          "island": { "from": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 292 }, "to": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 308 } },
-          "approachB": { "from": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 292 }, "to": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 50 } }
+          "approachA": { "from": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 308 }, "to": { "segment": "SCrankyAntDetection21", "end": "b", "distance": 50 } },
+          "island": { "from": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 292 }, "to": { "segment": "SCrankyAntDetection21", "end": "b", "distance": 292 } },
+          "approachB": { "from": { "segment": "SCrankyAntDetection21", "end": "b", "distance": 308 }, "to": { "segment": "SCrankyAntDetection21", "end": "a", "distance": 50 } }
         }
       }
     }
@@ -76,7 +78,7 @@ Target the crossing controller with `component` set to `Track.Crossings.GradeCro
 }
 ```
 
-The scene, path, and segment in this example are placeholders. Use the scene and path from the inspected crossing and the IDs of your own segments. The field rules are in the [scene patch file v1](scene-patch-file-v1.md#detection-additions).
+The scene, path, and segment in this example are placeholders. In this example, `SCrankyAntDetection21` is 600 m long and the island lies 292 to 308 m from its end A. Each span is written in the form the game uses: each approach starts at the island and runs away from it, and each `end` is the segment end that points out of the span, with `distance` counted from that end. Use the scene and path from the inspected crossing and the IDs of your own segments. The field rules are in the [scene patch file v1](scene-patch-file-v1.md#detection-additions).
 
 To delete an addition, remove its member from `additions`. If it was the last one, remove `additions` too, because an empty `additions` object is invalid. An addition exists only while the scene patch file lists it. To make one modification wait for another, name it in `dependsOn`. The order of the keys in the file has no effect.
 

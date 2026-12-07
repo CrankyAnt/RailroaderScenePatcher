@@ -520,6 +520,10 @@ namespace RailroaderScenePatcher.UI.Panels {
                 CoveragePreview preview;
                 CoverageRoutes routes = null;
                 try {
+                    if (value?.Ranges != null) {
+                        value = InwardSpans.Orient(value, coverageForm.Stored, CrossingDetectionTrack.Routes());
+                        coverageForm.Show(value);
+                    }
                     preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.PreviewAddition(identity, addition, value, pin(host.Selected));
                     if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
                 } catch (Exception e) {
