@@ -33,7 +33,7 @@ static class PartCullingTests {
     static Outcome ApplyOne(Fixture f, string id, params string[] items) => f.Engine.Apply(Doc(items)).Outcomes[id];
     static List<FakeRegistration> Spheres(Fixture f) => f.World.Native.Registered;
     static FakeCuller Lister(Fixture f, double radius = 8) {
-        var lister = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = radius, Authored = radius };
+        var lister = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = radius, Serialized = radius };
         f.Group.Cullers.Add(lister); return lister;
     }
     static FakePart BelowJetty(Fixture f, string name, double[] offset, FakePart parent = null) {
@@ -84,8 +84,8 @@ static class PartCullingTests {
             (false, false, new[] { true }, true, false), (false, true, new bool[0], true, false),
             (true, true, new bool[0], true, true), (true, true, new bool[0], false, false),
         }) Assert(CullingActivity.Active(desired, aboveSimple, any, gate) == expected, $"Active({desired},{aboveSimple},{gate})");
-        foreach (var (authored, owned, expected) in new[] { (false, (bool?)true, true), (true, false, false), (true, null, true), (false, null, false) })
-            Assert(CullingActivity.Desired(authored, owned) == expected, $"Desired({authored},{owned})");
+        foreach (var (serialized, owned, expected) in new[] { (false, (bool?)true, true), (true, false, false), (true, null, true), (false, null, false) })
+            Assert(CullingActivity.Desired(serialized, owned) == expected, $"Desired({serialized},{owned})");
         foreach (var (kind, band, visible, dist, max, expected) in new[] {
             (CullerKind.Simple, false, true, 3, 0, true), (CullerKind.Simple, false, false, 0, 3, false),
             (CullerKind.Renderer, false, true, 1, 1, true), (CullerKind.Renderer, false, true, 2, 1, false), (CullerKind.Renderer, false, false, 0, 1, false),
@@ -102,7 +102,7 @@ static class PartCullingTests {
             var f = Plain(); var root = Root(f);
             Assert(Applies(f, Part("far-jetty", "Jetty", new[] { 1100 + distance, 10, 20 })), "Move " + distance);
             var own = f.World.Observe(f.Group).Cullers.Single(c => c.Id == root.Id).Regions.Single();
-            Assert(ReferenceEquals(own.Owner, f.Jetty) && Near(own.Centre, new[] { 1100.5 + distance, 10, 20 }) && Math.Abs(own.Radius - 1.2247) < 0.001 && root.Radius == 10 && root.Authored == 10,
+            Assert(ReferenceEquals(own.Owner, f.Jetty) && Near(own.Centre, new[] { 1100.5 + distance, 10, 20 }) && Math.Abs(own.Radius - 1.2247) < 0.001 && root.Radius == 10 && root.Serialized == 10,
                 "Own sphere bounds at " + distance + ": " + N(own.Centre) + " r=" + own.Radius);
         }
         var two = new Fixture();
@@ -231,7 +231,7 @@ static class PartCullingTests {
             && Near(own.Registered, new[] { 160.0, 10, 20 }) && Spheres(f).Single().Kind == CullerKind.Simple && !f.World.Plan.HandOvers.Any(), "Part renderer culler stays local");
 
         var g = Plain();
-        var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Authored = 100, Renders = { g.Platform.Renderer, g.Jetty.Renderer, g.Post.Renderer } };
+        var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Serialized = 100, Renders = { g.Platform.Renderer, g.Jetty.Renderer, g.Post.Renderer } };
         g.Group.Cullers.Add(container);
         Assert(Applies(g, Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 })), "Leaves both spheres");
         var simple = Spheres(g).Single(s => s.Kind == CullerKind.Simple); var renderer = Spheres(g).Single(s => s.Kind == CullerKind.Renderer);
@@ -247,7 +247,7 @@ static class PartCullingTests {
 
     static void ListedObjectHandOver() {
         var f = Plain();
-        var lamps = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Lamp, f.Ramp }, Radius = 6, Authored = 6 }; f.Group.Cullers.Add(lamps);
+        var lamps = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Lamp, f.Ramp }, Radius = 6, Serialized = 6 }; f.Group.Cullers.Add(lamps);
         Outcome HideLamp(string id) => ApplyOne(f, id, Part(id, "Lamp", active: false));
         var before = HideLamp("hide-lamp");
         Assert(!before.Applied && before.Failure == FailureKind.Refused && f.Parts.Read(f.Lamp).Active == null, "Listed part refuses Enabled");
@@ -266,7 +266,7 @@ static class PartCullingTests {
         Assert(Applies(f, Part("far-lamp", "Lamp", new[] { 1097.0, 12, 20 })) && lamps.Lists.Count(l => l == f.Lamp) == 1, "No duplicate on reapply");
 
         var g = Plain(); var root = Root(g);
-        var unmoved = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { g.Ramp }, Radius = 6, Authored = 6 }; g.Group.Cullers.Add(unmoved);
+        var unmoved = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { g.Ramp }, Radius = 6, Serialized = 6 }; g.Group.Cullers.Add(unmoved);
         Assert(Applies(g, Part("far-post", "Jetty/Post", FarPost)), "Other part moves");
         unmoved.Shows = false; g.Ramp.Active = false; g.World.See(g.Group, root, false); g.World.See(g.Group, root, true);
         Assert(!g.Ramp.Active && g.Platform.Active && unmoved.Lists.Single() == g.Ramp, "Unmoved listed part stays its culler's");
@@ -333,8 +333,8 @@ static class PartCullingTests {
             var f = Plain(); f.Group.Cullers.Clear(); f.Group.RootCulling = null;
             var frame = BelowJetty(f, "Frame", new[] { 0.0, 0, -6 }); frame.Empty = true;
             var pin = BelowJetty(f, "Pin", new[] { 0.0, 0, -6 }, frame);
-            var wide = new FakeCuller { Id = ".|Wide|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = 100, Authored = 100 };
-            var narrow = new FakeCuller { Id = ".|Narrow|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { frame }, Radius = 2, Authored = 2 };
+            var wide = new FakeCuller { Id = ".|Wide|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = 100, Serialized = 100 };
+            var narrow = new FakeCuller { Id = ".|Narrow|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { frame }, Radius = 2, Serialized = 2 };
             if (wideFirst) { f.Group.Cullers.Add(wide); f.Group.Cullers.Add(narrow); } else { f.Group.Cullers.Add(narrow); f.Group.Cullers.Add(wide); }
             Assert(Applies(f, Part("far-post", "Jetty/Post", new[] { 1100.0, 10, 5020 }), Part("near-pin", "Jetty/Frame/Pin", new[] { 1100.0, 10, 40 })), "Applies");
             var owners = Spheres(f).Select(s => s.Owner).ToList();
@@ -447,8 +447,8 @@ static class PartCullingTests {
 
     static void EndingThePatcherReturnsTheCullingToTheGame() {
         var f = Plain(); var root = Root(f);
-        var lamps = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Lamp, f.Ramp }, Radius = 6, Authored = 6 }; f.Group.Cullers.Add(lamps);
-        var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Authored = 100, Renders = { f.Platform.Renderer, f.Jetty.Renderer, f.Post.Renderer } }; f.Group.Cullers.Add(container);
+        var lamps = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Lamp, f.Ramp }, Radius = 6, Serialized = 6 }; f.Group.Cullers.Add(lamps);
+        var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Serialized = 100, Renders = { f.Platform.Renderer, f.Jetty.Renderer, f.Post.Renderer } }; f.Group.Cullers.Add(container);
         Assert(Applies(f, Part("far-lamp", "Lamp", new[] { 1160.0, 12, 30 }), Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 }))
             && lamps.Lists.Count == 1 && container.Renders.Count == 1 && root.Handler != null && Spheres(f).Count > 0, "Own culling active");
         f.World.See(f.Group, root, false); Assert(f.Group.Active, "Moved parts keep root on");
@@ -478,7 +478,7 @@ static class PartCullingTests {
         WaitStart(g, own, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }), () => Assert(own.Handler == null && Root(g).Handler != null, "Part waits"),
             () => Assert(own.Handler != null, "Part wrapped"));
         var h = Plain();
-        var asleep = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Authored = 100, Started = false, Renders = { h.Jetty.Renderer, h.Post.Renderer } }; h.Group.Cullers.Add(asleep);
+        var asleep = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Serialized = 100, Started = false, Renders = { h.Jetty.Renderer, h.Post.Renderer } }; h.Group.Cullers.Add(asleep);
         WaitStart(h, asleep, Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 }), () => Assert(asleep.Renders.Count == 2 && !Spheres(h).Any(s => s.Kind == CullerKind.Renderer), "Renderer waits"),
             () => Assert(asleep.Renders.Count == 0 && Spheres(h).Any(s => s.Kind == CullerKind.Renderer), "Renderer hands over"));
         var k = Plain(); k.World.Native.NoManager = true;

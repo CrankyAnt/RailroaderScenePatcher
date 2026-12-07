@@ -57,7 +57,7 @@ static class CrossingSetupTests {
                 if (f.World.Staying.Contains(part)) f.World.Staying.Add(twin);
             }
             foreach (var culler in from.Cullers) {
-                var twin = new FakeCuller { Id = culler.Id, Switcher = culler.Switcher, Radius = culler.Radius, Authored = culler.Authored };
+                var twin = new FakeCuller { Id = culler.Id, Switcher = culler.Switcher, Radius = culler.Radius, Serialized = culler.Serialized };
                 twin.Lists.AddRange(culler.Lists.Select(part => made[part]));
                 copy.Cullers.Add(twin);
             }
@@ -102,7 +102,7 @@ static class CrossingSetupTests {
             West = Controller.Add(new FakePart { Id = "Track 1 West#11", Offset = new[] { 0.0, 0, 0 }, Empty = true });
             Sign = Controller.Add(new FakePart { Id = "Whistle Sign E#12", Offset = new[] { 400.0, 0, 60 } });
             foreach (var kept in new[] { Pad1, Pad2, East, Island, West, Sign }) World.Staying.Add(kept);
-            Culler = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Radius = 30, Authored = 30, Lists = { Outer1, Outer2 } };
+            Culler = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Radius = 30, Serialized = 30, Lists = { Outer1, Outer2 } };
             Controller.Cullers.Add(Culler);
             World.Objects[CrossingSetupTests.Crossing] = new List<object> { Controller };
             World.PartsAt[Mast1Path] = new List<object> { Mast1 };

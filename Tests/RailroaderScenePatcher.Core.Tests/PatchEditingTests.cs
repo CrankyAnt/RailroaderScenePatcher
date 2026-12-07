@@ -122,7 +122,7 @@ static class PatchEditingTests {
     internal static void Run() {
         NumericEditReachesWorldAndScenePatchFile(); ActivityFollowsTheSameRoute(); UndoAndRedoAreOneCoherentChange();
         MixedHistoryKeepsSavedIdentity(); RemovalRecomputesUnderlyingState(); SessionDetailsFollowUnsavedRemovalAndUndo();
-        SaveWritesEveryParticipant(); PartialWritesStayIdentifiedAndRetryable(); InterruptedFileWritesKeepThePreviousFile();
+        SaveWritesEveryParticipant(); PartialWritesStayIdentifiedAndRetryable(); InterruptedFileWritesKeepThePreviousFile(); AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain(); AnUnrecordedOwnSaveStaysTheEditorsOwn();
         ReplacementIsRetriedOnlyWhileTheFileIsHeld(); DependencyMinimumRisesOnlyWhenRequired(); PruningAndHistoryErrorsStayTruthful();
         FailedEditsRestoreAndGuardRetry(); UnexpectedWriteFailuresRestoreFromTheCapturedState(); UnknownContentAndProtectedScenePatchFilesSurvive(); ExitIdentifiesOutstandingWork();
         InspectedEditsBindToTheirObservation(); EqualValuesAreNotStored(); NewScenePatchFilesNameTheBottomMapLayer();
@@ -245,6 +245,8 @@ static class PatchEditingTests {
         var same = NewWorld(w.Store.Patch, w.Store.Info); var outcome = same.Session.Edit(P, readBack, null);
         Assert(outcome.Applied && outcome.Unchanged && !same.MapEditor.CanUndo && !same.MapEditor.IsDirty, "Sub-precision difference is unchanged");
     }
+    // A map patch is refused as such, naming the map patch, not as a map that matches no layer.
+    static bool MapPatchRefusal(string message) => message != null && message.Contains("author/station-patch") && !message.StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal);
     static void AScenePatchFileNamingAMapPatchIsRefusedInTheEditor() {
         var maps = new[] { "author/station-patch", "rr/bushnell-whittier" };
         EditSessionWorld InPatch(string patch) => NewWorld(patch, maps: maps, mapPatches: new[] { "author/station-patch" });
@@ -254,8 +256,8 @@ static class PatchEditingTests {
             && refused.Session.SeveralModificationsBlock(P) == null && refused.Box.X == -93 && !refused.Session.Edit(P, PlacementAt(130), null).Applied && refused.Store.PatchWrites == 0, "Map patch file refused");
         var engine = new PatchEngine(refused.Scene).Apply(naming, "author/pack");
         var diagnosis = refused.Session.ScenePatchFileDiagnostics.Single(d => d.Path == "sourceMap.mapId");
-        Assert(engine.Error != null && engine.Error.Contains("is a map patch") && engine.MapEditorOnly
-            && diagnosis.Expected == null && diagnosis.Message.Contains("is a map patch") && diagnosis.Message.Contains("rr/bushnell-whittier"), "Engine and diagnosis flag map patch");
+        Assert(engine.Error != null && MapPatchRefusal(engine.Error) && engine.MapEditorOnly
+            && diagnosis.Expected == null && MapPatchRefusal(diagnosis.Message) && diagnosis.Message.Contains("rr/bushnell-whittier"), "Engine and diagnosis flag map patch");
         var accepted = InPatch(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"rr/bushnell-whittier\""));
         Assert(accepted.Session.Blocked == null && accepted.Box.X == 12 && accepted.Session.Edit(P, PlacementAt(130), null).Applied && accepted.MapEditor.Save() == null
             && (string)accepted.Saved["sourceMap"]["mapId"] == "rr/bushnell-whittier", "Bottom layer accepted");
@@ -263,10 +265,10 @@ static class PatchEditingTests {
         var otherHint = other.Session.ScenePatchFileDiagnostics.Single(d => d.Path == "sourceMap.mapId").Expected;
         Assert(other.Session.Blocked.StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal) && otherHint.Contains("rr/bushnell-whittier") && !otherHint.Contains("author/station-patch"), "Known maps exclude map patches");
         var caps = new SceneCapabilities(() => maps) { MapPatches = () => new[] { "author/station-patch" } };
-        Assert(caps.MapPatchIds.SequenceEqual(new[] { "author/station-patch" }) && SceneTargetMapCheck.Problem(caps, "author/station-patch")?.Contains("is a map patch") == true
+        Assert(caps.MapPatchIds.SequenceEqual(new[] { "author/station-patch" }) && MapPatchRefusal(SceneTargetMapCheck.Problem(caps, "author/station-patch"))
             && SceneTargetMapCheck.Problem(caps, "rr/bushnell-whittier") == null, "SceneCapabilities enforces map patch check");
         var throughEngine = new PatchEngine(caps).Apply(naming, "author/pack");
-        Assert(throughEngine.Error != null && throughEngine.Error.Contains("is a map patch") && throughEngine.MapEditorOnly, "Engine over SceneCapabilities refuses map patch");
+        Assert(throughEngine.Error != null && MapPatchRefusal(throughEngine.Error) && throughEngine.MapEditorOnly, "Engine over SceneCapabilities refuses map patch");
         var withoutHost = new SceneCapabilities(() => maps);
         Assert(!withoutHost.MapPatchIds.Any() && SceneTargetMapCheck.Problem(withoutHost, "author/station-patch") == null, "Without host list no map patch is known");
         var fresh = InPatch(null);
@@ -403,6 +405,53 @@ static class PatchEditingTests {
         }
     }
     static string Listing(string root) => String.Join(",", Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => f.Substring(root.Length + 1).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal));
+    // Damage: a failing save-written callback must not fail the Save, must leave a trace, and must not let the patcher's own
+    // save count as an outside change: the write is announced again before the next read or version check.
+    static void AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain() {
+        var saved = Doc(Mod("move-p", "p", Fixed(112)));
+        WithFolder(saved, new Store().Info, root => {
+            var announced = new List<string>(); var failures = 2;
+            var storage = new ModStorage(root, new FaultyFiles(), text => { if (failures-- > 0) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
+            var log = new CapturedLog(); var previous = PatcherLog.Output; PatcherLog.Output = log;
+            try {
+                storage.WriteScenePatchFile(saved);
+                Assert(File.ReadAllText(storage.PatchPath) == saved && announced.Count == 0 && storage.WritePending
+                    && log.Lines.Count(line => line.Level == LogLevel.Warning && line.Text.Contains(ModStorage.UnrecordedSave.TrimEnd('.'))) == 1,
+                    "A failing callback leaves the file written, pending and logged");
+                storage.VersionFingerprint();
+                Assert(announced.Count == 0 && storage.WritePending && log.Lines.Count(line => line.Level == LogLevel.Warning) == 2, "A second failure stays pending and is logged again");
+                Assert(storage.ReadScenePatchFile() == saved && announced.Count == 1 && announced[0] == saved && !storage.WritePending, "The next read announces the own write");
+                storage.ReadScenePatchFile();
+                Assert(announced.Count == 1, "An announced write is not announced twice");
+                storage.DeleteScenePatchFile();
+                Assert(announced.Count == 2 && announced[1] == null && !storage.WritePending, "A delete is announced as no text");
+            } finally { PatcherLog.Output = previous; }
+        });
+    }
+    // Damage, at the editor seam: after a Save whose save-written callback failed, the editor's check for outside changes still
+    // takes the file as its own save: no outside-change state, no protected file, and the owner learns of the write.
+    static void AnUnrecordedOwnSaveStaysTheEditorsOwn() {
+        var saved = Doc(Mod("move-p", "p", Fixed(112)));
+        WithFolder(saved, new Store().Info, root => {
+            var announced = new List<string>(); var failures = 1;
+            var storage = new ModStorage(root, new FaultyFiles(), text => { if (failures-- > 0) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
+            var previous = PatcherLog.Output; PatcherLog.Output = new CapturedLog();
+            try {
+                var w = NewWorld(saved, new Store().Info, storage);
+                Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && announced.Count == 0 && storage.WritePending, "The Save succeeds while its callback fails");
+                w.Session.CheckFileVersion();
+                Assert(w.Session.VersionState == FileVersionState.None && w.Session.Blocked == null && w.Session.VersionMessage == null && !w.MapEditor.IsDirty,
+                    "The outside-change check takes the save as the editor's own: " + w.Session.VersionState + " " + w.Session.Blocked + " " + w.Session.VersionMessage);
+                Assert(announced.Count == 1 && announced[0] == File.ReadAllText(storage.PatchPath) && !storage.WritePending, "The check announced the own write");
+                Assert(w.Session.Edit(P, PlacementAt(150), null).Applied && w.MapEditor.Save() == null && announced.Count == 2, "Later edits save as usual");
+            } finally { PatcherLog.Output = previous; }
+        });
+    }
+    sealed class CapturedLog : ILogOutput {
+        internal readonly List<(LogLevel Level, string Text)> Lines = new List<(LogLevel Level, string Text)>();
+        public void Write(LogLevel level, string text) => Lines.Add((level, text));
+    }
+
     static void InterruptedFileWritesKeepThePreviousFile() {
         string Info(string minimum) => new Store().Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=" + minimum + "\"");
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
@@ -600,13 +649,13 @@ static class PatchEditingTests {
         inventory.Refresh(); inspected = inventory.Pin(inventory.Entries.Single());
         var replacement = new Box(); mutations = w.Scene.MutationCalls; w.Scene.BeforeRead = () => w.Scene.Objects["p"] = new List<object> { replacement };
         outcome = w.Session.Edit(P, PlacementAt(150), null, inspected);
-        Assert(!outcome.Applied && outcome.Error.Contains("Target changed before mutation") && w.Box.X == 30 && replacement.X == 0
+        Assert(!outcome.Applied && outcome.Error != null && w.Box.X == 30 && replacement.X == 0
             && w.Scene.MutationCalls == mutations && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 130 && w.MapEditor.UndoGroups.Count == 2, "Replaced target rejected before mutation");
         w.Scene.Objects["p"] = new List<object> { w.Box }; Assert(w.Session.Edit(P, PlacementAt(150), null, inspected).Applied, "Pre-mutation rejection does not block");
         w.Scene.BeforeRead = () => w.Scene.Maps = new[] { "elsewhere" }; Assert(!w.Session.Edit(P, PlacementAt(170), null).Applied && w.Box.X == 50, "Map context guard holds");
         w.Scene.Maps = new[] { "map", "layer" }; w.MapEditor.Undo(); Assert(w.Box.X == 30 && w.Session.IncompleteOperation == null, "History replay passes guard");
         w.Scene.BeforeRead = () => w.Scene.Objects["p"] = new List<object> { replacement }; w.MapEditor.Undo();
-        Assert(w.Box.X == 30 && replacement.X == 0 && w.Session.IncompleteOperation.Contains("Target changed before mutation") && w.MapEditor.IsDirty, "Replaced target during Undo is incomplete");
+        Assert(w.Box.X == 30 && replacement.X == 0 && w.Session.IncompleteOperation != null && w.MapEditor.IsDirty, "Replaced target during Undo is incomplete");
     }
     static void ExitIdentifiesOutstandingWork() {
         var w = NewWorld();

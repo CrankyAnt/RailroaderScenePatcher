@@ -210,8 +210,8 @@ static class CrossingPadTests {
             && !HierarchyDependencies.BelowContainer("crossing/Sign-Crossing0 (1)", padContainers, Up) && !HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", new string[0], Up), "Container output rules hold");
         HierarchyComponent Held(string path, string type, bool createdAtRuntime) => new HierarchyComponent(path + " [" + type + "]", null, HierarchyDependencies.IsOutput(createdAtRuntime, HierarchyDependencies.BelowContainer(path, padContainers, Up)));
         HierarchyComponent[] Crossing(bool generated) => new[] { Held("crossing/Sign-Crossing0 (1)", "Helpers.Culling.SimpleCuller", false), Held("crossing/Crossing Pad", "Track.TrackMarker", false), Held("crossing/Crossing Pad/Curve Mesh", "UnityEngine.MeshFilter", generated) };
-        string[] Authored(HierarchyComponent[] all) => HierarchyDependencies.Describe(false, all.Where(c => !c.Generated)).ToArray();
-        Assert(Authored(Crossing(false)).SequenceEqual(Authored(Crossing(true))) && !Authored(Crossing(true)).Any(l => l.Contains("Curve Mesh")), "Crossing object dependency lines exclude pad mesh");
+        string[] Serialized(HierarchyComponent[] all) => HierarchyDependencies.Describe(false, all.Where(c => !c.Generated)).ToArray();
+        Assert(Serialized(Crossing(false)).SequenceEqual(Serialized(Crossing(true))) && !Serialized(Crossing(true)).Any(l => l.Contains("Curve Mesh")), "Crossing object dependency lines exclude pad mesh");
     }
 
     static void UnknownGeneratedSourceIsRegeneratedOnce() {
@@ -300,7 +300,7 @@ static class CrossingPadTests {
                 var outcome = result.Outcomes["move"];
                 Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.PadFollowsTrack, "A file refuses pad placement: " + outcome.Error);
                 var session = new PatchEditingSession(engine, new NativeMapEditor(), store);
-                Assert(session.Refusal(Pad)?.Contains("track binding") == true, "The editor reports why the pad modification was refused");
+                Assert(session.Refusal(Pad) != null && session.Refusal(Pad) == outcome.Error, "The editor reports why the pad modification was refused");
                 Assert(!session.Recheck(Pad).Applied && !session.ReconcileFollowingAndPads().Any(), "Later checks leave the refused entry unapplied");
                 Assert(pad.Active && Mesh(world, pad) == Baseline && pad.Position[0] == 20 && Entry(world, pad) == "Sj7c|a|185.9477", "Refusal leaves the entire pad modification unapplied");
                 Assert(result.Outcomes["rear"].Applied && Entry(world, rear) == "Sj7c|a|211", "An independent pad modification still applies");

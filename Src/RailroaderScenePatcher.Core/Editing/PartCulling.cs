@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static bool Active(bool desired, bool always, IEnumerable<bool> need, bool gate = true, IEnumerable<bool> below = null) =>
             desired && ((gate && (always || (need != null && need.Any(visible => visible)))) || (below != null && below.Any(visible => visible)));
         public static bool Desired(bool activeSelf, bool? controlled) => controlled ?? activeSelf;
-        // Distinguishes culler-hidden from authored-disabled so ownDesired or active simple/listing cullers count as enabled.
+        // Distinguishes culler-hidden from serialized-disabled so ownDesired or active simple/listing cullers count as enabled.
         public static bool OffThroughCuller(bool? ownDesired, bool simpleSwitches, bool simpleShows, IEnumerable<KeyValuePair<bool, bool>> listing) =>
             ownDesired ?? ((simpleSwitches && !simpleShows) || (listing != null && listing.Any(culler => culler.Key && !culler.Value)));
         // Simple cullers ignore distance bands; GameObject cullers in distance-band mode ignore visibility.
@@ -122,8 +122,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var at = anchor(node);
                 return at == null ? corners : new[] { at };
             }
-            var cullers = observed.Cullers.Where(c => c.Handle != null && c.Culler != null && (c.Authored ?? c.Radius) != null && (ReferenceEquals(c.Handle, group) || parts.ContainsKey(c.Handle))).ToList();
-            Sphere Game(GroupCuller culler) => new Sphere { Id = culler.Id, Centre = culler.Expected, Radius = (culler.Authored ?? culler.Radius).Value, Node = culler.Handle, Culler = culler, Game = culler.Kind == CullerKind.Simple };
+            var cullers = observed.Cullers.Where(c => c.Handle != null && c.Culler != null && (c.Serialized ?? c.Radius) != null && (ReferenceEquals(c.Handle, group) || parts.ContainsKey(c.Handle))).ToList();
+            Sphere Game(GroupCuller culler) => new Sphere { Id = culler.Id, Centre = culler.Expected, Radius = (culler.Serialized ?? culler.Radius).Value, Node = culler.Handle, Culler = culler, Game = culler.Kind == CullerKind.Simple };
             Sphere Region(GroupCuller culler, CullerKind kind, object owner) {
                 var corners = Corners(owner);
                 var centre = new double[3];
@@ -135,7 +135,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
 
             Sphere Fixed(GroupCuller culler, object owner) {
-                var region = new PlannedRegion(culler.Id + "→" + parts[owner].Id, culler, CullerKind.GameObject, owner, culler.Expected.ToArray(), (culler.Authored ?? culler.Radius).Value);
+                var region = new PlannedRegion(culler.Id + "→" + parts[owner].Id, culler, CullerKind.GameObject, owner, culler.Expected.ToArray(), (culler.Serialized ?? culler.Radius).Value);
                 plan.regions.Add(region);
                 return new Sphere { Id = region.Id, Centre = region.Centre, Radius = region.Radius, Node = owner, Culler = culler };
             }
@@ -160,7 +160,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                     Follows(culler).Add(new KeyValuePair<object, string>(listed, region.Id));
                 }
             }
-            Sphere StandIn(object listed) { var culler = listedBy[listed]; return new Sphere { Id = culler.Id + "→" + parts[listed].Id, Centre = culler.Expected, Radius = (culler.Authored ?? culler.Radius).Value, Node = listed, Culler = culler }; }
+            Sphere StandIn(object listed) { var culler = listedBy[listed]; return new Sphere { Id = culler.Id + "→" + parts[listed].Id, Centre = culler.Expected, Radius = (culler.Serialized ?? culler.Radius).Value, Node = listed, Culler = culler }; }
 
             var simpleAt = new Dictionary<object, GroupCuller>(ByIdentity.Instance);
             foreach (var culler in cullers.Where(c => c.Kind == CullerKind.Simple)) if (!simpleAt.ContainsKey(culler.Handle)) simpleAt[culler.Handle] = culler;

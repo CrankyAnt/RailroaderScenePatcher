@@ -19,7 +19,7 @@ static class ModObjectMarkerTests {
     static readonly BaseMapFixture Map = new BaseMapFixture();
     static BaseMapObject Fixture(string path, string family) {
         var found = Map.Objects.Where(o => o.Listed && o.Path == path).ToArray();
-        Assert(found.Length == 1 && found[0].Family == family, "The base map fixture lists " + path + " once as a " + family);
+        Assert(found.Length == 1 && found[0].Family == family, "The base-game map fixture lists " + path + " once as a " + family);
         return found[0];
     }
     // A draw sequence that yields FirstDraw, then SecondDraw, then ThirdDraw.

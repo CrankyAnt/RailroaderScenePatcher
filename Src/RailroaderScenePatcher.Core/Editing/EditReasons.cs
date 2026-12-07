@@ -73,6 +73,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string Short(RefusalCode code) =>
             code == RefusalCode.None ? null : Text(code) ?? Structure;
 
+        // The text an edit's refusal shows: a custom refusal keeps its own text, as it names its risk; any other its short reason.
+        internal static string Shown(Refusal refusal) => refusal?.Code == RefusalCode.Other ? refusal.Detail : Short(refusal);
         internal static string Short(Refusal refusal) =>
             refusal == null || refusal.Code == RefusalCode.None ? null : Text(refusal.Code) ?? Structure;
 

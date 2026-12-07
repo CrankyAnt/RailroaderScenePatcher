@@ -198,7 +198,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var root = ControllerOf(part) ?? throw new InvalidOperationException("The crossing controller of this " + (bells ? "bell" : "mast") + " no longer exists");
             var parent = part.transform.parent;
             var parentPlacement = new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
-            return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Authored(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
+            return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Serialized(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
         }
         public override void SetPartActive(object target, bool active) {
             var part = Device(target, bells ? "bell" : "mast");

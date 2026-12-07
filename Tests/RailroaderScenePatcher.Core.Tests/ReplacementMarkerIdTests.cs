@@ -62,7 +62,7 @@ static class ReplacementMarkerIdTests {
         };
     }
 
-    // The base map's own marker IDs are the game's Core.IdGenerator.TrackMarkers style: M and three random lowercase letters or digits.
+    // The base-game map's own marker IDs are the game's Core.IdGenerator.TrackMarkers style: M and three random lowercase letters or digits.
     static readonly System.Text.RegularExpressions.Regex GeneratedForm = new System.Text.RegularExpressions.Regex("^SP_M[a-z0-9]{6}$");
 
     static void GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode() {

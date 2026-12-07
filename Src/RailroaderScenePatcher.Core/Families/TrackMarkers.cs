@@ -53,11 +53,11 @@ namespace RailroaderScenePatcher.Core.Families {
         internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
             Relationship.CheckRelationships(target, state, priorRenames);
 
-        sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Authored; internal bool? Membership; }
+        sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Serialized; internal bool? Membership; }
 
         public override object Capture(object target) => new Taken {
             Inner = Relationship.Capture(target), Placed = placed?.Contains(target) == true,
-            Group = holds?.GroupOf(target), Held = holds?.Of(target), Authored = holds?.AuthoredOf(target), Membership = groups?.PartMembership(target)
+            Group = holds?.GroupOf(target), Held = holds?.Of(target), Serialized = holds?.SerializedOf(target), Membership = groups?.PartMembership(target)
         };
 
         public override ObjectState Read(object target) {
@@ -73,16 +73,16 @@ namespace RailroaderScenePatcher.Core.Families {
             OwnPlacement.ApplyMembership(groups, target, desired);
             var group = desired == null ? null : PartGroupOf(target);
             var separate = groups?.IsSeparatePart(target) == true;
-            Placement authored = null;
+            Placement serialized = null;
             // A marker without a parent has no frame to carry it, so it is placed in map coordinates.
-            var parent = group != null && desired.Frame == null && desired.Following == null && !desired.AuthoredPart && holds != null ? groups.MarkerParentPlacement(target) : null;
+            var parent = group != null && desired.Frame == null && desired.Following == null && !desired.SerializedPart && holds != null ? groups.MarkerParentPlacement(target) : null;
             if (parent != null) {
-                authored = holds.AuthoredOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
+                serialized = holds.SerializedOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
                 if (!separate) state = state.At(OwnPlacement.InMap(groups, holds, group, desired));
             }
             Masks.Write(target, () => Relationship.Apply(target, state));
             if (desired == null) return;
-            holds?.Set(target, authored == null ? null : desired, group, authored, separatePart: separate);
+            holds?.Set(target, serialized == null ? null : desired, group, serialized, separatePart: separate);
             placed?.Set(target, World, desired.Following != null);
         }
 
@@ -95,7 +95,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var taken = (Taken)snapshot;
             groups?.SetPartMembership(target, taken.Membership);
             var restored = Masks.Restore(target, () => Relationship.Restore(target, taken.Inner));
-            holds?.Set(target, taken.Held, taken.Group, taken.Authored, separatePart: groups?.IsSeparatePart(target) == true);
+            holds?.Set(target, taken.Held, taken.Group, taken.Serialized, separatePart: groups?.IsSeparatePart(target) == true);
             placed?.Set(target, World, taken.Placed);
             return restored;
         }

@@ -120,10 +120,10 @@ namespace RailroaderScenePatcher.Families {
         internal static IEnumerable<Tuple<GameObject, Component, bool>> HandedOver() =>
             culling == null ? new Tuple<GameObject, Component, bool>[0] : culling.HandedOver().Where(item => item.Item1 as GameObject != null && item.Item2 as Component != null).Select(item => Tuple.Create((GameObject)item.Item1, (Component)item.Item2, item.Item3)).ToArray();
         internal static IReadOnlyList<ObservedRegion> OwnSpheres(GameObject root) => culling == null || root == null ? new ObservedRegion[0] : culling.Regions(root);
-        // Authored/desired activity preserved across own-culling hides.
+        // Serialized/desired activity preserved across own-culling hides.
         internal static bool OwnActivity(GameObject go) => SharedEnabled(go) ?? CullingActivity.Desired(go.activeSelf, culling?.Desired(go));
-        // Inventory Enabled readout: false if partially disabled, else game-switch or authored activity.
-        internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? Authored(go));
+        // Inventory Enabled readout: false if partially disabled, else game-switch or serialized activity.
+        internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? Serialized(go));
         // Game-switch Enabled applies to rail bridge roots/parts and any progression/feature-switched object.
         static bool? SharedEnabled(GameObject go) =>
             go != null && switches != null && (RailBridgeRoot(go) || RailBridgeRoot(NativeSceneObjects.TopObjectOf(go))) ? switches.Enabled(go) : ProgressionEnabled(go);
@@ -133,7 +133,7 @@ namespace RailroaderScenePatcher.Families {
         internal static bool SetActivity(GameObject go, bool active, bool follower) => go != null && switches != null && switches.SetActivity(go, active, follower);
         internal static void HoldFollower(GameObject go, bool hold) { if (go != null) switches?.HoldFollower(go, hold); }
         // True when object is off solely due to progression/feature switch (excludes own-culled top objects).
-        internal static bool OffThroughProgression(GameObject go) => ProgressionEnabled(go) == true && !Authored(go);
+        internal static bool OffThroughProgression(GameObject go) => ProgressionEnabled(go) == true && !Serialized(go);
         // Amber warning when explicit disable holds against a game switch (clearOnly if Enable is refused).
         internal static string HoldWarning(GameObject go, bool clearOnly = false) => go == null || switches == null ? null : GameSwitchActivity.HoldWarning(switches.HeldAgainst(go), clearOnly);
         public string DisableRefusal(object target) => DisableProblem(target as GameObject);
@@ -383,8 +383,8 @@ namespace RailroaderScenePatcher.Families {
         }
         static SimpleCuller OwnSimple(GameObject root) => root.GetComponent<SimpleCuller>();
         static CullingGroup GroupOf(SimpleCuller culler) => CullingAccess.Group(culler);
-        // Authored activity treats culler-hidden objects as active; listingRoot overrides top object (e.g. crossing controller).
-        internal static bool Authored(GameObject go, GameObject listingRoot = null) {
+        // Serialized activity treats culler-hidden objects as active; listingRoot overrides top object (e.g. crossing controller).
+        internal static bool Serialized(GameObject go, GameObject listingRoot = null) {
             // Check diverted game-switch effective state and own-culling desired state before raw activeSelf.
             var shared = switches?.Effective(go);
             if (shared != null) return shared.Value;
@@ -392,9 +392,9 @@ namespace RailroaderScenePatcher.Families {
             if (desired != null) return desired.Value;
             if (go.activeSelf) return true;
             var group = GroupOf(OwnSimple(go));
-            if (AuthoredActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
+            if (SerializedActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
             var culler = ListingCuller(go, listingRoot ?? NativeSceneObjects.TopObjectOf(go) ?? go);
-            return culler != null && AuthoredActivity.Enabled(false, true, CullingAccess.IsVisible(culler));
+            return culler != null && SerializedActivity.Enabled(false, true, CullingAccess.IsVisible(culler));
         }
         // True when object is off solely due to own culling, SimpleCuller, or ancestor GameObjectCuller.
         internal static bool OffThroughCuller(GameObject go) {
@@ -465,7 +465,7 @@ namespace RailroaderScenePatcher.Families {
                 var local = t.InverseTransformPoint(part.position); var turn = invRotation * part.rotation;
                 // Culler/switch-controlled parts omit own activity from invariant checks.
                 var switched = hasSimpleCuller.Contains(part) || listed.Contains(part.gameObject) || GameSwitched(part.gameObject);
-                parts.Add(new GroupPart(rel + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), switched ? Authored(part.gameObject, listingRoot) : OwnActivity(part.gameObject), switched, part.gameObject, parent == t ? null : parent.gameObject, NativeSceneObjects.Animated(part, t) || (moves != null && moves(part)), separate));
+                parts.Add(new GroupPart(rel + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), switched ? Serialized(part.gameObject, listingRoot) : OwnActivity(part.gameObject), switched, part.gameObject, parent == t ? null : parent.gameObject, NativeSceneObjects.Animated(part, t) || (moves != null && moves(part)), separate));
             }
             var cullers = new List<GroupCuller>(simpleCullers.Count + rendererCullers.Count + goCullers.Count);
             var regions = culling == null ? new ObservedRegion[0] : culling.Regions(root);
@@ -473,11 +473,11 @@ namespace RailroaderScenePatcher.Families {
                 var culler = simpleCullers[i];
                 var group = GroupOf(culler); var spheres = CullingAccess.Spheres(culler);
                 var holds = group != null && group.enabled && spheres != null && spheres.Length > 0 && (culler.transform == t || culler.transform.parent.gameObject.activeInHierarchy);
-                // Report both live sphere radius and authored culler radius.
-                var authored = culler.radius;
-                var radius = spheres != null && spheres.Length > 0 ? spheres[0].radius : authored;
+                // Report both live sphere radius and serialized culler radius.
+                var serialized = culler.radius;
+                var radius = spheres != null && spheres.Length > 0 ? spheres[0].radius : serialized;
                 var cullerPath = relPaths.TryGetValue(culler.transform, out var cp) ? cp : Relative(t, culler.transform);
-                cullers.Add(new GroupCuller(cullerPath + "|" + culler.GetType().FullName, holds ? Map(spheres[0].position, culler.transform) : null, Map(culler.transform.position, culler.transform), radius, authored, culler.gameObject, null, CullerKind.Simple, culler, regions.Count == 0 ? (IEnumerable<ObservedRegion>)regions : regions.Where(r => ReferenceEquals(r.Culler, culler))));
+                cullers.Add(new GroupCuller(cullerPath + "|" + culler.GetType().FullName, holds ? Map(spheres[0].position, culler.transform) : null, Map(culler.transform.position, culler.transform), radius, serialized, culler.gameObject, null, CullerKind.Simple, culler, regions.Count == 0 ? (IEnumerable<ObservedRegion>)regions : regions.Where(r => ReferenceEquals(r.Culler, culler))));
             }
             for (var i = 0; i < rendererCullers.Count; i++) {
                 var culler = rendererCullers[i];
@@ -534,14 +534,14 @@ namespace RailroaderScenePatcher.Families {
         }
         static GameObject[] Switches(GameObjectCuller culler) =>
             ListedObjects.Union(culler.gameObjects?.Cast<object>(), culling?.HandedOver(culler)).OfType<GameObject>().Where(go => go != null).ToArray();
-        // Read live sphere radius from CullingManager when registered; fall back to authored radius.
-        static double SphereRadius(CullingManager.Token token, float authoredRadius) {
+        // Read live sphere radius from CullingManager when registered; fall back to serialized radius.
+        static double SphereRadius(CullingManager.Token token, float serializedRadius) {
             if (token != null && !token.IsRemoved) {
                 var index = token.Index;
                 var all = CullingAccess.Spheres(token.Manager);
                 if (all != null && index >= 0 && index < all.Length) return all[index].radius;
             }
-            return authoredRadius;
+            return serializedRadius;
         }
         // Collects presence corners from meshes, colliders, and lights (ignoring transient/excluded objects).
         public IReadOnlyList<IReadOnlyList<double>> Presence(object target, IReadOnlyList<object> without) {

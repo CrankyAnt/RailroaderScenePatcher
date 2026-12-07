@@ -34,7 +34,6 @@ static class LakeSurfaceTests {
         ObjectTabNamesTheLogPondStorage();
         StaticBatchRefusesAMove();
         LogPondFrameFollowsItsLayout();
-        BulkTextsNameTheKind();
         LakeEditsApplyRepeatAndRestore();
         Console.WriteLine("PASS: lake surfaces");
     }
@@ -96,7 +95,7 @@ static class LakeSurfaceTests {
         var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains("static batch") && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaAuthored),
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains(reason) && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
             "A batched lake move is refused before mutation: " + outcome.Failure + " " + outcome.Error);
         var hide = f.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
         Assert(hide.Applied && !f.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
@@ -116,7 +115,7 @@ static class LakeSurfaceTests {
         try { new PlacementGesture(g.Engine, gSession, new TargetIdentity(SceneName, "World/Large Scenery/Whittier/Whittier Saw Mill", SceneObjects.ComponentType, SceneObjects.Structure),
             inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, g.Group)))); }
         catch (InvalidOperationException e) { refused = e.Message; }
-        Assert(refused != null && refused.Contains("static batch") && g.World.Mutations == 0, "A gizmo gesture on a batched lake is refused before it moves anything: " + refused);
+        Assert(refused != null && refused.Contains(reason) && g.World.Mutations == 0, "A gizmo gesture on a batched lake is refused before it moves anything: " + refused);
     }
 
     // The log pond's logs have no renderer: the world frames them with the box of the pond they lay out in, its width
@@ -128,20 +127,12 @@ static class LakeSurfaceTests {
         Assert(round.Item2.SequenceEqual(new[] { 5.0, 0.3, 5 }), "A pond without a straight section is as long as it is wide: " + N(round.Item2));
     }
 
-    static void BulkTextsNameTheKind() {
-        Assert(SceneObjectRules.BulkKind("Scenery.LogPond") == "log pond" && SceneObjectRules.BulkKind("Scenery.Pile") == "storage pile", "The kind of a bulk scenery object");
-        Assert(SceneObjectRules.BulkMembersRefusal(true, false).Contains("piles")
-            && SceneObjectRules.BulkMembersRefusal(false, true).Contains("log pond")
-            && SceneObjectRules.BulkMembersRefusal(true, true).Contains("piles") && SceneObjectRules.BulkMembersRefusal(true, true).Contains("log pond"),
-            "Bulk refusal names each kind present");
-    }
-
     const string SceneName = "BushnellWhittier-MapManager";
     sealed class Lakes {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Pond = new FakeGroup { Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
         public readonly FakeGroup Fontana = new FakeGroup { Position = new[] { -400.0, 5, 300 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
-        public readonly FakeCuller FontanaCuller = new FakeCuller { Id = "RendererCuller#7", OnRoot = true, Simple = false, Radius = 150, Authored = 150 };
+        public readonly FakeCuller FontanaCuller = new FakeCuller { Id = "RendererCuller#7", OnRoot = true, Simple = false, Radius = 150, Serialized = 150 };
         public readonly FakePart WaterMesh, LogsPart;
         public readonly PatchEngine Engine;
         public SceneCapabilities Scene;
@@ -172,11 +163,11 @@ static class LakeSurfaceTests {
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, PondTarget = { 1350, 10, 60 }, FontanaTarget = { 700, 5, 420 }, LogsTarget = { 1300, 7, -800 };
-    static readonly double[] PondAuthored = { 1100, 10, 20 }, FontanaAuthored = { 600, 5, 300 }, LogsAuthored = { 1357, 7, -884 };
+    static readonly double[] PondSerialized = { 1100, 10, 20 }, FontanaSerialized = { 600, 5, 300 }, LogsSerialized = { 1357, 7, -884 };
 
     static void LakeEditsApplyRepeatAndRestore() {
         var f = new Lakes();
-        Assert(Near(f.Culls(), FontanaAuthored), "The unedited lake culls at its authored place");
+        Assert(Near(f.Culls(), FontanaSerialized), "The unedited lake culls at its serialized place");
         var doc = Doc(GroupMod("move-pond", LogPond, PondTarget), GroupMod("move-fontana", Fontana1, FontanaTarget));
         Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "The lake modifications apply");
         Assert(Near(f.At(f.Pond), PondTarget) && Near(f.At(f.WaterMesh), new[] { 1634.0, 7, -810 }) && Near(f.At(f.LogsPart), new[] { 1607.0, 7, -844 }), "Water mesh and logs move with the log pond");

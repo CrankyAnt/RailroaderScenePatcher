@@ -215,13 +215,15 @@ static class CommandBandTests {
         queue.Enqueue("Placement", "Move again", () => writes++);
         Check(queue.Cancel("cancelled") && !queue.Busy && writes == 1, "Cancel drops pending request");
 
+        // The action and the reason are this test's own inputs; the check is that each refusal keeps its own, whatever the wording around them.
+        const string busyAction = "377 busy action", editReason = "377 edit reason";
         feedback = new EditFeedback(); queue = new RequestQueue(feedback);
-        queue.Enqueue("Track binding", "Set distance to 20", () => { feedback.Refuse("Track binding", "Set distance to 20", "the track segment is unavailable"); queue.WaitForTerrain(); });
-        Check(queue.RefuseBusyInput("Track binding", "Track binding to S377"), "Busy submission deferred");
+        queue.Enqueue("Track binding", "Set distance to 20", () => { feedback.Refuse("Track binding", "Set distance to 20", editReason); queue.WaitForTerrain(); });
+        Check(queue.RefuseBusyInput("Track binding", busyAction), "Busy submission deferred");
         queue.Run(); queue.ObserveTerrain(true); queue.ShowBusyRefusals(); Check(feedback.Messages.Count == 1, "Deferred refusal waits for busy end");
         queue.ObserveTerrain(false); queue.ShowBusyRefusals();
-        Check(feedback.Messages.Count == 2 && feedback.Messages.Any(m => m.Text.Contains("Track binding to S377"))
-            && feedback.Messages.Any(m => m.Text.Contains("the track segment is unavailable", StringComparison.OrdinalIgnoreCase)), "Both refusals surfaced");
+        Check(feedback.Messages.Count == 2 && feedback.Messages.All(m => m.Source == "Track binding")
+            && feedback.Messages.Count(m => m.Text.Contains(busyAction)) == 1 && feedback.Messages.Count(m => m.Text.Contains(editReason)) == 1, "Both refusals surfaced");
 
         feedback = new EditFeedback(); queue = new RequestQueue(feedback); var ran = 0;
         Check(!queue.Pending && queue.Place == null && !queue.Cancel("closed") && feedback.Messages.Count == 0, "Empty queue cancel");

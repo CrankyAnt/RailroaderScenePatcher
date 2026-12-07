@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal Edit(string key, string name, Refusal refusal) {
                 Key = key; Name = name;
                 Code = refusal?.Code ?? RefusalCode.None;
-                Reason = EditReasons.Short(refusal);
+                Reason = EditReasons.Shown(refusal);
             }
             internal Edit(string key, string name, RefusalCode code) : this(key, name, Refusal.Of(code)) { }
             internal string Key { get; }
@@ -78,9 +78,9 @@ namespace RailroaderScenePatcher.Core.Editing {
                 edits.Add(new Edit(TrackLocation, TrackLocation, (Refusal)null));
                 edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
                 edits.Add(new Edit(Wreck, Wreck, CommandBand.WreckRefusal(live?.StartersError, entry.Bindings.Where(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).ToArray())));
-                return InScene(edits, live);
+                return InScene(WithDuplicate(edits, entry, live), live);
             }
-            if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, (Refusal)null)); return InScene(edits, live); }
+            if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, (Refusal)null)); return InScene(WithDuplicate(edits, entry, live), live); }
             if (coverage) {
                 edits.Add(new Edit(Coverage, Coverage, (Refusal)null));
                 edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
@@ -89,12 +89,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
             if (EditsBinding(structure))
                 edits.Add(new Edit(MarkerId, MarkerId, own ?? (CommandBand.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : new Refusal(RefusalCode.Replacement))));
-            if (ListsDuplicate(entry))
-                edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)));
-            return InScene(edits, live);
+            return InScene(WithDuplicate(edits, entry, live), live);
         }
-        internal static bool ListsDuplicate(SceneObservation entry) =>
-            entry.FamilyId == FamilyId.CrossingMast || entry.FamilyId == FamilyId.CrossingController;
+        // Duplicate is decided for every family by DuplicateState, which holds the rule and cites the risk of each refusal;
+        // live carries the reason that also weighs the families the object holds.
+        static List<Edit> WithDuplicate(List<Edit> edits, SceneObservation entry, Live live) {
+            edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)));
+            return edits;
+        }
         static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live live) => live?.Present == false
             ? edits.Select(edit => new Edit(edit.Key, edit.Name, RefusalCode.Scene)).ToArray() : edits;
         internal static string ReasonOf(IEnumerable<Edit> edits, string key) => edits?.FirstOrDefault(edit => edit.Key == key)?.Reason;

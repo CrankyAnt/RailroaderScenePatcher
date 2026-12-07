@@ -2,12 +2,14 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Development documentation
 
-Developer notes for the main mod (`Src/`). Helper-mod workflows live in `Tools/README.md`.
+Developer notes for the main mod (`Src/`) and its development tools (`Tools/`).
 
 ## Contents
 
 - [railroader.md](railroader.md): external Railroader, Unity, UI, logging, and multiplayer behavior.
 - [extensions.md](extensions.md): packaging, out-of-inventory scope exclusions, and extension contracts.
+- [test-tools.md](test-tools.md): the helper mods and scripts under `Tools/` for testing and profiling.
+- [use-test-tools.md](use-test-tools.md): how to build, install and use the helper mods.
 
 ## Rules
 

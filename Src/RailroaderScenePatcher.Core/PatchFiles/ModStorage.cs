@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles {
     public interface IModFiles {
@@ -48,24 +49,40 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var offset = bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
             return Utf8.GetString(bytes, offset, bytes.Length - offset);
         }
-        public string ReadScenePatchFile() => ReadText(PatchPath);
+        public string ReadScenePatchFile() { AnnouncePending(); return ReadText(PatchPath); }
         public string ReadModInfo() => ReadText(InfoPath);
         string ReadText(string path) => files.Exists(path) ? Decode(files.Read(path)) : null;
         public void WriteScenePatchFile(string text) {
             files.CreateDirectory(Path.GetDirectoryName(PatchPath));
             Publish(PatchPath, text);
-            // Notify owner of written text so its own Save isn't treated as an external file change.
-            try { patchWritten?.Invoke(text); } catch { }
+            Announce(text);
         }
         public void WriteModInfo(string text) { Publish(InfoPath, text); }
         public void DeleteScenePatchFile() {
             files.Delete(PatchPath);
-            try { patchWritten?.Invoke(null); } catch { }
+            Announce(null);
+        }
+        // The owner learns of each own write, so its own Save doesn't count as an outside change. A write the owner couldn't
+        // record stays pending and is announced again before the next read, so the check for outside changes still sees it as own.
+        bool pending; string pendingText;
+        public const string UnrecordedSave = "Scene Patcher saved the scene patch file but couldn't record the save as its own. It records it again before it next checks the file for outside changes.";
+        internal bool WritePending => pending;
+        void Announce(string text) {
+            pending = true; pendingText = text;
+            AnnouncePending();
+        }
+        void AnnouncePending() {
+            if (!pending || patchWritten == null) { pending = false; pendingText = null; return; }
+            try { patchWritten(pendingText); pending = false; pendingText = null; }
+            catch (Exception e) { PatcherLog.Warning(UnrecordedSave, e); }
         }
         readonly Dictionary<string, byte[]> backups = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         public string ReserveVersionBackup() => PatchPath + ".backup-" + Guid.NewGuid().ToString("N");
         public string RelativeVersionBackup(string path) => "Data/" + Path.GetFileName(path);
-        public string VersionFingerprint() => files.Exists(PatchPath) ? Convert.ToBase64String(Digest(files.Read(PatchPath))) : null;
+        public string VersionFingerprint() {
+            AnnouncePending();
+            return files.Exists(PatchPath) ? Convert.ToBase64String(Digest(files.Read(PatchPath))) : null;
+        }
         public string BackupScenePatchFile(string path) => BackupScenePatchFile(path, false);
         string BackupScenePatchFile(string path, bool removePartial) {
             var original = files.Read(PatchPath);

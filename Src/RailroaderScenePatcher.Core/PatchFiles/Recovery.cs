@@ -95,7 +95,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal static List<string> ChangeLines(ObjectState state, ObjectState before, Placement placement, bool added) {
             var lines = new List<string>();
             if (state == null) return lines;
-            const ReferenceStatus stored = ReferenceStatus.Unverified;
+            // The Changes tab says what the mod sets. Whether a track or ID still exists shows where it is edited, so no suffix here.
+            const ReferenceStatus stored = ReferenceStatus.Stored;
             if (placement != null) {
                 var was = before?.Placement;
                 if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.FollowAnchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));

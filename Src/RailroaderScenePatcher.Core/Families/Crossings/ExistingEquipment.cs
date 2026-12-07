@@ -110,8 +110,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         protected override string PartNoun => noun;
         protected override string GroupNoun => "crossing controller";
         internal override bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
-        // Separately placed masts have no authored offset under the controller and require own culling.
-        protected override bool HasAuthoredLocation(object target) => !(HandlesMasts && ReferenceEquals(World.ModObjectOf(target), target));
+        // Separately placed masts have no serialized offset under the controller and require own culling.
+        protected override bool HasSerializedLocation(object target) => !(HandlesMasts && ReferenceEquals(World.ModObjectOf(target), target));
         internal override Placement RecordForController(object controller, Placement placement) => Holds.Recorded(World, controller, placement);
         internal override Placement MapForController(object controller, Placement placement) => Holds.InMap(World, controller, placement);
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) {

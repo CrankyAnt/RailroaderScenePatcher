@@ -386,7 +386,8 @@ namespace RailroaderScenePatcher.Session {
                 attachment.Session.Replayed = identity => replayed.Add(identity);
                 attachment.Session.HistoryNotice = feedback.QueueHistoryNotice;
                 attachment.Session.ModObjectsChanged = ModObjectsChanged;
-                ModScenePatchFiles.Written = text => { try { definitions.Written(ModScenePatchFiles.EditedModId(), text); } catch { } };
+                // ModStorage logs a failure here and announces the write again before its next read.
+                ModScenePatchFiles.Written = text => definitions.Written(ModScenePatchFiles.EditedModId(), text);
                 filled = false;
                 snap = new SnapController(attachment.Session, capabilities, new NativeSnapScene(native));
                 editingStatus = attachment.Session.Blocked ?? "Editing ready for " + CommandBand.ShownPath(attachment.PatchPath, GameFolder);

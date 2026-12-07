@@ -3,16 +3,17 @@
 using System;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 
 namespace RailroaderScenePatcher.Railroader {
     // Places the spawn points a new game reads before the mods' OnWorldLoad.
     internal static class NewGameStartHook {
         const string Id = "crankyant.scene-patcher.new-game-start";
         static HarmonyScope harmony;
-        static EntryPoint owner;
+        static PatcherLifecycle owner;
         internal static string Error { get; private set; }
 
-        internal static void Install(EntryPoint value) {
+        internal static void Install(PatcherLifecycle value) {
             owner = value;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {

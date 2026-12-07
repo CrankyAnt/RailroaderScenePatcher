@@ -7,6 +7,7 @@ using System;
 using Game.Diagnostics;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 using Track;
 using UnityEngine;
 
@@ -28,7 +29,7 @@ namespace RailroaderScenePatcher.Railroader {
     internal static class NativeRepairHooks {
         const string Id = "crankyant.scene-patcher.diagnostics";
         static HarmonyScope harmony;
-        static EntryPoint owner;
+        static PatcherLifecycle owner;
         static object graph;
         static object restoredMarker;
         static bool applying;
@@ -49,7 +50,7 @@ namespace RailroaderScenePatcher.Railroader {
             internal Action<DiagnosticMessage> Observe;
             internal readonly List<CurrentWarning> Emitted = new List<CurrentWarning>();
         }
-        internal static void Install(EntryPoint value) {
+        internal static void Install(PatcherLifecycle value) {
             owner = value;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {

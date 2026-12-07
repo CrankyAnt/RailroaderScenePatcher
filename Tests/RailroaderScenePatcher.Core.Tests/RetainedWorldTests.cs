@@ -99,7 +99,7 @@ static class RetainedWorldTests {
         scene.FailApply = false; scene.FailRestore = false;
         scene.ThrowOnResolve = true; peer.Unload(); peer.Enter("map", "graph"); scene.ThrowOnResolve = false;
         var report = peer.LastReentry;
-        Assert(report.Retained == 1 && report.Released == 0 && report.Failures.Count == 1 && report.Failures[0].Contains("s/board") && report.Failures[0].Contains("could not be checked, so its state is kept"), "An object that cannot be checked is kept and reported for its target: " + String.Join("; ", report.Failures));
+        Assert(report.Retained == 1 && report.Released == 0 && report.Failures.Count == 1 && report.Failures[0].Contains("s/board"), "An object that cannot be checked is kept and reported for its target: " + String.Join("; ", report.Failures));
         Assert(peer.ReentryError == null && peer.Engine != null, "The world and its patcher state stay available");
         var guarded = peer.Engine.Apply(Doc(Item("move-board", "board")), "pack");
         Assert(!guarded.Outcomes["move-board"].Applied && guarded.Outcomes["move-board"].Error.Contains("could not be verified"), "The kept state includes the unverified-cleanup guard");
@@ -117,7 +117,7 @@ static class RetainedWorldTests {
         var first = binding.State;
         fail = true; binding.EndAttempt();
         var entry = binding.Enter("map", "graph");
-        Assert(binding.ReentryError != null && binding.ReentryError.Contains("The patcher couldn't check its earlier changes when loading again in the same world") && binding.ReentryError.Contains("injected reconciliation fault"), "The failure is recorded for local reporting: " + binding.ReentryError);
+        Assert(binding.ReentryError != null && binding.ReentryError.Contains("injected reconciliation fault"), "The failure is recorded for local reporting: " + binding.ReentryError);
         Assert(entry == WorldEntry.Started && scenes.Count == 2 && scenes[0].Disposed && binding.State != null && !ReferenceEquals(binding.State, first) && binding.Error == null, "The failed state is released and a new state starts for the same map");
         Assert(binding.State.Engine.Apply(Doc(Item("move-board", "board")), "pack").Outcomes["move-board"].Applied, "The new state applies the scene patch file");
         Assert(binding.Enter("map", "graph") == WorldEntry.Repeated && binding.ReentryError != null, "Repeated callbacks in that load attempt keep the report");

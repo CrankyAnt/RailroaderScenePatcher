@@ -69,20 +69,20 @@ static class RoadBridgeTests {
             "Every placement mode is open for a road bridge");
     }
     static void UseInGameReadsTheRoadBridgeSubgroup() {
-        SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string subcategory = null) =>
+        SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string kind = null) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
                 new string[0], dependencies, new string[0], CommandBand.GroupOperations, new SceneObservationDetails {
-                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Subcategory = subcategory, Bridge = subcategory == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None
+                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Kind = kind, Bridge = kind == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None
                 });
         var line = CommandBand.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
-        var bridge = Entry(GovBridge, new[] { "Culling", line }, subcategory: SceneObjectCategories.RoadBridges);
+        var bridge = Entry(GovBridge, new[] { "Culling", line }, kind: SceneObjectCategories.RoadBridges);
         Assert(CommandBand.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == CommandBand.PartDecorative, "A part of a road bridge keeps the part's text");
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Subcategory = SceneObjectCategories.RoadBridges });
+            new string[0], new[] { "Culling", line }, new string[0], CommandBand.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges });
         Assert(!CommandBand.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
-        var unmasked = Entry(Whittier, new[] { "Culling" }, subcategory: SceneObjectCategories.RoadBridges);
+        var unmasked = Entry(Whittier, new[] { "Culling" }, kind: SceneObjectCategories.RoadBridges);
         Assert(!CommandBand.HoldsGroundMask(unmasked.Dependencies), "A road bridge whose mask is disabled has no terrain output");
-        var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, subcategory: SceneObjectCategories.RailBridges);
+        var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, kind: SceneObjectCategories.RailBridges);
         Assert(CommandBand.UseInGame(rail, null) == CommandBand.Decorative, "A rail bridge without a controller keeps its text");
     }
 
@@ -93,11 +93,11 @@ static class RoadBridgeTests {
         Outcome outcome;
         try { outcome = f.Engine.Apply(Doc(GroupMod("move-bridge", Far, yaw: 40))).Outcomes["move-bridge"]; } finally { FaultInjection.Disarm(); }
         Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && f.Terrain.Rebuilds == 2, "The failed attempt is restored with a second rebuild: " + outcome.Failure + " / " + outcome.Error);
-        Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Placement, culling, colliders, and registration are restored");
+        Assert(Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized) && f.CollidersFollow(), "Placement, culling, colliders, and registration are restored");
         var output = f.Masks.Output(f.Group);
         Assert(!output.Settled && output.Error == null && output.Outstanding.Any(l => l.Contains("x=2100,")) && output.Outstanding.Any(l => l.Contains("x=2700,")), "Terrain at both places is outstanding");
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "Next edit waits for restored terrain output");
+        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Serialized), "Next edit waits for restored terrain output");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         Assert(f.Masks.Output(f.Group).Settled && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && f.RegisteredOnceAt(Near, 90), "Completed terrain output lifts the guard");
     }
@@ -121,8 +121,8 @@ static class RoadBridgeTests {
         var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         foreach (var path in Roots) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
-            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Subcategory == SceneObjectCategories.RoadBridges,
-                path + " is listed once as a group under Bridge / Road bridges: " + String.Join(", ", found.Select(v => v.Disposition + " " + v.Category + "/" + v.Subcategory + " " + v.Reason)));
+            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Kind == SceneObjectCategories.RoadBridges,
+                path + " is listed once as a group under Bridge / Road bridges: " + String.Join(", ", found.Select(v => v.Disposition + " " + v.Category + "/" + v.Kind + " " + v.Reason)));
             Assert(parts.Where(p => p.GroupPath == path).Select(p => p.Path.Substring(path.Length + 1)).SequenceEqual(new[] { "Deck", "Abutment N", "Abutment S" }), path + " lists its parts");
         }
         Assert(At(verdicts, GovIsland) == null && At(verdicts, GovIsland + "/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "US19 Gov Island stays a folder, and its grade-crossing setup keeps its family");
@@ -134,12 +134,12 @@ static class RoadBridgeTests {
     // the group and part capabilities see them: each with a renderer culler and a rectangle mask on its root, above a
     // deck and two abutments, and a collider on the deck and on each abutment.
     const string SceneName = "BushnellWhittier-MapManager", Control = "World/Roads Bryson/Concrete Road Bridge - 20m", OldHomeTown = "World/Roads Dillsboro/Old Home Town Road Bridge", Whittier = "World/Roads Whittier/Whittier Road Bridge";
-    static readonly double[] Upright = { 0, 0, 0, 1 }, Authored = { 2100, 520, 300 }, Near = { 2110, 520, 300 }, Far = { 2700, 522, 340 }, ControlAt = { 2300, 520, 900 };
+    static readonly double[] Upright = { 0, 0, 0, 1 }, Serialized = { 2100, 520, 300 }, Near = { 2110, 520, 300 }, Far = { 2700, 522, 340 }, ControlAt = { 2300, 520, 900 };
     sealed class Span {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeMaskWorld Terrain;
         public readonly GroundMasks Masks;
-        public readonly FakeGroup Group = Make(Authored), Other = Make(ControlAt);
+        public readonly FakeGroup Group = Make(Serialized), Other = Make(ControlAt);
         public readonly FakePart Deck;
         public readonly FakeMask Mask, OtherMask;
         public readonly FakeCuller Culler;
@@ -149,7 +149,7 @@ static class RoadBridgeTests {
             group.Add(new FakePart { Id = "Deck#1", Offset = new[] { 0.0, 4, 0 } });
             group.Add(new FakePart { Id = "Abutment N#2", Offset = new[] { 0.0, 0, 30 } });
             group.Add(new FakePart { Id = "Abutment S#3", Offset = new[] { 0.0, 0, -30 } });
-            group.Cullers.Add(new FakeCuller { Id = "RendererCuller#5", OnRoot = true, Simple = false, Radius = 35, Authored = 35 });
+            group.Cullers.Add(new FakeCuller { Id = "RendererCuller#5", OnRoot = true, Simple = false, Radius = 35, Serialized = 35 });
             group.Colliders.Add(new FakeGroupCollider { Id = "Deck|BoxCollider#11", Shape = "box size=8,1,60" });
             group.Colliders.Add(new FakeGroupCollider { Id = "Abutment N|BoxCollider#12", Shape = "box size=8,6,2" });
             group.Colliders.Add(new FakeGroupCollider { Id = "Abutment S|BoxCollider#13", Shape = "box size=8,6,2" });
@@ -197,7 +197,7 @@ static class RoadBridgeTests {
 
     static void MoveCarriesMaskCullingAndColliders() {
         var f = new Span();
-        Assert(f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored), "Controlled bridge culls and is registered once");
+        Assert(f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized), "Controlled bridge culls and is registered once");
         var doc = Doc(GroupMod("move-bridge", Far, yaw: 40));
         Assert(f.Engine.Apply(doc).Outcomes["move-bridge"].Applied, "Bridge move applies");
         Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far) && f.CollidersFollow() && Close(f.At(f.Deck), new[] { 2700.0, 526, 340 }) && f.ControlUnchanged(),
@@ -218,8 +218,8 @@ static class RoadBridgeTests {
     static void PartMoveLeavesTheMaskOfTheRoot() {
         var f = new Span();
         Assert(f.Engine.Apply(Doc(PartMod("move-deck", GovBridge + "/Deck", new[] { 2120.0, 525, 310 }))).Outcomes["move-deck"].Applied
-            && Close(f.At(f.Deck), new[] { 2120.0, 525, 310 }) && Close(f.At(f.Group), Authored)
-            && f.Terrain.Rebuilds == 0 && f.RegisteredOnceAt(Authored, 90) && f.Masks.Output(f.Deck).Outstanding.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
+            && Close(f.At(f.Deck), new[] { 2120.0, 525, 310 }) && Close(f.At(f.Group), Serialized)
+            && f.Terrain.Rebuilds == 0 && f.RegisteredOnceAt(Serialized, 90) && f.Masks.Output(f.Deck).Outstanding.Count == 0 && f.Masks.Output(f.Group).Outstanding.Count == 0,
             "Deck moves alone without touching root's mask or terrain");
     }
 
@@ -244,9 +244,9 @@ static class RoadBridgeTests {
         var session = new PatchEditingSession(s.Engine, mapEditor, store); mapEditor.Session = session;
         var id = new TargetIdentity(SceneName, OldHomeTown, SceneObjects.ComponentType, SceneObjects.Structure);
         Assert(session.Edit(id, new Placement(Far, Upright), null).Applied && s.RegisteredOnceAt(Far, 90) && mapEditor.IsDirty && mapEditor.CanUndo, "Move applies in editing");
-        mapEditor.Undo(); Assert(s.RegisteredOnceAt(Authored, 90) && !mapEditor.IsDirty, "Undo returns bridge and mask");
+        mapEditor.Undo(); Assert(s.RegisteredOnceAt(Serialized, 90) && !mapEditor.IsDirty, "Undo returns bridge and mask");
         Assert(session.Edit(id, null, false).Applied && !s.Group.Active && s.Mask.Keys.Count == 0, "Disable releases flattening mask");
-        mapEditor.Undo(); Assert(s.Group.Active && s.RegisteredOnceAt(Authored, 90), "Undo enables it with mask registered once");
+        mapEditor.Undo(); Assert(s.Group.Active && s.RegisteredOnceAt(Serialized, 90), "Undo enables it with mask registered once");
     }
 
     static void ActivityReleasesAndRegistersTheMask() {
@@ -265,7 +265,7 @@ static class RoadBridgeTests {
         refused.World.Refused = "The group's scene is not loaded";
         var edit = session.Edit(BridgeId, new Placement(Far, Upright), null);
         Assert(!edit.Applied && edit.Failure == FailureKind.Refused && refused.World.Mutations == 0 && store.Patch == null && !mapEditor.IsDirty
-            && refused.RegisteredOnceAt(Authored, 90) && Close(refused.Culls(), Authored) && refused.Terrain.Rebuilds == 0,
+            && refused.RegisteredOnceAt(Serialized, 90) && Close(refused.Culls(), Serialized) && refused.Terrain.Rebuilds == 0,
             "Preflight refusal leaves scene and file unchanged");
 
         foreach (var (name, setup, yaw, verify) in new (string, Action<Span>, double, Action<Span>)[] {
@@ -275,7 +275,7 @@ static class RoadBridgeTests {
         }) {
             var s = new Span(); setup(s);
             var outcome = s.Engine.Apply(Doc(GroupMod("move-bridge", Far, name == "post-placement throw" ? false : (bool?)null, yaw))).Outcomes["move-bridge"];
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(s.At(s.Group), Authored) && s.RegisteredOnceAt(Authored, 90) && Close(s.Culls(), Authored), name + ": restored");
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(s.At(s.Group), Serialized) && s.RegisteredOnceAt(Serialized, 90) && Close(s.Culls(), Serialized), name + ": restored");
             verify(s);
         }
 
@@ -314,15 +314,15 @@ static class RoadBridgeTests {
         var f = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         Assert(session.Edit(BridgeId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Bridge move carries mask and culling");
-        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && f.CollidersFollow(), "Undo returns bridge, mask, and culling");
+        mapEditor.Undo(); Assert(Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized) && f.CollidersFollow(), "Undo returns bridge, mask, and culling");
         mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && session.Output(BridgeId).Outstanding.Count == 2, "Redo tracks terrain at both places");
         f.Terrain.BuildTiles(); f.Masks.Poll(); Assert(session.Output(BridgeId).Settled, "Terrain output completes");
         var held = new[] { 2720.0, 527, 350 };
         Assert(session.Edit(DeckId, new Placement(held, Upright), null).Applied, "Deck takes placement");
         var removed = session.Remove(BridgeId);
         var inBridge = Turn.Rotate(Turn.Inverse(Turn.Yaw(40)), new[] { held[0] - Far[0], held[1] - Far[1], held[2] - Far[2] });
-        var deckHome = new[] { Authored[0] + inBridge[0], Authored[1] + inBridge[1], Authored[2] + inBridge[2] };
-        Assert(removed.Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 90) && Close(f.Culls(), Authored) && Close(f.At(f.Deck), deckHome)
+        var deckHome = new[] { Serialized[0] + inBridge[0], Serialized[1] + inBridge[1], Serialized[2] + inBridge[2] };
+        Assert(removed.Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized) && Close(f.At(f.Deck), deckHome)
             && session.Output(BridgeId).Outstanding.Count == 2, "Remove restores bridge, mask, and culling and keeps deck relative");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         mapEditor.Undo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && Close(f.At(f.Deck), held), "Undo of removal moves bridge and mask again");

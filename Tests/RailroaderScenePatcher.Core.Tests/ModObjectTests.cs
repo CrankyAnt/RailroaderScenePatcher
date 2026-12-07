@@ -54,7 +54,7 @@ static class ModObjectTests {
         }
         public void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); Removes++; }
     }
-    // One loaded world: the station building of the base map, the scene object capability and what builds mod objects.
+    // One loaded world: the station building of the base-game map, the scene object capability and what builds mod objects.
     internal sealed class Loaded {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Building = new FakeGroup { Position = new[] { 733.0, 9, 1473 } };

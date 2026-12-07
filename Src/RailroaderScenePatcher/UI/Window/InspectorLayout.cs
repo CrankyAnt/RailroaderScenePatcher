@@ -391,7 +391,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (selected.Notes.Count != 0) { ui.Section(builder, "Inspection notes"); foreach (var note in selected.Notes) ui.PlainLabel(builder, ScenePatcherUi.Breakable(note)); }
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 ui.Section(builder, "Use in the game");
-                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected)));
+                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected),
+                    host.Inventory == null ? null : OutlinerGrouping.ListedClass(host.Inventory.Entries, selected).Category));
             }
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
             if (selected.Family == SpawnPoints.Family) {
@@ -494,7 +495,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), HoldsConstructionSegments = host.HoldsConstructionSegments,
                 StartersError = NativeSceneObjects.StartersError,
             };
-            if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
+            live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
             if (editable && target != null) live.SharedTarget = SharedTarget(selected);
             if (editable && target != null) {
                 live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : host.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;

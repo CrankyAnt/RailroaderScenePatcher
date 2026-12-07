@@ -16,7 +16,7 @@ using RailroaderScenePatcher.Core.Scene;
 // detection is added on its Connections tab. Each copied pad gets its own marker ID and destination track binding.
 // A single pad copy binds at Place. A crossing without signals is duplicated from its crossing object, as one mod object that
 // holds its crossbucks and pads; where crossings share a path, the pad marker ID names the one. The sources are the
-// Grade Crossing - Bryson Everett of the base map fixture, with its three pads, the Crossing Unprotected (1) at Alarka
+// Grade Crossing - Bryson Everett of the base-game map fixture, with its three pads, the Crossing Unprotected (1) at Alarka
 // Jct and the three crossings below Old River Rd.
 static class ModObjectCrossingTests {
     const string Scene = "BushnellWhittier", CrossingPath = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
@@ -35,7 +35,7 @@ static class ModObjectCrossingTests {
         return null;
     }
     static void InFixture(string path, string family) =>
-        Assert(Map.Objects.Count(o => o.Listed && o.Path == path && o.Family == family) == 1, "The base map fixture lists " + path + " once as a " + family);
+        Assert(Map.Objects.Count(o => o.Listed && o.Path == path && o.Family == family) == 1, "The base-game map fixture lists " + path + " once as a " + family);
 
     // A crossing without signals: the crossing object with the names of its crossbucks. Its pads stand in the pad world.
     sealed class FakeCrossingObject { public double[] Position = { 1620, 9, 1211 }, Rotation = { 0, 0, 0, 1 }; public List<string> Crossbucks = new List<string>(); }
@@ -621,7 +621,7 @@ static class ModObjectCrossingTests {
             "Each pad joins its own crossing node");
         var crossing = new SceneObservation(new object(), alarka[0].Identity, CrossingObjectScene.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null);
         Assert(DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.CrossingPad, SceneFamilies.TrackMarker }) == null
-            && DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.Milepost }) == DuplicateState.HoldsOtherFamily, "Duplicate eligibility follows held families");
+            && DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.Milepost }) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Duplicate eligibility follows held families");
     }
 
     static void ADuplicatedCrossingNodeIsNamedByItsPlace() {
@@ -636,7 +636,7 @@ static class ModObjectCrossingTests {
                 var from = entries.Single(e => e.Identity.Path == AlarkaPath + "/" + name);
                 var row = new SceneObservation(new object(), new TargetIdentity(from.Identity.Scene, made + "/" + name, from.Identity.Component, from.Identity.Structure), from.Family, true, at, Upright,
                     from.Bindings, Array.Empty<string>(), Array.Empty<string>(), from.Operations,
-                    new SceneObservationDetails { Category = from.Category, Subcategory = from.Subcategory, Crossbuck = from.Crossbuck });
+                    new SceneObservationDetails { Category = from.Category, Kind = from.Kind, Crossbuck = from.Crossbuck });
                 facts[row] = facts[from];
                 return row;
             }).ToArray();
@@ -664,7 +664,7 @@ static class ModObjectCrossingTests {
         var below = new[] { SceneFamilies.CrossingController, SceneFamilies.CrossingMast, SceneFamilies.CrossingBell, SceneFamilies.CrossingPad, SceneFamilies.TrackSpan, SceneFamilies.TrackMarker, SceneFamilies.ChildObject };
         var pad = rows.Single(r => r.Identity.Path == CrossingPath + "/" + PadNames[0]);
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
-        Assert(DuplicateState.Reason(controller, below) == null && DuplicateState.Reason(controller, below.Concat(new[] { SceneFamilies.Milepost })) == DuplicateState.HoldsOtherFamily, "Crossing controller duplicate eligibility holds");
+        Assert(DuplicateState.Reason(controller, below) == null && DuplicateState.Reason(controller, below.Concat(new[] { SceneFamilies.Milepost })) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Crossing controller duplicate eligibility holds");
         Assert(pad.Identity.Structure == CrossingPadScene.Structure && DuplicateState.Reason(pad, new[] { SceneFamilies.CrossingPad }) == null, "Editable pad offers Duplicate");
         Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared) && DuplicateState.Reason(rows.First(r => r.Family == SceneFamilies.CrossingMast), null) == null, "Uneditable pad refused; mast allowed");
     }

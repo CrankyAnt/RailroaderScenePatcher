@@ -304,12 +304,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (below != null) said.Add("Contains " + below + " interactive toggle(s) that work at the new location.");
             return said.Count == 0 ? null : String.Join(" ", said);
         }
-        // A part of a dissolved group stands alone: it is named as an object and uses its own category.
-        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false, bool standsAlone = false) {
+        // A part within its group uses the group's category. Any other object, a part of a dissolved group or a separate part included,
+        // is named as an object and uses the category the outliner lists it under (listedCategory), which keeps its game group's category.
+        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false, bool standsAlone = false, string listedCategory = null) {
             var isPart = selected.GroupPath != null && !standsAlone;
             var namedPart = !standsAlone && (isPart || selected.SeparatePart);
             var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
-            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(namedPart, isPart ? group?.Category : selected.Category, selected.Storage, selected.Bindings, standsAlone);
+            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.Bindings, standsAlone);
             if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }

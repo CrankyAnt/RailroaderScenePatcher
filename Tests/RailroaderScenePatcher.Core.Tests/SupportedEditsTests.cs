@@ -206,17 +206,17 @@ static class SupportedEditsTests {
 
     const string Placed = "Move,Rotate,Follow a track,Activity";
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
-        ["scenery"] = "+" + Placed + "|-", ["rail bridge"] = "+" + Placed + "|-", ["road bridge"] = "+" + Placed + "|-",
-        ["construction root"] = "+" + Placed + ",Set construction segments|-", ["marker"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-",
-        ["pad"] = "+Activity,Set track binding,Set pad length,Set replacement marker ID|-Move=PadFollowsTrack,Rotate=PadFollowsTrack,Follow a track=PadFollowsTrack",
-        ["milepost"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-", ["mast"] = "+" + Placed + ",Duplicate|-",
-        ["bell"] = "+" + Placed + "|-",
+        ["scenery"] = "+" + Placed + ",Duplicate|-", ["rail bridge"] = "+" + Placed + ",Duplicate|-", ["road bridge"] = "+" + Placed + ",Duplicate|-",
+        ["construction root"] = "+" + Placed + ",Set construction segments,Duplicate|-", ["marker"] = "+" + Placed + ",Set track binding,Set replacement marker ID,Duplicate|-",
+        ["pad"] = "+Activity,Set track binding,Set pad length,Set replacement marker ID,Duplicate|-Move=PadFollowsTrack,Rotate=PadFollowsTrack,Follow a track=PadFollowsTrack",
+        ["milepost"] = "+" + Placed + ",Set track binding,Set replacement marker ID,Duplicate|-", ["mast"] = "+" + Placed + ",Duplicate|-",
+        ["bell"] = "+" + Placed + "|-Duplicate=Other",
         ["crossing controller"] = "+Move,Rotate,Follow a track,Edit crossing coverage,Set crossing bell sound,Duplicate|-Activity=CrossingNoActivity",
-        ["construction controller"] = "+Move,Rotate,Follow a track,Set construction segments|-Activity=ControllerNoActivity",
-        ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set Start derailed=NoReader",
-        ["detection span"] = "+|-Move=Crossing,Rotate=Crossing,Follow a track=Crossing,Activity=Crossing",
-        ["marker group"] = "+Move,Rotate,Follow a track|-Activity=MarkerActivity",
-        ["refused marker"] = "+|-Move=Structure,Rotate=Structure,Follow a track=Structure,Activity=Structure,Set track binding=Structure",
+        ["construction controller"] = "+Move,Rotate,Follow a track,Set construction segments|-Activity=ControllerNoActivity,Duplicate=Other",
+        ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set Start derailed=NoReader,Duplicate=Other",
+        ["detection span"] = "+|-Move=Crossing,Rotate=Crossing,Follow a track=Crossing,Activity=Crossing,Duplicate=Crossing",
+        ["marker group"] = "+Move,Rotate,Follow a track,Duplicate|-Activity=MarkerActivity",
+        ["refused marker"] = "+|-Move=Structure,Rotate=Structure,Follow a track=Structure,Activity=Structure,Set track binding=Structure,Duplicate=Structure",
     };
 
     static (SceneObservation Entry, SupportedEdits.Live Live, string Expected, string Class) Listed(BaseMapFixture map, BaseMapObject o, IReadOnlyDictionary<string, SceneObjectVerdict> verdicts) {
@@ -267,7 +267,7 @@ static class SupportedEditsTests {
         var wrong = Mismatches(map, map.Objects, classes);
         Check(wrong.Count == 0 && classes.Keys.All(cls => !cls.StartsWith("unknown", StringComparison.Ordinal)), "Base-map edits: " + String.Join(" || ", wrong.Take(6)));
         foreach (var cls in new[] { "scenery", "rail bridge", "road bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
-            Check(classes.ContainsKey(cls), "Base map has " + cls);
+            Check(classes.ContainsKey(cls), "Base-game map has " + cls);
     }
 
     static readonly Dictionary<string, string> Structures = new Dictionary<string, string> {

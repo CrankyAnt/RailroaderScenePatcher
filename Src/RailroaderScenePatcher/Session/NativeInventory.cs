@@ -144,14 +144,14 @@ namespace RailroaderScenePatcher.Session {
                     foreach (var reference in References(value)) {
                         // Unwrap switch stand-ins back to the real target object so dependencies remain unchanged.
                         var target = (UnityEngine.Object)GroupWorld.HeldThrough(reference) ?? reference;
-                        var held = field.Authored ? incoming : working;
+                        var held = field.Serialized ? incoming : working;
                         if (!held.TryGetValue(target, out var refs)) held.Add(target, refs = new List<HierarchyReference>());
                         var ownerComponent = (Component)owner;
                         if (!ReferenceEquals(ownerComponent, lastOwner)) {
                             lastOwner = ownerComponent;
                             lastOwnerIdentity = ReferenceIdentity(ownerComponent);
                         }
-                        refs.Add(new HierarchyReference(lastOwnerIdentity, field.Authored ? "Referenced by " : "Referenced at runtime by ", field: field.Name));
+                        refs.Add(new HierarchyReference(lastOwnerIdentity, field.Serialized ? "Referenced by " : "Referenced at runtime by ", field: field.Name));
                     }
                 } catch { scanErrors++; }
             });
@@ -243,8 +243,8 @@ namespace RailroaderScenePatcher.Session {
             var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
             string[] constructionIds = null;
             ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var modFamily);
-            // Culler-hidden objects still count as enabled unless authored or patched off.
-            var enabled = AuthoredActivity.Enabled(GroupWorld.OwnActivity(go), culled.ContainsKey(go), !hidden.Contains(go));
+            // Culler-hidden objects still count as enabled unless serialized or patched off.
+            var enabled = SerializedActivity.Enabled(GroupWorld.OwnActivity(go), culled.ContainsKey(go), !hidden.Contains(go));
             // Circuit spans read from the inspected crossing controller for detection checks.
             var detection = new List<Tuple<int, string, DetectionSpan[]>>();
             // Child behaviour existence is a dependency; enabled state is runtime-driven (e.g. audio distance).
@@ -296,7 +296,7 @@ namespace RailroaderScenePatcher.Session {
                     runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, childTypeName), "Runtime component ", componentState: " (runtime component)"));
                     continue;
                 }
-                // Authored component refs are dependencies; behaviour enabled flags are omitted as runtime state.
+                // Serialized component refs are dependencies; behaviour enabled flags are omitted as runtime state.
                 var target = new TargetIdentity(goScene, lastChildPath, childTypeName);
                 hierarchyDependencies.Add(new HierarchyReference(target, "Component ", componentState: ""));
                 if (incoming.TryGetValue(child, out var refs)) hierarchyDependencies.AddRange(refs);
@@ -456,7 +456,7 @@ namespace RailroaderScenePatcher.Session {
                 runtimeReferences.AddRange(details.RuntimeReferences);
                 if (details.ConstructionIds != null) constructionIds = details.ConstructionIds;
             }
-            // Culling hides objects at range; report authored/group activity rather than current activeInHierarchy.
+            // Culling hides objects at range; report serialized/group activity rather than current activeInHierarchy.
             var active = go.activeInHierarchy;
             if (modFamily?.UsesGroupEnabled == true) enabled = GroupWorld.Enabled(go);
             if (modFamily?.UsesCulledActivity == true) {
@@ -464,11 +464,11 @@ namespace RailroaderScenePatcher.Session {
                 for (var t = goTransform; t != null; t = t.parent) {
                     var switched = culled.TryGetValue(t.gameObject, out var by);
                     if (!switched && GroupWorld.SwitchesItself(t.gameObject)) { switched = true; by = GroupWorld.SimpleCullerType; }
-                    // Objects switched by own culling count as authored-active.
+                    // Objects switched by own culling count as serialized-active.
                     chain.Add(new KeyValuePair<bool, bool>(GroupWorld.OwnActivity(t.gameObject), switched));
                     if (switched) runtime.Add("Culled by " + by + ": " + SceneHierarchy.PathOf(t) + " active=" + t.gameObject.activeSelf);
                 }
-                active = AuthoredActivity.Of(chain);
+                active = SerializedActivity.Of(chain);
             }
             var position = goTransform.position;
             var coordinatesAvailable = false;
@@ -583,7 +583,7 @@ namespace RailroaderScenePatcher.Session {
                     DisplayName = displayName,
                     GroupPath = groupPath,
                     Category = details?.Category,
-                    Subcategory = details?.Subcategory,
+                    Kind = details?.Kind,
                     Bridge = details?.Bridge ?? BridgeKind.None,
                     HolderPath = details?.HolderPath,
                     Storage = details?.StorageName,

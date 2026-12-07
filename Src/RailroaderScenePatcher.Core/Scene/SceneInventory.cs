@@ -53,13 +53,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             return Enumerable.Range(0, 3).Select(axis => found.Sum(p => p[axis]) / found.Length).ToArray();
         }
     }
-    // Evaluates authored active state while ignoring runtime culler deactivation.
-    public static class AuthoredActivity {
+    // Evaluates serialized active state while ignoring runtime culler deactivation.
+    public static class SerializedActivity {
         public static bool Of(IEnumerable<KeyValuePair<bool, bool>> chain) {
             if (chain == null) throw new ArgumentNullException(nameof(chain));
             return chain.All(link => link.Value || link.Key);
         }
-        // Off only while a culler hides its targets counts as enabled; off while the culler shows them means authored/patched off.
+        // Off only while a culler hides its targets counts as enabled; off while the culler shows them means serialized/patched off.
         public static bool Enabled(bool activeSelf, bool listedByCuller, bool cullerShows) => activeSelf || (listedByCuller && !cullerShows);
     }
     // Yields null between bounded work units; skips components unloaded mid-walk so results match a fresh scan.
@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public string DisplayName { get; set; }
         public string GroupPath { get; set; }
         public string Category { get; set; }
-        public string Subcategory { get; set; }
+        public string Kind { get; set; }
         public string HolderPath { get; set; }
         public string Storage { get; set; }
         public BridgeKind Bridge { get; set; }
@@ -167,7 +167,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public Refusal Refusal { get; }
         // Runtime-toggled state; shown in UI but excluded from the staleness fingerprint.
         public IReadOnlyList<string> RuntimeState { get; }
-        // Authored activeSelf; excluded from staleness fingerprint because culler-listed objects toggle with camera distance.
+        // Serialized activeSelf; excluded from staleness fingerprint because culler-listed objects toggle with camera distance.
         public bool Enabled { get; }
         // Unfixable read/check limits shown without a problem badge.
         public IReadOnlyList<string> Notes { get; }
@@ -179,7 +179,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool SeparatePart { get; }
         public string SeparateFrom { get; }
         public string Category { get; }
-        public string Subcategory { get; }
+        public string Kind { get; }
         public BridgeKind Bridge { get; }
         public bool HoldsTrackMarkers { get; }
         public string HolderPath { get; }
@@ -187,7 +187,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool Crossbuck { get; }
         // Excluded from fingerprint because industry/load names resolve lazily after ops data loads.
         public string Storage { get; }
-        // Authored map x/z for shared-path objects so moves do not renumber them.
+        // Map x/z in the unpatched state for shared-path objects so moves do not renumber them.
         public IReadOnlyList<double> GamePosition { get; }
         public const string MarkerIdLine = "Marker ID=";
         public static string MarkerIdBinding(string id, string type) => MarkerIdLine + id + "; type=" + type;
@@ -236,7 +236,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             Storage = d.Storage;
             GroupPath = d.GroupPath;
             Category = d.Category;
-            Subcategory = d.Subcategory;
+            Kind = d.Kind;
             Bridge = d.Bridge;
             HoldsTrackMarkers = d.HoldsTrackMarkers;
             PatcherOwnedSpan = d.PatcherOwnedSpan;
@@ -360,7 +360,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool MatchesItself(string text) {
             if (String.IsNullOrEmpty(text)) return true;
             var below = Identity.Path + "/";
-            var own = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Category, Subcategory, Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId, MarkerLocation?.Segment }
+            var own = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Category, Kind, Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId, MarkerLocation?.Segment }
                 .Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText)).Concat(Dependencies.Where(line => line.IndexOf(below, StringComparison.Ordinal) < 0))
                 .Concat(HierarchyDependencies.Where(r => r.Target.Scene != Identity.Scene || !r.Target.Path.StartsWith(below, StringComparison.Ordinal)).Select(r => r.Target.Path))
                 .Concat(Problems).Concat(Notes).Concat(Information));
@@ -368,7 +368,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         // Includes both DisplayName and group-qualified PartName so either form matches.
         string searchText;
-        internal string SearchText => searchText ?? (searchText = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Subcategory,
+        internal string SearchText => searchText ?? (searchText = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Kind,
             Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId }.Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText))
             .Concat(Dependencies).Concat(HierarchyDependencies.Select(r => r.Target.Path)).Concat(Problems).Concat(Notes).Concat(Information)));
     }

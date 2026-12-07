@@ -141,7 +141,7 @@ sealed class HeldMaskTerrain : IGroundMaskWorld {
 static class GroundMaskTests {
     const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Rhodo/Rhodo Station", Foundation = Station + "/Foundation", Bench = Station + "/Bench",
         RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";
-    static readonly double[] Upright = { 0, 0, 0, 1 }, Authored = { 1100, 10, 20 }, Near = { 1110, 10, 20 }, Far = { 1700, 12, 40 };
+    static readonly double[] Upright = { 0, 0, 0, 1 }, Serialized = { 1100, 10, 20 }, Near = { 1110, 10, 20 }, Far = { 1700, 12, 40 };
     static readonly TargetIdentity StationId = new TargetIdentity(SceneName, Station, SceneObjects.ComponentType, SceneObjects.Structure);
 
     sealed class Stop {
@@ -241,7 +241,7 @@ static class GroundMaskTests {
 
     static void GroupMoveCarriesTheMaskOfItsRoot(bool flattens) {
         var f = new Stop(flattens: flattens);
-        Assert(f.RegisteredOnceAt(Authored, 30), "Initial registration");
+        Assert(f.RegisteredOnceAt(Serialized, 30), "Initial registration");
         var doc = Doc(GroupMod("move-station", Far, yaw: 40));
         Assert(f.Engine.Apply(doc).Outcomes["move-station"].Applied && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70), "Group move carries mask: " + f.Where());
         var output = f.Masks.Output(f.Group);
@@ -258,7 +258,7 @@ static class GroundMaskTests {
         var f = new Stop(onPart: true, flattens: flattens);
         Assert(f.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Mask starts at part");
         Assert(f.Engine.Apply(Doc(PartMod("move-foundation", Foundation, new[] { 1150.0, 10, 60 }, yaw: 90))).Outcomes["move-foundation"].Applied
-            && f.RegisteredOnceAt(new[] { 1150.0, 10, 60 }, 120) && Close(f.At(f.Group), Authored) && Close(f.At(f.Seat), new[] { 1103.0, 10, 20 })
+            && f.RegisteredOnceAt(new[] { 1150.0, 10, 60 }, 120) && Close(f.At(f.Group), Serialized) && Close(f.At(f.Seat), new[] { 1103.0, 10, 20 })
             && f.Masks.Output(f.Slab).Outstanding.Count == 2 && f.Masks.Output(f.Group).Outstanding.Count == 0, "Mask follows moved part");
         var other = new Stop(onPart: true, flattens: flattens); var rebuilds = other.Terrain.Rebuilds;
         Assert(other.Engine.Apply(Doc(PartMod("move-bench", Bench, new[] { 1120.0, 10, 30 }))).Outcomes["move-bench"].Applied && other.Terrain.Rebuilds == rebuilds && other.RegisteredOnceAt(new[] { 1100.0, 10, 24 }, 30), "Other part leaves mask untouched");
@@ -287,11 +287,11 @@ static class GroundMaskTests {
         f.Terrain.BuildTiles(); f.Terrain.FailAttempt = f.Terrain.Attempts + 2;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far))).Outcomes["move-station"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && outcome.Error.Contains("mask injected")
-            && Close(f.At(f.Group), Authored) && f.Terrain.Store.Count == 2 && Close(f.Terrain.Store[f.Mask.Keys.Single()].Centre, Authored) && Close(f.Terrain.Store[second.Keys.Single()].Centre, new[] { 1100.0, 10, 24 }), "Placement and both masks restored: " + outcome.Failure + " / " + outcome.Error);
+            && Close(f.At(f.Group), Serialized) && f.Terrain.Store.Count == 2 && Close(f.Terrain.Store[f.Mask.Keys.Single()].Centre, Serialized) && Close(f.Terrain.Store[second.Keys.Single()].Centre, new[] { 1100.0, 10, 24 }), "Placement and both masks restored: " + outcome.Failure + " / " + outcome.Error);
         var output = f.Masks.Output(f.Group);
         Assert(output.Outstanding.Count == 2 && output.Error == null && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")), "Restored output outstanding");
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
-        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Authored), "Next edit waits for terrain");
+        Assert(!again.Applied && again.Failure == FailureKind.AwaitingOutput && Close(f.At(f.Group), Serialized), "Next edit waits for terrain");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         Assert(f.Masks.Output(f.Group).Settled && f.Masks.Output(f.Group).Completed.Count == 2 && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && Close(f.At(f.Group), Near) && f.Terrain.Store.Count == 2, "Settled terrain lifts guard");
     }
@@ -308,7 +308,7 @@ static class GroundMaskTests {
         Assert(new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: "other/pack").Refusal(StationId) == null, "Other key sees no refusal");
         Assert(session.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "Remove clears refusal");
         mapEditor.Undo();
-        Assert(session.IncompleteOperation == null && session.Refusal(StationId) != null && Close(f.At(f.Group), Authored), "Undo restores refusal");
+        Assert(session.IncompleteOperation == null && session.Refusal(StationId) != null && Close(f.At(f.Group), Serialized), "Undo restores refusal");
     }
 
     static void HeldMaskPartStaysWhenItsGroupMoves() {
@@ -353,8 +353,8 @@ static class GroundMaskTests {
         }
         Assert(f.Terrain.Rebuilds > rebuilds && new PatchEngine(Scene(f)).Apply(Doc(GroupMod("move-station", at, rotation: pitch))).Outcomes["move-station"].Applied && f.Masks.Output(f.Group).Settled, "Small steps accumulate then settle");
         var stuck = new Stop(flattens: true, curveOffset: offset); stuck.Mask.StuckHeight = Registered(stuck)[1];
-        var refused = stuck.Engine.Apply(Doc(GroupMod("raise-station", new[] { Authored[0], Authored[1] + 5, Authored[2] }))).Outcomes["raise-station"];
-        Assert(!refused.Applied && refused.Failure == FailureKind.AwaitingOutput && Close(stuck.At(stuck.Group), Authored), "Stuck curve height restores: " + refused.Failure + " / " + refused.Error);
+        var refused = stuck.Engine.Apply(Doc(GroupMod("raise-station", new[] { Serialized[0], Serialized[1] + 5, Serialized[2] }))).Outcomes["raise-station"];
+        Assert(!refused.Applied && refused.Failure == FailureKind.AwaitingOutput && Close(stuck.At(stuck.Group), Serialized), "Stuck curve height restores: " + refused.Failure + " / " + refused.Error);
     }
 
     static void ActivityReleasesAndRegistersTheMask(bool flattens) {
@@ -368,7 +368,7 @@ static class GroundMaskTests {
     static void FailureAfterMutationRestoresTheMask(bool flattens) {
         var f = new Stop(flattens: flattens); f.Terrain.FailRebuildCount = 1;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far, yaw: 40))).Outcomes["move-station"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30)
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30)
             && f.Masks.Output(f.Group).Settled && f.Terrain.Store.Count == 1 && f.Engine.Apply(Doc(GroupMod("later", Far))).Outcomes["later"].Applied && f.RegisteredOnceAt(Far, 30), "Failed rebuild restores cleanly");
         var stuck = new Stop(flattens: flattens);
         stuck.Terrain.Add(new FakeMask { Id = "second", Holder = "Foundation", Group = stuck.Group, On = stuck.Slab });
@@ -403,10 +403,10 @@ static class GroundMaskTests {
         var none = Array.Empty<string>();
         void Persistence(bool dirty, string[] outstanding, string step) => Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
         Assert(session.Edit(StationId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 70), "Move applies"); Persistence(true, all, "After move");
-        mapEditor.Undo(); Assert(Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Undo"); Persistence(false, none, "Clean");
+        mapEditor.Undo(); Assert(Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Undo"); Persistence(false, none, "Clean");
         mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70) && session.Output(StationId).Outstanding.Count == 2, "Redo tracks terrain"); Persistence(true, all, "Dirty");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(StationId).Settled && session.Remove(StationId).Applied && Close(f.At(f.Group), Authored) && f.RegisteredOnceAt(Authored, 30), "Settle and remove");
+        Assert(session.Output(StationId).Settled && session.Remove(StationId).Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Settle and remove");
         mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70) && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Undo removal and save");
         Persistence(false, none, "After Save");
         var fresh = new Stop(flattens: flattens);
@@ -461,13 +461,13 @@ static class GroundMaskTests {
             terrain.Masks(holder);
             return (holder, scene, terrain, masks);
         }
-        var f = Fresh(); var authored = f.Terrain.Registered.ToArray();
+        var f = Fresh(); var serialized = f.Terrain.Registered.ToArray();
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
         var now = f.Scene.Read(f.Holder).Placement.Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
-        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, authored), family + " carries mask");
+        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, serialized), family + " carries mask");
         var output = f.Scene.Output(f.Holder);
         Assert(output.Outstanding.Count == 2 && output.Error == null, family + " reports terrain output");
-        f.Terrain.BuildTiles(new[] { authored, now }); f.Masks.Poll();
+        f.Terrain.BuildTiles(new[] { serialized, now }); f.Masks.Poll();
         Assert(f.Scene.Output(f.Holder).Settled, family + " output settles");
         var g = Fresh(); var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
         g.Terrain.FailRebuild = true;

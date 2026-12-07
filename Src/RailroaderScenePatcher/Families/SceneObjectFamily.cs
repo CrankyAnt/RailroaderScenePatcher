@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Families {
                 : groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations)
                 : CommandBand.NotEditable(groupRefusal.Detail);
             details.Category = verdict?.Category;
-            details.Subcategory = verdict?.Subcategory;
+            details.Kind = verdict?.Kind;
             details.Bridge = verdict != null ? verdict.Bridge : BridgeKind.None;
             details.HoldsTrackMarkers = verdict?.HoldsTrackMarkers == true;
             details.Crossbuck = verdict?.Crossbuck == true;
@@ -169,8 +169,9 @@ namespace RailroaderScenePatcher.Families {
                                 var ops = OpsController.Shared; var dot = componentId?.IndexOf('.') ?? -1;
                                 var found = ops == null || dot <= 0 ? null : ops.IndustryForId(componentId.Substring(0, dot));
                                 industry = found == null ? null : found.name;
-                            } catch { }
-                            try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; } catch { }
+                            } catch (Exception e) { PatcherLog.Debug("The industry of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+                            try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; }
+                            catch (Exception e) { PatcherLog.Debug("The load " + loadId + " of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
                             info = Tuple.Create(CommandBand.StorageBinding(componentId, loadId), CommandBand.StorageName(industry, load, componentId, loadId));
                         }
                         map[bulk] = info;

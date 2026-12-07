@@ -161,7 +161,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return surface;
         }
 
-        // Outlines follow authored visibility, ignoring runtime distance culling; static-batched renderers lose their mesh when culled, so transform last-shown local bounds to current world space.
+        // Outlines follow serialized visibility, ignoring runtime distance culling; static-batched renderers lose their mesh when culled, so transform last-shown local bounds to current world space.
         public static IReadOnlyList<WorldPoint> RendererBox(bool shows, IReadOnlyList<WorldPoint> visible, IReadOnlyList<WorldPoint> own, IReadOnlyList<WorldPoint> kept, Func<WorldPoint, WorldPoint> toWorld) {
             if (shows) return visible;
             if (own != null) return own;
@@ -507,7 +507,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return GroupPiece(held, orientation, Sources(anchors, frames), listed?.ToArray());
         }
-        // Authored bounds/positions are supplied in the group's own frame so the box rotates with it.
+        // Serialized bounds/positions are supplied in the group's own frame so the box rotates with it.
         public static ObjectMarkingGroupPiece MovingGroupPiece(IEnumerable<(WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves)> parts) {
             var held = parts.Where(part => part.Moves).Select(part => part.Bounds?.Count > 0 ? part.Bounds : new[] { part.Position }).ToArray();
             return GroupPiece(held.Length == 0 ? new[] { new[] { default(WorldPoint) } } : held, null, null, null);

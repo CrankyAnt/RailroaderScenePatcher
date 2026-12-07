@@ -44,9 +44,9 @@ namespace RailroaderScenePatcher.Core.Scene {
     }
 
     // Merges place aliases across different trust tiers when one token set contains the other (never within one tier, e.g., Alarka vs Alarka Jct).
-    // Callers pass authored map positions for movable sources so edits never shift place origins.
+    // Callers pass map positions in the unpatched state for movable sources so edits never shift place origins.
     public sealed class ScenePlaces {
-        // Beyond 500 m from authored placement, an object uses its current nearest place.
+        // Beyond 500 m from its placement in the unpatched state, an object uses its current nearest place.
         public const double Moved = 500;
         public static readonly IReadOnlyList<PlaceSourceKind> PositionOrder = Array.AsReadOnly(new[] {
             PlaceSourceKind.MapLabel, PlaceSourceKind.MapDataArea, PlaceSourceKind.MapDataPassengerStop, PlaceSourceKind.LocBoard,

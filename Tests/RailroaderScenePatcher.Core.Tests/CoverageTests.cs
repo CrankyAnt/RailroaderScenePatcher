@@ -51,11 +51,11 @@ static class CoverageTests {
         var segments = new HashSet<string>(new[] { "S1", "S2" }, StringComparer.Ordinal);
         Assert(CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "S1", "S2", segments) == null, "Resolving span gives no problem");
         var missing = CircuitSpanProblems.Unresolved(CircuitSpanProblems.CircuitKey(selectedIsland, null), "approachA", f.Rerouted.Spans[0].Id, "S1", "Sgone", segments);
-        Assert(missing != null && !BindingRules.IsNote(missing) && missing.Contains("Pipr") && missing.Contains(f.Rerouted.Spans[0].Id) && missing.Contains("Sgone") && missing.Contains("Edit circuit Pipr"), "Missing segment names circuit, span, segment, and Edit circuit");
+        Assert(missing != null && !BindingRules.IsNote(missing) && missing.Contains("Pipr") && missing.Contains(f.Rerouted.Spans[0].Id) && missing.Contains("Sgone") && missing.EndsWith(" " + CircuitSpanProblems.Recovery(CircuitSpanProblems.CircuitKey(selectedIsland, null)), StringComparison.Ordinal), "Missing segment names circuit, span, segment, and repair route");
         var empty = CircuitSpanProblems.Unresolved("Pipr", "approachB", "P1db", "", "S2", segments);
         Assert(empty != null && !BindingRules.IsNote(empty) && empty.Contains("P1db"), "Empty end segment is a problem");
         var addition = CircuitSpanProblems.Unresolved(CircuitSpanProblems.CircuitKey(added.Spans[1].Id, added.Addition), "island", added.Spans[1].Id, "Sgone", "S2", segments);
-        Assert(addition.Contains("siding") && addition.Contains("Edit detection addition siding") && addition.IndexOf("detach", StringComparison.OrdinalIgnoreCase) < 0, "Addition recovery avoids detach");
+        Assert(addition.Contains("siding") && addition.EndsWith(" " + CircuitSpanProblems.Recovery(CircuitSpanProblems.CircuitKey(added.Spans[1].Id, added.Addition)), StringComparison.Ordinal), "Addition recovery names the detection addition route");
         Assert(CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "S1", "S2", null) == null && CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "", "S2", null) != null, "Missing graph checks only empty ends");
         Assert(BindingRules.IsNote(CircuitSpanProblems.Unknown("graph unreadable")), "Missing graph yields inspection note");
     }

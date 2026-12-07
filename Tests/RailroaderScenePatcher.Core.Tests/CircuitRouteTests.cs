@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -90,29 +91,30 @@ static class CircuitRouteTests {
     static readonly TrackLocation[] MainLine = { At("S1", 70), At("S2", 50), At("S3", 30), At("S4", 100) };
     static CircuitRoute WholeLine(TrackNet net) => CircuitRoute.Picked(MainLine, net, out _);
 
+    static (CircuitFaultKind Kind, string[] Segments)? Fault(CircuitFaultKind kind, params string[] segments) => (kind, segments);
     static void PickedRouteIsOneContinuousRunOrNamesItsFault() {
-        var cases = new (string Name, TrackLocation[] Clicks, string Segments, double Length, string Fault)[] {
+        var cases = new (string Name, TrackLocation[] Clicks, string Segments, double Length, (CircuitFaultKind Kind, string[] Segments)? Fault)[] {
             ("every segment in order", MainLine, "S1,S2,S3,S4", 330, null),
             ("picked from the other end", MainLine.Reverse().ToArray(), "S4,S3,S2,S1", 330, null),
             ("two clicks on one segment", new[] { At("S2", 20), At("S2", 90) }, "S2", 70, null),
             ("a segment clicked twice in a row counts once", new[] { At("S1", 70), At("S2", 10), At("S2", 60) }, "S1,S2", 130, null),
             ("through a switch from its stem", new[] { At("S3", 30), At("S5", 40) }, "S3,S5", 70, null),
-            ("no click", new TrackLocation[0], null, 0, "Pick the circuit route first"),
+            ("no click", new TrackLocation[0], null, 0, Fault(CircuitFaultKind.Incomplete)),
             ("one click covers its whole segment", new[] { At("S2", 20) }, "S2", 100, null),
-            ("a skipped segment", new[] { At("S1", 70), At("S3", 30) }, null, 0, "has a gap: segment S1 and segment S3 don't join"),
-            ("the second track of the crossing", new[] { At("S2", 20), At("T1", 30) }, null, 0, "has a gap: segment S2 and segment T1"),
-            ("both tracks behind a switch", new[] { At("S2", 20), At("S3", 30), At("S4", 100), At("S5", 40) }, null, 0, "forks: segment S5"),
-            ("from one branch of a switch to the other", new[] { At("S4", 100), At("S5", 40) }, null, 0, "from one branch of a switch to the other, between segment S4 and segment S5"),
-            ("from one branch of a switch to the track beyond the other branch", new[] { At("S4", 100), At("S7", 40) }, null, 0, "from one branch of a switch to the other, between segment S4 and segment S7"),
-            ("round the siding", new[] { At("S2", 20), At("S6", 100) }, null, 0, "from one branch of a switch to the other"),
-            ("back over a segment", new[] { At("S2", 20), At("S3", 30), At("S2", 60) }, null, 0, "passes segment S2 twice"),
-            ("the same point twice", new[] { At("S2", 20), At("S2", 20) }, null, 0, "starts and ends at the same point"),
-            ("a segment that is gone", new[] { At("S2", 20), At("Sgone", 5) }, null, 0, "Segment Sgone is no longer in the track graph"),
+            ("a skipped segment", new[] { At("S1", 70), At("S3", 30) }, null, 0, Fault(CircuitFaultKind.Gap, "S1", "S3")),
+            ("the second track of the crossing", new[] { At("S2", 20), At("T1", 30) }, null, 0, Fault(CircuitFaultKind.Gap, "S2", "T1")),
+            ("both tracks behind a switch", new[] { At("S2", 20), At("S3", 30), At("S4", 100), At("S5", 40) }, null, 0, Fault(CircuitFaultKind.Fork, "S5")),
+            ("from one branch of a switch to the other", new[] { At("S4", 100), At("S5", 40) }, null, 0, Fault(CircuitFaultKind.BranchToBranch, "S4", "S5")),
+            ("from one branch of a switch to the track beyond the other branch", new[] { At("S4", 100), At("S7", 40) }, null, 0, Fault(CircuitFaultKind.BranchToBranch, "S4", "S7")),
+            ("round the siding", new[] { At("S2", 20), At("S6", 100) }, null, 0, Fault(CircuitFaultKind.BranchToBranch, "S2", "S6")),
+            ("back over a segment", new[] { At("S2", 20), At("S3", 30), At("S2", 60) }, null, 0, Fault(CircuitFaultKind.PassedTwice, "S2")),
+            ("the same point twice", new[] { At("S2", 20), At("S2", 20) }, null, 0, Fault(CircuitFaultKind.SamePoint)),
+            ("a segment that is gone", new[] { At("S2", 20), At("Sgone", 5) }, null, 0, Fault(CircuitFaultKind.SegmentGone, "Sgone")),
         };
         foreach (var c in cases) {
             var route = CircuitRoute.Picked(c.Clicks, new TrackNet(), out var fault);
-            if (c.Fault != null) { Assert(route == null && fault != null && fault.Contains(c.Fault) && fault.Contains("Pick the circuit route"), c.Name + " is a fault that says what to do: " + fault); continue; }
-            Assert(route != null && fault == null && String.Join(",", route.Segments) == c.Segments && Math.Abs(route.Length - c.Length) < 1e-9, c.Name + ": " + (fault ?? String.Join(",", route.Segments) + " " + route.Length));
+            if (c.Fault != null) { Assert(route == null && fault != null && fault.Kind == c.Fault.Value.Kind && fault.Segments.SequenceEqual(c.Fault.Value.Segments), c.Name + " is the fault " + c.Fault.Value.Kind + ": " + fault?.Kind + " " + String.Join(",", fault?.Segments ?? new string[0])); continue; }
+            Assert(route != null && fault == null && String.Join(",", route.Segments) == c.Segments && Math.Abs(route.Length - c.Length) < 1e-9, c.Name + ": " + (fault?.Text ?? String.Join(",", route.Segments) + " " + route.Length));
         }
         var main = WholeLine(new TrackNet());
         Assert(Text(Span(main.At(0), main.At(330, towardStart: true))) == "S1 a 70 / S4 a 100" && main.Coordinate(At("S2", 45)) == 115 && main.Coordinate(At("S3", 15, "b")) == 185
@@ -184,7 +186,7 @@ static class CircuitRouteTests {
             var route = CircuitRoute.Picked(c.Clicks, net, out var routeFault);
             foreach (var addition in new[] { false, true }) {
                 var value = CircuitSpans.Derive(route, new IslandSpan(c.From, c.To, IslandBasis.Entered), addition, null, net, out var fault);
-                Assert(value != null && fault == null && value.Kind == (addition ? CircuitKind.Added : CircuitKind.Tracks), c.Name + " derives: " + (routeFault ?? fault));
+                Assert(value != null && fault == null && value.Kind == (addition ? CircuitKind.Added : CircuitKind.Tracks), c.Name + " derives: " + (routeFault ?? fault)?.Text);
                 var spans = value.Ranges.Select(Text).ToArray();
                 Assert(spans.SequenceEqual(new[] { c.A, c.Island, c.B }), c.Name + ": " + String.Join("; ", spans));
                 foreach (var role in new[] { 0, 2 }) {
@@ -203,15 +205,15 @@ static class CircuitRouteTests {
         var route = CircuitRoute.Picked(new[] { At("S1", 70), At("S6", 100), At("S3", 30) }, net, out var detourFault);
         Assert(route != null && route.Length == 400, "The long way round is a continuous route: " + detourFault);
         Assert(CircuitSpans.Derive(route, new IslandSpan(30, 40, IslandBasis.Entered), false, null, net, out var fault) == null
-            && fault.Contains("doesn't follow the circuit route for Approach B") && fault.Contains("S1, S2, S3 instead of S1, S6, S3") && fault.Contains("Pick a circuit route along that track"), "The shorter track is named: " + fault);
+            && fault.Kind == CircuitFaultKind.SearchDetour && fault.Role == CircuitCoverage.Roles[2] && String.Join(",", fault.Segments) == "S1,S2,S3" && String.Join(",", fault.Expected) == "S1,S6,S3", "The shorter track is named: " + fault);
         var cases = new (string Name, double From, double To)[] {
             ("island before the route starts", 0, 10), ("island past the end of the route", 325, 330), ("island with no length", 100, 100), ("island turned round", 120, 110), ("no number", Double.NaN, 5),
         };
         foreach (var c in cases)
-            Assert(CircuitSpans.Derive(WholeLine(net), new IslandSpan(c.From, c.To, IslandBasis.Entered), false, null, net, out fault) == null && fault == CircuitSpans.IslandOffRoute, c.Name + ": " + fault);
-        Assert(CircuitSpans.Derive(WholeLine(net), null, false, null, net, out fault) == null && fault == CircuitSpans.IslandOffRoute, "No island span yet");
+            Assert(CircuitSpans.Derive(WholeLine(net), new IslandSpan(c.From, c.To, IslandBasis.Entered), false, null, net, out fault) == null && fault.Kind == CircuitFaultKind.IslandOffRoute, c.Name + ": " + fault);
+        Assert(CircuitSpans.Derive(WholeLine(net), null, false, null, net, out fault) == null && fault.Kind == CircuitFaultKind.IslandOffRoute, "No island span yet");
         var cut = new LooseSegments(new Dictionary<string, double> { ["S1"] = 80, ["S2"] = 100, ["S3"] = 60, ["S4"] = 120 });
-        Assert(CircuitSpans.Derive(WholeLine(net), new IslandSpan(115, 125, IslandBasis.Entered), false, null, cut, out fault) == null && fault.Contains("finds no route along the circuit route for Approach A"), "A route the search cannot find: " + fault);
+        Assert(CircuitSpans.Derive(WholeLine(net), new IslandSpan(115, 125, IslandBasis.Entered), false, null, cut, out fault) == null && fault.Kind == CircuitFaultKind.NoSearchRoute && fault.Role == CircuitCoverage.Roles[0], "A route the search cannot find: " + fault);
     }
     static readonly SpanRange[] Existing = { Span(At("S2", 55.2, "b"), At("S1", 10, "b")), Span(At("S2", 45), At("S2", 45, "b")), Span(At("S2", 56.5), At("S4", 20, "b")) };
 
@@ -240,7 +242,7 @@ static class CircuitRouteTests {
             draft.IslandFields[0] = "120";
             Assert(!draft.Changed && draft.Value(kind.Addition, net, out _).Ranges[0] == Existing[0], kind.Name + ": the island span back where it was is no change");
             draft.IslandFields[0] = "here";
-            Assert(draft.Value(kind.Addition, net, out problem) == null && problem.Contains("center and length in meters"), kind.Name + ": a center that is no number is named: " + problem);
+            Assert(draft.Value(kind.Addition, net, out problem) == null && problem == CircuitDraft.IslandNotNumbers, kind.Name + ": a center that is no number is named: " + problem);
         }
         var relaid = new CircuitDraft(); relaid.Open(kinds[1].Value, net);
         relaid.BeginRoute(); relaid.Click(At("S2", 10)); relaid.Click(At("S3", 30)); relaid.Click(At("S5", 60));
@@ -256,7 +258,7 @@ static class CircuitRouteTests {
         // Both approach spans on the same side of the island span: no single route, yet the circuit still opens and stays as stored.
         var folded = new[] { Existing[0], Existing[1], Span(At("S2", 40, "b"), At("S1", 30, "b")) };
         var odd = new CircuitDraft(); odd.Open(CircuitCoverage.Tracks(folded[0], folded[1], folded[2]), net);
-        Assert(odd.Route == null && odd.RouteFault == CircuitRoute.NotAlongOneRoute && !odd.Changed && odd.Value(false, net, out var oddProblem).Ranges.Zip(folded, ReferenceEquals).All(x => x) && oddProblem == null,
+        Assert(odd.Route == null && odd.RouteFault?.Kind == CircuitFaultKind.NotAlongOneRoute && !odd.Changed && odd.Value(false, net, out var oddProblem).Ranges.Zip(folded, ReferenceEquals).All(x => x) && oddProblem == null,
             "A circuit whose spans don't lie along one route opens unchanged and asks for a route");
 
         // Against the editing session: an untouched circuit previews as unchanged, a detached one opens with the map's own spans.
@@ -290,7 +292,7 @@ static class CircuitRouteTests {
         draft.BeginRoute();
         foreach (var click in new[] { At("S1", 70), At("S3", 30) }) draft.Click(click);
         draft.EndRoute(net, _ => throw new InvalidOperationException("no proposal without a route"));
-        Assert(draft.Route == null && draft.Changed && draft.RouteFault.Contains("has a gap") && draft.Value(true, net, out problem) == null && problem == draft.RouteFault, "A faulty route blocks Preview with what to do: " + problem);
+        Assert(draft.Route == null && draft.Changed && draft.RouteFault.Kind == CircuitFaultKind.Gap && draft.Value(true, net, out problem) == null && problem == draft.RouteFault.Text, "A faulty route blocks Preview with what to do: " + problem);
 
         draft.BeginRoute();
         foreach (var click in MainLine) draft.Click(click);
@@ -298,7 +300,7 @@ static class CircuitRouteTests {
         draft.EndRoute(net, route => { proposedFor = route; return null; });
         Assert(draft.Route != null && ReferenceEquals(proposedFor, draft.Route) && draft.RouteFault == null && draft.Island == null, "The finished route asks for an island span proposal");
         Assert(draft.Value(true, net, out problem) == null && problem == CircuitDraft.PlaceIsland, "Without pad or road the island span waits for a click: " + problem);
-        Assert(draft.Place(At("T1", 5)).Contains("isn't on the circuit route") && draft.Island == null, "A click off the route places nothing");
+        Assert(draft.Place(At("T1", 5)) == CircuitDraft.OffRoute && draft.Island == null, "A click off the route places nothing");
         Assert(draft.Place(At("S2", 50)) == null && draft.Island.Basis == IslandBasis.Click && draft.Island.Center == 120 && draft.Island.Length == 11 && draft.IslandFields.SequenceEqual(new[] { "120", "11" }), "A click places the island span");
         var value = draft.Value(true, net, out problem);
         Assert(problem == null && value.Kind == CircuitKind.Added && value.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55.5 / S1 b 10", "S2 a 44.5 / S2 b 44.5", "S2 a 55.5 / S4 b 20" }), "One route and one island span give the whole circuit: " + (problem ?? String.Join("; ", value.Ranges.Select(Text))));
@@ -310,8 +312,8 @@ static class CircuitRouteTests {
         single.BeginRoute(); single.Click(At("S5", 40));
         single.EndRoute(net, route => IslandProposal.Propose(route, new[] { new RoutePad(At("T1", 50), 7, 1) }, new[] { new RoadCrossing(400, 7, 1) }, null));
         Assert(single.Route != null && single.RouteFault == null && single.Route.Length == 90 && single.Island == null
-            && single.Value(true, net, out problem) == null && problem == CircuitDraft.PlaceIsland && problem.Contains("Click Place island"),
-            "A one-segment route with no pad or road on it offers Place island: " + (single.RouteFault ?? problem));
+            && single.Value(true, net, out problem) == null && problem == CircuitDraft.PlaceIsland,
+            "A one-segment route with no pad or road on it offers Place island: " + (single.RouteFault?.Text ?? problem));
         Assert(single.Place(At("S5", 45)) == null && single.Island.Basis == IslandBasis.Click && single.Island.Center == 45, "Place island then places the island span on that route");
 
         var proposed = new CircuitDraft(); proposed.Open(null, net);
@@ -334,19 +336,23 @@ static class CircuitRouteTests {
         var cases = new (string Name, RoutePad[] Pads, RoadCrossing[] Roads, double From, double To, string Warning)[] {
             ("covers the pad and the road", new[] { Pad(120, 7) }, new[] { new RoadCrossing(120, 7.3, 10) }, 115, 125, null),
             ("no pad and no road on the route", new[] { new RoutePad(At("T1", 50), 7, 1) }, new[] { new RoadCrossing(400, 7, 1) }, 115, 125, null),
-            ("a pad wider than the island span", new[] { Pad(120, 12) }, null, 115, 125, "doesn't cover the crossing pad (114 to 126 m)"),
-            ("beside the road", null, new[] { new RoadCrossing(140, 7, 10) }, 115, 125, "doesn't cover the road (136.5 to 143.5 m)"),
-            ("beside both, as at Andrews", new[] { Pad(110, 7) }, new[] { new RoadCrossing(110, 6.8, 10) }, 115, 125,
-                "The island span (115 to 125 m along the circuit route) doesn't cover the crossing pad (106.5 to 113.5 m) or the road (106.6 to 113.4 m)"),
-            ("the pad nearest the controller counts", new[] { Pad(120, 7, 30), Pad(200, 7, 4) }, null, 115, 125, "the crossing pad (196.5 to 203.5 m)"),
+            ("a pad wider than the island span", new[] { Pad(120, 12) }, null, 115, 125, "pad 114-126"),
+            ("beside the road", null, new[] { new RoadCrossing(140, 7, 10) }, 115, 125, "road 136.5-143.5"),
+            ("beside both, as at Andrews", new[] { Pad(110, 7) }, new[] { new RoadCrossing(110, 6.8, 10) }, 115, 125, "pad 106.5-113.5 road 106.6-113.4"),
+            ("the pad nearest the controller counts", new[] { Pad(120, 7, 30), Pad(200, 7, 4) }, null, 115, 125, "pad 196.5-203.5"),
             ("the road nearest the controller counts", null, new[] { new RoadCrossing(200, 7, 30), new RoadCrossing(120, 7, 4) }, 115, 125, null),
             ("short of the pad by less than rounding", new[] { Pad(120, 10.1) }, null, 115, 125, null),
         };
         foreach (var c in cases) {
             var warnings = CircuitWarnings.Check(route, Circuit(net, c.From, c.To), c.Pads, c.Roads, null);
             if (c.Warning == null) { Assert(warnings.Count == 0, c.Name + " gives no warning: " + String.Join(" | ", warnings)); continue; }
-            Assert(warnings.Count == 1 && warnings[0].Contains(c.Warning) && warnings[0].Contains("move or resize the island span"), c.Name + " warns with what to do: " + String.Join(" | ", warnings));
+            Assert(warnings.Count == 1 && warnings[0].Kind == CircuitWarningKind.IslandMisses && Missed(warnings[0]) == c.Warning, c.Name + " names what the island span misses: " + (warnings.Count == 1 ? Missed(warnings[0]) : String.Join(" | ", warnings)));
         }
+    }
+
+    static string Missed(CircuitWarning warning) {
+        string Stretch(string what, (double From, double To)? at) => at == null ? null : what + " " + Math.Round(at.Value.From, 1).ToString(CultureInfo.InvariantCulture) + "-" + Math.Round(at.Value.To, 1).ToString(CultureInfo.InvariantCulture);
+        return String.Join(" ", new[] { Stretch("pad", warning.MissedPad), Stretch("road", warning.MissedRoad) }.Where(part => part != null));
     }
 
     static void SpanLengthIsMeasuredAlongTheRouteSearch() {
@@ -366,27 +372,28 @@ static class CircuitRouteTests {
 
     static void ShortApproachSpanWarnsWithItsShortfallAtLineSpeed() {
         // Approach A runs 115 m from the island span to the start of the route over S1 and S2; approach B runs 205 m over S2, S3 and S4.
+        // Each expected warning: approach role key, its length, its shortfall and the line speed used, rounded to 0.1 m.
         var cases = new (string Name, Dictionary<string, int> Limits, double? Time, string[] Warnings)[] {
             ("both long enough at 45 mph", null, 5, new string[0]),
-            ("approach A short at 45 mph where no track sets a limit", null, 6,
-                new[] { "Approach A is 115 m long, 5.7 m shorter than the 120.7 m a train covers in the lights warning time of 6 s at a line speed of 45 mph (no track along it sets a speed limit)" }),
-            ("both short", null, 25, new[] { "Approach A is 115 m long, 387.9 m shorter than the 502.9 m", "Approach B is 205 m long, 297.9 m shorter than the 502.9 m" }),
-            ("the lowest track speed limit along it", new Dictionary<string, int> { ["S1"] = 15, ["S2"] = 30 }, 20,
-                new[] { "Approach A is 115 m long, 19.1 m shorter than the 134.1 m a train covers in the lights warning time of 20 s at a line speed of 15 mph (the lowest track speed limit along it)",
-                    "Approach B is 205 m long, 63.2 m shorter than the 268.2 m a train covers in the lights warning time of 20 s at a line speed of 30 mph" }),
-            ("a limit off the approach span doesn't count", new Dictionary<string, int> { ["S5"] = 5, ["T1"] = 5 }, 6, new[] { "Approach A is 115 m long, 5.7 m shorter than the 120.7 m" }),
+            ("approach A short at 45 mph where no track sets a limit", null, 6, new[] { "approachA 115 5.7 45" }),
+            ("both short", null, 25, new[] { "approachA 115 387.9 45", "approachB 205 297.9 45" }),
+            ("the lowest track speed limit along it", new Dictionary<string, int> { ["S1"] = 15, ["S2"] = 30 }, 20, new[] { "approachA 115 19.1 15", "approachB 205 63.2 30" }),
+            ("a limit off the approach span doesn't count", new Dictionary<string, int> { ["S5"] = 5, ["T1"] = 5 }, 6, new[] { "approachA 115 5.7 45" }),
+            // Approach B runs over S2 and S3 at 60 mph and S4 without a limit, which counts as 45 mph: 181 m needed, so no warning.
+            ("a track without a limit counts as 45 mph beside a faster one", new Dictionary<string, int> { ["S1"] = 60, ["S2"] = 60, ["S3"] = 60 }, 9, new[] { "approachA 115 126.4 60" }),
             ("no lights warning time to go by", null, null, new string[0]),
         };
         foreach (var c in cases) {
             var net = new TrackNet(c.Limits);
-            var warnings = CircuitWarnings.Check(WholeLine(net), Circuit(net), null, null, c.Time);
-            Assert(warnings.Count == c.Warnings.Length && warnings.Zip(c.Warnings, (w, expected) => w.Contains(expected) && w.Contains("pick a circuit route that runs further from the crossing")).All(x => x),
-                c.Name + ": " + String.Join(" | ", warnings));
+            var warnings = CircuitWarnings.Check(WholeLine(net), Circuit(net), null, null, c.Time).Select(Short).ToArray();
+            Assert(warnings.SequenceEqual(c.Warnings), c.Name + ": " + String.Join(" | ", warnings));
         }
         // The map's own circuit keeps its stored spans: approach B starts 1.5 m beyond the island span and is measured as stored.
         var draft = new CircuitDraft(); draft.Open(CircuitCoverage.Native(new[] { "Pa", "Pi", "Pb" }, Existing), new TrackNet());
-        var stored = CircuitWarnings.Check(draft.Route, draft.Value(false, new TrackNet(), out _).Ranges, null, null, 11);
-        Assert(stored.Count == 2 && stored[0].StartsWith("Approach A is 114.8 m long, 106.5 m shorter") && stored[1].StartsWith("Approach B is 203.5 m long, 17.8 m shorter"),
-            "An existing circuit that falls short warns on its stored spans: " + String.Join(" | ", stored));
+        var stored = CircuitWarnings.Check(draft.Route, draft.Value(false, new TrackNet(), out _).Ranges, null, null, 11).Select(Short).ToArray();
+        Assert(stored.SequenceEqual(new[] { "approachA 114.8 106.5 45", "approachB 203.5 17.8 45" }), "An existing circuit that falls short warns on its stored spans: " + String.Join(" | ", stored));
     }
+    static string Short(CircuitWarning warning) => warning.Kind != CircuitWarningKind.ApproachShort ? warning.Kind.ToString()
+        : String.Join(" ", warning.Role, Number(warning.Length), Number(warning.Shortfall), warning.LineSpeed);
+    static string Number(double value) => Math.Round(value, 1).ToString(CultureInfo.InvariantCulture);
 }

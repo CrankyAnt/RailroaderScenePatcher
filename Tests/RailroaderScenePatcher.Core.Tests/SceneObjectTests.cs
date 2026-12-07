@@ -73,7 +73,7 @@ class FakePart {
 class FakeRenderer { public FakePart On; public bool Enabled = true; }
 class FakeGroupCollider { public string Id, Shape = "box"; public bool Enabled = true, Follows = true; }
 class FakeCuller {
-    public string Id; public double[] Offset = { 0, 0, 0 }; public double[] Registered; public bool OnRoot, Switcher; public FakePart On; public double Radius = 10, Authored = 10; public List<FakePart> Lists = new List<FakePart>();
+    public string Id; public double[] Offset = { 0, 0, 0 }; public double[] Registered; public bool OnRoot, Switcher; public FakePart On; public double Radius = 10, Serialized = 10; public List<FakePart> Lists = new List<FakePart>();
     public bool? Simple;
     public CullerKind Kind => Switcher ? CullerKind.GameObject : (Simple ?? OnRoot) ? CullerKind.Simple : CullerKind.Renderer;
     public bool Started = true;
@@ -209,14 +209,14 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     static FakeCuller SimpleOn(FakeGroup group, FakePart part) => group.Cullers.FirstOrDefault(c => c.Kind == CullerKind.Simple && c.On == part);
     IReadOnlyList<object> Listed(FakeCuller culler) => ListedObjects.Union(culler.Lists, Culling.HandedOver(culler));
     bool ListedPart(FakePart part) => part.Group.Cullers.Any(c => c.Switcher && Listed(c).Contains(part));
-    bool Authored(FakePart part) {
+    bool Serialized(FakePart part) {
         var shared = Constructions.Effective(part);
         if (shared != null) return shared.Value;
         var own = SimpleOn(part.Group, part);
         var hidden = part.Group.Cullers.Any(c => c.Switcher && !c.Shows && Listed(c).Contains(part));
         return CullingActivity.Desired(part.Active || (part.Switched && !part.Shown) || (own != null && !own.Visible) || hidden, Culling.Desired(part));
     }
-    bool Authored(FakeGroup group) {
+    bool Serialized(FakeGroup group) {
         var own = SimpleOn(group, null);
         return CullingActivity.Desired(group.Active || (own != null && group.RootCulling == true && !own.Visible), Culling.Desired(group));
     }
@@ -224,9 +224,9 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         var group = (FakeGroup)target;
         var regions = Culling.Regions(group);
         var selective = selectivelyDisabled.Contains(group);
-        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), !selective && (Constructions.Enabled(group) ?? Authored(group))),
-            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Authored(p), SimpleOn(group, p) != null || p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
-            group.Cullers.Select(c => new GroupCuller(c.Id, c.Registered == null ? null : Map(c.Registered), Map(CullerAt(group, c)), c.Radius, c.Authored, (object)c.On ?? group, Listed(c), c.Kind, c, regions.Where(r => ReferenceEquals(r.Culler, c)))), group.Parent, group.RootCulling,
+        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), !selective && (Constructions.Enabled(group) ?? Serialized(group))),
+            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Serialized(p), SimpleOn(group, p) != null || p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
+            group.Cullers.Select(c => new GroupCuller(c.Id, c.Registered == null ? null : Map(c.Registered), Map(CullerAt(group, c)), c.Radius, c.Serialized, (object)c.On ?? group, Listed(c), c.Kind, c, regions.Where(r => ReferenceEquals(r.Culler, c)))), group.Parent, group.RootCulling,
             group.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, true, group.Active, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, c.Follows)), group.Scenery, selective);
     }
     public bool Renders(FakePart part) {
@@ -307,7 +307,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;
         var parent = part.Parent == null ? new Placement(Map(group.Position), (double[])group.Rotation.Clone()) : new Placement(Map(ScenePosition(part.Parent)), Turn.Multiply(group.Rotation, part.Parent.Rotation));
-        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? Authored(part)), group, Observe(group), (object)part.Parent ?? group, parent, IsSeparatePart(part));
+        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? Serialized(part)), group, Observe(group), (object)part.Parent ?? group, parent, IsSeparatePart(part));
     }
     public void SetPartActive(object target, bool active) {
         Mutations++; var part = (FakePart)target;
@@ -468,9 +468,18 @@ static class SceneObjectTests {
         var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)), rails);
         var bridge = deckVerdicts.Single(v => ReferenceEquals(v.Node, deck));
         var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
-        Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Subcategory == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
+        Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Kind == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusal(null, p) == SceneObjectRules.BridgePartIsGrouped), "Collider deck carrying track is one rail bridge with 7 parts");
+        // Two deck pieces with one name share a path: neither is listed, as for any part with a same-named sibling.
+        var twin = new Node("Twin Deck", new[] { End("End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh(i < 2 ? "Panel" : "Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
+            .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
+        var twinRails = new TestEvidence(); twinRails.Give(twin, "carries track", 0, 0);
+        var twinVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(twin)), twinRails);
+        var twinParts = SceneObjectRules.Parts(twinVerdicts).Where(p => p.Node is Node n && twin.Kids.Contains(n)).ToArray();
+        Assert(twinVerdicts.Single(v => ReferenceEquals(v.Node, twin)).Bridge == BridgeKind.Rail
+            && twinParts.Where(p => p.Node.Name == "Panel").All(p => p.Disposition == PartDisposition.NotListed && p.Reason == SceneObjectRules.AmbiguousParts)
+            && twinParts.Count(p => p.Disposition == PartDisposition.Part) == 5, "Same-named deck pieces are not listed");
         var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
         var (worldWithBridge, oldPart, scene) = Setup();
         worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
@@ -644,7 +653,7 @@ static class SceneObjectTests {
             Node.Scenery(new Node("Bryson", new Node("Station Yard", Pad(), new Node("Shed").Solid()))));
         var verdicts = SceneObjectRules.Classify(world);
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island") == null && At(verdicts, "World/Roads Bryson/US19 Gov Island/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "Crossing container holds children");
-        Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m") is SceneObjectVerdict island && island.Disposition == GroupDisposition.Group && island.Subcategory == SceneObjectCategories.RoadBridges, "Road bridge in container listed");
+        Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m") is SceneObjectVerdict island && island.Disposition == GroupDisposition.Group && island.Kind == SceneObjectCategories.RoadBridges, "Road bridge in container listed");
         var crossbucks = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Old River Rd/", StringComparison.Ordinal) && v.Path.EndsWith(")", StringComparison.Ordinal)).ToArray();
         Assert(At(verdicts, "World/Roads Bryson/Old River Rd") == null && crossbucks.Length == 6 && crossbucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing), "Unprotected containers expose crossbucks");
         var single = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Crossing Unprotected (1)/", StringComparison.Ordinal)).ToArray();
@@ -691,9 +700,9 @@ static class SceneObjectTests {
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
             new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer), rails);
         foreach (var path in new[] { "World/Large Scenery/Almond Bridge", RailBridgeTests.Girder, "World/Large Scenery/Bryson/Bridge 1" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Subcategory == SceneObjectCategories.RailBridges, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Kind == SceneObjectCategories.RailBridges, path);
         foreach (var path in new[] { "World/Large Scenery/Almond/Almond Road Bridge", "World/Roads Sylva/Sylva Road Bridge 20m" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Subcategory == SceneObjectCategories.RoadBridges, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Kind == SceneObjectCategories.RoadBridges, path);
         foreach (var path in new[] { "World/POIs/Alarka", "World/POIs/Bryson" })
             Assert(At(verdicts, path)?.Disposition == GroupDisposition.NotListed && At(verdicts, path).Reason == SceneObjectRules.NoPhysicalPresence, path);
         Assert(At(verdicts, "World/Map Labels/Station Icons") == null && At(verdicts, "World/Map Labels/Station Icons/Bryson")?.Disposition == GroupDisposition.ExistingFamily, "Station icons keep family");

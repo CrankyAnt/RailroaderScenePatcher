@@ -19,7 +19,7 @@ static class FamilyLifecycleContractTests {
         public TargetIdentity Target;
         public Func<string, string, string> Mod;
         public Func<PatchEditingSession, Outcome> Edit;
-        public Func<bool> IsAuthored;
+        public Func<bool> IsSerialized;
         public Func<bool> IsEdited;
         public string MinVersion = VersionRequirement.Delivery;
         public Action InjectPreflightRefusal;
@@ -54,7 +54,7 @@ static class FamilyLifecycleContractTests {
         {
             var w = row.Create();
             var result = new PatchEngine(w.Handler).Apply(DocFor("other-map", w.Mod("m", "[]")));
-            Assert(result.Error != null && result.Outcomes.Count == 0 && w.IsAuthored(), Tag("map mismatch leaves scene untouched"));
+            Assert(result.Error != null && result.Outcomes.Count == 0 && w.IsSerialized(), Tag("map mismatch leaves scene untouched"));
         }
 
         // 2. Preflight refusal leaves scene and file untouched (runtime + editing session).
@@ -62,7 +62,7 @@ static class FamilyLifecycleContractTests {
             var w = row.Create();
             w.InjectPreflightRefusal();
             var outcome = new PatchEngine(w.Handler).Apply(Doc(w.Mod("m", "[]"))).Outcomes["m"];
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && w.IsAuthored(), Tag("runtime preflight refusal leaves scene untouched"));
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && w.IsSerialized(), Tag("runtime preflight refusal leaves scene untouched"));
         }
         {
             var w = row.Create();
@@ -70,7 +70,7 @@ static class FamilyLifecycleContractTests {
             var session = new PatchEditingSession(new PatchEngine(w.Handler), mapEditor, store); mapEditor.Session = session;
             w.InjectPreflightRefusal();
             var outcome = w.Edit(session);
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && w.IsAuthored() && !mapEditor.IsDirty && store.Patch == null,
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && w.IsSerialized() && !mapEditor.IsDirty && store.Patch == null,
                 Tag("session preflight refusal leaves scene and file untouched"));
         }
 
@@ -78,7 +78,7 @@ static class FamilyLifecycleContractTests {
         {
             var w = row.Create();
             var outcome = new PatchEngine(w.Handler).Apply(Doc(w.Mod("m", "[\"missing-dep\"]"))).Outcomes["m"];
-            Assert(!outcome.Applied && w.IsAuthored(), Tag("missing dependsOn leaves scene untouched"));
+            Assert(!outcome.Applied && w.IsSerialized(), Tag("missing dependsOn leaves scene untouched"));
         }
 
         // 4. Failed mutation restores original state and blocks same-load retry.
@@ -88,10 +88,10 @@ static class FamilyLifecycleContractTests {
             w.InjectRestoredFailure();
             var first = engine.Apply(Doc(w.Mod("m", "[]"))).Outcomes["m"];
             w.Settle?.Invoke();
-            Assert(!first.Applied && first.Failure == w.ExpectedFailure && w.IsAuthored(),
+            Assert(!first.Applied && first.Failure == w.ExpectedFailure && w.IsSerialized(),
                 Tag("failed mutation restores original state (got " + first.Failure + ": " + first.Error + ")"));
             var second = engine.Apply(Doc(w.Mod("m", "[]"))).Outcomes["m"];
-            Assert(!second.Applied && second.Failure == FailureKind.AlreadyFailed && w.IsAuthored(),
+            Assert(!second.Applied && second.Failure == FailureKind.AlreadyFailed && w.IsSerialized(),
                 Tag("same-load retry after failure is blocked"));
         }
 
@@ -128,11 +128,11 @@ static class FamilyLifecycleContractTests {
             var edited = w.Edit(session); w.Settle?.Invoke();
             Assert(edited.Applied && w.IsEdited() && mapEditor.IsDirty, Tag("session edit applies"));
             mapEditor.Undo(); w.Settle?.Invoke();
-            Assert(w.IsAuthored() && !mapEditor.IsDirty, Tag("Undo restores authored state"));
+            Assert(w.IsSerialized() && !mapEditor.IsDirty, Tag("Undo restores serialized state"));
             mapEditor.Redo(); w.Settle?.Invoke();
             Assert(w.IsEdited() && mapEditor.IsDirty, Tag("Redo reapplies edit"));
             var removed = session.Remove(w.Target); w.Settle?.Invoke();
-            Assert(removed.Applied && w.IsAuthored(), Tag("Remove restores authored state"));
+            Assert(removed.Applied && w.IsSerialized(), Tag("Remove restores serialized state"));
             mapEditor.Undo(); w.Settle?.Invoke();
             Assert(w.IsEdited(), Tag("Undo of Remove reapplies edit"));
             Assert(mapEditor.Save() == null && !mapEditor.IsDirty, Tag("Save succeeds"));
@@ -167,7 +167,7 @@ static class FamilyLifecycleContractTests {
             var world = new FakeBoardWorld();
             var board = world.Add(new FakeBoard { Path = path });
             world.BuildTiles();
-            var authored = board.Position.ToArray();
+            var serialized = board.Position.ToArray();
             double[] moved = { 25772.99, 633.4856, 393.795837 }, turned = { 0, 0.258819, 0, 0.965926 };
             var handler = new LocationSigns(world);
             var target = new TargetIdentity(scene, path, LocationSigns.CullerType, LocationSigns.Structure);
@@ -175,12 +175,12 @@ static class FamilyLifecycleContractTests {
                 Handler = handler, Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, LocationSigns.CullerType, LocationSigns.Structure, moved, turned), deps),
                 Edit = s => s.Edit(target, new Placement(moved, turned), null),
-                IsAuthored = () => Near(board.Position, authored) && world.Registrations == 1,
+                IsSerialized = () => Near(board.Position, serialized) && world.Registrations == 1,
                 IsEdited = () => Near(board.Position, moved) && world.Registrations == 1,
                 InjectPreflightRefusal = () => world.Refused = "board unavailable",
                 InjectRestoredFailure = () => world.FailRebuildCount = 1,
                 InjectIncompleteCleanup = () => world.FailRebuild = true,
-                UnblockCleanup = () => { world.FailRebuild = false; world.InvalidateTile(authored); world.InvalidateTile(moved); world.BuildTiles(); handler.Poll(); },
+                UnblockCleanup = () => { world.FailRebuild = false; world.InvalidateTile(serialized); world.InvalidateTile(moved); world.BuildTiles(); handler.Poll(); },
                 Settle = () => { world.BuildTiles(); handler.Poll(); },
                 ExpectedFailure = FailureKind.AwaitingOutput,
             };
@@ -190,13 +190,13 @@ static class FamilyLifecycleContractTests {
             const string path = "World/Large Scenery/Ela/Ela Bridge", scene = "BushnellWhittier-MapManager";
             var world = new FakeBridgeWorld(); var bridge = new FakeBridge();
             world.Add(path, bridge);
-            double[] authored = { 50, 5, 7 }, moved = { 1055, 5, 7 }, turned = { 0, 0.130526, 0, 0.991445 };
+            double[] serialized = { 50, 5, 7 }, moved = { 1055, 5, 7 }, turned = { 0, 0.130526, 0, 0.991445 };
             var target = new TargetIdentity(scene, path, "Helpers.Culling.RendererCuller", BridgeScene.Structure);
             return new ContractWorld {
                 Handler = new BridgeScene(world, Capability.Unchecked), Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, "Helpers.Culling.RendererCuller", BridgeScene.Structure, moved, turned), deps),
                 Edit = s => s.Edit(target, new Placement(moved, turned), null),
-                IsAuthored = () => Near(bridge.Position, authored),
+                IsSerialized = () => Near(bridge.Position, serialized),
                 IsEdited = () => Near(bridge.Position, new[] { 55.0, 5, 7 }),
                 InjectPreflightRefusal = () => world.Refused = "bridge unavailable",
                 InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
@@ -209,13 +209,13 @@ static class FamilyLifecycleContractTests {
             const string path = "World/Large Scenery/Bryson/Bryson House Track", scene = "BushnellWhittier-MapManager";
             var world = new FakeGroupWorld(); var group = new FakeGroup();
             world.Objects[path] = new List<object> { group }; world.SetActive(group, true); world.Mutations = 0;
-            double[] authored = { 100, 10, 20 }, moved = { 1110, 10, 20 };
+            double[] serialized = { 100, 10, 20 }, moved = { 1110, 10, 20 };
             var target = new TargetIdentity(scene, path, SceneObjects.ComponentType, SceneObjects.Structure);
             return new ContractWorld {
                 Handler = new SceneObjects(world), Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, SceneObjects.ComponentType, SceneObjects.Structure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(group.Position, authored) && group.Active,
+                IsSerialized = () => Near(group.Position, serialized) && group.Active,
                 IsEdited = () => Near(group.Position, new[] { 110.0, 10, 20 }) && group.Active,
                 InjectPreflightRefusal = () => world.Refused = "group scene unloaded",
                 InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
@@ -227,13 +227,13 @@ static class FamilyLifecycleContractTests {
         new ContractRow("ChildObjects", () => {
             var f = new ChildObjectTests.Fixture();
             const string path = "World/Large Scenery/Whittier/Whittier Saw Mill/Jetty", scene = "BushnellWhittier-MapManager";
-            double[] authored = { 1100, 10, 14 }, moved = { 1130, 10, 30 };
+            double[] serialized = { 1100, 10, 14 }, moved = { 1130, 10, 30 };
             var target = new TargetIdentity(scene, path, ChildObjects.ComponentType, ChildObjects.Structure);
             return new ContractWorld {
                 Handler = f.Scene, Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, ChildObjects.ComponentType, ChildObjects.Structure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(f.MapOf(f.Jetty).Position, authored),
+                IsSerialized = () => Near(f.MapOf(f.Jetty).Position, serialized),
                 IsEdited = () => Near(f.MapOf(f.Jetty).Position, moved),
                 InjectPreflightRefusal = () => f.World.PartRefused = "part scene unloaded",
                 InjectRestoredFailure = () => f.World.ThrowAfterPartPlacement = true,
@@ -246,31 +246,31 @@ static class FamilyLifecycleContractTests {
             const string path = "World/POIs/Alarka", scene = "level4";
             var world = new FakeSpawnWorld(); var spawn = new FakeSpawn();
             world.Add(path, spawn);
-            double[] authored = { 4194.8, 645.5, -3139.2 }, moved = { 5210, 650, -3100 };
+            double[] serialized = { 4194.8, 645.5, -3139.2 }, moved = { 5210, 650, -3100 };
             var target = new TargetIdentity(scene, path, SpawnPoints.Component, SpawnPoints.Structure);
             return new ContractWorld {
                 Handler = new SpawnPointScene(world, Capability.Unchecked), Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, SpawnPoints.Component, SpawnPoints.Structure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(spawn.Position, authored),
+                IsSerialized = () => Near(spawn.Position, serialized),
                 IsEdited = () => Near(spawn.Position, new[] { 4210.0, 650, -3100 }),
                 InjectPreflightRefusal = () => world.Refused = "spawn scene unloaded",
                 InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
                 InjectIncompleteCleanup = () => { world.DriftOnPlacement = true; world.KeepDrift = true; },
-                UnblockCleanup = () => { world.DriftOnPlacement = false; world.KeepDrift = false; spawn.Position = (double[])authored.Clone(); },
+                UnblockCleanup = () => { world.DriftOnPlacement = false; world.KeepDrift = false; spawn.Position = (double[])serialized.Clone(); },
             };
         }),
 
         new ContractRow("StationMapIconScene", () => {
             var f = new StationMapIconTests.Icons();
             const string path = "World/Map Labels/Station Icons/Bryson", scene = "level4";
-            double[] authored = { 1000, 80, 400 }, moved = { 1250, 80, 460 };
+            double[] serialized = { 1000, 80, 400 }, moved = { 1250, 80, 460 };
             var target = new TargetIdentity(scene, path, StationMapIconRules.Component, StationMapIconRules.Structure);
             return new ContractWorld {
                 Handler = f.Capabilities, Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, StationMapIconRules.Component, StationMapIconRules.Structure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(f.At(f.BrysonIcon), authored) && f.World.Registered.Contains(f.BrysonIcon),
+                IsSerialized = () => Near(f.At(f.BrysonIcon), serialized) && f.World.Registered.Contains(f.BrysonIcon),
                 IsEdited = () => Near(f.At(f.BrysonIcon), moved) && f.World.Registered.Contains(f.BrysonIcon),
                 InjectPreflightRefusal = () => f.World.Refused = "icon scene unloaded",
                 InjectRestoredFailure = () => f.World.ThrowAfterPlacement = true,
@@ -301,7 +301,7 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"Helpers.MilePost\",\"structure\":\"" + MilepostScene.Structure
                     + "\"},\"relationships\":{\"trackMarker\":{\"segment\":\"Stky0cg9c\",\"end\":\"b\",\"distance\":266.9192}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.Bind(target, MarkerBinding.At(movedLoc)),
-                IsAuthored = () => post.Segment == "Stvw" && Math.Abs(post.Distance - 51.20403) < 1e-6 && world.Registrations(post).Count == 1,
+                IsSerialized = () => post.Segment == "Stvw" && Math.Abs(post.Distance - 51.20403) < 1e-6 && world.Registrations(post).Count == 1,
                 IsEdited = () => post.Segment == "Stky0cg9c" && Math.Abs(post.Distance - 266.9192) < 1e-6 && world.Registrations(post).Count == 1,
                 InjectPreflightRefusal = () => post.Pattern = "unsupported milepost",
                 InjectRestoredFailure = () => world.ThrowAfterLocation = true,
@@ -322,7 +322,7 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + TrackMarkerScene.Structure
                     + "\"},\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"b\",\"distance\":12.25}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.Bind(target, MarkerBinding.At(movedLoc)),
-                IsAuthored = () => sign.Segment == "S9sc" && Math.Abs(sign.Distance - 225.6681) < 1e-6 && world.Registrations(sign).Count == 1,
+                IsSerialized = () => sign.Segment == "S9sc" && Math.Abs(sign.Distance - 225.6681) < 1e-6 && world.Registrations(sign).Count == 1,
                 IsEdited = () => sign.Segment == "Nnew" && Math.Abs(sign.Distance - 12.25) < 1e-6 && world.Registrations(sign).Count == 1,
                 InjectPreflightRefusal = () => sign.Pattern = "unsupported marker",
                 InjectRestoredFailure = () => world.SkipRegister = true,
@@ -344,7 +344,7 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + CrossingPadScene.Structure
                     + "\"},\"relationships\":{\"trackMarker\":{\"segment\":\"Sj7c\",\"end\":\"a\",\"distance\":186.9477}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.Bind(target, MarkerBinding.At(movedLoc)),
-                IsAuthored = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 185.9477) < 1e-6 && world.Geometry(pad).Signature.StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
+                IsSerialized = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 185.9477) < 1e-6 && world.Geometry(pad).Signature.StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
                 IsEdited = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 186.9477) < 1e-6 && world.Geometry(pad).Signature.StartsWith("Sj7c|a|186.9477", StringComparison.Ordinal),
                 InjectPreflightRefusal = () => pad.Pattern = "unsupported pad",
                 InjectRestoredFailure = () => world.FailGenerate = true,
@@ -363,7 +363,7 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + sc + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + StarterPlacementScene.Structure
                     + "\"},\"starterPlacement\":{\"setup\":\"ewh-steam\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":80}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.PlaceStarter(target, movedLoc),
-                IsAuthored = () => hopper.Segment == "S2" && Math.Abs(hopper.Distance - 90) < 1e-6 && world.Registrations(hopper).Count == 1,
+                IsSerialized = () => hopper.Segment == "S2" && Math.Abs(hopper.Distance - 90) < 1e-6 && world.Registrations(hopper).Count == 1,
                 IsEdited = () => hopper.Segment == "S1" && Math.Abs(hopper.Distance - 80) < 1e-6 && world.Registrations(hopper).Count == 1,
                 InjectPreflightRefusal = () => world.FailSetups = true,
                 InjectRestoredFailure = () => world.ThrowAfterLocation = true,
@@ -381,7 +381,7 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"" + ConstructionSceneryScene.ComponentType
                     + "\",\"structure\":\"" + ConstructionSceneryScene.Structure + "\"},\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela-b\"]}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.SetConstructionSegments(target, new[] { "S-ela-b" }, null),
-                IsAuthored = () => world.Ids.SequenceEqual(new[] { "S-ela" }),
+                IsSerialized = () => world.Ids.SequenceEqual(new[] { "S-ela" }),
                 IsEdited = () => world.Ids.SequenceEqual(new[] { "S-ela-b" }),
                 InjectPreflightRefusal = () => world.Refused = "controller scene unloaded",
                 InjectRestoredFailure = () => world.FailOnce = true,
@@ -393,13 +393,13 @@ static class FamilyLifecycleContractTests {
         new ContractRow("ExistingEquipmentScene (Mast)", () => {
             var f = new ExistingEquipmentTests.Fixture();
             const string path = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett/Signal 1/Signal 1", scene = "BushnellWhittier-MapManager";
-            double[] authored = { 1094, 10, 24 }, moved = { 1090, 10, 26 };
+            double[] serialized = { 1094, 10, 24 }, moved = { 1090, 10, 26 };
             var target = new TargetIdentity(scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
             return new ContractWorld {
                 Handler = f.Scene, Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(f.MapOf(f.Mast1).Position, authored) && f.Mast1.Active,
+                IsSerialized = () => Near(f.MapOf(f.Mast1).Position, serialized) && f.Mast1.Active,
                 IsEdited = () => Near(f.MapOf(f.Mast1).Position, moved) && f.Mast1.Active,
                 InjectPreflightRefusal = () => f.World.PartRefused = "nonconforming mast",
                 InjectRestoredFailure = () => f.World.ThrowAfterPartPlacement = true,
@@ -411,13 +411,13 @@ static class FamilyLifecycleContractTests {
         new ContractRow("ExistingEquipmentScene (Bell)", () => {
             var f = new ExistingEquipmentTests.Fixture();
             const string path = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett/Crossing Bell", scene = "BushnellWhittier-MapManager";
-            double[] authored = { 1100, 10, 20 }, moved = { 1103, 12, 21 };
+            double[] serialized = { 1100, 10, 20 }, moved = { 1103, 12, 21 };
             var target = new TargetIdentity(scene, path, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure);
             return new ContractWorld {
                 Handler = f.Scene, Target = target,
                 Mod = (id, deps) => WrapDeps(SceneMod(id, scene, path, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure, moved, Upright), deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(f.MapOf(f.Bell).Position, authored) && f.Bell.Active,
+                IsSerialized = () => Near(f.MapOf(f.Bell).Position, serialized) && f.Bell.Active,
                 IsEdited = () => Near(f.MapOf(f.Bell).Position, moved) && f.Bell.Active,
                 InjectPreflightRefusal = () => f.World.PartRefused = "nonconforming bell",
                 InjectRestoredFailure = () => f.World.ThrowAfterPartPlacement = true,
@@ -430,7 +430,7 @@ static class FamilyLifecycleContractTests {
             var f = new CrossingObjectMoveTests.Fixture();
             const string path = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)";
             const string scene = "BushnellWhittier";
-            double[] authored = { 1620, 9, 1211 }, moved = { 1630, 9, 1216 };
+            double[] serialized = { 1620, 9, 1211 }, moved = { 1630, 9, 1216 };
             var target = CrossingObjectScene.Identity(scene, path);
             return new ContractWorld {
                 Handler = f.Crossing,
@@ -439,7 +439,7 @@ static class FamilyLifecycleContractTests {
                     SceneMod(id, scene, path, CrossingObjectScene.ComponentType, CrossingObjectScene.Structure, moved, Upright),
                     deps),
                 Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                IsAuthored = () => Near(CrossingObjectMoveTests.Fixture.Where(f.Alarka), authored),
+                IsSerialized = () => Near(CrossingObjectMoveTests.Fixture.Where(f.Alarka), serialized),
                 IsEdited = () => Near(CrossingObjectMoveTests.Fixture.Where(f.Alarka), moved),
                 InjectPreflightRefusal = () => f.Tree.GroupRefusal = "nonconforming crossing",
                 InjectRestoredFailure = () => f.Tree.ThrowAfterMove = true,
@@ -450,7 +450,7 @@ static class FamilyLifecycleContractTests {
                 UnblockCleanup = () => {
                     f.Tree.KeepRestoreBlocked = false;
                     f.Tree.BlockRestore = false;
-                    CrossingObjectMoveTests.Tree.SetWorld(f.Alarka, new Placement(authored, Upright));
+                    CrossingObjectMoveTests.Tree.SetWorld(f.Alarka, new Placement(serialized, Upright));
                 },
             };
         }),
@@ -475,7 +475,7 @@ static class FamilyLifecycleContractTests {
                     + "\"island\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":308}},"
                     + "\"approachB\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":50}}}}}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.Cover(target, "Pi", selected),
-                IsAuthored = () => crossing.Circuits[0].Spans.SequenceEqual(new[] { a, i, b }),
+                IsSerialized = () => crossing.Circuits[0].Spans.SequenceEqual(new[] { a, i, b }),
                 IsEdited = () => crossing.Circuits[0].Spans.All(s => s.Range.From.Segment == "Snew") && crossing.Circuits[0].Spans.Length == 3,
                 InjectPreflightRefusal = () => crossing.Pattern = "nonconforming crossing",
                 InjectRestoredFailure = () => world.FailSetSpansOnce = true,

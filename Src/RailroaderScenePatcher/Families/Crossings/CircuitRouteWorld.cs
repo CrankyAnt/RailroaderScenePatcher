@@ -32,11 +32,12 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static IReadOnlyList<string> Warnings(CircuitRoute route, IReadOnlyList<SpanRange> ranges, GameObject controller, NativeTrackPoses poses) {
             if (route == null || ranges == null || controller == null) return Array.Empty<string>();
             var lights = controller.GetComponent<GradeCrossingController>()?.lightsEtaThreshold;
-            if (poses == null) return CircuitWarnings.Check(route, ranges, null, null, lights);
+            if (poses == null) return Texts(CircuitWarnings.Check(route, ranges, null, null, lights));
             var crossing = SceneCoordinates.ToMap(controller.transform.position);
-            return CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
-                Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights);
+            return Texts(CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
+                Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights));
         }
+        static IReadOnlyList<string> Texts(IReadOnlyList<CircuitWarning> warnings) => warnings.Select(warning => warning.Text).ToArray();
         static IReadOnlyList<T> Read<T>(string what, Func<IReadOnlyList<T>> read) {
             try { return read(); }
             catch (Exception e) {

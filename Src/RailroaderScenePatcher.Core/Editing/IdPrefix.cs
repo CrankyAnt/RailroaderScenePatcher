@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var at = id?.IndexOf(Separator) ?? -1;
             return at < 0 ? null : id.Substring(0, at);
         }
-        // ASCII letters and digits only, like the base map's own marker IDs.
+        // ASCII letters and digits only, like the base-game map's own marker IDs.
         public static bool IsValid(string prefix) => !String.IsNullOrEmpty(prefix) && prefix.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
         const string Allowed = "only unaccented letters (A-Z and a-z) and digits (0-9)";
         // A generated ID is a valid prefix, the separator and the base-game style code that ReplacementMarkerIds.Generate draws.

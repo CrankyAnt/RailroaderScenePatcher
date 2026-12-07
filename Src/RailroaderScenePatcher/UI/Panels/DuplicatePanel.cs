@@ -282,7 +282,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (entry == null) return;
             host.ClearSnap();
             host.Selected = entry;
-            host.Inspector.ActiveTab = ScenePatcherUi.ObjectTab;
+            // The Placement tab, not the Object tab: the Object tab's first action, Disable, would sit where Release just was,
+            // so a click meant for Release would disable the new object. No Placement action changes anything on its first click.
+            host.Inspector.ActiveTab = ScenePatcherUi.PlacementTab;
         }
 
         static float UiScale() { try { return Game.Settings.CanvasSettingsApplicator.EffectiveCanvasScale; } catch (Exception) { return 1f; } }

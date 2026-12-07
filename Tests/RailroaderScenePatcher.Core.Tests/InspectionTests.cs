@@ -92,7 +92,7 @@ static class InspectionTests {
         SteppedFreshness(); FreshnessConfirmsAChangedPadBinding(); PadFreshnessChecksTheOtherEntriesOnRetry(); SteppedPadFreshnessRetryUsesTheFrameBudget();
         ComponentsLeavingDuringAPass(); EditFeedbackNamesEveryRefusal(); StaleNoticePromisesOnlyWhatPinRefuses(); ProblemsFilterLimitsTheOutliner();
         BindingProblemsFollowTheGame(); InspectionOnlyObjectsAreNotProblems(); ChangesReadOneLinePerSetting(); RuntimeStateDoesNotMarkStale();
-        RuntimeReferencesAreNotAuthoredSceneState(); AnEditScansTheSceneTwice(); AnEditAfterASteppedPassBlocksForOneScan(); OriginRoundingDoesNotMarkStale();
+        RuntimeReferencesAreNotSerializedSceneState(); AnEditScansTheSceneTwice(); AnEditAfterASteppedPassBlocksForOneScan(); OriginRoundingDoesNotMarkStale();
         TheGuardObservesOnlyTheTarget(); AnObjectOutsideTheMovingOriginDoesNotMarkStale(); APlacementOutsideTheMovingOriginKeepsItsMapPosition();
         RecordedPositionsKeepTheirCoordinates(); FocusLandsOnTheObject(); CullerDrivenActivityDoesNotMarkStale(); AnOwnEditTakesItsRelatedObservations();
         AComparedSnapshotPinsWithoutAScan(); AutoFitSizesTheOutlinerToMostNames(); FeedbackLifecycleAndScope();
@@ -383,8 +383,8 @@ static class InspectionTests {
         Check(BindingRules.Problems(true, every, Array.Empty<string>()).SequenceEqual(every) && BindingRules.Problems(false, every, Array.Empty<string>()).Count == 0
             && BindingRules.Problems(false, every, null).Count == 0 && BindingRules.Problems(false, every, new[] { every[0] }).SequenceEqual(new[] { every[0] })
             && BindingRules.Problems(true, null, null).Count == 0, "BindingRules.Problems");
-        Check(AuthoredActivity.Enabled(true, false, false) && !AuthoredActivity.Enabled(false, false, false) && AuthoredActivity.Enabled(true, true, true)
-            && AuthoredActivity.Enabled(true, true, false) && AuthoredActivity.Enabled(false, true, false) && !AuthoredActivity.Enabled(false, true, true), "AuthoredActivity.Enabled");
+        Check(SerializedActivity.Enabled(true, false, false) && !SerializedActivity.Enabled(false, false, false) && SerializedActivity.Enabled(true, true, true)
+            && SerializedActivity.Enabled(true, true, false) && SerializedActivity.Enabled(false, true, false) && !SerializedActivity.Enabled(false, true, true), "SerializedActivity.Enabled");
 
         var p = new InventoryPresentationState();
         Check(p.Observe(inv, null, "", OutlinerFilter.All, "1") && !p.Observe(inv, null, "", OutlinerFilter.All, "1")
@@ -404,7 +404,7 @@ static class InspectionTests {
         inv.Refresh(); fixture.Objects[0] = Bell(false, "Component Crossing Bell [Audio.OtherPlayer]", active: false); inv.CheckFreshness(); Check(inv.IsStale, "Activity change stale");
     }
 
-    static void RuntimeReferencesAreNotAuthoredSceneState() {
+    static void RuntimeReferencesAreNotSerializedSceneState() {
         foreach (var (field, writableInstance, notSerialized, isPublic, serializeField, serialized) in new[] {
             ("public", true, false, true, false, true),
             ("private with SerializeField", true, false, false, true, true),
@@ -413,14 +413,14 @@ static class InspectionTests {
             ("public readonly, const or static", false, false, true, false, false),
             ("static with SerializeField", false, false, false, true, false)
         }) Check(ReferenceScan.IsSerialized(writableInstance, notSerialized, isPublic, serializeField) == serialized, "Serialized field: " + field);
-        Check(new ReferenceField("f", true, () => null).Authored && !new ReferenceField("f", true, () => null, false).Authored
-            && ReferenceField.ForOwner("f", true, o => null).Authored && !ReferenceField.ForOwner("f", true, o => null, false).Authored, "Authored flag");
+        Check(new ReferenceField("f", true, () => null).Serialized && !new ReferenceField("f", true, () => null, false).Serialized
+            && ReferenceField.ForOwner("f", true, o => null).Serialized && !ReferenceField.ForOwner("f", true, o => null, false).Serialized, "Serialized flag");
         var bell = new object();
         SceneObservation Bell(params string[] runtime) => Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null, deps: new[] { "Referenced by Crossing [Controller].bell" }, runtime: runtime);
         var fixture = Fixture(); fixture.Objects.Add(Bell()); var inv = new SceneInventory(fixture); inv.Refresh();
         fixture.Objects[0] = Bell("Referenced at runtime by Audio Manager [Audio.Culler].active"); inv.CheckFreshness(); Check(!inv.IsStale, "Runtime ref fresh");
         fixture.Objects[0] = Bell("Runtime object World/Bell/AS07 [UnityEngine.AudioSource]", "Runtime object World/Bell/AS07 [UnityEngine.AudioLowPassFilter]"); inv.CheckFreshness(); Check(!inv.IsStale, "Pooled child fresh");
-        fixture.Objects[0] = Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null); inv.CheckFreshness(); Check(inv.IsStale, "Removed authored ref stale");
+        fixture.Objects[0] = Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null); inv.CheckFreshness(); Check(inv.IsStale, "Removed serialized ref stale");
     }
 
     static void AnEditScansTheSceneTwice() {
@@ -541,14 +541,14 @@ static class InspectionTests {
 
     static void CullerDrivenActivityDoesNotMarkStale() {
         var on = new[] { true, true, true }; var culled = new[] { false, true, false }; var signal = new object(); var scene = new Scene();
-        scene.Observations = () => new[] { Obs(signal, "Crossing/Signal 1/Signal 1", "Lamp", "Crossing light", AuthoredActivity.Of(on.Select((a, i) => new KeyValuePair<bool, bool>(a, culled[i]))), null, runtime: new[] { "Culled object active=" + on[1] }) };
+        scene.Observations = () => new[] { Obs(signal, "Crossing/Signal 1/Signal 1", "Lamp", "Crossing light", SerializedActivity.Of(on.Select((a, i) => new KeyValuePair<bool, bool>(a, culled[i]))), null, runtime: new[] { "Culled object active=" + on[1] }) };
         var inv = new SceneInventory(scene); inv.Refresh(); Check(inv.Entries[0].Active, "Culled active");
         on[1] = false; inv.CheckFreshness(); Check(!inv.IsStale, "Culler toggle fresh");
         CompletePass(inv); Check(!inv.IsStale && inv.CompletedPasses == 1, "Stepped culler fresh");
-        inv.Refresh(); Check(inv.Entries[0].Active && inv.Entries[0].RuntimeState.Single() == "Culled object active=False", "Refresh keeps authored active");
+        inv.Refresh(); Check(inv.Entries[0].Active && inv.Entries[0].RuntimeState.Single() == "Culled object active=False", "Refresh keeps serialized active");
         on[1] = true; on[0] = false; inv.CheckFreshness(); Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Signal off stale");
         on[0] = true; inv.Refresh(); on[2] = false; inv.CheckFreshness(); Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Ancestor off stale");
-        Check(AuthoredActivity.Of(Array.Empty<KeyValuePair<bool, bool>>()), "Empty chain active");
+        Check(SerializedActivity.Of(Array.Empty<KeyValuePair<bool, bool>>()), "Empty chain active");
     }
 
     sealed class RelatedScene : FakeInspectionScene {

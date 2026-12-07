@@ -192,12 +192,12 @@ static class CrossingObjectMoveTests {
         public static double[] Facing(Node n) => Tree.World(n).Rotation;
         public string Layout() => String.Join("; ", new[] { Alarka, NwSign, NwPost, SeSign, Pad }.Select(n => n.Name + "=" + N(Where(n))));
         public bool Together(Node crossing, double[] position, double[] turn) =>
-            crossing.Below().Where(n => !n.Pad).All(n => Near(Where(n), At(position, turn, Authored[n].Item1)) && SameTurn(Facing(n), Turn.Multiply(turn, Authored[n].Item2)));
-        public readonly Dictionary<Node, Tuple<double[], double[]>> Authored = new Dictionary<Node, Tuple<double[], double[]>>();
+            crossing.Below().Where(n => !n.Pad).All(n => Near(Where(n), At(position, turn, Serialized[n].Item1)) && SameTurn(Facing(n), Turn.Multiply(turn, Serialized[n].Item2)));
+        public readonly Dictionary<Node, Tuple<double[], double[]>> Serialized = new Dictionary<Node, Tuple<double[], double[]>>();
         public void Remember() {
             foreach (var crossing in Tree.Roots) {
                 var at = Tree.World(crossing); var inverse = Turn.Inverse(at.Rotation);
-                foreach (var n in crossing.Below()) { var w = Tree.World(n); Authored[n] = Tuple.Create(Turn.Rotate(inverse, Minus(w.Position, at.Position)), Turn.Multiply(inverse, w.Rotation)); }
+                foreach (var n in crossing.Below()) { var w = Tree.World(n); Serialized[n] = Tuple.Create(Turn.Rotate(inverse, Minus(w.Position, at.Position)), Turn.Multiply(inverse, w.Rotation)); }
             }
         }
     }
@@ -351,7 +351,7 @@ static class CrossingObjectMoveTests {
         }
         Assert(!tree.GroupNodes.Values.Any(n => n.Identity != null) && crossings.Count(c => c.Identity.Path == OldRiverPath) == 3
             && crossings.Where(c => c.Identity.Path == OldRiverPath).Select(c => c.Identity.PadMarkerId).OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(new[] { "Mold1", "Mold2", "Mold3" })
-            && nodes.Single(n => ReferenceEquals(n.Row?.Handle, f.Alarka)).Label == "Crossing Unprotected (1)", "Outliner groups crossings with shared padMarkerIds and native label");
+            && nodes.Single(n => ReferenceEquals(n.Row?.Handle, f.Alarka)).Label == AlarkaPath.Substring(AlarkaPath.LastIndexOf('/') + 1), "Outliner groups crossings with shared padMarkerIds and native label");
     }
 
     static void TheNodeEditIsPinnedToTheInventory() {

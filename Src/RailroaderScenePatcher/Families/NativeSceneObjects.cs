@@ -313,7 +313,7 @@ namespace RailroaderScenePatcher.Families {
         static Dictionary<GameObject, bool> crossingMembership = new Dictionary<GameObject, bool>();
         static Dictionary<GameObject, GameObject> membershipRoots = new Dictionary<GameObject, GameObject>();
         static ILookup<GameObject, GameObject> rangeParts = Enumerable.Empty<GameObject>().ToLookup(part => part);
-        // Record authored map membership separately from patch overrides so removing a patch restores it.
+        // Record the map membership of the unpatched state separately from patch overrides so removing a patch restores it.
         sealed class Membership {
             internal Membership(bool separate) { Separate = separate; }
             internal readonly bool Separate;
@@ -509,7 +509,7 @@ namespace RailroaderScenePatcher.Families {
             return Verdicts().Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
                 (p.Value.Disposition == GroupDisposition.Group && dissolved(p.Key.scene.name, p.Value.Path) ? DissolvedGroupReport
                 : p.Value.Disposition == GroupDisposition.Group ? "Listed as a group" : p.Value.Disposition == GroupDisposition.InspectionOnly ? "Listed for inspection only" : p.Value.Disposition == GroupDisposition.ExistingFamily ? ExistingFamilyReport(p.Key) : "No group row in the outliner. The patcher offers no group edits for this object") +
-                Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Subcategory == null ? "" : " / " + p.Value.Subcategory))))
+                Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Kind == null ? "" : " / " + p.Value.Kind))))
                 .Concat(partVerdicts.Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
                     (p.Value.Disposition == PartDisposition.NotListed ? "Not listed as a part"
                     : DissolvedRoot(p.Key) ? (p.Value.Disposition == PartDisposition.ExistingFamily ? ExistingFamilyReport(p.Key, false, true) : DissolvedPartReport)

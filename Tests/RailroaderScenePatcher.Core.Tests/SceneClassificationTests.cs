@@ -83,7 +83,7 @@ static class SceneClassificationTests {
     }
 
     // The seven base-map groups whose deciding rule rests on few examples (round 8 held-out check), each with the footprint, height,
-    // rail distance and span distances measured on the base map. A neutral name keeps the category; it only drops the kind the
+    // rail distance and span distances measured on the base-game map. A neutral name keeps the category; it only drops the kind the
     // station board has from its name, because that board shows no text.
     static void GroupsWhoseRulesRestOnFewExamplesKeepTheirClass() {
         Node Model() => new Node("Model").With(Mesh).Solid();
@@ -111,7 +111,7 @@ static class SceneClassificationTests {
             var holder = names.Length == 3 ? new Node(names[1], node) : Node.Scenery(new Node(names[2], node));
             var world = new Node("World", holder).With(SceneObjectRules.WorldTransformer);
             string Found() => SceneObjectRules.Classify(world, evidence).Where(v => ReferenceEquals(v.Node, node) && v.Disposition == GroupDisposition.Group)
-                .Select(v => v.Subcategory == null ? v.Category : v.Category + " / " + v.Subcategory).SingleOrDefault();
+                .Select(v => v.Kind == null ? v.Category : v.Category + " / " + v.Kind).SingleOrDefault();
             Check(Found() == expected, path + ": expected " + expected + ", got " + Found());
             node.Name = "Renamed object";
             Check(Found() == renamed, path + " with a neutral name: expected " + renamed + ", got " + Found());
@@ -181,8 +181,8 @@ static class SceneClassificationTests {
             var found = SceneObjectRules.ClassOf(node, path);
             Check(found.Category == category && found.Kind == kind, edit + ": expected " + category + " / " + kind + ", got " + found);
             var verdict = SceneObjectRules.Classify(world.With(SceneObjectRules.WorldTransformer)).LastOrDefault(v => ReferenceEquals(v.Node, node));
-            Check(verdict?.Category == category && verdict.Subcategory == kind,
-                edit + ": expected the verdict " + category + " / " + kind + ", got " + verdict?.Category + " / " + verdict?.Subcategory);
+            Check(verdict?.Category == category && verdict.Kind == kind,
+                edit + ": expected the verdict " + category + " / " + kind + ", got " + verdict?.Category + " / " + verdict?.Kind);
         }
     }
 

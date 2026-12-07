@@ -49,7 +49,7 @@ static class ExistingEquipmentTests {
             Outer2 = Controller.Add(new FakePart { Id = "Signal 2#4", Offset = new[] { 6.0, 0, -4 }, Empty = true });
             Mast2 = Controller.Add(new FakePart { Id = "Signal 2/Signal 2#5", Offset = new[] { 6.0, 0, -4 }, Parent = Outer2 });
             Bell = Controller.Add(new FakePart { Id = "Crossing Bell#6", Offset = new[] { 0.0, 0, 0 } });
-            Culler = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Radius = 30, Authored = 30, Lists = { Outer1, Outer2 } };
+            Culler = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Radius = 30, Serialized = 30, Lists = { Outer1, Outer2 } };
             Controller.Cullers.Add(Culler);
             World.Objects[Crossing] = new List<object> { Controller };
             foreach (var (path, part) in new[] { (Mast1Path, Mast1), (Mast2Path, Mast2), (BellPath, Bell) }) World.PartsAt[path] = new List<object> { part };
@@ -202,7 +202,7 @@ static class ExistingEquipmentTests {
 
     static void MovedMastKeepsItsOwnCulling() {
         var f = new Fixture();
-        Assert(Apply(f, Mast("far-mast", position: Far)).Applied && f.Culler.Radius == 30 && f.Culler.Authored == 30, "Far mast move applies without resizing crossing culler");
+        Assert(Apply(f, Mast("far-mast", position: Far)).Applied && f.Culler.Radius == 30 && f.Culler.Serialized == 30, "Far mast move applies without resizing crossing culler");
         var own = f.World.Native.Registered.SingleOrDefault(r => r.Owner == f.Mast1);
         Assert(own != null && Near(own.Centre, new[] { 400.0, 11.5, 20 }) && own.Radius < 5, "Moved mast gets own sphere");
         Assert(!f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Contains(f.Outer2) && f.World.Culling.HandedOver(f.Culler).Contains(f.Outer1)
@@ -419,7 +419,7 @@ static class ExistingEquipmentTests {
         foreach (var (row, expectedCode) in new[] { (mast, RefusalCode.Structure), (bell, RefusalCode.ControllerDisabled) }) {
             Assert(!CommandBand.EditableStructure(row.Identity.Structure) && CommandBand.RefusedEquipment(row.Family, row.Operations), "Entry is refused equipment");
             var edits = SupportedEdits.Of(row);
-            Assert(edits.All(e => e.Code == expectedCode), "Expected refusal code " + expectedCode);
+            Assert(edits.All(e => e.Key == DuplicateState.Label ? e.Code != RefusalCode.None : e.Code == expectedCode), "Expected refusal code " + expectedCode);
             var shown = CommandBand.EditReason(row);
             foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
                 Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Mode " + mode + " disabled");

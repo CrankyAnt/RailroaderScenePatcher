@@ -19,9 +19,9 @@ namespace RailroaderScenePatcher.Core.Scene {
         IHierarchyNode Facts(SceneObservation entry);
         // Map x/z bounds center from world geometry, or null if unavailable.
         double[] Bounds(SceneObservation entry);
-        // Non-inventory place sources (map data, map labels, unlisted Loc: boards) at authored map positions.
+        // Non-inventory place sources (map data, map labels, unlisted Loc: boards) at their map positions in the unpatched state.
         IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes);
-        // Map x/z offset from authored placement (now minus then), or null if unmoved/unknown.
+        // Map x/z offset from the placement in the unpatched state (now minus then), or null if unmoved/unknown.
         double[] Displacement(SceneObservation entry);
         // The evidence the classification read before patches, or null.
         ISceneEvidence Evidence { get; }
@@ -155,7 +155,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             modObjectNames = names;
         }
-        // Assign west-to-east sequence numbers (SharedPathSequence) using authored map positions.
+        // Assign west-to-east sequence numbers (SharedPathSequence) using map positions in the unpatched state.
         static void NumberSharedPaths(IReadOnlyList<SceneObservation> entries) {
             var names = new Dictionary<SceneObservation, string>();
             foreach (var group in entries.Where(e => e.GroupPath == null).GroupBy(e => e.Identity.Scene + "|" + e.Identity.Path + "|" + e.Identity.Component).Where(g => g.Count() > 1)) {
@@ -359,7 +359,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (result == null && HasPosition(e) && Finite(e.Position[0], e.Position[2])) result = new[] { e.Position[0], e.Position[2] };
             return measured[e] = result;
         }
-        // Authored map position so moving an object does not reassign its original place source.
+        // The map position in the unpatched state, so moving an object does not reassign its original place source.
         static double[] Placed(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
             if (placed.TryGetValue(e, out var known)) return known;
@@ -384,8 +384,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         // The class a row is listed under. A separate part, split off by the group range or dragged out, and the one part
         // left in a dissolved group are objects of their own that keep their game group's category (SeparatePartClass).
+        // It needs no place names, so it leaves the outliner's prepared names alone.
         internal static SceneClass ListedClass(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
-            Prepare(entries, null);
             return ClassOf(SignGroupsFor(entries ?? Array.Empty<SceneObservation>()), row);
         }
         static SceneClass ClassOf(SignGroups groups, SceneObservation e) {
@@ -399,9 +399,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             } else {
                 var path = GroupPathOf(groups, e);
                 if (path == null) {
-                    // A Duplicate copy of a part keeps its source's category and kind, also where the source keeps its group's.
+                    // A Duplicate copy of a part keeps its source's category and kind, also where the source keeps its group's. A source
+                    // within its standing group has the group's category, and its own kind only where its own category is the same.
                     var source = SourcePart(groups, e);
-                    return source == null ? own : ClassOf(groups, source);
+                    if (source == null) return own;
+                    var sourceGroup = GroupPathOf(groups, source);
+                    if (sourceGroup != null && !groups.DissolvedAt.ContainsKey(new ScenePath(source.Identity.Scene, sourceGroup))
+                        && groups.Tops.TryGetValue(new ScenePath(source.Identity.Scene, sourceGroup), out var standing) && standing != null)
+                        return SceneObjectRules.SeparatePartClass(ClassOf(standing), own);
+                    return ClassOf(groups, source);
                 }
                 if (!groups.DissolvedAt.TryGetValue(new ScenePath(e.Identity.Scene, path), out complex)) return own;
             }
@@ -448,7 +454,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 try { sources.AddRange(Scene.PlaceSources(entries, notes)); }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("The patcher couldn't read the world's places: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
-            // Use authored map positions so scene edits never shift place origins.
+            // Use map positions in the unpatched state so scene edits never shift place origins.
             var tops = entries.Where(e => e.GroupPath == null && e.HolderPath == null && !SceneObjectRules.SpanWithoutRow(e)).ToArray();
             var topPaths = new HashSet<string>(tops.Select(e => e.Identity.Path), StringComparer.Ordinal);
             foreach (var e in tops) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint), topPaths));
@@ -666,7 +672,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
             else if (item.FamilyId == FamilyId.SceneObject) {
                 // Groups under Rail bridges follow rail bridge edit rules.
-                var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Subcategory) == SceneObjectCategories.RailBridges;
+                var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Kind) == SceneObjectCategories.RailBridges;
                 lines.Add(CommandBand.GroupLine(CommandBand.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));
             }
             // A crossbuck is a group of its own and a part of its crossing, so it gets both lines.

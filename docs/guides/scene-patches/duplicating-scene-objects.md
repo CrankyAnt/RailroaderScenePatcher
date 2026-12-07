@@ -11,15 +11,16 @@ Use **Duplicate** to make a mod object from a supported scene object. Click the 
 
 A crossing without signals has no controller. Select the crossing's row in the outliner: this inspects its crossing object, and **Duplicate** is on its **Object** tab.
 
-You can duplicate an entire group, such as a station building with its parts, or just one part. Other supported objects include station map icons, location signs, road and rail bridges, Generic track markers, mileposts, crossing masts, crossing pads, and spawn points. If you can't duplicate an object, hover over **Duplicate** to see why.
+You can duplicate an entire group, such as a station building with its parts, or just one part. Other supported objects include station map icons, location signs, road and rail bridges, Generic track markers, mileposts, crossing masts, crossing pads, and spawn points. If you can't duplicate an object, **Supported edits** on the **Object** tab lists **Duplicate** as unavailable with the reason, and so does the tooltip of **Duplicate**.
 
-| Object | Tooltip reason |
+| Object | Reason |
 | --- | --- |
 | Starter placement marker | A copy would be a starter placement marker that no new-game setup reads. The patcher can't find such a marker again, so it couldn't save or edit the copy. |
-| Inspection-only object | You can only inspect this object. |
-| Generic track marker, milepost, crossing controller, crossing mast, or crossing pad that Scene Patcher can't edit | The reason shown in **Supported edits**. |
-| Any other family | This family can't be duplicated. |
-| Group or crossing that contains an object of an unsupported family | It contains objects that can't be duplicated. |
+| Bridge construction scenery | A copy would be a second construction controller for the same objects. Both would show and hide them, so they could stop following the construction state of their construction segments. |
+| Crossing bell | Scene Patcher has no saved form for a copy of a crossing bell, so it couldn't save or apply the copy. |
+| Inspection-only object, or an object that Scene Patcher can't edit | The reason the object can't be edited. |
+| Group that contains Generic track markers, mileposts, or crossing pad markers | A copy would repeat the marker IDs of the track markers it contains. The game registers a marker ID only once, so the copies would take the original markers' place on the track. |
+| Group or crossing that contains another object Scene Patcher can't copy | The risk for that object, such as the starter placement marker reason above. |
 
 ## Duplicate and place the object
 
@@ -41,7 +42,7 @@ You can duplicate an entire group, such as a station building with its parts, or
 
    To stop placing without adding the object, click **Release** or press <kbd>Esc</kbd>. The ghost disappears and the blank object window shows **Place** and **Cancel** again.
 
-After placement, the window shows all four tabs for the mod object. The outliner lists it under its new location, with the category and kind of its source object. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
+After placement, the window shows all four tabs for the mod object and opens its **Placement** tab, so you can adjust where it stands. The outliner lists it under its new location, with the category and kind of its source object. Scene Patcher uses the source object's name with the new place name and adds a number. It counts the map's own objects of the same kind at that location first. For example, Nantahala already has one station building. If you duplicate Alarka Jct Station there, it appears as `Nantahala Station (2)`. A duplicated spawn point with a teleport name shows that name. The mod object's **Origin** is **Mod**. The source scene object's **Origin** is **Map**.
 
 To stop duplicating without adding an object, click **Cancel**. The window returns to the source object. Closing the Scene Patcher window or reloading the map also stops the operation.
 

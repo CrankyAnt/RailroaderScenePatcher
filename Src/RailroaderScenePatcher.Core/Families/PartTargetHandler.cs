@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Core.Families {
         protected abstract string GroupNoun { get; }
         protected virtual bool VerifyColliders => false;
         protected virtual bool CanRefreshOnRelease(object group) => true;
-        protected virtual bool HasAuthoredLocation(object target) => true;
+        protected virtual bool HasSerializedLocation(object target) => true;
 
         public override bool SupportsSeparatePart => true;
         public override DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public override object Capture(object target) => new Snapshot {
             Observed = World.ObservePart(target),
             Held = Holds.Of(target),
-            Scene = Holds.AuthoredOf(target),
+            Scene = Holds.SerializedOf(target),
             Membership = World.PartMembership(target)
         };
 
@@ -85,10 +85,10 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!switched && active && before.Part.Active != true) World.SetPartActive(target, true);
             var inMap = OwnPlacement.InGroup(World, Holds, before, desired);
             if (desired != null) {
-                var authored = !HasAuthoredLocation(target) ? null
-                    : Holds.Contains(target) ? Holds.AuthoredOf(target)
+                var serialized = !HasSerializedLocation(target) ? null
+                    : Holds.Contains(target) ? Holds.SerializedOf(target)
                     : GroupChecks.InParent(before.GroupState, target);
-                Place(target, before, inMap, desired.Frame == null && !desired.AuthoredPart ? desired : null, authored);
+                Place(target, before, inMap, desired.Frame == null && !desired.SerializedPart ? desired : null, serialized);
             }
             if (!switched && !active && before.Part.Active != false) World.SetPartActive(target, false);
             Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));

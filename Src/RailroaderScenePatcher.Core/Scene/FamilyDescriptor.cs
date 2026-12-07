@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             string minimumVersion = null,
             bool matchesComponentWithoutStructure = false,
             string sceneCategory = null,
-            string sceneSubcategory = null,
+            string sceneKind = null,
             bool framesWhole = false,
             bool holdsBinding = false,
             bool usesTrackPoint = false,
@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             MinimumVersion = minimumVersion;
             MatchesComponentWithoutStructure = matchesComponentWithoutStructure;
             SceneCategory = sceneCategory;
-            SceneSubcategory = sceneSubcategory;
+            SceneKind = sceneKind;
             FramesWhole = framesWhole;
             HoldsBinding = holdsBinding;
             UsesTrackPoint = usesTrackPoint;
@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public string MinimumVersion { get; }
         public bool MatchesComponentWithoutStructure { get; }
         public string SceneCategory { get; }
-        public string SceneSubcategory { get; }
+        public string SceneKind { get; }
         public bool FramesWhole { get; }
         public bool HoldsBinding { get; }
         public bool UsesTrackPoint { get; }
@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 MilepostScene.RequiredVersion,
                 matchesComponentWithoutStructure: true,
                 sceneCategory: SceneObjectCategories.Signs,
-                sceneSubcategory: SceneClassification.Mileposts,
+                sceneKind: SceneClassification.Mileposts,
                 holdsBinding: true),
             new FamilyDescriptor(
                 FamilyId.LocationSign,
@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 LocationSigns.CullerType,
                 LocationSigns.Structure,
                 sceneCategory: SceneObjectCategories.Signs,
-                sceneSubcategory: SceneClassification.LocationSigns),
+                sceneKind: SceneClassification.LocationSigns),
             new FamilyDescriptor(
                 FamilyId.CrossingController,
                 SceneFamilies.CrossingController,
@@ -152,7 +152,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 BridgeScene.Structure,
                 VersionRequirement.Delivery,
                 sceneCategory: SceneObjectCategories.Bridge,
-                sceneSubcategory: SceneObjectCategories.RailBridges),
+                sceneKind: SceneObjectCategories.RailBridges),
             new FamilyDescriptor(
                 FamilyId.BridgeConstruction,
                 SceneFamilies.BridgeConstruction,
@@ -161,7 +161,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 ConstructionSegmentRule.RequiredVersion,
                 matchesComponentWithoutStructure: true,
                 sceneCategory: SceneObjectCategories.Bridge,
-                sceneSubcategory: SceneObjectCategories.RailBridges),
+                sceneKind: SceneObjectCategories.RailBridges),
             new FamilyDescriptor(
                 FamilyId.SpawnPoint,
                 SceneFamilies.SpawnPoint,

@@ -11,7 +11,8 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {
-    public enum ReferenceStatus { Unverified, Observed, Missing, Ambiguous }
+    // Stored: a value the scene patch file holds, named as it is without a check; the tab that edits it shows the check.
+    public enum ReferenceStatus { Unverified, Observed, Missing, Ambiguous, Stored }
     public enum ReferenceKind { Node, Segment, Span, Marker }
 
     public static class ReferenceReadout {

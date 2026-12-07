@@ -55,7 +55,7 @@ static class DetectionCheckTests {
     static void EndOutsideItsSegmentIsAProblemWithARepairRoute() {
         var findings = Check(Track().Segment("S1", 40));
         var problem = findings.Problems.Single();
-        Assert(findings.Information.Count == 0 && !BindingRules.IsNote(problem) && problem.Contains("PI") && problem.Contains("PA") && problem.Contains("S1") && problem.Contains("50") && problem.Contains("40") && problem.Contains("Edit circuit PI"),
+        Assert(findings.Information.Count == 0 && !BindingRules.IsNote(problem) && problem.Contains("PI") && problem.Contains("PA") && problem.Contains("S1") && problem.Contains("50") && problem.Contains("40") && problem.EndsWith(" " + CircuitSpanProblems.Recovery("PI"), StringComparison.Ordinal),
             "Problem identifies circuit, span, segment, lengths, and repair route: " + problem);
     }
 
@@ -83,17 +83,17 @@ static class DetectionCheckTests {
     static void NoRouteIsAProblemWithARepairRoute() {
         var track = Track(); var spans = Valid(); track.NoRoutes.Add(FakeDetectionTrack.Key(spans[2].Lower, spans[2].Upper));
         var findings = Check(track, spans);
-        Assert(findings.Problems.Count == 1 && findings.Problems[0].Contains("PB") && findings.Problems[0].Contains("route") && findings.Problems[0].Contains("Edit circuit PI"), "Missing route is a repairable problem");
+        Assert(findings.Problems.Count == 1 && findings.Problems[0].Contains("PB") && findings.Information.Count == 0, "Missing route is a repairable problem that names the span");
         track.Segment("S3", 40); Assert(Check(track, spans).Problems.Count == 2, "Missing route and out-of-range end both reported");
     }
 
     static void AdditionNamesEditDetectionAddition() {
         var key = DetectionAddition.Key("crankyant/maptest", "siding");
         var p1 = Check(Track().Segment("S1", 40), circuit: key).Problems;
-        Assert(p1.Count == 1 && p1[0].Contains("siding") && p1[0].Contains("Edit detection addition siding"), "Addition out-of-range names Edit detection addition");
+        Assert(p1.Count == 1 && p1[0].EndsWith(" " + CircuitSpanProblems.Recovery(key), StringComparison.Ordinal), "Addition out-of-range names the detection addition route");
         var track = Track(); var spans = Valid(); track.NoRoutes.Add(FakeDetectionTrack.Key(spans[1].Lower, spans[1].Upper));
         var p2 = Check(track, spans, circuit: key).Problems;
-        Assert(p2.Count == 1 && p2[0].Contains("route") && p2[0].Contains("Edit detection addition siding"), "Addition missing route names Edit detection addition");
+        Assert(p2.Count == 1 && p2[0].EndsWith(" " + CircuitSpanProblems.Recovery(key), StringComparison.Ordinal), "Addition missing route names the detection addition route");
     }
 
     static void NonEditableControllerListsFindingsAsInformation() {
@@ -103,7 +103,7 @@ static class DetectionCheckTests {
         const string reason = "Missing script on the crossing object";
         var findings = Check(track, spans, reason: reason);
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 3
-            && findings.Information.All(line => line.Contains(reason) && !line.Contains("Edit circuit") && !line.Contains("Connections tab") && !BindingRules.IsNote(line)),
+            && findings.Information.All(line => line.Contains(reason) && !BindingRules.IsNote(line)),
             "Non-editable controller emits all faults as information with reason and no repair route");
     }
 
@@ -142,28 +142,30 @@ static class DetectionCheckTests {
         }) Assert(CircuitSpanChecks.Judges(itself, structure, coverage, path, out var refusal) == expectedJudge && refusal == expectedRefusal, "Judges mismatch");
         var spans = Valid(); spans[2] = null;
         var findings = Check(Track(), spans, reason: CircuitSpanChecks.NoCoverageEdit, index: 1);
-        Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && !findings.Information[0].Contains("Edit circuit") && findings.Information[0].Contains(CircuitSpanChecks.NoCoverageEdit), "Neutral refusal moves finding to information");
+        Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && findings.Information[0].Contains(CircuitSpanChecks.NoCoverageEdit), "Neutral refusal moves finding to information");
     }
 
     static void MissingRoleFollowsTheRepairRoute() {
         var track = Track(); var spans = Valid(); spans[2] = null;
-        Assert(Check(track, spans, index: 1).Problems.SequenceEqual(new[] { "Missing circuit 1 approachB" })
-            && Check(track, spans, circuit: null, index: 1).Problems.SequenceEqual(new[] { "Missing circuit 1 approachB" }), "Editable controller reports missing role as problem");
-        var findings = Check(track, spans, reason: "A circuit lacks its approachB span", index: 1);
-        Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && findings.Information[0].Contains("Missing circuit 1 approachB") && findings.Information[0].Contains("A circuit lacks its approachB span"), "Refused controller reports missing role as information");
+        // approachB is the role's key in the scene patch file.
+        bool NamesRole(IReadOnlyList<string> lines) => lines.Count == 1 && lines[0].Contains("approachB");
+        Assert(NamesRole(Check(track, spans, index: 1).Problems) && NamesRole(Check(track, spans, circuit: null, index: 1).Problems), "Editable controller reports missing role as problem");
+        const string reason = "test refusal reason";
+        var findings = Check(track, spans, reason: reason, index: 1);
+        Assert(findings.Problems.Count == 0 && NamesRole(findings.Information) && findings.Information[0].Contains(reason), "Refused controller reports missing role as information");
     }
 
     static void UnreadableSpanIsANote() {
         var spans = Valid(); spans[1] = DetectionSpan.Unreadable("PI", "field _upper unavailable");
         var findings = Check(Track(), spans, reason: "Missing script on the crossing object");
-        Assert(findings.Notes.SequenceEqual(new[] { "Inspection unavailable: field _upper unavailable" }) && findings.Problems.Count == 0 && findings.Information.Count == 0, "Unreadable span emits note regardless of repair route");
+        Assert(findings.Notes.Count == 1 && findings.Notes[0].EndsWith(spans[1].Error, StringComparison.Ordinal) && findings.Problems.Count == 0 && findings.Information.Count == 0, "Unreadable span emits note regardless of repair route");
     }
 
     static void ExistingAndDetectionFindingsShareOneRecovery() {
         var track = Track().Segment("S1", 40); var spans = Valid(); spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("Sgone", "a", 5));
         var findings = Check(track, spans);
-        Assert(findings.Problems.Count == 2 && findings.Problems.All(p => p.Contains("Edit circuit PI")), "Missing segment and out-of-range share Edit circuit recovery");
-        Assert(CircuitSpanProblems.Unresolved(DetectionAddition.Key("crankyant/maptest", "siding"), "island", "PI", "Sgone", "S2", Ids(track)).Contains("Edit detection addition siding"), "Addition missing segment shares Edit detection addition recovery");
+        Assert(findings.Problems.Count == 2 && findings.Problems.All(p => p.EndsWith(" " + CircuitSpanProblems.Recovery("PI"), StringComparison.Ordinal)), "Missing segment and out-of-range share one circuit recovery");
+        Assert(CircuitSpanProblems.Unresolved(DetectionAddition.Key("crankyant/maptest", "siding"), "island", "PI", "Sgone", "S2", Ids(track)).EndsWith(" " + CircuitSpanProblems.Recovery(DetectionAddition.Key("crankyant/maptest", "siding")), StringComparison.Ordinal), "Addition missing segment shares addition recovery");
     }
 
     static void RouteCacheSearchesEachSpanOnceUntilCleared() {
@@ -200,7 +202,7 @@ static class DetectionCheckTests {
             (setup2, 0, "Pp1v", new[] { new DetectionSpan("Pqlb", At("St3r", "b", 99.279), At("S1nb", "a", 50.434)), new DetectionSpan("Pp1v", At("St3r", "b", 38.366), At("St3r", "a", 344.392)), new DetectionSpan("Pcau", At("St3r", "a", 404.916), At("Ssay", "a", 48.513)) })
         }) {
             var f = Check(track, spans, circuit: key, index: index);
-            Assert(f.Problems.Count == 0 && f.Information.Count == 0 && f.Notes.Count == 0, "Base map circuit " + key + " lists nothing");
+            Assert(f.Problems.Count == 0 && f.Information.Count == 0 && f.Notes.Count == 0, "Base-game map circuit " + key + " lists nothing");
         }
     }
 

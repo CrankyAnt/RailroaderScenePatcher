@@ -369,7 +369,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.Presentation.RequestRefresh();
                 return;
             }
-            if (draft.RouteFault != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.RouteFault);
+            if (draft.RouteFault != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.RouteFault.Text);
             else if (draft.Route != null && draft.Changed)
                 host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.Island == null ? CircuitDraft.PlaceIsland : "Circuit route picked. Check the island span, then click Preview.");
             ui.Presentation.RequestRefresh();
@@ -446,7 +446,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 return picked.Length == 0 ? "Click the track at one end of the circuit route, then click Confirm."
                     : picked.Length + (picked.Length == 1 ? " track segment" : " track segments") + " picked: " + String.Join(", ", picked) + ". Confirm the next track segment in order, or click Finish route.";
             }
-            if (draft.Route == null) return draft.RouteFault ?? "No circuit route yet. Click Pick circuit route, then click the track from one end of the route to the other.";
+            if (draft.Route == null) return draft.RouteFault?.Text ?? "No circuit route yet. Click Pick circuit route, then click the track from one end of the route to the other.";
             var segments = draft.Route.Segments;
             return (draft.Changed ? "Picked circuit route: " : "Current circuit route: ") + segments.Count + (segments.Count == 1 ? " track segment, " : " track segments, ")
                 + ReferenceReadout.Metres(Math.Round(draft.Route.Length, 1)) + ", from " + segments[0] + " to " + segments[segments.Count - 1] + ".";

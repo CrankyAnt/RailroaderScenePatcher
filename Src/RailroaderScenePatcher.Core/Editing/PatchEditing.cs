@@ -261,8 +261,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         internal void ResetSavedRoot() { saved = null; comparedVersion = -1; }
-        internal void NotifyModObjectsChanged() { try { ModObjectsChanged?.Invoke(); } catch { } }
-        internal void NotifyHistory(string message) { try { HistoryNotice?.Invoke(message); } catch { } }
+        internal void NotifyModObjectsChanged() => Notify("mod object change", () => ModObjectsChanged?.Invoke());
+        internal void NotifyHistory(string message) => Notify("history notice", () => HistoryNotice?.Invoke(message));
+        void NotifyReplayed(TargetIdentity target) => Notify("replay", () => Replayed?.Invoke(target));
+        // A listener's failure never stops the edit that notifies it, but leaves a trace in the debug log.
+        static void Notify(string what, Action notify) {
+            try { notify(); }
+            catch (Exception e) { PatcherLog.Debug("A listener of the " + what + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
+        }
 
         public FileVersionState VersionState => versionRecovery.VersionState;
         public string ObservedVersion => versionRecovery.ObservedVersion;
@@ -1351,11 +1357,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var resolved = engine.ResolveUnique(target);
                 if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified");
                 Commit(target, resolved, null, slot, current, value);
-                try { Replayed?.Invoke(target); } catch { }
+                NotifyReplayed(target);
             } catch (Exception) when (value != null && contentRefusal != null && sceneHoldsNothing) {
                 scenePatchFile.Replace(slot, value);
                 Refuse(slot, value, contentRefusal);
-                try { Replayed?.Invoke(target); } catch { }
+                NotifyReplayed(target);
                 NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.Sentence(contentRefusal.Reason) + ".");
             } catch (Exception e) {
                 value = current;
@@ -1467,7 +1473,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             } catch (Exception e) {
                 scenePatchFile.Replace(key, current);
                 if (mutating) PatcherLog.Unexpected("editing " + identity.Path, e);
-                if (mutating) try { NameModObject(target, current); } catch { }
+                if (mutating) try { NameModObject(target, current); } catch (Exception naming) { PatcherLog.Debug("Restoring the mod object name of " + identity.Path + " failed: " + PatcherLog.Reason(naming, useBaseException: true)); }
                 if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e));
                 if (!mutating) throw;
                 if (!TryRestoreAndDescribe(target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))

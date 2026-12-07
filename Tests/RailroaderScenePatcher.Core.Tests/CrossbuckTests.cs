@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
@@ -85,7 +86,7 @@ static class CrossbuckTests {
     static void InventoryListsEachCrossbuckOnce() {
         var verdicts = SceneObjectRules.Classify(World(OldRiverIds));
         var bucks = verdicts.Where(v => v.Node.Name.StartsWith("Sign-Crossing0 (", StringComparison.Ordinal)).ToArray();
-        Check(bucks.Length == 10 && bucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing && v.Subcategory == SceneClassification.UnprotectedCrossings), "Ten crossbucks classified under Grade crossing, without signals");
+        Check(bucks.Length == 10 && bucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing && v.Kind == SceneClassification.UnprotectedCrossings), "Ten crossbucks classified under Grade crossing, without signals");
         Check(bucks.Select(v => v.Path + "|" + v.PadMarkerId).Distinct().Count() == 10 && bucks.Count(v => v.Path.StartsWith(OldRiver + "/", StringComparison.Ordinal)) == 6, "Crossbucks unique with padMarkerId");
         Check(!verdicts.Any(v => v.Crossbuck && (v.Disposition == GroupDisposition.InspectionOnly || v.Category != SceneObjectCategories.GradeCrossing))
             && At(verdicts, Nantahala + "/Sign-Crossing0 (1)")?.Category == SceneObjectCategories.GradeCrossing
@@ -280,6 +281,12 @@ static class CrossbuckTests {
         Check((string)copied["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string)copied["padMarkerId"] == "Mbkd", "Copy ID includes raw path and padMarkerId");
     }
 
+    // The sequence number a copy's label ends with.
+    static int CopyNumber(string label) {
+        var match = System.Text.RegularExpressions.Regex.Match(label ?? "", @"\((\d+)\)$");
+        return match.Success ? Int32.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+    }
+
     static void CopiedCrossbuckHeadingAndPathUseDisplayNames() {
         OutlinerGrouping.InvalidatePlaces(); const string original = "World/Large Scenery/Alarka Jct/Crossing Unprotected", sign = "/Sign-Crossing0 (1)";
         var copy = original + " " + ModObjects.Mark("author:pack", "mod-object-crossing"); var listed = new FakeInspectionScene();
@@ -297,12 +304,13 @@ static class CrossbuckTests {
         Check(OutlinerGrouping.InspectorName(copiedBuck, inventory, null) == "Sign-Crossing0 (1)", "Heading uses crossbuck name");
         IEnumerable<InventoryPresentationState.OutlineNode> Walk(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
         var copiedRows = inventory.Entries.Where(e => e.Identity.Path.StartsWith(copy, StringComparison.Ordinal)).ToArray();
-        Check(Walk(OutlinerGrouping.Build(copiedRows, inventory.Entries, "", true, null).Tops).Single(node => node.Row?.Identity.Path == copy).Label == "Alarka Jct Crossing Unprotected (3)", "Filtered build preserves copy number");
-        Check(OutlinerGrouping.InspectorPath(copiedBuck, inventory, null) == "World/Large Scenery/Alarka Jct/Alarka Jct Crossing Unprotected (3)/Sign-Crossing0 (1)", "Tooltip shows full display path");
+        var copyLabel = Walk(OutlinerGrouping.Build(copiedRows, inventory.Entries, "", true, null).Tops).Single(node => node.Row?.Identity.Path == copy).Label;
+        Check(CopyNumber(copyLabel) == 3, "Filtered build preserves copy number: " + copyLabel);
+        Check(OutlinerGrouping.InspectorPath(copiedBuck, inventory, null) == "World/Large Scenery/Alarka Jct/" + copyLabel + sign, "Tooltip shows full display path");
         var secondCopy = ModObjects.Path(original + " (1)", "author/pack", "mod-object-crossing--1-2");
         AddCrossing(secondCopy); inventory.Refresh();
         var labels = Walk(OutlinerGrouping.Build(inventory.Entries, inventory.Entries, "", false, null).Tops).Where(node => node.Row != null).ToDictionary(node => node.Row.Identity.Path, node => node.Label);
-        Check(labels[copy] == "Alarka Jct Crossing Unprotected (3)" && labels[secondCopy] == "Alarka Jct Crossing Unprotected (1) (4)", "Second copy takes next number without shifting first");
+        Check(labels[copy] == copyLabel && CopyNumber(labels[secondCopy]) == 4, "Second copy takes next number without shifting first: " + labels[secondCopy]);
         OutlinerGrouping.InvalidatePlaces();
     }
 }

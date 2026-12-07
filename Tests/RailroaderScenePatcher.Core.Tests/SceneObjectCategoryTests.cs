@@ -94,11 +94,11 @@ Whittier | Whittier Signs | Group | Signs / Station signs | single board
 Whittier | Whittier Stenzel | Group | Lights / Spotlights
 Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
 
-    sealed class Row { public string Path, Cue; public bool Container; public string Category, Subcategory; }
+    sealed class Row { public string Path, Cue; public bool Container; public string Category, Kind; }
     static readonly Row[] Rows = Table.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0).Select(l => {
         var cells = l.Split('|').Select(c => c.Trim()).ToArray();
         var cat = cells[3].Split(new[] { " / " }, StringSplitOptions.None);
-        return new Row { Path = ("World/Large Scenery/" + cells[0] + "/" + cells[1]).TrimEnd('/'), Container = cells[2] == "Container", Category = cells[2] == "Container" ? null : cat[0], Subcategory = cat.Length > 1 ? cat[1] : null, Cue = cells.Length > 4 ? cells[4] : "" };
+        return new Row { Path = ("World/Large Scenery/" + cells[0] + "/" + cells[1]).TrimEnd('/'), Container = cells[2] == "Container", Category = cells[2] == "Container" ? null : cat[0], Kind = cat.Length > 1 ? cat[1] : null, Cue = cells.Length > 4 ? cells[4] : "" };
     }).ToArray();
     static readonly string[] Categories = { "Stations", "Platform", "Lights", "Signs", "Grade crossing", "Bridge", "Storage display", "Water", "Industry props", "Loading docks", "Trackside props", "Other props", "Unclassified" };
 
@@ -180,7 +180,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         foreach (var row in Rows.Where(r => !r.Container)) {
             var v = At(verdicts, row.Path);
             Check(v != null && (v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly), row.Path + " is listed");
-            Check(v.Category == row.Category && v.Subcategory == row.Subcategory, row.Path + " expected " + row.Category + "/" + row.Subcategory + ", got " + v.Category + "/" + v.Subcategory);
+            Check(v.Category == row.Category && v.Kind == row.Kind, row.Path + " expected " + row.Category + "/" + row.Kind + ", got " + v.Category + "/" + v.Kind);
         }
         var listed = verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly).ToArray();
         Check(listed.Length == Rows.Count(r => !r.Container), "Catalogue group count mismatch: " + listed.Length);
@@ -227,17 +227,17 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         Check(At(verdicts, "World/Large Scenery/Almond/Cube (1)")?.Disposition == GroupDisposition.Group, "Only the Almond cube's own path is excluded");
         // Joint session 2026-12-07: the Hardwoods lamps move and stay lit with the patcher; the owner supports the group as lights.
         var hardwoods = At(verdicts, "World/Large Scenery/Bryson/Bryson Appalachian Hardwoods");
-        Check(hardwoods?.Disposition == GroupDisposition.Group && hardwoods.Category == "Lights" && hardwoods.Subcategory == "Spotlights", "Hardwoods is a group of spotlights");
+        Check(hardwoods?.Disposition == GroupDisposition.Group && hardwoods.Category == "Lights" && hardwoods.Kind == "Spotlights", "Hardwoods is a group of spotlights");
         Check(At(verdicts, "World/Large Scenery/Sylva/New Shed")?.Category == "Unclassified" && At(verdicts, "World/Large Scenery/Sylva/Thing")?.Category == "Unclassified",
             "A name alone gives no class: unrecognised listed groups -> Unclassified");
         var masked = At(verdicts, "World/Large Scenery/Sylva/Masked Thing");
         Check(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Category == null, "Unrecognised inspection-only group has null verdict category");
     }
 
-    static SceneObservation Entry(string path, string category = null, string subcategory = null, string groupPath = null, string only = null, string family = SceneObjectRules.Family, string[] dependencies = null) =>
+    static SceneObservation Entry(string path, string category = null, string kind = null, string groupPath = null, string only = null, string family = SceneObjectRules.Family, string[] dependencies = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", path, "UnityEngine.Transform"), groupPath != null && family == SceneObjectRules.Family ? SceneObjectRules.ChildFamily : family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], dependencies ?? new string[0], new string[0], only ?? "Placement",
-            new SceneObservationDetails { InspectionOnly = only, GroupPath = groupPath, Category = category, Subcategory = subcategory });
+            new SceneObservationDetails { InspectionOnly = only, GroupPath = groupPath, Category = category, Kind = kind });
 
     static void OutlinerNestsAndSelectsGroups() {
         const string Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer";
@@ -333,7 +333,8 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
 
     // A part dragged out of its group range keeps the group's category, and its own kind only where its own category is the
     // same. The group's own class never changes, and a part back in range is listed in its group again. A Duplicate copy of the
-    // part, which stands beside the group, is listed under the class its source is listed under as an object of its own.
+    // part, which stands beside the group, keeps its source's class: the class the source is listed under as an object of its own,
+    // or, for a source within its standing group, the group's category with the source's own kind where its category is the same.
     // part's place | group's class | part's own class | part listed as | group listed as | copy listed as
     const string SeparatePartTable = @"
 out of a standing group  | Industry props         | Loading docks            | Industry props           | Industry props        | Industry props
@@ -345,7 +346,9 @@ out of a dissolved group | Industry props         | Loading docks            | I
 left in dissolved group  | Industry props         | Other props              | Industry props           | -                     | Industry props
 left in dissolved group  | Signs / Station signs  | Signs / Painted signs    | Signs / Painted signs    | -                     | Signs / Painted signs
 out of a crossing holder | Industry props         | Loading docks            | Loading docks            | Industry props        | Loading docks
-back in its group        | Industry props         | Loading docks            | Industry props           | Industry props        | Loading docks";
+back in its group        | Industry props         | Loading docks            | Industry props           | Industry props        | Industry props
+back in its group        | Bridge / Rail bridges  | Unclassified             | Bridge / Rail bridges    | Bridge / Rail bridges | Bridge / Rail bridges
+back in its group        | Signs / Other signs    | Signs / Yard limit signs | Signs / Other signs      | Signs / Other signs   | Signs / Yard limit signs";
     static void SeparatePartsKeepTheirComplexsCategory() {
         const string Group = "World/Large Scenery/Whittier/Whittier Saw Mill", Holder = "World/Large Scenery/Whittier/Crossing Unprotected";
         IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
@@ -357,11 +360,11 @@ back in its group        | Industry props         | Loading docks            | I
             var from = cells[0].Contains("holder") ? Holder : Group;
             var group = new SceneObservation(new object(), new TargetIdentity("scene", Group, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
                 new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
-                new SceneObservationDetails { Category = groupCategory, Subcategory = groupKind });
+                new SceneObservationDetails { Category = groupCategory, Kind = groupKind });
             SceneObservation Part(string name, bool separate, string category, string kind) =>
                 new SceneObservation(new object(), new TargetIdentity("scene", (separate ? from : Group) + "/" + name, "UnityEngine.Transform", ChildObjects.Structure), SceneObjectRules.ChildFamily, true,
                     new double[] { separate ? 1600 : 1, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
-                    new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? from : null, GroupPath = separate ? null : Group, Category = category, Subcategory = kind });
+                    new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? from : null, GroupPath = separate ? null : Group, Category = category, Kind = kind });
             // The part under test, and one other part of the group in range, which keeps the group when it stands.
             var part = Part("Jetty", !left && !back, ownCategory, ownKind);
             var rows = new List<SceneObservation> { group, part };
@@ -370,7 +373,7 @@ back in its group        | Industry props         | Loading docks            | I
             var copyPath = ModObjects.Path(Group.Substring(0, Group.LastIndexOf('/')) + "/Jetty", "author/pack", "mod-object-jetty");
             var copy = new SceneObservation(new object(), new TargetIdentity("scene", copyPath, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
                 new double[] { 2, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
-                new SceneObservationDetails { Category = ownCategory, Subcategory = ownKind });
+                new SceneObservationDetails { Category = ownCategory, Kind = ownKind });
             var source = new Node("Jetty");
             var hierarchy = new Node("World", new Node("Large Scenery", new Node("Whittier", new Node(from.Substring(from.LastIndexOf('/') + 1), source))));
             void Link(IHierarchyNode node) { foreach (var child in node.Children) Link(child); }
@@ -409,7 +412,7 @@ back in its group        | Industry props         | Loading docks            | I
         var verdicts = SceneObjectRules.Classify(world);
         foreach (var path in new[] { "World/Roads Bryson/Concrete Road Bridge - 20m", "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m" }) {
             var v = At(verdicts, path);
-            Check(v?.Disposition == GroupDisposition.Group && v.Category == "Bridge" && v.Subcategory == "Road bridges", path + " expected Bridge / Road bridges");
+            Check(v?.Disposition == GroupDisposition.Group && v.Category == "Bridge" && v.Kind == "Road bridges", path + " expected Bridge / Road bridges");
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
         Check(span?.Category == SceneObjectCategories.Unclassified && span.Bridge == BridgeKind.None, "A bridge name alone gives no class");
@@ -421,7 +424,7 @@ back in its group        | Industry props         | Loading docks            | I
 
     static void BridgePlacementFollowsTheEvidence() {
         const string mask = "Map.Runtime.MaskComponents.RectangleMapMask";
-        foreach (var (components, recognizedKind, subcategory) in new[] {
+        foreach (var (components, recognizedKind, expectedKind) in new[] {
             (new[] { SceneObjectRules.RendererCuller, mask }, BridgeKind.Road, SceneObjectCategories.RoadBridges),
             (new[] { SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController }, BridgeKind.Rail, SceneObjectCategories.RailBridges),
             (new[] { SceneObjectRules.RendererCuller }, BridgeKind.None, null),
@@ -435,7 +438,7 @@ back in its group        | Industry props         | Loading docks            | I
                 var kind = recognizedKind;
                 Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind, name + " bridge kind");
                 var category = kind == BridgeKind.None ? SceneObjectCategories.Unclassified : "Bridge";
-                Check(verdict.Category == category && verdict.Subcategory == subcategory, name + " category/subcategory");
+                Check(verdict.Category == category && verdict.Kind == expectedKind, name + " category/kind");
                 var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, verdict.Bridge));
                 Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null, name + " SupportedEdits");
             }

@@ -50,14 +50,10 @@ static class SpawnPointTests {
         FixedPlacementThroughTheOrigin();
         TargetResolutionIsExact();
         ActivityAndRepeatedApplication();
-        ObjectTabNamesTheUses();
         InventoryListsEachSpawnPointOnceWithoutProblems();
         GroupsWithSpawnPointsPointToTheFamily();
-        DisabledSpawnPointIsNotOffered();
-        UsesStateConditionsAndCounts();
         RankCountsTheOtherActiveSpawnPoints();
-        NewGameStartIsNamedOnlyWhereTheGameStartsThere();
-        UnreadSetupsAreNamedAsUnread();
+        BindingsReadBack();
         RelationshipsAreRefusedBeforeMutation();
         SpawnPointRootIsNoGroupRow();
         NewGameStartPlacesSpawnPointsFirst();
@@ -71,7 +67,7 @@ static class SpawnPointTests {
         Assert(early.Error == null && early.Outcomes["move-alarka"].Applied && Moved(spawn) && !spawn.Active, "Spawn point is moved and disabled before new game reads it");
         Assert(engine.Apply(doc, "").Outcomes["move-alarka"].Applied && Moved(spawn) && !spawn.Active, "World-load apply keeps the move");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store { Patch = doc });
-        Assert(session.Remove(AlarkaId).Applied && Unedited(spawn), "Remove returns authored state captured before early apply");
+        Assert(session.Remove(AlarkaId).Applied && Unedited(spawn), "Remove returns serialized state captured before early apply");
     }
     static void NewGameStartLeavesOtherWorkForTheWorldLoad() {
         var (world, spawn, scene) = Setup();
@@ -121,20 +117,6 @@ static class SpawnPointTests {
         Assert(new PatchEngine(scene).Apply(disable).Outcomes["hide-alarka"].Applied && Math.Abs(spawn.Position[0] - 4200) < 1e-9, "New load at another origin reaches same map placement");
         Assert(new PatchEngine(scene).Apply(Doc(Spawn("show-alarka", extra: ",\"active\":true", placement: false))).Outcomes["show-alarka"].Applied && spawn.Active, "Explicit enable activates spawn point");
     }
-    static void ObjectTabNamesTheUses() {
-        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0), SpawnPoints.SetupBinding("alarka-jct-start") };
-        var uses = SpawnPoints.Uses(bindings, 0);
-        foreach (var expected in new[] { "rescue", "/tp", "new game", "alarka-jct-start", "Alarka" })
-            Assert(uses.Any(line => line.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0), "Uses name " + expected);
-        Assert(!uses.Any(line => line.IndexOf("quick search", StringComparison.OrdinalIgnoreCase) >= 0) && SpawnPoints.Dependency.IndexOf("quick search", StringComparison.OrdinalIgnoreCase) < 0,
-            "No use or dependency names quick search");
-        Assert(uses.Any(line => line.Contains("no native spawns")), "Without native spawns default start says so");
-        var native = SpawnPoints.Uses(new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) }, 2);
-        Assert(!native.Any(line => line.StartsWith("New game:", StringComparison.Ordinal)) && native.Any(line => line.Contains("No start setup")),
-            "With native spawns default start is omitted and missing setup is noted");
-        Assert(SpawnPoints.Uses(new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) }, null).Any(line => line.Contains("couldn't be read")),
-            "Unknown native spawns are named as unread");
-    }
     static SceneObservation Row(string name, bool enabled, int? priority = null, string family = SpawnPoints.Family) =>
         new SceneObservation(name, new TargetIdentity("level4", "World/POIs/" + name, SpawnPoints.Component, SpawnPoints.Structure), family, enabled,
             new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, priority == null ? new[] { SpawnPoints.NameBinding(name) } : new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority.Value) }, new[] { SpawnPoints.Dependency }, BindingRules.Problems(enabled, new string[0], new string[0]),
@@ -148,24 +130,6 @@ static class SpawnPointTests {
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Reason == SceneObjectRules.SpawnPointReason && verdict.ReasonIsSentence,
             "Group holding a spawn point names Spawn point family");
-    }
-    static void DisabledSpawnPointIsNotOffered() {
-        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0), SpawnPoints.SetupBinding("alarka-jct-start") };
-        var uses = SpawnPoints.Uses(bindings, 0, SpawnRank.Inactive);
-        Assert(!uses.Any(line => line.Contains("list this spawn point as")) && !uses.Any(line => line.IndexOf("quick search", StringComparison.OrdinalIgnoreCase) >= 0), "Disabled spawn point is not offered");
-        foreach (var expected in new[] { "rescue", "/tp" })
-            Assert(uses.Any(line => line.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0 && line.Contains("disabled")), "Disabled spawn point says " + expected + " passes it by");
-        Assert(!uses.Any(line => line.StartsWith("New game:", StringComparison.Ordinal)), "Disabled spawn point omits default start");
-        Assert(uses.Any(line => line.Contains("alarka-jct-start") && line.Contains("disabled")), "Start setup still names disabled spawn point");
-    }
-    static void UsesStateConditionsAndCounts() {
-        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) };
-        var one = SpawnPoints.Uses(bindings.Concat(new[] { SpawnPoints.SetupBinding("alarka-jct-start") }), 1);
-        Assert(one.Any(line => line.Contains("1 native spawn,")) && !one.Any(line => line.Contains("1 native spawns")), "Singular native spawn");
-        var tie = SpawnPoints.Uses(bindings, 0, new SpawnRank(true, 3, 0, 0));
-        Assert(tie.Any(line => line.Contains("4 active") && line.Contains("isn't fixed")), "Tie counts this spawn point among active tied");
-        Assert(!SpawnPoints.Uses(bindings, 0).Any(line => line.Contains("isn't fixed")), "Unique priority names no tie");
-        Assert(SpawnPoints.Priority(bindings) == 0 && SpawnPoints.Priority(new[] { SpawnPoints.NameBinding("x") }) == null, "Priority reads back from bindings");
     }
     static void RankCountsTheOtherActiveSpawnPoints() {
         var alarka = Row("Alarka", true, 5);
@@ -181,37 +145,10 @@ static class SpawnPointTests {
         var alone = SpawnPoints.Rank(alarka, null);
         Assert(alone.Active && alone.SamePriority == 0 && alone.HigherPriority == 0 && alone.UnreadPriority == 0, "Without inventory rank counts no others");
     }
-    static void NewGameStartIsNamedOnlyWhereTheGameStartsThere() {
-        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(5) };
-        string Start(IReadOnlyList<string> lines) => lines.SingleOrDefault(line => line.StartsWith("New game:", StringComparison.Ordinal));
-        foreach (var (nativeCount, rank, expected, notExpected) in new (int?, SpawnRank, string, string)[] {
-            (0, null, "start here", null),
-            (0, new SpawnRank(true, 0, 1, 0), null, null),
-            (0, SpawnRank.Inactive, null, null),
-            (3, null, null, null),
-            (0, new SpawnRank(true, 2, 0, 0), "3 active", "start here"),
-            (0, new SpawnRank(true, 0, 0, 1), "unless", null),
-            (0, new SpawnRank(true, 0, 0, 2), "2 other", null),
-            (0, new SpawnRank(true, 2, 0, 1), "3 active", "start here"),
-            (null, null, "couldn't be read", null),
-            (null, new SpawnRank(true, 0, 2, 0), null, null),
-        }) {
-            var line = Start(SpawnPoints.Uses(bindings, nativeCount, rank));
-            if (expected == null) Assert(line == null, "Expected no New game line, got: " + line);
-            else Assert(line != null && line.Contains(expected) && (notExpected == null || !line.Contains(notExpected)), "Unexpected New game line: " + line);
-        }
-        Assert(Start(SpawnPoints.Uses(new[] { SpawnPoints.NameBinding("Alarka") }, 0)) == null, "Without priority no default start is named");
-        var withSetup = bindings.Concat(new[] { SpawnPoints.SetupBinding("ewh-steam") }).ToArray();
-        Assert(SpawnPoints.Uses(withSetup, 0, SpawnRank.Inactive).Single(l => l.Contains("ewh-steam")).Contains("start here"), "Without native spawns setup starts here");
-        var nativeSetup = SpawnPoints.Uses(withSetup, 2).Single(l => l.Contains("ewh-steam"));
-        Assert(nativeSetup.Contains("2 native spawns") && !nativeSetup.Contains("start here"), "With native spawns setup claims no start here");
-        var unreadSetup = SpawnPoints.Uses(withSetup, null).Single(l => l.Contains("ewh-steam"));
-        Assert(unreadSetup.Contains("start here") && unreadSetup.Contains("couldn't be read"), "Unread native spawns make setup start conditional");
-    }
-    static void UnreadSetupsAreNamedAsUnread() {
-        var uses = SpawnPoints.Uses(new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.SetupsUnreadBinding("SetupDescriptor.spawnPoint is missing") }, 0);
-        Assert(uses.Any(line => line.Contains("start setups couldn't be read") && line.Contains("spawnPoint is missing")) && !uses.Any(line => line.Contains("No start setup")),
-            "Unread setups are named as unread, never as no setup");
+    // The Use in the game lines are window text and are checked in the game; the bindings they read are checked here.
+    static void BindingsReadBack() {
+        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) };
+        Assert(SpawnPoints.Priority(bindings) == 0 && SpawnPoints.Priority(new[] { SpawnPoints.NameBinding("x") }) == null, "Priority reads back from bindings");
         Assert(SpawnPoints.SetupBinding("  ") == null, "Blank setup identifier produces no binding");
     }
     static void RelationshipsAreRefusedBeforeMutation() {

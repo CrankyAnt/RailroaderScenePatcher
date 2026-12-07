@@ -2,15 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Development tools
 
-Helper mods and scripts for testing and profiling. Never shipped with the production mod.
-
-## Shared build pattern
-
-Build any tool mod outside the repo against the installed game assemblies:
-
-```powershell
-dotnet build Tools/<Tool> -c Release -p:GameManaged="<Railroader_Data/Managed>" -p:BuildArtifactsRoot="<dir>"
-```
+Helper mods and scripts under `Tools/` for testing and profiling. They never ship with the mod. To build and install one, see [use-test-tools.md](use-test-tools.md).
 
 ## Helper mods
 
@@ -26,9 +18,7 @@ dotnet build Tools/<Tool> -c Release -p:GameManaged="<Railroader_Data/Managed>" 
 - **TerrainHeightReadout** (`Tools/TerrainHeightReadout`): read-only `F10` window sampling map-coordinate terrain height at points **A**/**B** or cursor.
   - Wait for **Changes** `Terrain updated` before reading; raycast ignores buildings and reports `no built terrain tile` when unbuilt.
 - **VisualPartsViewer** (`Tools/VisualPartsViewer`): `Ctrl+F7` opens a Map Editor window to inspect and temporarily hide renderers.
-  - Copy `Info.json` and `VisualPartsViewer.dll` from the build output into a `VisualPartsViewer` folder under the test home's `Mods` directory. Enable DLL mods in the test profile.
-  - In the Map Editor, open the window, enter the full hierarchy path, and click **Inspect**. For Ela, use `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge` and then `BushnellWhittier-MapManager/World/Large Scenery/Ela/Ela Bridge Scenery`.
-  - Use **Hide** or **Hide group** to see what disappears. The list includes inactive children, and shows external construction targets separately. Bounds are Unity world-space measurements. **Restore all**, closing the window, inspecting another path, or unloading the map restores the viewer's overrides. The tool writes no files.
+  - **Inspect** lists a hierarchy path's renderers, including inactive children, and shows external construction targets separately; **Hide** and **Hide group** hide them. Bounds are Unity world-space measurements. **Restore all**, closing the window, inspecting another path, or unloading the map restores the viewer's overrides. The tool writes no files.
 - **PerformanceProbe** (`Tools/PerformanceProbe`): measures frame timing, watch/handler latency, geometry, audio, and UI metrics via `Request-*.ps1`.
   - `Request-FlightCheck.ps1` flies a recorded camera route through CameraHelper and reports frame times per second; a timed window adds the time spent in the product and in Unity UI rebuilds per frame.
 - **AudioCapture** (`Tools/AudioCapture`): captures game audio waveforms via `Request-AudioCapture.ps1` and summarizes with `Analyze-AudioCapture.ps1`.

@@ -104,16 +104,16 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
     public sealed class ReferenceField {
         readonly Func<object, object> readOwner;
-        public ReferenceField(string name, bool relevant, Func<object> read, bool authored = true) { Authored = authored; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
-        ReferenceField(string name, bool relevant, Func<object, object> readOwner, bool authored) { Authored = authored; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
+        public ReferenceField(string name, bool relevant, Func<object> read, bool serialized = true) { Serialized = serialized; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
+        ReferenceField(string name, bool relevant, Func<object, object> readOwner, bool serialized) { Serialized = serialized; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
         // One field shared by every owner of a type: the reader takes the owner, so no per-owner closure is needed.
-        public static ReferenceField ForOwner(string name, bool relevant, Func<object, object> readOwner, bool authored = true) => new ReferenceField(name, relevant, readOwner, authored);
+        public static ReferenceField ForOwner(string name, bool relevant, Func<object, object> readOwner, bool serialized = true) => new ReferenceField(name, relevant, readOwner, serialized);
         public string Name { get; }
         public bool Relevant { get; }
         public Func<object> Read { get; }
         internal object ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
-        // Unity-serialized fields hold authored state; non-serialized fields hold runtime state.
-        public bool Authored { get; }
+        // Unity-serialized fields hold the scene state the map ships with; non-serialized fields hold runtime state.
+        public bool Serialized { get; }
     }
     // Any unreadable relevant field/list marks the scan incomplete, conservatively refusing all targets.
     public sealed class ReferenceScan {
@@ -307,7 +307,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string CheckNewUse(SceneTargetHandler scene, object source, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
 
-        // A generated ID is GeneratedPrefix, the ID prefix and its separator, then a code in the style of the base map's own marker
+        // A generated ID is GeneratedPrefix, the ID prefix and its separator, then a code in the style of the base-game map's own marker
         // IDs, which the game draws (Core.IdGenerator.TrackMarkers) as M and random lowercase letters and digits, such as M0gi.
         // The code draws six characters instead of the game's three, for 36^6 combinations, because every mod's generated IDs
         // share the default prefix.

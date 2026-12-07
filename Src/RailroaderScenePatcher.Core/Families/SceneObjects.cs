@@ -28,9 +28,9 @@ namespace RailroaderScenePatcher.Core.Families {
         public object Parent { get; }
     }
     public sealed class GroupCuller {
-        public GroupCuller(string id, IEnumerable<double> registered, IEnumerable<double> expected, double? radius = null, double? authored = null, object handle = null, IEnumerable<object> listed = null,
+        public GroupCuller(string id, IEnumerable<double> registered, IEnumerable<double> expected, double? radius = null, double? serialized = null, object handle = null, IEnumerable<object> listed = null,
             CullerKind kind = CullerKind.Simple, object culler = null, IEnumerable<ObservedRegion> regions = null) {
-            Id = id ?? throw new ArgumentNullException(nameof(id)); Registered = registered?.ToArray(); Expected = expected.ToArray(); Radius = radius; Authored = authored;
+            Id = id ?? throw new ArgumentNullException(nameof(id)); Registered = registered?.ToArray(); Expected = expected.ToArray(); Radius = radius; Serialized = serialized;
             Handle = handle; Listed = (listed ?? Enumerable.Empty<object>()).ToArray(); Kind = kind; Culler = culler; Regions = (regions ?? Enumerable.Empty<ObservedRegion>()).ToArray();
         }
         public object Handle { get; }
@@ -42,9 +42,9 @@ namespace RailroaderScenePatcher.Core.Families {
         public string Id { get; }
         public IReadOnlyList<double> Registered { get; }
         public IReadOnlyList<double> Expected { get; }
-        // Edits must preserve the authored radius.
+        // Edits must preserve the serialized radius.
         public double? Radius { get; }
-        public double? Authored { get; }
+        public double? Serialized { get; }
     }
     public sealed class GroupObservation {
         public GroupObservation(ObjectState root, IEnumerable<GroupPart> parts, IEnumerable<GroupCuller> cullers, object parent, bool? rootCulling = null, IEnumerable<ColliderState> colliders = null, string separateScenery = null, bool selectiveActivity = false) {
@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher.Core.Families {
     public sealed class PartHolds {
         readonly Dictionary<object, Placement> held = new Dictionary<object, Placement>(ByIdentity.Instance);
         readonly Dictionary<object, object> groups = new Dictionary<object, object>(ByIdentity.Instance);
-        readonly Dictionary<object, Placement> authored = new Dictionary<object, Placement>(ByIdentity.Instance);
+        readonly Dictionary<object, Placement> serialized = new Dictionary<object, Placement>(ByIdentity.Instance);
         readonly HashSet<object> tops = new HashSet<object>(ByIdentity.Instance);
         // Track followers keep map placement via reconciliation rather than relative frame carries.
         readonly HashSet<object> followers = new HashSet<object>(ByIdentity.Instance);
@@ -124,14 +124,14 @@ namespace RailroaderScenePatcher.Core.Families {
         readonly Dictionary<object, Placement> references = new Dictionary<object, Placement>(ByIdentity.Instance);
         internal Placement Of(object part) => held.TryGetValue(part, out var placement) ? placement : null;
         internal object GroupOf(object part) => groups.TryGetValue(part, out var group) ? group : null;
-        internal Placement AuthoredOf(object part) => authored.TryGetValue(part, out var placement) ? placement : null;
+        internal Placement SerializedOf(object part) => serialized.TryGetValue(part, out var placement) ? placement : null;
         internal bool Follows(object part) => part != null && followers.Contains(part);
         // placement is frame-relative (or map coords for separate parts/followers); top marks a top scene object in a frame.
         internal void Set(object part, Placement placement, object group = null, Placement scene = null, bool top = false, bool separatePart = false) {
-            if (placement == null) { held.Remove(part); groups.Remove(part); authored.Remove(part); tops.Remove(part); followers.Remove(part); separate.Remove(part); return; }
+            if (placement == null) { held.Remove(part); groups.Remove(part); serialized.Remove(part); tops.Remove(part); followers.Remove(part); separate.Remove(part); return; }
             held[part] = new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
             if (group != null) groups[part] = group;
-            if (scene != null) authored[part] = scene; else authored.Remove(part);
+            if (scene != null) serialized[part] = scene; else serialized.Remove(part);
             if (top) tops.Add(part); else tops.Remove(part);
             if (placement.Following != null) followers.Add(part); else followers.Remove(part);
             if (separatePart) separate.Add(part); else separate.Remove(part);
@@ -154,12 +154,12 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         internal Placement InMap(IGroupWorld world, object frame, Placement recorded) => GroupChecks.Carried(Reference(world, frame), Placed(world, frame), recorded);
         internal Placement Recorded(IGroupWorld world, object frame, Placement inMap) => GroupChecks.Carried(Placed(world, frame), Reference(world, frame), inMap);
-        // Parts without a known authored placement are treated as moved so they receive own culling spheres.
+        // Parts without a known serialized placement are treated as moved so they receive own culling spheres.
         internal IReadOnlyList<object> Moved(IGroupWorld world, object group, GroupObservation observed, object except = null) {
             var moved = new List<object>();
             foreach (var pair in Below(world, group)) {
                 if (ReferenceEquals(pair.Key, except)) continue;
-                var scene = AuthoredOf(pair.Key); var now = GroupChecks.InParent(observed, pair.Key);
+                var scene = SerializedOf(pair.Key); var now = GroupChecks.InParent(observed, pair.Key);
                 if (scene == null || now == null || !GroupChecks.SamePlacement(scene, now)) moved.Add(pair.Key);
             }
             return moved;
@@ -195,12 +195,12 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         internal static Placement WithMembership(IGroupWorld world, PartHolds holds, object target, Placement read, bool separate) {
             if (read == null || world?.PartGroup(target) == null) return read;
-            return new Placement(read.Position, read.Rotation) { Frame = read.Frame, SeparatePart = separate, AuthoredPart = !holds.Contains(target) };
+            return new Placement(read.Position, read.Rotation) { Frame = read.Frame, SeparatePart = separate, SerializedPart = !holds.Contains(target) };
         }
-        // Authored parts clear membership overrides (null) instead of writing SeparatePart.
+        // Serialized parts clear membership overrides (null) instead of writing SeparatePart.
         internal static void ApplyMembership(IGroupWorld world, object target, Placement desired) {
             if (desired == null || world == null) return;
-            var separate = desired.AuthoredPart ? null : desired.SeparatePart;
+            var separate = desired.SerializedPart ? null : desired.SeparatePart;
             if (world.PartMembership(target) != separate) world.SetPartMembership(target, separate);
             if (desired.SeparatePart.HasValue && world.IsSeparatePart(target) != desired.SeparatePart.Value)
                 throw new InvalidOperationException("The part's group membership did not verify");
@@ -304,11 +304,11 @@ namespace RailroaderScenePatcher.Core.Families {
             var branches = observed.Parts.Where(p => p.Handle != null && separate.Contains(p.Handle) && !separate.Contains(p.Parent) && !ReferenceEquals(p.Handle, except)).Select(p => p.Handle);
             return CullingPlan.Compute(group, observed, holds.Moved(world, group, observed, except).Concat(branches), world.Presence, world.Anchor);
         }
-        // Verifies authored radii, group sphere positions, and own culling spheres for moved/separate parts.
+        // Verifies serialized radii, group sphere positions, and own culling spheres for moved/separate parts.
         internal static string Culling(GroupObservation current, bool active, CullingPlan plan) {
             active |= current.SelectiveActivity;
             foreach (var culler in current.Cullers) {
-                if (culler.Radius != null && culler.Authored != null && Math.Abs(culler.Radius.Value - culler.Authored.Value) > PositionTolerance) return culler.Id + " culling radius changed";
+                if (culler.Radius != null && culler.Serialized != null && Math.Abs(culler.Radius.Value - culler.Serialized.Value) > PositionTolerance) return culler.Id + " culling radius changed";
                 foreach (var region in culler.Regions) {
                     var planned = !active ? null : plan?.Regions.FirstOrDefault(r => r.Id == region.Id);
                     if (planned == null) return region.Id + " still has own culling sphere";
@@ -413,7 +413,7 @@ namespace RailroaderScenePatcher.Core.Families {
         static Placement PlacementOf(IGroupWorld world, object handle) => world.PlacementOf(handle) ?? world.Observe(handle).Root.Placement;
         public override object Capture(object target) {
             holds.Remember(world, target);
-            return new Snapshot { Observed = world.Observe(target), Segments = ConstructionSegmentRule.Read(Segments, target), Held = holds.Of(target), Scene = holds.AuthoredOf(target), Membership = world.PartMembership(target) };
+            return new Snapshot { Observed = world.Observe(target), Segments = ConstructionSegmentRule.Read(Segments, target), Held = holds.Of(target), Scene = holds.SerializedOf(target), Membership = world.PartMembership(target) };
         }
         // Framed root objects read frame-relative when held, or map-coords with Frame when unheld so removal restores them.
         public override ObjectState Read(object target) {
@@ -444,9 +444,9 @@ namespace RailroaderScenePatcher.Core.Families {
         Placement Hold(object target, Placement desired) {
             var frame = desired == null ? null : PartFrameOf(target);
             if (frame == null) return desired;
-            if (desired.Frame != null || desired.AuthoredPart) { holds.Set(target, null); return desired; }
+            if (desired.Frame != null || desired.SerializedPart) { holds.Set(target, null); return desired; }
             var separate = world.IsSeparatePart(target);
-            var scene = holds.Contains(target) ? holds.AuthoredOf(target) : GroupChecks.Carried(PlacementOf(world, frame), Origin, PlacementOf(world, target));
+            var scene = holds.Contains(target) ? holds.SerializedOf(target) : GroupChecks.Carried(PlacementOf(world, frame), Origin, PlacementOf(world, target));
             var inMap = separate ? desired : OwnPlacement.InMap(world, holds, frame, desired);
             holds.Set(target, desired, frame, scene, true, separate);
             return inMap;

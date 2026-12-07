@@ -65,7 +65,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public string Reason { get; }
         // Null for an unrecognised inspection-only group or non-group; listed unrecognised groups use Unclassified.
         public string Category { get; internal set; }
-        public string Subcategory { get; internal set; }
+        public string Kind { get; internal set; }
         public BridgeKind Bridge { get; internal set; }
         // Unprotected-crossing crossbuck: its own group under Grade crossing whose LOD models are not parts.
         public bool Crossbuck { get; internal set; }
@@ -188,7 +188,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 var found = ClassOf(verdict.Node, verdict.Path, Family, false, evidence);
                 if (found.Recognised || verdict.Disposition == GroupDisposition.Group) {
                     verdict.Category = found.Category;
-                    verdict.Subcategory = found.Kind;
+                    verdict.Kind = found.Kind;
                 }
             }
             return verdicts;
@@ -204,7 +204,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // A classified row keeps the class its verdict holds; the trait rules need evidence only Classify has.
-        public static SceneClass ClassOf(SceneObservation row, IHierarchyNode node, ISceneEvidence evidence = null) => row.Category != null ? SceneClassification.Class(row.Category, row.Subcategory)
+        public static SceneClass ClassOf(SceneObservation row, IHierarchyNode node, ISceneEvidence evidence = null) => row.Category != null ? SceneClassification.Class(row.Category, row.Kind)
             : BridgeClass(row.Bridge) ?? ClassOf(node, row.Identity.Path, row.Family, row.HolderPath != null || row.PatcherOwnedSpan, evidence);
 
         public const string TextSynchronizer = "Helpers.TextSynchronizer";
@@ -285,7 +285,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (descriptor == null) return null;
             if (descriptor.Id == FamilyId.TrackSpan)
                 return SceneClassification.Class(crossingSpan ? SceneObjectCategories.GradeCrossing : SceneFamilies.TrackSpan, null);
-            return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneSubcategory);
+            return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneKind);
         }
 
         // A separate child object keeps its complex's category: on its own characteristics a piece of a building or bridge is
@@ -482,7 +482,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                     else if (childScope != null) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, childScope));
                     else if (child.HasFamily) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.ExistingFamily, null));
                     else if (MarkerObject(child)) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, GroupHolderRule));
-                    else verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.Group, null) { Category = SceneObjectCategories.GradeCrossing, Subcategory = SceneClassification.UnprotectedCrossings, Crossbuck = true, PadMarkerId = pad });
+                    else verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.Group, null) { Category = SceneObjectCategories.GradeCrossing, Kind = SceneClassification.UnprotectedCrossings, Crossbuck = true, PadMarkerId = pad });
                 }
                 return;
             }
@@ -551,8 +551,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             foreach (var group in verdicts.Where(v => v.Disposition == GroupDisposition.Group)) {
                 var parts = new List<PartVerdict>();
                 if (group.Bridge == BridgeKind.Rail && BridgeDeck(group.Node)) {
+                    // Deck pieces that share a name share a path, so no target could single one out: excluded, as in Walk.
+                    var shared = new HashSet<string>(group.Node.Children.GroupBy(c => c.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key), StringComparer.Ordinal);
                     foreach (var child in group.Node.Children.Where(child => child.Serialized)) {
                         var path = group.Path + "/" + child.Name;
+                        if (shared.Contains(child.Name)) {
+                            parts.Add(new PartVerdict(child, path, group.Path, PartDisposition.NotListed, AmbiguousParts));
+                            Walk(child, path, group.Path, AmbiguousParts, parts);
+                            continue;
+                        }
                         parts.Add(new PartVerdict(child, path, group.Path, PartDisposition.Part, null) { FormerBridgeGroup = true });
                         Walk(child, path, group.Path, BridgeModelRefusal, parts);
                     }

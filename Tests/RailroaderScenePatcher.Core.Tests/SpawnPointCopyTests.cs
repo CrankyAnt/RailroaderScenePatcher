@@ -14,14 +14,14 @@ using RailroaderScenePatcher.Core.Scene;
 // copy's own modification and becomes the copy's object name in the game, by which the console's teleport command
 // finds it; the target path, ending with the mark, stays its identity. The copy takes a priority below
 // every map spawn point and keeps its source's radius; when its original is missing, the first loaded spawn point in
-// the fixed order is its source, never another copy. The spawn points are those of the base map fixture.
+// the fixed order is its source, never another copy. The spawn points are those of the base-game map fixture.
 static class SpawnPointCopyTests {
     const string Scene = "level4", Alarka = "World/POIs/Alarka", AlarkaJct = "World/POIs/Alarka Jct", Rhodo = "World/POIs/Rhodo", Key = "mod-object-alarka", Mod = "author/pack";
     static readonly string Made = ModObjects.Path(Alarka, Mod, Key);
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtBryson = { 4493, 12, 5415 };
     static TargetIdentity Id(string path) => new TargetIdentity(Scene, path, SpawnPoints.Component, SpawnPoints.Structure);
     static readonly BaseMapFixture Map = new BaseMapFixture();
-    // The spawn points of the base map fixture, in the fixed order: by hierarchy path in ordinal order.
+    // The spawn points of the base-game map fixture, in the fixed order: by hierarchy path in ordinal order.
     static readonly string[] MapSpawns = Map.Objects.Where(o => o.Listed && o.Family == SpawnPoints.Family).Select(o => o.Path).OrderBy(p => p, StringComparer.Ordinal).ToArray();
     // Priorities the fixture does not record: Alarka is the default start, Rhodo the lowest, the others 0.
     static int PriorityOf(string path) => path == Alarka ? 10 : path == Rhodo ? -5 : 0;

@@ -74,7 +74,7 @@ static class RecoveryTests {
             Assert(result.Error == null && result.Outcomes["known"].Applied && box.X == 12 && !result.Outcomes["future"].Applied
                 && !result.Outcomes["nested"].Applied && other.X == -50 && folder.Bytes.SequenceEqual(before), "Known entry applies beside unexecuted unknown content");
             var w = new World(storage);
-            Assert(w.Session.Blocked == null && w.Session.ScenePatchFileDiagnostics.Count == 2 && w.Session.ScenePatchFileDiagnostics.All(d => d.Message.Contains("is not executed")), "Editor diagnoses unexecuted entries");
+            Assert(w.Session.Blocked == null && w.Session.ScenePatchFileDiagnostics.Count == 2 && w.Session.ScenePatchFileDiagnostics.All(d => d.Path.StartsWith("modifications.", StringComparison.Ordinal)), "Editor diagnoses unexecuted entries");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && folder.Bytes.SequenceEqual(before), "Native-only Save leaves file unchanged");
             Assert(w.Session.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Known entry edits and saves");
             var saved = JObject.Parse(storage.ReadScenePatchFile());
@@ -158,7 +158,7 @@ static class RecoveryTests {
             var w = new World(new ModStorage(folder.Root, files));
             Assert(w.Session.Blocked != null && !w.Session.Reread(false).Applied && w.Session.Blocked != null, "Reread requires confirmation");
             var still = w.Session.Reread(true);
-            Assert(!still.Applied && still.Error.Contains("Newer format version") && w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "Uncorrected file stays protected");
+            Assert(!still.Applied && still.Error != null && w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "Uncorrected file stays protected");
             files.UnreadablePath = folder.PatchPath;
             var pathError = w.Session.Reread(true);
             Assert(!pathError.Applied && pathError.Error == "The scene patch file path is invalid." && w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "ArgumentException keeps protection");

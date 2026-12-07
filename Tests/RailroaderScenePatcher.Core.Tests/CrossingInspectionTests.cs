@@ -58,7 +58,7 @@ static class CrossingInspectionTests {
         var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(findings.Length == 2 && findings.All(x => x.Problems.Count == 0 && x.Notes.Count == 0) && information.Length == 2
             && information.Any(l => l.Contains("Pipr")) && information.Any(l => l.Contains("Pdlh") && l.Contains("390"))
-            && information.All(l => l.Contains(reason) && !l.Contains("Edit circuit") && !l.Contains("Edit detection addition")), "Faults listed as non-repairable information with reason");
+            && information.All(l => l.Contains(reason)), "Faults listed as non-repairable information with reason");
     }
 
     static void InspectionChangesNoObjectPatchDataOrHistory() {

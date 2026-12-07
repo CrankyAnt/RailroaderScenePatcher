@@ -125,7 +125,7 @@ static class StationMapIconTests {
         Assert(f.Engine.Apply(doc, "author/pack").Outcomes["mod-object-bryson"].Applied, "The duplicated icon applies");
         var icon = (FakeIcon)f.World.Objects[made].Single();
         Assert(Near(f.At(icon), CochranTarget) && f.World.Registered.Contains(icon), "The duplicated icon stands at its placement and the map shows it");
-        Assert(Near(f.At(f.BrysonIcon), BrysonAuthored) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is");
+        Assert(Near(f.At(f.BrysonIcon), BrysonSerialized) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is");
         Assert(f.Scene.Resolve(Id(made)).Count == 1 && !ScenePlaces.SourcesOf(made, new[] { CochranTarget[0], CochranTarget[2] }).Any(), "It is a station map icon that names no place and no station");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = doc }, LoadedMod.PatcherId, "author/pack");
         Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
@@ -198,14 +198,14 @@ static class StationMapIconTests {
               (position == null ? "" : "," + FixedPlacement(position)) + (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + (String.IsNullOrEmpty(extra) ? "" : "," + extra) + ",\"dependsOn\":[]}"
             : SceneMod(id, SceneName, path, StationMapIconRules.Component, structure, position, active: active, extra: extra);
     static TargetIdentity Id(string path) => new TargetIdentity(SceneName, path, StationMapIconRules.Component, StationMapIconRules.Structure);
-    static readonly double[] Upright = { 0, 0, 0, 1 }, BrysonAuthored = { 1000, 80, 400 }, CochranAuthored = { -200, 80, 1200 }, BrysonTarget = { 1250, 80, 460 }, CochranTarget = { -150, 80, 1320 };
+    static readonly double[] Upright = { 0, 0, 0, 1 }, BrysonSerialized = { 1000, 80, 400 }, CochranSerialized = { -200, 80, 1200 }, BrysonTarget = { 1250, 80, 460 }, CochranTarget = { -150, 80, 1320 };
 
     static void IconEditsApplyRepeatAndRestore() {
         var f = new Icons();
         var doc = Doc(Mod("move-bryson", Bryson, BrysonTarget), Mod("hide-cochran", Cochran, active: false));
         Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "The icon modifications apply");
         Assert(Near(f.At(f.BrysonIcon), BrysonTarget) && f.World.Registered.Contains(f.BrysonIcon), "Moved icon stands at its new place and stays registered");
-        Assert(!f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranAuthored), "Disabled icon leaves the map where it stands");
+        Assert(!f.CochranIcon.Active && !f.World.Registered.Contains(f.CochranIcon) && Near(f.At(f.CochranIcon), CochranSerialized), "Disabled icon leaves the map where it stands");
         var first = f.Where();
         Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied) && f.Where() == first, "Repeated application accumulates no offset");
         var shifted = new Icons(); shifted.World.Origin = 1010;
@@ -219,7 +219,7 @@ static class StationMapIconTests {
 
         var dropped = new Icons(); dropped.CochranIcon.Active = false; dropped.World.Registered.Remove(dropped.CochranIcon); dropped.World.DropRegistration = true;
         var outcome = dropped.Engine.Apply(Doc(Mod("show-cochran", Cochran, CochranTarget, true))).Outcomes["show-cochran"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !dropped.CochranIcon.Active && Near(dropped.At(dropped.CochranIcon), CochranAuthored),
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !dropped.CochranIcon.Active && Near(dropped.At(dropped.CochranIcon), CochranSerialized),
             "Unregistered enabled icon fails verification and is restored");
     }
 }

@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Captures the moving frame's map placement at read time so reapplying returns the child to its place in that frame.
         public Placement Frame { get; internal set; }
         internal bool? SeparatePart { get; set; }
-        internal bool AuthoredPart { get; set; }
+        internal bool SerializedPart { get; set; }
         internal Placement InFrame(Placement now) {
             if (Frame == null || now?.Position == null || now.Rotation == null) return this;
             var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(Frame.Rotation));
@@ -124,7 +124,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var moved = QuaternionMath.Rotate(turn, local);
             return new Placement(new[] { now.Position[0] + moved[0], now.Position[1] + moved[1], now.Position[2] + moved[2] },
                 QuaternionMath.Normalize(QuaternionMath.Multiply(turn, QuaternionMath.Multiply(inverse, Rotation)))) {
-                    Frame = new Placement((double[])now.Position.Clone(), (double[])now.Rotation.Clone()), SeparatePart = SeparatePart, AuthoredPart = AuthoredPart
+                    Frame = new Placement((double[])now.Position.Clone(), (double[])now.Rotation.Clone()), SeparatePart = SeparatePart, SerializedPart = SerializedPart
                 };
         }
     }

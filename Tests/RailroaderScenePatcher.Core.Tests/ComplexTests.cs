@@ -148,7 +148,7 @@ static class ComplexTests {
             new Node("Sign N").With("Track.TrackMarker").Solid().Family(), new Node("Sign S").With("Track.TrackMarker").Solid().Family())
             .With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask")));
         var verdict = SceneObjectRules.Classify(world).Single(v => v.Path == Bridge);
-        Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Subcategory == "Road bridges", "Road bridge classified as top group");
+        Check(verdict.Disposition == GroupDisposition.Group && verdict.Category == "Bridge" && verdict.Kind == "Road bridges", "Road bridge classified as top group");
         var objects = new[] { Object("Sylva Road Bridge", Road, baked: true), Object("Sign N", Bridge, marker: true), Object("Sign S", Bridge, marker: true), Object("Milepost", Road) };
         var groups = Complexes.Of(objects);
         Check(Members(groups) == "SceneObject:0,1,2" && groups[0].Root < 0, "Road bridge with signs forms one group");

@@ -57,8 +57,24 @@ namespace RailroaderScenePatcher.Core.Editing {
         // A copy is a marker no new-game setup reads: excluded below a setup (SceneObjectRules.ScopeExclusion) and outside the
         // starter family (StarterSetups.Use), so no family could resolve the copy's target to save or edit it again.
         internal const string StarterMarker = "A copy would be a starter placement marker that no new-game setup reads. The patcher can't find such a marker again, so it couldn't save or edit the copy.",
-            InspectionOnly = "You can only inspect this object.",
-            OtherFamily = "This family can't be duplicated.", HoldsOtherFamily = "It contains objects that can't be duplicated.";
+            InspectionOnly = "You can only inspect this object.";
+        // Each refusal names its real risk. A copy keeps every reference that points outside the copied objects, so a copied
+        // construction controller would drive the same objects as its source.
+        internal const string ConstructionController = "A copy would be a second construction controller for the same objects. Both would show and hide them, so they could stop following the construction state of their construction segments.";
+        // A copied marker registers its ID on enable (ModObjectWorld.Build), and the copy of a group keeps the IDs of the markers it holds.
+        internal const string HeldMarkers = "A copy would repeat the marker IDs of the track markers it contains. The game registers a marker ID only once, so the copies would take the original markers' place on the track.";
+        // Only the families in Copied, Marked and the crossings have a saved form for a copy.
+        internal static string NoCopyForm(string family) => "Scene Patcher has no saved form for a copy of a " + Lower(family) + ", so it couldn't save or apply the copy.";
+        internal static string HeldNoCopyForm(string family) => "It contains a " + Lower(family) + ". Scene Patcher has no saved form for a copy of one, so it couldn't save or apply the copy.";
+        static string Lower(string family) => String.IsNullOrEmpty(family) ? "object" : Char.ToLowerInvariant(family[0]) + family.Substring(1);
+        // The real risk of copying an object that holds the given family.
+        internal static string HoldsRisk(string family) =>
+            Marked.Contains(family, StringComparer.Ordinal) ? HeldMarkers
+            : family == SceneFamilies.StarterPlacement ? StarterMarker
+            : family == SceneFamilies.BridgeConstruction ? ConstructionController
+            : HeldNoCopyForm(family);
+        // The real risk of copying an object of this family itself, for the families without a copy.
+        internal static string OwnRisk(string family) => family == SceneFamilies.BridgeConstruction ? ConstructionController : NoCopyForm(family);
         internal static bool IsCrossingSource(SceneObservation source) =>
             source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
         internal static IEnumerable<string> ContentsNotices(SceneObservation source) {
@@ -85,7 +101,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static Refusal ReasonRefusal(SceneObservation selected, IEnumerable<string> familiesBelow) {
             if (selected == null) return null;
             if (selected.FamilyId == FamilyId.StarterPlacement) return Refusal.Custom(StarterMarker);
-            if (selected.InspectionOnly != null) return Refusal.Custom(InspectionOnly);
+            // An inspection-only object keeps the refusal that names why it can't be edited.
+            if (selected.InspectionOnly != null) return selected.Refusal ?? Refusal.Custom(InspectionOnly);
             if (selected.FamilyId == FamilyId.CrossingMast)
                 return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
             var crossingObject = selected.FamilyId == FamilyId.CrossingObject;
@@ -93,17 +110,18 @@ namespace RailroaderScenePatcher.Core.Editing {
                 // Uneditable crossings cannot receive detection either.
                 if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure))
                     return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
-                return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)) ? Refusal.Custom(HoldsOtherFamily) : null;
+                return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)));
             }
-            if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return Refusal.Custom(OtherFamily);
-            // Uneditable markers cannot take a new marker ID.
-            if (Marked.Contains(selected.Family, StringComparer.Ordinal) && !CommandBand.EditableStructure(selected.Identity.Structure))
+            // An uneditable object has no structure a mod object could name as its source, and an uneditable marker can't take a new marker ID.
+            if (!CommandBand.EditableStructure(selected.Identity.Structure))
                 return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
-            return (familiesBelow ?? Enumerable.Empty<string>()).Any(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)) ? Refusal.Custom(HoldsOtherFamily) : null;
+            if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return Refusal.Custom(OwnRisk(selected.Family));
+            return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)));
         }
+        static Refusal Holding(string family) => family == null ? null : Refusal.Custom(HoldsRisk(family));
         internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
             var refusal = ReasonRefusal(selected, familiesBelow);
-            return refusal == null ? null : refusal.Code == RefusalCode.Other ? refusal.Detail : EditReasons.Short(refusal);
+            return EditReasons.Shown(refusal);
         }
         internal const string SelectTitle = "Cancel Duplicate?", KeepChoice = "Keep duplicating", CancelChoice = "Cancel Duplicate";
         internal static string SelectQuestion(SceneObservation source, string selectedName) =>

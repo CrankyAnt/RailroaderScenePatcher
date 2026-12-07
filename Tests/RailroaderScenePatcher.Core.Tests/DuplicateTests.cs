@@ -57,7 +57,6 @@ static class DuplicateTests {
     }
     internal static void Run() {
         DuplicateIsInactiveWhereItDoesNotApply();
-        DuplicateIsNotListedForOtherFamilies();
         ContentsDescribeTheSource();
         TheBlankWindowHoldsNothingOfTheModObject();
         OnlyALeftClickOnTheWorldPlaces();
@@ -152,30 +151,28 @@ static class DuplicateTests {
             (rows.First(r => r.Family == SceneFamilies.TrackMarker && r.Identity.Structure == TrackMarkerScene.Structure), new[] { SceneFamilies.TrackMarker }, null),
             (rows.First(r => r.Family == SceneFamilies.Milepost && r.Identity.Structure == MilepostScene.Structure), new[] { SceneFamilies.Milepost }, null),
             (rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == CrossingPadScene.Structure), null, null),
-            (station, new[] { SceneFamilies.SceneObject, SceneFamilies.TrackMarker }, DuplicateState.HoldsOtherFamily),
+            (station, new[] { SceneFamilies.SceneObject, SceneFamilies.TrackMarker }, DuplicateState.HeldMarkers),
             (Row("World/Signs/Loc: Alarka"), new[] { SceneFamilies.LocationSign }, null),
             (road, new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject }, null),
             (Row("World/Large Scenery/Almond Bridge"), new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject }, null),
             (Row("World/Large Scenery/Bryson/Bridge 1"), new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject }, null),
             (ela, new[] { SceneFamilies.Bridge }, null),
-            (Row("World/Large Scenery/Ela/Ela Bridge Scenery"), null, DuplicateState.OtherFamily),
+            (Row("World/Large Scenery/Ela/Ela Bridge Scenery"), null, DuplicateState.ConstructionController),
             (Row("World/Mile Posts/T-45.1 Origin"), new[] { SceneFamilies.Milepost }, null),
             (Row("World/POIs/Alarka"), new[] { SceneFamilies.SpawnPoint }, null),
             (null, null, null),
-        })
+        }) {
             Assert(DuplicateState.Reason(row, families) == expected, "Duplicate reason matches for " + (row == null ? "<null>" : row.Identity.Path));
+            // Supported edits list Duplicate once for every family, with the same rule and reason.
+            if (row == null) continue;
+            var listed = SupportedEdits.Of(row, new SupportedEdits.Live { DuplicateReason = DuplicateState.ReasonRefusal(row, families) }).Where(edit => edit.Key == DuplicateState.Label).ToArray();
+            Assert(listed.Length == 1 && listed[0].Reason == expected, "Supported edits list Duplicate with its reason for " + row.Identity.Path);
+        }
 
         var shared = rows.FirstOrDefault(r => r.Family == SceneFamilies.TrackMarker && r.Identity.Structure == null && r.GroupPath == null);
         Assert(shared == null || DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared), "Uneditable marker is not duplicated");
         var only = rows.FirstOrDefault(r => r.InspectionOnly != null);
-        Assert(only == null || DuplicateState.Reason(only, null) == DuplicateState.InspectionOnly, "Inspection-only object is not duplicated");
-    }
-
-    static void DuplicateIsNotListedForOtherFamilies() {
-        foreach (var row in Map.Observations(out _).Where(row => row.Family != SceneFamilies.CrossingMast && row.Family != SceneFamilies.CrossingController))
-            foreach (var edit in SupportedEdits.Of(row))
-                Assert(edit.Key.IndexOf(DuplicateState.Label, StringComparison.OrdinalIgnoreCase) < 0, "Supported edits of " + row.Identity.Path + " lists " + edit.Key);
-        Assert(SupportedEdits.Lines(SupportedEdits.Of(Row(ModObjectTests.Station))).All(line => line.IndexOf(DuplicateState.Label, StringComparison.OrdinalIgnoreCase) < 0), "No Supported edits line names Duplicate");
+        Assert(only == null || DuplicateState.Reason(only, null) == (only.Refusal == null ? DuplicateState.InspectionOnly : EditReasons.Shown(only.Refusal)), "Inspection-only object is not duplicated");
     }
 
     static void ContentsDescribeTheSource() {
