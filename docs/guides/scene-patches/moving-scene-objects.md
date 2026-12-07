@@ -53,7 +53,9 @@ The game still moves the in-range part with the top scene object, so a saved gro
 2. Click **Focus** in the command band to see the group.
 3. On the **Placement** tab, enter a position in map coordinates and a rotation in degrees in the six **Numeric** fields. Click **Apply**. You can also use [**Gizmo**](using-transform-gizmos.md) or [**Snap**](snapping-to-track.md). If a ground mask blocks the move, see [buildings with ground masks](#buildings-with-ground-masks).
 
-Moving a group carries its top scene object and member parts. Separate parts stay at their map positions. For Save, Undo, Redo, and **Remove modification**, see [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). Removing this mod's change restores the placement from the loaded map and leaves other mods' values in effect.
+For a group with parts that move with it, the **Placement** tab shows **Group center**, the center of those parts, like the native gizmo's **Center** setting. The scene patch file and the **Changes** tab record the group's **Pivot position**, where its top scene object stands, so the two values differ.
+
+Moving a group carries its top scene object and member parts. A part that moves with its group stays **Unchanged**, and its **Changes** tab names the group's modification. Separate parts stay at their map positions. For Save, Undo, Redo, and **Remove modification**, see [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). Removing this mod's change restores the placement from the loaded map and leaves other mods' values in effect.
 
 If the group can't move, check **Supported edits** on the **Object** tab for the reason, such as a hierarchy path that doesn't identify one group.
 

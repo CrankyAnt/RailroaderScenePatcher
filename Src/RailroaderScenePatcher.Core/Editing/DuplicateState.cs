@@ -141,6 +141,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal string Instruction => MastChoices.Count > 0 ? null : Step == DuplicateStep.Placing ? PlacingInstruction : Step == DuplicateStep.Blank ? BlankInstruction : null;
         internal string[] Actions => Step == DuplicateStep.Placing ? new[] { ReleaseLabel, CancelLabel } : Step == DuplicateStep.Blank ? new[] { PlaceLabel, CancelLabel } : new string[0];
 
+        // The group a copy of this source stands beside: the part's group, or for a separate part the group it came from.
+        internal static string GroupOf(SceneObservation source) => source?.GroupPath ?? source?.SeparateFrom;
+
         internal void Begin(SceneObservation source) {
             if (source == null || Open) return;
             Source = source; Step = DuplicateStep.Blank; Message = null;

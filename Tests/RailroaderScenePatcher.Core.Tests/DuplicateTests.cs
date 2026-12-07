@@ -65,6 +65,7 @@ static class DuplicateTests {
         TheGhostFollowsThePointerWhilePlacing();
         ReleaseAndEscRemoveTheGhost();
         TheClickPlacesAtTheGhost();
+        ASeparatePartIsCopiedBesideItsGroup();
         SelectingAnotherObjectAsksFirst();
         TheCrossingNodeIsDuplicatedWithoutASelectedRow();
         TheHeadingNamesTheSelectedCrossingNode();
@@ -195,7 +196,7 @@ static class DuplicateTests {
         // One frame of the window with the recorded input.
         public TargetIdentity Play(Frame frame) {
             Pointer.Now = frame;
-            return State.Tick(Pointer, (source, placement) => { Clicks++; return Session.PlaceModObject(source.Identity, placement, null, source.GroupPath); });
+            return State.Tick(Pointer, (source, placement) => { Clicks++; return Session.PlaceModObject(source.Identity, placement, null, DuplicateState.GroupOf(source)); });
         }
     }
 
@@ -302,6 +303,25 @@ static class DuplicateTests {
         Assert(window.State.Ghost == null && !window.State.Open, "The ghost goes with the placing");
         window.Play(new Frame { Button = 0, X = 330, Y = 480 });
         Assert(window.Clicks == 1 && window.Modifications == 1, "It is placed once");
+    }
+
+    // #38 item 338 B7: a part moved beyond its group's range is a separate part, and its row names no group (GroupPath),
+    // only the group it came from (SeparateFrom). Its copy still stands beside that group as a scene object, like the copy
+    // of a part that moves with its group; without the group the copy was built inside the group and never resolved.
+    static void ASeparatePartIsCopiedBesideItsGroup() {
+        var window = new Window();
+        var part = window.World.Building.Parts[0];
+        foreach (var (separate, name) in new[] { (false, "A part of its group"), (true, "A separate part") }) {
+            var before = window.Modifications;
+            var source = new SceneObservation(part, ModObjectTests.PartId(ModObjectTests.Part), SceneFamilies.ChildObject, true, new[] { 1733.0, 9, 1473 }, Turn.Yaw(90),
+                new string[0], new string[0], new string[0], "Placement",
+                new SceneObservationDetails { GroupPath = separate ? null : ModObjectTests.Station, SeparatePart = separate, SeparateFrom = separate ? ModObjectTests.Station : null });
+            window.State.Begin(source); window.State.Place();
+            var placed = window.Play(new Frame { Button = 0, X = 320, Y = 470 });
+            Assert(placed != null && window.State.Message == null && window.Modifications == before + 1, name + " is copied: " + window.State.Message);
+            Assert(placed != null && ModObjects.ParentOf(placed.Path) == ModObjects.ParentOf(ModObjectTests.Station) && placed.Structure == SceneObjects.Structure,
+                name + "'s copy stands beside the group as a scene object: " + placed?.Path);
+        }
     }
 
     static void SelectingAnotherObjectAsksFirst() {

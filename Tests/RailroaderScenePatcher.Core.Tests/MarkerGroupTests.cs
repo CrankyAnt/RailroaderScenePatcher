@@ -118,6 +118,7 @@ static class MarkerGroupTests {
         SignRow(GroupId(), SceneObjectRules.Family, false), SignRow(MarkerId(YardPath), SceneFamilies.TrackMarker, false),
         SignRow(MarkerId(Yard1Path), SceneFamilies.TrackMarker, dissolved), SignRow(MarkerId(SpeedPath), SceneFamilies.TrackMarker, true) };
     // A hand-written group modification still applies, and the part left in range carries it: Changed and on its Changes tab.
+    // A part of a kept group stays Unchanged, but its Changes tab names the group's modification that moved it (#38 item 338 C9).
     // Dissolving is never a change: without a group modification the parts stay unchanged and Save writes nothing.
     // variant | group dissolved | file holds a group modification
     const string ShownTable = @"
@@ -138,7 +139,9 @@ dissolved, nothing in file  | yes | no";
             Assert(session.IsChanged(GroupId()) == modified && !session.IsChanged(yard.Identity), line + ": the file changes only the group");
             Assert(InventoryPresentationState.IsChanged(session, entries, yard) == (dissolved && modified), line + ": the part left in range shows as Changed");
             var lines = InventoryPresentationState.ChangeLines(session, entries, yard);
-            Assert(lines.Count == (dissolved && modified ? session.Changes(GroupId()).Count : 0) && lines.All(l => l.Contains("Bryson Signs")), line + ": the Changes tab lists the group modification");
+            Assert(lines.Count == (modified ? session.Changes(GroupId()).Count : 0) && lines.Count != (modified ? 0 : 1) && lines.All(l => l.StartsWith("By the modification of the group Bryson Signs: ", StringComparison.Ordinal)),
+                line + ": the Changes tab lists the group modification");
+            Assert(InventoryPresentationState.ChangeLines(session, entries, speed).Count == 0, line + ": a split-off part lists no group modification");
             Assert(!InventoryPresentationState.IsChanged(session, entries, speed) && InventoryPresentationState.IsChanged(session, entries, group) == modified, line + ": a split-off part keeps no group modification");
             Assert((OutlinerGrouping.GroupPathOf(entries, yard) == null) == dissolved && OutlinerGrouping.GameGroupPathOf(entries, yard) == Group, line + ": the part left in range shows no group but keeps its game group");
             Assert(editor.Save() == null && store.Patch == doc && store.PatchWrites == 0, line + ": Save writes nothing");

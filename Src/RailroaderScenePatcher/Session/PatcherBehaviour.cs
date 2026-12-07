@@ -535,6 +535,7 @@ namespace RailroaderScenePatcher.Session {
             void InspectIt() {
                 // Chosen outside the outliner: open its row's group and scroll the row into view.
                 Outliner?.ScrollToNextSelection();
+                presentation?.RequestRefresh();
                 if (entry != null) { ClearSnap(); Selected = entry; }
                 else { Selected = observation; Inspect(); }
                 ReadPlacement();

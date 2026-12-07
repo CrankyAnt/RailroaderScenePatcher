@@ -14,7 +14,7 @@ A scene patch file applies to its scene target map and maps that inherit it. For
 
 ## Find the object and check what it uses
 
-1. Open **Scene Patcher** and click **Refresh**. Search the [outliner](inspect-scene-objects.md) by name, path, family, or binding ID. You can also [select an object in the world](select-world-targets.md) and click **Confirm** to inspect it.
+1. Open **Scene Patcher** and click **Refresh**. Search the [outliner](inspect-scene-objects.md) by name, path, category, place, or marker ID. You can also [select an object in the world](select-world-targets.md) and click **Confirm** to inspect it.
 2. On the **Object** tab, check **Identity**, **Supported edits**, **Detected problems**, and **Dependencies**. If you're writing JSON, click **Copy ID** for the scene target map and the object's stored identity. A path or display name alone can be ambiguous.
 3. Check where the object stands on the **Placement** tab. Check what it uses on the **Connections** tab, even if the **Problems** filter is empty. A valid binding can point to the wrong track. After a native edit, Undo, or Redo, click **Refresh** and inspect the object again.
 

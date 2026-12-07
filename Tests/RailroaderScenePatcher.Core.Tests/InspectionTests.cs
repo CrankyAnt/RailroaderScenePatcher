@@ -42,7 +42,7 @@ static class InspectionTests {
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         var board = inventory.Search("board").Single();
         Check(!board.Active && board.Bindings.Count == 0 && board.Dependencies.Contains("Terrain mask")
-            && inventory.Search("missing-segment").Single().Problems.Contains("Broken binding")
+            && inventory.Search("world/sign").Single().Problems.Contains("Broken binding") && !inventory.Search("missing-segment").Any()
             && inventory.Entries.Count == 2 && !inventory.IsStale, "Initial search and entries");
 
         var originalBoard = fixture.Objects[0];
@@ -356,7 +356,7 @@ static class InspectionTests {
             && Paths("", OutlinerFilter.All).SequenceEqual(new[] { "World/Board", "World/Sign", "World/Post", "World/Bridges/Ela" })
             && Paths("post", OutlinerFilter.Problems).SequenceEqual(new[] { "World/Post" })
             && Paths("board", OutlinerFilter.Problems).Length == 0 && Paths("alpha", OutlinerFilter.Changed).Length == 0
-            && Paths("marker", OutlinerFilter.All).SequenceEqual(new[] { "World/Sign", "World/Post" })
+            && Paths("marker", OutlinerFilter.All).Length == 0 && Paths("segment missing", OutlinerFilter.All).Length == 0
             && Paths("Added Alpha", OutlinerFilter.All).SequenceEqual(new[] { "World/Sign" })
             && Paths("World/Post", OutlinerFilter.All).SequenceEqual(new[] { "World/Post" })
             && inv.Entries.Count == 4 && !inv.IsStale

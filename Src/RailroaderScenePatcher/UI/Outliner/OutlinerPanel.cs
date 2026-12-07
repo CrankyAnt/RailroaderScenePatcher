@@ -104,6 +104,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
         internal void ClearCrossingNode() { crossingNodeKey = null; crossingNode = null; }
         internal void ForgetSelection() { expansion.ForgetSelection(); state.ScrollOffset = 0f; }
         internal void ScrollToNextSelection() => expansion.ScrollToNextSelection();
+        internal bool ScrollRequested => expansion.ScrollRequested;
         // Every group closes, as in the outliner after a reload. The inspected object stays inspected; its row opens
         // again only when it is chosen again.
         void CollapseAll() { state = new UIOutlineViewState(); }

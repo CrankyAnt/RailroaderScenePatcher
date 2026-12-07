@@ -130,7 +130,7 @@ static class DetectionCheckTests {
         var before = Entry("Span PA upper end outside segment."); var after = Entry("Span PA has no track route.");
         Assert(before.Information.SequenceEqual(new[] { "Span PA upper end outside segment." }) && before.Problems.Count == 0
             && before.Difference(after).StartsWith("information: ", StringComparison.Ordinal) && before.Matches(Entry(before.Information.ToArray())) && !before.Matches(after)
-            && !before.MatchesItself("no track route") && after.MatchesItself("no track route"), "Information stays distinct, tracks staleness, and matches search");
+            && !before.MatchesItself("no track route") && !after.MatchesItself("no track route"), "Information stays distinct, tracks staleness, and doesn't match search");
     }
 
     static void OnlyTheControllerItselfIsJudgedWithItsOwnRefusal() {

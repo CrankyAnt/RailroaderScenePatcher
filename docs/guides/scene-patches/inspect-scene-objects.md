@@ -93,7 +93,7 @@ Use [world selection](select-world-targets.md) to find an object by its marking 
 
 ## Find and inspect an object
 
-Search by name, shown number, full path, family, binding ID, dependency, or problem. For example, search for `Speed - Ela Bridge (1)` or expand **Bridge** > **Rail bridges** to find Ela bridge and its controller. **By category** uses category and kind. **By place** starts with the object's place. Select the object's row to inspect it. Its folders open the first time you inspect it. If you move an object more than 500 meters from its map position, the outliner lists it under the nearest place, opens the new folders, and keeps it selected.
+Search matches what a row shows and the object's own identity: its name and shown number, its category, kind, crossing, and place, its full path, and its marker ID. Text that names other objects, such as bindings, dependencies, and problems, doesn't match. To list objects with problems, use the **Problems** filter. For example, search for `Speed - Ela Bridge (1)` or expand **Bridge** > **Rail bridges** to find Ela bridge and its controller. **By category** uses category and kind. **By place** starts with the object's place. Select the object's row to inspect it. Its folders open the first time you inspect it. If you move an object more than 500 meters from its map position, the outliner lists it under the nearest place, opens the new folders, and keeps it selected.
 
 Markers before the name show the object's state:
 

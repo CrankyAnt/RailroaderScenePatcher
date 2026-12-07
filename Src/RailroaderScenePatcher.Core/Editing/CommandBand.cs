@@ -502,6 +502,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             : following.Anchor.Node != null ? SelectionIdentity.Graph(SelectionKind.TrackNode, following.Anchor.Node)
             : SelectionIdentity.Graph(SelectionKind.TrackSegment, following.Anchor.Location.Segment);
         internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" }, Axes = { "X", "Y", "Z" };
+        // A group's Placement tab shows the center of the parts that move with it, as the native gizmo does; the scene
+        // patch file and the Changes tab record its pivot, where its top object stands. Each names its point.
+        internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
+        internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. The Changes tab gives the group's pivot position, where its top object stands, as the scene patch file records it.";
+        internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
+        internal static string NamedPivot(string line) =>
+            line != null && line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal) ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
         internal static string GroupCaption(string caption, string unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
         internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
         internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string unit) =>
@@ -707,7 +714,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var part in new[] { problems, family, inactive, inspectionOnly }) if (part != null) parts.Add(part);
             return parts;
         }
-        internal const string SearchTitle = "Search objects", SearchTip = "Show only the objects whose name, path, family, binding IDs, dependencies, or problems contain the text you type.";
+        internal const string SearchTitle = "Search objects", SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
         internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
             var badges = new List<Badge>();
             if (failure != null) badges.Add(failure == FailureKind.Refused ? Refused : NotApplied);

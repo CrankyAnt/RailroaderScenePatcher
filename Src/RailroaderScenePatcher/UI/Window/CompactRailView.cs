@@ -169,23 +169,24 @@ namespace RailroaderScenePatcher.UI.Window {
             var changed = inspector.IsChanged(host.Selected);
             var shownFailure = inspector.FailureOf(host.Selected);
             ui.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(changed, shownFailure), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
-            if (changed && host.Attachment != null) ChangedSettings(builder);
-            else HonestPlacement(builder);
+            if (!(host.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
             if (!inspector.HasTerrain) return;
             var terrain = inspector.TerrainLine(out var failed);
             ui.Line(builder, failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain), "Terrain", terrain, ScenePatcherUi.LineHeight);
         }
 
-        void ChangedSettings(UIPanelBuilder builder) {
+        // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
+        bool ChangedSettings(UIPanelBuilder builder) {
             IReadOnlyList<string> lines = null;
-            try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected); } catch { }
-            if (lines == null || lines.Count == 0) return;
+            try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected, host.InspectedGroupPiece(host.Selected) != null); } catch { }
+            if (lines == null || lines.Count == 0) return false;
             var full = String.Join("\n", lines);
             // Wrapped, so a long line such as a group's modification still shows its from and to values.
             ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines[0])).Tooltip("Changed settings", full);
-            if (lines.Count == 1) return;
+            if (lines.Count == 1) return true;
             var second = lines.Count == 2 ? lines[1] : lines[1] + " (+" + (lines.Count - 2) + " more)";
             ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(second)).Tooltip("Changed settings", full);
+            return true;
         }
 
         void GuidedContext(UIPanelBuilder builder) {
@@ -229,7 +230,10 @@ namespace RailroaderScenePatcher.UI.Window {
             var values = host.CurrentPlacement();
             if (values == null || values.Length < 3) return;
             var position = CommandBand.RunningLine(CommandBand.Axes, values.Take(3).ToArray(), CommandBand.PlacementUnits[0]);
-            ui.Line(builder, "<style=FieldLabel>POSITION</style> " + ScenePatcherUi.Literal(position), "Position", "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
+            var center = host.InspectedGroupPiece(host.Selected) != null;
+            var caption = CommandBand.PositionCaption(center);
+            ui.Line(builder, "<style=FieldLabel>" + caption.ToUpperInvariant() + "</style> " + ScenePatcherUi.Literal(position), caption,
+                center ? CommandBand.GroupCenterTip + " Now: " + position + "." : "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
         }
 
         void StarterLines(UIPanelBuilder builder) {

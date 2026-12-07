@@ -66,6 +66,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (builtOutlinerFilter != host.Outliner.Filter || builtOutlinerByPlace != OutlinerGrouping.ByPlace) return false;
             if (builtOutlinerChangeKey != OutlinerChangeKey()) return false;
             if ((host.Outliner.SearchText ?? "") != (host.Outliner.DrawnSearch ?? "")) return false;
+            // A confirm in the world on the object already inspected still scrolls its row into view; only a full build draws the rows.
+            if (host.Outliner.ScrollRequested) return false;
             var sameSelection = ReferenceEquals(builtOutlinerSelected, host.Selected) && builtOutlinerCrossingKey == host.Outliner.CrossingNodeKey;
             if (!sameSelection) {
                 if (!host.Outliner.SelectionMatchesOutlinerClick(host.Selected, host.Outliner.CrossingNodeKey)) return false;
@@ -546,12 +548,15 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.Field(builder, "Track point", point == null ? "None: " + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(CommandBand.Number)))
                     .Tooltip("Track point", "Where the start setup places the front of this marker's car cut, in map coordinates. Focus goes here.");
             }
+            var groupCenter = host.InspectedGroupPiece(selected) != null;
+            string Caption(int group) => group == 0 ? CommandBand.PositionCaption(groupCenter) : CommandBand.PlacementGroups[group];
+            string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? CommandBand.GroupCenterTip : "Map coordinates";
             var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
             if (refusal != null) {
                 ui.PlainLabel(builder, refusal);
                 for (var group = 0; group < 2; group++) {
                     builder.Spacer(6f);
-                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, moveBlock, null, column => true);
+                    ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, moveBlock, null, column => true);
                 }
                 return;
             }
@@ -569,7 +574,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (placementMode == 0) {
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
+                    ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, ValueTip(group), column => true);
                 }
             } else if (placementMode == 1) {
                 builder.AddSegmentedControlCompact(tools => {
@@ -585,7 +590,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var live = new TMP_Text[2];
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    live[group] = ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
+                    live[group] = ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
                 }
                 gizmoPlacement = live;
                 ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(block ?? ChoiceBlock ?? (host.Gizmo?.Shown == true ? host.Gizmo.State : "The gizmo appears on the object in the world.")) + "</style>", null, null);
@@ -803,9 +808,10 @@ namespace RailroaderScenePatcher.UI.Window {
             var changed = IsChanged(selected);
             var shownFailure = FailureOf(selected);
             ui.FieldMarkup(builder, "Object", ChangesBadge(changed, shownFailure)).Tooltip("Object state", ChangesStateTip);
-            if (changed && host.Attachment != null) {
+            // An unchanged part still lists the modification of the group it moves with.
+            if (host.Attachment != null) {
                 IReadOnlyList<string> lines = null;
-                try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, selected); } catch { }
+                try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, selected, host.InspectedGroupPiece(selected) != null); } catch { }
                 if (lines != null) foreach (var line in lines) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
             }
             if (!HasTerrain) return;

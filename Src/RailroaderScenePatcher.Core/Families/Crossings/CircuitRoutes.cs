@@ -368,6 +368,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal CircuitRoute Route { get; private set; }
         internal CircuitFault RouteFault { get; private set; }
         internal IslandSpan Island { get; private set; }
+        // What the route's length measures: a picked route runs from the first click to the last, so its length depends on
+        // where the modder clicked the end segments; one click takes the whole segment; an opened circuit's route covers its spans.
+        internal string LengthMeasure { get; private set; } = CurrentMeasure;
+        internal const string CurrentMeasure = "over its approach and island spans", ClickedMeasure = "between the points you clicked first and last",
+            SegmentMeasure = "over the whole track segment";
         internal readonly string[] IslandFields = { "", "" };
         internal bool Picking => clicks != null;
         internal IReadOnlyList<TrackLocation> Clicks => clicks ?? (IReadOnlyList<TrackLocation>)Array.Empty<TrackLocation>();
@@ -389,6 +394,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var ranges = value?.CurrentRanges ?? (value?.Kind == CircuitKind.Detached ? value.SpanRanges : null);
             Stored = ranges?.ToArray();
             Route = CircuitRoute.Current(Stored, routes, out var island);
+            LengthMeasure = CurrentMeasure;
             if (Stored != null && Route == null) RouteFault = new CircuitFault(CircuitFaultKind.NotAlongOneRoute, CircuitRoute.NotAlongOneRoute);
             Show(island);
         }
@@ -408,6 +414,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var previous = Island;
             var center = Route != null && previous != null ? Route.At(previous.Center) : null;
             Route = CircuitRoute.Picked(picked, track, out var fault);
+            LengthMeasure = picked.Count == 1 ? SegmentMeasure : ClickedMeasure;
             RouteFault = fault; moved = true;
             if (Route == null) { Show(null); return; }
             var along = center == null ? null : Route.Coordinate(center);

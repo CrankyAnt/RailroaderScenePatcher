@@ -448,8 +448,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
             if (draft.Route == null) return draft.RouteFault?.Text ?? "No circuit route yet. Click Pick circuit route, then click the track from one end of the route to the other.";
             var segments = draft.Route.Segments;
-            return (draft.Changed ? "Picked circuit route: " : "Current circuit route: ") + segments.Count + (segments.Count == 1 ? " track segment, " : " track segments, ")
-                + ReferenceReadout.Metres(Math.Round(draft.Route.Length, 1)) + ", from " + segments[0] + " to " + segments[segments.Count - 1] + ".";
+            return (draft.LengthMeasure != CircuitDraft.CurrentMeasure ? "Picked circuit route: " : "Current circuit route: ") + segments.Count + (segments.Count == 1 ? " track segment" : " track segments")
+                + " from " + segments[0] + " to " + segments[segments.Count - 1] + ", " + ReferenceReadout.Metres(Math.Round(draft.Route.Length, 1)) + " " + draft.LengthMeasure + ".";
         }
 
         string IslandNote() {

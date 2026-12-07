@@ -32,11 +32,15 @@ namespace RailroaderScenePatcher.Core.Scene {
         // A selection made outside the outliner, such as a confirm in the world, scrolls its row into view once.
         bool scrollNext;
         internal void ScrollToNextSelection() => scrollNext = true;
+        // A requested scroll that the next outliner build has yet to take; a refresh that skips the rows would lose it.
+        internal bool ScrollRequested => scrollNext;
 
         internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection, bool ResetScroll) Update(
             string search, string selected, IReadOnlyList<string> ancestors,
             OutlinerFilter filter = OutlinerFilter.All, bool byPlace = false) {
             var normalized = search ?? "";
+            // Each build takes the request, so a refresh never waits on a row that isn't drawn.
+            var scrollAsked = scrollNext; scrollNext = false;
             var wasSearching = searching;
             var searchChanged = initialized && normalized != lastSearch;
             var viewChanged = initialized && (filter != lastFilter || byPlace != lastByPlace);
@@ -55,7 +59,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
             if (cleared || viewChanged) pendingScroll = selected;
             else if (pendingScroll != selected) pendingScroll = null;
-            if (scrollNext && selected != null) { pendingScroll = selected; scrollNext = false; }
+            if (scrollAsked && selected != null) pendingScroll = selected;
 
             var resetScroll = (cleared || viewChanged) && selected == null;
             var reveal = selected != null && (cleared || viewChanged || revealed != selected || !revealedPath.SequenceEqual(ancestors));
@@ -181,12 +185,23 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static NotAppliedModification NotApplied(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) =>
             session == null || entry == null ? null : session.NotApplied(entry.Identity)
                 ?? (OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group ? session.NotApplied(group.Identity) : null);
-        internal static IReadOnlyList<string> ChangeLines(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) {
+        // groupCenter: the entry's Placement tab shows its group center, so its own position line names the pivot.
+        // A group's change on its part always names the pivot.
+        internal static IReadOnlyList<string> ChangeLines(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry, bool groupCenter = false) {
             if (session == null || entry == null) return Array.Empty<string>();
-            var lines = new List<string>(session.Changes(entry.Identity));
-            var group = OutlinerGrouping.DissolvedGroupOf(entries, entry);
-            if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + line));
+            var lines = session.Changes(entry.Identity).Select(line => groupCenter ? CommandBand.NamedPivot(line) : line).ToList();
+            var group = OutlinerGrouping.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
+            if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + CommandBand.NamedPivot(line)));
             return lines;
+        }
+        // The listed group a part moves with. A separate part keeps its own map position, so its group's change doesn't move it.
+        static SceneObservation ListedGroupOf(IReadOnlyList<SceneObservation> entries, SceneObservation part) {
+            if (entries == null || part == null || part.SeparatePart) return null;
+            var path = OutlinerGrouping.GroupPathOf(entries, part);
+            if (path == null) return null;
+            var found = entries.Where(e => e != null && e.GroupPath == null && !e.SeparatePart && SceneObjectRules.InFamilies(e.Family)
+                && e.Identity.Scene == part.Identity.Scene && e.Identity.Path == path).Take(2).ToArray();
+            return found.Length == 1 ? found[0] : null;
         }
 
         internal static string RemovalResult(bool own, bool group, TargetIdentity dissolvedGroup) {

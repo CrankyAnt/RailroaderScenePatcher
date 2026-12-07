@@ -3,10 +3,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Helpers;
 using TMPro;
 using UI.Builder;
 using UI.Windows;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace VisualPartsViewer {
     public sealed class ViewerWindow : BuilderWindowBase {
@@ -93,7 +95,12 @@ namespace VisualPartsViewer {
 
         protected override void BuildContent(UIPanelBuilder builder) {
             builder.HStack(row => {
-                var input = row.AddInputField(path, value => path = value, "Hierarchy path").GetComponent<TMP_InputField>();
+                var field = row.AddInputField(path, value => path = value, "Hierarchy path");
+                var input = field.GetComponent<TMP_InputField>();
+                // The field otherwise takes only the width of its text, a few pixels while it is empty.
+                var layout = field.GetComponent<LayoutElement>();
+                if (layout == null) layout = field.gameObject.AddComponent<LayoutElement>();
+                layout.minWidth = 240f; layout.flexibleWidth = 1f;
                 row.AddButtonCompact("Inspect", () => {
                     path = input.text;
                     inspectRequested = true;
@@ -141,10 +148,20 @@ namespace VisualPartsViewer {
             return $"{number}. {renderer.GetType().Name} | Mesh: {RendererInventory.MeshNames(renderer)} | {state}";
         }
 
+        // Map coordinates, as the Map Editor and Scene Patcher show them: Unity world bounds move with the floating origin,
+        // so the center of a renderer that moves with it is shifted back by the current origin offset.
         static string DescribeBounds(Renderer renderer) {
             if (renderer == null) return "";
             var bounds = renderer.bounds;
-            return $"World bounds (m): center {bounds.center.ToString("F1")}, size {bounds.size.ToString("F1")}";
+            var center = MovesWithOrigin(renderer.transform) ? WorldTransformer.WorldToGame(bounds.center) : bounds.center;
+            return $"Map bounds (m): center {center.ToString("F1")}, size {bounds.size.ToString("F1")}";
+        }
+
+        static bool MovesWithOrigin(Transform transform) {
+            var targets = WorldTransformerTargetList.Targets;
+            if (targets == null || targets.Count == 0) return true;
+            for (var t = transform; t != null; t = t.parent) if (targets.Contains(t)) return true;
+            return false;
         }
 
         static string NativeState(Renderer renderer) {

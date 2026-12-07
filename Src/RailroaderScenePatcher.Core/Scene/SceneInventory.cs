@@ -356,21 +356,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             && SameObservedReferences(coverageReferences, other.coverageReferences)
             && SameProblemKinds(ProblemDetails, other.ProblemDetails);
         public bool Matches(SceneObservation current) => current != null && ReferenceEquals(Handle, current.Handle) && SamePosition(current) && SameFingerprint(current);
-        // Exclude child dependency lines so searching for a part does not match its group.
-        public bool MatchesItself(string text) {
-            if (String.IsNullOrEmpty(text)) return true;
-            var below = Identity.Path + "/";
-            var own = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Category, Kind, Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId, MarkerLocation?.Segment }
-                .Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText)).Concat(Dependencies.Where(line => line.IndexOf(below, StringComparison.Ordinal) < 0))
-                .Concat(HierarchyDependencies.Where(r => r.Target.Scene != Identity.Scene || !r.Target.Path.StartsWith(below, StringComparison.Ordinal)).Select(r => r.Target.Path))
-                .Concat(Problems).Concat(Notes).Concat(Information));
-            return own.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
+        // Search matches what the outliner row shows and the object's own identity, like a hierarchy search: the name its row
+        // shows, its category and kind folders, its own scene and path, its own marker ID and the inspection-only mark. Text that
+        // names other objects, such as bindings, dependencies, connections, problems and notes, doesn't match; the outliner adds
+        // the folders it derives (crossing and place) and the shown number (OutlinerGrouping.MatchesGrouping).
+        public bool MatchesItself(string text) => String.IsNullOrEmpty(text) || SearchText.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
         // Includes both DisplayName and group-qualified PartName so either form matches.
         string searchText;
-        internal string SearchText => searchText ?? (searchText = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path, GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Identity.Component, Identity.Structure, Family, Category, Kind,
-            Active ? "active" : "inactive", Operations, InspectionOnly, MarkerId }.Concat(Bindings).Concat(ConnectionReferences.Select(r => r.SearchText))
-            .Concat(Dependencies).Concat(HierarchyDependencies.Select(r => r.Target.Path)).Concat(Problems).Concat(Notes).Concat(Information)));
+        internal string SearchText => searchText ?? (searchText = String.Join(" ", new[] { DisplayName, Identity.Scene, Identity.Path,
+            GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path), Category, Kind, MarkerId, InventoryPresentationState.RowMark(this) }.Where(s => !String.IsNullOrEmpty(s))));
     }
     public sealed class SceneInventory {
         readonly IInspectionScene scene;

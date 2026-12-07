@@ -254,8 +254,10 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         });
         var inventory = new SceneInventory(scene); inventory.Refresh();
         var found = InventoryPresentationState.Rows(inventory, "Heap", OutlinerFilter.All, null);
-        var dealerRow = found.Single(row => row.Identity.Path == Dealer);
-        Check(!dealerRow.MatchesItself("Heap") && dealerRow.MatchesItself("coal dealer") && dealerRow.MatchesItself("colliders"), "Group matches own name/notes, not child dependency path");
+        var dealerRow = inventory.Entries.Single(row => row.Identity.Path == Dealer);
+        // #38 item 338: search matches the row and the object's own path, not text that names other objects.
+        Check(!found.Contains(dealerRow) && !dealerRow.MatchesItself("Heap") && dealerRow.MatchesItself("coal dealer") && !dealerRow.MatchesItself("colliders"),
+            "Group matches its own name and path, not a dependency line");
         Check(InventoryPresentationState.Rows(inventory, "Rail bridges", OutlinerFilter.All, null).Select(r => r.Identity.Path).SequenceEqual(new[] { Bryson + "Bridge 1" }), "Search matches category");
         Check(ReferenceEquals(InventoryPresentationState.GroupOf(inventory, part), group) && InventoryPresentationState.GroupOf(inventory, group) == null && InventoryPresentationState.GroupOf(inventory, sign) == null,
             "GroupOf returns parent group only for parts");

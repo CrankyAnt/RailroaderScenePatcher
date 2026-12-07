@@ -259,8 +259,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (!Placing || duplicate.Message != message) host.Presentation?.RequestRefresh();
         }
 
-        Outcome Place(SceneObservation from, Placement placement, TargetIdentity controller) =>
-            host.TrackEditTerrain(() => host.Attachment.Session.PlaceModObject(from.Identity, placement, null, from.GroupPath, host.MarkerIds.Random.Next, controller));
+        Outcome Place(SceneObservation from, Placement placement, TargetIdentity controller) {
+            var outcome = host.TrackEditTerrain(() => host.Attachment.Session.PlaceModObject(from.Identity, placement, null, DuplicateState.GroupOf(from), host.MarkerIds.Random.Next, controller));
+            if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a copy of " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
+            return outcome;
+        }
 
         void Run(Func<TargetIdentity> place) {
             TargetIdentity placed = null;
