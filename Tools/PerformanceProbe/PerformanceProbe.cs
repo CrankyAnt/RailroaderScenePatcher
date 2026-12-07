@@ -90,7 +90,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.UI.Window.NativePresentation","RequestRefresh","0",""},
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","Refresh","0",""},
         // Optional targets (fifth field "optional"): timed and counted when present; a build without them logs them
-        // as missing and the probe keeps working.
+        // as missing and the probe keeps working. One that cannot be patched is skipped and named in the window errors.
         new[]{"RailroaderScenePatcher.Core.Scene.SceneInventory","AdvanceRefresh","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.InspectedTarget","Validate","3","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","Inspect","1","","optional"},
@@ -417,7 +417,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         try {
             for(int i=0;i<Targets.Length;i++) if(resolvedTargets[i]!=null) {
                 try { ProbeHarmony.Patch(harmony,resolvedTargets[i][0],Targets[i][3]=="iterator"); if(UiBucket(Targets[i])) uiMethods.Add(resolvedTargets[i][0]); }
-                catch(Exception e) when(UiBucket(Targets[i])) { errors.Add("Patch skipped for " + Targets[i][0] + "." + Targets[i][1] + ": " + e.Message); }
+                catch(Exception e) when(UiBucket(Targets[i]) || (Targets[i].Length > 4 && Targets[i][4] == "optional")) { errors.Add("Patch skipped for " + Targets[i][0] + "." + Targets[i][1] + ": " + e.Message); }
                 catch(Exception e) { throw new InvalidOperationException("Patch failed for " + Targets[i][0] + "." + Targets[i][1] + "/" + Targets[i][2] + ": " + e.Message, e); }
             }
             lock(Gate) active=this;
