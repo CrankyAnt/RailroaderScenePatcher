@@ -255,14 +255,19 @@ namespace RailroaderScenePatcher.UI.Window {
             if (host.FilePanel.Locked && host.Selected == null) { host.FilePanel.Draw(builder); DrawFooter(builder); return; }
             RectTransform headingRow;
             if (host.Selected == null) {
-                headingRow = ui.HRow(builder, row => { host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0); DrawModeSwitch(row); }, spacing: 0f);
-            } else headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
-            host.FilePanel.LockControls(headingRow);
-            if (host.Selected == null) {
-                var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
-                if (instruction != null) ui.Heading(builder, instruction, null, null, wrap: true);
+                // The same three lines as an inspected object, so the switch stays in place when an object gets selected.
+                var crossingLabel = host.Duplicate.CrossingNodeLabel();
+                headingRow = host.Duplicate.EmptyHeading(builder).Height(ScenePatcherUi.RowHeight);
+                host.FilePanel.LockControls(headingRow);
+                var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
+                ui.Line(builder, $"<style=Footnote>{ScenePatcherUi.Literal(subtitle)}</style>", DuplicateState.EmptyHeading(crossingLabel), subtitle);
+                DrawSwitchRow(builder, row => ui.Line(row, "", null, null, ScenePatcherUi.RowHeight));
                 if (host.Outliner.CrossingNode?.Identity != null && !host.FilePanel.Locked && !host.Guided.Enabled) host.Duplicate.DrawCrossingNode(builder);
-            } else DrawStateRows(builder);
+            } else {
+                headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
+                host.FilePanel.LockControls(headingRow);
+                DrawStateRows(builder);
+            }
 
             if (host.FilePanel.Locked) host.FilePanel.Draw(builder);
             else if (host.Guided.Enabled) host.Guided.Draw(builder);
@@ -292,15 +297,25 @@ namespace RailroaderScenePatcher.UI.Window {
             DrawFooter(builder);
         }
 
-        // The kind is a small subtitle under the name, beside the switch; the state row below has the full width,
-        // so the badges and the problem count fit even at the narrowest window.
+        // The kind is a small subtitle under the name; the badges share the row below with the switch, close to the tabs.
+        // When the badges do not fit beside the switch, the problem count shows as a number only, so nothing wraps or shortens.
         void DrawStateRows(UIPanelBuilder builder) {
             var state = StateOf();
+            ui.Line(builder, state.Kind, "State", state.Plain);
+            var full = state.Badges(shortProblems: false);
+            DrawSwitchRow(builder, row => {
+                var badges = ui.Line(row, full, "State", state.Plain, ScenePatcherUi.RowHeight);
+                ProblemBadgeFit.Attach(badges, full, state.Badges(shortProblems: true));
+                return badges;
+            });
+        }
+
+        // The third heading line: what the caller draws on the left, and the switch at the right, close to the tabs.
+        void DrawSwitchRow(UIPanelBuilder builder, Func<UIPanelBuilder, RectTransform> drawLeft) {
             host.FilePanel.LockControls(ui.HRow(builder, row => {
-                ui.Line(row, state.Kind, "State", state.Plain, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
+                drawLeft(row).EqualFlexibleWidth(0);
                 DrawModeSwitch(row);
-            }, spacing: 0f));
-            StateRow(builder, state, kind: false, ScenePatcherUi.LineHeight);
+            }, spacing: 12f));
         }
 
         void DrawModeSwitch(UIPanelBuilder row) => ui.TwoSegmentSwitch(row,
@@ -312,14 +327,16 @@ namespace RailroaderScenePatcher.UI.Window {
                 "Object", OutlinerGrouping.InspectorPath(host.Selected, host.Inventory, host.Outliner.TrackPoint));
 
         // The object's state in two parts: the badges and the problem count, which a row never shortens,
-        // and the kind and plain words, which shorten with an ellipsis.
+        // and the kind and plain words, which shorten with an ellipsis. ShortFixed is Fixed with the problem count
+        // as a number only.
         internal sealed class HeadingState {
-            internal string Kind, Fixed, Rest, Plain;
+            internal string Kind, Fixed, ShortFixed, Rest, Plain;
 
-            internal string RestWith(bool kind) {
-                var parts = new[] { kind ? Kind : null, Rest };
-                return String.Join("   ", parts.Where(part => !String.IsNullOrEmpty(part)));
-            }
+            internal string RestWith(bool kind) => Joined(kind ? Kind : null, Rest);
+
+            internal string Badges(bool shortProblems) => Joined(shortProblems ? ShortFixed : Fixed, Rest);
+
+            static string Joined(params string[] parts) => String.Join("   ", parts.Where(part => !String.IsNullOrEmpty(part)));
         }
 
         internal HeadingState StateOf() {
@@ -328,15 +345,19 @@ namespace RailroaderScenePatcher.UI.Window {
             var standsAlone = OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected);
             var family = CommandBand.ShownFamily(selected, standsAlone);
             var badges = CommandBand.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
-            var count = ProblemCount(selected.Problems.Count);
+            var problemCount = selected.Problems.Count;
+            var count = ProblemCount(problemCount);
             var inactive = selected.Active ? null : "Inactive";
             var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
-            var problems = count == null ? null : $"<color={ScenePatcherUi.Red}>{count}</color>";
-            var fixedParts = CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, problems);
             var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
+            string FixedWith(string problems) {
+                var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
+                return String.Join("   ", CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+            }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
-                Fixed = String.Join("   ", fixedParts),
+                Fixed = FixedWith(count),
+                ShortFixed = FixedWith(count == null ? null : $"{problemCount}"),
                 Rest = String.Join("   ", restParts),
                 Plain = PlainState(selected, family, badges, count),
             };
