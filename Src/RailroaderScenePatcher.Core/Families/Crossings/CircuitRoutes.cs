@@ -38,9 +38,10 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             }
             if (found[0].Segment != start.Segment) found.Reverse();
             var route = Chain(found, start, end);
-            if (route != null && !route.TurnsBackAtSwitch(routes)) return route;
-            if (route != null) {
-                fault = new CircuitFault(CircuitFaultKind.NoRoute, NoRoute);
+            var turn = route?.TurnBack(routes);
+            if (route != null && turn == null) return route;
+            if (turn != null) {
+                fault = TurnsBack(turn.Value, "The route between the start and the end", PickTrunk);
                 return null;
             }
             // The search found the track between the two ends, but they leave no length.
@@ -51,9 +52,15 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return null;
         }
         public const string NotAlongOneRoute = "This circuit's spans don't share a circuit route. Pick a start and an end to rebuild them.";
-        // The route an existing circuit lies along: approach A back to front, the island span, then approach B. Null when its spans don't lie along one route.
-        public static CircuitRoute Current(IReadOnlyList<SpanRange> stored, ICircuitRoutes routes, out IslandSpan island) {
+        const string PickTrunk = " Click Pick start or Pick end, then click the track that leads into that switch instead of one of its "
+            + "branches.";
+        const string Rebuild = " Pick a start and an end to rebuild them.";
+        // The route an existing circuit lies along: approach A back to front, the island span, then approach B. Null with a fault
+        // when its spans don't lie along one route, or only along one that turns back at a switch.
+        internal static CircuitRoute Current(IReadOnlyList<SpanRange> stored, ICircuitTrack routes, out IslandSpan island,
+            out CircuitFault fault) {
             island = null;
+            fault = new CircuitFault(CircuitFaultKind.NotAlongOneRoute, NotAlongOneRoute);
             if (stored == null || stored.Count != 3 || stored.Any(range => range == null) || routes == null) return null;
             var found = stored.Select(range => routes.Route(range.From, range.To)).ToArray();
             if (found.Any(route => route == null || route.Count == 0 || route.Any(segment => segment == null))) return null;
@@ -64,7 +71,13 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 var route = Chain(chain, stored[0].To, stored[2].To);
                 var from = route?.Coordinate(stored[1].From); var to = route?.Coordinate(stored[1].To);
                 if (from == null || to == null) continue;
+                var turn = route.TurnBack(routes);
+                if (turn != null) {
+                    fault = TurnsBack(turn.Value, "This circuit's spans run along a route that", Rebuild);
+                    continue;
+                }
                 island = new IslandSpan(Math.Min(from.Value, to.Value), Math.Max(from.Value, to.Value), IslandBasis.Current);
+                fault = null;
                 return route;
             }
             return null;
@@ -75,16 +88,21 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             chain.AddRange(next.Skip(shared));
         }
         // A train enters a switch's branches only from its stem and leaves a branch only onto it; a route that runs from one branch
-        // to the other turns back at the switch.
-        bool TurnsBackAtSwitch(ICircuitTrack track) {
+        // to the other turns back at the switch. The two branch segments where it first does; null where it never does.
+        (string Before, string Next)? TurnBack(ICircuitTrack track) {
             for (var i = 1; i < legs.Length; i++) {
                 Leg before = legs[i - 1], next = legs[i];
                 var joint = before.FromA ? before.Segment.NodeB : before.Segment.NodeA;
                 var stem = track.SwitchStem(joint);
                 var throughStem = stem == null || stem == before.Segment.Segment || stem == next.Segment.Segment;
-                if (!throughStem) return true;
+                if (!throughStem) return (before.Segment.Segment, next.Segment.Segment);
             }
-            return false;
+            return null;
+        }
+        static CircuitFault TurnsBack((string Before, string Next) turn, string subject, string action) {
+            var text = $"{subject} turns back at the switch where segment {turn.Before} meets segment {turn.Next}. No train can run "
+                + $"from one branch of a switch onto the other.{action}";
+            return new CircuitFault(CircuitFaultKind.TurnsBack, text, turn.Before, turn.Next);
         }
         static string Other(RouteSegment segment, string node) => segment.NodeA == node ? segment.NodeB : segment.NodeA;
         static double FromA(TrackLocation at, RouteSegment segment) => at.End == "b" ? segment.Length - at.Distance : at.Distance;
@@ -155,7 +173,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return lowest;
         }
     }
-    internal enum CircuitFaultKind { Incomplete, NoRoute, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour }
+    internal enum CircuitFaultKind { Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour }
     // A fault that blocks a circuit: what it is, the segments it names and the sentence the window shows.
     internal sealed class CircuitFault {
         internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments) { Kind = kind; Text = text; Segments = segments ?? Array.Empty<string>(); }
@@ -359,17 +377,17 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             }
         }
 
-        internal void Open(CircuitCoverage value, ICircuitRoutes routes) {
+        internal void Open(CircuitCoverage value, ICircuitTrack routes) {
             moved = false;
             revision++;
             RouteFault = null;
             kept = null;
             var ranges = value?.CurrentRanges ?? (value?.Kind == CircuitKind.Detached ? value.SpanRanges : null);
             Stored = ranges?.ToArray();
-            Route = CircuitRoute.Current(Stored, routes, out var island);
+            Route = CircuitRoute.Current(Stored, routes, out var island, out var fault);
             Start = Route == null ? null : Stored[0].To;
             End = Route == null ? null : Stored[2].To;
-            if (Stored != null && Route == null) RouteFault = new CircuitFault(CircuitFaultKind.NotAlongOneRoute, CircuitRoute.NotAlongOneRoute);
+            if (Stored != null && Route == null) RouteFault = fault;
             Show(island);
         }
         void Show(IslandSpan island) {

@@ -71,9 +71,10 @@ sealed class TrackNet : ICircuitTrack {
     }
 }
 // Every segment on its own: the route search only finds a route inside one segment.
-sealed class LooseSegments : ICircuitRoutes {
+sealed class LooseSegments : ICircuitTrack {
     readonly Dictionary<string, double> lengths;
     public LooseSegments(Dictionary<string, double> lengths) { this.lengths = lengths; }
+    public string SwitchStem(string node) => null;
     public IReadOnlyList<RouteSegment> Route(TrackLocation from, TrackLocation to) =>
         from.Segment == to.Segment && lengths.TryGetValue(from.Segment, out var length) ? new[] { new RouteSegment(from.Segment, length, from.Segment + "-a", from.Segment + "-b") } : Array.Empty<RouteSegment>();
 }
@@ -113,9 +114,9 @@ static class CircuitRouteTests {
             ("from the track beyond a branch back through the switch", At("S7", 40), At("S2", 50), "S7,S5,S3,S2", 240, null, null),
             ("past a siding the search takes the shorter track", LineStart, At("S3", 30), "S1,S2,S3", 200, null, null),
             ("an end on the siding goes over the siding", LineStart, At("S6", 100), "S1,S6", 170, null, null),
-            ("the two branches of one switch", At("S4", 100), At("S5", 40), null, 0, CircuitFaultKind.NoRoute, "S4,S5"),
-            ("one branch and the track beyond the other", At("S4", 100), At("S7", 40), null, 0, CircuitFaultKind.NoRoute, "S4,S5,S7"),
-            ("the main line and its siding between the same switches", At("S2", 20), At("S6", 100), null, 0, CircuitFaultKind.NoRoute,
+            ("the two branches of one switch", At("S4", 100), At("S5", 40), null, 0, CircuitFaultKind.TurnsBack, "S4,S5"),
+            ("one branch and the track beyond the other", At("S4", 100), At("S7", 40), null, 0, CircuitFaultKind.TurnsBack, "S4,S5,S7"),
+            ("the main line and its siding between the same switches", At("S2", 20), At("S6", 100), null, 0, CircuitFaultKind.TurnsBack,
                 "S2,S6"),
             ("the second track of the crossing", At("S2", 20), At("T1", 30), null, 0, CircuitFaultKind.NoRoute, ""),
             ("an end on a segment that is gone", At("S2", 20), At("Sgone", 5), null, 0, CircuitFaultKind.NoRoute, ""),
@@ -129,6 +130,8 @@ static class CircuitRouteTests {
                 var searched = String.Join(",", net.Route(c.Start, c.End).Select(s => s.Segment));
                 Assert(searched == c.Searched, c.Name + ": the route search returns " + searched);
                 Assert(route == null && fault != null && fault.Kind == c.Fault, c.Name + " is the fault " + c.Fault + ": " + fault?.Kind);
+                var named = fault.Kind != CircuitFaultKind.TurnsBack || fault.Segments.Count == 2;
+                Assert(named, c.Name + ": the fault names the two branches where the route turns back");
                 continue;
             }
             Assert(route != null && fault == null && String.Join(",", route.Segments) == c.Segments && Math.Abs(route.Length - c.Length) < 1e-9, c.Name + ": " + (fault?.Text ?? String.Join(",", route.Segments) + " " + route.Length));
@@ -226,7 +229,7 @@ static class CircuitRouteTests {
         // A circuit over the siding opens with its route; with the island span moved off the siding, the search between the ends
         // of approach B runs over the shorter S2.
         var siding = new[] { Span(At("S6", 20), At("S1", 10, "b")), Span(At("S6", 20), At("S6", 30)), Span(At("S6", 30), At("S3", 30)) };
-        var route = CircuitRoute.Current(siding, net, out _);
+        var route = CircuitRoute.Current(siding, net, out _, out _);
         Assert(route != null && String.Join(",", route.Segments) == "S1,S6,S3" && route.Length == 400,
             "The circuit over the siding lies along one route");
         Assert(CircuitSpans.Derive(route, new IslandSpan(30, 40, IslandBasis.Entered), false, null, net, out var fault) == null
@@ -283,7 +286,7 @@ static class CircuitRouteTests {
         rerouted = relaid.Value(false, net, out reroutedProblem);
         Assert(reroutedProblem == null && rerouted.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S2 a 10", "S2 a 45 / S2 b 45",
             "S2 a 55 / S5 b 30" }), "A new start keeps the end: " + reroutedProblem);
-        relaid.Pick(true, At("S4", 60), net, _ => throw new InvalidOperationException("no proposal without a route"));
+        relaid.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(relaid.Route == null && relaid.RouteFault.Kind == CircuitFaultKind.NoRoute && relaid.Value(false, net,
             out reroutedProblem) == null && reroutedProblem == CircuitRoute.NoRoute,
             "A start with no route to the end blocks Preview with what to do: " + reroutedProblem);
@@ -294,6 +297,16 @@ static class CircuitRouteTests {
         untouched.Pick(true, null, net, null);
         Assert(!untouched.Changed && untouched.Value(false, net, out _).Ranges[2] == Existing[2],
             "A pick without a track location changes nothing");
+
+        // Approach B runs from S4 through the switch at N3 onto the branch S5: the route search returns it, but no train can run it.
+        // The circuit opens unchanged and names the switch, like one whose spans share no route.
+        var turning = new[] { Span(At("S4", 20), At("S4", 100)), Span(At("S4", 20), At("S4", 10)), Span(At("S4", 10), At("S5", 40)) };
+        var turned = new CircuitDraft(); turned.Open(CircuitCoverage.Tracks(turning[0], turning[1], turning[2]), net);
+        var turnedValue = turned.Value(false, net, out var turnedProblem);
+        Assert(turned.Route == null && turned.RouteFault?.Kind == CircuitFaultKind.TurnsBack
+            && String.Join(",", turned.RouteFault.Segments) == "S4,S5" && !turned.Changed && turnedProblem == null
+            && turnedValue.Ranges.Zip(turning, ReferenceEquals).All(x => x),
+            "A circuit whose stored span turns back at a switch opens unchanged and names the switch: " + turned.RouteFault);
 
         // Both approach spans on the same side of the island span: no single route, yet the circuit still opens and stays as stored.
         var folded = new[] { Existing[0], Existing[1], Span(At("S2", 40, "b"), At("S1", 30, "b")) };

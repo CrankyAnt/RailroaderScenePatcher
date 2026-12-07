@@ -52,6 +52,8 @@ namespace RailroaderScenePatcher.UI.Window {
         internal static readonly string[] TabHelpRegions = { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab, CircuitEditorHelp };
         internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
             InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4;
+        // A footer message area grows with its content up to this multiple of its minimum height, then scrolls.
+        internal const float MessageAreaMaximumScale = 2f;
         internal const string Red = "#FF8080", Amber = "#E8A33D", Green = "#7FB86B", Blue = "#4DCCFF";
 
         static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
@@ -374,10 +376,29 @@ namespace RailroaderScenePatcher.UI.Window {
             return button.RectTransform;
         }
 
+        // A full-label row wraps after this many buttons. Three labels fit the action row budget at full font size.
+        internal const int FullLabelRowLimit = 3;
+
         internal RectTransform ActionRow(UIPanelBuilder builder, UiAct[] acts, string blocked, bool allowDuringRepair = false, bool fitFullLabels = false) {
-            var actionRow = builder.HStack(row => {
+            var shown = acts.Where(act => act.Label != null).ToArray();
+            var wrap = fitFullLabels && shown.Length > FullLabelRowLimit;
+            var actionRow = wrap ? WrappedActionRows(builder, shown, blocked) : ActionLine(builder, shown, blocked);
+            if (allowDuringRepair) AllowDuringRepair(actionRow);
+            return actionRow;
+        }
+
+        RectTransform WrappedActionRows(UIPanelBuilder builder, UiAct[] shown, string blocked) =>
+            builder.VStack(column => {
+                column.ConfigureLayout(CommandBand.ActionRowSpacing);
+                for (var first = 0; first < shown.Length; first += FullLabelRowLimit) {
+                    var line = shown.Skip(first).Take(FullLabelRowLimit).ToArray();
+                    ActionLine(column, line, blocked);
+                }
+            });
+
+        RectTransform ActionLine(UIPanelBuilder builder, UiAct[] shown, string blocked) {
+            var line = builder.HStack(row => {
                 row.ConfigureLayout(CommandBand.ActionRowSpacing);
-                var shown = acts.Where(act => act.Label != null).ToArray();
                 var buttons = new List<IConfigurableElement>();
                 var widths = new List<float>();
                 foreach (var act in shown) {
@@ -385,15 +406,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     buttons.Add(button);
                     widths.Add(FitButton(button, act.Label, act.Other));
                 }
-                if (fitFullLabels && widths.All(width => width > 0) && !CommandBand.RowFits(widths)) {
-                    var padding = buttons.Count * (2 * CommandBand.ButtonPadding + CommandBand.ActionRowSpacing + 1);
-                    var labelWidth = widths.Sum() - buttons.Count * 2 * CommandBand.ButtonPadding;
-                    var scale = (CommandBand.ActionRowBudget - padding) / labelWidth;
-                    for (var i = 0; i < buttons.Count; i++) {
-                        foreach (var text in buttons[i].RectTransform.GetComponentsInChildren<TMP_Text>(true)) text.fontSize *= scale;
-                        FitButton(buttons[i], shown[i].Label);
-                    }
-                } else if (widths.Count != 0 && widths.All(width => width > 0) && !CommandBand.RowFits(widths))
+                if (widths.Count != 0 && widths.All(width => width > 0) && !CommandBand.RowFits(widths))
                     for (var i = 0; i < shown.Length; i++) {
                         var shorter = CommandBand.ShortLabel(shown[i].Label);
                         if (shorter == shown[i].Label) continue;
@@ -402,9 +415,8 @@ namespace RailroaderScenePatcher.UI.Window {
                     }
                 row.Spacer();
             });
-            if (allowDuringRepair) AllowDuringRepair(actionRow);
-            actionRow.ChildrenKeepHeight().Height(RowHeight);
-            return actionRow;
+            line.ChildrenKeepHeight().Height(RowHeight);
+            return line;
         }
 
         internal RectTransform MessageSlot(UIPanelBuilder builder, string source, string markup, bool older) {
