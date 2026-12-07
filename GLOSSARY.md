@@ -227,7 +227,7 @@ A mod value that holds a scene object inactive, which takes precedence over late
 One detection unit of an existing crossing's controller: an island span and two approach spans, approach A and approach B, along one circuit route, whose detection spans decide when the crossing's equipment activates. Approach A and approach B are interchangeable, and a crossing over two tracks needs a circuit for each track.
 
 **Circuit route**:
-The continuous track along which a circuit's detection spans lie, from the far end of approach A through the island span to the far end of approach B. In scene patch editing a modder picks it to build a circuit, and an existing circuit opens with its current one.
+The continuous track along which a circuit's detection spans lie, from the far end of approach A through the island span to the far end of approach B. In scene patch editing a modder picks its two ends and the patcher finds the track between them to build a circuit; an existing circuit opens with its current one.
 _Avoid_: Route, routed spans
 
 **Detection span**:
