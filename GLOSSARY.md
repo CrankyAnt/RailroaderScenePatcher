@@ -218,7 +218,7 @@ A mod value that holds a scene object inactive, which takes precedence over late
 One detection unit of an existing crossing's controller, whose detection spans, such as its approach and island spans, decide when the crossing's equipment activates.
 
 **Detection span**:
-A crossing's track span in the scene, which a circuit of that crossing uses to detect trains on the tracks in its crossing coverage. The patcher lists it under its crossing and lets the modder assign, change or detach it; approach spans and island spans are detection spans. It is either one of the map's own detection spans or an owned span.
+A crossing's track span in the scene, which a circuit of that crossing uses to detect trains on the tracks in its crossing coverage; approach spans and island spans are detection spans. It is either one of the map's own detection spans or an owned span. The modder reaches it only through its crossing controller's circuits, not as an outliner row or a world selection candidate.
 
 **Crossing coverage**:
 The tracks each circuit of an existing crossing detects, set per circuit by a supplying mod as omitted, explicitly selected tracks or explicitly detached. Proximity never assigns it.
@@ -486,7 +486,10 @@ _Avoid_: Wizard
 One supported operation carried out in Guided mode, with its own pinned target and draft.
 
 **Helper marker**:
-A world marking that shows an invisible scene object at its physical placement, so that the modder can place it. A helper marker is the square marker of an invisible scene object.
+The patcher's own icon that shows where an invisible scene object is, so that the modder can find and place it. The icon tells what the object is, such as a spawn point, a crossing bell or a light-only object, and is generic for every other invisible object; it comes with the object's square marker.
+
+**Light-only object**:
+An invisible scene object whose only output in the world is a light, such as the Spotlight Outdoor groups.
 
 **Square marker**:
 A square that marks a scene object in the world or a complex beyond 125 metres. An object's marker carries a plus. A complex's marker carries its own symbol. A click that picks an object's marker makes the object the candidate. A click that picks a complex's marker opens its choice list.
