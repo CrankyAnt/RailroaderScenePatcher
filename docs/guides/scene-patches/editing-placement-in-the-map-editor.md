@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Edit and save fixed placement in the native map editor
 
-Use the native map editor to move, rotate, disable, or restore a supported scene object. This guide also explains how Save, Undo, and Redo handle those edits. You can currently edit [location signs](moving-location-signs.md), [the Ela bridge](placing-bridges.md), [groups and their parts](moving-scene-objects.md), and [player spawn points](moving-spawn-points.md).
+Use the native map editor to move, rotate, disable, or restore a supported scene object. This guide also explains how Save, Undo, and Redo handle those edits. You can edit the placement of [groups and their parts](moving-scene-objects.md), [crossings without signals](moving-scene-objects.md#move-a-crossing-as-a-whole), [location signs](moving-location-signs.md), [the Ela bridge](placing-bridges.md), [station map icons](moving-station-map-icons.md), [player spawn points](moving-spawn-points.md), [Generic track markers](repairing-track-bindings.md), [mileposts](repositioning-mileposts.md), [crossing masts, bells, and whole grade-crossing setups](moving-crossing-equipment.md), and [starter placement markers](placing-starter-markers.md). A crossing pad takes its place from its track binding instead; see [rebind crossing pads](rebinding-crossing-pads.md).
 
 For other operations, see the [modder manual](modder-manual.md). To make changes in a text editor, see [Write a scene patch file](writing-scene-patch-files.md).
 

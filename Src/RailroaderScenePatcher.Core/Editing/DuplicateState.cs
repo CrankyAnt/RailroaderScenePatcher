@@ -54,7 +54,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string Placed = "Mod object placed. Click Save when you're done.";
         internal const string RemoveTip = "Remove this mod object and any edits you made to its parts.";
         internal const string CrossingField = "Crossing", NotThisMods = "This mod doesn't change this object.", Removed = "Mod object removed. Click Save when you're done.";
-        internal const string StarterMarker = "New game setups can't use mod objects.",
+        // A copy is a marker no new-game setup reads: excluded below a setup (SceneObjectRules.ScopeExclusion) and outside the
+        // starter family (StarterSetups.Use), so no family could resolve the copy's target to save or edit it again.
+        internal const string StarterMarker = "A copy would be a starter placement marker that no new-game setup reads. The patcher can't find such a marker again, so it couldn't save or edit the copy.",
             InspectionOnly = "You can only inspect this object.",
             OtherFamily = "This family can't be duplicated.", HoldsOtherFamily = "It contains objects that can't be duplicated.";
         internal static bool IsCrossingSource(SceneObservation source) =>

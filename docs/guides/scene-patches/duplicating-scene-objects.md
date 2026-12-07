@@ -15,7 +15,7 @@ You can duplicate an entire group, such as a station building with its parts, or
 
 | Object | Tooltip reason |
 | --- | --- |
-| Starter placement marker | New game setups can't use mod objects. |
+| Starter placement marker | A copy would be a starter placement marker that no new-game setup reads. The patcher can't find such a marker again, so it couldn't save or edit the copy. |
 | Inspection-only object | You can only inspect this object. |
 | Generic track marker, milepost, crossing controller, crossing mast, or crossing pad that Scene Patcher can't edit | The reason shown in **Supported edits**. |
 | Any other family | This family can't be duplicated. |
