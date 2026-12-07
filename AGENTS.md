@@ -101,15 +101,15 @@ Keep `README.md` user-facing: describe the product, its audience, and establishe
 
 ### C# readability
 
-Write C# that a reader who does not know the code follows on the first pass. Every C# line stays within 140 characters, the limit in `.editorconfig`. Reach it by reshaping the code; wrap a line only when it is still long after reshaping. Readability comes from subtraction first: a reshape leaves the code no longer than before, apart from wraps the limit forces, and removes dead code, duplication, pass-through members and ceremony along the way.
+Write C# that a reader who does not know the code follows on the first pass. Every C# line stays within 140 characters, the limit in `.editorconfig`. Reach it by reshaping the code; wrap a line only when it is still long after reshaping.
 
 - One statement per line; a method that does more than one thing gets a block body.
-- A compound condition or an intermediate result gets a named local or a small named method before it is used, when the name tells the reader something the expression does not.
+- A compound condition or an intermediate result gets a named local or a small named method before it is used.
 - A ternary chooses between two values; a choice with more outcomes is a `switch` expression or an `if` chain.
 - A LINQ query or fluent chain of more than two steps puts each step on its own line, starting with the dot.
 - Text for users or logs is built with string interpolation, one message per expression.
 - Values that travel together through several methods get a small type of their own.
-- A file holds one responsibility; split it when its parts change for different reasons. A small type or helper that serves one user stays in that user's file.
+- A file holds one responsibility; split it when its parts change for different reasons.
 
 ## Writing style
 
