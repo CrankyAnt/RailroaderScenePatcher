@@ -30,7 +30,7 @@ Each repair changes one holder, and each replacement ID belongs to one marker. U
 
 1. Open **Scene Patcher**, click **Refresh** in the command band, and select the row of the marker you want to change in the outliner.
 1. On the **Connections** tab, find the **Replacement marker ID** section. From the **Object** tab, click **Set replacement ID on the Connections tab** below the **Detected problems** section to open it. The **Also using** caption gives the underlying ID. The list below it names the other scene markers that use that ID. To give the replacement ID to one of them instead, click **Select** beside its name. The patcher inspects that marker and opens its **Connections** tab. **Select** also closes an open coverage or equipment form.
-1. Click **Generate** beside **Replacement ID** or enter an unused ID in that field. **Generate** fills the field with a random ID, such as `SP_Mk3x9qa`, which you can edit. The `SP_` prefix shows that Scene Patcher generated the ID, and the rest follows the style of the base map's own marker IDs. **Generate** checks scene markers, game registrations, map objects in the map context, and IDs declared in applicable loaded scene patch files, including unsaved edits in the active file. The instruction below the field reads `Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.`
+1. Click **Generate** beside **Replacement ID** or enter an unused ID in that field. **Generate** fills the field with a random ID, such as `SP_Mk3x9qa`, which you can edit. The ID prefix before the underscore shows who added the marker, `SP` by default, and the rest follows the style of the base map's own marker IDs. To use your own prefix, see [Use your own ID prefix](#use-your-own-id-prefix). **Generate** checks scene markers, game registrations, map objects in the map context, and IDs declared in applicable loaded scene patch files, including unsaved edits in the active file. The instruction below the field reads `Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.`
 1. Click **Set replacement ID**. The result appears in the footer's message area under **Marker ID**.
 1. Set the activity or the track location of the marker. Click **Enable** or **Disable** on the **Object** tab, or enter the location and click **Set** at the bottom of the **Connections** tab. The repaired marker accepts these edits. The other holders do not change.
 
@@ -43,6 +43,20 @@ The **Replacement marker ID** section is available when a supported scene marker
 After **Set replacement ID**, the caption above the other holders changes from **Also using** to **Still using** and includes the underlying ID, for example `Still using Mg6m, the underlying ID`. The list names the holders that keep that ID. The selected marker now has a unique replacement ID, so its detected problem disappears. The other holders keep sharing the underlying ID until each has its own.
 
 The patcher checks the other holders of the old and the new ID again right after **Set replacement ID**, and after native **Undo** or **Redo** of it. A holder that no longer shares its ID loses its duplicate problem at once, without **Refresh**.
+
+## Use your own ID prefix
+
+Every ID that **Generate** creates, and every marker ID that a duplicated object gets, starts with the ID prefix and an underscore: `SP_` until you choose your own. To mark the IDs you add with your own prefix, replace it once in a generated ID:
+
+1. Click **Generate** beside **Replacement ID**, or select a duplicated marker whose marker ID Scene Patcher generated.
+1. In the **Replacement ID** field, replace the part before the underscore with your own prefix, and keep the underscore. For example, change `SP_Mk3x9qa` to `CA_Mk3x9qa`.
+1. Click **Set replacement ID**.
+
+After the edit is applied, the footer's message area under **Marker ID** reads `Later generated IDs start with CA_.` Scene Patcher remembers the prefix, also after you restart the game, and uses it for every later generated ID. The last prefix you used is the one that stays. To return to the default, replace your prefix with `SP` in a generated ID the same way.
+
+An ID prefix can contain only unaccented letters (A-Z and a-z) and digits (0-9). If your prefix contains another character, such as a hyphen, a space, or an accented letter like `É`, Scene Patcher still sets the replacement ID but doesn't remember the prefix, and the message area says why. Changing only the part after the underscore keeps the remembered prefix.
+
+Scene Patcher stores the prefix in `settings.json` in its mod folder, beside the **Debug logging** setting, and leaves every other setting in that file unchanged. If it can't save the file, the message area says so, and generated IDs use your prefix only until you close the game.
 
 The replacement ID doesn't change the marker's track binding. If that binding names a missing segment, the marker shows a separate problem once it's enabled. For example, `Marker ID Mg6m (unverified) was the duplicate ID before the repair. The track binding names Track segment z5w8si (missing). Click Repair with guided task, or set an existing track on the Connections tab.` For a marker without a track binding, the middle sentence reads `The marker has no track binding.` See [repairing track bindings](repairing-track-bindings.md).
 

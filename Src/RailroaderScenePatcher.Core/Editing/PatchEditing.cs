@@ -764,7 +764,20 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return engine.StoredBinding(engine.ResolveUnique(target), binding);
             } catch (Exception) { return binding; }
         }
+        // The last ID Generate filled in for each marker, so an applied edit can tell a replaced ID prefix from a typed ID.
+        readonly ConditionalWeakTable<object, string> generatedMarkerIds = new ConditionalWeakTable<object, string>();
         public Outcome SetMarkerId(TargetIdentity target, string id, InspectedTarget inspected) {
+            object marker = null;
+            try { marker = id == null ? null : engine.ResolveUnique(target); } catch (Exception) { }
+            var generated = marker != null && generatedMarkerIds.TryGetValue(marker, out var drawn) ? drawn : id == null ? null : MarkerIdOf(target);
+            var outcome = ChangeMarkerId(target, id, inspected);
+            if (outcome.Applied && id != null) {
+                if (marker != null) generatedMarkerIds.Remove(marker);
+                outcome.Notice = IdPrefix.Learn(generated, id);
+            }
+            return outcome;
+        }
+        Outcome ChangeMarkerId(TargetIdentity target, string id, InspectedTarget inspected) {
             return Change(id == null ? "Clear marker ID" : "Set marker ID", target, inspected, existing => {
                 if (existing != null) PatchEngine.Parse(existing);
                 // Setting the underlying ID acts as clearing (same refusals); mod-object markers must keep a replacement ID.
@@ -858,9 +871,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                 other = engine.OtherMarkerIdClaims(scenePatchFileKey);
             } catch (Exception e) { reason = PatcherLog.Reason(e); return null; }
             var file = FileMarkerIds();
-            return ReplacementMarkerIds.Generate(next, id =>
+            var generated = ReplacementMarkerIds.Generate(next, id =>
                 id == underlying ? ReplacementMarkerIds.UsedBy(id, id)
                 : MarkerIdClaims.Refusal(id, file, other) ?? ReplacementMarkerIds.CheckUse(scene, resolved, id), out reason);
+            if (generated != null) { generatedMarkerIds.Remove(resolved); generatedMarkerIds.Add(resolved, generated); }
+            return generated;
         }
 
         internal HashSet<string> FileMarkerIds(JObject except = null) => new HashSet<string>(

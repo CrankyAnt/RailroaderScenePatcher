@@ -57,7 +57,7 @@ That controller runs the mast's lights and any gate, so the mast signals with th
 
 Some mod objects need another step before they work in the game. See [Mod objects](scene-patch-file-v1.md#mod-objects) for what each mod object contains.
 
-A duplicated Generic track marker, milepost, or crossing pad gets a new, unused marker ID, such as `SP_Mk3x9qa`. A duplicated crossing gets one for each of its pads. These IDs work like the ones **Generate** creates for a [replacement ID](repairing-duplicate-marker-ids.md).
+A duplicated Generic track marker, milepost, or crossing pad gets a new, unused marker ID, such as `SP_Mk3x9qa`. A duplicated crossing gets one for each of its pads. These IDs work like the ones **Generate** creates for a [replacement ID](repairing-duplicate-marker-ids.md), and they start with your own ID prefix once you [choose one](repairing-duplicate-marker-ids.md#use-your-own-id-prefix).
 
 - **Generic track marker or milepost.** The game binds the mod object to the nearest track within 25 meters of where you placed it. The **Connections** tab shows the track. If there's no track within 25 meters, the mod object appears under **Problems** in the outliner. Set the binding on the **Connections** tab. To change the marker ID, click **Set replacement ID** on the same tab. **Clear replacement ID** is unavailable because the mod object always has its own marker ID.
 - **Crossing with signals.** Each pad binds to nearby track when you place the crossing. To change a pad's binding later, use its **Connections** tab. See [Rebind a crossing pad](rebinding-crossing-pads.md).

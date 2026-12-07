@@ -141,6 +141,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
             // completed overrides "completed" when an edit applies with a different effect (e.g. crossing pad).
             Report(place, CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
+            if (outcome.Notice != null) Follow(place, outcome.Notice);
             return true;
         }
         void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {

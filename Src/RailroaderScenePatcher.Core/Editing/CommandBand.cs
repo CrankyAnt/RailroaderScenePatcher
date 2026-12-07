@@ -407,7 +407,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string ClearSegmentsReason(bool hasValue) => NothingToClear(hasValue, "construction segments for this object");
         internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate marker ID";
         internal const string GenerateId = "Generate";
-        internal const string GenerateMarkerIdTip = "Fill the field with a random, unused ID that starts with SP_. You can edit the ID.";
+        internal static string GenerateMarkerIdTip => "Fill the field with a random, unused ID that starts with " + ReplacementMarkerIds.GeneratedPrefix
+            + ". You can edit the ID. If you replace the ID prefix before the underscore with your own unaccented letters and digits, later generated IDs start with your prefix.";
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
         internal const string SetIdOnConnectionsTip = "Open the Connections tab. In its Replacement marker ID section, enter a replacement ID and click Set replacement ID.";
         internal static bool ShowsDuplicateRepairs(string structure, bool offersRepair, bool hasReplacementId) =>

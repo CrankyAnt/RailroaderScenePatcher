@@ -28,6 +28,7 @@ namespace RailroaderScenePatcher {
                 PatcherLog.HideRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~");
             } catch { }
             PreferencesModsTab.Install(context.ModDirectory);
+            IdPrefix.Install(SettingsFile.In(context.ModDirectory));
             CrossingMastBells.Install();
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
@@ -129,7 +130,7 @@ namespace RailroaderScenePatcher {
             world?.Release();
             ReleaseReporter();
             MapEditorReload.Remove(); NativeSaveClick.Remove(); Hooks.Remove(); NativeRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
-            PreferencesModsTab.Remove();
+            PreferencesModsTab.Remove(); IdPrefix.Remove();
             PatcherLog.DebugEnabled = false; PatcherLog.Output = null; PatcherLog.HideRoot(null, null);
         }
 

@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher.Session {
             string settings = null;
             try {
                 if (String.IsNullOrEmpty(modDirectory)) throw new InvalidOperationException("the patcher's mod folder is unknown");
-                settings = Path.Combine(modDirectory, DebugOption.FileName);
+                settings = Path.Combine(modDirectory, ModSettings.FileName);
                 // Leave foreign registries under the shared slot untouched.
                 if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
                 PreferencesTabsHook.Install(AfterBuildTabs, () => {
@@ -106,6 +106,11 @@ namespace RailroaderScenePatcher.Session {
     internal sealed class SettingsFile : ISettingsStore {
         readonly string path;
         internal SettingsFile(string path) { this.path = path; }
+        // An unknown or unusable mod folder gives a file that reads as missing and refuses every write.
+        internal static SettingsFile In(string modDirectory) {
+            try { return new SettingsFile(String.IsNullOrEmpty(modDirectory) ? null : Path.Combine(modDirectory, ModSettings.FileName)); }
+            catch (ArgumentException) { return new SettingsFile(null); }
+        }
         public string Read() {
             if (path == null) return null;
             try { return File.ReadAllText(path); }

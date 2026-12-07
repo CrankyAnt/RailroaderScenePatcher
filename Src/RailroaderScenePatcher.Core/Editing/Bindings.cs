@@ -307,10 +307,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string CheckNewUse(SceneTargetHandler scene, object source, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
 
-        // A generated ID is GeneratedPrefix, then a code in the style of the base map's own marker IDs, which the game draws
-        // (Core.IdGenerator.TrackMarkers) as M and random lowercase letters and digits, such as M0gi. The code draws six
-        // characters instead of the game's three, for 36^6 combinations, because every mod's generated IDs share the prefix.
-        public const string GeneratedPrefix = "SP_", GeneratedCodeLetter = "M", GeneratedCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
+        // A generated ID is GeneratedPrefix, the ID prefix and its separator, then a code in the style of the base map's own marker
+        // IDs, which the game draws (Core.IdGenerator.TrackMarkers) as M and random lowercase letters and digits, such as M0gi.
+        // The code draws six characters instead of the game's three, for 36^6 combinations, because every mod's generated IDs
+        // share the default prefix.
+        public static string GeneratedPrefix => IdPrefix.Current + IdPrefix.Separator;
+        public const string GeneratedCodeLetter = "M", GeneratedCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
         public const int GeneratedDraws = 6, GenerationAttempts = 64;
         public static long GeneratedCombinations => (long)Math.Pow(GeneratedCharacters.Length, GeneratedDraws);
         public const string NoUnusedId = "Couldn't find an unused ID. Click Generate again, or enter an ID.";

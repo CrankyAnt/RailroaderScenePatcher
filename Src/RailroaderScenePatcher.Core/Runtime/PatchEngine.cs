@@ -189,6 +189,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal bool GroupedMarkerIdConflict { get; set; }
         // One line per setting remaining or uncertain after an incomplete cleanup.
         public IReadOnlyList<string> Remaining { get; internal set; } = Array.Empty<string>();
+        // A follow-up line for the window after an applied edit, such as the ID prefix it taught.
+        public string Notice { get; internal set; }
     }
     public sealed class ReentryResult {
         internal ReentryResult(int retained, int released, IReadOnlyList<string> failures) { Retained = retained; Released = released; Failures = failures; }
