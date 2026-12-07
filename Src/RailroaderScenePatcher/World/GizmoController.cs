@@ -73,8 +73,9 @@ namespace RailroaderScenePatcher.World {
         }
 
         object Checked(InspectedTarget inspection) => EditRefusal.Check(() => {
-            var matches = scene.Resolve(identity);
-            if (matches.Count != 1) throw new InvalidOperationException(matches.Count == 0 ? PatchEngine.TargetMissing : PatchEngine.TargetAmbiguous);
+            var matches = scene.Matching(identity);
+            var unresolved = PatchEngine.InspectedUnresolved(identity, matches);
+            if (unresolved != null) throw new InvalidOperationException(unresolved);
             inspection.Validate(scene, identity, matches[0]); scene.Preflight(matches[0]);
             return matches[0];
         });

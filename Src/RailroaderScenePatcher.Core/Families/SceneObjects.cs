@@ -238,6 +238,11 @@ namespace RailroaderScenePatcher.Core.Families {
     }
     static class GroupChecks {
         internal const double PositionTolerance = 0.01, AngleToleranceDegrees = 0.01, RegistrationTolerance = 0.1;
+        // An object belongs to its group's move, middle and frame only when nothing between it and the group's top object
+        // is a separate part: whatever lies under a separate part moves with that part, even where its own reading,
+        // taken before the part left the group range, still says it is in range. chain holds each object's own
+        // reading from the object up to the top object (excluded): true separate, false in the group, null none.
+        internal static bool SeparateFromGroup(IEnumerable<bool?> chain) => chain != null && chain.Any(separate => separate == true);
         // Frames resolve to nearest framed ancestor; separate parts keep map placement on group moves.
         internal static string Layout(GroupObservation expected, GroupObservation current, Func<object, bool> framed, object skip = null, bool groupMove = false) {
             if (!expected.Parts.Select(p => p.Id).SequenceEqual(current.Parts.Select(p => p.Id))) return "group parts changed";

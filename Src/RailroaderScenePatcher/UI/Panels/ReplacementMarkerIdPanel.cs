@@ -69,14 +69,13 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Section(builder, "Replacement marker ID");
             DrawRow(builder, markerIdFields, block, identity);
             if (block == null) ui.PlainLabel(builder, CommandBand.ReplacementIdInstruction);
-            ui.HRow(builder, row => {
-                ui.ActButton(row, ScenePatcherUi.Typed(
+            var clear = CommandBand.ClearMarkerIdReason(host.IsStarter ? host.StarterEditBlock() : host.EditBlock() ?? (host.Attachment?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null), HasMarkerIdValue(identity));
+            ui.ActionRow(builder, new[] {
+                ScenePatcherUi.Typed(
                     ScenePatcherUi.Slot(CommandBand.SetMarkerId, "Give this marker the ID in the field. Its registration moves to the new ID. Every other holder of the old ID keeps its registration.", null, Apply, "Set replacement marker ID"),
-                    () => CommandBand.MarkerIdSetReason(block, markerIdFields[0], current)));
-                var clear = CommandBand.ClearMarkerIdReason(host.IsStarter ? host.StarterEditBlock() : host.EditBlock() ?? (host.Attachment?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null), HasMarkerIdValue(identity));
-                ui.ActButton(row, ScenePatcherUi.Slot(CommandBand.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
-                    () => host.Edit(MarkerIdPlace, "Clearing the marker ID value", (edit, inspection) => edit.SetMarkerId(identity, null, inspection)), "Clear replacement marker ID"));
-            }, spacer: true);
+                    () => CommandBand.MarkerIdSetReason(block, markerIdFields[0], current)),
+                ScenePatcherUi.Slot(CommandBand.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
+                    () => host.Edit(MarkerIdPlace, "Clearing the marker ID value", (edit, inspection) => edit.SetMarkerId(identity, null, inspection)), "Clear replacement marker ID") }, null);
             if (reading.Underlying != null && reading.Sharers.Count != 0) {
                 ui.FieldLabel(builder, CommandBand.SharersCaption(reading.Underlying, current));
                 DrawSharers(builder, reading.Underlying, reading.Sharers);
@@ -91,7 +90,9 @@ namespace RailroaderScenePatcher.UI.Panels {
                     : ReferenceReadout.TargetPath(name, TrackMarkerWorld.MarkerType, ReferenceStatus.Unverified);
                 ui.HRow(builder, row => {
                     ui.Line(row, ScenePatcherUi.Literal(shown), "Scene marker", shown, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
-                    ui.Button(row, "Select", () => SelectSharer(entry)).Inactive(entry == null)
+                    var select = ui.Button(row, "Select", () => SelectSharer(entry));
+                    ui.FitButton(select, "Select");
+                    select.Inactive(entry == null)
                         .Tooltip("Select scene marker", CommandBand.Tooltip("Inspect this scene marker. Its Connections tab can give it the replacement ID instead.",
                             entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "The inventory could not identify a supported marker for this row."));
                 });

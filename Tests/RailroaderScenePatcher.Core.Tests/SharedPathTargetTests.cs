@@ -21,6 +21,7 @@ static class SharedPathTargetTests {
         UnkeyedTargetsKeepTheirOutcomes();
         KeyIsValidated();
         KeyedObjectMovedByItsModStillResolves();
+        SnapMovesOnlyTheInspectedKeyedObject();
         EditingWritesTheKeyOnlyForSharedPaths();
         BaseMapSharedPathsHaveKeysAndNumbers();
         OutlinerNumbersObjectsThatShareAPath();
@@ -150,6 +151,41 @@ static class SharedPathTargetTests {
         Check(target.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "mapPosition" }) && (double)target["mapPosition"][0] == 1859.5 && (double)target["mapPosition"][1] == 775.25,
             "the scene patch file names the sign by its path and map position: " + target);
         Check(session.Remove(identity).Applied && second.Position[0] == 1859.5 - scene.Origin && first.Position[0] == 2286.12 - scene.Origin, "Remove modification returns the sign and leaves the other");
+    }
+
+    sealed class SnapTracks : ISnapScene {
+        public readonly List<SnapGeometry> Items = new List<SnapGeometry>();
+        public IEnumerable<string> MapIds => new[] { "map", "layer" };
+        public IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind) => Items.Where(g => g.Candidate.Identity.Kind == kind);
+        public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => DiscoverSnapTargets(kind).Select(g => g.Candidate);
+        public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
+    }
+    // Snap resolves the inspected object by its key like a scene patch file does: of two signs at one path it moves the
+    // inspected one and leaves the other. Without a key, its refusal names the shared path instead of a bare "target".
+    static void SnapMovesOnlyTheInspectedKeyedObject() {
+        var scene = Signs(out var first, out var second);
+        var firstId = TargetKeys.For("s", Shared, "c", null, new[] { 2286.12, -1678.4 }, 2);
+        var secondId = TargetKeys.For("s", Shared, "c", null, new[] { 1859.5, 775.25 }, 2);
+        SceneObservation Observed(Box box, TargetIdentity identity) => new SceneObservation(box, identity, "object", box.Active,
+            new[] { box.X + scene.Origin, box.Position[1], box.Position[2] }, box.Rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "fixed placement");
+        scene.Observations = () => new[] { Observed(first, firstId), Observed(second, secondId) };
+        var engine = new PatchEngine(scene); var editor = new NativeMapEditor(); var session = new PatchEditingSession(engine, editor, new Store()); editor.Session = session;
+        var tracks = new SnapTracks();
+        var node = new SnapGeometry(new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackNode, "node-a"), "Node A"), new[] { new[] { 1870.0, 6.0, 780.0 } });
+        tracks.Items.Add(node);
+        var snap = new SnapController(session, scene, tracks);
+        var inventory = new SceneInventory(scene); inventory.Refresh();
+        var pending = new PendingSelection(tracks, SelectionKind.TrackNode, "Snap physical position");
+        pending.Offer(new[] { node.Candidate }); Check(pending.Confirm(), "the snap target confirms");
+        var pin = inventory.Pin(inventory.Entries.Single(entry => ReferenceEquals(entry.Handle, second)));
+        var before = first.Position.ToArray();
+        var outcome = snap.Apply(snap.Prepare(secondId, pin, pending.Confirmed, node.Candidate));
+        Check(outcome.Applied && second.Position[0] == 1870 - scene.Origin && second.Position[2] == 780 && first.Position.SequenceEqual(before),
+            "snap moves the inspected sign of two at one path and leaves the other: " + outcome.Error);
+        var unkeyed = new TargetIdentity("s", Shared, "c");
+        string refusal = null;
+        try { snap.Prepare(unkeyed, pin, pending.Confirmed, node.Candidate); } catch (InvalidOperationException e) { refusal = e.Message; }
+        Check(refusal == PatchEngine.InspectedShared(unkeyed, 2) && refusal.Contains(Shared), "an unkeyed shared path refuses and names the path: " + refusal);
     }
 
     // The key that editing writes for an object: none for a unique path, the marker ID where the object has one at a

@@ -51,6 +51,25 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return (useBaseException ? game : inner).Message;
         }
         static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
+        // A programming fault, not a refusal: user-facing text keeps only its message, so its stack goes to the debug log.
+        public static bool IsUnexpected(Exception failure) {
+            var inner = failure;
+            while (inner is System.Reflection.TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
+            return inner is NullReferenceException || inner is IndexOutOfRangeException || inner is InvalidCastException
+                || inner is ArgumentException || inner is KeyNotFoundException || inner is NotImplementedException;
+        }
+        // Logs an unexpected exception with its stack once in debug mode, so the next report shows where it came from.
+        public static void Unexpected(string during, Exception failure) {
+            // A failed game call already logs its stack through Reason (GameCallDetail).
+            if (failure == null || failure is System.Reflection.TargetInvocationException || !IsUnexpected(failure)) return;
+            lock (gate) {
+                if (stacked.TryGetValue(failure, out _)) return;
+                stacked.Add(failure, failure);
+            }
+            Debug(() => UnexpectedDetail + during + ": " + failure);
+        }
+        static readonly ConditionalWeakTable<Exception, Exception> stacked = new ConditionalWeakTable<Exception, Exception>();
+        public const string UnexpectedDetail = "Unexpected exception while ";
         public const string GameCallDetail = "Game call exception: ";
         public const string ExceptionDetail = "Exception detail for the line above: ";
         // Keep trailing report instructions after the appended exception reason.

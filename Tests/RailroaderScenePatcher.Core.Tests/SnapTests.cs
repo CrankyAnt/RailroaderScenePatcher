@@ -129,8 +129,8 @@ static class SnapTests {
         Assert(!result.Applied && result.Failure == FailureKind.Restored && w.Box.X == 4 && w.Box.DependentX == 4
             && ReferenceEquals(binding, w.Box.LogicalTrack) && w.Session.ScenePatchFileText == original && w.MapEditor.UndoGroups.Count == 0,
             "Failed snap restores state, logical binding, file, and history");
-        w.Scene.FailAfterDependentUpdate = 2;
-        result = w.Snap.Apply(request);
+        w.Scene.FailAfterDependentUpdate = 2; w.Scene.FailRestore = true;
+        result = w.Snap.Apply(request); w.Scene.FailRestore = false;
         var calls = w.Scene.MutationCalls; var blocked = w.Snap.Apply(w.Prepare(node));
         Assert(!result.Applied && result.Failure == FailureKind.IncompleteCleanup && !blocked.Applied && blocked.Failure == FailureKind.Blocked && w.Scene.MutationCalls == calls,
             "Incomplete restoration blocks retry");

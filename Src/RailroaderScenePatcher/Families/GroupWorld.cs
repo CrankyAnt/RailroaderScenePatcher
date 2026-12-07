@@ -749,7 +749,10 @@ namespace RailroaderScenePatcher.Families {
             var group = NativeSceneObjects.TopObjectOf(target as GameObject);
             return group != null && PlacementRefusal(group) == null ? group : null;
         }
-        public Placement MarkerParentPlacement(object target) => MapPlacement((MembershipObject(target) ?? throw new InvalidOperationException("The marker no longer exists")).transform.parent.gameObject);
+        public Placement MarkerParentPlacement(object target) {
+            var parent = (MembershipObject(target) ?? throw new InvalidOperationException("The marker no longer exists")).transform.parent;
+            return parent == null ? null : MapPlacement(parent.gameObject);
+        }
         // Crossbucks move with their unprotected crossing object unless separated (PartHolds).
         public object FrameAbove(object handle) => NativeSceneObjects.IsSeparatePart(handle as GameObject) ? null : NativeSceneObjects.CrossingOfCrossbuck(handle as GameObject);
         public object ModObjectOf(object handle) => ModObjectAt(handle as GameObject);

@@ -74,8 +74,9 @@ namespace RailroaderScenePatcher.Core.Families {
             var group = desired == null ? null : PartGroupOf(target);
             var separate = groups?.IsSeparatePart(target) == true;
             Placement authored = null;
-            if (group != null && desired.Frame == null && desired.Following == null && !desired.AuthoredPart) {
-                var parent = groups.MarkerParentPlacement(target);
+            // A marker without a parent has no frame to carry it, so it is placed in map coordinates.
+            var parent = group != null && desired.Frame == null && desired.Following == null && !desired.AuthoredPart && holds != null ? groups.MarkerParentPlacement(target) : null;
+            if (parent != null) {
                 authored = holds.AuthoredOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
                 if (!separate) state = state.At(OwnPlacement.InMap(groups, holds, group, desired));
             }

@@ -124,7 +124,7 @@ static class PatchEditingTests {
         MixedHistoryKeepsSavedIdentity(); RemovalRecomputesUnderlyingState(); SessionDetailsFollowUnsavedRemovalAndUndo();
         SaveWritesEveryParticipant(); PartialWritesStayIdentifiedAndRetryable(); InterruptedFileWritesKeepThePreviousFile();
         ReplacementIsRetriedOnlyWhileTheFileIsHeld(); DependencyMinimumRisesOnlyWhenRequired(); PruningAndHistoryErrorsStayTruthful();
-        FailedEditsRestoreAndGuardRetry(); UnknownContentAndProtectedScenePatchFilesSurvive(); ExitIdentifiesOutstandingWork();
+        FailedEditsRestoreAndGuardRetry(); UnexpectedWriteFailuresRestoreFromTheCapturedState(); UnknownContentAndProtectedScenePatchFilesSurvive(); ExitIdentifiesOutstandingWork();
         InspectedEditsBindToTheirObservation(); EqualValuesAreNotStored(); NewScenePatchFilesNameTheBottomMapLayer();
         CopyIdNamesTheScenePatchFilesSceneTargetMap(); ExistingSceneTargetMapsAreKept(); AScenePatchFileNamingAMapPatchIsRefusedInTheEditor();
         AxesAtStoredPrecisionKeepTheirLiteral(); RefusedSaveWritesNothing(); DependencyRefusalsComeBeforeTheClickWrites();
@@ -542,7 +542,7 @@ static class PatchEditingTests {
         var outcome = w.Session.Edit(P, PlacementAt(112), null);
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && w.AtUnderlying && w.ScenePatchFile["modifications"].Count() == 0 && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty, "Restored edit clears state and history");
         Assert(w.Session.Edit(P, PlacementAt(112), null).Applied, "Retry after restoration succeeds");
-        w.Scene.FailApply = true; outcome = w.Session.Edit(P, PlacementAt(140), null); w.Scene.FailApply = false;
+        w.Scene.FailApply = w.Scene.FailRestore = true; outcome = w.Session.Edit(P, PlacementAt(140), null); w.Scene.FailApply = w.Scene.FailRestore = false;
         Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 112
             && !w.Session.Edit(P, PlacementAt(150), null).Applied && !w.Session.Remove(P).Applied && w.Session.Edit(Q, PlacementAt(160), null).Applied && w.Other.X == 60, "Incomplete cleanup blocks target only");
         Assert(w.Session.Recheck(P).Applied && w.Box.X == 12 && w.Session.Edit(P, PlacementAt(150), null).Applied && w.Box.X == 50, "Recheck lifts guard");
@@ -551,6 +551,25 @@ static class PatchEditingTests {
             && !w.Session.Edit(new TargetIdentity("s", "twins", "c"), PlacementAt(1), null).Applied
             && !w.Session.Edit(P, new Placement(new[] { 1.0, 2.0, Double.NaN }, new[] { 0.0, 0.0, 0.0, 1.0 }), null).Applied
             && !w.Session.Edit(P, new Placement(new[] { 1.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 0.0 }), null).Applied && w.Box.X == 50, "Invalid target and numeric input refused");
+    }
+    // Damage tier: a write that throws a NullReferenceException before it changes anything, as the Numeric placement of a
+    // same-named speed sign did, and throws the same way when the prior state is written back. The state captured before
+    // the edit then restores the object; only when that fails too is cleanup incomplete and the object guarded. Either way
+    // the scene patch file keeps its content and the debug log holds the exception's stack.
+    static void UnexpectedWriteFailuresRestoreFromTheCapturedState() {
+        foreach (var (name, restores, expected) in new[] { ("captured state restores", true, FailureKind.Restored), ("captured state refused", false, FailureKind.IncompleteCleanup) }) {
+            var w = NewWorld(); var file = w.Session.ScenePatchFileText;
+            w.Scene.RefuseState = _ => throw new NullReferenceException("Object reference not set to an instance of an object.");
+            w.Scene.FailRestore = !restores;
+            Outcome outcome = null;
+            var log = RecordingLog.Capture(true, () => outcome = w.Session.Edit(P, PlacementAt(112), null));
+            w.Scene.RefuseState = null; w.Scene.FailRestore = false;
+            Assert(!outcome.Applied && outcome.Failure == expected && w.AtUnderlying && w.Session.ScenePatchFileText == file && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty,
+                name + ": the object and the file stay as they were, reported as " + expected + ": " + outcome.Failure + " " + outcome.Error);
+            Assert(log.At(LogLevel.Debug).Any(line => line.StartsWith(PatcherLog.UnexpectedDetail, StringComparison.Ordinal) && line.Contains(nameof(NullReferenceException)) && line.Contains(" at ")),
+                name + ": the debug log holds the exception's stack");
+            Assert(w.Session.Edit(P, PlacementAt(112), null).Applied == restores, name + (restores ? ": a retry applies" : ": the object stays guarded"));
+        }
     }
     static void UnknownContentAndProtectedScenePatchFilesSurvive() {
         var future = "\"later\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"futureOperation\":{\"ratio\":1.50},\"dependsOn\":[]}";

@@ -229,8 +229,9 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var line in host.Selected.Bindings.Where(line => line.StartsWith("Marker binding note:", StringComparison.Ordinal))) BindingFields(builder, line);
         }
 
+        // valueActions sit at the end of the value row, after the fields or the read-only values, sized to their labels.
         internal TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric,
-            Action<UIPanelBuilder> accessory = null, float fieldWidth = 0) {
+            Action<UIPanelBuilder> accessory = null, float fieldWidth = 0, UiAct[] valueActions = null) {
             if (accessory == null) FieldLabel(builder, CommandBand.GroupCaption(caption, unit, block == null));
             else builder.HStack(row => {
                 row.AddLabel("<style=FieldLabel>" + Literal(CommandBand.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
@@ -238,8 +239,15 @@ namespace RailroaderScenePatcher.UI.Window {
                 accessory(row);
             }).Height(RowHeight);
             if (block != null) {
-                var line = Line(builder, Literal(CommandBand.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit)), caption, CommandBand.BlockedValueTip(block), 30);
-                return line.GetComponentInChildren<TMP_Text>(true);
+                var running = Literal(CommandBand.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit));
+                if (valueActions == null) return Line(builder, running, caption, CommandBand.BlockedValueTip(block), 30).GetComponentInChildren<TMP_Text>(true);
+                RectTransform shown = null;
+                HRow(builder, row => {
+                    shown = Line(row, running, caption, CommandBand.BlockedValueTip(block), 30);
+                    shown.EqualFlexibleWidth(0);
+                    foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);
+                }, 30);
+                return shown.GetComponentInChildren<TMP_Text>(true);
             }
             builder.HStack(row => {
                 row.ConfigureLayout(4f);
@@ -261,6 +269,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? 1 : 0; layout.layoutPriority = 2;
                 }
                 if (fieldWidth > 0) row.Spacer();
+                if (valueActions != null) foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);
             });
             return null;
         }
@@ -294,9 +303,11 @@ namespace RailroaderScenePatcher.UI.Window {
             }, height, spacer: !expand);
         }
 
+        // Every action button takes the width of its label (or its other label), so no label is clipped.
         internal IConfigurableElement ActButton(UIPanelBuilder row, UiAct act, string blocked = null) {
             var reason = blocked ?? act.Reason;
             var button = Button(row, act.Label, act.Run);
+            FitButton(button, act.Label, act.Other);
             var title = act.Title ?? act.Label;
             if (act.Live == null) {
                 button.Inactive(reason != null).Tooltip(title, CommandBand.Tooltip(act.Tip, reason));

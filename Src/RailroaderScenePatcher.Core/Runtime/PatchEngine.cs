@@ -811,15 +811,20 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var refusal = scene.PadMarkerRefusal(identity);
                 if (refusal != null) throw new InvalidOperationException(refusal);
             }
-            if (!identity.Keyed) return scene.Resolve(identity);
-            // Keyed targets match strictly, never nearest.
-            if (!scene.SupportsTargetKeys) return Array.Empty<object>();
-            return (scene.Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && TargetKeys.Matches(identity, scene.KeyOf(o))).ToArray();
+            return scene.Matching(identity);
         }
         public const string TargetMissing = "This target doesn't match any object in the loaded map.";
         public const string TargetMissingAction = "Inspect the intended object in the Scene Patcher. On the Object tab, compare its Identity fields with the target's scene, path, and component in the scene patch file. Correct the target or remove this modification from the file.";
         public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
         public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
+        // Refusal for an inspected object: the modder picked it, so name it and say why the patcher can't hold on to it.
+        public static string InspectedShared(TargetIdentity identity, int matches) =>
+            (matches > 2 ? (matches - 1) + " other objects in the loaded map have" : "Another object in the loaded map has") + " the same name and path as the inspected object, "
+            + identity?.Path + ", so the patcher can't tell which one to change. " + WindowGuidance.ClickRefreshAndInspect
+            + " If it's still refused, this object can only be inspected.";
+        // Missing or shared result for an inspected object, null when exactly one object matches.
+        public static string InspectedUnresolved(TargetIdentity identity, IReadOnlyList<object> matches) =>
+            matches == null || matches.Count == 0 || (matches.Count == 1 && matches[0] == null) ? TargetMissing : matches.Count != 1 ? InspectedShared(identity, matches.Count) : null;
         static bool StillApplied(ObjectState desired, ObjectState actual) =>
             actual != null &&
             (desired.MarkerId == null || desired.MarkerId == actual.MarkerId) &&

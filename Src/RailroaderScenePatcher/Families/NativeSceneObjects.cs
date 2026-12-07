@@ -164,6 +164,8 @@ namespace RailroaderScenePatcher.Families {
                 if (SceneObjectRules.SpanWithoutRow(row)) continue;
                 // A group the range dissolved is no group in the world either; its part stands alone.
                 if (OutlinerGrouping.IsDissolved(observations, row)) continue;
+                // A separate part stands alone in the world too: its group's frame and marker don't reach out to it.
+                if (row.SeparatePart) continue;
                 if (OfferedOnlyByGroup(row)) {
                     if (crossingObjects == null) crossingObjects = new Dictionary<object, List<SceneObservation>>();
                     if (!crossingObjects.TryGetValue(row.Handle, out var list)) crossingObjects[row.Handle] = list = new List<SceneObservation>();
@@ -559,12 +561,9 @@ namespace RailroaderScenePatcher.Families {
         }
         internal static bool IsSeparatePart(GameObject go) => go != null && (PartMembership(go) ??
             (PartVerdictOf(go)?.Separate == true || crossingMembership.TryGetValue(go, out var member) && !member));
-        internal static bool SeparateFrom(Transform root, Transform part) {
-            for (var t = part; t != null && t != root; t = t.parent) {
-                var separate = SeparateBranch(t.gameObject);
-                if (separate.HasValue) return separate.Value;
-            }
-            return false;
+        internal static bool SeparateFrom(Transform root, Transform part) => GroupChecks.SeparateFromGroup(Chain(root, part));
+        static IEnumerable<bool?> Chain(Transform root, Transform part) {
+            for (var t = part; t != null && t != root; t = t.parent) yield return SeparateBranch(t.gameObject);
         }
 
         // Multiple crossbucks can share a path (e.g. Old River Rd); keyed with pad marker ID.

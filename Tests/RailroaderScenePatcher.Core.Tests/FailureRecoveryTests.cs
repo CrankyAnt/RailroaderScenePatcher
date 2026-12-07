@@ -97,8 +97,8 @@ static class FailureRecoveryTests {
         w.Scene.FailNextApplies = 1;
         Assert(w.Session.Edit(P, At(70), null).Failure == FailureKind.Restored && w.P.X == 4 && w.MapEditor.UndoGroups.Count == groups && w.ScenePatchFile["modifications"].Count() == 1, "Failed edit restores");
         Assert(w.Session.Edit(P, At(71), null).Applied && w.P.X == 71, "Restored failure accepts immediate retry");
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        var incomplete = w.Session.Edit(P, At(80), null); w.Scene.RefuseState = null;
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
+        var incomplete = w.Session.Edit(P, At(80), null); w.Scene.RefuseState = null; w.Scene.FailRestore = false;
         Assert(incomplete.Failure == FailureKind.IncompleteCleanup && incomplete.Remaining.Count > 0 && w.Session.CleanupUnverified(P)
             && w.Session.RemainingState(P).SequenceEqual(incomplete.Remaining) && (double)w.ScenePatchFile["modifications"]["place-p"]["placement"]["position"][0] == 71, "Incomplete cleanup preserves file");
         calls = w.Scene.MutationCalls;
@@ -109,9 +109,9 @@ static class FailureRecoveryTests {
     static void RecheckRunsFreshChecksAndRefreshDoesNotMutate() {
         var w = new EditWorld();
         Assert(w.Session.Edit(P, At(30), null, w.Pin(P)).Applied, "Edit applies"); w.Inventory.Refresh();
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
         Assert(w.Session.Edit(P, At(80), null, w.Pin(P)).Failure == FailureKind.IncompleteCleanup, "Cleanup is incomplete");
-        w.Scene.RefuseState = null; var calls = w.Scene.MutationCalls; w.Inventory.Refresh();
+        w.Scene.RefuseState = null; w.Scene.FailRestore = false; var calls = w.Scene.MutationCalls; w.Inventory.Refresh();
         Assert(w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.CleanupUnverified(P), "Refresh mutates nothing and keeps guard");
         w.Scene.FailApply = true; var stuck = w.Session.Recheck(P, w.Pin(P)); w.Scene.FailApply = false;
         Assert(stuck.Failure == FailureKind.IncompleteCleanup && w.Session.CleanupUnverified(P), "Failing recheck keeps guard");
@@ -139,8 +139,8 @@ static class FailureRecoveryTests {
         Assert(RecoveryGuidance.For(w.Session.Edit(Q, At(40), null)) == null, "Applied outcome needs no guidance");
         w.Scene.FailNextApplies = 1; var restored = RecoveryGuidance.For(w.Session.Edit(P, At(70), null));
         var pin = w.Pin(P); w.P.X = 5; var stale = RecoveryGuidance.For(w.Session.Edit(P, At(71), null, pin));
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
-        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null)); w.Scene.RefuseState = null;
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
+        var incomplete = RecoveryGuidance.For(w.Session.Edit(P, At(80), null)); w.Scene.RefuseState = null; w.Scene.FailRestore = false;
         Assert(restored.Kind == FailureKind.Restored && incomplete.Kind == FailureKind.IncompleteCleanup && stale.Kind == FailureKind.Refused, "Guidance preserves FailureKind");
         foreach (var g in new[] { restored, incomplete, stale })
             Assert(!g.Correction.Contains("JSON") && !g.Correction.Contains("scene-patches.json"), "Guidance corrects in editor, not JSON");
@@ -151,8 +151,8 @@ static class FailureRecoveryTests {
         foreach (var (setup, op, kind) in new (Action, Func<InspectedTarget, Outcome>, FailureKind)[] {
             (null, i => w.Session.Edit(P, null, null, i), FailureKind.Refused),
             (() => w.Scene.FailNextApplies = 1, i => w.Session.Edit(P, At(70), null, i), FailureKind.Restored),
-            (() => { w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; }, i => w.Session.Edit(P, At(80), null, i), FailureKind.IncompleteCleanup),
-            (() => w.Scene.RefuseState = null, i => w.Session.Edit(P, At(81), null, i), FailureKind.Blocked),
+            (() => { w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true; }, i => w.Session.Edit(P, At(80), null, i), FailureKind.IncompleteCleanup),
+            (() => { w.Scene.RefuseState = null; w.Scene.FailRestore = false; }, i => w.Session.Edit(P, At(81), null, i), FailureKind.Blocked),
         }) {
             setup?.Invoke();
             Assert(!Run(op) && feedback.Recovery?.Kind == kind, "Panel classifies " + kind);
@@ -189,9 +189,9 @@ static class FailureRecoveryTests {
     }
     static void RetryAfterIncompleteCleanupIsBlockedNotStale() {
         var w = new EditWorld(); var entry = w.Inventory.Entries.Single(e => e.Identity.Path == "p"); var feedback = new EditFeedback();
-        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80;
+        w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
         Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, i => w.Session.Edit(P, At(80), null, i)) && feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && w.P.X == 80, "Cleanup is incomplete");
-        w.Scene.RefuseState = null; w.Inventory.CheckFreshness(); Assert(w.Inventory.IsStale, "Moved object makes inspection stale");
+        w.Scene.RefuseState = null; w.Scene.FailRestore = false; w.Inventory.CheckFreshness(); Assert(w.Inventory.IsStale, "Moved object makes inspection stale");
         var calls = w.Scene.MutationCalls;
         Assert(!feedback.Run("Placement", "Placement", null, w.Inventory, entry, i => w.Session.Edit(P, At(81), null, i), guard: () => w.Session.GuardOutcome(P))
             && feedback.Recovery?.Kind == FailureKind.Blocked && w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.GuardOutcome(Q) == null, "Blocked guard runs before stale check");

@@ -12,11 +12,11 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Outliner {
     internal static class OutlinerViewIcons {
-        const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place";
+        const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place", CollapseIcon = "CrankyAnt Scene Patcher collapse all";
         const float ViewIconButtonWidth = 28f, ViewIconGlyphSize = 16f;
-        static IDisposable byCategoryRegistration, byPlaceRegistration;
-        static Sprite byCategorySprite, byPlaceSprite;
-        static Texture2D byCategoryTexture, byPlaceTexture;
+        static IDisposable byCategoryRegistration, byPlaceRegistration, collapseRegistration;
+        static Sprite byCategorySprite, byPlaceSprite, collapseSprite;
+        static Texture2D byCategoryTexture, byPlaceTexture, collapseTexture;
         static bool spriteLibraryLogged;
 
         static void Switch(bool place) {
@@ -44,6 +44,24 @@ namespace RailroaderScenePatcher.UI.Outliner {
             } catch (Exception e) {
                 PatcherLog.Warning("The patcher couldn't show the outliner view icons. " + PatcherLog.ReportToAuthor, e);
                 ui.Button(row, OutlinerGrouping.ByPlace ? "By category" : "By place", () => Switch(!OutlinerGrouping.ByPlace));
+            }
+        }
+
+        // A button of its own beside the view switch, not a segment of it.
+        internal static void DrawCollapseAll(UIPanelBuilder row, ScenePatcherUi ui, Action collapse) {
+            const string title = "Collapse all", body = "Close every group in the outliner, as after a reload.";
+            try {
+                Register();
+                var button = ui.Button(row, "", collapse);
+                button.Tooltip(title, body);
+                var fitter = button.RectTransform.GetComponent<ContentSizeFitter>();
+                if (fitter != null) fitter.enabled = false;
+                AttachViewIcon(button.RectTransform, collapseSprite, CollapseIcon);
+            } catch (Exception e) {
+                PatcherLog.Warning("The patcher couldn't show the outliner's Collapse all icon. " + PatcherLog.ReportToAuthor, e);
+                var button = ui.Button(row, title, collapse);
+                ui.FitButton(button, title);
+                button.Tooltip(title, body);
             }
         }
 
@@ -89,12 +107,21 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (byPlaceSprite == null) byPlaceSprite = GlyphRenderer.DrawSquare(ByPlaceIcon, 32, 2, p => PinPixel(p.x, p.y), out byPlaceTexture);
             if (byCategoryRegistration == null) byCategoryRegistration = global::UI.SpriteLibrary.Register(ByCategoryIcon, byCategorySprite);
             if (byPlaceRegistration == null) byPlaceRegistration = global::UI.SpriteLibrary.Register(ByPlaceIcon, byPlaceSprite);
+            if (collapseSprite == null) collapseSprite = GlyphRenderer.DrawSquare(CollapseIcon, 32, 2, p => CollapsePixel(p.x, p.y), out collapseTexture);
+            if (collapseRegistration == null) collapseRegistration = global::UI.SpriteLibrary.Register(CollapseIcon, collapseSprite);
         }
 
         static bool ListPixel(float x, float y) {
             foreach (var centre in new[] { 7f, 16f, 25f })
                 if (Mathf.Abs(y - centre) <= 2.5f && ((x >= 3 && x <= 8) || (x >= 12 && x <= 29))) return true;
             return false;
+        }
+
+        // A square with a minus sign, the usual sign for closing groups in a tree.
+        static bool CollapsePixel(float x, float y) {
+            var outline = x >= 3 && x <= 29 && y >= 3 && y <= 29 && (x <= 5.5f || x >= 26.5f || y <= 5.5f || y >= 26.5f);
+            var minus = Mathf.Abs(y - 16) <= 2f && x >= 9 && x <= 23;
+            return outline || minus;
         }
 
         static bool PinPixel(float x, float y) {

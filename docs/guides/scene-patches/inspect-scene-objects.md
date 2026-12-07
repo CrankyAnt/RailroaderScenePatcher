@@ -47,7 +47,7 @@ Commands that cannot run remain in place, unavailable. **Select in world** is un
 
 Each **?** opens a separate help window beside the panel, with an introduction, short explanations, and links to the guides. Every help window opens with the same width and at the same place, whichever **?** you click. If a help doesn't fit the screen, scroll the help window with the mouse wheel or its scroll bar to read the rest. Only one help window can be open at a time. It never covers the panel's content or the title bar of the Map Editor window, so the Map Editor's close button stays in reach. When you change the UI scale, an open help window takes the size and place that fit the new scale. A tab's help closes when you open another tab. Click the same **?** again or use the help window's close button to close it.
 
-Below the command band, the outliner on the left has a search field, a **?** for outliner help, the object tree, and a count in the form `N of M objects`. The **By category** and **By place** buttons choose how the tree is arranged. Use its filters to choose what appears:
+Below the command band, the outliner on the left has a search field, a **?** for outliner help, the object tree, and a count in the form `N of M objects`. The **By category** and **By place** buttons choose how the tree is arranged. The **Collapse all** icon beside them closes every folder. Use its filters to choose what appears:
 
 - **All** shows all objects.
 - **Changed** shows objects the edited mod changes.
@@ -147,7 +147,7 @@ Use the **Connections** tab to choose where the starting cars appear and whether
 
 ## Focus and refresh
 
-Click **Focus** in the command band to jump the camera to the inspected object's current position in map coordinates. For an object the game does not move with its floating origin, such as a starter placement marker under `Setups`, that is its position in the scene. A starter placement marker is its track point, not its object position; see [starter placement markers](#starter-placement-markers). Focus keeps the inspected selection, works while the inventory is stale, and does not make a scene edit. If the object no longer exists, the message area reports the refusal under **Focus**. Native camera jumps might shift the floating origin or load terrain. Map coordinates remain the placement reference.
+Click **Focus** in the command band to jump the camera to the middle of the inspected object's frame, in map coordinates. For a group, that is the middle of its group frame. An object without a frame, such as an invisible object, uses its current position. For an object the game does not move with its floating origin, such as a starter placement marker under `Setups`, that is its position in the scene. A starter placement marker is its track point, not its object position; see [starter placement markers](#starter-placement-markers). Focus keeps the inspected selection, works while the inventory is stale, and does not make a scene edit. If the object no longer exists, the message area reports the refusal under **Focus**. Native camera jumps might shift the floating origin or load terrain. Map coordinates remain the placement reference.
 
 Mouse actions inside the product button or panel belong to that UI. Scrolling an observation should not also zoom the world, and dragging the scrollbar or title should not select objects behind the panel. A drag that begins inside remains captured until release. Outside the panel, normal world navigation remains available.
 

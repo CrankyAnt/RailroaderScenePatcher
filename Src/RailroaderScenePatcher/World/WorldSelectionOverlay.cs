@@ -1116,6 +1116,22 @@ namespace RailroaderScenePatcher.World {
                 Position = t.position, Rotation = t.rotation, Scale = t.lossyScale, Origin = origin, Anchor = candidate.Position
             };
         }
+        // The middle of what the gold frame encloses, in scene space; null when the object has no measured geometry.
+        // Focus uses it, because a pivot can lie hundreds of metres from what the object draws.
+        internal Vector3? FrameMiddle(SpatialCandidate candidate, Vector3 origin) {
+            if (candidate?.Observation == null || candidate.Points.Length == 0 || !(candidate.Choice.Handle is GameObject go) || go == null) return null;
+            if (!TryPlacementPieceOf(candidate.Observation, false, out var groupPiece)) return null;
+            if (groupPiece != null) {
+                var whole = crossingOf.TryGetValue(go, out var crossing) ? CrossingPieceOf(crossing, origin, true, false) : null;
+                var world = whole ?? GroupPlacement.InScene(groupPiece, go.transform, origin);
+                return world?.Box == null ? (Vector3?)null : Vector(world.Center);
+            }
+            Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods = null;
+            var kept = Measure(candidate, go, origin, null, null, out _, ref lods);
+            if (kept.Waits || kept.Piece.Boxes == null) return null;
+            var middle = kept.Piece.Uncut();
+            return middle.HasValue ? Vector(middle.Value) : (Vector3?)null;
+        }
         Shape Project(SpatialCandidate candidate, Camera camera, Vector3 origin) => Project(candidate, camera, origin, ObjectMarkingGeometry.FrameDistance, out _);
         // fresh bypasses Geometry cache (used for the gizmo-moved inspected object).
         Shape Project(SpatialCandidate candidate, Camera camera, Vector3 origin, double frameDistance, out Measured measured, bool fresh = false) {

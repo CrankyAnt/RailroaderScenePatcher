@@ -220,6 +220,7 @@ empty-file question    | remove";
 
     internal static void Run() {
         TurningAboutTheGroupMiddleKeepsBindings();
+        ASeparatePartAndWhatLiesUnderItStayOutOfTheGroupMiddle();
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();
         EachMarkerKeepsItsTrackBinding();
@@ -233,6 +234,29 @@ empty-file question    | remove";
         AMarkerThatFollowsItsTrackStaysOnItsTrackPoint();
         AHandWrittenModificationOfADissolvedGroupShowsOnItsPart();
         Console.WriteLine("PASS: marker groups");
+    }
+
+    // A separate part leaves its group's move, middle and frame, and so does everything under it, even an object whose
+    // own reading still says it is in the group range because it was taken before the part left. The middle of
+    // Rhodo Station must not move towards a station sign set 500 m away as a separate part.
+    static void ASeparatePartAndWhatLiesUnderItStayOutOfTheGroupMiddle() {
+        WorldPoint P(double x, double z = 0) => new WorldPoint(x, 0, z);
+        // Each chain runs from an object with geometry up to the group's top object (excluded).
+        foreach (var (name, chain, separate) in new (string, bool?[], bool)[] {
+            ("a part in the group", new bool?[] { false }, false),
+            ("a model without a reading under a part in the group", new bool?[] { null, false }, false),
+            ("nothing with a reading", new bool?[] { null, null }, false),
+            ("a separate part", new bool?[] { true }, true),
+            ("a model without a reading under a separate part", new bool?[] { null, true }, true),
+            ("an object read as in range under a separate part", new bool?[] { false, true }, true),
+            ("an object moved out under a part in the group", new bool?[] { true, false }, true),
+        }) {
+            Assert(GroupChecks.SeparateFromGroup(chain) == separate, name + (separate ? " is separate from its group" : " moves with its group"));
+            (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) station = (P(0, 0), new[] { P(-10, -5), P(10, 5) }, true);
+            (WorldPoint Position, IReadOnlyList<WorldPoint> Bounds, bool Moves) sign = (P(500, 0), new[] { P(499, -1), P(501, 1) }, !GroupChecks.SeparateFromGroup(chain));
+            var middle = ObjectMarkingGeometry.MovingGroupPiece(new[] { station, sign }).Center;
+            Assert(separate ? Near(new[] { middle.X, middle.Z }, new[] { 0.0, 0 }) : middle.X > 200, name + ": the group middle is at " + middle.X + ", " + middle.Z);
+        }
     }
 
     static void TurningAboutTheGroupMiddleKeepsBindings() {

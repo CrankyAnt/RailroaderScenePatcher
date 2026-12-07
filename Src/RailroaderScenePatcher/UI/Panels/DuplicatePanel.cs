@@ -118,12 +118,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             var made = false;
             try { made = host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : host.EmptyFileCleanup.CleanupCommandBlock();
-            builder.HStack(row => {
-                row.ConfigureLayout(4f);
-                ui.ActButton(row, DuplicateAct());
-                ui.ActButton(row, ScenePatcherUi.Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
-                    () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))));
-            });
+            ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
+                () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))) }, null);
         }
 
         void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {

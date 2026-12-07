@@ -532,6 +532,8 @@ namespace RailroaderScenePatcher.Session {
             if (!Guided.Select(observation)) return;
             var entry = inventory == null ? null : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation : inventoryPresentation.CurrentSelection(inventory, observation);
             void InspectIt() {
+                // Chosen outside the outliner: open its row's group and scroll the row into view.
+                Outliner?.ScrollToNextSelection();
                 if (entry != null) { ClearSnap(); Selected = entry; }
                 else { Selected = observation; Inspect(); }
                 ReadPlacement();
@@ -1478,7 +1480,8 @@ namespace RailroaderScenePatcher.Session {
         internal void Focus(SceneObservation entry) {
             try {
                 if (!(entry.Handle is GameObject target) || target == null) throw new InvalidOperationException("The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect);
-                var map = NativeInventory.MapPosition(target.transform);
+                // Focus on the middle of what the frame shows; a pivot can lie hundreds of metres from it.
+                var map = (entry.Family == StarterPlacements.Family ? null : selection?.FrameMiddle(entry)) ?? NativeInventory.MapPosition(target.transform);
                 var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
                 if (point == null) throw new InvalidOperationException(refusal);
                 JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));

@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly UIOutlineViewState state = new UIOutlineViewState();
+        UIOutlineViewState state = new UIOutlineViewState();
         readonly OutlinerExpansion expansion = new OutlinerExpansion();
         OutlinerFilter outlinerFilter;
         string filter = "";
@@ -103,6 +103,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
         internal void ClearCrossingNode() { crossingNodeKey = null; crossingNode = null; }
         internal void ForgetSelection() { expansion.ForgetSelection(); state.ScrollOffset = 0f; }
+        internal void ScrollToNextSelection() => expansion.ScrollToNextSelection();
+        // Every group closes, as in the outliner after a reload. The inspected object stays inspected; its row opens
+        // again only when it is chosen again.
+        void CollapseAll() { state = new UIOutlineViewState(); }
         internal void LoadStoredWidth() { width = ReadWidth(); }
         internal void ResetWidth() { width = DefaultWidth; ForgetWidth(); }
 
@@ -166,6 +170,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 if (measure != null) measure.verticalAlignment = VerticalAlignmentOptions.Middle;
                 var grow = countLine.Ensure<LayoutElement>();
                 grow.flexibleWidth = 1; grow.minWidth = 0;
+                OutlinerViewIcons.DrawCollapseAll(countRow, ui, () => { CollapseAll(); results?.SetNeedsRebuild(); });
                 OutlinerViewIcons.DrawSwitch(countRow, ui);
             });
             results = DrawRows(builder, measure, summary => "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>");
@@ -220,7 +225,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
                     return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(tree, item, changed, failure) };
                 }
-                void Nest(UIOutlineItem holder, InventoryPresentationState.OutlineNode node, string[] above) {
+                void Nest(UIOutlineItem holder, InventoryPresentationState.OutlineNode node, string[] above, IReadOnlyDictionary<InventoryPresentationState.OutlineNode, string> distinct) {
                     UIOutlineItem made; string key;
                     if (node.Row == null) {
                         key = view + node.Key;
@@ -239,14 +244,15 @@ namespace RailroaderScenePatcher.UI.Outliner {
                             : "index/" + index;
                         if (byKey.ContainsKey(key)) key += "/" + index;
                         if (ReferenceEquals(host.Selected, item)) { selectedKey = key; selectedPath = above; }
-                        made = Row(key, item, node.Label, node.Context);
+                        made = Row(key, item, distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label, node.Context);
                     }
                     if (holder == null) rows.Add(made); else holder.AddChild(made);
                     if (node.Children.Count == 0) return;
                     var below = new string[above.Length + 1];
                     if (above.Length != 0) Array.Copy(above, below, above.Length);
                     below[above.Length] = key;
-                    foreach (var child in node.Children) Nest(made, child, below);
+                    var named = InventoryPresentationState.DistinctLabels(node.Children);
+                    foreach (var child in node.Children) Nest(made, child, below, named);
                 }
                 var emptyReason = InventoryPresentationState.EmptyListReason(host.Inventory);
                 if (emptyReason != null) {
@@ -257,7 +263,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     ui.Presentation.OutlinerView = null;
                     return;
                 }
-                if (tree != null) foreach (var top in tree.Tops) Nest(null, top, new string[0]);
+                if (tree != null) { var named = InventoryPresentationState.DistinctLabels(tree.Tops); foreach (var top in tree.Tops) Nest(null, top, new string[0], named); }
                 var next = expansion.Update(filter, selectedKey, selectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
                 if (next.ResetScroll) state.ScrollOffset = 0f;
                 foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);

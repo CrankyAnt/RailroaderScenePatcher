@@ -54,8 +54,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             var geometry = Resolve(selected.Identity);
             if (confirmedCandidate == null || !confirmedCandidate.Matches(geometry.Candidate))
                 throw new InvalidOperationException("Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
-            var resolved = scene.Resolve(target);
-            if (resolved == null || resolved.Count != 1) throw new InvalidOperationException(resolved == null || resolved.Count == 0 ? PatchEngine.TargetMissing : PatchEngine.TargetAmbiguous);
+            var resolved = scene.Matching(target);
+            var unresolved = PatchEngine.InspectedUnresolved(target, resolved);
+            if (unresolved != null) throw new InvalidOperationException(unresolved);
             inspected.Validate(scene, target, resolved[0]);
             // Snap computes in map coordinates; SceneTargetHandler converts from recorded coordinates.
             var prior = scene.InMap(resolved[0], scene.Read(resolved[0]).Placement);

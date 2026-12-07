@@ -378,6 +378,11 @@ namespace RailroaderScenePatcher.World {
             excluded = null;
         }
 
+        // Map position of the middle of the object's gold frame, or null when it has no measured geometry.
+        internal Vector3? FrameMiddle(SceneObservation entry) {
+            var middle = overlay.FrameMiddle(SpatialSelectionScene.Observe(entry), SceneCoordinates.Offset());
+            return middle.HasValue ? SceneCoordinates.CheckedMap(middle.Value) : (Vector3?)null;
+        }
         internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
         internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
         internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);

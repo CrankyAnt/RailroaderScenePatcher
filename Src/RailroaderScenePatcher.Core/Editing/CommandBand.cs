@@ -314,7 +314,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }
         internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
-            "Bridge visibility follows construction state of " + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
+            "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of " + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
+        // The Connections tab's explanation of a construction segments edit, in the words of the Object tab.
+        internal const string ConstructionSegmentsEffect = "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of these track segments. Setting other segments changes which parts the game shows. The bridge doesn't move.";
         internal const string RoadBridgeDecorative = "Decorative bridge; edit its road in the Map Editor.";
         internal const string GroundMaskHolderUse = "Ground mask shapes terrain and vegetation here; moving or disabling changes terrain.";
         internal static string GroundMaskUse(string use, bool part, IEnumerable<string> dependencies, bool roadBridge = false) {

@@ -29,6 +29,9 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         internal void FinishScroll() => pendingScroll = null;
+        // A selection made outside the outliner, such as a confirm in the world, scrolls its row into view once.
+        bool scrollNext;
+        internal void ScrollToNextSelection() => scrollNext = true;
 
         internal (bool ForceExpand, IReadOnlyList<string> OpenPath, bool ScrollToSelection, bool ResetScroll) Update(
             string search, string selected, IReadOnlyList<string> ancestors,
@@ -52,6 +55,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
             if (cleared || viewChanged) pendingScroll = selected;
             else if (pendingScroll != selected) pendingScroll = null;
+            if (scrollNext && selected != null) { pendingScroll = selected; scrollNext = false; }
 
             var resetScroll = (cleared || viewChanged) && selected == null;
             var reveal = selected != null && (cleared || viewChanged || revealed != selected || !revealedPath.SequenceEqual(ancestors));
@@ -132,6 +136,18 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Display-only sequence names for shared-path objects; does not mutate underlying observation identities.
         internal static IReadOnlyDictionary<SceneObservation, string> SharedPathNames = new Dictionary<SceneObservation, string>();
         internal static string Numbered(string name, int number) => name + " (" + CommandBand.Number(number) + ")";
+        // Object rows in one folder that would read the same, such as the lamps of a dissolved group beside lamps of the
+        // same name, get a sequence number from west to east, as objects that share a path do. Other rows keep their label.
+        internal static IReadOnlyDictionary<OutlineNode, string> DistinctLabels(IEnumerable<OutlineNode> siblings) {
+            var labels = new Dictionary<OutlineNode, string>();
+            foreach (var same in (siblings ?? Enumerable.Empty<OutlineNode>()).Where(node => node?.Row != null).GroupBy(node => node.Label, StringComparer.Ordinal).Where(g => g.Count() > 1)) {
+                var number = 0;
+                foreach (var node in same.OrderBy(node => At(node.Row, 0)).ThenBy(node => At(node.Row, 2)).ThenBy(node => node.Row.Identity.Path, StringComparer.Ordinal))
+                    labels[node] = Numbered(node.Label, ++number);
+            }
+            return labels;
+        }
+        static double At(SceneObservation row, int axis) => row.Position != null && row.Position.Count > axis ? row.Position[axis] : 0;
         static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
 
         internal static (string Label, string Value) ObjectOrigin(SceneObservation entry) {

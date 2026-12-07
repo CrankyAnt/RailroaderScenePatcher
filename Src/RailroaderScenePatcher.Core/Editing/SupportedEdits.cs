@@ -34,6 +34,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal Refusal DuplicateReason { get; set; }
             internal Refusal WholeMoveReason { get; set; }
             internal Refusal MarkerIdReason { get; set; }
+            // Set when the inspected identity now matches more than one loaded object: no edit can single it out.
+            internal Refusal SharedTarget { get; set; }
             internal string StartersError { get; set; }
             internal bool? HoldsConstructionSegments { get; set; }
         }
@@ -58,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var controller = structure == ConstructionSceneryScene.Structure;
             var own = live?.Present == false ? new Refusal(RefusalCode.Scene)
                 : !editable ? (entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations)))
-                : null;
+                : live?.SharedTarget;
             var move = own ?? live?.WholeMoveReason
                 ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
             var edits = new List<Edit> {

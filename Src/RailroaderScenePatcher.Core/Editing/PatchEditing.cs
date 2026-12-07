@@ -521,7 +521,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var createsObject = own[0][ModObjects.SourceMember] != null;
                 var added = createsObject || ModObjects.MadeBy(target.Path, ModId);
                 var placement = createsObject ? null : state.Placement;
-                if (added && placement != null && placement.Following == null)
+                // The file holds a part's placement in its group's frame; the readout compares map positions, as the Placement tab shows them.
+                if (placement != null && placement.Following == null)
                     placement = scene.InMap(resolved, placement);
                 var lines = ChangeLines(state, engine.Underlying(resolved), placement, added).ToList();
                 if (state.CrossingBell != null) {
@@ -1408,6 +1409,18 @@ namespace RailroaderScenePatcher.Core.Editing {
 #endif
             if (!Same(scene.Read(target), desired)) throw new InvalidOperationException(failureMessage);
         }
+        // Writes the prior state back; if that write throws, the snapshot taken before the edit restores the object.
+        bool RestorePrior(object target, ObjectState prior, object snapshot) {
+            try { scene.Apply(target, prior); }
+            catch (Exception a) {
+                if (snapshot == null) throw;
+                PatcherLog.Unexpected("writing the prior state back", a);
+                bool restored;
+                try { restored = scene.Restore(target, snapshot); } catch (Exception r) { PatcherLog.Unexpected("restoring the captured state", r); throw a; }
+                if (!restored) throw;
+            }
+            return Same(scene.Read(target), prior);
+        }
         internal bool TryRestoreAndDescribe(object target, ObjectState prior, Func<bool> restore, out IReadOnlyList<string> left, bool tripFault = false) {
             var restored = false; Exception restoreError = null;
             try {
@@ -1415,7 +1428,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (tripFault) FaultInjection.TripRestoration();
 #endif
                 restored = restore();
-            } catch (Exception r) { restoreError = r; }
+            } catch (Exception r) { restoreError = r; PatcherLog.Unexpected("restoring an object after a failed edit", r); }
             if (restored) { left = null; return true; }
             left = PatchFiles.RemainingState.Describe(prior, () => scene.Read(target), PatcherLog.Reason(restoreError));
             engine.SetUnsafe(target, true, left);
@@ -1428,7 +1441,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             engine.Underlying(target);
             var markerDependents = MarkerGroupDependents(identity, target, key, current, value);
             scenePatchFile.Replace(key, value);
-            var mutating = false; var contentChecked = false;
+            var mutating = false; var contentChecked = false; object snapshot = null;
             contentRefusal = null;
             try {
                 var desired = engine.Desired(scenePatchFile.Modifications, target, scenePatchFileKey);
@@ -1444,16 +1457,19 @@ namespace RailroaderScenePatcher.Core.Editing {
                 engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
                 validateBeforeMutation?.Invoke();
                 if (validateBeforeMutation != null) engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
+                // A second way back: when writing the prior state fails the way the edit did, the captured state restores it.
+                try { snapshot = scene.Capture(target); } catch (Exception c) { PatcherLog.Unexpected("capturing the object before an edit", c); }
                 mutating = true;
                 ApplyAndVerify(target, desired, tripFault: true);
                 NameModObject(target, value);
                 foreach (var dependent in markerDependents) scenePatchFile.Replace(dependent.Key, dependent.Value);
             } catch (Exception e) {
                 scenePatchFile.Replace(key, current);
+                if (mutating) PatcherLog.Unexpected("editing " + identity.Path, e);
                 if (mutating) try { NameModObject(target, current); } catch { }
                 if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e));
                 if (!mutating) throw;
-                if (!TryRestoreAndDescribe(target, prior, () => { scene.Apply(target, prior); return Same(scene.Read(target), prior); }, out var left, tripFault: true))
+                if (!TryRestoreAndDescribe(target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))
                     throw FailureWithReason(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
                 if (engine.AwaitOutput(target)) throw FailureWithReason(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still regenerating its dependent output. Editing can resume once that output is verified. Reason: ", e);
                 throw FailureWithReason(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);

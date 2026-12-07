@@ -111,6 +111,9 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void ObjectContext(UIPanelBuilder builder) {
             inspector.DrawOrigin(builder);
+            // The group's name, as in the full view; Select group sits in the action row below.
+            var (partOf, groupPath) = inspector.PartLine();
+            if (partOf != null) ui.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);
             HonestPlacement(builder);
             var selected = host.Selected;
             if (selected.Problems.Count == 0) return;
@@ -178,10 +181,11 @@ namespace RailroaderScenePatcher.UI.Window {
             try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected); } catch { }
             if (lines == null || lines.Count == 0) return;
             var full = String.Join("\n", lines);
-            ui.Line(builder, ScenePatcherUi.Literal(lines[0]), "Changed settings", full, ScenePatcherUi.LineHeight);
+            // Wrapped, so a long line such as a group's modification still shows its from and to values.
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines[0])).Tooltip("Changed settings", full);
             if (lines.Count == 1) return;
             var second = lines.Count == 2 ? lines[1] : lines[1] + " (+" + (lines.Count - 2) + " more)";
-            ui.Line(builder, ScenePatcherUi.Literal(second), "Changed settings", full, ScenePatcherUi.LineHeight);
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(second)).Tooltip("Changed settings", full);
         }
 
         void GuidedContext(UIPanelBuilder builder) {

@@ -41,6 +41,13 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual bool IsLive(object target, TargetIdentity identity) => false;
         public virtual bool SupportsTargetKeys => false;
         public virtual TargetKey KeyOf(object target) => null;
+        // Objects that match the identity, its marker ID or map position included: a keyed identity singles out one of
+        // the objects that share its path. Keyed targets match strictly, never nearest.
+        public IReadOnlyList<object> Matching(TargetIdentity identity) {
+            if (!identity.Keyed) return Resolve(identity) ?? Array.Empty<object>();
+            if (!SupportsTargetKeys) return Array.Empty<object>();
+            return (Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && TargetKeys.Matches(identity, KeyOf(o))).ToArray();
+        }
 
         /// <summary>Returns asynchronous dependent-output state (such as terrain mask regeneration) for <paramref name="target"/>.</summary>
         public virtual DependentOutput Output(object target) => Masks.Output(target);
